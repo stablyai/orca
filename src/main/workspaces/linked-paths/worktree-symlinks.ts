@@ -181,7 +181,7 @@ async function materializeWorktreePaths(
   const linkedDirectories: string[] = []
 
   for (const rawPath of paths) {
-    const safePath = getSafeRelativePath(rawPath)
+    const safePath = getSafeRelativePath(rawPath, { preserveEdgeSpaces: mode === 'copy' })
     if (!safePath.safe) {
       console.warn(`[worktree-symlinks] Skipping unsafe path "${rawPath}"`)
       continue

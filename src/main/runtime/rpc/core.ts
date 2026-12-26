@@ -36,6 +36,7 @@ import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orc
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
+import type { DeclaresCallers } from './callers/rpc-method-callers'
 import type { RpcMethodShare } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { OrcadFeatureRequirement } from './startup/orcad-readiness'
 import {
@@ -163,6 +164,8 @@ export type RpcContext = {
   clientId?: string
   // Key navigation by revocable device identity, never bearer token or socket id.
   pairedDeviceId?: string
+  // The paired device's own socket, signed in with a credential no other client holds.
+  pairedDeviceHeldByOneClient?: boolean
   // Delegated phones use their parent desktop's workspaces.
   pairedDeviceParentId?: string
   // Host-assigned transport identity; absent means the caller could not be established.
@@ -290,7 +293,7 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
 export { notShared, sharedByBot } from './callers/rpc-method-share-decisions'
 
 export function defineMethod<TName extends string, TSchema extends ZodType | null, TResult>(
-  spec: RpcTypedMethod<TName, TSchema, TResult>
+  spec: RpcTypedMethod<TName, TSchema, TResult> & DeclaresCallers<TName>
 ): RpcTypedMethod<TName, TSchema, TResult> {
   return spec
 }
@@ -311,7 +314,7 @@ export type RpcTypedStreamingMethod<TName extends string, TSchema extends ZodTyp
 }
 
 export function defineStreamingMethod<TName extends string, TSchema extends ZodType | null>(
-  spec: Omit<RpcTypedStreamingMethod<TName, TSchema>, 'stream'>
+  spec: Omit<RpcTypedStreamingMethod<TName, TSchema>, 'stream'> & DeclaresCallers<TName>
 ): RpcTypedStreamingMethod<TName, TSchema> {
   return { ...spec, stream: true }
 }
