@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { enableBunHooks } from './bun-hooks.mjs'
 
 // xterm relies on both decorator settings; the compiler reads them from the nearest tsconfig.
 // No `target` or `lib`: if `lib` differs from the entry point's, `--aot` ignores every type here.
@@ -28,22 +27,22 @@ function resolveImport(sourceRoot, importer, specifier) {
   return found
 }
 
-/** Text of every source file reachable from `entry` once the Bun hooks are on. */
+/** Every source file reachable from `entry`, so unused modules stay out. */
 export function collectTypedSource(sourceRoot, entry) {
-  const files = new Map()
+  const files = new Set()
   const pending = [entry]
   while (pending.length > 0) {
     const file = pending.pop()
     if (files.has(file)) {
       continue
     }
-    const text = enableBunHooks(readFileSync(path.join(sourceRoot, file), 'utf8'), file)
-    files.set(file, text)
+    files.add(file)
+    const text = readFileSync(path.join(sourceRoot, file), 'utf8')
     for (const [, specifier] of text.matchAll(/(?:from|import)\s+'(\.[^']+)'/g)) {
       pending.push(resolveImport(sourceRoot, file, specifier))
     }
   }
-  return files
+  return [...files].sort()
 }
 
 // pnpm isolates packages, so the source cannot import `@xterm/xterm`; its API types ship next to it.
@@ -78,8 +77,9 @@ export function writeTypedSource(sourceRoot, outputDir, { packageName, implement
     mkdirSync(path.dirname(target), { recursive: true })
     writeFileSync(target, text)
   }
-  for (const [file, text] of collectTypedSource(sourceRoot, implementation)) {
-    write(file, rewriteApiImports(text, file))
+  for (const file of collectTypedSource(sourceRoot, implementation)) {
+    const text = readFileSync(path.join(sourceRoot, file), 'utf8')
+    write(file, rewriteApiImports(text.replaceAll('__HEADLESS_FAST_PATH__', 'true'), file))
   }
   for (const [name, file] of Object.entries(API_FILES)) {
     const declaration = readFileSync(path.join(sourceRoot, typings[name]), 'utf8')

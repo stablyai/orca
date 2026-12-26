@@ -47,24 +47,21 @@ through npm. To ship those edits there too, delete the matching hunks.
 
 If an edit makes a patch fail to apply, the build stops and names it. Fix the patch by hand.
 
-## Bun hooks
+## Fast path
 
-The Bun AOT builds compile xterm from TypeScript, through the `orca-source` export condition. Without a JIT, xterm's
-per-character calls are slow there, so that copy has its own fast path. It is ordinary TypeScript in `src/common/bun/`,
-called from comments in xterm's files that the build turns into code in `headless/source/` only:
+`src/common/fast/` handles plain text and common sequences in one loop for terminals without a screen: the headless
+build that Node loads, and `headless/source/`, which the Bun AOT builds compile through the `orca-source` export
+condition. `Terminal.setFastPath(on)` switches it for every terminal in the process, open ones included. Bun always has
+it on. Node follows Orca's remote switch (`src/main/runtime/node-terminal-fast-path.ts`) and is off by default.
 
-```ts
-// #bun: this line is added
-// #bun-next: this line replaces the one below it
-```
+Desktop and the addons must not contain it. Use it in shared files only behind `__HEADLESS_FAST_PATH__`, which those
+builds replace with `false`; the build fails if any of it remains.
 
-Everywhere else they stay comments, so the Node and desktop bundles do not contain the fast path.
-
-- Keep hooks to a few lines and put the logic in `src/common/bun/`.
-- The build type-checks `headless/source/`, and `test` runs the core tests a second time with the hooks on.
-- An upstream change next to a hook shows up as a merge conflict.
-- AOT speed depends on types. Pass typed arrays and integers (`x | 0`) to loops, and use xterm's own types rather than
-  look-alike interfaces. Count instructions before and after a change; timings are too noisy to show a few percent.
+- Keep edits to upstream's files to one line where possible and put the logic in `src/common/fast/`.
+- With the switch off, each function called from those files must leave the work to xterm's own loop.
+- `test` runs the core tests a second time with the fast path on.
+- Bun AOT speed depends on types. Pass typed arrays and integers (`x | 0`) to loops, and use xterm's own types rather
+  than look-alike interfaces. Count instructions before and after a change; timings are too noisy to show a few percent.
 
 ## Merging upstream
 

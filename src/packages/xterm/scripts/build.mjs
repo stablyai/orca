@@ -17,7 +17,7 @@ import {
   hashPackageInputs,
   PACKAGES
 } from '../../../../config/scripts/workspace-package-build/build-workspace-packages.mjs'
-import { buildBundles, checkTypes } from './build-bundles.mjs'
+import { buildBundles } from './build-bundles.mjs'
 import { restoreSharedOutput, saveSharedOutput } from './shared-output-cache.mjs'
 import { writeTypedSource } from './typed-source.mjs'
 import { BUNDLE_FILES, OUTPUT_DIRECTORIES } from './xterm-bundles.mjs'
@@ -98,8 +98,6 @@ async function buildInto(outputRoot, stagingRoot) {
       '@xterm/headless': 'typings/xterm-headless.d.ts'
     }
   })
-  // The hooks are comments in the source, so nothing else type-checks what they turn on.
-  await checkTypes(join(outputRoot, 'headless/source'))
 }
 
 export async function buildXterm(packageDir = PACKAGE_DIR) {

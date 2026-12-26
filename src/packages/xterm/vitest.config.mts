@@ -1,6 +1,5 @@
 import { join } from 'node:path'
 import { defineConfig } from 'vitest/config'
-import { enableBunHooks } from './scripts/bun-hooks.mjs'
 
 const root = import.meta.dirname
 
@@ -15,20 +14,11 @@ const importJsdom = {
   }
 }
 
-/** `--mode bun` tests the source as the Bun AOT builds compile it. */
-const bunHooks = {
-  name: 'xterm-bun-hooks',
-  enforce: 'pre' as const,
-  transform(code: string, id: string) {
-    return code.includes('// #bun') && /[\\/]src[\\/]common[\\/]/.test(id)
-      ? enableBunHooks(code, id)
-      : undefined
-  }
-}
-
+/** `--mode headless` builds the core as Node and Bun get it, with the fast path on. */
 export default defineConfig(({ mode }) => ({
   root,
-  plugins: mode === 'bun' ? [importJsdom, bunHooks] : [importJsdom],
+  define: { __HEADLESS_FAST_PATH__: String(mode === 'headless') },
+  plugins: [importJsdom],
   resolve: {
     alias: [
       { find: 'chai', replacement: join(root, 'tests/chai.ts') },
@@ -39,7 +29,7 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: 'node',
     globals: true,
-    setupFiles: ['tests/mocha-globals.ts'],
+    setupFiles: ['tests/mocha-globals.ts', ...(mode === 'headless' ? ['tests/fast-path.ts'] : [])],
     include: ['src/**/*.test.ts', 'addons/*/src/**/*.test.ts', 'tests/**/*.test.ts'],
     exclude: [
       '**/node_modules/**',

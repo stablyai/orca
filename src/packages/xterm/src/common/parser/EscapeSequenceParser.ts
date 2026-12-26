@@ -11,7 +11,7 @@ import { Params } from './Params';
 import { OscParser } from './OscParser';
 import { DcsParser } from './DcsParser';
 import { ApcParser } from './ApcParser';
-// #bun: import { hasOnlyBuiltinHandlers, type GroundRunHandler } from '../bun/PlainSequences';
+import { isFastPathOn, type GroundRunHandler } from '../fast/FastPath';
 
 /**
  * VT commands done by the parser
@@ -264,9 +264,8 @@ export const VT500_TRANSITION_TABLE = (function (): TransitionTable {
 export class EscapeSequenceParser extends Disposable implements IEscapeSequenceParser {
   public initialState: number;
   public currentState: number;
-  // #bun: public groundRun: GroundRunHandler | null = null;
-  // #bun: private _plainCsi = false;
-  // #bun: private _updatePlainCsi(): void { this._plainCsi = hasOnlyBuiltinHandlers(this._csiHandlers, this._escHandlers); }
+  public groundRun?: GroundRunHandler;
+  public hasOnlyBuiltins?: boolean;
   public precedingJoinState: number; // UnicodeJoinProperties
 
   // buffers over several parse calls
@@ -278,8 +277,8 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
   protected _executeHandlers: { [flag: number]: ExecuteHandlerType };
   // fast path for EXE bytes < 0x18
   protected _executeHandlersArr: (ExecuteHandlerType | undefined)[];
-  protected _csiHandlers: IHandlerCollection<CsiHandlerType>;
-  protected _escHandlers: IHandlerCollection<EscHandlerType>;
+  public _csiHandlers: IHandlerCollection<CsiHandlerType>;
+  public _escHandlers: IHandlerCollection<EscHandlerType>;
   protected readonly _oscParser: IOscParser;
   protected readonly _dcsParser: IDcsParser;
   protected readonly _apcParser: IApcParser;
@@ -397,20 +396,19 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     this._escHandlers[ident] ??= [];
     const handlerList = this._escHandlers[ident];
     handlerList.push(handler);
-    // #bun: this._updatePlainCsi();
+    if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
     return {
       dispose: () => {
         const handlerIndex = handlerList.indexOf(handler);
         if (handlerIndex !== -1) {
           handlerList.splice(handlerIndex, 1);
-          // #bun: this._updatePlainCsi();
         }
       }
     };
   }
   public clearEscHandler(id: IFunctionIdentifier): void {
     if (this._escHandlers[this._identifier(id, [0x30, 0x7e])]) delete this._escHandlers[this._identifier(id, [0x30, 0x7e])];
-    // #bun: this._updatePlainCsi();
+    if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
   }
   public setEscHandlerFallback(handler: EscFallbackHandlerType): void {
     this._escHandlerFb = handler;
@@ -435,20 +433,19 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     this._csiHandlers[ident] ??= [];
     const handlerList = this._csiHandlers[ident];
     handlerList.push(handler);
-    // #bun: this._updatePlainCsi();
+    if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
     return {
       dispose: () => {
         const handlerIndex = handlerList.indexOf(handler);
         if (handlerIndex !== -1) {
           handlerList.splice(handlerIndex, 1);
-          // #bun: this._updatePlainCsi();
         }
       }
     };
   }
   public clearCsiHandler(id: IFunctionIdentifier): void {
     if (this._csiHandlers[this._identifier(id)]) delete this._csiHandlers[this._identifier(id)];
-    // #bun: this._updatePlainCsi();
+    if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
   }
   public setCsiHandlerFallback(callback: (ident: number, params: IParams) => void): void {
     this._csiHandlerFb = callback;
@@ -690,17 +687,16 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
     // continue with main sync loop
 
-    // #bun: const groundRun = this.groundRun;
     // process input string
     for (let i = start; i < length; ++i) {
       code = data[i];
-      // #bun: if (groundRun !== null && this.currentState === ParserState.GROUND && (code >= 0x20 || code === 0x1b)) {
-      // #bun:   const next = groundRun(data, i, length, this._plainCsi);
-      // #bun:   if (next > i) {
-      // #bun:     i = next - 1;
-      // #bun:     continue;
-      // #bun:   }
-      // #bun: }
+      if (__HEADLESS_FAST_PATH__ && isFastPathOn && this.currentState === ParserState.GROUND && (code >= 0x20 || code === 0x1b) && this.groundRun) {
+        const next = this.groundRun(data, i, length);
+        if (next > i) {
+          i = next - 1;
+          continue;
+        }
+      }
 
       // EXE fast-path: common control bytes (0x00-0x17) in non-payload states
       if (code < 0x18 && this.currentState <= ParserState.CSI_IGNORE) {

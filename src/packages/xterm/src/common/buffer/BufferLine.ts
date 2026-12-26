@@ -8,7 +8,8 @@ import { AttributeData } from './AttributeData';
 import { CellData } from './CellData';
 import { Attributes, BgFlags, CHAR_DATA_ATTR_INDEX, CHAR_DATA_CHAR_INDEX, CHAR_DATA_WIDTH_INDEX, Content, NULL_CELL_CHAR, NULL_CELL_CODE, NULL_CELL_WIDTH, WHITESPACE_CELL_CHAR } from './Constants';
 import { stringFromCodePoint } from '../input/TextDecoder';
-// #bun: import { countUsedCells, fillCells, isUniform, isWideRun, latin1Text, readCellCodes, readPaletteIndices, sameStyleEnd, utf16Text } from '../bun/LineCells';
+import { isFastPathOn } from '../fast/FastPath';
+import { fillCells, isWideRun, lastUsedCell, movePlainCells, packUniform, readCellCodes, readStyledCells, sameStyleEnd } from '../fast/LineCells';
 
 // Buffer memory layout:
 //
@@ -119,17 +120,17 @@ function getSplitPalette(): Uint32Array {
 export class BufferLine implements IBufferLine {
   public _data: Uint32Array;
   /** Single-width scrollback cells, one UTF-16 code unit each (zero for empty). */
-  protected _compactChars: string | null = null;
+  public _compactChars: string | null = null;
   /** Per-cell palette index when a compacted line has >1 distinct (fg, bg) pair; null when uniform. */
   protected _compactAttrIdx: Uint8Array | null = null;
   /** Flat [fg0, bg0, fg1, bg1, ...] palette for multi-attribute compacted lines. */
   protected _compactPalette: Uint32Array | null = null;
-  protected _compactFg = 0;
-  protected _compactBg = 0;
+  public _compactFg = 0;
+  public _compactBg = 0;
   /** Sparse cache; lazily allocated and only read when `IS_COMBINED_MASK` is set in `_data`. */
-  protected _combined: {[index: number]: string} = EMPTY_COMBINED;
+  public _combined: {[index: number]: string} = EMPTY_COMBINED;
   /** Sparse cache; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
-  protected _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = EMPTY_EXTENDED;
+  public _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = EMPTY_EXTENDED;
   public length: number;
 
   // INTERNAL - if modifying, use Buffer.setWrapped.
@@ -142,7 +143,7 @@ export class BufferLine implements IBufferLine {
 
   /** line text cache */
   public _cacheValid = false;
-  protected _cache: string = '';
+  public _cache: string = '';
   protected _cacheTrimmed = false;
 
   constructor(
@@ -154,8 +155,7 @@ export class BufferLine implements IBufferLine {
     this._data = cols === 0 ? EMPTY_LINE_DATA : new Uint32Array(cols * Constants.CELL_INDICIES);
     if (cols > 0) {
       const cell = fillCellData ?? CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
-      // #bun-next: for (let i = fillCells(this._data, 0, cols, cell); i < cols; ++i) {
-      for (let i = 0; i < cols; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, 0, cols, cell) : 0; i < cols; ++i) {
         this.setCell(i, cell);
       }
     }
@@ -187,8 +187,7 @@ export class BufferLine implements IBufferLine {
       return;
     }
     const storedCols = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0);
-    // #bun-next: let lastUsed = -1;
-    let lastUsed = storedCols - 1;
+    let lastUsed = __HEADLESS_FAST_PATH__ ? lastUsedCell(this._data, storedCols) : storedCols - 1;
     while (lastUsed >= 0) {
       const idx = lastUsed * Constants.CELL_INDICIES;
       if (
@@ -200,11 +199,10 @@ export class BufferLine implements IBufferLine {
       }
       lastUsed--;
     }
-    // #bun-next: const usedCols = countUsedCells(this._data, storedCols);
     const usedCols = lastUsed + 1;
-    // #bun: if (this._packUniform(this._data, usedCols)) {
-    // #bun:   return;
-    // #bun: }
+    if (__HEADLESS_FAST_PATH__ && packUniform(this, usedCols, EMPTY_LINE_DATA, EMPTY_COMBINED, EMPTY_EXTENDED)) {
+      return;
+    }
     if (usedCols === 0) {
       this._data = EMPTY_LINE_DATA;
       this._combined = EMPTY_COMBINED;
@@ -255,8 +253,10 @@ export class BufferLine implements IBufferLine {
           lastFg = fg;
           lastBg = bg;
         }
-        // #bun: i = sameStyleEnd(this._data, i | 0, usedCols | 0) - 1; // AOT unboxes the loop only for proven integers
-        // #bun: needsU16 = needsU16 || isWideRun();
+        if (__HEADLESS_FAST_PATH__ && isFastPathOn) {
+          i = sameStyleEnd(this._data, i | 0, usedCols | 0) - 1;
+          needsU16 = needsU16 || isWideRun();
+        }
       }
       const charsBytes = needsU16 ? usedCols * 2 : usedCols;
       const attrBytes = paletteCount > 1 ? usedCols + paletteCount * 8 : 0;
@@ -264,8 +264,7 @@ export class BufferLine implements IBufferLine {
         const chars = new Array<number>(usedCols);
         const singleSplit = split > 0 && usedCols <= 256;
         if (paletteCount === 1 || singleSplit) {
-          // #bun-next: for (let i = readCellCodes(this._data, chars); i < usedCols; i++) {
-          for (let i = 0; i < usedCols; i++) {
+          for (let i = __HEADLESS_FAST_PATH__ ? readCellCodes(this._data, chars) : 0; i < usedCols; i++) {
             chars[i] = this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
           }
           this._compactAttrIdx = singleSplit ? getSplitIndices(usedCols, split) : null;
@@ -278,9 +277,7 @@ export class BufferLine implements IBufferLine {
           let curPal = 0;
           let curFg = palette[0];
           let curBg = palette[1];
-          // #bun: readCellCodes(this._data, chars);
-          // #bun-next: for (let i = readPaletteIndices(this._data, palette, attrIdx); i < usedCols; i++) {
-          for (let i = 0; i < usedCols; i++) {
+          for (let i = __HEADLESS_FAST_PATH__ ? readStyledCells(this._data, chars, palette, attrIdx) : 0; i < usedCols; i++) {
             const idx = i * Constants.CELL_INDICIES;
             chars[i] = this._data[idx + Cell.CONTENT] & 0xFFFF;
             const fg = this._data[idx + Cell.FG];
@@ -314,22 +311,6 @@ export class BufferLine implements IBufferLine {
     this._cache = '';
     this._cacheValid = false;
   }
-
-  // #bun: /** compact() for the common line in one style; false leaves the line untouched. */
-  // #bun: private _packUniform(cells: Uint32Array, cols: number): boolean {
-  // #bun:   if (!isUniform(cells, cols)) {
-  // #bun:     return false;
-  // #bun:   }
-  // #bun:   this._compactChars = isWideRun() ? utf16Text(cells, cols) : latin1Text(cells, cols);
-  // #bun:   this._compactFg = cells[Cell.FG];
-  // #bun:   this._compactBg = cells[Cell.BG];
-  // #bun:   this._data = EMPTY_LINE_DATA;
-  // #bun:   this._combined = EMPTY_COMBINED;
-  // #bun:   this._extendedAttrs = EMPTY_EXTENDED;
-  // #bun:   this._cache = '';
-  // #bun:   this._cacheValid = false;
-  // #bun:   return true;
-  // #bun: }
 
   private _getCompactFg(index: number): number {
     return this._compactAttrIdx !== null ? this._compactPalette![this._compactAttrIdx[index] * 2] : this._compactFg;
@@ -725,21 +706,15 @@ export class BufferLine implements IBufferLine {
       this.setCellFromCodepoint(pos - 1, 0, 1, fillCellData);
     }
 
-    // #bun: this._ensureUnpacked();
     if (n < this.length - pos) {
-      // #bun: const isPlain = this._combined === EMPTY_COMBINED && this._extendedAttrs === EMPTY_EXTENDED;
-      // #bun: if (isPlain) this._data.copyWithin((pos + n) * 3, pos * 3, (this.length - n) * 3);
-      // #bun-next: for (let i = isPlain ? -1 : this.length - pos - n - 1; i >= 0; --i) {
-      for (let i = this.length - pos - n - 1; i >= 0; --i) {
+      for (let i = __HEADLESS_FAST_PATH__ && movePlainCells(this, pos + n, pos, this.length - pos - n, EMPTY_COMBINED, EMPTY_EXTENDED) ? -1 : this.length - pos - n - 1; i >= 0; --i) {
         this.setCell(pos + n + i, this.loadCell(pos + i, $workCell));
       }
-      // #bun-next: for (let i = fillCells(this._data, pos, pos + n, fillCellData) - pos; i < n; ++i) {
-      for (let i = 0; i < n; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, pos, pos + n, fillCellData) - pos : 0; i < n; ++i) {
         this.setCell(pos + i, fillCellData);
       }
     } else {
-      // #bun-next: for (let i = fillCells(this._data, pos, this.length, fillCellData); i < this.length; ++i) {
-      for (let i = pos; i < this.length; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, pos, this.length, fillCellData) : pos; i < this.length; ++i) {
         this.setCell(i, fillCellData);
       }
     }
@@ -753,21 +728,15 @@ export class BufferLine implements IBufferLine {
   public deleteCells(pos: number, n: number, fillCellData: ICellData): void {
     this._cacheValid = false;
     pos %= this.length;
-    // #bun: this._ensureUnpacked();
     if (n < this.length - pos) {
-      // #bun: const isPlain = this._combined === EMPTY_COMBINED && this._extendedAttrs === EMPTY_EXTENDED;
-      // #bun: if (isPlain) this._data.copyWithin(pos * 3, (pos + n) * 3, this.length * 3);
-      // #bun-next: for (let i = isPlain ? this.length : 0; i < this.length - pos - n; ++i) {
-      for (let i = 0; i < this.length - pos - n; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ && movePlainCells(this, pos, pos + n, this.length - pos - n, EMPTY_COMBINED, EMPTY_EXTENDED) ? this.length : 0; i < this.length - pos - n; ++i) {
         this.setCell(pos + i, this.loadCell(pos + n + i, $workCell));
       }
-      // #bun-next: for (let i = fillCells(this._data, this.length - n, this.length, fillCellData); i < this.length; ++i) {
-      for (let i = this.length - n; i < this.length; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length - n, this.length, fillCellData) : this.length - n; i < this.length; ++i) {
         this.setCell(i, fillCellData);
       }
     } else {
-      // #bun-next: for (let i = fillCells(this._data, pos, this.length, fillCellData); i < this.length; ++i) {
-      for (let i = pos; i < this.length; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, pos, this.length, fillCellData) : pos; i < this.length; ++i) {
         this.setCell(i, fillCellData);
       }
     }
@@ -811,10 +780,9 @@ export class BufferLine implements IBufferLine {
       this.setCellFromCodepoint(end, 0, 1, fillCellData);
     }
 
-    // #bun: if (start < end && start < this.length) {
-    // #bun:   this._ensureUnpacked();
-    // #bun:   start = fillCells(this._data, start, Math.min(end, this.length), fillCellData);
-    // #bun: }
+    if (__HEADLESS_FAST_PATH__) {
+      start = fillCells(this, start, Math.min(end, this.length), fillCellData);
+    }
     while (start < end  && start < this.length) {
       this.setCell(start++, fillCellData);
     }
@@ -965,8 +933,7 @@ export class BufferLine implements IBufferLine {
       return;
     }
     this._ensureUnpacked();
-    // #bun-next: for (let i = fillCells(this._data, 0, this.length, fillCellData); i < this.length; ++i) {
-    for (let i = 0; i < this.length; ++i) {
+    for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, 0, this.length, fillCellData) : 0; i < this.length; ++i) {
       this.setCell(i, fillCellData);
     }
   }

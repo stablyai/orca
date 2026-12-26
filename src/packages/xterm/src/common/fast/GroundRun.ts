@@ -1,12 +1,12 @@
 /**
- * Orca's Bun-only fast path; see "Bun hooks" in the package README.
+ * Orca's fast path for headless terminals; see "Fast path" in the package README.
  * @license MIT
  */
 
 import type { IDirtyRowTracker, InputHandler } from '../InputHandler';
 import type { AttributeData } from '../buffer/AttributeData';
 import type { BufferLine } from '../buffer/BufferLine';
-import type { EscapeSequenceParser } from '../parser/EscapeSequenceParser';
+import { EscapeSequenceParser } from '../parser/EscapeSequenceParser';
 import type { IBufferService, ICharsetService, ICoreService, IOptionsService, IUnicodeService } from '../services/Services';
 import type { ICharset } from '../Types';
 import { BgFlags, FgFlags } from '../buffer/Constants';
@@ -50,6 +50,22 @@ function clearSplitCell(cells: Uint32Array, x: number, fg: number, bg: number): 
   cells[x * 3] = 0x400000;
   cells[x * 3 + 1] = fg;
   cells[x * 3 + 2] = bg;
+}
+
+const $params = new Int32Array(32);
+
+/** m H K A B C D G X */
+const CSI_FINALS = [0x6d, 0x48, 0x4b, 0x41, 0x42, 0x43, 0x44, 0x47, 0x58];
+
+/** Whether xterm's own handlers are the only ones for the sequences the ground run reads. */
+function hasOnlyBuiltinHandlers(parser: EscapeSequenceParser): boolean {
+  for (const final of CSI_FINALS) {
+    if (parser._csiHandlers[final]?.length !== 1) {
+      return false;
+    }
+  }
+  // ESC ( 0 and ESC ( B
+  return parser._escHandlers[0x2830]?.length === 1 && parser._escHandlers[0x2842]?.length === 1;
 }
 
 const $charsetTables = new Map<ICharset, Uint16Array>();
@@ -97,7 +113,7 @@ function writeAsciiCells(cells: Uint32Array, at: number, data: Uint32Array, star
   return i - start;
 }
 
-/** Handles plain text and common sequences in one loop; without a JIT, xterm's per-character calls are slow. */
+/** Handles plain text and common sequences in one loop; xterm's own path makes several calls per character. */
 export class GroundRun {
   private _widths: Uint8Array = NO_WIDTHS;
   private _widthsVersion = '';
@@ -114,7 +130,7 @@ export class GroundRun {
   ) {}
 
   /** Prints and applies what it can from `start`; returns the first index it did not consume. */
-  public run(attr: AttributeData, data: Uint32Array, start: number, length: number, plainCsi: boolean): number {
+  public run(attr: AttributeData, data: Uint32Array, start: number, length: number): number {
     let fg = attr.fg | 0;
     let bg = attr.bg | 0;
     if (
@@ -132,10 +148,10 @@ export class GroundRun {
       if (version !== '6' && version !== '11' && version !== 'orca-11-zwj') {
         return start;
       }
-      this._widths = widthsForVersion(version);
+      this._widths = NO_WIDTHS;
       this._widthsVersion = version;
     }
-    const widths = this._widths;
+    let widths = this._widths;
     if (this._parser.precedingJoinState >> 3 !== 0) {
       return start;
     }
@@ -145,6 +161,7 @@ export class GroundRun {
     const wraparound = this._coreService.decPrivateModes.wraparound;
     let x = buffer.x;
     let table = charsetTable(this._charsetService.charset);
+    const parser = this._parser;
     let line: BufferLine | null = null;
     let cells: Uint32Array = NO_CELLS;
     let i = start;
@@ -185,6 +202,10 @@ export class GroundRun {
         x += written;
         i += written;
         continue;
+      }
+      if (code >= 0x20 && widths === NO_WIDTHS) {
+        // 64 KB that a terminal showing only plain ASCII never needs.
+        widths = this._widths = widthsForVersion(version);
       }
       const narrow = code < 0xa0 ? 0 : writeNarrowCells(cells, x, cols, data, i, length, widths, fg, bg);
       if (narrow > 0) {
@@ -250,7 +271,7 @@ export class GroundRun {
         segment = i;
         continue;
       }
-      if (code !== 0x1b || !plainCsi) {
+      if (code !== 0x1b || !(parser.hasOnlyBuiltins ||= hasOnlyBuiltinHandlers(parser))) {
         break;
       }
       if (data[i + 1] === 0x28 && i + 2 < length && (data[i + 2] === 0x30 || data[i + 2] === 0x42)) {
@@ -405,7 +426,6 @@ export class GroundRun {
   private _csi = PlainCsi.SGR;
   private _csiFinal = 0;
   private _csiCount = 0;
-  private _sgr = new Int32Array(32);
   private _sgrFg = 0;
   private _sgrBg = 0;
   private _cupX = 0;
@@ -416,7 +436,7 @@ export class GroundRun {
     if (start + 2 >= length || data[start + 1] !== 0x5b) {
       return 0;
     }
-    const params = this._sgr;
+    const params = $params;
     let count = 0;
     let value = 0;
     let k = start + 2;
@@ -505,4 +525,24 @@ export class GroundRun {
     this._csi = PlainCsi.SGR;
     return k + 1;
   }
+}
+
+/** Attaches the fast path to a terminal; it costs nothing until setFastPath() turns it on. */
+export function attachGroundRun(
+  handler: InputHandler,
+  bufferService: IBufferService,
+  charsetService: ICharsetService,
+  coreService: ICoreService,
+  optionsService: IOptionsService,
+  unicodeService: IUnicodeService
+): void {
+  const parser = handler._parser;
+  if (!(parser instanceof EscapeSequenceParser)) {
+    return;
+  }
+  let run: GroundRun | null = null;
+  parser.groundRun = (data, start, length) => {
+    run ??= new GroundRun(handler, parser, handler._dirtyRowTracker, bufferService, charsetService, coreService, optionsService, unicodeService);
+    return run.run(handler._curAttrData as AttributeData, data, start, length);
+  };
 }
