@@ -32,7 +32,6 @@ export class WebhookHostLedger {
   private stored: StoredLedger | null = null
   // The last write failed: memory holds what disk lacks, so the next save writes even if unchanged.
   private unsaved = false
-  private savingTold: Promise<void> | null = null
   private readonly newerAgentHooks: NewerAgentHooks<LedgerHook>
 
   constructor(
@@ -231,17 +230,9 @@ export class WebhookHostLedger {
     return call
   }
 
-  /** The cloud knows the call is over. One write saves all that one answer confirms. */
+  /** The cloud knows the call is over. The next write saves it; a restart before one only says it again. */
   told(callId: string): void {
-    const call = this.call(callId)
-    if (!call?.over) {
-      return
-    }
-    delete call.over
-    this.savingTold ??= Promise.resolve().then(() => {
-      this.savingTold = null
-      this.write()
-    })
+    delete this.call(callId)?.over
   }
 
   /**
