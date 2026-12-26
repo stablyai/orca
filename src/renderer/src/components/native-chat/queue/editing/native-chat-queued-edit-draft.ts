@@ -25,16 +25,16 @@ import {
   promptTextContent,
   seedPromptSkillReferences,
   withoutImageReferenceNodes
-} from '../../composer/editor/native-chat-prompt-document-text'
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   appendToNativeChatComposerDraft,
   openNativeChatEditDraft,
   readNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   redirectNativeChatEditDraft,
   closeNativeChatEditDraft
-} from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   clearNativeChatPendingAttachments,
   moveNativeChatPendingAttachments,
@@ -44,7 +44,7 @@ import {
   nativeChatPastedTextOperations,
   NATIVE_CHAT_PASTED_TEXT_TOKEN,
   nativeChatPastedTextId
-} from '../../paste/native-chat-pasted-text-reference'
+} from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import {
   nativeChatPastedTextAdmission,
   resolveNativeChatPastedText
@@ -53,7 +53,7 @@ import { nativeChatQueuedEditValueKey, sameQueuedEditImage } from './native-chat
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
-} from '../../drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 export type NativeChatQueuedEditDraft = {
   scopeKey: string

@@ -1,14 +1,14 @@
 import {
   placeNativeChatComposerDraftAddition,
   withIndependentNativeChatComposerDraft
-} from './native-chat-composer-draft-addition'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-addition'
 import { moveNativeChatComposerDestinations } from '../composer/focus/native-chat-composer-destination'
-import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
+import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   launchDraftSources,
   relocateLaunchDraftSource,
   type LaunchDraftSource
-} from './native-chat-launch-draft-source'
+} from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
   installNativeChatDraftRecord,
   nextSavedAt,
@@ -20,7 +20,7 @@ import {
   restoredImageChecks,
   restoredImageKey,
   notifyScope
-} from './native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   moveNativeChatPendingAttachments,
   moveLaunchPendingAttachmentListeners
