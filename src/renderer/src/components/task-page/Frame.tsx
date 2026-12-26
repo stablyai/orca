@@ -1,17 +1,13 @@
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
+import type { TaskPageGroups } from './task-page-groups'
 import { TaskPageListChrome } from './ListChrome'
 import { TaskPageContent } from './Content'
 import { RailPage, RailPageBody } from '@/components/rail-page/RailPage'
-export function TaskPageFrame({
-  model
-}: {
-  model: TaskPageComposerActionsModel
-}): React.JSX.Element | null {
+export function TaskPageFrame({ groups }: { groups: TaskPageGroups }): React.JSX.Element | null {
   return (
     <RailPage>
-      <TaskPageListChrome model={model} />
+      <TaskPageListChrome groups={groups} />
       <RailPageBody>
-        <TaskPageContent model={model} />
+        <TaskPageContent groups={groups} />
       </RailPageBody>
     </RailPage>
   )

@@ -8,7 +8,7 @@ import {
   BOT_MCP_APPS,
   type BotAppCategory,
   type BotMcpApp
-} from '../../../../src/shared/bots/bot-mcp-apps'
+} from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Plus, SlidersHorizontal, Webhook } from 'lucide-react-native'

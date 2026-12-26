@@ -1,4 +1,4 @@
-// Local Unix socket/named pipe RPC: NDJSON, 1-MB frames, 32 connections, Unix mode 0600 and 30s idle timeout suspended during dispatch.
+// Local Unix socket/named pipe RPC: NDJSON, 1-MB frames, 512 connections, Unix mode 0600 and 30s idle timeout suspended during dispatch.
 // Own per-connection cancellation and opt-in long-poll keepalives.
 import { createServer, type Server, type Socket } from 'node:net'
 import { Buffer } from 'node:buffer'
@@ -15,12 +15,11 @@ const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
 // A failure or an end frame finishes a held stream; JSON.stringify puts id, ok and result first, so nested data cannot match.
 const STREAM_OVER_PREFIX_RE =
   /^\{"id":"(?:[^"\\]|\\.)*","ok":(?:false,|true,"result":\{"type":"end"\})/
-import { AGENT_WAIT_LONG_POLL_CAP } from '../server/runtime-rpc-long-poll'
 
 // Held CLI streams get their own bounded pool, so they cannot take the short RPCs' connections.
 export const HELD_STREAM_CAP = 32
-// 32 baseline connections (16 shared long polls + 16 short RPCs) plus the agent-wait and held-stream pools.
-export const MAX_RUNTIME_RPC_CONNECTIONS = 32 + AGENT_WAIT_LONG_POLL_CAP + HELD_STREAM_CAP
+// Each CLI wait holds its own connection, so leave room for new calls beside a waiting fleet.
+const MAX_RUNTIME_RPC_CONNECTIONS = 512
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000
 
 export type UnixSocketTransportOptions = {
@@ -80,6 +79,10 @@ export class UnixSocketTransport implements RpcTransport {
         server.off('error', reject)
         resolve()
       })
+    })
+    // Without a listener, a failed accept (EMFILE) would crash the runtime.
+    server.on('error', (error) => {
+      console.warn('[unix-socket-transport] accept failed:', error)
     })
 
     if (this.kind === 'unix') {

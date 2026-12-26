@@ -7,14 +7,14 @@ import {
 } from './codex-session-index-heal'
 
 // thread/read indexes history moved into a store so /resume's indexed-only "All" view can show it.
-export type CodexAccountSessionIndexHealSummary = {
+type CodexAccountSessionIndexHealSummary = {
   outcome: CodexThreadReadPassOutcome | 'up-to-date'
   healedThreads: number
   missingThreads: number
   failedThreads: number
 }
 
-export type CodexAccountSessionIndexHealOptions = CodexSessionIndexHealOptions & {
+type CodexAccountSessionIndexHealOptions = CodexSessionIndexHealOptions & {
   /** Host-readable Codex home for read-only SQLite checks (differs from codexHomePath on WSL). */
   stateDbCodexHomePath?: string
   rolloutPathsByThreadId?: ReadonlyMap<string, readonly string[]>
@@ -90,10 +90,4 @@ export async function healPendingCodexAccountThreads(
 
 function upToDateSummary(): CodexAccountSessionIndexHealSummary {
   return { outcome: 'up-to-date', healedThreads: 0, missingThreads: 0, failedThreads: 0 }
-}
-
-export const _internals = {
-  resetFailedThreads: (): void => {
-    failedThreadIdsByHome.clear()
-  }
 }

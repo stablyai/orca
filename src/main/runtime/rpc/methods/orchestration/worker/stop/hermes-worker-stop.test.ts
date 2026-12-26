@@ -48,16 +48,16 @@ beforeEach(async () => {
   fixture = createWorkerReleaseFixture()
   const { runtime } = fixture
   ;({ dispatchId, taskId } = await fixture.startWorker())
-  vi.spyOn(runtime, 'showTerminal').mockImplementation(
+  vi.spyOn(runtime.parts.queries, 'showTerminal').mockImplementation(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stop reads only these fields of a shown terminal.
     async (handle) => ({ handle, status: 'running', agentIdentity: 'hermes' }) as never
   )
-  vi.spyOn(runtime, 'readAgentStatusOfPanes').mockImplementation(() => rows)
-  vi.spyOn(runtime, 'subscribeAgentStatusRowChanges').mockImplementation((listener) => {
+  vi.spyOn(runtime.parts.agents, 'readAgentStatusOfPanes').mockImplementation(() => rows)
+  vi.spyOn(runtime.parts.host, 'subscribeAgentStatusRowChanges').mockImplementation((listener) => {
     rowListeners.add(listener)
     return () => rowListeners.delete(listener)
   })
-  vi.spyOn(runtime, 'sendTerminal').mockImplementation(async (handle) => {
+  vi.spyOn(runtime.parts.input, 'sendTerminal').mockImplementation(async (handle) => {
     runtime.terminalRunFacts.recordInput(ptyId, 'orchestration', '\x03')
     return { handle, accepted: true, bytesWritten: 1 }
   })
@@ -112,7 +112,7 @@ const bindDevTerminal = () => {
     paneKey: devPaneKey,
     role: 'created'
   })
-  vi.mocked(fixture.runtime.getTerminalPaneKey).mockImplementation(
+  vi.mocked(fixture.runtime.parts.records.getTerminalPaneKey).mockImplementation(
     (handle) =>
       ({ term_coord: coordinatorPaneKey, term_worker: workerPaneKey, term_dev: devPaneKey })[
         handle
@@ -138,7 +138,7 @@ const retry = () =>
   })
 const stopWithoutKillingPane = async () => {
   report('waiting')
-  vi.mocked(fixture.runtime.closeTerminal).mockResolvedValueOnce({
+  vi.mocked(fixture.runtime.parts.tabClose.closeTerminal).mockResolvedValueOnce({
     handle: 'term_worker',
     tabId: 'tab-worker',
     ptyKilled: false
@@ -151,16 +151,16 @@ it.each([{}, { interrupted: true }])(
   async (extra) => {
     const stopping = stop()
     await vi.advanceTimersByTimeAsync(0)
-    expect(fixture.runtime.sendTerminal).toHaveBeenCalledWith(
+    expect(fixture.runtime.parts.input.sendTerminal).toHaveBeenCalledWith(
       'term_worker',
       { interrupt: true },
       expect.anything()
     )
-    expect(fixture.runtime.closeTerminal).not.toHaveBeenCalled()
+    expect(fixture.runtime.parts.tabClose.closeTerminal).not.toHaveBeenCalled()
 
     report('done', extra)
     await expect(stopping).resolves.toMatchObject({ state: 'stopped' })
-    expect(fixture.runtime.closeTerminal).toHaveBeenCalledOnce()
+    expect(fixture.runtime.parts.tabClose.closeTerminal).toHaveBeenCalledOnce()
   }
 )
 
@@ -178,8 +178,10 @@ it.each(['working', 'waiting', null] as const)(
       state: 'stop_unknown',
       processAction: 'closed_agent_terminal'
     })
-    expect(fixture.runtime.sendTerminal).toHaveBeenCalledTimes(state === 'working' ? 1 : 0)
-    expect(fixture.runtime.closeTerminal).toHaveBeenCalledOnce()
+    expect(fixture.runtime.parts.input.sendTerminal).toHaveBeenCalledTimes(
+      state === 'working' ? 1 : 0
+    )
+    expect(fixture.runtime.parts.tabClose.closeTerminal).toHaveBeenCalledOnce()
     expect(workerState()).toBe('abandoned')
   }
 )
@@ -206,7 +208,7 @@ it.each([
   await vi.advanceTimersByTimeAsync(0)
   report('done')
   await expect(stopping).resolves.toMatchObject({ state })
-  expect(fixture.runtime.closeTerminal).toHaveBeenCalledOnce()
+  expect(fixture.runtime.parts.tabClose.closeTerminal).toHaveBeenCalledOnce()
   expect(workerState()).toBe(state === 'stopped' ? 'stopped' : 'abandoned')
 })
 
@@ -224,8 +226,8 @@ it.each([
   }
   report('done', row)
   await expect(stop()).resolves.toMatchObject({ state, processAction: 'closed_agent_terminal' })
-  expect(fixture.runtime.sendTerminal).not.toHaveBeenCalled()
-  expect(fixture.runtime.closeTerminal).toHaveBeenCalledOnce()
+  expect(fixture.runtime.parts.input.sendTerminal).not.toHaveBeenCalled()
+  expect(fixture.runtime.parts.tabClose.closeTerminal).toHaveBeenCalledOnce()
   expect(workerState()).toBe(state === 'stopped' ? 'stopped' : 'abandoned')
 })
 
@@ -240,7 +242,7 @@ it('does not confirm the stop of a worker in a process Orca attached to', async 
 })
 
 it.each([true, false])(
-  'types no mail into the worker while its stop waits (pane kept open: %s)',
+  'types no mail into the worker once its stop began (pane kept open: %s)',
   async (keptOpen) => {
     const { db, runtime } = fixture
     const write = vi.fn((_ptyId: string, _data: string) => true)
@@ -277,8 +279,8 @@ it.each([true, false])(
     report('done')
     await expect(stopping).resolves.toMatchObject({ state: keptOpen ? 'stop_unknown' : 'stopped' })
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(pointers()).toHaveLength(keptOpen ? 1 : 0)
-    expect(bouncedMail()).toHaveLength(keptOpen ? 0 : 1)
+    expect(pointers()).toHaveLength(0)
+    expect(bouncedMail()).toHaveLength(1)
   }
 )
 
@@ -319,7 +321,7 @@ it.each([
 
     const stopping = stopRemoteAttachment(runtime, { dispatchId: remoteId })
     await vi.advanceTimersByTimeAsync(0)
-    expect(runtime.sendTerminal).toHaveBeenCalledOnce()
+    expect(runtime.parts.input.sendTerminal).toHaveBeenCalledOnce()
     report(ending)
     await vi.advanceTimersByTimeAsync(10_000)
     await expect(stopping).resolves.toMatchObject({
@@ -334,7 +336,7 @@ it.each(['during the interrupt', 'during the close'])(
   async (when) => {
     if (when === 'during the close') {
       report('waiting')
-      vi.mocked(fixture.runtime.closeTerminal).mockImplementation(async (handle) => {
+      vi.mocked(fixture.runtime.parts.tabClose.closeTerminal).mockImplementation(async (handle) => {
         paneExits()
         return { handle, tabId: 'tab-worker', ptyKilled: true }
       })
@@ -358,7 +360,7 @@ it('leaves the pane alone when the user keeps it open during the interrupt', asy
   await expect(stopping).resolves.toMatchObject({ state: 'stop_unknown', processAction: 'none' })
   agentExits(false)
   expect(workerState()).toBe('abandoned')
-  expect(fixture.runtime.closeTerminal).not.toHaveBeenCalled()
+  expect(fixture.runtime.parts.tabClose.closeTerminal).not.toHaveBeenCalled()
   expect(fixture.db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
     ownership_state: 'owned',
     release_state: 'retained',
@@ -373,7 +375,7 @@ it.each(['during', 'after'])(
     leaveUnreadMail()
     bindDevTerminal()
     report('waiting')
-    vi.mocked(runtime.closeTerminal).mockImplementation(async (handle) => {
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementation(async (handle) => {
       if (when === 'during' && handle === 'term_worker') {
         paneExits()
       }
@@ -398,14 +400,14 @@ it.each(['during', 'after'])(
       'released'
     )
     expect(bouncedMail()).toHaveLength(1)
-    expect(runtime.closeTerminal).toHaveBeenCalledWith('term_dev')
+    expect(runtime.parts.tabClose.closeTerminal).toHaveBeenCalledWith('term_dev')
     // A helper this worker was still starting must stop with it.
     expect(db.workerStops.isWorkerStopRequested(dispatchId)).toBe(true)
     // A restart must not continue a worker the coordinator stopped.
     continueAllUnreadWorkerMail(runtime, db)
     await vi.advanceTimersByTimeAsync(0)
     expect(getFollowUpDispatch(db, dispatchId)).toBeUndefined()
-    expect(runtime.createTerminal).toHaveBeenCalledOnce()
+    expect(runtime.parts.launches.createTerminal).toHaveBeenCalledOnce()
     await expect(retry()).resolves.toMatchObject({ state: 'ready' })
   }
 )
@@ -414,6 +416,7 @@ it('settles an unproven stop when the agent later quits in its open pane', async
   const { db } = fixture
   leaveUnreadMail()
   await stopWithoutKillingPane()
+  expect(bouncedMail()).toHaveLength(1)
   agentExits(false)
 
   expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
@@ -429,7 +432,7 @@ it('settles an unproven stop when the agent later quits in its open pane', async
     ownership_state: 'owned',
     release_state: 'not_requested'
   })
-  expect(bouncedMail()).toHaveLength(1)
+  expect(bouncedMail()).toHaveLength(2)
 
   paneExits()
   expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
@@ -459,8 +462,8 @@ it.each([true, false])(
     await expect(
       fixture.call('orchestration.workerRelease', { dispatch: dispatchId })
     ).resolves.toMatchObject({ state: 'already_released' })
-    expect(vi.mocked(runtime.closeTerminal).mock.calls.map(([handle]) => handle)).toEqual(
-      followedUp ? ['term_worker'] : ['term_worker', 'term_dev']
-    )
+    expect(
+      vi.mocked(runtime.parts.tabClose.closeTerminal).mock.calls.map(([handle]) => handle)
+    ).toEqual(followedUp ? ['term_worker'] : ['term_worker', 'term_dev'])
   }
 )

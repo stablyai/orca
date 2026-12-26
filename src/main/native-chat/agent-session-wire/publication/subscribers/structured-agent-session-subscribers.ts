@@ -28,8 +28,6 @@ import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
-export type { AgentSessionSubscribersHooks } from './agent-session-subscribe-input'
-
 export class AgentSessionSubscribers {
   private readonly lanes = new SubscriberLanes({
     deliveryPort: () => this.deliveryPort(),

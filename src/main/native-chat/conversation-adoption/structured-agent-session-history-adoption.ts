@@ -1,5 +1,6 @@
 // Resolve credential homes and transcripts from host-owned facts, never client-supplied paths.
 
+import { isArchivedCodexRolloutPath } from '../../codex/history/resume/codex-rollout-layout'
 import { chatAgentsShareConversations } from '../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { agentSessionRefusalError } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOperationRow } from '../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
@@ -105,7 +106,8 @@ export function structuredAdoptionConflictError(
   )
 }
 
-/** Try recognized homes in preference order; clients name only conversations.
+/** Try recognized homes in preference order, a live copy in any of them before an archived one.
+ * Clients name only conversations.
  * Client-supplied homes/paths would select launch credentials and arbitrary journal import files. */
 export async function resolveStructuredAgentSessionAdoption(input: {
   providerSessionId: string
@@ -121,6 +123,7 @@ export async function resolveStructuredAgentSessionAdoption(input: {
   workspaceCwd: string
 }): Promise<StructuredAgentSessionAdoption> {
   const seen: AgentSessionAccountHome[] = []
+  let archived: StructuredAgentSessionAdoption | undefined
   for (const accountHome of input.candidateAccountHomes) {
     if (seen.some((home) => agentSessionAccountHomesEqual(home, accountHome))) {
       continue
@@ -132,9 +135,16 @@ export async function resolveStructuredAgentSessionAdoption(input: {
       launchEnv: input.launchEnv,
       workspaceCwd: input.workspaceCwd
     })
-    if (transcriptPath) {
+    if (!transcriptPath) {
+      continue
+    }
+    if (!isArchivedCodexRolloutPath(transcriptPath)) {
       return { accountHome, transcriptPath }
     }
+    archived ??= { accountHome, transcriptPath }
+  }
+  if (archived) {
+    return archived
   }
   // Wrong-home fallback silently turns resume into a blank chat under the old name.
   throw agentSessionRefusalError('agent_session_identity_required', {

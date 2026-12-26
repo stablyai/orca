@@ -5,12 +5,13 @@ import { botOnSetup } from '../../../shared/bots/settings/bot-agent-setup'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { restoreGoogleSetupCard } from '../../google/google-setup-chat-cards'
 import { googleSetupRuns } from '../../google/google-setup-runs'
-import { sameBotHome, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { sameBotHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
+import { claimReplacedChatItemUploads } from '../items/bot-item-attachment-claims'
 import {
   carryOpenBotRequests,
   deliverCarriedRequests
@@ -34,6 +35,8 @@ export async function handOverReplacedBotChatRuns(
   if (!replacedSessionId || replacedSessionId === nextSessionId) {
     return
   }
+  // Before the handover's notice can start the next chat's first turn.
+  await claimReplacedChatItemUploads(runtime.botItems, bot.id, replacedSessionId, nextSessionId)
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null
   const carried = isBotHandoverSuppressed(bot.id)

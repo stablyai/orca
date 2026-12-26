@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { SSH_RUNTIME_DURATION_BUCKETS } from './telemetry-ssh-runtime-event-schemas'
+import {
+  SSH_RUNTIME_DURATION_BUCKETS,
+  SSH_RUNTIME_HOST_NODE_MAJOR_VALUES
+} from './telemetry-ssh-runtime-event-schemas'
 
 // Measure relay retirement with closed enums; hostnames, users, paths, logs and raw errors would identify machines.
 
@@ -190,7 +193,48 @@ export const sshHostServerLegacyRelayBridgeSchema = lazyZodSchema(() =>
       phase: z.enum(['connected', 'terminal_exited', 'active']),
       // Bridged terminals when the host connected or was active; `none` on an exit row.
       terminals: z.enum(SSH_HOST_SERVER_LEGACY_RELAY_BRIDGE_TERMINAL_VALUES),
+      // Node major running or bridging the legacy relay when known; omitted when unprobed.
+      host_node_major: z.enum(SSH_RUNTIME_HOST_NODE_MAJOR_VALUES).optional(),
       ...createHostFields()
     })
     .strict()
+)
+
+export const SSH_HOST_SERVER_BUN_SKIP_VALUES = [
+  'low_disk',
+  'disk_unknown',
+  /** The host itself recorded that this Bun version failed there. */
+  'failed_on_host',
+  'moved_to_node',
+  'not_published',
+  'host_record_unreadable',
+  'download_failed',
+  'download_no_space',
+  'install_failed'
+] as const
+
+/** Which runtime serves a Linux host while the Bun server rolls out, and what kept a host on Node. */
+export const sshHostServerRuntimeSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('phase', [
+    z
+      .object({
+        phase: z.literal('serving'),
+        runtime: z.enum(['bun', 'node']),
+        start_ms: z.number().int().nonnegative().optional(),
+        uptime_minutes: z.number().int().nonnegative().optional(),
+        /** The server process alone; its terminal daemon is Node either way. */
+        memory_mb: z.number().int().nonnegative().optional()
+      })
+      .strict(),
+    z
+      .object({
+        phase: z.enum(['downloaded', 'installed']),
+        duration_ms: z.number().int().nonnegative(),
+        bytes: z.number().int().nonnegative()
+      })
+      .strict(),
+    z
+      .object({ phase: z.literal('skipped'), reason: z.enum(SSH_HOST_SERVER_BUN_SKIP_VALUES) })
+      .strict()
+  ])
 )
