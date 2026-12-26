@@ -58,6 +58,7 @@ export const BOT_ITEMS_OPS = [
   'latestEventId',
   'owedMail',
   'owedCommentAttachmentUploads',
+  'commentAttachmentUploads',
   'markMailSent',
   'prWatchByPr',
   'prWatchArm',
