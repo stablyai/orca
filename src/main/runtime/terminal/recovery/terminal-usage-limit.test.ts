@@ -205,19 +205,19 @@ describe('TerminalUsageLimit', () => {
             }
           }
         })
-        const run = db.createRun({
+        const run = db.runs.createRun({
           objective: 'collect a report',
           coordinatorHandle: 'coordinator',
           coordinatorPaneKey: 'coordinator-tab:coordinator-leaf'
         })
-        const task = db.createTask({ spec: 'inspect a file', runId: run.id })
-        const { dispatch } = db.createStartingWorkerDispatch({
+        const task = db.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+        const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
           creator: { kind: 'system' },
           maxDepth: 10,
           taskId: task.id,
           startOptions: { topology: 'current', agent: 'claude' }
         })
-        db.prepareStartingWorkerAuthority({
+        db.workerAuthority.prepareStartingWorkerAuthority({
           dispatchId: dispatch.id,
           handle: PTY_ID,
           paneKey: PANE_KEY,
@@ -227,7 +227,7 @@ describe('TerminalUsageLimit', () => {
           effects: [],
           setupState: 'not_applicable'
         })
-        db.markWorkerDispatchReady(dispatch.id)
+        db.workerDispatches.markWorkerDispatchReady(dispatch.id)
         const stops = new TerminalWorkerTurnStops({
           getDb: () => db,
           getHandle: h.currentPtyId,
@@ -246,7 +246,7 @@ describe('TerminalUsageLimit', () => {
         h.trigger.observe(change)
         stops.observe(change)
         const outcome = h.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
-        const reports = () => db.getUnreadRunMailbox(run.id, 20, ['escalation'])
+        const reports = () => db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
         if (delivery === 'timeout') {
           await vi.advanceTimersByTimeAsync(89_999)
           expect(h.currentPtyId()).toBe('pty-1-next')

@@ -11,7 +11,7 @@ import { onBotHostCameBack, useBotHostLinkReadFailed } from '@/lib/bot-host-link
 import { isBotHostAway } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GroupItemOwner } from '../groups/bot-group-items-scope'
 import { groupMemberKeys } from '../groups/bot-group-members-dialog-roster'

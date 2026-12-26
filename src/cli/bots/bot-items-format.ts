@@ -6,7 +6,7 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
-import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
+import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,

@@ -4,7 +4,7 @@ import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
 import type React from 'react'
 
-import type { BotWorkspaceTask } from '../../../../../../shared/bots/bot-chat-tree'
+import type { BotWorkspaceTask } from '../../../../../../shared/bots/chat-tree/bot-chat-tree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'

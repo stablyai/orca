@@ -288,7 +288,7 @@ export async function composeDesktopCore(
   bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
-  await repairDuplicatePtyPanesOnStart(store, runtime)
+  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime)
   registerAgentCliConsent(runtime, store)
   runtime.agentCliAutoUpdate().activate()
   logStartupMilestone('services-initialized')

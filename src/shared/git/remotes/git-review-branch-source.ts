@@ -60,7 +60,10 @@ function mappedPushBranch(spec: string, branch: string): string | null {
   return target.replace(/^refs\/heads\//, '')
 }
 
-export type GitReviewBranchSourceResolver = (branch: string) => GitReviewBranchSource | Error
+export type GitReviewBranchSourceResolver = {
+  resolve: (branch: string) => GitReviewBranchSource | Error
+  remoteNames: string[]
+}
 
 /** One repository snapshot resolves any queried branch lazily, avoiding per-branch allocation for the whole repo. */
 export async function createGitReviewBranchSourceResolver(
@@ -109,7 +112,7 @@ export async function createGitReviewBranchSourceResolver(
     return result
   }
   const resolved = new Map<string, GitReviewBranchSource | Error>()
-  return (branch: string): GitReviewBranchSource | Error => {
+  const resolve = (branch: string): GitReviewBranchSource | Error => {
     const cached = resolved.get(branch)
     if (cached) {
       return cached
@@ -213,6 +216,7 @@ export async function createGitReviewBranchSourceResolver(
     resolved.set(branch, result)
     return result
   }
+  return { resolve, remoteNames: [...remotes.keys()] }
 }
 
 /** `gh pr checkout` tracks refs/pull/N/head when it cannot push to the fork's branch. */

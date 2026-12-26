@@ -12,6 +12,7 @@ import type {
   ManagedDataAccountsState
 } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -171,7 +172,11 @@ export function ManagedDataAccountsSection({
               void window.api.ui
                 .writeClipboardText(command)
                 .then(() => setCopied(true))
-                .catch((cause: unknown) => setError(String(cause)))
+                .catch((cause: unknown) => {
+                  if (!isSupersededClipboardWriteError(cause)) {
+                    setError(String(cause))
+                  }
+                })
             }}
           >
             <Copy />

@@ -13,7 +13,7 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import { openBotFromSidebar } from './rows/BotRow'
 import type { BotSearchEntry } from './rows/BotSearchResultRow'
 import { pruneBotAutoUnfoldMemory } from './bot-auto-unfold-memory'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { pruneBotSidebarChildren } from './bot-sidebar-child-presence'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
 import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'

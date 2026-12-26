@@ -2,7 +2,7 @@
 // Chat of the person it was for, including the reports of workers a room member started once that
 // member's chat closes.
 import type { Bot } from '../../../shared/bot-types'
-import type { BotGroupMember } from '../../../shared/bots/bot-group'
+import type { BotGroupMember } from '../../../shared/bots/groups/bot-group'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -11,11 +11,11 @@ import {
   botChatTakingMail,
   botChatTakingMailNow
 } from '../../runtime/rpc/methods/bots-chats'
-import { runtimeBotChats } from '../bot-chat-session'
+import { runtimeBotChats } from './bot-chat-session'
 import { handOverBotChatToHome, isBotHandoverSuppressed } from '../runs/bot-side-chat-handover'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import type { BotItemRecord } from '../items/bot-items-schema'
-import { botHome } from '../../../shared/bots/bot-home-of'
+import { botHome } from '../../../shared/bots/chats/bot-home-of'
 
 /** The session mail for `chatId` reaches; its person's Home Chat once that chat takes none (a room
  *  deleted or left, a chat closed), so item changes and worker reports are never left without a reader. */

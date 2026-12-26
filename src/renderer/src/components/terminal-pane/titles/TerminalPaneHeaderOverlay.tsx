@@ -4,6 +4,7 @@ import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
 import { MessageSquarePlus, SquareTerminal, X } from 'lucide-react'
+import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { Button } from '@/components/ui/button'
@@ -195,13 +196,18 @@ export default function TerminalPaneHeaderOverlay({
               if (isImeCompositionKeyDown(event)) {
                 return
               }
-              if (event.key === 'Enter') {
-                onRenameSubmit()
-              } else if (event.key === 'Tab') {
+              if (event.key === 'Tab') {
                 // Commit Tab explicitly because headless/SSH focus may not blur; submitting closes the editor and makes later blur inert.
                 onRenameSubmit()
-              } else if (event.key === 'Escape') {
-                onRenameCancel()
+              } else if (event.key === 'Enter' || event.key === 'Escape') {
+                // Otherwise the Enter also reaches the terminal that takes the focus below.
+                event.preventDefault()
+                if (event.key === 'Enter') {
+                  onRenameSubmit()
+                } else {
+                  onRenameCancel()
+                }
+                focusPanePreservingOverlays(pane)
               }
             }}
             onBlur={onRenameBlur}
@@ -324,6 +330,7 @@ export default function TerminalPaneHeaderOverlay({
                         onClick={(event) => {
                           event.stopPropagation()
                           onRemoveTitle(pane.id)
+                          focusPanePreservingOverlays(pane)
                         }}
                         aria-label={t(
                           'auto.components.terminal.pane.TerminalPane.f984ab2a30',

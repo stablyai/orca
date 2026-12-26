@@ -9,7 +9,7 @@ import {
   type BotChatTranslate,
   type BotChatTreeChat,
   type ChatFoldCounts
-} from '../bot-chat-tree'
+} from '../chat-tree/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
   botSidebarLineNotes,

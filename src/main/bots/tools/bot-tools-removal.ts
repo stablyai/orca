@@ -10,7 +10,7 @@ import {
   runBotToolsCli,
   type BotToolsCli,
   type BotToolsHome
-} from '../bot-tools-host'
+} from './bot-tools-host'
 
 /** Both CLIs keep one sign-in per account by name and URL, so another bot's same tool uses it too. */
 async function signInShared(cli: BotToolsCli, server: BotToolServer | undefined): Promise<boolean> {

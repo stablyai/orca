@@ -93,6 +93,7 @@ export function peerRunDispatchStateStatements(
   removed: string,
   progress = false
 ): [string, string] {
+  // An empty note is a cleared one; every home reads it as none.
   // A newer note replaces the pending snapshot at a new sequence, past any concurrent pull.
   const id = progress ? `'${PROGRESS_ID_PREFIX}' || dispatch_id` : `'state_' || ${SEQUENCE}`
   return queueItemStatements(
@@ -104,7 +105,8 @@ export function peerRunDispatchStateStatements(
          'correctedUnobservedPrompt', json('${corrected}'),
          'removed', ${removed}${
            progress
-             ? ", 'progress', json_object('note', NEW.progress_note, 'updatedAt', NEW.progress_updated_at)"
+             ? `, 'progress', json_object('note', coalesce(NEW.progress_note, ''),
+                'updatedAt', coalesce(NEW.progress_updated_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))`
              : ''
          }
        ) AS payload
@@ -199,7 +201,6 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       CREATE TRIGGER trg_peer_run_dispatch_progress
       AFTER UPDATE OF progress_note, progress_updated_at ON dispatch_contexts
       WHEN NEW.status = 'dispatched'
-        AND NEW.progress_note IS NOT NULL AND NEW.progress_updated_at IS NOT NULL
         AND (NEW.progress_note IS NOT OLD.progress_note OR NEW.progress_updated_at IS NOT OLD.progress_updated_at)
         AND EXISTS (SELECT 1 FROM peer_runs WHERE run_id = NEW.run_id AND state = 'open')
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL', true))}
