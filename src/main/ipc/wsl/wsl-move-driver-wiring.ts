@@ -58,6 +58,7 @@ import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
+import { readWslFoldersPresent } from './wsl-move-new-host-folders'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -210,6 +211,7 @@ export function createWslMoveDriverDeps(
       ]
     }),
     ...wslMoveMappedDrivePorts(store),
+    foldersPresent: readWslFoldersPresent,
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
     refreshTerminals: () => runtime.wslMoveTerminals.refresh(),
     listPanes: (scope) => listWslMovePanes(facts, scope),
