@@ -78,6 +78,7 @@ function SessionHistoryList({
       renderSectionHeader={({ section }) => (
         <SectionHeader
           title={section.label}
+          clipMiddle
           trailing={String(section.data.length)}
           first={section === sections[0]}
         />
