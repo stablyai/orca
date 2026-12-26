@@ -61,6 +61,7 @@ export function createSequenceParts(
     layout,
     tabs,
     workers,
+    pruning: later.pruning,
     registry: later.registry
   })
   const pruning = new PtyPruningPart({
