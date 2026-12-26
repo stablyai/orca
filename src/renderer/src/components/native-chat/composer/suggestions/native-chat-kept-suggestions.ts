@@ -51,8 +51,10 @@ function write(scopeKey: string, next: KeptSuggestions): void {
     chats.set(key, { ...readNativeChatKeptSuggestions(key), items: [] })
   }
   if (chats.size > MAX_REMEMBERED_CHATS) {
-    const oldest = [...chats].find(([, kept]) => kept.items.length === 0)
-    chats.delete(oldest![0])
+    const empty = [...chats].filter(([, kept]) => kept.items.length === 0)
+    // A chat with no ids goes first: only ids stop the host restating a handled suggestion.
+    const oldest = empty.find(([, kept]) => kept.latestId === null) ?? empty[0]
+    chats.delete(oldest[0])
   }
   for (const key of [scopeKey, ...evicted]) {
     notify(key)

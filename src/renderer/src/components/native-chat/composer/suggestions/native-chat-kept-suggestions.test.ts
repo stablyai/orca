@@ -4,6 +4,8 @@ import type { NativeChatPromptSuggestionKeep } from '#shared/native-chat/setting
 import { useAppStore } from '@/store'
 import {
   ageNativeChatKeptSuggestions,
+  dismissNativeChatKeptSuggestion,
+  followNativeChatConversation,
   keepNativeChatSuggestion,
   readNativeChatKeptSuggestions
 } from './native-chat-kept-suggestions'
@@ -34,4 +36,17 @@ it('lowering the setting removes expired suggestions for good, in every chat', (
   for (const chat of ['first', 'second']) {
     expect(readNativeChatKeptSuggestions(chat).items.map(({ text }) => text)).toEqual(['newer'])
   }
+})
+
+// Regression: opening many other chats forgot the dismissal, so the host restating it brought it back.
+it('keeps a dismissed suggestion gone however many other chats are opened', () => {
+  keepNativeChatSuggestion('dismissed', { id: '1', text: 'handled' })
+  dismissNativeChatKeptSuggestion('dismissed', '1')
+  for (let chat = 0; chat < 400; chat++) {
+    followNativeChatConversation(`opened-${chat}`, 'journal', false)
+  }
+
+  keepNativeChatSuggestion('dismissed', { id: '1', text: 'handled' })
+
+  expect(readNativeChatKeptSuggestions('dismissed')).toMatchObject({ items: [], dismissedId: '1' })
 })
