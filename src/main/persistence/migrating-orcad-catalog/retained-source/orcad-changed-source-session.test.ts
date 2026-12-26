@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as appEnvironment from '../../../../shared/app-lifecycle/app-environment'
+import type { OrcadMigrationSourceCutoverPhase } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -105,9 +106,12 @@ const addRepo = (id: string, path: string): unknown =>
     connectionId: TARGET.id
   })
 
-function saveOverSsh(openFilesByWorktree: Record<string, PersistedOpenFile[]>): void {
+function saveOverSsh(
+  openFilesByWorktree: Record<string, PersistedOpenFile[]>,
+  visitedAt = 1
+): void {
   const lastVisitedAtByWorktreeId = Object.fromEntries(
-    Object.keys(openFilesByWorktree).map((worktreeId) => [worktreeId, 1])
+    Object.keys(openFilesByWorktree).map((worktreeId) => [worktreeId, visitedAt])
   )
   store.parts.sessionSnapshots.setWorkspaceSession(
     { ...getDefaultWorkspaceSession(), openFilesByWorktree, lastVisitedAtByWorktreeId },
@@ -115,13 +119,16 @@ function saveOverSsh(openFilesByWorktree: Record<string, PersistedOpenFile[]>): 
   )
 }
 
-function writeCommittedMove(supersedesMigrationId?: string): string {
+function writeCommittedMove(
+  supersedesMigrationId?: string,
+  phase: OrcadMigrationSourceCutoverPhase = 'destination-committed'
+): string {
   const manifest = createOrcadMigrationManifest(store, TARGET, { destinationEnvironmentId: ENV })
   writeOrcadMigrationSourceCutover(directory, {
     version: 1,
     ...(supersedesMigrationId ? { supersedesMigrationId } : {}),
     migrationId: manifest.migrationId,
-    phase: 'destination-committed',
+    phase,
     startedAt: manifest.createdAt,
     updatedAt: manifest.createdAt,
     destinationEnvironmentId: ENV,
@@ -284,6 +291,76 @@ it('offers a text typed in the older Orca beside the one of the server, once', a
   await store.flushPendingOrThrowAsync()
   await launch()
   expect(textsIn(await readHost(SERVER), MOVED)).toEqual(['typed later'])
+})
+
+async function restart(): Promise<void> {
+  await store.flushPendingOrThrowAsync()
+  partitions.overlay.flushOrThrow()
+  await launch()
+}
+
+it('offers a text typed in the older Orca when it changed nothing else, once', async () => {
+  await moveAndTypeOnServer()
+  saveOverSsh({
+    [MOVED]: [file(MOVED, 'a.ts', 'moved'), file(MOVED, 'c.ts', 'typed in the older Orca')]
+  })
+  await restart()
+
+  expect(await call('session:list-host-ids')).not.toContain(SSH)
+  const read = await readHost(SERVER)
+  expect(textsIn(read, MOVED)).toEqual(['typed on the server', 'typed in the older Orca'])
+  partitions.applyDesktopOverlayPatch(ENV, 'main', {
+    draftsRemove: (read.openFilesByWorktree?.[MOVED] ?? []).map(draftKey)
+  })
+  await restart()
+  expect(textsIn(await readHost(SERVER), MOVED)).toEqual([])
+})
+
+it('does not bring back a moved text edited before the window settled on the server', async () => {
+  await moveUnsavedText()
+  const edited = { ...file(MOVED, 'a.ts', 'edited since'), runtimeEnvironmentId: ENV }
+  store.parts.sessionSnapshots.setWorkspaceSession(
+    { ...getDefaultWorkspaceSession(), openFilesByWorktree: { [MOVED]: [edited] } },
+    SERVER
+  )
+  await restart()
+  expect(textsIn(await readHost(SERVER), MOVED)).toEqual(['edited since'])
+})
+
+/** By a version that recorded only the move, not its texts. */
+async function moveWithoutRecordOfTexts(): Promise<void> {
+  addRepo('repo-1', '/srv/app')
+  saveOverSsh({ [MOVED]: [file(MOVED, 'a.ts', 'moved, discarded since')] })
+  writeCommittedMove()
+  store.parts.sshTargets.updateSshTarget(TARGET.id, { orcadFence: { environmentId: ENV } })
+}
+
+it('keeps the moved texts of an earlier version to itself, and offers one typed after that', async () => {
+  await moveWithoutRecordOfTexts()
+  await restart()
+  expect(textsIn(await readHost(SERVER), MOVED)).toEqual([])
+
+  saveOverSsh({
+    [MOVED]: [file(MOVED, 'a.ts', 'moved, discarded since'), file(MOVED, 'c.ts', 'typed later')]
+  })
+  await restart()
+  expect(textsIn(await readHost(SERVER), MOVED)).toContain('typed later')
+})
+
+it('offers a text typed before this version when the older Orca opened the project since the move', async () => {
+  await moveWithoutRecordOfTexts()
+  saveOverSsh({ [MOVED]: [file(MOVED, 'c.ts', 'typed before the update')] }, Date.UTC(2100, 0))
+  await restart()
+  expect(textsIn(await readHost(SERVER), MOVED)).toEqual(['typed before the update'])
+})
+
+it('still shows an added project in the old session while its own move is not finished', async () => {
+  const firstMove = await moveAndTypeOnServer()
+  useOlderOrca([])
+  await restart()
+  await readHost(SSH)
+  writeCommittedMove(firstMove, 'destination-staged')
+  expect(textsIn(await readHost(SSH), ADDED)).toEqual(['in the added project'])
 })
 
 it('leaves a text the server holds already as the window saved it', async () => {

@@ -22,8 +22,29 @@ const textHash = (text: PersistedOpenFile): string =>
 const offeredId = (text: PersistedOpenFile): string => `offered-text:${textHash(text)}`
 const movedId = (text: PersistedOpenFile): string => `moved-text:${textHash(text)}`
 
-export const handedOverTextIds = (drafts: MovedDrafts['drafts']): string[] =>
-  Object.values(drafts).flatMap((files) => unsavedDraftFiles(files).map(movedId))
+/** Every text the old session held at that time is recorded, so any other one was typed there since. */
+const textsRecordedId = (migrationId: string): string => `old-session-texts-recorded:${migrationId}`
+
+export const oldSessionTextIds = ({
+  migrationId,
+  drafts
+}: Pick<MovedDrafts, 'migrationId' | 'drafts'>): string[] => [
+  ...Object.values(drafts).flatMap((files) => unsavedDraftFiles(files).map(movedId)),
+  textsRecordedId(migrationId)
+]
+
+export function holdsTextsTypedSince(
+  { movesWithEditsHandled }: PersistedServerOverlay,
+  { migrationId, drafts }: Pick<MovedDrafts, 'migrationId' | 'drafts'>
+): boolean {
+  const handled = new Set(movesWithEditsHandled)
+  return (
+    handled.has(textsRecordedId(migrationId)) &&
+    Object.values(drafts).some((files) =>
+      unsavedDraftFiles(files).some((text) => !handled.has(movedId(text)))
+    )
+  )
+}
 
 /** The texts no window of this server was given yet, one record per file, with their ids; null when none is new. */
 export function newOlderSessionDrafts(
