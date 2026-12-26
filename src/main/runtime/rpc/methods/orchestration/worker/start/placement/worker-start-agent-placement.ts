@@ -142,7 +142,10 @@ async function placeWorkerAgentInWorktree(
   const reopened =
     existing &&
     (args.params.archivedResume
-      ? await reopenArchivedWorker(args.runtime, args.db, { ...args, worktreeId: existing.id })
+      ? await reopenArchivedWorker(args.runtime.parts.mobileTerminals, args.db, {
+          ...args,
+          worktreeId: existing.id
+        })
       : await args.followUp?.reopen?.(
           args.dispatchId,
           args.launch.preferences,

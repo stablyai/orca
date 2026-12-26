@@ -47,14 +47,14 @@ export async function forgetChatLeftBehind(
       console.warn('[chat-move] the chat holding the conversation reopened; kept', holderSessionId)
       return false
     }
-    const tabShown = host.isSessionTabVisible(holderSessionId)
+    const tabShown = host.tabs.isSessionTabVisible(holderSessionId)
     const deleted = await host.deps.store.forgetIdleChat(
       { sessionId: holderSessionId, location: record.location, idleBefore: Date.now() },
       async () => atRestHoldingIt()
     )
     if (deleted === true) {
       if (tabShown) {
-        await host.setSessionTabVisibility(holderSessionId, false).catch(() => undefined)
+        await host.tabs.setSessionTabVisibility(holderSessionId, false).catch(() => undefined)
       }
       host.mutations.removeStatus([{ sessionId: holderSessionId, agent: record.provider }])
     }

@@ -42,12 +42,12 @@ function receiptText(value: WorkerMoveReceipt): string {
 }
 
 export const ORCHESTRATION_WORKER_MOVE_HANDLER: Record<string, CommandHandler> = {
-  'orchestration worker-move': async ({ flags, client, json, cwd }) => {
+  'orchestration worker-move': async ({ flags, client, json }) => {
     const dispatch = getRequiredStringFlag(flags, 'dispatch')
     if (flags.has('cancel')) {
       const cancelled = await client.call<WorkerMoveCancelReceipt>(
         'orchestration.workerMoveCancel',
-        { dispatch, from: await resolveCoordinatorTerminalHandle(flags, cwd, client) }
+        { dispatch, from: await resolveCoordinatorTerminalHandle(flags, client) }
       )
       printResult(
         cancelled,
@@ -61,7 +61,7 @@ export const ORCHESTRATION_WORKER_MOVE_HANDLER: Record<string, CommandHandler> =
       {
         dispatch,
         to: getRequiredStringFlag(flags, 'to'),
-        from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
+        from: await resolveCoordinatorTerminalHandle(flags, client),
         repo: getOptionalStringFlag(flags, 'repo'),
         ...(flags.has('force') ? { force: true } : {}),
         ...(flags.has('lost') ? { lost: true } : {})

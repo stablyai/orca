@@ -122,7 +122,7 @@ async function describeNativeChat(
       if (host.hasSession(sessionId)) {
         await host.close(sessionId, 'user-close')
       }
-      await host.setSessionTabVisibility(sessionId, false).catch(() => undefined)
+      await host.tabs.setSessionTabVisibility(sessionId, false).catch(() => undefined)
     }
   }
 }

@@ -174,7 +174,13 @@ function createRollback({ window, host, records, tabs }: WorkerRecoveryDeps) {
   })
 }
 
-function createRestartResume({ window, host, orchestration, mobileTerminals, workers }: WorkerRecoveryDeps) {
+function createRestartResume({
+  window,
+  host,
+  orchestration,
+  mobileTerminals,
+  workers
+}: WorkerRecoveryDeps) {
   const resume = new TerminalWorkerRestartResume({
     ...reopenedWorkerTerminals(host.service, mobileTerminals),
     // A headless worker host has no one to accept an offer: its operator turns resume on by env.

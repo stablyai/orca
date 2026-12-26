@@ -3,6 +3,7 @@ import { getConnectionExecutionHostId } from '../../../../../../../shared/execut
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import type { MobileTerminals } from '../../../../../terminal/launch/mobile-terminals-contract'
 import {
   carryWorkerResumeSession,
   type WorkerResumeSession
@@ -163,7 +164,7 @@ export function carryArchivedResumeSession(
 
 /** Brings the archived conversation back in the restored worktree; null lets a fresh agent start. */
 export async function reopenArchivedWorker(
-  runtime: Pick<OrcaRuntimeService, 'resumeAgentSessionInWorkspace'>,
+  mobileTerminals: Pick<MobileTerminals, 'resumeAgentSessionInWorkspace'>,
   db: OrchestrationDb,
   args: {
     params: WorkerStartInput
@@ -186,7 +187,7 @@ export async function reopenArchivedWorker(
     resume.repoSelector
   )
   return reopenWorkerTerminal(
-    runtime,
+    mobileTerminals,
     args.worktreeId,
     resume.session,
     args.dispatchId,

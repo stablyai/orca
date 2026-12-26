@@ -76,7 +76,16 @@ export const ORCHESTRATION_PEER_ACCOUNT_GRANT_METHODS = [
           { effectsApplied: false }
         )
       }
-      return switchWorkerAccount(runtime, params, orchestrationCaller.peerRun)
+      return switchWorkerAccount(
+        {
+          getOrchestrationDb: () => runtime.getOrchestrationDb(),
+          closeTerminal: (handle) => runtime.closeTerminal(handle),
+          resumeWorkerOnSwitchedAccount: (dispatchId, change) =>
+            runtime.parts.recovery.resumeWorkerOnSwitchedAccount(dispatchId, change)
+        },
+        params,
+        orchestrationCaller.peerRun
+      )
     }
   }),
   defineOrchestrationMethod({

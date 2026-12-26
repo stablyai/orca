@@ -89,7 +89,7 @@ export async function restoreChatHere(
   }
   if (params.name) {
     await getStructuredAgentSessionHost()
-      ?.setUserConversationName(sessionId, params.name, 'rename')
+      ?.mutations.setUserConversationName(sessionId, params.name, 'rename')
       .catch(() => undefined)
   }
   return { sessionId, worktreeId: restored.worktreeId, branch: restored.branch, agent }
