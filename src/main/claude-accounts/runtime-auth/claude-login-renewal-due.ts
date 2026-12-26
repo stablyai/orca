@@ -19,7 +19,7 @@ const MAX_LOGIN_TTL_MS = 5 * 60_000
 const RENEWAL_CACHE_LIMIT = 16
 export type ClaudeLoginCheck = {
   due: boolean
-  /** Missing when the saved credentials could not be read. */
+  /** Missing when the saved credentials could not be read or changed during the read. */
   mcpLogins?: readonly ClaudeMcpOAuthEntry[]
 }
 const renewalChecks = new Map<string, { validUntil: number; check: Promise<ClaudeLoginCheck> }>()
@@ -123,7 +123,7 @@ export async function checkClaudeLogin(
             : undefined
         const refreshExpires = refreshTokenExpiresAt ?? Infinity
         if (renewalAt !== undefined && renewalAt <= checkedAt && checkedAt < refreshExpires) {
-          return { due: true }
+          return { due: true, ...(unavailable ? {} : { mcpLogins: mcpOAuthServers }) }
         }
         if (unavailable) {
           return { due: false }
