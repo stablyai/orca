@@ -40,7 +40,7 @@ function antigravityRestart(
       return saved.auth === 'gemini-api-key' ? 'keyToPlatform' : 'platformOn'
     case 'gemini-api-key':
       return saved.auth === 'agent-platform' ? 'platformToKey' : 'keyOn'
-    default:
+    case undefined:
       return 'unknown'
   }
 }
