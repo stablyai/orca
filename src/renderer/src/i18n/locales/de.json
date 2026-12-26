@@ -6431,7 +6431,7 @@
               "AssigneesEditor": {
                 "529fec247b": "Wird geladen…",
                 "98914e6b36": "Zugewiesen an:",
-                "94a4e6e4fa": "keine"
+                "94a4e6e4fa": "niemand"
               },
               "Comments": {
                 "fd5cccd138": "Kommentieren",
@@ -6461,7 +6461,7 @@
             }
           },
           "ProjectRoadmap": {
-            "be52f7b6db": "Diese Zeitplanansicht hat kein Datums- oder Iterationsfeld zum Positionieren von Elementen. Daher zeigt Orca sie als Liste an.",
+            "be52f7b6db": "Diese Roadmap-Ansicht hat kein Datums- oder Iterationsfeld zum Positionieren von Elementen. Daher zeigt Orca sie als Liste an.",
             "6405e036e0": "Monat",
             "f2b1cabef7": "Quartal",
             "b6afc6fe45": "Jahr",
@@ -6546,8 +6546,8 @@
           "authorCount_other": "{{count}} Autoren",
           "filterPullRequests": "Pull Requests filtern",
           "filterIssues": "Issues filtern",
-          "filterOrTypeLogin": "Filtern oder Anmeldenamen eingeben...",
-          "filterLabels": "Labels filtern..."
+          "filterOrTypeLogin": "Filtern oder Anmeldenamen eingeben…",
+          "filterLabels": "Labels filtern…"
         },
         "github": {
           "rate": {
@@ -6639,7 +6639,7 @@
               "ee3d2caabd": "Issues",
               "5f79bc76b0": "Zurück zu den Projekten",
               "aac9a4afc6": "In Linear öffnen",
-              "7616c986c6": "{{value0}} Issues öffnen",
+              "7616c986c6": "Issues in {{value0}} öffnen",
               "openInLinear": "{{value0}} in Linear öffnen",
               "93e1f6bfca": "Wird geladen",
               "linearLoginUnreadable": "Die gespeicherten Linear-Anmeldedaten konnten nicht gelesen werden. Linear in den Einstellungen erneut verbinden.",
@@ -18647,7 +18647,7 @@
             "moreItems_other": "+{{count}} weitere"
           },
           "CreatePullRequest": {
-            "createInProgress": "PR wird erstellt...",
+            "createInProgress": "Wird erstellt…",
             "workspaceHostUnresolved": "Der Host des Arbeitsbereichs konnte nicht ermittelt werden. Den Arbeitsbereich aktualisieren und erneut versuchen.",
             "branchDiscoveryFailed": "Branch-Erkennung fehlgeschlagen."
           }
@@ -27569,9 +27569,9 @@
     "recentValidationFailed": "Zuletzt verwendete Dateien konnten nicht überprüft werden: {{error}}",
     "installRipgrepOnRemote": "<code>ripgrep</code> auf dem Remote-Host installieren, um Dateien schnell unter Beachtung der .gitignore-Regeln aufzulisten:",
     "scanTooLarge": "Suchlauf für „Schnellöffnen“ zu umfangreich ({{reason}}).",
-    "goToFileOrSymbolPlaceholder": "Zu Datei wechseln (oder #Symbol)...",
+    "goToFileOrSymbolPlaceholder": "Zu Datei wechseln (oder #Symbol)…",
     "workspaceSymbolsPrompt": "Mindestens 2 Zeichen nach # eingeben, um Symbole im Arbeitsbereich zu suchen.",
-    "workspaceSymbolsLoading": "Symbole werden gesucht...",
+    "workspaceSymbolsLoading": "Symbole werden gesucht…",
     "workspaceSymbolsEmpty": "Keine passenden Symbole."
   },
   "checksPanel": {
@@ -30885,7 +30885,7 @@
       "deletedBot": "Gelöschter Bot",
       "fieldLabel": "Bot oder Projekt",
       "fieldPlaceholder": "Bot oder Projekt auswählen",
-      "search": "Bots und Projekte durchsuchen...",
+      "search": "Bots und Projekte durchsuchen…",
       "searchEmpty": "Keine Bots oder Projekte entsprechen deiner Suche.",
       "resultsToLinear": "Ein Linear-Issue",
       "resultsToLinearNeedsLinear": "Ein Linear-Issue (zuerst Linear verbinden)",
