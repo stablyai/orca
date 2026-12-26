@@ -1,7 +1,7 @@
 // The runtime's items host, wired to its stores, chat records and bots.
 import { onBotItemMail } from './bot-item-comment-mail'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotChangeScope } from '../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../shared/bots/core/bot-change-scope'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { allLinks } from '../../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -20,7 +20,7 @@ import {
   fetchLiveBotItemPrState,
   type LivePrCheckResult
 } from './bot-item-close-guard'
-import { botItemsStoreFile } from '../bot-items-input'
+import { botItemsStoreFile } from './bot-items-input'
 import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'

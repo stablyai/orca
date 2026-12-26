@@ -4,7 +4,7 @@ import {
   USERNAME_PICKER_PREFIX,
   type BrowserPasswordFillRequest,
   type BrowserPasswordFillResult
-} from '../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 
 type PendingFill = {
   resolve: (result: BrowserPasswordFillResult) => void

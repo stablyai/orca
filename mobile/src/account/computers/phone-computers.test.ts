@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { sealComputerCode } from '../../../../src/shared/bots/bot-team-share-seal'
+import { sealComputerCode } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
 import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { connectMobileRelayForPairing } from '../../pairing/mobile-relay-physical-client'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as primitives } from '../../transport/encryption/mobile-paired-e2ee-primitives'

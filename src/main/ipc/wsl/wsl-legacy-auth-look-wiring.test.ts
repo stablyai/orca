@@ -162,6 +162,23 @@ it('looks once per launch, and never into a stopped distro or one whose host lef
   expect(run).toHaveBeenCalledTimes(1)
 })
 
+it('saves no proof from a look during which a drain met a sign-in', async () => {
+  const orca = await launch()
+  run.mockResolvedValue({ ...FREE, stdout: SIGN_IN_FOUND })
+  await orca.drain()
+  await vi.waitFor(async () => expect(await orca.left()).toBe(1))
+
+  let endLook = (_result: typeof FREE): void => {}
+  run.mockReturnValueOnce(new Promise((resolve) => (endLook = resolve)))
+  await orca.connect()
+  await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+  await orca.drain()
+  endLook(FREE)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(await orca.left()).toBe(1)
+  expect(await (await launch()).left()).toBe(1)
+})
+
 const proofFile = (): string => join(userData, 'wsl-codex-auth-free-distros.json')
 /** A folder in its place can be neither read nor removed as a file, on every platform. */
 const lockProof = (): void => {

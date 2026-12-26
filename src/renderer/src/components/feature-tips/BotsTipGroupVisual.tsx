@@ -6,7 +6,7 @@ import { BotGroupPeerRequestLine } from '@/components/bots/groups/BotGroupPeerRe
 import { NativeChatEventRow } from '@/components/native-chat/messages/events/NativeChatEventRow'
 import { NativeChatUserBubble } from '@/components/native-chat/messages/rows/NativeChatUserBubble'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotGroupMessage } from '../../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../../shared/bots/groups/bot-group'
 import { cueOn, GROUP_PAGE } from './bots-tip-timeline'
 import { BotsTipScroll, on } from './bots-tip-pieces'
 import { BotsTipWindowTabs } from './BotsTipWindowTabs'

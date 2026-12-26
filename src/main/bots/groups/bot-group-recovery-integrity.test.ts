@@ -2,10 +2,10 @@ import { expect, it, vi } from 'vitest'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-owner-narrowing'
-import { resumeBotGroupReplies } from '../bot-group-latest'
+import { resumeBotGroupReplies } from './bot-group-latest'
 import { botMailOwner } from './bot-group-runtime'
 import { busy, room, setup } from './bot-group-recovery.test-fixture'
-import { groupTurnSnapshot } from '../bot-journal-submission.test-fixture'
+import { groupTurnSnapshot } from '../chats/bot-journal-submission.test-fixture'
 
 const sleep = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('node:timers/promises', async (load) => ({

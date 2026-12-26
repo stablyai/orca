@@ -23,6 +23,18 @@ it('drops the note once the automations the move left off are turned on or delet
   })
   settleAutomationLeftDisabled(environment, 'automation.update', {
     id: 'nightly',
+    updates: { enabled: false }
+  })
+  settleAutomationLeftDisabled({ ...environment, id: 'earlier-env' }, 'automation.delete', {
+    id: 'nightly'
+  })
+  expect(getSshHostServerStatus('box')).toEqual({
+    ...managed,
+    automationsLeftDisabled: ['nightly', 'weekly']
+  })
+
+  settleAutomationLeftDisabled(environment, 'automation.update', {
+    id: 'nightly',
     updates: { enabled: true }
   })
   expect(getSshHostServerStatus('box')).toEqual({ ...managed, automationsLeftDisabled: ['weekly'] })

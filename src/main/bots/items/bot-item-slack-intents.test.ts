@@ -13,11 +13,11 @@ import {
   type BotItemSlackOrigin,
   type DirectSlackOriginCheck
 } from './bot-item-slack-origin'
-import type { BotItemBotActor, BotItemOwnerActor } from '../bot-items-input'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 
 const mockHost: { items: AgentJournalRenderItem[]; calls: boolean[] } = { items: [], calls: [] }
-vi.mock('../bot-chat-session', () => ({
+vi.mock('../chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async (a: { indexedOnly?: boolean }) => {

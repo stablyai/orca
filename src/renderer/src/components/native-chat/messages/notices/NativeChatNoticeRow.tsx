@@ -35,7 +35,7 @@ import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-cha
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   BOT_CONTEXT_NOTE_COPY,
   type BotContextChange

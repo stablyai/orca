@@ -6,7 +6,7 @@ import type {
   OpenTimingBand,
   OpenWorkspaceCountBucket
 } from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
-import type { StructuredAgentSessionReadOwner } from '../../components/native-chat/session/structured/read/structured-agent-session-read-owner-contract'
+import type { StructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 import type { WorkspaceActivationOutcome } from '../../lib/workspace/activation/worktree-activation-outcome'
 import { useAppStore } from '@/store/index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'

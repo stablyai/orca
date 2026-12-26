@@ -3,7 +3,7 @@ import {
   USERNAME_PICKER_PREFIX,
   type BrowserPasswordEntrySummary,
   type BrowserPasswordSuggestion
-} from '../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 
 export type BrowserPasswordMatchable = {
   origin: string

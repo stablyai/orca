@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
+import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import { liveDispatchMailboxes } from '../routing/live-dispatch-mailboxes'
 import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
 import type { MailboxDeliveryHold } from './mailbox-delivery-hold'
@@ -35,8 +36,8 @@ export function receiptMailboxOwnershipHold(
     : null
 }
 
-/** The mailbox a terminal's own check reads now, which mail to its handle reaches; null when it is
- *  remote-attached, whose Task mailbox only its home writes. */
+/** The mailbox a terminal's own check reads now, which mail to its handle reaches; null when
+ *  worker-stop fenced its Dispatch, or it is remote-attached, whose Task mailbox only its home writes. */
 function currentMailbox(
   db: OrchestrationDb,
   terminal: Pick<OrchestrationMailboxTerminal, 'handle' | 'paneKeys'>
@@ -51,7 +52,7 @@ function currentMailbox(
   for (const paneKey of paneKeys) {
     const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey)
     if (dispatch) {
-      return `dispatch:${dispatch.id}`
+      return dispatchReadsMail(dispatch) ? `dispatch:${dispatch.id}` : null
     }
   }
   return paneKeys.some((paneKey) => db.remoteStops.findActiveRemoteAttachmentForPane(paneKey))

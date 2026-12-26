@@ -11,7 +11,7 @@ import {
   NOW,
   openRunJournal
 } from './bot-run-background-work.test-fixture'
-import { watchBotTurnEnds } from '../bot-run-turn-watch'
+import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))

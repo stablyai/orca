@@ -3,6 +3,7 @@ import {
   LOOPBACK_LOCALHOST_HOSTS,
   normalizeLocalhostHostname
 } from '../../../../../shared/workspace/ports/localhost-worktree-labels'
+import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
 import {
   composeQuickOpenText,
@@ -63,6 +64,11 @@ export function historyHost(url: string): string {
 
 export function formatBrowserHistoryUrl(url: string): string {
   return stripWww(formatBrowserPaletteUrl(url))
+}
+
+export function isVisitedBrowserUrl(entries: readonly BrowserHistoryEntry[], url: string): boolean {
+  const normalizedUrl = normalizeBrowserHistoryUrl(url)
+  return entries.some((entry) => entry.normalizedUrl === normalizedUrl)
 }
 
 // Prepare lowercased URL/title once per open instead of rescanning them on every keystroke.

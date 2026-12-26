@@ -241,15 +241,16 @@ export function createBrowserPasswordFormScanner(
   const parseGroup = (
     root: BrowserPasswordFormRoot,
     inputs: readonly HTMLInputElement[],
-    purpose?: ScanPurpose
+    pickerInputs?: readonly HTMLInputElement[]
   ): ScannedPasswordForm | null => {
     const fields = inputs.map(describe).filter((field): field is DomPasswordField => field !== null)
     if (fields.length === 0) {
       return null
     }
     const pickerLabels =
-      purpose && root instanceof HTMLFormElement
-        ? (field: DomPasswordField) => (field.element.form === root ? submitLabels(root) : '')
+      pickerInputs && root instanceof HTMLFormElement
+        ? (field: DomPasswordField) =>
+            field.element.form === root ? submitLabels(root, pickerInputs, inputs) : ''
         : undefined
     const parsed = parsePasswordForm({ fields, text: formTextOf(root), pickerLabels })
     return parsed ? { root, signature: formSignatures.tokenFor(root), parsed } : null
@@ -308,7 +309,7 @@ export function createBrowserPasswordFormScanner(
       const root = formRootOf(input)
       const inputs = collectInputs()
       const group = inputs.filter((field) => formRootOf(field) === root)
-      const form = parseGroup(root, group, purpose)
+      const form = parseGroup(root, group, purpose ? inputs : undefined)
       if (form?.parsed.pickerOnly || purpose === 'username-fill') {
         // A password can belong to this form via form= even inside a different form.
         const ownsPassword = inputs.some(

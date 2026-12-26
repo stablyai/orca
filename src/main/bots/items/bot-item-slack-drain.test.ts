@@ -13,7 +13,7 @@ import { sanitizeSlackItemAskPayload } from '../../connector-cloud/connector-sla
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import { BotItemSlackDrain, type BotItemSlackDrainDeps } from './bot-item-slack-drain'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
-import type { BotItemBotActor, BotItemOwnerActor } from '../bot-items-input'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import type { BotItemsRemote } from './bot-items-ops'
 import { BotItemsStore } from './bot-items-store'
 

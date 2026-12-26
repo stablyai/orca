@@ -109,7 +109,7 @@ describe('send-bound in-chat switching edge invariants', () => {
     }
     const batchId = hostTestOperationId()
     expect(
-      await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+      await current.host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
         envelope: {
           ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', batchId),
           expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
@@ -155,7 +155,7 @@ describe('send-bound in-chat switching edge invariants', () => {
 
     await current.settleAccepted(running, 'running')
     expect(
-      await current.host.queuedMessageDelete(QUEUED_RIG_CALLER, {
+      await current.host.queued.queuedMessageDelete(QUEUED_RIG_CALLER, {
         envelope: current.envelope(
           { messageId: picked.value.queued.messageId },
           'agentSession.queuedMessageDelete',

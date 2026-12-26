@@ -1,6 +1,8 @@
 type SubmitButton = HTMLButtonElement | HTMLInputElement
 
 const LABEL_LIMIT = 100
+const BUTTON_LIMIT = 30
+const LABEL_ATTRIBUTES = '[aria-label], [aria-labelledby], [title], [alt]'
 
 function labelText(element: Element): string {
   const label = element.getAttribute('aria-label')?.slice(0, LABEL_LIMIT).trim()
@@ -30,7 +32,7 @@ function submitLabel(button: SubmitButton, root: Document | ShadowRoot): string 
     })
     const name = names.join(' ').trim()
     if (name) {
-      return name
+      return /[\p{L}\p{N}]/u.test(name) ? name : button.title || name
     }
   }
   let name = labelText(button)
@@ -40,23 +42,55 @@ function submitLabel(button: SubmitButton, root: Document | ShadowRoot): string 
   return /[\p{L}\p{N}]/u.test(name) ? name : button.title
 }
 
-export function submitLabels(form: HTMLFormElement): string {
-  const root = form.getRootNode()
+export function submitLabels(
+  form: HTMLFormElement,
+  inputs: readonly HTMLInputElement[],
+  group: readonly HTMLInputElement[]
+): string {
+  const root = Node.prototype.getRootNode.call(form)
   if (!(root instanceof Document || root instanceof ShadowRoot)) {
     return ''
   }
-  const labels: string[] = []
-  const scope = form.id ? root : form
-  const buttons = scope.querySelectorAll<SubmitButton>(
-    ':is(button, input[type="submit"], input[type="image"]):is([aria-label], [aria-labelledby], [title], [alt])'
+  // A named field can shadow form.elements.
+  const controls: HTMLFormControlsCollection = Reflect.get(
+    HTMLFormElement.prototype,
+    'elements',
+    form
   )
-  for (const button of buttons) {
-    if (button.form === form && (button.type === 'submit' || button.type === 'image')) {
-      labels.push(submitLabel(button, root).slice(0, LABEL_LIMIT))
-      if (labels.length === 30) {
+  const id = Element.prototype.getAttribute.call(form, 'id')
+  const inScope = (button: SubmitButton): boolean =>
+    button.matches(LABEL_ATTRIBUTES) && (Boolean(id) || Node.prototype.contains.call(form, button))
+  const buttons: SubmitButton[] = []
+  for (let i = 0; buttons.length < BUTTON_LIMIT; i++) {
+    const button = controls[i]
+    if (!button) {
+      break
+    }
+    if (
+      (button instanceof HTMLButtonElement || button instanceof HTMLInputElement) &&
+      button.type === 'submit' &&
+      inScope(button)
+    ) {
+      buttons.push(button)
+    }
+  }
+  // form.elements omits image buttons. Merge the two bounded lists in document order.
+  const ordinary = buttons.length
+  for (const input of id ? inputs : group) {
+    if (input.type === 'image' && input.form === form && inScope(input)) {
+      buttons.push(input)
+      if (buttons.length === ordinary + BUTTON_LIMIT) {
         break
       }
     }
   }
-  return labels.join('\n')
+  if (ordinary && buttons.length > ordinary) {
+    buttons.sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? 1 : -1
+    )
+  }
+  return buttons
+    .slice(0, BUTTON_LIMIT)
+    .map((button) => submitLabel(button, root).slice(0, LABEL_LIMIT))
+    .join('\n')
 }

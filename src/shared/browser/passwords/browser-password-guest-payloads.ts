@@ -8,7 +8,8 @@ import type {
   BrowserPasswordGuestRect,
   BrowserPasswordGuestSubmitted
 } from './browser-passwords-types'
-import { isPlainRecord } from '../../validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 // Why every guest payload is re-checked here: the preload runs in a page process that page code
 // may have compromised, so main treats its messages as untrusted input.
@@ -32,10 +33,6 @@ function isOptionalText(value: unknown, max: number): value is string | null {
 
 function isFormKind(value: unknown): value is BrowserPasswordFormKind {
   return typeof value === 'string' && FORM_KINDS.includes(value)
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 function readRect(value: unknown): BrowserPasswordGuestRect | null {

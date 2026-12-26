@@ -116,6 +116,16 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
   return { text: text + line.slice(last), spans }
 }
 
+const TABLE_DELIMITER = /^[\s:|-][\s:-]*\|[\s:|-]*$/
+
+/** Whether a line under a list item starts a quote, an empty item or a table instead of wrapping it. */
+function endsListItem(trimmed: string, next = ''): boolean {
+  return (
+    /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed) ||
+    (trimmed.includes('|') && TABLE_DELIMITER.test(next.trim()))
+  )
+}
+
 /** Where a line's indentation ends, up to `limit` columns, with tabs at stops of four. */
 function indentation(line: string, limit = Infinity): { at: number; column: number } {
   let at = 0
@@ -136,8 +146,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   const fence = createMarkdownFenceTracker()
   // A fence nested in a list item is indented; its code lines drop that many columns.
   let fenceIndent = 0
-  // A soft-wrapped line continues the paragraph above it.
-  let open = false
+  // A soft-wrapped line continues the paragraph or list item above it.
+  let open: 'paragraph' | 'item' | false = false
   let hardBreak: 'spaces' | 'backslash' | undefined
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
     const start = length + (out.length ? 1 : 0)
@@ -173,7 +183,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     if (
       !trimmed ||
       /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
-      /^[\s:|-][\s:-]*\|[\s:|-]*$/.test(trimmed)
+      TABLE_DELIMITER.test(trimmed)
     ) {
       open = false
     } else if (heading) {
@@ -188,8 +198,12 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       push(`${'\t'.repeat(level)}${item[3] ?? ''}`, {
         list: /\d/.test(item[2] ?? '') ? 'numbered' : 'bullet'
       })
-      open = false
-    } else if (open && !trimmed.startsWith('|')) {
+      open = item[3] ? 'item' : false
+    } else if (
+      open &&
+      !trimmed.startsWith('|') &&
+      !(open === 'item' && endsListItem(trimmed, lines[index + 1]))
+    ) {
       if (hardBreak === 'backslash') {
         out[out.length - 1] = out.at(-1)!.slice(0, -1)
         length -= 1
@@ -205,7 +219,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       spans.push(...joined.spans)
     } else {
       push(trimmed.replace(/^>\s?/, ''))
-      open = !trimmed.startsWith('|')
+      open = trimmed.startsWith('|') ? false : 'paragraph'
     }
     hardBreak = hardBreaks.get(index)
   }

@@ -26,6 +26,8 @@ export type GitWorktreeExecOptions = {
   includeCreatePreparations?: boolean
   admissionTier?: GitAdmissionTier
   spawnOnWorkerThread?: boolean
+  /** Background listings only: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
+  keepDistrosStopped?: boolean
   canStart?: () => boolean
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
 }
@@ -92,6 +94,11 @@ export const WORKTREE_LIST_TIMEOUT_MS = 30_000
 
 export const WORKTREE_CREATE_PREPARATION_TTL_MS = 5 * 60_000
 const WORKTREE_PREPARATION_OVERHEAD_BUDGET_MS = 5 * 60_000
+
+/** A discard waits for its removal, which runs under the checkout budget, plus the ownership checks before it. */
+export function preparedCheckoutDiscardWaitMs(): number {
+  return resolveWorktreeAddTimeoutMs() + WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS
+}
 
 export function preparationWorkBudget(options: GitWorktreeExecOptions, refresh: boolean): number {
   const checkout = resolveWorktreeAddTimeoutMs()

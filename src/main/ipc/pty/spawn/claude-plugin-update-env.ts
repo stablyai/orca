@@ -1,5 +1,10 @@
 import { getAgentLaunchExecutableName } from '../../../../shared/agent-launch/startup/agent-command-line-intent'
+import {
+  claudeResumeFolderLaunch,
+  withClaudeResumeFolderEnv
+} from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   choosesClaudePluginUpdates,
   hostChoosesClaudePluginUpdates
@@ -21,7 +26,8 @@ export async function keepClaudePluginUpdates(
     'args' | 'cwd' | 'codexRuntime' | 'expectedWslDistro' | 'preAdoptedStablePane'
   >,
   { env, command }: Pick<PtySpawnOptions, 'env' | 'command'>,
-  projectEnv: Readonly<Record<string, string>>
+  projectEnv: Readonly<Record<string, string>>,
+  shell: AgentStartupShell
 ): Promise<void> {
   // The saved launch config holds the user's own variables, never Orca's updater override.
   const userEnv = input.args.launchConfig?.agentEnv
@@ -36,14 +42,17 @@ export async function keepClaudePluginUpdates(
   ) {
     return
   }
-  const launch = resolveSetupAgentSequenceLaunchCommand(env, command)
+  const line = resolveSetupAgentSequenceLaunchCommand(env, command) ?? ''
+  // hostChoosesClaudePluginUpdates reads the folder a resume names, so those words hide no choice.
+  const folder = claudeResumeFolderLaunch(line, shell)
+  const launch = folder ? line.slice(0, folder.wordsStart) + line.slice(folder.claudeStart) : line
   if (
     /^(?:claude|orca(?:-dev|-ide)?)$/.test(getAgentLaunchExecutableName(launch)) &&
-    !COMMAND_SETS_OWN_ENVIRONMENT.test(launch ?? '') &&
+    !COMMAND_SETS_OWN_ENVIRONMENT.test(launch) &&
     !choosesClaudePluginUpdates(userEnv) &&
     !choosesClaudePluginUpdates(projectEnv) &&
     !choosesClaudePluginUpdates(env, true) &&
-    !(await hostChoosesClaudePluginUpdates(env, input.cwd))
+    !(await hostChoosesClaudePluginUpdates(withClaudeResumeFolderEnv(env, line, shell), input.cwd))
   ) {
     env.FORCE_AUTOUPDATE_PLUGINS = '1'
   }

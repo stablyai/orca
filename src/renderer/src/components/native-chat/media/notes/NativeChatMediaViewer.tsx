@@ -41,8 +41,6 @@ import {
 
 const NOOP = (): void => {}
 
-export type { NativeChatMediaViewerProps } from './native-chat-media-viewer-props'
-
 /** Full-window image viewer with notes: Annotate, numbered pins and boxes, and a Notes panel. */
 export function NativeChatMediaViewer(props: Viewer.NativeChatMediaViewerProps): React.JSX.Element {
   return (

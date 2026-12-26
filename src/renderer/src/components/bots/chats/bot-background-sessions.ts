@@ -15,7 +15,7 @@ import { useAppStore } from '@/store'
 import type { StructuredAgentSessionStatusChange } from '@/runtime/native-chat/status/structured-agent-session-status-dispatch'
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
@@ -25,11 +25,8 @@ import {
 import {
   botSessionStandIn,
   NO_BOT_BACKGROUND_SESSIONS,
-  projectBotSessions,
-  type BotStandInOwnership
+  projectBotSessions
 } from './bot-background-session-stand-in'
-
-export { botSessionStandIn, type BotStandInOwnership }
 
 /** This app's own host's bots, whose tabless sessions its own status feed lists. */
 function readBots(): readonly Bot[] {
@@ -197,7 +194,7 @@ let lastJoin: {
 
 /** The same list for the same inputs, so the status bridge's identity skip holds while a bot has
  *  tabless sessions. */
-export function joinBotSessions(
+function joinBotSessions(
   background: readonly StructuredTab[],
   tabs: readonly StructuredTab[]
 ): readonly StructuredTab[] {

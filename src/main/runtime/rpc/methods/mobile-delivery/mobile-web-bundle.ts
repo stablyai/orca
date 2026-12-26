@@ -211,6 +211,7 @@ export const MOBILE_WEB_BUNDLE_METHODS = [
     name: MOBILE_WEB_BUNDLE_MANIFEST_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: async (): Promise<MobileWebBundleManifestResult> => ({
       manifest: (await requireBundle()).manifest,
@@ -223,6 +224,7 @@ export const MOBILE_WEB_BUNDLE_METHODS = [
     name: MOBILE_WEB_BUNDLE_CHUNK_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: MobileWebBundleChunkParamsSchema,
     handler: (params, ctx): Promise<MobileWebBundleChunkResult> =>
       readVerifiedWindow(ctx, params, MOBILE_WEB_BUNDLE_CHUNK_BYTES, rawWindowReply)
@@ -231,6 +233,7 @@ export const MOBILE_WEB_BUNDLE_METHODS = [
     name: MOBILE_WEB_BUNDLE_RANGE_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: MobileWebBundleRangeParamsSchema,
     handler: (params, ctx): Promise<MobileWebBundleRangeResult> =>
       readVerifiedWindow(ctx, params, MOBILE_WEB_BUNDLE_CHUNK_BYTES, async (window) => {
@@ -246,6 +249,7 @@ export const MOBILE_WEB_BUNDLE_METHODS = [
     name: MOBILE_WEB_BUNDLE_BROTLI_RANGE_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: MobileWebBundleRangeParamsSchema,
     handler: (params, ctx): Promise<MobileWebBundleBrotliRangeResult> =>
       // The raw asset's hash still gates every window of its copy.
@@ -255,6 +259,7 @@ export const MOBILE_WEB_BUNDLE_METHODS = [
     name: MOBILE_WEB_BUNDLE_LOCALE_CATALOG_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: MobileWebBundleLocaleCatalogParamsSchema,
     handler: readLocaleCatalog
   })

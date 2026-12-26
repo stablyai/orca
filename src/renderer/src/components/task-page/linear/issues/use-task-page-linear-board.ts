@@ -1,7 +1,8 @@
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
-import type { TaskPageLinearListProjectionModel } from './use-task-page-linear-list-projection'
 import React, { useMemo, useCallback } from 'react'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import {
@@ -20,23 +21,25 @@ import type { LinearGroupSection } from './task-page-linear-issue-grouping'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import type { LinearWorkflowState } from '../../../../../../shared/linear/workspace-types'
 
-export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel) {
+export function useTaskPageLinearBoard(
+  groups: Pick<
+    TaskPageGroups,
+    'taskPage' | 'sourceHosts' | 'linearView' | 'linearBoardDrag' | 'linearListPage'
+  >
+) {
+  const { settings } = groups.taskPage
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { linearGroupBy, linearOrderBy, setLinearDisplayProperties, setLinearTeamPropertyTouched } =
+    groups.linearView
   const {
-    settings,
-    invalidateLinearIssueLists,
-    linearTaskSourceContext,
-    linearGroupBy,
-    linearOrderBy,
-    setLinearDisplayProperties,
-    setLinearTeamPropertyTouched,
     linearBoardDraggingIssueId,
     setLinearBoardDraggingIssueId,
     setLinearBoardDragOverKey,
     linearBoardUpdatingIssueIds,
-    setLinearBoardUpdatingIssueIds,
-    filteredLinearIssues,
-    pagedLinearIssues
-  } = model
+    setLinearBoardUpdatingIssueIds
+  } = groups.linearBoardDrag
+  const { filteredLinearIssues, pagedLinearIssues } = groups.linearListPage
+  const { invalidateLinearIssueLists } = appStoreActions
   const linearBoardSections = useMemo(
     () =>
       groupLinearIssues(
@@ -191,23 +194,15 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
     },
     [setLinearTeamPropertyTouched, setLinearDisplayProperties]
   )
-  const nextModel = model as typeof model & {
-    linearBoardSections: typeof linearBoardSections
-    linearStatusBoardEnabled: typeof linearStatusBoardEnabled
-    handleLinearBoardCardDragStart: typeof handleLinearBoardCardDragStart
-    handleLinearBoardDragOver: typeof handleLinearBoardDragOver
-    handleLinearBoardDrop: typeof handleLinearBoardDrop
-    toggleLinearDisplayProperty: typeof toggleLinearDisplayProperty
+  return {
+    linearBoardSections,
+    linearStatusBoardEnabled,
+    handleLinearBoardCardDragStart,
+    handleLinearBoardDragOver,
+    handleLinearBoardDrop,
+    toggleLinearDisplayProperty
   }
-  nextModel.linearBoardSections = linearBoardSections
-  nextModel.linearStatusBoardEnabled = linearStatusBoardEnabled
-  nextModel.handleLinearBoardCardDragStart = handleLinearBoardCardDragStart
-  nextModel.handleLinearBoardDragOver = handleLinearBoardDragOver
-  nextModel.handleLinearBoardDrop = handleLinearBoardDrop
-  nextModel.toggleLinearDisplayProperty = toggleLinearDisplayProperty
-  return nextModel
 }
-export type TaskPageLinearBoardModel = ReturnType<typeof useTaskPageLinearBoard>
 
 export function getLinearStatusSectionState(
   section: LinearGroupSection

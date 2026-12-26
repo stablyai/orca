@@ -5,13 +5,11 @@
  */
 import {
   MAX_BROWSER_PASSWORD_CAPTURE_LENGTH,
-  USERNAME_PICKER_PREFIX
-} from '../../../shared/browser/passwords/browser-passwords-types'
-import type {
-  BrowserPasswordGuestCapture,
-  BrowserPasswordGuestPageForms
-} from '../../../shared/browser/passwords/browser-passwords-types'
-import { readBrowserPasswordSubmitted } from '../../../shared/browser/passwords/browser-password-guest-payloads'
+  USERNAME_PICKER_PREFIX,
+  type BrowserPasswordGuestCapture,
+  type BrowserPasswordGuestPageForms
+} from '#shared/browser/passwords/browser-passwords-types'
+import { readBrowserPasswordSubmitted } from '#shared/browser/passwords/browser-password-guest-payloads'
 import { createBrowserPasswordElementTokens } from './browser-password-element-tokens'
 import {
   applyBrowserPasswordFill,

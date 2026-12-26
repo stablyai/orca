@@ -47,9 +47,7 @@ import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from '../soul-memory/bot-memory-record'
 
-export { BOT_MEMORY_UPDATED_NOTE } from '../../../shared/bots/soul-memory/bot-memory-updated-note'
-
-export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
+export type { BotTurnContext } from './bot-turn-context-types'
 
 const NO_FIRST_RUN: BotFirstRun = { active: () => false, turnReplied: () => null }
 

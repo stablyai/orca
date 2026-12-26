@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { fixtureGit } from './tracked-upstream-worktrees.test-support'
 
-const pulls = vi.hoisted(() => new Map<number, { owner: string; sha: string }>())
+const pulls = vi.hoisted(() => new Map<number, { owner: string; sha: string; ref?: string }>())
 
 vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: async (args: string[]) => {
@@ -16,11 +16,14 @@ vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({
       html_url: `https://github.com/acme/app/pull/${number}`,
       base: { ref: 'main' },
       head: {
-        ref: 'feature',
+        ref: pulls.get(number)!.ref ?? 'feature',
         sha: pulls.get(number)!.sha,
         repo: { name: 'app', owner: { login: pulls.get(number)!.owner } }
       }
     })
+    if (args[1].startsWith('repos/gone/')) {
+      throw Object.assign(new Error('gh failed'), { stderr: 'gh: Not Found (HTTP 404)' })
+    }
     const [, owner] = /pulls\?head=(\w+)%3Afeature&/.exec(args[1]) ?? []
     const [, number] = /pulls\/(\d+)$/.exec(args[1]) ?? []
     if (!owner && !number) {
@@ -28,7 +31,7 @@ vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({
     }
     const body = number
       ? rest(Number(number))
-      : [...pulls].filter(([, pull]) => pull.owner === owner).map(([key]) => rest(key))
+      : [...pulls].filter(([, pull]) => pull.owner === owner && !pull.ref).map(([key]) => rest(key))
     return { stdout: `HTTP/2.0 200 OK\r\n\r\n${JSON.stringify(body)}`, stderr: '' }
   }
 }))
@@ -119,3 +122,17 @@ it.each(['another PR', 'main with the PR merged in'])(
     expect(await shown(repo, 7)).toMatchObject(refused)
   }
 )
+
+it('reads origin past a deleted upstream, without trusting a remembered number there', async () => {
+  const { repo, git, forkHead } = await checkOutForkPR()
+  git('config', '--unset', 'branch.feature.merge')
+  git('remote', 'add', 'upstream', 'https://github.com/gone/app.git')
+  pulls.set(8, { owner: 'acme', sha: forkHead })
+  expect(await shown(repo)).toBe(8)
+  const unreadable = { kind: 'upstream-error', errorType: 'repo_unavailable' }
+  expect(await shown(repo, 9)).toMatchObject(unreadable)
+
+  pulls.clear()
+  pulls.set(9, { owner: 'acme', sha: forkHead, ref: 'other' })
+  expect(await shown(repo, 9)).toMatchObject(unreadable)
+})

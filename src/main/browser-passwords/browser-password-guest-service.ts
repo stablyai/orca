@@ -37,7 +37,7 @@ import {
   readBrowserPasswordPickedUsername,
   readBrowserPasswordSubmitted,
   readBrowserPasswordToken
-} from '../../shared/browser/passwords/browser-password-guest-payloads'
+} from '#shared/browser/passwords/browser-password-guest-payloads'
 
 type GuestState = BrowserPasswordPickerState & {
   guest: WebContents

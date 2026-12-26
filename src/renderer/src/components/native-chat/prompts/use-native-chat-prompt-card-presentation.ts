@@ -11,7 +11,7 @@ import {
 import {
   nativeChatPromptDismissals as dismissals,
   type NativeChatPromptDismissal
-} from './native-chat-prompt-dismissals'
+} from '@/store/native-chat/prompts/native-chat-prompt-dismissals'
 import type { InteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 
 export type NativeChatPromptCardPresentation = {

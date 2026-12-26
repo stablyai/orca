@@ -74,7 +74,9 @@ export async function placeOnEdge(
       if (error instanceof EdgeMoveDeferredError) {
         // Nothing moved (old-cell units still held, or the edge did not take the push): today's
         // lanes keep the host where it is, and a later ask moves it. Never a 503 loop.
-        console.warn(JSON.stringify({ event: 'orca_relay_edge_move_deferred', reason: error.message }))
+        console.warn(
+          JSON.stringify({ event: 'orca_relay_edge_move_deferred', reason: error.message })
+        )
         return { kind: 'elsewhere', leftEdge: false }
       }
       return rejectEdgeAssignment(context, operations, ask, 'enter', error)

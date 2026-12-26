@@ -11,8 +11,8 @@ import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { BotWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
-import { botHostDownText } from '../../BotRowActivityLine'
-import { BOT_SIDEBAR_ROW_CLASS_NAME } from '../../BotSidebarRow'
+import { botHostDownText } from './BotRowActivityLine'
+import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 
 export function BotWindowOfflineStrip({
   down,
