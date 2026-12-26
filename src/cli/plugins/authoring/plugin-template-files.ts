@@ -1,7 +1,7 @@
 /** File helpers shared by the `orca plugin create` templates. */
 
-import { localPluginPublisher } from '../../../shared/plugins/installation/plugin-publisher-derivation'
-import { PLUGIN_DERIVED_PUBLISHER_SINCE } from '../../../shared/plugins/manifest/plugin-schema-field-docs'
+import { localPluginPublisher } from '#shared/plugins/installation/plugin-publisher-derivation'
+import { PLUGIN_DERIVED_PUBLISHER_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
 /** `publisher` is deprecated: set only for authors who still support Orca that requires it. */
 export type PluginTemplateInput = { publisher?: string; id: string; name: string }
