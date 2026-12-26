@@ -4,7 +4,8 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { Bot } from '../../../shared/bot-types'
 import {
   BotAgentSetupSchema,
-  botAutomationSetup
+  botAutomationSetup,
+  withoutBackupsOn
 } from '../../../shared/bots/settings/bot-agent-setup'
 
 type BotAutomationAgent = Pick<Automation, 'id' | 'agentId' | 'bot'>
@@ -31,7 +32,7 @@ function withoutUnreadableSetup<A extends BotAutomationAgent>(automation: A): A 
 }
 
 /** As the store loads: unreadable setups go, and automations whose bots switched agents before
- *  they followed catch up. */
+ *  they followed catch up, dropping backups their new agent duplicates. */
 export function withBotAutomationAgents<A extends BotAutomationAgent>(
   automations: A[],
   bots: readonly Bot[],
@@ -39,8 +40,11 @@ export function withBotAutomationAgents<A extends BotAutomationAgent>(
 ): A[] {
   let moved = false
   const next = automations.map((stored) => {
-    const automation = withoutUnreadableSetup(stored)
-    const agent = runAgent(automation, bots)
+    const readable = withoutUnreadableSetup(stored)
+    const agent = runAgent(readable, bots)
+    const bot =
+      readable.bot && agent !== null ? withoutBackupsOn(readable.bot, agent) : readable.bot
+    const automation = bot === readable.bot ? readable : { ...readable, bot }
     if (automation === stored && (agent === null || agent === automation.agentId)) {
       return stored
     }

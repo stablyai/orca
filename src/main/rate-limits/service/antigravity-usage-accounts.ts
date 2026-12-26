@@ -76,6 +76,24 @@ export class AntigravityUsageAccounts {
     void this.sync().catch(() => {})
   }
 
+  /** A host Gemini CLI reading with no saved account behind it; never fetches. */
+  hostCliReading() {
+    const { gate, readings } = this.deps
+    const { target, list } = this
+    if (!gate.isEnabled('antigravity') || target.runtime !== 'host' || target.wslDistro) {
+      return null
+    }
+    const current = readings.current.antigravity
+    const meta = current?.usageMetadata
+    return meta?.source === 'cli' &&
+      meta.credentialSource === 'antigravity-cli' &&
+      meta.authProvenance === 'host' &&
+      !meta.account?.id &&
+      !list.length
+      ? current
+      : null
+  }
+
   pendingReading(enabled = this.deps.gate.isEnabled('antigravity')) {
     return enabled
       ? readingFetch.withSwitchProvenance(

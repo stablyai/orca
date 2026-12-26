@@ -23,6 +23,7 @@ import type { InactiveClaudeUsage } from './inactive-claude-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import { liveClaudeResetGrants } from './live-claude-reset-grants'
 import { admitClaudeLiveWindow, type ClaudeStatusLineReport } from './live-claude-window-admission'
+import { replacesRetained, retainObservedWindow as retain } from './service-live-merge'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
 import type { UsageReadingHistory } from './usage-reading-history'
@@ -93,7 +94,7 @@ function liveClaudeReading(
 ): ProviderRateLimits {
   const kept = inherited?.usageMetadata?.authProvenance === login.provenance ? inherited : undefined
   const readingAccount = login.readingAccount ?? kept?.usageMetadata?.readingAccount
-  const fableWeekly = kept?.fableWeekly ?? null
+  const fableWeekly = kept ? retain(kept.fableWeekly, kept.updatedAt) : null
   return {
     provider: 'claude',
     ...windows,
@@ -196,8 +197,8 @@ export class LiveClaudeUsage {
     // Kept snapshots can outlive a reset; never relabel a past-reset window as live.
     const inherited = previous ? withoutResetWindows(previous, now) : null
     // Partial statusline payloads leave unreported windows unchanged.
-    const session = fresh.session ?? inherited?.session ?? null
-    const weekly = fresh.weekly ?? inherited?.weekly ?? null
+    const session = fresh.session ?? retain(inherited?.session, inherited?.updatedAt)
+    const weekly = fresh.weekly ?? retain(inherited?.weekly, inherited?.updatedAt)
     const repeatsPrevious =
       isSameClaudeUsageWindow(previous?.session ?? null, session) &&
       isSameClaudeUsageWindow(previous?.weekly ?? null, weekly)
@@ -212,6 +213,7 @@ export class LiveClaudeUsage {
     if (
       repeatsPrevious &&
       previous?.status === 'ok' &&
+      !replacesRetained(previous, fresh.session, fresh.weekly) &&
       previous.usageMetadata?.source === 'live-session' &&
       (cacheId || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS)
     ) {
@@ -264,8 +266,8 @@ export class LiveClaudeUsage {
         : null
     claude.liveUsage = {
       provider: 'claude',
-      session: fresh.session ?? prior?.session ?? null,
-      weekly: fresh.weekly ?? prior?.weekly ?? null,
+      session: fresh.session ?? retain(prior?.session, prior?.updatedAt),
+      weekly: fresh.weekly ?? retain(prior?.weekly, prior?.updatedAt),
       updatedAt: now,
       error: null,
       status: 'ok',

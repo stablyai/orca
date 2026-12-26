@@ -31,6 +31,7 @@ export type AutomationTriggerRunContext = {
   runs: AutomationRunWriter
   /** The wait the wake gate imposed before this scheduler pass. */
   wakeGateDelayMs: number
+  deferForQuota?: (automation: Automation) => boolean
   /** The automation's dispatch lane; the operation must not dispatch itself. */
   inLane<T>(automationId: string, operation: () => Promise<T>): Promise<T>
   describeRefusal(target: AutomationRunTargetResult): Promise<AutomationRunFailure | null>
@@ -102,6 +103,10 @@ export async function runScheduledOccurrence(
     return
   }
 
+  // Keep the occurrence eligible only within its ordinary grace window.
+  if (!refusal && automation.bot?.fallbackSetup && ctx.deferForQuota?.(automation)) {
+    return
+  }
   const run = await ctx.runs.createRun(automation, scheduledFor)
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
 }
@@ -128,6 +133,10 @@ export async function retryScheduledStart(
   const target = ctx.resolveTarget(automation)
   // A refusal records nothing: the failed run already shows, and a later tick asks again.
   if (await ctx.describeRefusal(target)) {
+    return
+  }
+  // A retry waits for a subscription as the first try does.
+  if (automation.bot?.fallbackSetup && ctx.deferForQuota?.(automation)) {
     return
   }
   // Run now may have started during that check.

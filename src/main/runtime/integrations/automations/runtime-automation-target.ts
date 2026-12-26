@@ -16,6 +16,7 @@ import {
 import { botEventTriggerRefusal } from '../../../../shared/bot-event-sources'
 import {
   botAutomationSetup,
+  validFallbacks,
   chatRunAgentSetupRefusal
 } from '../../../../shared/bots/settings/bot-agent-setup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -172,6 +173,20 @@ export function botAutomationAgent(
   target: AutomationBotTarget | undefined,
   bot: Pick<Bot, 'agent' | 'launch'>
 ): Bot['agent'] {
+  if (target?.fallbackSetup || target?.secondFallbackSetup) {
+    const primary = botAutomationSetup(target, bot)
+    if (
+      target.runsIn !== 'new' ||
+      target.chat ||
+      target.home ||
+      !target.fallbackSetup ||
+      !validFallbacks(primary, target.fallbackSetup, target.secondFallbackSetup)
+    ) {
+      throw new Error(
+        'Use a fresh conversation and distinct Claude, Codex or Antigravity (Gemini) agents in order.'
+      )
+    }
+  }
   if (target?.agentSetup && target.runsIn !== 'new') {
     throw new Error(chatRunAgentSetupRefusal())
   }

@@ -54,6 +54,40 @@ export function chatRunAgentSetupRefusal(): string {
   return "A run in a chat continues on that chat's agent, so --agent, --model and --effort need --runs-in new."
 }
 
+/** Multiple models on the same provider can exhaust the same subscription. */
+export function validFallbacks(
+  primary: BotAgentSetup,
+  first: BotAgentSetup,
+  second?: BotAgentSetup
+): boolean {
+  const setups = second ? [primary, first, second] : [primary, first]
+  return (
+    new Set(setups.map((s) => s.agent)).size === setups.length &&
+    setups.every(
+      (s) =>
+        s.agent === 'claude' ||
+        s.agent === 'codex' ||
+        (s.agent === 'antigravity' && /^gemini-[a-z0-9.-]+$/i.test(s.launch?.model ?? ''))
+    )
+  )
+}
+
+/** A bot switch can move an inherited primary onto a saved backup, which then adds nothing: drop it
+ *  so the rest of the chain stays valid and usable. */
+export function withoutBackupsOn(target: AutomationBotTarget, agent: string): AutomationBotTarget {
+  const backups = [target.fallbackSetup, target.secondFallbackSetup].filter((s) => !!s)
+  const [fallbackSetup, secondFallbackSetup] = backups.filter((s) => s.agent !== agent)
+  if (target.agentSetup || backups.every((s) => s.agent !== agent)) {
+    return target
+  }
+  const { fallbackSetup: _first, secondFallbackSetup: _second, ...rest } = target
+  return {
+    ...rest,
+    ...(fallbackSetup ? { fallbackSetup } : {}),
+    ...(secondFallbackSetup ? { secondFallbackSetup } : {})
+  }
+}
+
 export type BotSetupEditFields = { agent?: BotAgent; model?: string | null; effort?: string | null }
 type ReconcileOptions = (
   agent: BotAgent,

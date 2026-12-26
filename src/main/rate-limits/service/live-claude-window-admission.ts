@@ -75,9 +75,10 @@ export function admitClaudeLiveWindow(
   if (dropsUsage && !mayDropUsage) {
     return null
   }
-  const window = unchanged ? shown : incoming
+  // A retained window carries its old observation time, so a fresh report replaces it.
+  const window = unchanged && shown.observedAt === undefined ? shown : incoming
   if (!liveSince.has(window)) {
-    liveSince.set(window, now)
+    liveSince.set(window, (unchanged ? liveSince.get(shown) : undefined) ?? now)
   }
   return window
 }
