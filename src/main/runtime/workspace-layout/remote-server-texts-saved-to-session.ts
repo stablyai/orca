@@ -156,7 +156,9 @@ export class TextsSavedToSession {
         bucket.drafts = { ...drafts, ...bucket.drafts }
       }
     }
-    this.copies.delete(environmentId)
+    if (this.copies.delete(environmentId)) {
+      this.overlay.onChanged(environmentId)
+    }
   }
 
   private holdsSavedTexts(environmentId: string): boolean {
@@ -205,6 +207,7 @@ export class TextsSavedToSession {
       if (this.holdsSavedTexts(environmentId)) {
         if (this.waitsForMain(savedBy)) {
           this.copyTexts(environmentId, savedBy)
+          this.followCopies(environmentId)
         }
         this.keepBeside(environmentId, savedBy)
       }
