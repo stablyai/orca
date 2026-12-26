@@ -8,6 +8,7 @@ on:
       - 'src/main/sqlite/**'
       - 'src/main/orcad/**'
       - 'src/main/runtime/**'
+      - 'src/main/bun-runtime/**'
       - 'src/main/claude/**'
       - 'src/main/daemon/pty-subprocess/**'
       - 'src/main/providers/**'

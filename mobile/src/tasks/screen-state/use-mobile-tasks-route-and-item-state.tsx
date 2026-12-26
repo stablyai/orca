@@ -155,9 +155,10 @@ export function useMobileTasksRouteAndItemState() {
   const [taskSort, setTaskSort] = useState<TaskSort>('updated')
   const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(new Set())
   // Readers narrow saved ids without pruning; only user edits may drop temporarily absent server repos.
-  const effectiveRepoKey = [...reconcileRepoSelection(repos, [...selectedRepoIds])]
-    .sort()
-    .join('\n')
+  const effectiveRepoKey = useMemo(
+    () => [...reconcileRepoSelection(repos, [...selectedRepoIds])].sort().join('\n'),
+    [repos, selectedRepoIds]
+  )
   const effectiveRepoIds = useMemo(
     (): ReadonlySet<string> => new Set(effectiveRepoKey ? effectiveRepoKey.split('\n') : []),
     [effectiveRepoKey]

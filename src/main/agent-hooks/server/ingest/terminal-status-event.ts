@@ -132,10 +132,11 @@ export function repeatedRow(
     : undefined
 }
 
-/** What the row keeps that no terminal report carries: its provider session and main agent. */
+/** What the row keeps that no terminal report carries: its provider session, main agent and input box reading. */
 export function preservedRowIdentity({ payload, previous, newRun }: TerminalReport): {
   providerSession: EnrichedAgentHookEventPayload['providerSession']
   mainAgent: ParsedAgentStatusPayload['mainAgent']
+  composerDraft: boolean | undefined
 } {
   // Terminal status carries no provider session; retain eligible cached identity without treating unknown as a mismatch (#10630).
   const claimedAgentType =
@@ -158,5 +159,7 @@ export function preservedRowIdentity({ payload, previous, newRun }: TerminalRepo
     (previous?.payload.mainAgent && previous.payload.state === payload.state && sameAgent
       ? previous.payload.mainAgent
       : undefined)
-  return { providerSession, mainAgent }
+  // Pi reports its input box only when it changes, so losing the reading here would lose it for good.
+  const composerDraft = sameAgent && !newRun ? previous?.payload.composerDraft : undefined
+  return { providerSession, mainAgent, composerDraft }
 }

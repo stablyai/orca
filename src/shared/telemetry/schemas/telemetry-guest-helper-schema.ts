@@ -54,7 +54,7 @@ export const guestHelperRuntimeSchema = lazyZodSchema(() =>
         host: createHost(),
         helper: createHelper(),
         /** `task_failed` is a task that ran to its end without success, which can also be the user's own setup. */
-        reason: z.enum(['start_failed', 'start_timeout', 'crashed', 'task_failed']),
+        reason: z.enum(['start_failed', 'start_timeout', 'crashed', 'timed_out', 'task_failed']),
         exit_code: z.number().int().optional()
       })
       .strict(),
