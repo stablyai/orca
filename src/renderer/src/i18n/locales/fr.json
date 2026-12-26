@@ -36855,6 +36855,7 @@
     "usage": {
       "blockedUntilReset": "Bloqué jusqu’à la réinitialisation de la limite ({{window}}) dans {{duration}}",
       "blockedUntilResetUnknown": "Bloqué jusqu’à la réinitialisation de la limite ({{window}})",
+      "startsWithUse": "commence dès que vous l’utilisez",
       "cursorModelsPool": "Modèles Cursor"
     }
   },

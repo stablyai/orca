@@ -37547,6 +37547,7 @@
     "usage": {
       "blockedUntilReset": "Заблокировано до сброса лимита {{window}} через {{duration}}",
       "blockedUntilResetUnknown": "Заблокировано до сброса лимита {{window}}",
+      "startsWithUse": "начнётся, когда вы им воспользуетесь",
       "cursorModelsPool": "Модели Cursor"
     }
   },

@@ -36205,6 +36205,7 @@
     "usage": {
       "blockedUntilReset": "Gesperrt, bis das Limit ({{window}}) in {{duration}} zurückgesetzt wird",
       "blockedUntilResetUnknown": "Gesperrt, bis das Limit ({{window}}) zurückgesetzt wird",
+      "startsWithUse": "beginnt mit der ersten Nutzung",
       "cursorModelsPool": "Cursor-Modelle"
     }
   },

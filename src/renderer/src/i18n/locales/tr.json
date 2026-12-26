@@ -35935,6 +35935,7 @@
     "usage": {
       "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",
       "blockedUntilResetUnknown": "Sınır ({{window}}) sıfırlanana kadar engellendi",
+      "startsWithUse": "kullanmaya başladığınızda başlar",
       "cursorModelsPool": "Cursor Modelleri"
     }
   },

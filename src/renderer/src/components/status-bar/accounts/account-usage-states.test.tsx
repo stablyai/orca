@@ -335,7 +335,7 @@ it('names each model once, whatever limits it has, and keeps a limit without a m
     ]
   })
   const lines = [...document.querySelectorAll('[data-usage-limits] > [role=img]')]
-  expect(lines.map((line) => line.textContent)).toEqual([
+  expect(lines.map((line) => line.textContent?.replace('–', ''))).toEqual([
     'Gemini5h',
     '1d',
     'wk',
@@ -477,6 +477,55 @@ it('drops a limit to 0% the moment it resets while its countdown follows the spe
   act(() => vi.advanceTimersByTime(1))
   expect(screen.getByRole('img', { name: /: 0% used.*resets in 1d/s })).toBeDefined()
   expect(screen.getByRole('img', { name: /100% used.*resets in 1d/ })).toBeDefined()
+})
+
+it('marks a limit without a time with a dash and promises a start only where use begins it', () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 })
+  const now = Date.now()
+  const noTime = (used: number, minutes: number) => ({ ...limit(used, minutes, 0), resetsAt: null })
+  const pool = (group: string, window: RateLimitWindow) => ({
+    ...window,
+    name: `${group}${window.windowMinutes}`,
+    group
+  })
+  const lines = (limits: Partial<ProviderRateLimits>): (string | undefined)[][] => {
+    cleanup()
+    renderList(limits)
+    return [...document.querySelectorAll('[data-usage-limits] > [role=img]')].map((line) => [
+      line.lastElementChild?.textContent ?? undefined,
+      line.getAttribute('aria-label')?.replace(/^.*?: |reset at .*/g, '')
+    ])
+  }
+  const starts = '0% used, starts when you use it'
+  expect(
+    lines({
+      provider: 'antigravity',
+      buckets: [
+        pool('A', noTime(0, 300)),
+        pool('A', noTime(0, 10_080)),
+        pool('B', noTime(12, 300)),
+        pool('B', limit(5, 10_080, now + 3_600_000)),
+        pool('C', limit(0, 300, now - 1_000)),
+        pool('D', noTime(0, 300)),
+        pool('D', limit(100, 10_080, now + 3_600_000))
+      ]
+    })
+  ).toEqual([
+    ['–', starts],
+    ['–', starts],
+    ['–', '12% used'],
+    ['1h', '5% used, resets in 1h'],
+    ['–', '0% used, '],
+    ['–', expect.stringMatching(/^0% used\nBlocked until/)],
+    ['1h', expect.stringMatching(/reached/)]
+  ])
+  for (const provider of ['claude', 'codex'] as const) {
+    expect(lines({ provider, session: noTime(0, 300), weekly: noTime(0, 10_080) })).toEqual([
+      ['–', starts],
+      ['–', '0% used']
+    ])
+  }
+  expect(lines({ provider: 'claude', session: noTime(Number.NaN, 300) })[0][0]).toBe('')
 })
 
 it.each([4, 40])('hides one label per line, not all of them, for %i limits', (count) => {

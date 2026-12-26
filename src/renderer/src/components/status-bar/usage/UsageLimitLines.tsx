@@ -23,7 +23,11 @@ import { UsageBar } from './usage-meter'
 import { formatBareUsagePercentage, formatUsageReading } from './usage-percentage-label'
 import { formatPoolRosterLabel } from './usage-pool-label'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
-import { formatLocalizedResetDuration, formatResetsInCaption } from './usage-reset-caption'
+import {
+  formatLocalizedResetDuration,
+  formatResetsInCaption,
+  validResetAt
+} from './usage-reset-caption'
 
 /** The account list's Used/Left setting; null where usage keeps its own layout. */
 export const UsageListContext = createContext<UsagePercentageDisplay | null>(null)
@@ -36,6 +40,14 @@ export const UsageListExpiryContext = createContext(0)
 
 /** The account list's countdown clock, apart from the others so a tick reaches only the limits. */
 export const UsageListTimeContext = createContext(0)
+
+/** Whether a limit without a reset time is known to begin its countdown with the first use. */
+function startsWithUse({ provider }: ProviderRateLimits, window: RateLimitWindow): boolean {
+  // Why not every weekly or monthly limit: those can reset on a fixed day, used or not.
+  const countsFromUse =
+    window.windowMinutes === 300 || (provider === 'antigravity' && window.windowMinutes > 0)
+  return countsFromUse && window.usedPercent === 0 && validResetAt(window.resetsAt) === null
+}
 
 /** The label drawn widest; the longest where text cannot be measured. */
 function widestLabel(labels: readonly string[]): string {
@@ -111,7 +123,10 @@ export function UsageLimitLines({
         const reason = formatBlockedUsageReason(limits, blocker, now, t, poolLabels)
         // A blocked limit frees up when its blocker resets, not at its own reset.
         const resetsAt = blocker?.resetsAt ?? section.window.resetsAt
-        const caption = formatResetsInCaption(resetsAt, now, intlLocale, t)
+        const caption =
+          !blocker && startsWithUse(limits, section.window)
+            ? t('statusBar.usage.startsWithUse', 'starts when you use it')
+            : formatResetsInCaption(resetsAt, now, intlLocale, t)
         const dimmed = isUsageDimmed(usedPercent, blocker !== undefined, !summary)
         const group = grouped ? groupOf(section) : null
         const startsGroup = index === 0 || group !== groupOf(shown[index - 1])
@@ -248,12 +263,13 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
           </span>
         )}
         <span
+          data-usage-time
           className={cn(
             'text-right whitespace-nowrap tabular-nums',
             inColumns && '-ml-0.5 min-w-[41px] @max-[320px]:ml-0.5'
           )}
         >
-          {time}
+          {time ?? (Number.isFinite(usedPercent) ? <span aria-hidden>–</span> : null)}
         </span>
       </div>
     </UsageReadingTooltip>
