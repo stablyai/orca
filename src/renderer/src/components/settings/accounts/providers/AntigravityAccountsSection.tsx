@@ -183,7 +183,6 @@ export function AntigravityAccountsSection({
           }
           const startedAt = captureSequence()
           if (action === 'Select' && accountId) {
-            setSelectingId(accountId)
             const previous = state
             const next = await selectAntigravityAccount(
               owner,
@@ -372,7 +371,13 @@ export function AntigravityAccountsSection({
         error={error}
         busy={busy}
         windowsHost={windowsHost}
-        run={(action, accountId) => void run(action, accountId)}
+        run={(action, accountId) => {
+          // Set here, not in `perform`, so a click queued behind a re-read shows its spinner at once.
+          if (action === 'Select' && accountId) {
+            setSelectingId(accountId)
+          }
+          void run(action, accountId)
+        }}
         reorder={reorder}
         rename={{
           editingId: renameTarget?.id ?? null,
