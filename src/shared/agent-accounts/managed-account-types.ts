@@ -37,9 +37,14 @@ export function normalizeHostAccountPick(
 export function withMatchingHostPick(
   host: string | null,
   wsl: Record<string, string | null>,
-  hostPick: unknown
+  hostPick: unknown,
+  by?: HostAccountPickCause,
+  keep = false
 ): { host: string | null; wsl: Record<string, string | null>; hostPick?: HostAccountPick } {
   const normalizedPick = normalizeHostAccountPick(hostPick, host)
+  if (by && !(keep && normalizedPick?.by === 'person')) {
+    return { host, wsl, hostPick: { id: host, by, ...(keep ? { keep: true } : {}) } }
+  }
   return normalizedPick ? { host, wsl, hostPick: normalizedPick } : { host, wsl }
 }
 

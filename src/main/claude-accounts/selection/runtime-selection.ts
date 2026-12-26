@@ -69,11 +69,7 @@ export function setSelectedClaudeAccountIdForTarget(
   const normalizedTarget = normalizeClaudeAccountSelectionTarget(target)
   if (normalizedTarget.runtime === 'host') {
     const keep = by === 'person' && manualAccountMovesEnabled('claude')
-    const nextPick =
-      !by || (keep && selection.host === accountId)
-        ? selection.hostPick
-        : { id: accountId, by, ...(keep ? { keep: true } : {}) }
-    return withMatchingHostPick(accountId, { ...selection.wsl }, nextPick)
+    return withMatchingHostPick(accountId, { ...selection.wsl }, selection.hostPick, by, keep)
   }
   if (accountId === null && normalizedTarget.wslDistro === null) {
     return withMatchingHostPick(

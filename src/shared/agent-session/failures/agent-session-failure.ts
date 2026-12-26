@@ -317,12 +317,10 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   }
 
   const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
-  const { keptAccount } = value
+  const kept = value.keptAccount
   return agentSessionFailureFact(value.kind, {
     keptAccount:
-      keptAccount === 'removed' || keptAccount === 'signed_out' || keptAccount === 'cannot_check'
-        ? keptAccount
-        : undefined,
+      kept === 'removed' || kept === 'signed_out' || kept === 'cannot_check' ? kept : undefined,
     ...(value.account === 'managed' || value.account === 'system'
       ? { account: value.account }
       : {}),

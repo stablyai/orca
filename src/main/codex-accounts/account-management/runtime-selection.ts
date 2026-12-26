@@ -1,3 +1,4 @@
+import { manualAccountMovesEnabled } from '../../runtime/agent-session/launch/structured-agent-account-route'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   withMatchingHostPick,
@@ -66,8 +67,8 @@ export function setSelectedCodexAccountIdForTarget(
 ): CodexManagedAccountRuntimeSelection {
   const normalizedTarget = normalizeCodexAccountSelectionTarget(target)
   if (normalizedTarget.runtime === 'host') {
-    const nextPick = by ? { id: accountId, by } : selection.hostPick
-    return withMatchingHostPick(accountId, { ...selection.wsl }, nextPick)
+    const keep = by === 'person' && manualAccountMovesEnabled('codex')
+    return withMatchingHostPick(accountId, { ...selection.wsl }, selection.hostPick, by, keep)
   }
   if (accountId === null && normalizedTarget.wslDistro === null) {
     return withMatchingHostPick(
