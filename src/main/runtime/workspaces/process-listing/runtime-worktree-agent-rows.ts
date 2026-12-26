@@ -221,7 +221,9 @@ export function attachRuntimeWorktreeAgentRows(args: {
     const { store } = chatHost.deps
     for (const id of empty?.keys() ?? store.listVisibleSessionIds()) {
       const location =
-        empty && !empty.get(id) ? null : store.selectWritableRecord(id).record?.location
+        empty && !store.isSessionTabVisible(id)
+          ? null
+          : store.selectWritableRecord(id).record?.location
       const chat = location && chatHost.readStatusSummary(id)
       if (
         !location ||

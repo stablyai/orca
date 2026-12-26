@@ -3,7 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { Bot } from '../../../../shared/bot-types'
 
 const BotChatsTab = lazyWithRetry(
-  () => import('../bots/BotChatsPanel').then((module) => ({ default: module.BotChatsTab })),
+  () => import('../bots/chats/BotChatsPanel').then((module) => ({ default: module.BotChatsTab })),
   { reloadKey: 'right-sidebar-pending-bot-chats' }
 )
 

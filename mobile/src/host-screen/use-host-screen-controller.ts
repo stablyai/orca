@@ -126,6 +126,7 @@ export function useHostScreenController({
   }
   const catalog = useHostWorktreeCatalog({
     client,
+    lastConnectedAt,
     connState,
     embedded,
     hidden,

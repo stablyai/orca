@@ -177,8 +177,14 @@ export class RelayHostRowsAnnouncer {
   /** Since when this server's ready watch has heard no change; null when no watch vouches for its rows. */
   quietSince(host: DescribedRelayHost): number | null {
     const server = this.servers.get(host.environmentId)
-    const same = server && relayHostFence(server.host.identity) === relayHostFence(host.identity)
-    return same && this.watching(server) ? (server.open?.quietSince ?? null) : null
+    if (
+      !server?.open ||
+      !this.watching(server) ||
+      relayHostFence(server.host.identity) !== relayHostFence(host.identity)
+    ) {
+      return null
+    }
+    return server.open.quietSince
   }
 
   /**
@@ -254,7 +260,6 @@ export class RelayHostRowsAnnouncer {
             this.servers.get(key) === server &&
             !this.watching(server)
           ) {
-            this.clearUnacknowledgedRelease(server)
             this.open(server, host, true)
           }
         }
@@ -328,7 +333,7 @@ export class RelayHostRowsAnnouncer {
     }
     const timer = setTimeout(() => {
       server.unackedReleaseTimer = null
-      if (this.servers.get(key) === server && this.watching(server)) {
+      if (this.servers.get(key) === server) {
         this.stop(key, server)
       }
     }, UNACKNOWLEDGED_NOTICE_RELEASE_MS)

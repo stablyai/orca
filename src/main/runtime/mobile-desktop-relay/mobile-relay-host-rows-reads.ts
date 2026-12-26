@@ -26,6 +26,7 @@ export type RowsRefresh = {
   published: boolean
   listing?: MobileDesktopRelayListing
   snapshot?: ServerRows | null
+  withdrawThrough?: () => number
 }
 
 /** Sidebar live rows or per-phone-request fetches, always read as the desktop. Mode defaults to exact. */
@@ -156,27 +157,36 @@ async function publishedBy(
 ): Promise<'rows' | 'icons' | false> {
   const id = host.environmentId
   const fence = relayHostFence(host.identity)
-  function atStart(slot: ServerRowsMode, rows = serverRows.rows(id, fence, slot)) {
-    if (!rows || unconfirmed.has(rows)) {
-      return () => false
-    }
-    const sentAt = serverRows.sentAt(id, fence, slot)
-    return () =>
-      serverRows.rows(id, fence, slot) === rows &&
-      serverRows.sentAt(id, fence, slot) === sentAt &&
-      // On-demand joiners may own the pending notice. The shared producer announces its own.
-      (!serverRows.onRowsPublished || !unconfirmed.has(rows)) &&
-      relayedChatRows(rows, false) !== rows
-  }
-  const previous = serverRows.rows(id, fence, mode)
-  const invalidate = atStart(mode, previous)
-  const opposite = mode === 'coarse' ? 'exact' : 'coarse'
-  const other = serverRows.separateModeSlots ? atStart(opposite) : null
+  const slots: ServerRowsMode[] = serverRows.separateModeSlots
+    ? [mode, mode === 'coarse' ? 'exact' : 'coarse']
+    : [mode]
+  const held = slots.map((slot) => serverRows.rows(id, fence, slot))
+  const hidden = held.filter((rows) => rows && unconfirmed.has(rows))
+  const queuedAt = performance.now()
   const done = await refreshing.catch(() => undefined)
   if (!done?.published) {
-    return withdrawOnFailure && [invalidate(), other?.()].some(Boolean) ? 'icons' : false
+    if (!withdrawOnFailure) {
+      return false
+    }
+    // A queued read can fail after the other slot publishes an older reply.
+    const cutoff = done?.withdrawThrough?.() ?? queuedAt
+    let changed = false
+    for (const slot of slots) {
+      const rows = serverRows.rows(id, fence, slot)
+      if (
+        !rows ||
+        (unconfirmed.has(rows) && (hidden.includes(rows) || serverRows.onRowsPublished))
+      ) {
+        continue
+      }
+      const sentAt = serverRows.sentAt(id, fence, slot)
+      if (sentAt !== null && sentAt <= cutoff && relayedChatRows(rows, false) !== rows) {
+        changed = true
+      }
+    }
+    return changed ? 'icons' : false
   }
-  const { snapshot = previous } = done
+  const { snapshot = held[0] } = done
   const current = serverRows.rows(id, fence, mode)
   const confirmed = !!current && serverRows.rowsInContact?.(id, current) !== false
   return current && restoredIcons(current, confirmed, snapshot) && !serverRows.onRowsPublished

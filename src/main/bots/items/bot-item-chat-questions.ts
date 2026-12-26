@@ -2,7 +2,7 @@
 // or to a later ask on the item that replaced it, settles it in the chat (bots-items-mail.ts).
 import { parseBotItemEventId } from '../../../shared/bots/items/bot-items'
 import type SyncDatabase from '../../sqlite/sync-database'
-import { isBotItemChatQuestion, type BotItemChatQuestion } from '../bot-items-input'
+import { isBotItemChatQuestion, type BotItemChatQuestion } from './bot-items-input'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 /** For the owner's answer to ask `answers`: the chat questions that ask and the asks it replaced
@@ -46,6 +46,14 @@ export function askingSiblingChat(
 ): string | null {
   const { answers } = event.data
   const ask = typeof answers === 'string' ? parseBotItemEventId(answers) : null
+  return siblingChatOfAsk(db, ask, item)
+}
+
+export function siblingChatOfAsk(
+  db: SyncDatabase,
+  ask: number | null,
+  item: BotItemRecord
+): string | null {
   if (ask === null) {
     return null
   }

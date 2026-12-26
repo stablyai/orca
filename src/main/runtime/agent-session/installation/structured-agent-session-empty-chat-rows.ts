@@ -5,7 +5,7 @@ import type { StructuredAgentSessionHost as Host } from '../../../native-chat/ag
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 
-export const emptyChatTabs = new WeakMap<Host, ReadonlyMap<string, Location | null>>()
+export const emptyChatTabs = new WeakMap<Host, ReadonlyMap<string, Location>>()
 
 /** Empty tabs have no activity row. A visibility commit and its status can arrive in either order. */
 export function watchEmptyChatRows(
@@ -16,24 +16,31 @@ export function watchEmptyChatRows(
     return
   }
   const { store, isBotHome } = host.deps
-  const visible = new Map<string, (Location & { agent: string }) | null>()
+  const visible = new Map<string, Location & { agent: string }>()
   emptyChatTabs.set(host, visible)
   let batch: { isBot: (tab: Location) => boolean; changed: boolean } | undefined
   function update(id: string, summary?: AgentSessionStatusSummary) {
     const previous = visible.get(id)
-    const record =
-      summary && store.isSessionTabVisible(id) ? store.selectWritableRecord(id).record : null
-    const shown = record?.location ?? null
-    const same =
-      shown?.workspaceId === previous?.workspaceId &&
-      shown?.executionHostId === previous?.executionHostId &&
-      (!shown || previous?.agent === summary?.agent)
-    if (!summary) {
-      visible.delete(id)
-    } else if (previous === undefined || !same) {
-      visible.set(id, shown && { ...shown, agent: summary.agent })
+    const shown =
+      summary?.status === null &&
+      agentSessionStatusSleptAt(summary) === null &&
+      isOwnerFiled(summary.workspaceId) &&
+      store.isSessionTabVisible(id)
+        ? store.selectWritableRecord(id).record?.location
+        : undefined
+    if (shown && summary) {
+      if (
+        shown.workspaceId === previous?.workspaceId &&
+        shown.executionHostId === previous.executionHostId &&
+        previous.agent === summary.agent
+      ) {
+        return
+      }
+      visible.set(id, { ...shown, agent: summary.agent })
+    } else if (!visible.delete(id)) {
+      return
     }
-    if (batch?.changed || same) {
+    if (batch?.changed) {
       return
     }
     if (!batch) {
@@ -51,15 +58,7 @@ export function watchEmptyChatRows(
       batch.changed = true
     }
   }
-  function observe(summary: AgentSessionStatusSummary) {
-    const empty =
-      summary.status === null &&
-      agentSessionStatusSleptAt(summary) === null &&
-      isOwnerFiled(summary.workspaceId)
-    if (empty || visible.has(summary.sessionId)) {
-      update(summary.sessionId, empty ? summary : undefined)
-    }
-  }
+  const observe = (summary: AgentSessionStatusSummary) => update(summary.sessionId, summary)
   const stopStatus = host.subscribeStatus({
     id: 'host-empty-chat-rows',
     rowsOnly: true,
@@ -73,18 +72,17 @@ export function watchEmptyChatRows(
       }
     }
   })
-  const stopTabs = store.onRecordsChanged((_, tabsChanged) => {
+  const refresh = (id: string) => update(id, host.readStatusSummary(id))
+  const stopTabs = host.tabs.onVisibilityChanged(refresh)
+  const stopRecords = store.onRecordsChanged((ids, tabsChanged) => {
     if (tabsChanged) {
-      for (const [id, location] of visible) {
-        if (!location || !store.isSessionTabVisible(id)) {
-          update(id, host.readStatusSummary(id))
-        }
-      }
+      ids.forEach(refresh)
     }
   })
   return () => {
     batch = undefined
     emptyChatTabs.delete(host)
+    stopRecords()
     stopTabs()
     stopStatus()
   }

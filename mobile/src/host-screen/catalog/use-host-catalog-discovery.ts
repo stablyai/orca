@@ -3,6 +3,7 @@ import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../..
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { confirmedChatRows } from '../../worktree/row-presentation/worktree-host-row-identity'
+import type { ServerWorkspaces } from '../../worktree/execution-hosts/server-workspaces'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { relayHostsFeed, useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
@@ -15,34 +16,42 @@ type QueryActivity = {
   errorUpdatedAt: number
 }
 
-// A newer read can finish while the new-workspace sheet still holds the previous rows.
-export function useAppliedChatRows(
-  { hostId, client }: { hostId: string; client: RpcClient | null },
-  query: { data?: { worktrees: readonly Worktree[] }; dataUpdatedAt: number; isSuccess: boolean },
+export function useConfirmedChatRows(
+  { client, lastConnectedAt }: { client: RpcClient | null; lastConnectedAt: number | null },
+  query: {
+    data?: { worktrees: readonly Worktree[]; hosts?: ServerWorkspaces['hosts'] }
+    dataUpdatedAt: number
+    isSuccess: boolean
+  },
   shown: readonly Worktree[],
-  deferred = false
+  listed?: readonly MobileRelayHost[] | null
 ) {
-  const [applied, setApplied] = useState<{ session: string; data: unknown } | null>(null)
-  const connectedAt = client?.getLastConnectedAt() ?? null
-  const session = `${hostId}:${connectedAt}`
   const { data, dataUpdatedAt } = query
-  if (deferred && applied && applied.data !== data) {
-    setApplied(null)
-  }
-  const rows = useMemo(() => {
-    if (!query.isSuccess || !data || applied?.session !== session) {
+  const live = query.isSuccess && lastConnectedAt !== null && dataUpdatedAt >= lastConnectedAt
+  return useMemo(() => {
+    if (!live || !data || !client || listed === null) {
       return null
     }
-    return applied.data === data ? shown : confirmedChatRows(shown, data.worktrees)
-  }, [query.isSuccess, data, applied, session, shown])
-  function confirm() {
-    if (connectedAt === null || dataUpdatedAt < connectedAt) {
-      setApplied(null)
-    } else if (applied?.session !== session || applied.data !== data) {
-      setApplied({ session, data })
+    if (!listed || !data.hosts) {
+      return confirmedChatRows(shown, data.worktrees)
     }
-  }
-  return { rows, confirm }
+    const feed = relayHostsFeed(client)
+    const byId = new Map(listed.map((host) => [host.hostId, host]))
+    const stale = new Set<string>()
+    for (const host of data.hosts) {
+      const current = byId.get(host.hostId)
+      if (
+        current?.relay !== 'ready' ||
+        !current.sleepAwareEmptyChats ||
+        current.installationId !== host.installationId ||
+        current.runtimeId !== host.runtimeId ||
+        feed.getServerReturns(host.hostId)?.count !== host.rowReturn
+      ) {
+        stale.add(host.hostId)
+      }
+    }
+    return confirmedChatRows(shown, data.worktrees, stale)
+  }, [client, listed, data, live, shown])
 }
 
 /** Subscribes to announced relay hosts and derives initial catalog and relay discovery state without waiting on disabled queries. */

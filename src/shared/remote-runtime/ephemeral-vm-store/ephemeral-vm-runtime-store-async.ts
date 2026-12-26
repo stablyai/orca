@@ -12,9 +12,11 @@ import { isFileMissing } from '../../errors/errno-code'
 const readUtf8 = (p: string, max: number) =>
   readNodeFileWithinLimit(p, max).then((r) => r.buffer.toString('utf8'))
 
+const missingPrimary = new WeakSet<readonly EphemeralVmRuntimeRecord[]>()
+
 async function readRuntimesAsync(
   userDataPath: string
-): Promise<{ runtimes: EphemeralVmRuntimeRecord[]; cacheable: boolean; primaryMissing: boolean }> {
+): Promise<{ runtimes: EphemeralVmRuntimeRecord[]; cacheable: boolean }> {
   const mainPath = mainStore.getEphemeralVmRuntimeStorePath(userDataPath)
   let cacheable = true
   const readSidecar = <T>(path: string, max: number, parse: (s: string) => T[]) =>
@@ -53,13 +55,21 @@ async function readRuntimesAsync(
     }
   }
   const mainIds = new Set(main.map((entry) => entry.id))
-  return {
+  const snapshot = {
     cacheable,
-    primaryMissing,
     runtimes: [...main, ...writeAhead.filter((entry) => !mainIds.has(entry.id))].sort(
       (a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)
     )
   }
+  if (primaryMissing) {
+    missingPrimary.add(snapshot.runtimes)
+  }
+  return snapshot
+}
+
+export async function readCachedEphemeralVmRuntimeStore(userDataPath: string) {
+  const runtimes = await listEphemeralVmRuntimesCachedAsync(userDataPath)
+  return { runtimes, primaryMissing: missingPrimary.has(runtimes) }
 }
 
 /** Uncached: another process may have changed the store. */
@@ -75,31 +85,25 @@ export async function listEphemeralVmRuntimesAsync(
 
 type CacheEntry = {
   version: number
-  snapshot?: Awaited<ReturnType<typeof readRuntimesAsync>>
+  runtimes?: readonly EphemeralVmRuntimeRecord[]
   pending?: ReturnType<typeof readRuntimesAsync>
 }
 const cachedByPath = new Map<string, CacheEntry>()
 
+/** Async VM runtime store read cached per store write version and deduplicated across concurrent callers. */
 export async function listEphemeralVmRuntimesCachedAsync(
   userDataPath: string
 ): Promise<readonly EphemeralVmRuntimeRecord[]> {
-  return (await readCachedEphemeralVmRuntimeStore(userDataPath)).runtimes
-}
-
-/** Async VM runtime store read cached per store write version and deduplicated across concurrent callers. */
-export async function readCachedEphemeralVmRuntimeStore(
-  userDataPath: string
-): Promise<{ runtimes: readonly EphemeralVmRuntimeRecord[]; primaryMissing: boolean }> {
   for (;;) {
     const version = ephemeralVmRuntimesVersion()
     const existing = cachedByPath.get(userDataPath)
-    if (existing?.version === version && existing.snapshot) {
-      return existing.snapshot
+    if (existing?.version === version && existing.runtimes) {
+      return existing.runtimes
     }
     if (existing?.version === version && existing.pending) {
-      const snapshot = await existing.pending
+      const { runtimes } = await existing.pending
       if (ephemeralVmRuntimesVersion() === version) {
-        return snapshot
+        return runtimes
       }
       continue
     }
@@ -110,18 +114,18 @@ export async function readCachedEphemeralVmRuntimeStore(
     const entry: CacheEntry = { version, pending }
     cachedByPath.set(userDataPath, entry)
     try {
-      const snapshot = await pending
+      const { runtimes, cacheable } = await pending
       if (ephemeralVmRuntimesVersion() === version) {
-        if (snapshot.cacheable) {
-          entry.snapshot = snapshot
+        if (cacheable) {
+          entry.runtimes = runtimes
         }
-        return snapshot
+        return runtimes
       }
     } finally {
       if (entry.pending === pending) {
         entry.pending = undefined
       }
-      if (!entry.snapshot && cachedByPath.get(userDataPath) === entry) {
+      if (!entry.runtimes && cachedByPath.get(userDataPath) === entry) {
         cachedByPath.delete(userDataPath)
       }
     }

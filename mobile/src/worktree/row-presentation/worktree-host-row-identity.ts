@@ -68,11 +68,7 @@ export function emptyChatAgents(row: Worktree) {
 
 // Cached rows keep the last activity, but cannot say which empty chats are still open.
 export function withoutEmptyChats(row: Worktree): Worktree {
-  if (!row.emptyChatAgentTypes) {
-    return row
-  }
-  const { emptyChatAgentTypes: _icons, ...held } = row
-  return held
+  return row.emptyChatAgentTypes ? { ...row, emptyChatAgentTypes: undefined } : row
 }
 
 export function withoutEmptyChatRows(rows: readonly Worktree[]) {
@@ -80,38 +76,32 @@ export function withoutEmptyChatRows(rows: readonly Worktree[]) {
 }
 
 // A new snapshot can withdraw chats one render before the list itself is applied.
-export function confirmedChatRows(shown: readonly Worktree[], fresh: readonly Worktree[]) {
+export function confirmedChatRows(
+  shown: readonly Worktree[],
+  fresh: readonly Worktree[],
+  stale?: ReadonlySet<string>
+) {
   let next: Worktree[] | undefined
   let byId: Map<string, Worktree> | undefined
   for (let i = 0; i < shown.length; i++) {
     const row = shown[i]
-    if (!row?.emptyChatAgentTypes?.length) {
-      continue
-    }
     let current: Worktree | undefined = fresh[i]
-    if (row === current) {
+    const held = row?.hostId && stale?.has(row.hostId)
+    if (!row?.emptyChatAgentTypes?.length || (row === current && !held)) {
       continue
     }
-    if (!current || row.hostId !== current.hostId || row.worktreeId !== current.worktreeId) {
-      if (!byId) {
-        byId = new Map()
-        for (const item of fresh) {
-          if (item.emptyChatAgentTypes?.length) {
-            byId.set(getWorktreeRowIdentity(item), item)
-          }
-        }
-      }
+    if (!current || !isSameWorktreeRow(row, current)) {
+      byId ??= fresh.reduce(
+        (index, item) =>
+          item.emptyChatAgentTypes?.length ? index.set(getWorktreeRowIdentity(item), item) : index,
+        new Map<string, Worktree>()
+      )
       current = byId.get(getWorktreeRowIdentity(row))
     }
-    const agents = current && emptyChatAgents(current)
+    const agents = !held && current ? emptyChatAgents(current) : undefined
     if (!areStructurallyEqual(row.emptyChatAgentTypes, agents)) {
-      const confirmed = agents?.length ? new Set(agents) : null
-      const kept = confirmed && emptyChatAgents(row)?.filter((type) => confirmed.has(type))
-      if (kept?.length === row.emptyChatAgentTypes.length) {
-        continue
-      }
       next ??= shown.slice()
-      next[i] = kept?.length ? { ...row, emptyChatAgentTypes: kept } : withoutEmptyChats(row)
+      next[i] = agents?.length ? { ...row, emptyChatAgentTypes: agents } : withoutEmptyChats(row)
     }
   }
   return next ?? shown

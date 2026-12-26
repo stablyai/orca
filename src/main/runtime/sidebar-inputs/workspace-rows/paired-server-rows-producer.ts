@@ -23,7 +23,7 @@ import type {
 } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
-import { refreshPairedServerEntry } from './paired-server-rows-fetch'
+import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
@@ -315,9 +315,29 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  private fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
-    return refreshPairedServerEntry({
-      rowListeners: this.rowListeners,
+  private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
+    do {
+      entry.refreshAgain = false
+      const previous = entry.rows
+      const stored = await this.fetch(hosts, entry)
+      if (
+        previous &&
+        this.servers.get(entry.environmentId) === entry &&
+        (stored || entry.inContact)
+      ) {
+        for (const listener of this.rowListeners) {
+          listener(entry.environmentId, entry.fence, previous, stored ? entry.rows : null)
+        }
+      }
+      // A failed fetch with another queued leaves its joiners waiting on that one.
+      if (stored || !entry.refreshAgain) {
+        publishRefresh(entry, stored)
+      }
+    } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
+  }
+
+  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
+    return fetchPairedServerEntry({
       hosts,
       reads: this.reads,
       entry,
