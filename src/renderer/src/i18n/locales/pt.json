@@ -29510,6 +29510,9 @@
     "unavailable": "Não foi possível reproduzir este arquivo de mídia. O arquivo pode estar indisponível ou usar um codec incompatível."
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "Não foi possível pesquisar em {{value0}}."
+    },
     "branchChoice": {
       "title": "Branch para esta árvore de trabalho",
       "existing": "Branch existente",
@@ -37124,6 +37127,9 @@
     "noticeSettingsLink": "Configurações › Agentes",
     "turnOff": "Desativar",
     "gotIt": "Entendi"
+  },
+  "links": {
+    "openRequestFailed": "O Orca não conseguiu abrir isso. Tente novamente."
   },
   "repoClone": {
     "guidance": {
