@@ -244,7 +244,9 @@ export function acpSessionUpdate(
       if (call) {
         applyIdleWork(call)
       }
-      const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
+      const subagentUpdates = call
+        ? (dialect.toolSubagents?.(update, call, notification.sessionId) ?? [])
+        : []
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
       const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call, at) ?? []) : []).filter(

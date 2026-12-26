@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpSubagentUpdate } from './acp-dialect'
 
@@ -125,7 +126,19 @@ function settledJobUpdate(value: unknown): AcpSubagentUpdate[] {
   ]
 }
 
-export function ompToolSubagents(update: ToolCallUpdate): AcpSubagentUpdate[] {
+export function ompToolSubagents(
+  update: ToolCallUpdate,
+  _tool: AgentJournalToolCallItem,
+  sessionId: string
+): AcpSubagentUpdate[] {
+  // A chat outlives an OMP session, and the next session can give out the same ids again.
+  return sessionSubagents(update).map((subagent) => ({
+    ...subagent,
+    id: `${sessionId}:${subagent.id}`
+  }))
+}
+
+function sessionSubagents(update: ToolCallUpdate): AcpSubagentUpdate[] {
   const details = toolOutputSchema.safeParse(update.rawOutput).data?.details
   if (details?.op === 'wait') {
     return (details.jobs ?? []).flatMap(settledJobUpdate)
