@@ -11,10 +11,11 @@ import {
 } from './mailbox-message-receipt'
 import { createDirectMailSnapshotRouter } from './mailbox-page-routing'
 import { routeSettledDispatchMail } from './route-settled-dispatch-mail'
+import { isFencedByStop } from '../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import { isPotentiallyLiveRemoteAttachment } from '../../../../orchestration/db/federation/remote-attachment-liveness'
 import {
   asDispatchFence,
-  callerHoldsDispatchPane,
+  callerHoldsDispatch,
   dispatchFenced,
   findCheckedDispatch
 } from './dispatch-mailbox-fence'
@@ -36,8 +37,8 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     remoteAttachment
   } = args
   // A restart-reissued caller is pinned to its recovered process at every fence, local or federated.
-  const holdsDispatch = (current: Parameters<typeof callerHoldsDispatchPane>[0]) =>
-    callerHoldsDispatchPane(current, paneKey) && (args.recoveredLocalProcessCurrent?.() ?? true)
+  const holdsDispatch = (current: Parameters<typeof callerHoldsDispatch>[0]) =>
+    callerHoldsDispatch(current, paneKey) && (args.recoveredLocalProcessCurrent?.() ?? true)
   const readCheckedDispatch = () =>
     findCheckedDispatch(db, { handle, paneKey, named: params.dispatch })
   const workerMailbox = activeDispatch
@@ -66,6 +67,18 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       ? db.dispatches.getDispatchContextById(workerMailbox.dispatchId)?.consumer_generation
       : db.remoteAttachments.getRemoteDispatchAttachment(workerMailbox.dispatchId)
           ?.consumer_generation
+  const holdsAttachment = (): boolean => {
+    const current = paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey) : undefined
+    return (
+      current?.dispatch_id === workerMailbox.dispatchId &&
+      !isFencedByStop(current) &&
+      db.remoteAuthority.isRemoteAttachmentProcessCurrent({
+        dispatchId: workerMailbox.dispatchId,
+        paneKey: paneKey ?? null,
+        processIncarnation: args.processIncarnation()
+      })
+    )
+  }
   const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal)
   const revalidateWorkerMailbox = async (): Promise<void> => {
     if (activeDispatch) {
@@ -77,18 +90,8 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
         }
         throw dispatchFenced()
       }
-    } else if (remoteAttachment && paneKey) {
-      const current = db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
-      if (
-        current?.dispatch_id === remoteAttachment.dispatch_id &&
-        db.remoteAuthority.isRemoteAttachmentProcessCurrent({
-          dispatchId: current.dispatch_id,
-          paneKey,
-          processIncarnation: args.processIncarnation()
-        })
-      ) {
-        return
-      }
+    } else if (holdsAttachment()) {
+      return
     }
     const latestDispatch = db.dispatches.getDispatchContextById(workerMailbox.dispatchId)
     const owningRunId = latestDispatch?.run_id ?? activeDispatch?.run_id ?? workerMailbox.runId
@@ -198,16 +201,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
         if (current?.id !== activeDispatch.id || !holdsDispatch(current)) {
           throw dispatchFenced()
         }
-      } else if (
-        !paneKey ||
-        db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)?.dispatch_id !==
-          workerMailbox.dispatchId ||
-        !db.remoteAuthority.isRemoteAttachmentProcessCurrent({
-          dispatchId: workerMailbox.dispatchId,
-          paneKey,
-          processIncarnation: args.processIncarnation()
-        })
-      ) {
+      } else if (!holdsAttachment()) {
         throw dispatchFenced()
       }
       if (args.deferDelivery?.()) {

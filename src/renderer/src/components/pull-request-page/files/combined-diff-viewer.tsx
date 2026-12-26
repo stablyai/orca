@@ -287,7 +287,7 @@ export function PRFilesCombinedDiffViewer({
     (index: number) => {
       const path = sectionsRef.current[index]?.path
       if (path) {
-        void openPullRequestFileOnGitHub(prUrl, path)
+        openPullRequestFileOnGitHub(prUrl, path)
       }
     },
     [prUrl]
