@@ -272,7 +272,11 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
           content: '{"text":"hi"}'
         })
       ).rejects.toThrow()
-      await push(APP_SCOUT, { id: 'om_over', text: '@_user_1 summarize the launch' })
+      await push(APP_SCOUT, {
+        id: 'om_over',
+        rootId: 'om_quoted',
+        text: '@_user_1 summarize the launch'
+      })
       await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
       expect(fake.turns[0]).toMatchObject({
         externalId: `${APP_SCOUT}:om_over`,

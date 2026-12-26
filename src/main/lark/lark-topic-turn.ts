@@ -74,8 +74,8 @@ export async function openOrReuseLarkContainer(params: {
   } else if (routed.isGroup) {
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
     ;({ threadId: containerId, statusMessageId } = opened)
-    // A thread Lark minted here is rooted at this message, not at the quoted rootId.
-    const mintedThread = !threadId && containerId !== messageId
+    // A thread Lark minted here, or will once a quota pause ends, is rooted at this message, not at the quoted rootId.
+    const mintedThread = !threadId && (containerId !== messageId || !statusMessageId)
     rootMessageId = mintedThread ? messageId : (rootId ?? messageId)
     replyToMessageId = messageId
   } else if (threadId) {
