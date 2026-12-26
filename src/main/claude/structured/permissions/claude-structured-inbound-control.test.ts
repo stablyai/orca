@@ -1,15 +1,18 @@
 import type * as FsPromises from 'node:fs/promises'
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, sep } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 import { REPLY_ONLY_REFUSAL, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import { ensureAgentSessionAttachmentClaimTables } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
-import { AGENT_SESSION_ATTACHMENT_PART_FILE } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import { claudeDiscoveryOptions } from '../launch/claude-discovery-options'
+import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { readJournalSqlAttachmentClaims } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-attachment-claim-reads'
+import Database from '../../../sqlite/sync-database'
+import { grantClaudeAttachmentFolders } from './claude-attachment-folder-grant'
 import {
-  isClaudeSessionClaimedAttachmentRead,
+  claimedAttachmentRealPath,
   type ClaudeAttachmentReadStore
 } from './claude-attachment-read-access'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
@@ -45,6 +48,36 @@ function ask(
   return { result, prompted: emit.mock.calls.some(([event]) => event.type === 'prompt') }
 }
 
+function askWithStore(input: {
+  sessionId: string
+  toolInput: Record<string, unknown>
+  store: ClaudeAttachmentReadStore
+  signal?: AbortSignal
+}) {
+  const emit = vi.fn()
+  const { canUseTool } = claudeLaunchPermissions(
+    {
+      sessionId: input.sessionId,
+      prompts: new ClaudePromptRegistry(),
+      emit,
+      attachmentStore: () => input.store
+    },
+    { options: {}, providerSessionId: 'p1' }
+  ).handlers
+  const options = {
+    signal: input.signal ?? new AbortController().signal,
+    requestId: 'r1',
+    toolUseID: 't1',
+    decisionReasonType: 'workingDir'
+  }
+  const result = canUseTool?.('Read', input.toolInput, options)
+  return {
+    result,
+    prompted: () => emit.mock.calls.some(([event]) => event.type === 'prompt'),
+    cancelled: () => emit.mock.calls.some(([event]) => event.type === 'prompt-cancelled')
+  }
+}
+
 const ORCA_READ = {
   command: '"${ORCA_CLI_COMMAND:-orca}" bot list',
   dangerouslyDisableSandbox: true
@@ -76,216 +109,142 @@ describe('Claude permission requests in a read-only session (#56822)', () => {
   })
 })
 
-function askWithStore(input: {
-  sessionId: string
-  toolName: string
-  toolInput: Record<string, unknown>
-  store: ClaudeAttachmentReadStore
-  readOnly?: ReadOnlySessionMode
-  matchedAskRule?: Parameters<CanUseTool>[2]['matchedAskRule']
-  signal?: AbortSignal
-}) {
-  const emit = vi.fn()
-  const prompts = new ClaudePromptRegistry()
-  const { canUseTool } = claudeLaunchPermissions(
-    { sessionId: input.sessionId, prompts, emit, attachmentStore: () => input.store },
-    {
-      options: {},
-      providerSessionId: 'p1',
-      ...(input.readOnly ? { readOnly: input.readOnly } : {})
-    }
-  ).handlers
-  const options: Parameters<CanUseTool>[2] = {
-    signal: input.signal ?? new AbortController().signal,
-    requestId: 'r1',
-    toolUseID: 't1',
-    ...(input.matchedAskRule ? { matchedAskRule: input.matchedAskRule } : {})
-  }
-  const result = canUseTool?.(input.toolName, input.toolInput, options)
-  const prompted = () => emit.mock.calls.some(([event]) => event.type === 'prompt')
-  const cancelled = () => emit.mock.calls.some(([event]) => event.type === 'prompt-cancelled')
-  return { result, prompted, cancelled, prompts, emit }
-}
-
-async function uploadForSession(
-  store: AgentSessionAttachmentStore,
-  sessionId: string,
-  name: string,
-  content: Buffer
-): Promise<string> {
-  const { uploadId } = await store.startUpload({
-    callerKey: 'c1',
-    sessionId,
-    name,
-    byteLength: content.byteLength
-  })
-  await store.appendBytes({ callerKey: 'c1', uploadId }, 0, content)
-  return (await store.commitUpload({ callerKey: 'c1', uploadId })).path
-}
-
-describe('Claude per-session attachment isolation (#53896)', () => {
-  it('omits the shared attachment store directory from Claude discovery options', () => {
-    expect(claudeDiscoveryOptions({ configuredArgs: [] }).additionalDirectories).toEqual([])
-  })
-
-  it('auto-allows only canonical committed regular files uploaded for the session, ignoring journal claims', async () => {
-    const tempDir = await mkdtemp(join(tmpdir(), 'orca-claude-attach-'))
+describe('Claude reads of the shared attachment store (#53896)', () => {
+  it("gives Claude every upload folder the chat claims, never the store or another chat's", async () => {
+    const root = join(tmpdir(), 'agent-session-attachments')
+    const own = '11111111-1111-4111-8111-111111111111'
+    const later = '22222222-2222-4222-8222-222222222222'
+    const other = '33333333-3333-4333-8333-333333333333'
+    const db = new Database(':memory:')
+    ensureAgentSessionAttachmentClaimTables(db)
+    const claim = (uploadId: string, sessionId: string) =>
+      db
+        .prepare('INSERT INTO agent_session_attachment_claims VALUES (?, ?, 0)')
+        .run(uploadId, sessionId)
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(root, {
+        hasSession: () => true,
+        claimedUploads: async (sessionId) => {
+          const read = readJournalSqlAttachmentClaims(db, {
+            kind: 'session-attachments',
+            sessionId
+          })
+          return read.kind === 'session-attachments' ? read.uploadIds : []
+        }
+      })
+    )
     try {
-      const storeRoot = join(tempDir, 'agent-session-attachments')
+      claim(own, 's1')
+      claim(other, 's2')
+      claim('.', 's1')
+      const given: unknown[] = []
+      const session: Parameters<typeof grantClaudeAttachmentFolders>[0] = {
+        flagSettingsControl: 'supported',
+        connection: {
+          closed: false,
+          applyFlagSettings: async (settings) => {
+            given.push(settings.permissions?.additionalDirectories)
+          }
+        }
+      }
+      const send = () => grantClaudeAttachmentFolders(session, { sessionId: 's1' })
+
+      await send()
+      expect(given).toEqual([[join(root, own)]])
+
+      claim(later, 's1')
+      await send()
+      expect(given.at(-1)).toEqual([join(root, own), join(root, later)])
+
+      await send()
+      expect(given).toHaveLength(2)
+    } finally {
+      setAgentSessionAttachmentStore(null)
+      db.close()
+    }
+  })
+
+  it("allows only the real file of the chat's own claimed attachment", async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-claude-attachments-'))
+    try {
       const claims = new Map<string, readonly string[]>()
-      const store = new AgentSessionAttachmentStore(storeRoot, {
+      const store = new AgentSessionAttachmentStore(join(dir, 'agent-session-attachments'), {
         hasSession: () => true,
         claimingSessions: async (uploadId) => claims.get(uploadId) ?? []
       })
-      const ownedFile = await uploadForSession(store, 's1', 'owned.txt', Buffer.from('owned'))
-      const otherFile = await uploadForSession(store, 's2', 'other.txt', Buffer.from('secret'))
-      const unownedClaimedFile = await store.storeFile('claimed.txt', Buffer.from('claimed'))
-      const outsideFile = join(tempDir, 'outside.txt')
-      await writeFile(outsideFile, 'outside')
-      const ownedDir = dirname(ownedFile)
-      const partFile = join(ownedDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
-      await writeFile(partFile, 'partial')
-      const ownedUploadId = ownedDir.slice(storeRoot.length + 1)
-      const otherUploadId = dirname(otherFile).slice(storeRoot.length + 1)
-      const unownedUploadId = dirname(unownedClaimedFile).slice(storeRoot.length + 1)
-      // Simulate journal retention records naming s1 (e.g. a message citing another chat's path).
-      claims.set(ownedUploadId, ['s1', 's2'])
-      claims.set(otherUploadId, ['s1', 's2'])
-      claims.set(unownedUploadId, ['s1'])
+      const own = await store.storeFile('own.txt', Buffer.from('own'))
+      const other = await store.storeFile('other.txt', Buffer.from('secret'))
+      claims.set(basename(dirname(own)), ['s1'])
+      claims.set(basename(dirname(other)), ['s2'])
 
-      // The session that actually uploaded the file auto-allows without prompting.
-      const ownCheck = askWithStore({
-        sessionId: 's1',
-        toolName: 'Read',
-        toolInput: { file_path: ownedFile },
-        store
-      })
-      expect(await ownCheck.result).toEqual({
-        behavior: 'allow',
-        updatedInput: { file_path: ownedFile },
-        toolUseID: 't1'
-      })
-      expect(ownCheck.prompted()).toBe(false)
+      const upload = { callerKey: 'phone', name: 'unsent.txt', byteLength: 0 }
+      const { uploadId } = await store.startUpload({ ...upload, sessionId: 's1' })
+      const unsent = (await store.commitUpload({ callerKey: 'phone', uploadId })).path
 
-      // Journal retention claims alone, other-session uploads, traversal, uncommitted part, dirs,
-      // and non-Read tools must prompt.
-      const mustPrompt: { sessionId: string; toolName: string; filePath: string }[] = [
-        { sessionId: 's2', toolName: 'Read', filePath: ownedFile },
-        { sessionId: 's3', toolName: 'Read', filePath: ownedFile },
-        { sessionId: 's1', toolName: 'Read', filePath: otherFile },
-        { sessionId: 's1', toolName: 'Read', filePath: unownedClaimedFile },
-        {
-          sessionId: 's1',
-          toolName: 'Read',
-          filePath: `${ownedDir}${sep}..${sep}${ownedUploadId}${sep}owned.txt`
-        },
-        {
-          sessionId: 's1',
-          toolName: 'Read',
-          filePath: `${ownedDir}/../${ownedUploadId}/owned.txt`
-        },
-        {
-          sessionId: 's1',
-          toolName: 'Read',
-          filePath: `${ownedDir}${sep}..${sep}${otherUploadId}${sep}other.txt`
-        },
-        { sessionId: 's1', toolName: 'Read', filePath: partFile },
-        { sessionId: 's1', toolName: 'Read', filePath: storeRoot },
-        { sessionId: 's1', toolName: 'Read', filePath: ownedDir },
-        { sessionId: 's1', toolName: 'Glob', filePath: ownedFile },
-        { sessionId: 's1', toolName: 'Grep', filePath: ownedFile },
-        { sessionId: 's1', toolName: 'Bash', filePath: ownedFile }
-      ]
-      for (const target of mustPrompt) {
-        const controller = new AbortController()
-        const check = askWithStore({
-          sessionId: target.sessionId,
-          toolName: target.toolName,
-          toolInput: { file_path: target.filePath },
-          store,
-          signal: controller.signal
-        })
-        await vi.waitFor(() => expect(check.prompted()).toBe(true))
-        controller.abort()
-        expect(await check.result).toBeNull()
+      const linkTo = async (file: string, linkId: string): Promise<string> => {
+        const folder = join(store.rootDir, linkId)
+        await symlink(dirname(file), folder, 'junction')
+        claims.set(linkId, ['s1'])
+        return join(folder, basename(file))
       }
+      const linkToOwn = await linkTo(own, '11111111-1111-4111-8111-111111111111')
+      const linkToOther = await linkTo(other, '22222222-2222-4222-8222-222222222222')
 
-      expect(
-        await isClaudeSessionClaimedAttachmentRead(
-          `${ownedDir}/../${ownedUploadId}/owned.txt`,
-          's1',
-          store
-        )
-      ).toBe(false)
-
-      // Symlinks escaping to another session's upload or outside the store must prompt when OS permits symlinks.
-      const otherLink = join(ownedDir, 'link-other.txt')
-      const outsideLink = join(ownedDir, 'link-outside.txt')
-      let symlinksCreated = false
-      try {
-        await symlink(otherFile, otherLink, 'file')
-        await symlink(outsideFile, outsideLink, 'file')
-        symlinksCreated = true
-      } catch (error) {
-        const code =
-          typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-        if (code !== 'EPERM') {
-          throw error
-        }
-      }
-      if (symlinksCreated) {
-        for (const linkPath of [otherLink, outsideLink]) {
-          const controller = new AbortController()
-          const check = askWithStore({
+      const outcome = async (filePath: string, reason: object, readOnly?: ReadOnlySessionMode) => {
+        const abort = new AbortController()
+        const { canUseTool } = claudeLaunchPermissions(
+          {
             sessionId: 's1',
-            toolName: 'Read',
-            toolInput: { file_path: linkPath },
-            store,
-            signal: controller.signal
-          })
-          await vi.waitFor(() => expect(check.prompted()).toBe(true))
-          controller.abort()
-          expect(await check.result).toBeNull()
-        }
+            prompts: new ClaudePromptRegistry(),
+            // Withdrawing a shown prompt settles the request with null.
+            emit: (event) => event.type === 'prompt' && abort.abort(),
+            attachmentStore: () => store
+          },
+          { options: {}, providerSessionId: 'p1', ...(readOnly ? { readOnly } : {}) }
+        ).handlers
+        const options = { signal: abort.signal, requestId: 'r1', toolUseID: 't1', ...reason }
+        const result = await canUseTool?.('Read', { file_path: filePath, limit: 5 }, options)
+        return result ?? 'asked'
+      }
+      const folder = { decisionReasonType: 'workingDir' }
+      const allowed = {
+        behavior: 'allow',
+        updatedInput: { file_path: await realpath(own), limit: 5 },
+        toolUseID: 't1'
       }
 
-      // Explicit ask rule still prompts even for an owned attachment.
-      const askRuleController = new AbortController()
-      const askRuleCheck = askWithStore({
-        sessionId: 's1',
-        toolName: 'Read',
-        toolInput: { file_path: ownedFile },
-        store,
-        matchedAskRule: { source: 'user', toolName: 'Read', ruleContent: ownedFile },
-        signal: askRuleController.signal
-      })
-      expect(askRuleCheck.prompted()).toBe(true)
-      askRuleController.abort()
-      expect(await askRuleCheck.result).toBeNull()
+      expect(await outcome(own, folder)).toEqual(allowed)
+      expect(await outcome(linkToOwn, folder)).toEqual(allowed)
 
-      // Read-only sessions deny immediately even for an owned attachment.
-      for (const mode of ['look-around', 'reply-only'] as const) {
-        const roCheck = askWithStore({
-          sessionId: 's1',
-          toolName: 'Read',
-          toolInput: { file_path: ownedFile },
-          store,
-          readOnly: mode
-        })
-        expect(roCheck.prompted()).toBe(false)
-        expect(await roCheck.result).toMatchObject({ behavior: 'deny', toolUseID: 't1' })
-      }
+      expect(await outcome(other, folder)).toBe('asked')
+      expect(await outcome(linkToOther, folder)).toBe('asked')
+      expect(await outcome(unsent, folder)).toBe('asked')
+      const ownDir = dirname(own)
+      const ownId = basename(ownDir)
+      expect(await outcome(`${ownDir}${sep}..${sep}${ownId}${sep}own.txt`, folder)).toBe('asked')
+      expect(await claimedAttachmentRealPath(`${ownDir}/../${ownId}/own.txt`, 's1', store)).toBe(
+        null
+      )
+
+      const matchedAskRule = { source: 'policySettings', toolName: 'Read' }
+      expect(await outcome(own, { ...folder, matchedAskRule })).toBe('asked')
+      expect(await outcome(own, { ...folder, requiresUserInteraction: true })).toBe('asked')
+      expect(await outcome(own, { decisionReasonType: 'hook' })).toBe('asked')
+      expect(await outcome(own, {})).toBe('asked')
+      expect(await outcome(own, folder, 'look-around')).toMatchObject({ behavior: 'deny' })
     } finally {
-      await rm(tempDir, { recursive: true, force: true })
+      await rm(dir, { recursive: true, force: true })
     }
   })
 
   it('returns null without prompting or cancelling if aborted while attachment lookup is pending', async () => {
-    const tempDir = await mkdtemp(join(tmpdir(), 'orca-claude-attach-abort-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orca-claude-attach-abort-'))
     try {
-      const storeRoot = join(tempDir, 'agent-session-attachments')
-      const baseStore = new AgentSessionAttachmentStore(storeRoot, { hasSession: () => true })
-      const file = await uploadForSession(baseStore, 's1', 'pending.txt', Buffer.from('hello'))
+      const baseStore = new AgentSessionAttachmentStore(join(dir, 'agent-session-attachments'), {
+        hasSession: () => true,
+        claimingSessions: async () => ['s1']
+      })
+      const file = await baseStore.storeFile('pending.txt', Buffer.from('hello'))
       const gate: { release: (() => void) | null } = { release: null }
       const store: ClaudeAttachmentReadStore = {
         rootDir: baseStore.rootDir,
@@ -293,12 +252,11 @@ describe('Claude per-session attachment isolation (#53896)', () => {
           new Promise<void>((resolve) => {
             gate.release = resolve
           }),
-        uploaderSession: (target) => baseStore.uploaderSession(target)
+        uploadClaims: (uploadId) => baseStore.uploadClaims(uploadId)
       }
       const controller = new AbortController()
       const check = askWithStore({
         sessionId: 's1',
-        toolName: 'Read',
         toolInput: { file_path: file },
         store,
         signal: controller.signal
@@ -310,25 +268,27 @@ describe('Claude per-session attachment isolation (#53896)', () => {
       expect(check.cancelled()).toBe(false)
       gate.release?.()
     } finally {
-      await rm(tempDir, { recursive: true, force: true })
+      await rm(dir, { recursive: true, force: true })
     }
   })
 
   it('rejects store-external paths matching the store segment without calling realpath or whenWritten on them', async () => {
-    const tempDir = await mkdtemp(join(tmpdir(), 'orca-claude-attach-external-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orca-claude-attach-external-'))
     try {
-      const storeRoot = join(tempDir, 'agent-session-attachments')
-      const baseStore = new AgentSessionAttachmentStore(storeRoot, { hasSession: () => true })
-      await uploadForSession(baseStore, 's1', 'owned.txt', Buffer.from('hello'))
+      const baseStore = new AgentSessionAttachmentStore(join(dir, 'agent-session-attachments'), {
+        hasSession: () => true,
+        claimingSessions: async () => ['s1']
+      })
+      await baseStore.storeFile('owned.txt', Buffer.from('hello'))
       const whenWritten = vi.fn(async () => {})
       const store: ClaudeAttachmentReadStore = {
         rootDir: baseStore.rootDir,
         whenWritten,
-        uploaderSession: (target) => baseStore.uploaderSession(target)
+        uploadClaims: (uploadId) => baseStore.uploadClaims(uploadId)
       }
       const externalPaths = [
         join(
-          tempDir,
+          dir,
           'other',
           'agent-session-attachments',
           '11111111-1111-1111-1111-111111111111',
@@ -340,7 +300,7 @@ describe('Claude per-session attachment isolation (#53896)', () => {
       for (const externalPath of externalPaths) {
         realpathSpy.mockClear()
         whenWritten.mockClear()
-        expect(await isClaudeSessionClaimedAttachmentRead(externalPath, 's1', store)).toBe(false)
+        expect(await claimedAttachmentRealPath(externalPath, 's1', store)).toBeNull()
         expect(whenWritten).not.toHaveBeenCalled()
         expect(realpathSpy).not.toHaveBeenCalledWith(externalPath)
 
@@ -349,7 +309,6 @@ describe('Claude per-session attachment isolation (#53896)', () => {
         const controller = new AbortController()
         const check = askWithStore({
           sessionId: 's1',
-          toolName: 'Read',
           toolInput: { file_path: externalPath },
           store,
           signal: controller.signal
@@ -361,7 +320,7 @@ describe('Claude per-session attachment isolation (#53896)', () => {
         expect(await check.result).toBeNull()
       }
     } finally {
-      await rm(tempDir, { recursive: true, force: true })
+      await rm(dir, { recursive: true, force: true })
     }
   })
 })

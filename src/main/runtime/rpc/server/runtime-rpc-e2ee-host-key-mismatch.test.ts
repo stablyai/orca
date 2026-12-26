@@ -23,6 +23,7 @@ const METHODS = [
     name: 'test.watch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_params, { signal }, emit) =>
       new Promise<void>((resolve) => {

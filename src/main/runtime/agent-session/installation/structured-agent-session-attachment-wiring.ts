@@ -48,6 +48,13 @@ export function installAgentSessionAttachments(deps: {
         uploadId
       })
       return read.kind === 'attachment-sessions' ? read.sessionIds : []
+    },
+    claimedUploads: async (sessionId) => {
+      const read = await deps.journalDatabase.readers.database({
+        kind: 'session-attachments',
+        sessionId
+      })
+      return read.kind === 'session-attachments' ? read.uploadIds : []
     }
   })
   setAgentSessionAttachmentStore(attachments, async (sessionId, body) => {

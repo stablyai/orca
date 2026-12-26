@@ -1,6 +1,6 @@
-// Per-session authorization for Claude Read calls into the shared attachment store (#53896).
-import { realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+// Allows a chat's own attachment Reads (#53896) where the CLI was not given their folders.
+import { lstat, realpath } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import { isAgentSessionAttachmentStorePath } from '../../../../shared/agent-session/agent-session-attachments'
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -8,7 +8,7 @@ import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-sessi
 
 export type ClaudeAttachmentReadStore = Pick<
   AgentSessionAttachmentStore,
-  'rootDir' | 'whenWritten' | 'uploaderSession'
+  'rootDir' | 'whenWritten' | 'uploadClaims'
 >
 
 function hasParentTraversalSegment(filePath: string): boolean {
@@ -38,15 +38,15 @@ export function candidateSessionAttachmentReadPath(
     : null
 }
 
-/** True only for a canonical committed regular file uploaded directly for `sessionId` this launch.
- *  Journal retention claims are ignored because a message naming another chat's path creates one. */
-export async function isClaudeSessionClaimedAttachmentRead(
+/** The real path of a committed regular file in the store that a message of `sessionId` claims, or
+ *  null. The read must open this path, so a link changed after the check leads nowhere else. */
+export async function claimedAttachmentRealPath(
   filePath: string,
   sessionId: string,
   store: ClaudeAttachmentReadStore
-): Promise<boolean> {
+): Promise<string | null> {
   if (hasParentTraversalSegment(filePath)) {
-    return false
+    return null
   }
   try {
     // Reject store-external paths (including Windows UNC paths) before touching filePath with realpath.
@@ -55,21 +55,18 @@ export async function isClaudeSessionClaimedAttachmentRead(
       !parseAgentSessionAttachmentStorePath(store.rootDir, filePath) &&
       !parseAgentSessionAttachmentStorePath(realRoot, filePath)
     ) {
-      return false
+      return null
     }
     await store.whenWritten(filePath)
     const realFile = await realpath(filePath)
     const stored = parseAgentSessionAttachmentStorePath(realRoot, realFile)
-    if (!stored) {
-      return false
+    if (!stored || !(await lstat(realFile)).isFile()) {
+      return null
     }
-    const info = await stat(realFile)
-    if (!info.isFile()) {
-      return false
-    }
-    return store.uploaderSession(join(store.rootDir, stored.uploadId, stored.name)) === sessionId
+    const claiming = await store.uploadClaims(stored.uploadId)
+    return claiming.includes(sessionId) ? realFile : null
   } catch {
-    return false
+    return null
   }
 }
 

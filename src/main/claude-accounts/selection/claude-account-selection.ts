@@ -111,12 +111,11 @@ export class ClaudeAccountSelection {
       .sort((a, b) => b.updatedAt - a.updatedAt)
     const { router } = this.runtimeAuth
     const userConfigDir = router.userConfigDir()
-    const login =
-      !mode && accounts.length ? readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000) : null
+    const login = mode ? null : readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000)
     return {
       accounts,
       activeAccountId: selection.host,
-      activeAccountIdsByRuntime: selection,
+      activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       ...(accounts.length && { systemDefaultHome: router.systemDefaultHome() }),
       ...(login && { systemDefaultEmail: login.email }),
       ...(login?.organizationUuid && { systemDefaultOrganizationUuid: login.organizationUuid }),
@@ -248,7 +247,8 @@ export class ClaudeAccountSelection {
     const nextSelection = setSelectedClaudeAccountIdForTarget(
       normalizeClaudeRuntimeSelection(previous),
       accountId,
-      effectiveTarget
+      effectiveTarget,
+      beforeCommit ? 'automatic' : 'person'
     )
     await this.applySelection(previous, effectiveTarget, {
       activeClaudeManagedAccountId:

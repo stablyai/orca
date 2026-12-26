@@ -27,6 +27,8 @@ import {
 import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { worktreeCatalogVersionKey } from './worktree-catalog-version-state'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
+import { strandMissingWorkspaceTexts } from '../teardown/missing-workspace-unsaved-texts'
+import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'
 import {
   getPerWorktreeRecords,
   HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS
@@ -225,6 +227,11 @@ export function purgeHydratedWorktrees(
       `[worktree-purge] ${state.hasHydratedWorktreePurge ? 'post-listing' : 'hydration-time'} purge removing stale state for ${stale.length} worktree(s):`,
       stale
     )
+    flushPurgedWorkspaceEdits(
+      get(),
+      stale.map((id) => ({ id }))
+    )
+    set((s) => strandMissingWorkspaceTexts(s, stale))
     runAsAutomaticDeselection(() => get().purgeWorktreeTerminalState(stale))
   }
   if (!state.hasHydratedWorktreePurge) {

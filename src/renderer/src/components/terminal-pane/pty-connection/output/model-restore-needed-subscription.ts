@@ -1,6 +1,6 @@
 import * as unhideCoverage from '../output-restore/hidden-unhide-snapshot-coverage'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { RESET_AFTER_BYTE_GAP } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { registerPtyModelRestoreNeededHandler } from '../../pty-transport/delivery/pty-model-restore-channel'
@@ -24,8 +24,7 @@ export type ModelRestoreNeededSubscriptionSession = HiddenOutputTailReplaySessio
   ModelRestoreNeededSubscription &
   Pick<
     ConnectPanePtySession,
-    | 'hiddenOutputRestoreLatestDropEpisode'
-    | 'hiddenOutputRestoreDisclosedGap'
+    | 'hiddenDropEpisodes'
     | 'writePtyOutputToXterm'
     | 'markHiddenOutputRestoreAfterGap'
     | 'agentCompletionCoordinator'
@@ -51,29 +50,21 @@ export function bindModelRestoreNeededSubscription(
       // A late reveal notification cannot invalidate the pane's current hide claim.
       return
     }
-    const previousDropEpisode = session.hiddenOutputRestoreLatestDropEpisode
+    const previousDropEpisode = session.hiddenDropEpisodes.latest
     // Ignore only repeats of the disclosed gap episode; unknown markers may prove new loss and must recover.
-    const disclosed = session.hiddenOutputRestoreDisclosedGap
-    if (
-      episode !== null &&
-      disclosed !== null &&
-      disclosed.ptyId === session.transport.getPtyId() &&
-      disclosed.episode === episode
-    ) {
+    if (episode !== null && session.hiddenDropEpisodes.isDisclosed(event.id, episode)) {
       return
     }
     if (
       event.reason !== 'unhide' &&
       episode === null &&
       typeof event.markerSeq === 'number' &&
-      session.restoredSnapshotBaselinePtyId === event.id &&
-      session.restoredSnapshotBaselineSeq !== null &&
-      event.markerSeq <= session.restoredSnapshotBaselineSeq
+      session.restoredSnapshot.covers(event.id, event.markerSeq)
     ) {
       return
     }
     if (episode !== null) {
-      session.hiddenOutputRestoreLatestDropEpisode = episode
+      session.hiddenDropEpisodes.note(episode)
     }
     recordTerminalFreezeBreadcrumb('restore-marker', {
       id: redactPtyIdForDiagnostics(session.transport.getPtyId() ?? '')
@@ -87,6 +78,9 @@ export function bindModelRestoreNeededSubscription(
     ) {
       return
     }
+    if (event.reason === 'unhide' && event.droppedInlineImage) {
+      session.hiddenDropEpisodes.noteLostInlineImages()
+    }
     // Why: dropped bytes invalidate cross-chunk carry — a partial OSC-9999 prefix spanning the gap would corrupt the next live chunk.
     session.transport.resetCrossChunkParserState?.()
     // Why gated (rc.7.perf loop): on a visible pane these markers come from our own restore starving ACKs; re-arming per marker kept the fetch loop alive all flood, so defer to one post-flood repaint.
@@ -98,14 +92,14 @@ export function bindModelRestoreNeededSubscription(
     session.streamPosition.invalidate({ grounded: true })
     session.writePtyOutputToXterm(RESET_AFTER_BYTE_GAP, true)
     // Capture restore state before marking synchronously starts one; a mid-restore drop needs a newer snapshot.
-    const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null
+    const restoreWasInFlight = session.hiddenRestore.inFlight !== null
     if (event.reason === 'unhide') {
       session.markHiddenOutputRestoreNeeded()
     } else {
       session.markHiddenOutputRestoreAfterGap(event.id)
     }
     if (restoreWasInFlight) {
-      session.hiddenOutputRestoreFreshSnapshotNeeded = true
+      session.hiddenRestore.requireFreshSnapshot()
     }
   }
 
@@ -116,8 +110,7 @@ export function bindModelRestoreNeededSubscription(
     session.unregisterModelRestoreNeeded?.()
     session.unregisterModelRestoreNeeded = null
     // Marker bookkeeping is per PTY stream, like the restore state itself.
-    session.hiddenOutputRestoreLatestDropEpisode = null
-    session.hiddenOutputRestoreDisclosedGap = null
+    session.hiddenDropEpisodes.reset()
     session.modelRestoreSubscribedPtyId = ptyId
     // Only streams through local main have markers; remote-runtime transports are unaffected.
     if (ptyId && !isRemoteRuntimePtyId(ptyId)) {

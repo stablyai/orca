@@ -6,7 +6,7 @@ import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-
 import {
   clearPendingFrameDrawnFollow,
   FRAME_DRAWN_FOLLOW_INTENT_TTL_MS,
-  peekPendingFrameDrawnFollow,
+  pendingFrameDrawnFollows,
   resolveFrameDrawnFollowTab,
   workspaceFollowSelectionKey
 } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
@@ -104,19 +104,13 @@ function frameDrawnFollowedTabSelectionPatch(
 export function withPendingFrameDrawnFollowSelections(
   before: AppState,
   patch: Partial<AppState>,
-  rebuiltWorkspaces: readonly string[],
   now = Date.now()
 ): { patch: Partial<AppState>; taken: FrameDrawnFollowedTabSelection[] } {
-  if (rebuiltWorkspaces.length === 0) {
-    return { patch, taken: [] }
-  }
   let next: Partial<AppState> = patch
   const taken: FrameDrawnFollowedTabSelection[] = []
-  for (const worktreeId of rebuiltWorkspaces) {
-    const intent = peekPendingFrameDrawnFollow(worktreeId)
-    if (!intent) {
-      continue
-    }
+  // Every pending follow: a frame that only splits a tab rebuilds no workspace.
+  for (const intent of pendingFrameDrawnFollows()) {
+    const { worktreeId } = intent
     if (now - intent.recordedAt > FRAME_DRAWN_FOLLOW_INTENT_TTL_MS) {
       clearPendingFrameDrawnFollow(worktreeId)
       continue

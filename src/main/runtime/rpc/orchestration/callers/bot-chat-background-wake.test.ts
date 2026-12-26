@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../bots/core/bot.test-fixture'
 import { sessionsOf } from '../../methods/orchestration/messaging/bot-recipient.test-fixture'
 import {
   createSessionCallerHarness,
@@ -20,25 +20,25 @@ vi.mock(
   })
 )
 vi.mock(
-  '../../../../bots/bot-session-tabs',
+  '../../../../bots/chats/bot-session-tabs',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botSessionTabsMock
 )
 vi.mock(
-  '../../../../bots/bot-chat-session',
+  '../../../../bots/chats/bot-chat-session',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatSessionMock
 )
 vi.mock(
-  '../../../../bots/bot-chat-mail-hold',
+  '../../../../bots/chats/bot-chat-mail-hold',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatMailHoldMock
 )
 vi.mock(
-  '../../../../bots/bot-chat-status-line',
+  '../../../../bots/chats/bot-chat-status-line',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatStatusLineMock
@@ -57,7 +57,9 @@ describe("a background job's exit wake to the bot chat that started it", () => {
     vi.spyOn(h.runtime.bots, 'list').mockReturnValue([makeTestBot({ id: 'docs', name: 'Docs' })])
     vi.spyOn(h.runtime.bots, 'enabled').mockReturnValue(true)
     wakes = []
-    vi.spyOn(h.runtime, 'notifyMessageArrived').mockImplementation((to) => void wakes.push(to))
+    vi.spyOn(h.runtime.parts.mail, 'notifyMessageArrived').mockImplementation(
+      (to) => void wakes.push(to)
+    )
     vi.spyOn(h.runtime, 'listAutomationRuns').mockReturnValue([])
     await h.dispatch(
       orchestrationRequest(
@@ -66,7 +68,7 @@ describe("a background job's exit wake to the bot chat that started it", () => {
         { sessionId: SESSION_X }
       )
     )
-    run = `run:${h.db.listRuns().runs.find((entry) => entry.legacy === 0)?.id}`
+    run = `run:${h.db.runs.listRuns().runs.find((entry) => entry.legacy === 0)?.id}`
   })
 
   afterEach(() => {
@@ -92,7 +94,9 @@ describe("a background job's exit wake to the bot chat that started it", () => {
         { sessionId: SESSION_Y }
       )
     )
-    const other = h.db.listRuns().runs.find((entry) => `run:${entry.id}` !== run && !entry.legacy)
+    const other = h.db.runs
+      .listRuns()
+      .runs.find((entry) => `run:${entry.id}` !== run && !entry.legacy)
     expect(await wake({ from: 'orca-bg-wake', to: `run:${other?.id}` }, SESSION_X)).toMatchObject({
       ok: false,
       error: { message: expect.stringContaining('cannot act as') }
