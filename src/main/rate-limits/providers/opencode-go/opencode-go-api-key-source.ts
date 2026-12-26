@@ -15,7 +15,7 @@ import {
 } from '../../../opencode/accounts/opencode-credential-backend'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const OPENCODE_GO_INTEGRATION_ID = 'opencode-go'
 // models.dev shares this variable between OpenCode and Go.
@@ -75,7 +75,7 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
   const content = environment.OPENCODE_AUTH_CONTENT
   if (content) {
     try {
-      const parsed: unknown = JSON.parse(withoutByteOrderMark(content))
+      const parsed = parseJsonWithoutByteOrderMark(content)
       return {
         configured: true,
         key: isPlainRecord(parsed)
@@ -103,7 +103,7 @@ export function readOpenCodeAuthFileGoKey(
     if (raw.length > MAX_AUTH_FILE_BYTES) {
       return null
     }
-    const parsed: unknown = JSON.parse(withoutByteOrderMark(raw))
+    const parsed = parseJsonWithoutByteOrderMark(raw)
     if (!isPlainRecord(parsed)) {
       return null
     }
