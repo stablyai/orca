@@ -16,8 +16,11 @@ import {
 import {
   acquireTerminalInputOwner,
   canMergeTerminalInputBatch,
+  dropStaleQueuedTerminalScroll,
   refused,
-  epoch,
+  isTerminalInputBatchCurrent,
+  isTerminalInputOwnerConnected,
+  isTerminalInputOwnerCurrent,
   type TerminalInputEnqueueOptions,
   type Params,
   type Caller,
@@ -88,7 +91,8 @@ export class MobileTerminalInputSender {
       bytes,
       waiters: 1,
       options: { ...enqueue, signal },
-      cleanup: () => signal?.removeEventListener('abort', abort)
+      cleanup: () => signal?.removeEventListener('abort', abort),
+      text: params.text
     }
     this.bytes += bytes
     this.waiters += 1
@@ -97,6 +101,7 @@ export class MobileTerminalInputSender {
       tail.params = { ...tail.params, text: (tail.params.text ?? '') + (params.text ?? '') }
       tail.callers.push(caller)
       tail.deadline = enqueue.gestureDeadline
+      this.finish(dropStaleQueuedTerminalScroll(tail, Date.now()), refused(params.terminal))
     } else {
       target.pending.push({
         params,
@@ -178,15 +183,7 @@ export class MobileTerminalInputSender {
     }
   }
 
-  private current(owner: Owner): boolean {
-    return (
-      !owner.failed &&
-      owner.client.getState() === 'connected' &&
-      owner.epoch === epoch(owner.client)
-    )
-  }
-
-  private finish(batch: Batch, reply: RpcResponse): void {
+  private finish(batch: Pick<Batch, 'callers'>, reply: RpcResponse): void {
     for (const caller of batch.callers) {
       caller.cleanup()
       this.bytes -= caller.bytes
@@ -196,10 +193,16 @@ export class MobileTerminalInputSender {
     batch.callers = []
   }
 
-  private fail(owner: Owner): void {
+  private fail(owner: Owner, cancelIssued = true): void {
     owner.failed = true
+    if (cancelIssued) {
+      owner.canceled = true
+    }
     for (const batch of owner.pending.splice(0)) {
       this.finish(batch, refused(owner.handle))
+    }
+    if (!cancelIssued) {
+      return
     }
     // Issued work retains its budget until the actual request settles, even after a field cancels.
     for (const batch of owner.active) {
@@ -213,30 +216,29 @@ export class MobileTerminalInputSender {
 
   private pump(): void {
     for (const owner of this.owners.values()) {
-      if (!this.current(owner)) {
-        this.fail(owner)
+      if (!isTerminalInputOwnerCurrent(owner)) {
+        if (!isTerminalInputOwnerConnected(owner)) {
+          this.fail(owner)
+        }
         continue
       }
       if (owner.strict && !owner.token && owner.pending.length && !owner.opening) {
         void this.open(owner)
       }
       while (
-        this.current(owner) &&
+        isTerminalInputOwnerCurrent(owner) &&
         owner.pending.length &&
         this.active < TERMINAL_ORDERED_INPUT_WINDOW &&
         owner.active.size < (owner.strict ? TERMINAL_ORDERED_INPUT_WINDOW : 1) &&
         (!owner.strict || owner.token)
       ) {
         const batch = owner.pending.shift()!
-        if (batch.deadline !== undefined && batch.deadline < Date.now()) {
+        this.finish(dropStaleQueuedTerminalScroll(batch, Date.now()), refused(owner.handle))
+        if (!batch.callers.length || (batch.deadline ?? Infinity) < Date.now()) {
           this.finish(batch, refused(owner.handle))
           continue
         }
-        if (
-          batch.callers.some(
-            ({ options }) => options.signal?.aborted || options.isCurrent?.() === false
-          )
-        ) {
+        if (!isTerminalInputBatchCurrent(batch)) {
           this.finish(batch, refused(owner.handle))
           this.fail(owner)
           break
@@ -261,7 +263,7 @@ export class MobileTerminalInputSender {
         { failWhenDisconnected: true }
       )
       const token = terminalInputSessionOpen.interpret(reply)
-      if (this.current(owner) && token) {
+      if (isTerminalInputOwnerCurrent(owner) && token) {
         owner.token = token
       } else {
         this.fail(owner)
@@ -285,26 +287,27 @@ export class MobileTerminalInputSender {
         signal: undefined,
         failWhenDisconnected: true,
         beforeSend: () => {
-          if (
-            !this.current(owner) ||
-            batch.callers.some(
-              ({ options }) => options.signal?.aborted || options.isCurrent?.() === false
-            )
-          ) {
+          if (!isTerminalInputOwnerCurrent(owner) || !isTerminalInputBatchCurrent(batch)) {
             throw new Error('terminal_input_retired')
           }
           batch.options?.beforeSend?.()
         }
       })
-      if (!this.current(owner) || terminalInputSend.interpret(reply) !== true) {
-        this.fail(owner)
+      const canceled = owner.canceled === true || !isTerminalInputOwnerConnected(owner)
+      if (canceled || terminalInputSend.interpret(reply) !== true) {
+        this.fail(owner, canceled)
       }
     } catch {
-      this.fail(owner)
+      this.fail(
+        owner,
+        owner.canceled === true ||
+          !isTerminalInputOwnerConnected(owner) ||
+          !isTerminalInputBatchCurrent(batch)
+      )
     } finally {
       owner.active.delete(batch)
       this.active -= 1
-      this.finish(batch, owner.failed ? refused(owner.handle) : reply)
+      this.finish(batch, owner.canceled ? refused(owner.handle) : reply)
       this.pump()
     }
   }

@@ -11,6 +11,7 @@ import {
   PinOff,
   Smartphone
 } from 'lucide-react-native'
+import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { DELEGATED_PHONE_SERVER_OFFER_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
 import { useServerOwnPairingRequest } from './server-own-pairing'
 import { BRIDGE_MAX_ROUTE_HREF_CHARS } from '../../mobile-web-shell/bridge/protocol/bridge-caps'
@@ -23,6 +24,7 @@ import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-s
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/workspace-statuses'
+import { translateWorkspaceStatusLabel } from '../../worktree/workspace-list/workspace-status-label'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { useWorkspaceNotificationMutes } from './use-workspace-notification-mutes'
 
@@ -87,7 +89,8 @@ export function useWorkspaceRowMenuActions(args: {
       .map((action) => ({
         ...action,
         label: t('hostScreen.hostScreenOverlays.handOffToAgent', 'To an agent'),
-        group: undefined
+        group: undefined,
+        navigates: true
       })),
     // A server's workspace would move under a bot on another computer, which only the desktop
     // builds; a folder workspace can't be handed to a bot (worktree.set refuses its id).
@@ -96,7 +99,7 @@ export function useWorkspaceRowMenuActions(args: {
           {
             id: 'handToBot',
             label: t('hostScreen.hostScreenOverlays.handOffToBot', 'To a bot'),
-            icon: Bot,
+            icon: MobileBotFaceIcon,
             onPress: () => onHandToBot(row)
           }
         ]
@@ -111,9 +114,10 @@ export function useWorkspaceRowMenuActions(args: {
             ...handOffChoices[0],
             id: 'handOff',
             label: handOffLabel,
-            icon: Bot,
+            icon: handOffChoices[0].id === 'handToBot' ? MobileBotFaceIcon : Bot,
             renderIcon: undefined,
-            navigates: true,
+            // The bot form and the two-way choice are steps; only agent history is a page.
+            navigates: handOffChoices.length === 1 && handOffChoices[0].navigates === true,
             ...(handOffChoices.length > 1
               ? { skipAutoClose: true, onPress: () => onChooseHandOff(handOffChoices) }
               : {})
@@ -121,9 +125,11 @@ export function useWorkspaceRowMenuActions(args: {
         ]
   const statuses = state.view.workspaceStatuses
   const statusId = getWorkspaceStatus(row, statuses)
-  const status = server.server
-    ? null
-    : (statuses.find((definition) => definition.id === statusId)?.label ?? '')
+  let status: string | null = null
+  if (!server.server) {
+    const statusDefinition = statuses.find((definition) => definition.id === statusId)
+    status = statusDefinition ? translateWorkspaceStatusLabel(statusDefinition, t) : ''
+  }
   const menu: ActionSheetAction[] = [
     ...navigation
       .filter((action) => action.id !== 'handoffAgentSession')

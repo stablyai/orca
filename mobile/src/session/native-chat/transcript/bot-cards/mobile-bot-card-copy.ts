@@ -2,19 +2,19 @@
 import {
   BOT_CREATE_OFFER_COPY as OFFER,
   type BotCreateOfferSay
-} from '../../../../../../src/shared/bots/bot-create-offer-view'
+} from '../../../../../../src/shared/bots/create/bot-create-offer-view'
 import {
   BOT_REQUEST_CARD_COPY as REQUEST,
   type BotRequestCardSay
-} from '../../../../../../src/shared/bots/bot-request-card-view'
+} from '../../../../../../src/shared/bots/requests/bot-request-card-view'
 import {
   BOT_TOOL_ADDED_CARD_COPY as TOOL,
   type BotToolAddedCardSay
-} from '../../../../../../src/shared/bots/bot-tool-added-card-view'
+} from '../../../../../../src/shared/bots/tools/bot-tool-added-card-view'
 import {
   WEBHOOK_CARD_COPY as WEBHOOK,
   type WebhookCardSay
-} from '../../../../../../src/shared/bots/webhook-card-view'
+} from '../../../../../../src/shared/bots/connectors/webhook-card-view'
 import type { BotCardCopyValues } from '../../../../../../src/shared/native-chat/bot-cards/bot-card-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
@@ -65,7 +65,12 @@ const OFFER_PIECES: Pieces<keyof typeof OFFER> = {
   reports: (t) => t('chat.botCards.offer.reports', OFFER.reports),
   willPropose: (t) => t('chat.botCards.offer.willPropose', OFFER.willPropose),
   takesOver: (t) => t('chat.botCards.offer.takesOver', OFFER.takesOver),
-  template: (t) => t('chat.botCards.offer.template', OFFER.template)
+  template: (t) => t('chat.botCards.offer.template', OFFER.template),
+  runsOn: (t, values) => t('chat.botCards.offer.runsOn', OFFER.runsOn, values),
+  runsOnLike: (t, values) => t('chat.botCards.offer.runsOnLike', OFFER.runsOnLike, values),
+  asksFor: (t, values) => t('chat.botCards.offer.asksFor', OFFER.asksFor, values),
+  agentUnavailable: (t, values) =>
+    t('chat.botCards.offer.agentUnavailable', OFFER.agentUnavailable, values)
 }
 
 export function mobileBotCreateOfferSay(t: Translate): BotCreateOfferSay {

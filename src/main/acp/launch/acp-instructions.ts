@@ -5,6 +5,7 @@ import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'nod
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
@@ -18,22 +19,26 @@ import {
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
-  /** `_meta` on `session/new`, and on a reopen only with `sessionMetaOnReopen`. */
+  /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
-  /** The agent keeps none across its own restarts, so every reopen sends `sessionMeta` again. */
-  sessionMetaOnReopen?: true
+  /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */
+  resumeSessionMeta?: Record<string, unknown>
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
   sessionMetaOptional?: true
   /** Runs around every `session/new` and `session/load` in the session's folder; returns what undoes it. */
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>
+  /** What the agent's saved session kept stricter than this launch asked for, read once it reopens. */
+  reopenNotice?: () => Promise<AgentSessionHostStatusPresentation | null>
   /** Removes what this launch wrote once its child has exited or the launch is abandoned. */
   release?: () => Promise<void>
 }
@@ -59,10 +64,14 @@ export type AcpInstructionsDelivery = {
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
+  withoutText?: true
   launch: AcpInstructionsLaunchInput
+  /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */
+  resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>
 }
 
 type AcpInstructionsLaunchInput = (input: {
+  fullAccess?: boolean
   text: string
   /** Writes the text to a file only this host's user can read, and returns its path. */
   file: () => Promise<string>
@@ -106,23 +115,31 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
   return AntigravitySystemPromptCapability.safeParse(initialized.agentCapabilities?._meta).success
 }
 
-// Orca's managed server forgets it when it restarts, and a re-sent text replaces the old one.
-export const deliverAntigravityInstructions = givenEachStart(async ({ text, cwd }) => {
-  // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
-  // Orca's old copy of these instructions.
-  await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
-  return {
-    sessionMeta: { antigravity: { systemPrompt: { append: text } } },
-    sessionMetaOnReopen: true,
-    takesSessionMeta: antigravityTakesSystemPrompt
-  }
-})
+// agy keeps them with the session, so a reopened conversation keeps the preamble it began with,
+// in a new process too (checked live on 1.5.20).
+export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
+  ...keptWithSession(async ({ text, cwd }) => {
+    // agy also reads the folder's GEMINI.md, where a bot that ran on Gemini CLI before moving to
+    // Antigravity left Orca's copy of these instructions.
+    await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
+    return {
+      sessionMeta: { antigravity: { systemPrompt: { append: text } } },
+      takesSessionMeta: antigravityTakesSystemPrompt
+    }
+  }),
+  resumeVisualsMeta: (folder) => ({
+    antigravity: { systemPrompt: { append: nativeChatVisualsScratchNote(folder) } }
+  })
+}
 
 /** OpenCode 1.x and its forks: appended to the user's own inline instructions in `variable`, never
  *  replacing them. */
 function inlineConfigInstructions(variable: string): AcpInstructionsLaunchInput {
   return async ({ env, file }) => {
-    const content = withOpenCodeInstructionsFile(env[variable], await file())
+    const content = withOpenCodeInstructionsFile(
+      readEnvironmentVariable(env, variable),
+      await file()
+    )
     return content === null ? null : { env: { [variable]: content } }
   }
 }
@@ -152,7 +169,15 @@ export const deliverOpenCodeInstructions = givenEachStart(
         await release()
         throw error
       })
-      return { env: { OPENCODE_CONFIG_DIR: configDir }, release }
+      const sourceConfigDir = readEnvironmentVariable(env, 'OPENCODE_CONFIG_DIR')
+      return {
+        env: {
+          OPENCODE_CONFIG_DIR: configDir,
+          ORCA_OPENCODE_CONFIG_DIR: configDir,
+          ...(sourceConfigDir?.trim() ? { ORCA_OPENCODE_SOURCE_CONFIG_DIR: sourceConfigDir } : {})
+        },
+        release
+      }
     }
     return deliverOpenCode1Instructions(input)
   }
@@ -169,10 +194,12 @@ export const deliverKiroInstructions = keptWithSession(async ({ text }) => ({
   sessionMeta: { kiro: { steering: [{ name: 'orca', inclusion: 'always', content: text }] } }
 }))
 
-// Droid rebuilds its system prompt at every start from the file each launch passes.
-export const deliverDroidInstructions = givenEachStart(async ({ file }) => ({
+// Rebuilds its system prompt at every start from the file each launch passes via `--append-system-prompt-file`.
+export const deliverAppendSystemPromptFileInstructions = givenEachStart(async ({ file }) => ({
   args: ['--append-system-prompt-file', await file()]
 }))
+
+export const deliverDroidInstructions = deliverAppendSystemPromptFileInstructions
 
 // Cursor reads its folder's rules once per process, at its first open, and keeps none with the
 // session, so every open places them.
@@ -201,6 +228,13 @@ export const deliverKimiInstructions = keptWithSession(async ({ text, cwd }) => 
 export const deliverGooseInstructions = givenEachStart(async ({ text, cwd }) => {
   await writeFolderContextFile(cwd, '.goosehints', 'Goose', text)
   return {}
+})
+
+// Gemini ignores `_meta` and builds its context from the folder's GEMINI.md at every start, a
+// reopen and each compression included, but reads it only in a trusted folder, so the launch trusts it.
+export const deliverGeminiInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
+  return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
 })
 
 // Qwen rebuilds its system prompt from the folder's QWEN.md at every start, reopens included
@@ -243,7 +277,7 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
   if (dir.includes(',')) {
     return null
   }
-  const inherited = env.COPILOT_CUSTOM_INSTRUCTIONS_DIRS?.trim()
+  const inherited = readEnvironmentVariable(env, 'COPILOT_CUSTOM_INSTRUCTIONS_DIRS')?.trim()
   return { env: { COPILOT_CUSTOM_INSTRUCTIONS_DIRS: inherited ? `${inherited},${dir}` : dir } }
 })
 
@@ -330,17 +364,19 @@ export async function acpLaunchInstructions(
   input: {
     sessionId: string
     text: string | null
+    fullAccess?: boolean
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
   }
 ): Promise<AcpInstructionsLaunch | null> {
-  const { text } = input
-  if (!text) {
+  const text = input.text ?? ''
+  if (!text && !spec.instructions?.withoutText) {
     return null
   }
   const delivered = await spec.instructions?.launch({
     text,
+    fullAccess: input.fullAccess,
     env: input.env,
     cwd: input.cwd,
     file: () => writeAcpInstructionsFile(dataDirectory, input.sessionId, text),

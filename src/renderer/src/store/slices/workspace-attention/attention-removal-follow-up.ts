@@ -3,8 +3,7 @@ import {
   makePaneKey
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { AppState } from '../../types'
-import type { WorkspaceAttentionGet, WorkspaceAttentionSet } from './workspace-attention-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { settleWorkspaceUnreadFlag } from './workspace-unread-flag'
 import { markerTabAddressId, paneKeyTabId, workspaceMarkerTabs } from './workspace-live-markers'
 import {
@@ -17,14 +16,13 @@ import {
 export type AttentionRemovalSnapshot = Pick<
   AppState,
   | 'unreadTerminalTabs'
-  | 'unreadTerminalPanes'
   | 'unreadAgentCompletionPanes'
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
   | 'terminalLayoutsByTabId'
 >
 
-type MarkerKey = 'unreadTerminalTabs' | 'unreadTerminalPanes' | 'unreadAgentCompletionPanes'
+type MarkerKey = 'unreadTerminalTabs' | 'unreadAgentCompletionPanes'
 
 export type RemovedAttention = {
   /** Workspaces that owned a removed marker, resolved in the snapshot (a closed tab is gone after). */
@@ -39,7 +37,6 @@ export function sameMarkers(
 ): boolean {
   return (
     before.unreadTerminalTabs === after.unreadTerminalTabs &&
-    before.unreadTerminalPanes === after.unreadTerminalPanes &&
     before.unreadAgentCompletionPanes === after.unreadAgentCompletionPanes
   )
 }
@@ -105,10 +102,7 @@ export function collectRemovedAttention(
       }
     }
   }
-  for (const paneKey of [
-    ...removedKeys(before, after, 'unreadTerminalPanes'),
-    ...removedKeys(before, after, 'unreadAgentCompletionPanes')
-  ]) {
+  for (const paneKey of removedKeys(before, after, 'unreadAgentCompletionPanes')) {
     removed.paneKeys.add(paneKey)
     const tabId = paneKeyTabId(paneKey)
     const owner = tabId === null ? null : findTabOwner(before, tabId, paneKey)
@@ -129,19 +123,24 @@ export function dismissReadNotifications(paneKeys: ReadonlySet<string>): void {
 
 /** After marker-removing updates, settle affected workspace flags and dismiss pane notifications; no marker removal leaves manual unread intact. */
 export function settleAttentionRemovedBy(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   remove: () => void,
   options?: {
     settleFlags?: boolean
-    /** Where the tabs were before a removal main's frame already made. */
-    tabsBefore?: Pick<
-      AttentionRemovalSnapshot,
-      'tabsByWorktree' | 'unifiedTabsByWorktree' | 'terminalLayoutsByTabId'
-    >
+    /** Tab ownership and markers before a removal main's frame already made. */
+    before?: AttentionRemovalSnapshot
   }
 ): void {
-  const before = { ...get(), ...options?.tabsBefore }
+  // A transaction draft can change during remove(), so capture the five record references now.
+  const source = options?.before ?? get()
+  const before: AttentionRemovalSnapshot = {
+    unreadTerminalTabs: source.unreadTerminalTabs,
+    unreadAgentCompletionPanes: source.unreadAgentCompletionPanes,
+    tabsByWorktree: source.tabsByWorktree,
+    unifiedTabsByWorktree: source.unifiedTabsByWorktree,
+    terminalLayoutsByTabId: source.terminalLayoutsByTabId
+  }
   remove()
   const removed = collectRemovedAttention(before, get())
   if (!removed) {

@@ -3,7 +3,6 @@ import type { GitConflictOperation } from '../../../../../../shared/git/status/g
 
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import '../activity/worktree-card-empty-inputs'
 
 export function conflictOperationLabel(
   operation: GitConflictOperation,

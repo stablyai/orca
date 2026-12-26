@@ -11,18 +11,26 @@ import {
 } from '../../composer/drafts/mobile-native-chat-draft-inputs'
 import { prepareQueuedMessageEditText } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-command'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import {
+  resolveBotItemOwnerName,
+  type BotItemOwner
+} from '../../../../../../src/shared/bots/items/bot-item-owner'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
 import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { useClientState } from '../../../../query/host-mutation'
+import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
 
 export function MobileQueuedMessageComposer({
   editor,
-  from
+  from,
+  itemOwner
 }: {
   editor: MobileQueuedMessageInlineEditor
   from: AgentMessageSource | undefined
+  itemOwner?: BotItemOwner
 }): React.JSX.Element {
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const t = useMobileTranslation()
@@ -30,20 +38,26 @@ export function MobileQueuedMessageComposer({
   const inputRef = useRef<TextInputInstance>(null)
   const emptyHandle = useRef<string | null>(null)
   const inputs = useMobileNativeChatDraftInputs(editor.scopeKey)
+  const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const client = editor.client ?? imageSource?.client ?? null
+  const connState = useClientState(client)
+  const { sessionId } = editor
+  const canUpload = connState === 'connected' && Boolean(client)
   const files = useMobileNativeChatFileAttachments({
-    client: editor.client,
-    sessionId: editor.sessionId,
+    client,
+    sessionId,
     scopeKey: editor.scopeKey,
-    enabled: !editor.saving,
+    enabled: !editor.saving && canUpload,
     showToast: (message) => context?.onError(message)
   })
   const images = useMobileNativeChatImageUpload({
-    client: editor.client,
+    client,
     activeHandleRef: emptyHandle,
     getActiveWorktreeConnectionId: async () => null,
-    connState: 'connected',
+    connState,
     scopeKey: editor.scopeKey,
     structuredNativeChat: true,
+    attachmentSessionId: context?.phoneAttachments ? sessionId : null,
     showToast: (message) => context?.onError(message),
     onImagesUploaded: (scope, images) =>
       updateMobileNativeChatDraftInputs(scope, (current) => ({
@@ -54,8 +68,11 @@ export function MobileQueuedMessageComposer({
   useEffect(() => {
     inputRef.current?.focus()
   }, [])
-  const agent = context?.agent ?? 'codex'
-  const reported = context?.structured?.catalog.reported
+  const agent = editor.agent ?? context?.agent ?? 'codex'
+  const reported =
+    editor.agent && editor.agent !== context?.agent
+      ? undefined
+      : context?.structured?.catalog.reported
   // As on desktop, a host-set goal is an action, not text a queued message can hold.
   const hostSetsGoals = context?.structured?.threadGoal?.changes === 'host'
   const opensMcpPanel = context?.structured?.mcpPanel != null
@@ -88,13 +105,21 @@ export function MobileQueuedMessageComposer({
         <Text style={styles.caption}>
           {t('session.queuedMessageComposer.editing', 'Editing message')}
         </Text>
-        {from ? <MobileAgentMessageSenders queued from={from} /> : null}
+        {from ? (
+          <MobileAgentMessageSenders queued from={from} />
+        ) : itemOwner && resolveBotItemOwnerName(itemOwner) ? (
+          <Text style={styles.caption} numberOfLines={1}>
+            {t('bots.items.chat.forBot', 'For {{name}}', {
+              name: resolveBotItemOwnerName(itemOwner)
+            })}
+          </Text>
+        ) : null}
       </View>
       <MobileNativeChatComposer
         inputRef={inputRef}
         draftScopeKey={editor.scopeKey}
         insertDictation={editor.insertDictation}
-        agent={context?.agent}
+        agent={editor.agent ?? context?.agent}
         value={editor.text}
         onChangeText={editor.change}
         onSend={() => editor.save()}
@@ -114,7 +139,7 @@ export function MobileQueuedMessageComposer({
             ? {
                 ...context.structured,
                 files: files.files,
-                onAttachFiles: () => void files.attachFiles(),
+                onAttachFiles: canUpload && sessionId ? () => void files.attachFiles() : undefined,
                 onAttachPastedText: context.structured.onAttachPastedText
                   ? (files.attachPastedText ?? undefined)
                   : undefined,
@@ -127,22 +152,29 @@ export function MobileQueuedMessageComposer({
         filePaths={context?.filePaths}
         onNeedFiles={context?.onNeedFiles}
         fileReference={context?.fileReference}
-        onPickSkill={(skill) =>
+        onPickSkill={({ name, path, token }) => {
           updateMobileNativeChatDraftInputs(editor.scopeKey, (current) => ({
             ...current,
-            skills: [...current.skills.filter(({ name }) => name !== skill.name), skill]
+            // As a composer pick: it replaces the file its name held, or drops it when it names none.
+            skills: [
+              ...current.skills.filter((held) => held.name !== name),
+              ...(path ? [{ name, path }] : [])
+            ]
           }))
-        }
+          editor.pickSkill?.(token)
+        }}
         attachments={[...inputs.images]}
         onRemoveAttachment={editor.imagesCapable ? editor.removeImage : undefined}
         onAttachImage={
-          editor.imagesCapable
+          editor.imagesCapable && canUpload
             ? () => {
                 void images.attachImage('library')
               }
             : undefined
         }
-        onPasteImages={editor.imagesCapable ? (paste) => void images.attachImage(paste) : undefined}
+        onPasteImages={
+          editor.imagesCapable && canUpload ? (paste) => void images.attachImage(paste) : undefined
+        }
         isAttaching={images.isAttaching}
         onMicPress={context?.onMicPress}
         micActive={context?.micActive}

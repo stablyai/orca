@@ -1,3 +1,6 @@
+import { mainSessionFetch } from '../network/main-session-fetch'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
+import { cloudSignInFailure } from './cloud-auth/profile-cloud-request-error'
 import type { OrcaCloudAuthConfig } from './cloud-auth/profile-cloud-auth-config'
 
 const PROBE_TIMEOUT_MS = 10_000
@@ -19,8 +22,12 @@ export async function probeOrcaServerSignIn(
   )
   let response: Response
   try {
-    response = await fetch(url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
-  } catch {
+    response = await mainSessionFetch(url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
+  } catch (error) {
+    const failure = cloudSignInFailure(error)
+    if (failure.errorCode) {
+      throw new HostCopyError(failure.errorCode, failure.errorParams)
+    }
     throw new Error("Couldn't reach Orca Cloud. Check this server's network and try again.")
   }
   await response.body?.cancel().catch(() => {})

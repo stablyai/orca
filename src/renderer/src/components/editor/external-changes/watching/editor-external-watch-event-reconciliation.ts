@@ -1,13 +1,16 @@
 import { useAppStore } from '@/store'
+import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { basename } from '@/lib/path'
-import { canAutoSaveOpenFile } from '@/components/editor/autosave/editor-autosave'
-import { indexEditorExternalWatchBatchPaths } from '@/components/editor/external-changes/editor-external-watch-path-index'
-import { getRecentSelfWrite } from '@/components/editor/external-changes/editor-self-write-registry'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
+import {
+  indexEditorExternalWatchBatchPaths,
+  type EditorExternalWatchBatchPathIndex
+} from '@/components/editor/external-changes/editor-external-watch-path-index'
 import {
   hasActiveEditorPathMoves,
   isActiveMoveSourcePath
-} from '@/components/editor/file-ownership/editor-path-move-inflight'
+} from '@/lib/editor/file-operations/editor-path-move-inflight'
+import { lazyWorktreeHostIgnoresLetterCase } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
@@ -18,18 +21,22 @@ import {
   getLocalWindowsWslAliasOption,
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
-} from './editor-external-watch-targets'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import {
   scheduleDebouncedEditorExternalReload,
   scheduleEditorChangedOnDiskMark,
   scheduleEditorSelfMoveEchoVerification,
-  scheduleSelfWriteAwareEditorExternalReload,
   type EditorExternalWatchNotification
 } from './editor-external-watch-disk-verification'
+import { scheduleCleanTabReloads } from './editor-external-watch-clean-tab-reloads'
 import {
+  hasPendingEditTabProbe,
   reconcileEditorTabsAfterOverflow,
+  settleCaseOnlyRenamedTabs,
+  settleTabsBelowChangedFolder,
   supersedeOverflowProbesForBatch
 } from './editor-external-watch-overflow'
+import { hasRenameCorrelatedCreate } from './editor-external-watch-rename-correlation'
 import { WATCH_BATCH_INTERVAL_MS } from '../../../../../../shared/file-watch/filesystem-watch-batch-window'
 
 function isTargetList(
@@ -41,9 +48,10 @@ function isTargetList(
 // Debounce macOS atomic delete/create halves for two batch intervals plus stat jitter, allowing recreation to cancel the tombstone.
 export const EXTERNAL_MUTATION_DEBOUNCE_MS = WATCH_BATCH_INTERVAL_MS * 2 + 50
 
-type PendingDeleteTimer = {
+type PendingDelete = {
   fileId: string
-  timer: ReturnType<typeof setTimeout>
+  /** Absent below a deleted folder: that batch's shared timer settles the tab from disk. */
+  timer?: ReturnType<typeof setTimeout>
 }
 
 export function buildEditorExternalWatchEventHandler(
@@ -52,21 +60,30 @@ export function buildEditorExternalWatchEventHandler(
     worktreePath: string,
     runtimeEnvironmentId: string | null,
     connectionId: string | undefined
-  ) => EditorExternalWatchTarget | readonly EditorExternalWatchTarget[] | undefined
+  ) => EditorExternalWatchTarget | readonly EditorExternalWatchTarget[] | undefined,
+  withLinkEvents?: (payload: FsChangedPayload, runtimeId: string | null) => FsChangedPayload
 ): {
   handleFsChanged: (
     payload: FsChangedPayload,
     runtimeEnvironmentId?: string | null,
     onlyTarget?: EditorExternalWatchTarget
   ) => void
+  /** A single-file watch's change: only its tab reconciles, without workspace consumers or link copies. */
+  reconcileFileWatch: (payload: FsChangedPayload, target: EditorExternalWatchTarget) => void
   dispose: () => void
 } {
-  const pendingDeletes = new Map<string, PendingDeleteTimer>()
-  const pendingKey = (
-    worktreeId: string,
-    runtimeEnvironmentId: string | null,
-    absolutePath: string
-  ): string => `${worktreeId}::${runtimeEnvironmentId ?? 'client'}::${absolutePath}`
+  const pendingDeletes = new Map<string, PendingDelete>()
+  const folderDeleteTimers = new Set<ReturnType<typeof setTimeout>>()
+  const clearPendingDelete = (key: string): void => {
+    clearTimeout(pendingDeletes.get(key)?.timer)
+    pendingDeletes.delete(key)
+  }
+  const pendingKey = (target: EditorExternalWatchTarget, absolutePath: string): string =>
+    `${target.worktreeId}::${target.runtimeEnvironmentId ?? 'client'}::${
+      target.documentPath !== undefined
+        ? externalChangePathKeyFor(target.worktreePath)(target.documentPath)
+        : absolutePath
+    }`
 
   const handleFsChanged = (
     payload: FsChangedPayload,
@@ -88,9 +105,51 @@ export function buildEditorExternalWatchEventHandler(
         })
       )
     }
+    // Why only for tabs: link copies serve tabs keyed by a link; other consumers track real paths.
+    const reconciled = withLinkEvents?.(payload, runtimeEnvironmentId) ?? payload
     for (const target of targets) {
-      reconcileTarget(payload, target)
+      reconcileTarget(reconciled, target)
     }
+  }
+
+  // Why: a folder delete says nothing about files below it on its own (it may be swapped back), so the disk decides after the debounce.
+  const scheduleFolderDeleteSettle = (
+    target: EditorExternalWatchTarget,
+    belowDeletedFolders: EditorExternalWatchBatchPathIndex['openEditorsBelowDeletedFolders']
+  ): void => {
+    const pending = new Map<string, PendingDelete>()
+    for (const { file, normalizedDeletePath } of belowDeletedFolders) {
+      const key = pendingKey(target, normalizedDeletePath)
+      // Why: a file's own pending delete (or an earlier folder's) already decides this tab.
+      if (
+        file.mode === 'edit' &&
+        !pendingDeletes.has(key) &&
+        !isActiveMoveSourcePath(target.worktreeId, target.runtimeEnvironmentId, file.filePath)
+      ) {
+        const entry = { fileId: file.id }
+        pendingDeletes.set(key, entry)
+        pending.set(key, entry)
+      }
+    }
+    if (pending.size === 0) {
+      return
+    }
+    const timer = setTimeout(() => {
+      folderDeleteTimers.delete(timer)
+      const fileIds = new Set<string>()
+      for (const [key, entry] of pending) {
+        // A file create or a newer own delete replaced the entry and owns the tab now.
+        if (pendingDeletes.get(key) === entry) {
+          pendingDeletes.delete(key)
+          fileIds.add(entry.fileId)
+        }
+      }
+      const files = useAppStore.getState().openFiles.filter((file) => fileIds.has(file.id))
+      if (files.length > 0) {
+        settleTabsBelowChangedFolder(target, files)
+      }
+    }, EXTERNAL_MUTATION_DEBOUNCE_MS)
+    folderDeleteTimers.add(timer)
   }
 
   const reconcileTarget = (payload: FsChangedPayload, target: EditorExternalWatchTarget): void => {
@@ -100,17 +159,14 @@ export function buildEditorExternalWatchEventHandler(
       worktreeId: target.worktreeId,
       worktreePath: target.worktreePath,
       runtimeEnvironmentId: target.runtimeEnvironmentId,
+      documentPath: target.documentPath,
+      ignoresLetterCase: lazyWorktreeHostIgnoresLetterCase(target.worktreeId, target.worktreePath),
       ...getLocalWindowsWslAliasOption(target)
     })
     supersedeOverflowProbesForBatch(batchPaths, openFilesAtStart)
     const createOrUpdatePaths = batchPaths.createOrUpdatePaths
     for (const createdPath of createOrUpdatePaths.keys()) {
-      const key = pendingKey(target.worktreeId, target.runtimeEnvironmentId, createdPath)
-      const existing = pendingDeletes.get(key)
-      if (existing) {
-        clearTimeout(existing.timer)
-        pendingDeletes.delete(key)
-      }
+      clearPendingDelete(pendingKey(target, createdPath))
     }
 
     const deletedOpenEditorsRaw = batchPaths.deletedOpenEditors
@@ -133,16 +189,12 @@ export function buildEditorExternalWatchEventHandler(
         }
       } else {
         for (const { file, normalizedDeletePath } of deletedOpenEditors) {
-          const key = pendingKey(
-            target.worktreeId,
-            target.runtimeEnvironmentId,
-            normalizedDeletePath
-          )
-          const existing = pendingDeletes.get(key)
-          if (existing) {
-            clearTimeout(existing.timer)
-            pendingDeletes.delete(key)
+          // Why: only edit tabs get the mark; a markdown preview shares the path key and would replace its source's timer.
+          if (file.mode !== 'edit') {
+            continue
           }
+          const key = pendingKey(target, normalizedDeletePath)
+          clearPendingDelete(key)
           const timer = setTimeout(() => {
             pendingDeletes.delete(key)
             // Why: the debounce window lets the tab close or leave edit mode, so re-check before writing to avoid tombstoning a stale tab.
@@ -158,20 +210,40 @@ export function buildEditorExternalWatchEventHandler(
         }
       }
     }
+    if (batchPaths.caseOnlyRenamedEditors.length > 0) {
+      settleCaseOnlyRenamedTabs(target, batchPaths.caseOnlyRenamedEditors)
+    }
+    if (batchPaths.openEditorsBelowDeletedFolders.length > 0) {
+      scheduleFolderDeleteSettle(target, batchPaths.openEditorsBelowDeletedFolders)
+    }
 
     // Why: a reappearing file clears deleted/renamed tombstones, but a changed mark resolves only through reload/save.
-    if (createOrUpdatePaths.size > 0) {
+    if (createOrUpdatePaths.size > 0 || batchPaths.hasFolderCreates) {
       const state = useAppStore.getState()
+      const belowCreatedFolder: OpenFile[] = []
       for (const file of state.openFiles) {
         if (
-          file.worktreeId === target.worktreeId &&
-          getOpenFileRuntimeOwner(file) === target.runtimeEnvironmentId &&
-          (file.mode === 'edit' || file.mode === 'markdown-preview') &&
-          (file.externalMutation === 'deleted' || file.externalMutation === 'renamed') &&
-          batchPaths.matchesCreateOrUpdate(file)
+          file.worktreeId !== target.worktreeId ||
+          getOpenFileRuntimeOwner(file) !== target.runtimeEnvironmentId ||
+          (file.mode !== 'edit' && file.mode !== 'markdown-preview')
         ) {
-          state.setExternalMutation(file.id, null)
+          continue
         }
+        const isMarkedGone =
+          file.externalMutation === 'deleted' || file.externalMutation === 'renamed'
+        if (isMarkedGone && batchPaths.matchesCreateOrUpdate(file)) {
+          state.setExternalMutation(file.id, null)
+        } else if (
+          // Why: a folder moved back reports only its own create; an in-flight answer may predate it.
+          batchPaths.hasFolderCreates &&
+          (isMarkedGone || hasPendingEditTabProbe(file.id)) &&
+          batchPaths.isBelowCreatedFolder(file)
+        ) {
+          belowCreatedFolder.push(file)
+        }
+      }
+      if (belowCreatedFolder.length > 0) {
+        settleTabsBelowChangedFolder(target, belowCreatedFolder)
       }
     }
 
@@ -194,6 +266,7 @@ export function buildEditorExternalWatchEventHandler(
         worktreePath: target.worktreePath,
         relativePath: change.relativePath,
         runtimeEnvironmentId: target.runtimeEnvironmentId,
+        documentPath: target.documentPath,
         ...getLocalWindowsWslAliasOption(target)
       }
       Object.defineProperty(notification, 'indexedOpenFiles', {
@@ -232,58 +305,16 @@ export function buildEditorExternalWatchEventHandler(
           continue
         }
       }
-      const recentSelfWrite = getRecentSelfWrite(change.absolutePath, target.runtimeEnvironmentId)
-      if (recentSelfWrite) {
-        scheduleSelfWriteAwareEditorExternalReload(
-          target,
-          notification,
-          matching[0],
-          recentSelfWrite
-        )
-        continue
-      }
-      scheduleDebouncedEditorExternalReload(notification)
+      scheduleCleanTabReloads(target, notification, matching)
     }
   }
 
   const dispose = (): void => {
-    for (const pending of pendingDeletes.values()) {
-      clearTimeout(pending.timer)
-    }
+    pendingDeletes.forEach((pending) => clearTimeout(pending.timer))
     pendingDeletes.clear()
+    folderDeleteTimers.forEach((timer) => clearTimeout(timer))
+    folderDeleteTimers.clear()
   }
 
-  return { handleFsChanged, dispose }
-}
-
-function hasRenameCorrelatedCreate(
-  payload: FsChangedPayload,
-  worktreeId: string,
-  deletedOpenEditorIds: string[],
-  openFiles: OpenFile[]
-): boolean {
-  if (deletedOpenEditorIds.length === 0) {
-    return false
-  }
-  const deletedIdSet = new Set(deletedOpenEditorIds)
-  const deletedBasenames = new Set<string>()
-  for (const file of openFiles) {
-    if (
-      file.worktreeId !== worktreeId ||
-      (file.mode !== 'edit' && file.mode !== 'markdown-preview') ||
-      !deletedIdSet.has(file.id)
-    ) {
-      continue
-    }
-    deletedBasenames.add(basename(file.filePath))
-  }
-  if (deletedBasenames.size === 0) {
-    return false
-  }
-  return payload.events.some(
-    (event) =>
-      event.kind === 'create' &&
-      event.isDirectory !== true &&
-      deletedBasenames.has(basename(event.absolutePath))
-  )
+  return { handleFsChanged, reconcileFileWatch: reconcileTarget, dispose }
 }

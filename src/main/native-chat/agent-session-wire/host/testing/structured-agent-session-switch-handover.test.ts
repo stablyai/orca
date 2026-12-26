@@ -1,0 +1,341 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from './structured-agent-session-queued-message-rig.test-fixture'
+import {
+  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD,
+  hostTestOperationId
+} from './structured-agent-session-host-test-data.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+
+const gate = vi.hoisted(() => ({ released: true }))
+vi.mock(
+  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  () => ({ isAgentSessionProviderSwitchReleased: () => gate.released })
+)
+
+const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' } as const
+const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
+const piHome = { variable: 'PI_CODING_AGENT_DIR', path: '/private-fixture/pi' } as const
+
+let rig: QueuedMessageTestRig | undefined
+afterEach(async () => {
+  gate.released = true
+  vi.restoreAllMocks()
+  await rig?.dispose()
+  rig = undefined
+})
+
+async function createRig(
+  overrides: Parameters<typeof createQueuedMessageTestRig>[0] = {}
+): Promise<QueuedMessageTestRig> {
+  const { hostDeps, ...rest } = overrides
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    ...rest,
+    hostDeps: {
+      isProviderSwitchReleased: () => gate.released,
+      resolveSwitchAccountHome: async (agent) =>
+        agent === 'codex' ? codexHome : agent === 'pi' ? piHome : claudeHome,
+      ...hostDeps
+    }
+  })
+  return rig
+}
+
+async function appendAssistantReply(
+  current: QueuedMessageTestRig,
+  text: string,
+  turnId: string
+): Promise<void> {
+  current
+    .providerEvents()
+    .appendItem(
+      { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-reply` },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await current.host.flushStreamedEvents(SESSION)
+}
+
+async function listDividers(current: QueuedMessageTestRig) {
+  const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!page.ok) {
+    throw new Error('history refused')
+  }
+  return page.page.items.filter(
+    (item) =>
+      item.body.kind === 'status' &&
+      item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+  )
+}
+
+function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): string {
+  return call[0].body.blocks
+    .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+    .map((block) => block.text)
+    .join('\n')
+}
+
+function card(current: QueuedMessageTestRig, messageId: string) {
+  return current.host
+    .collaboratorsForTests()
+    .sessions.get(SESSION)!
+    .journal.queuedMessages.get(messageId)
+}
+
+describe('send-bound in-chat switching at handover', () => {
+  it('1. idle switch admits an ordinary submission, switches at handover, writes one divider, and hands off context once', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await appendAssistantReply(current, 'Claude inspected auth.ts.', 'turn-1')
+    await current.settleAccepted(first, 'first')
+    const before = current.dispatch.mock.calls.length
+
+    const sent = await current.send('Continue on Codex', undefined, {
+      carried: { model: 'claude-opus-4-8' },
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    }).result
+    expect(sent).toMatchObject({ ok: true, value: { submission: { dispatchState: 'pending' } } })
+    expect(sent.ok && 'queued' in sent.value).toBe(false)
+
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listDividers(current)).toHaveLength(1)
+    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain(
+      'Claude inspected auth.ts.'
+    )
+    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain('Continue on Codex')
+    expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
+
+    const codexId = current.dispatch.mock.calls[before]![0].clientMessageId
+    await current.settleAccepted(codexId, 'codex-1')
+    expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
+
+    const followUp = await current.send('Second Codex turn', undefined, {
+      fence: current.store.getConversation(SESSION)!.currentFence,
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(followUp).toMatchObject({ ok: true, value: { submission: {} } })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
+    expect(dispatchedText(current.dispatch.mock.calls[before + 1]!)).not.toContain(
+      'Claude inspected auth.ts.'
+    )
+    expect(await listDividers(current)).toHaveLength(1)
+  })
+
+  it('5. Send all splits a batch where the target agent changes and switches between runs', async () => {
+    const current = await createRig()
+    const running = await current.workingSend()
+    const batchSends: [string, { agent: 'claude' | 'codex'; options: { model: string } }][] = [
+      ['Claude one', { agent: 'claude', options: { model: 'claude-opus-4-8' } }],
+      ['Claude two', { agent: 'claude', options: { model: 'claude-opus-4-8' } }],
+      ['Codex one', { agent: 'codex', options: { model: 'gpt-6.2-sol' } }],
+      ['Codex two', { agent: 'codex', options: { model: 'gpt-6.2-sol' } }]
+    ]
+    for (const [text, targetSelection] of batchSends) {
+      expect(await current.send(text, 'queue-if-active', { targetSelection }).result).toMatchObject(
+        { ok: true, value: { queued: {} } }
+      )
+    }
+    expect(await current.stop()).toMatchObject({ ok: true })
+    expect(running).toBeDefined()
+
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!page.ok || !page.page.queuedMessages?.length) {
+      throw new Error('expected published queued cards')
+    }
+    expect(page.page.queuedMessages[0]!.batchBlock).toBeUndefined()
+    const batch = {
+      revision: page.page.queuedMessages[0]!.batchRevision!,
+      messageIds: page.page.queuedMessages.map((entry) => entry.messageId)
+    }
+    const clientMessageId = hostTestOperationId()
+    const sentAll = await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', clientMessageId),
+        expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
+      },
+      batch
+    })
+    expect(sentAll).toMatchObject({ ok: true, value: { clientMessageId } })
+
+    const before = current.dispatch.mock.calls.length
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain('Claude one')
+    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain('Claude two')
+    expect(dispatchedText(current.dispatch.mock.calls[before]!)).not.toContain('Codex one')
+
+    await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'batch-1')
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listDividers(current)).toHaveLength(1)
+    expect(dispatchedText(current.dispatch.mock.calls[before + 1]!)).toContain('Codex one')
+    expect(dispatchedText(current.dispatch.mock.calls[before + 1]!)).toContain('Codex two')
+    expect(current.dispatch.mock.calls[before + 1]![0].executionOptions?.model).toBe('gpt-6.2-sol')
+  })
+
+  it('9a. crash before switch commit preserves targetSelection on the recovered card and switches on retry', async () => {
+    let resolveAccount: ((home: typeof codexHome) => void) | undefined
+    let callCount = 0
+    const current = await createRig({
+      probeOwner: async () => ({ outcome: 'pid-absent' }),
+      hostDeps: {
+        resolveSwitchAccountHome: () => {
+          callCount += 1
+          if (callCount === 1) {
+            return new Promise<typeof codexHome>((resolve) => {
+              resolveAccount = resolve
+            })
+          }
+          return Promise.resolve(codexHome)
+        }
+      }
+    })
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'first')
+
+    const sent = await current.send('Switch before crash', undefined, {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    }).result
+    expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
+    await eventually(() => expect(callCount).toBe(1))
+    expect(resolveAccount).toBeDefined()
+
+    await current.crashRestartHostFromDisk()
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(page.ok).toBe(true)
+    const recoveredId = page.ok ? page.page.queuedMessages?.[0]?.messageId : undefined
+    expect(recoveredId).toBeDefined()
+    expect(await card(current, recoveredId!)).toMatchObject({
+      state: 'waiting',
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listDividers(current)).toHaveLength(0)
+
+    const before = current.dispatch.mock.calls.length
+    expect(await current.sendNow(recoveredId!)).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listDividers(current)).toHaveLength(1)
+    expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
+  })
+
+  it('9b. crash after switch commit keeps the switched provider and single divider and carries handoff on retry', async () => {
+    const current = await createRig({
+      probeOwner: async () => ({ outcome: 'pid-absent' })
+    })
+    const first = await current.workingSend()
+    await appendAssistantReply(current, 'Claude context before crash.', 'turn-1')
+    await current.settleAccepted(first, 'first')
+
+    // Commit switch, then crash before Codex starts/accepts.
+    current.failNextStart(new AgentSessionAcquisitionRefusal('temporary', 'notSignedIn'))
+    const sent = await current.send('After commit crash', undefined, {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    }).result
+    expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
+    const failedId = sent.ok && 'submission' in sent.value ? sent.value.clientMessageId : ''
+    await eventually(async () => {
+      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect((await current.submission(failedId))?.dispatchState).toBe('rejected')
+    })
+    expect(await listDividers(current)).toHaveLength(1)
+
+    await current.crashRestartHostFromDisk()
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listDividers(current)).toHaveLength(1)
+    expect(current.store.getRecord(SESSION)?.providerHandoff?.contextRequired).toBe(true)
+
+    const before = current.dispatch.mock.calls.length
+    const retried = await current.send('Resend after crash', undefined, {
+      fence: current.store.getConversation(SESSION)!.currentFence,
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    }).result
+    expect(retried).toMatchObject({ ok: true, value: { submission: {} } })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain(
+      'Claude context before crash.'
+    )
+    expect(await listDividers(current)).toHaveLength(1)
+  })
+
+  it('12. Send all keeps later agent-split runs waiting if Run 0 fails instead of executing out of order', async () => {
+    const current = await createRig()
+    const running = await current.workingSend()
+    await queueClaudeThenCodex(current)
+    expect(await current.stop()).toMatchObject({ ok: true })
+    expect(running).toBeDefined()
+
+    const before = current.dispatch.mock.calls.length
+    await sendAllWithRun0Failing(current)
+
+    await eventually(() =>
+      expect(
+        current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)
+      ).toBe(false)
+    )
+    expect(current.dispatch.mock.calls).toHaveLength(before)
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    const afterFail = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(afterFail.ok).toBe(true)
+    expect(afterFail.ok ? afterFail.page.queuePause : null).not.toBeNull()
+    const waitingCodex = afterFail.ok
+      ? afterFail.page.queuedMessages?.find(
+          (entry) =>
+            entry.state === 'waiting' &&
+            entry.body.blocks.some((b) => b.type === 'text' && b.text.includes('Codex one'))
+        )
+      : undefined
+    expect(waitingCodex).toBeDefined()
+    expect(await card(current, waitingCodex!.messageId)).toMatchObject({
+      state: 'waiting',
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+  })
+})
+
+async function queueClaudeThenCodex(current: QueuedMessageTestRig): Promise<void> {
+  const sends: [string, { agent: 'claude' | 'codex'; options?: { model: string } }][] = [
+    ['Claude one', { agent: 'claude' }],
+    ['Claude two', { agent: 'claude' }],
+    ['Codex one', { agent: 'codex', options: { model: 'gpt-6.2-sol' } }],
+    ['Codex two', { agent: 'codex', options: { model: 'gpt-6.2-sol' } }]
+  ]
+  for (const [text, targetSelection] of sends) {
+    expect(await current.send(text, 'queue-if-active', { targetSelection }).result).toMatchObject({
+      ok: true,
+      value: { queued: {} }
+    })
+  }
+}
+
+async function sendAllWithRun0Failing(current: QueuedMessageTestRig): Promise<void> {
+  const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!page.ok || !page.page.queuedMessages?.length) {
+    throw new Error('expected published queued cards')
+  }
+  const batch = {
+    revision: page.page.queuedMessages[0]!.batchRevision!,
+    messageIds: page.page.queuedMessages.map((entry) => entry.messageId)
+  }
+  current.failNextStart(new AgentSessionAcquisitionRefusal('Claude offline', 'notSignedIn'))
+  const clientMessageId = hostTestOperationId()
+  const sentAll = await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+    envelope: {
+      ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', clientMessageId),
+      expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
+    },
+    batch
+  })
+  expect(sentAll).toMatchObject({ ok: true, value: { clientMessageId } })
+}

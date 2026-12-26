@@ -1,15 +1,8 @@
 import { observeEnvironmentStoreReads } from '../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
 import { readAgentSenderGeneration } from './runtime-agent-sender-history-triggers'
 import type { Dependencies } from './runtime-agent-sender-dependencies'
-import 'node:crypto'
-import '../../../shared/orchestration/workers/structured-worker-handle'
-import '../../../shared/workspace-layout/stable-pane-id'
-import '../../../shared/orchestration/workers/worker-terminal-host-scope'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import '../../../shared/agent-session/view/structured-agent-session-projection'
-import '../orchestration/addressing/session-lineage/structured-session-lineage'
-import '../../../shared/execution-host/execution-host'
 import type { AgentSenderPublication } from '../../../shared/orchestration/mailbox/agent-sender-associations'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { tolerant } from './agent-sender-row-decoding'
@@ -65,4 +58,30 @@ export async function prepareAgentSenderPrincipals(
       (!observation || observation.current) &&
       (!db || readAgentSenderGeneration(db, false).principals === generation)
   }
+}
+
+/** Runs preparation and consumes synchronously in the same turn once `prepared.current()` holds. */
+export async function withPreparedAgentSenderPrincipals<T>(
+  deps: Dependencies,
+  cached: {
+    db: OrchestrationDb | null
+    generation: string
+    pairing: number
+    values: AgentSenderPrincipal[]
+  },
+  consume: (prepared: { values: AgentSenderPrincipal[] } | { error: unknown }) => T
+): Promise<T> {
+  let result: { values: AgentSenderPrincipal[] } | { error: unknown }
+  try {
+    for (;;) {
+      const prepared = await prepareAgentSenderPrincipals(deps, cached)
+      if (prepared.current()) {
+        result = { values: prepared.values }
+        break
+      }
+    }
+  } catch (error) {
+    result = { error }
+  }
+  return consume(result)
 }

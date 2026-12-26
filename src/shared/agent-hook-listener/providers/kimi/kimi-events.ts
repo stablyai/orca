@@ -2,6 +2,7 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../../listener-state'
 import {
   resolvePrompt,
@@ -14,6 +15,14 @@ import { readString } from '../../tool-input-preview'
 // Auto-allowed AskUserQuestion still blocks a human on PreToolUse.
 export function isKimiUserInputTool(toolName: string | undefined): boolean {
   return toolName?.replaceAll(/[^a-z0-9]/gi, '').toLowerCase() === 'askuserquestion'
+}
+
+/** A subagent's Stop names its own journal under `agents/<id>/`; the lead's is `agents/main/`. */
+function isKimiSubagentStop(hookPayload: Record<string, unknown>): boolean {
+  const agentDir = /[\\/]agents[\\/]([^\\/]+)[\\/][^\\/]+$/.exec(
+    readString(hookPayload, 'transcript_path') ?? ''
+  )?.[1]
+  return agentDir !== undefined && agentDir !== 'main'
 }
 
 // Normalize Claude-shaped events while retaining Kimi attribution.
@@ -40,6 +49,10 @@ export function normalizeKimiEvent(
       : null
   }
 
+  if (eventName === 'Stop' && isKimiSubagentStop(hookPayload)) {
+    return null
+  }
+
   const toolName = readString(hookPayload, 'tool_name')
   const isUserInputTool = isKimiUserInputTool(toolName)
 
@@ -64,7 +77,10 @@ export function normalizeKimiEvent(
   const snapshot = resolveToolState(
     state,
     paneKey,
-    extractToolFields('kimi', eventName, hookPayload),
+    extractToolFields('kimi', eventName, {
+      ...hookPayload,
+      last_assistant_message: hookPayload.last_assistant_message ?? hookPayload.response_text
+    }),
     { resetOnNewTurn: isNewTurnEvent('kimi', eventName) }
   )
 
@@ -76,9 +92,11 @@ export function normalizeKimiEvent(
     agentType: 'kimi',
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
+    interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     // Why: Kimi ends a cancelled turn with Interrupt and never sends Stop for it.
-    interrupted: eventName === 'Interrupt' ? true : undefined
+    interrupted: eventName === 'Interrupt' ? true : undefined,
+    mainAgent: eventName === 'StopFailure' ? failedMainAgentStatus() : undefined
   })
 }

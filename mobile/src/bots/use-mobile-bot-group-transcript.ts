@@ -1,23 +1,41 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useReducer,
+  useRef,
+  useState
+} from 'react'
 import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
+import { groupedBy } from '../../../src/shared/collections/grouped-by'
+import { botGroupRoomTimeline } from '../../../src/shared/bots/groups/bot-group-room-order'
+import type { BotGroupTurn } from '../../../src/shared/bots/groups/bot-group-schema'
+import { isBotGroupPersonPost } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
 import {
+  earlierBotGroupPage,
+  readBotGroupTranscript,
   reduceBotGroupTranscript,
   type BotGroupTranscript,
-  type BotGroupTranscriptAction
-} from '../../../src/shared/bots/bot-group-transcript'
+  type BotGroupTranscriptAction,
+  type ReadRoom
+} from '../../../src/shared/bots/groups/bot-group-transcript'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { hasWaitingBotAvatar } from './avatars/bot-avatar-uploads'
 import { groupRead } from './bot-group-operations'
-import { hostBotsKey, readHostBots } from './host-bots-read'
-import type { PhoneBot } from './host-bots-operations'
-import { startHostBotRefresh } from './host-bot-refresh'
+import { hostBotsKey, readHostBots } from './core/host-bots-read'
+import type { BotGroupRoomPlace } from './bot-group-room-host'
+import type { PhoneBot } from './core/host-bots-operations'
+import { startHostBotRefresh } from './core/host-bot-refresh'
 import {
   botChangeBotIds,
   botChangeConcerns,
   botGroupRoomConcerned,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../src/shared/bots/bot-change-scope'
+} from '../../../src/shared/bots/core/bot-change-scope'
 const ROOM_KINDS: readonly BotChangeKind[] = ['groups', 'bot']
 const ITEM_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 // A chat starting or ending a wait on the owner: what a member's asks are read from.
@@ -44,14 +62,6 @@ function namedMembers(
   }
   const named = botChangeBotIds(changed, kinds)
   return named === null ? null : named.filter((id) => memberIds.includes(id))
-}
-
-function sameCounts(
-  left: Readonly<Record<string, number>>,
-  right: Readonly<Record<string, number>>
-): boolean {
-  const keys = Object.keys(left)
-  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key])
 }
 
 function bumpEach(
@@ -84,22 +94,32 @@ function reduceRoomTranscript(
 
 /** One room's transcript, the original room's or a thread's; `group` is the last group read in
  *  any room, so the room's name and threads stay while another room loads. */
+/** A member session the room reads its turns from. */
+export type MobileBotGroupReaderTurn = Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
+  operationIds: readonly string[]
+  /** The room's person posts, whose steer into a turn a person's post opened takes its reply. */
+  personOperationIds?: ReadonlySet<string>
+}
+
 export function useMobileBotGroupTranscript(
   client: RpcClient,
-  groupId: string,
+  place: BotGroupRoomPlace,
   threadId: string | undefined,
-  hostId: string,
   visible: boolean,
   setError: (message: string | null) => void
 ) {
+  const { groupId } = place
+  const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
+  const relayed =
+    place.executionHost !== undefined && place.executionHost !== LOCAL_EXECUTION_HOST_ID
   const [room, dispatch] = useReducer(reduceRoomTranscript, { threadId, data: null })
-  const data = room.threadId === threadId ? room.data : null
+  const data = room.threadId === threadId && room.data?.group.id === groupId ? room.data : null
+  const roomData = useEffectEvent(() => data)
   const apply = useCallback(
     (action: BotGroupTranscriptAction) => dispatch({ threadId, action }),
     [threadId]
   )
   const [bots, setBots] = useState<PhoneBot[]>([])
-  const [needsYou, setNeedsYou] = useState<Readonly<Record<string, number>>>({})
   const [itemReads, setItemReads] = useState<BotGroupItemReads>({
     rooms: 0,
     all: 0,
@@ -109,97 +129,161 @@ export function useMobileBotGroupTranscript(
   // The members the Items drawer reads, which it sets from the group list: a thread room's own read
   // lists only the thread's members.
   const itemMemberIds = useRef<readonly string[]>([])
+  const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
+  const refreshRef = useRef<() => void>(() => {})
   useEffect(() => {
     if (!visible) {
       return
     }
     let closed = false
-    let request = 0
-    const refresh = (changed?: BotChangeScope) => {
-      const rooms = botChangeConcerns(changed, { kinds: ['groups'] })
-      // An items or workers change naming no bot can change every member's list; another bot's
-      // changes nothing a member's list shows. A group change reaches the lists only by moving their
-      // rooms, which re-reads them through the group list.
-      const members = namedMembers(changed, ITEM_KINDS, itemMemberIds.current)
-      const askers = namedMembers(changed, ASK_KINDS, itemMemberIds.current)
-      if (rooms || members?.length !== 0 || askers?.length !== 0) {
-        setItemReads((last) => ({
-          rooms: last.rooms + (rooms ? 1 : 0),
-          all: last.all + (members === null ? 1 : 0),
-          bots: members?.length ? bumpEach(last.bots, members) : last.bots,
-          asks:
-            askers?.length !== 0
-              ? {
-                  all: last.asks.all + (askers === null ? 1 : 0),
-                  bots: askers ? bumpEach(last.asks.bots, askers) : last.asks.bots
-                }
-              : last.asks
-        }))
-      }
-      // An items notice carries the host's new Needs you counts, which the bot list read would bring.
-      const counts = changed?.needsYou?.counts
-      if (counts) {
-        setNeedsYou((last) => (sameCounts(last, counts) ? last : counts))
-      }
-      // A groups change naming other rooms leaves this one as it is.
-      const room =
-        botChangeConcerns(changed, { kinds: ['bot'] }) ||
-        (botChangeConcerns(changed, { kinds: ['groups'] }) &&
-          botGroupRoomConcerned(changed, groupId))
-      if (!room) {
+    const readRoom: ReadRoom = async (query) =>
+      groupRead.interpret(await groupRead.request(client, { groupId, threadId, ...query }))
+    earlier.current = earlierBotGroupPage(
+      readRoom,
+      apply,
+      (error) => setError(String(error)),
+      () => !closed
+    )
+    let reading = false
+    let pendingRoster = false
+    let pendingRead = false
+    let rosterLoaded = false
+    let loadedBotIds: ReadonlySet<string> = new Set()
+    let lastPageJson = ''
+    const runRead = (includeRoster: boolean): void => {
+      if (reading) {
+        pendingRead = true
+        pendingRoster ||= includeRoster
         return
       }
-      const current = ++request
+      reading = true
+      const fetchRoster = includeRoster || !rosterLoaded
+      if (fetchRoster) {
+        // Until this read lands, so one that fails is tried again by the next refresh.
+        rosterLoaded = false
+      }
       void Promise.all([
-        groupRead.request(client, { groupId, threadId }),
-        readHostBots(client, hostBotsKey(hostId))
+        readBotGroupTranscript(readRoom, roomData(), undefined, () => !closed),
+        fetchRoster ? readHostBots(client, hostKey) : Promise.resolve(null)
       ])
-        .then(([reply, bots]) => {
-          if (closed || current !== request) {
+        .then(([page, botsRead]) => {
+          if (closed) {
             return
           }
-          apply({ kind: 'recent', page: groupRead.interpret(reply) })
-          if (bots.kind === 'bots') {
-            setBots(bots.bots)
-            setNeedsYou((last) => (sameCounts(last, bots.needsYou) ? last : bots.needsYou))
+          const pageJson = relayed ? JSON.stringify(page) : ''
+          const changed = !relayed || pageJson !== lastPageJson
+          if (!relayed || fetchRoster || changed) {
+            apply({ kind: 'recent', page })
+          }
+          lastPageJson = pageJson
+          if (botsRead?.kind === 'bots') {
+            rosterLoaded = true
+            loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))
+            setBots(botsRead.bots)
+          } else if (
+            relayed &&
+            !fetchRoster &&
+            page.group.members.some((member) => !loadedBotIds.has(member.botId))
+          ) {
+            // Re-fetch the server roster when a new member appears; failed reads retry on the next poll tick.
+            pendingRead = true
+            pendingRoster = true
           }
         })
-        .catch((error: unknown) => {
-          if (!closed) {
-            setError(String(error))
+        .catch((error: unknown) => !closed && setError(String(error)))
+        .finally(() => {
+          reading = false
+          if (pendingRead && !closed) {
+            const nextRoster = pendingRoster
+            pendingRead = false
+            pendingRoster = false
+            runRead(nextRoster)
           }
         })
+    }
+    const refresh = (changed?: BotChangeScope) => {
+      if (!relayed) {
+        const rooms = botChangeConcerns(changed, { kinds: ['groups'] })
+        // An items or workers change naming no bot can change every member's list; another bot's
+        // changes nothing a member's list shows. A group change reaches the lists only by moving their
+        // rooms, which re-reads them through the group list.
+        const members = namedMembers(changed, ITEM_KINDS, itemMemberIds.current)
+        const askers = namedMembers(changed, ASK_KINDS, itemMemberIds.current)
+        if (rooms || members?.length !== 0 || askers?.length !== 0) {
+          setItemReads((last) => ({
+            rooms: last.rooms + (rooms ? 1 : 0),
+            all: last.all + (members === null ? 1 : 0),
+            bots: members?.length ? bumpEach(last.bots, members) : last.bots,
+            asks:
+              askers?.length !== 0
+                ? {
+                    all: last.asks.all + (askers === null ? 1 : 0),
+                    bots: askers ? bumpEach(last.asks.bots, askers) : last.asks.bots
+                  }
+                : last.asks
+          }))
+        }
+        // A groups change naming other rooms leaves this one as it is.
+        const roster = botChangeConcerns(changed, { kinds: ['bot'] })
+        if (roster || (rooms && botGroupRoomConcerned(changed, groupId))) {
+          // A failed picture read is only retried by a bot list read.
+          runRead(roster || hasWaitingBotAvatar(hostKey))
+        }
+        return
+      }
+      runRead(false)
+    }
+    refreshRef.current = () => {
+      if (relayed) {
+        setItemReads((last) => ({
+          rooms: last.rooms + 1,
+          all: last.all + 1,
+          bots: last.bots,
+          asks: { all: last.asks.all + 1, bots: last.asks.bots }
+        }))
+      }
+      runRead(true)
     }
     const stop = startHostBotRefresh({
       client,
       appState: AppState,
       refresh,
       listed: () => true,
-      interest: () => ({ kinds: [...ROOM_KINDS, ...ITEM_KINDS, ...ASK_KINDS] })
+      interest: () => ({ kinds: [...ROOM_KINDS, ...ITEM_KINDS, ...ASK_KINDS] }),
+      eventsFromThisHost: !relayed
     })
     return () => {
       closed = true
+      earlier.current = null
+      refreshRef.current = () => {}
       stop()
     }
-  }, [apply, client, groupId, threadId, hostId, visible, setError])
-  const loadEarlier = useCallback(async () => {
-    if (!data?.hasEarlier) {
-      return
-    }
-    try {
-      const result = groupRead.interpret(
-        await groupRead.request(client, {
-          groupId,
-          threadId,
-          beforeSequence: data.messages[0]?.sequence
-        })
-      )
-      apply({ kind: 'earlier', page: result })
-    } catch (error) {
-      setError(String(error))
-    }
-  }, [apply, client, groupId, threadId, data, setError])
+  }, [apply, client, groupId, threadId, hostKey, relayed, visible, setError])
+  const refresh = useCallback(() => refreshRef.current(), [])
+  const loadEarlier = useCallback(() => earlier.current?.(data), [data])
+  const timeline = useMemo(
+    () => botGroupRoomTimeline(data?.messages ?? [], data?.replies),
+    [data?.messages, data?.replies]
+  )
   // The members' sessions the room reads its turns from.
+  const turns = useMemo(
+    () =>
+      groupedBy(
+        timeline.flatMap((row) => row.turns).filter((turn) => !turn.revoked),
+        (turn) => turn.sessionId
+      ),
+    [timeline]
+  )
+  // The room's person posts: one that joined a turn a person's post opened takes its reply.
+  const personOperationIds = useMemo(
+    () =>
+      new Set(
+        timeline.flatMap((row) =>
+          isBotGroupPersonPost(row) ? row.turns.map((turn) => turn.operationId) : []
+        )
+      ),
+    [timeline]
+  )
   const readers = useMemo(
     () =>
       data?.group.members.flatMap((member) => {
@@ -209,27 +293,24 @@ export function useMobileBotGroupTranscript(
               {
                 sessionId: member.sessionId,
                 agent: bot.agent,
-                operationIds:
-                  data?.messages.flatMap((message) =>
-                    message.turns
-                      .filter((turn) => turn.sessionId === member.sessionId && !turn.revoked)
-                      .map((turn) => turn.operationId)
-                  ) ?? []
+                operationIds: turns.get(member.sessionId)?.map((turn) => turn.operationId) ?? [],
+                personOperationIds
               }
             ]
           : []
       }) ?? [],
-    [data?.group.members, bots, data?.messages]
+    [data?.group.members, bots, turns, personOperationIds]
   )
   return {
     data,
     group: room.data?.group,
     apply,
     bots,
-    needsYou,
     itemReads,
     itemMemberIds,
     loadEarlier,
+    timeline,
+    refresh,
     readers
   }
 }

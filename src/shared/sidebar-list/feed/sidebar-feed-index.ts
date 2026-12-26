@@ -23,6 +23,8 @@ import {
   type SidebarFeedWorkspace
 } from './sidebar-feed-worktrees'
 import { sortWorktreesByStamps } from '../sorting/smart-sort'
+import { getFolderWorkspaceSortRow } from '../folders/folder-workspace-order'
+import { recencyRankedDoneRows, type StatusLaneView } from '../sorting/done-lane-recency'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import type { PairedServerWorkspaceRow } from '../feed-facts/paired-server-rows'
 import type { WorkspaceRow } from '../feed-facts/workspace-rows'
@@ -198,17 +200,32 @@ export function rankSidebarFeedWorktrees(
   sortBy: SortBy
 ): HostScopedWorktreeKey[] {
   return sortWorktreesByStamps(
-    index.worktrees.filter((worktree) => !worktree.isArchived),
+    [
+      ...index.worktrees.filter((worktree) => !worktree.isArchived),
+      ...index.folderWorkspaces.map(getFolderWorkspaceSortRow)
+    ],
     sortBy,
     index.repoMap
   ).map(getWorktreeHostIdentity)
 }
 
+/** The Done lane's own order, apart from the rank above; see planSidebarRows' doneLaneOrder. */
+export function rankSidebarFeedDoneLane(
+  index: SidebarFeedIndex,
+  view: StatusLaneView
+): HostScopedWorktreeKey[] {
+  return sortWorktreesByStamps(
+    recencyRankedDoneRows(index.worktrees, view),
+    'recent',
+    index.repoMap
+  ).map(getWorktreeHostIdentity)
+}
+
 /** Keep prior Recent stamps for existing rows during project recency hold; new rows retain live stamps. */
-export function withHeldProjectRecency(
-  live: SidebarFeedIndex,
-  heldFrom: SidebarFeedIndex
-): SidebarFeedIndex {
+export function withHeldProjectRecency<T extends Pick<SidebarFeedIndex, 'worktrees'>>(
+  live: T,
+  heldFrom: T
+): T {
   const heldAt = new Map(
     heldFrom.worktrees.map((worktree) => [
       getWorktreeHostIdentity(worktree),

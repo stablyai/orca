@@ -1,15 +1,51 @@
-import { Worker, type WorkerOptions } from 'node:worker_threads'
+import { basename, dirname, join } from 'node:path'
+import {
+  getEnvironmentData,
+  setEnvironmentData,
+  Worker,
+  type WorkerOptions
+} from 'node:worker_threads'
+import {
+  isBunAotExecutable,
+  isBunCompiledExecutable,
+  isBunVirtualPath
+} from '../../shared/runtime/bun-compiled-executable'
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
 import type { WorkerThreadRole } from './worker-thread-roles'
+
+const BUN_AOT_HOST_ENV_DATA_KEY = 'orca:bun-aot-host'
+const BUN_COMPILED_HOST_ENV_DATA_KEY = 'orca:bun-compiled-host'
+
+/** True inside a Bun AOT binary AND inside disk-loaded worker threads spawned by one. */
+export function isBunAotHostProcess(): boolean {
+  if (isBunAotExecutable()) {
+    return true
+  }
+  return 'bun' in process.versions && getEnvironmentData(BUN_AOT_HOST_ENV_DATA_KEY) === true
+}
+
+/** True inside any compiled Bun binary (AOT or non-AOT) AND disk-loaded worker threads spawned by one. */
+export function isBunCompiledHostProcess(): boolean {
+  if (isBunCompiledExecutable()) {
+    return true
+  }
+  return 'bun' in process.versions && getEnvironmentData(BUN_COMPILED_HOST_ENV_DATA_KEY) === true
+}
 
 /** V8's default CodeRange (512 MB on x64) costs every worker ~600 MB of address space, so a few
  * workers exhaust a `ulimit -v` host (#37538). Worker JIT code stays far below this. */
 export const WORKER_CODE_RANGE_MB = 64
 
+/** Cap each worker's nursery to 4 MB per semi-space (matching the daemon's --max-semi-space-size=4)
+ * so bursty writers don't grow and retain 32+ MB of idle V8 young-generation slack. */
+export const WORKER_MAX_YOUNG_GENERATION_MB = 8
+
 /** Main's isolate and its workers share one V8 cage: an uncapped worker that keeps allocating fills
  * it and aborts the app. Capped, it ends alone with ERR_WORKER_OUT_OF_MEMORY while main has headroom.
  * Measured workers stay under ~100 MB. A launch-time --max-old-space-size V8 flag overrides it. */
 export const MAIN_WORKER_HEAP_LIMIT_MB = 512
+/** Utility hosts run lightweight workers inside a tighter cap so bursts can't bloat RSS. */
+export const UTILITY_WORKER_HEAP_LIMIT_MB = 256
 
 /** Owners of unflushed durable writes: losing one mid-session would drop writes silently. */
 const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
@@ -19,11 +55,25 @@ const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-profile-state-writer'
 ])
 
-/** Only Electron's main process shares its cage with the app; utility and child processes own theirs. */
+/** Utility workers whose real-world corpora legitimately exceed 512 MB (large usage scans, legacy journal imports, full-transcript forks). */
+const UNCAPPED_UTILITY_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
+  'orca-claude-rewind-transcript',
+  'orca-journal-sql-reader',
+  'orca-usage-scan'
+])
+
+/** Cap workers in Electron main and lightweight utility processes; leave durable writers, heavy corpus roles, and plain CLI/daemon uncapped. */
 function defaultHeapLimit(role: WorkerThreadRole): { maxOldGenerationSizeMb?: number } {
-  return process.type === 'browser' && !UNCAPPED_MAIN_ROLES.has(role)
-    ? { maxOldGenerationSizeMb: MAIN_WORKER_HEAP_LIMIT_MB }
-    : {}
+  if (UNCAPPED_MAIN_ROLES.has(role)) {
+    return {}
+  }
+  if (process.type === 'browser') {
+    return { maxOldGenerationSizeMb: MAIN_WORKER_HEAP_LIMIT_MB }
+  }
+  if (process.type === 'utility' && !UNCAPPED_UTILITY_ROLES.has(role)) {
+    return { maxOldGenerationSizeMb: UTILITY_WORKER_HEAP_LIMIT_MB }
+  }
+  return {}
 }
 
 export type WorkerThreadObserver = {
@@ -62,14 +112,31 @@ export function spawnWorkerThread(
   } catch {
     // Diagnostics never fail a spawn.
   }
-  const worker = new Worker(filename, {
+  const resolvedFilename =
+    !options.eval &&
+    typeof filename === 'string' &&
+    !isBunVirtualPath(filename) &&
+    isBunCompiledExecutable()
+      ? join(dirname(process.execPath), basename(filename))
+      : filename
+  const bunAotHost = isBunAotHostProcess()
+  if (bunAotHost) {
+    setEnvironmentData(BUN_AOT_HOST_ENV_DATA_KEY, true)
+  }
+  if (isBunCompiledHostProcess()) {
+    setEnvironmentData(BUN_COMPILED_HOST_ENV_DATA_KEY, true)
+  }
+  const workerOptions: WorkerOptions & { smol?: boolean } = {
     ...options,
+    ...(bunAotHost ? { smol: true } : {}),
     resourceLimits: {
       codeRangeSizeMb: WORKER_CODE_RANGE_MB,
+      maxYoungGenerationSizeMb: WORKER_MAX_YOUNG_GENERATION_MB,
       ...defaultHeapLimit(options.name),
       ...options.resourceLimits
     }
-  })
+  }
+  const worker = new Worker(resolvedFilename, workerOptions)
   spawned.set(worker, worker.threadId)
   try {
     observer?.spawned(worker, options.name)

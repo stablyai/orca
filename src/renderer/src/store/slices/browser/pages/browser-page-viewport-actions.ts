@@ -1,9 +1,17 @@
-import type { BrowserSlice, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 import { findPage, findWorkspace } from './browser-page-records'
 import { preserveBrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
+import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { AppStoreSet } from '../../../types'
+
+const localViewportPresetWrites = new WeakSet<BrowserPage>()
+
+export function isLocalBrowserViewportPresetWrite(page: BrowserPage): boolean {
+  return localViewportPresetWrites.has(page)
+}
 
 export function createBrowserPageViewportActions(
-  set: BrowserSliceSet
+  set: AppStoreSet
 ): Pick<BrowserSlice, 'setBrowserPageViewportPreset'> {
   return {
     setBrowserPageViewportPreset: (pageId, viewportPresetId) =>
@@ -21,6 +29,7 @@ export function createBrowserPageViewportActions(
             return entry
           }
           const nextPage = { ...entry, viewportPresetId }
+          localViewportPresetWrites.add(nextPage)
           preserveBrowserPageLoadingOwner(entry, nextPage)
           return nextPage
         })

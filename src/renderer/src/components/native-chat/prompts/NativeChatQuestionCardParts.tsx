@@ -1,9 +1,15 @@
-// Pieces of the question card: another surface's look and draft for it, Enter on the card, and Escape to fold it.
-import { useEffect, useEffectEvent, type RefObject } from 'react'
+// Pieces of the question card: another surface's look and draft for it, Enter on the card, Escape to fold it, and its box classes.
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
+import { Button } from '@/components/ui/button'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatQuestionText } from './NativeChatQuestionText'
+import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 
 /** Another surface's own look for the question card. */
 export type NativeChatQuestionCardLook = {
@@ -50,6 +56,9 @@ export type NativeChatQuestionCardProps = {
   draft?: NativeChatQuestionCardDraft
   /** The prompt's identity in its chat, so a half-made answer survives the chat view being released. */
   memoryKey?: string
+  /** A card drawn flush on top (the dock's usage-limit card); the card squares its top corners under it. */
+  joinedAbove?: React.ReactNode
+  attachments?: NativeChatQuestionAttachments
 }
 
 /** Reports the card's picks and words to its draft as they change. */
@@ -62,12 +71,17 @@ export function useReportNativeChatQuestionDraft(
   useEffect(() => report(), [selections, otherText])
 }
 
-/** Escape folds the card, unless it comes from a text field: Escape there is editing, and folding would
- *  hide the draft. */
+/** Escape closes an active context overlay first, then folds the card unless it comes from a text field. */
 export function foldNativeChatQuestionOnEscape(
   event: React.KeyboardEvent,
-  collapse: (() => void) | undefined
+  collapse: (() => void) | undefined,
+  overlayRef?: RefObject<{ escape: () => boolean } | null>
 ): void {
+  if (event.key === 'Escape' && !event.nativeEvent.isComposing && overlayRef?.current?.escape()) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
   if (
     event.key === 'Escape' &&
     !event.nativeEvent.isComposing &&
@@ -102,4 +116,99 @@ export function confirmNativeChatQuestionOnCardEnter(
     confirm()
   }
   return true
+}
+
+/** Keep focus inside the card when stepping disables the clicked Back or Next button. */
+export function useReclaimQuestionStepFocus(
+  cardRef: RefObject<HTMLElement | null>,
+  step: number
+): () => void {
+  const reclaimRef = useRef(false)
+  useLayoutEffect(() => {
+    if (!reclaimRef.current) {
+      return
+    }
+    reclaimRef.current = false
+    const card = cardRef.current
+    const active = document.activeElement
+    if (
+      card &&
+      (!card.contains(active) || (active instanceof HTMLElement && active.matches(':disabled')))
+    ) {
+      focusPromptCard(card)
+    }
+  }, [cardRef, step])
+  return () => {
+    reclaimRef.current = Boolean(cardRef.current?.contains(document.activeElement))
+  }
+}
+
+export function renderNativeChatQuestion(
+  content: string,
+  renderQuestion?: (content: string) => React.ReactNode
+): React.ReactNode {
+  return renderQuestion ? (
+    renderQuestion(content)
+  ) : (
+    <NativeChatQuestionText
+      content={content}
+      className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2"
+    />
+  )
+}
+
+/** The bordered body. */
+export function nativeChatQuestionSurfaceClassName(
+  joined: boolean,
+  look?: NativeChatQuestionCardLook
+): string {
+  return cn(
+    'native-chat-question-card-surface relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-question-card-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
+    joined ? 'rounded-t-none' : 'shadow-sm',
+    look?.surfaceClassName
+  )
+}
+
+export function nativeChatQuestionFooterClassName(inlineAnswer: boolean): string {
+  return cn(
+    'native-chat-question-card-footer relative flex shrink-0 flex-wrap gap-x-2 gap-y-1.5 px-2 pb-2',
+    inlineAnswer ? 'items-end justify-end pt-1' : 'items-center pt-2'
+  )
+}
+
+export function QuestionFooterBackButtons(p: {
+  stepBack?: () => void
+  stepBackDisabled?: boolean
+  draftBack?: () => void
+  disabled: boolean
+  full?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const draftRef = useRef<HTMLButtonElement>(null)
+  const hasDraftBack = Boolean(p.draftBack)
+  useLayoutEffect(() => {
+    if (hasDraftBack) {
+      draftRef.current?.focus({ preventScroll: true })
+    }
+  }, [hasDraftBack])
+  const base = { type: 'button', variant: 'ghost-muted', size: 'sm' } as const
+  const draftBtn = p.draftBack && (
+    <Button {...base} ref={draftRef} disabled={p.disabled} onClick={p.draftBack}>
+      {t('components.native-chat.question.backToDraft', 'Back to draft')}
+    </Button>
+  )
+  return (
+    <>
+      {p.stepBack && (
+        <Button {...base} disabled={p.stepBackDisabled} onClick={p.stepBack} className="-ml-1">
+          {t('components.native-chat.question.back', 'Back')}
+        </Button>
+      )}
+      {draftBtn && p.full ? (
+        <div className="order-first flex basis-full justify-start">{draftBtn}</div>
+      ) : (
+        draftBtn
+      )}
+    </>
+  )
 }

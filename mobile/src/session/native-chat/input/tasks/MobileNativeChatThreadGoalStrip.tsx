@@ -25,11 +25,11 @@ type Translate = ReturnType<typeof useMobileTranslation>
 function statusText(label: AgentSessionThreadGoalStatusLabel, t: Translate): string {
   switch (label) {
     case 'pursuing':
-      return t('chat.goal.pursuing', 'Pursuing goal')
+      return t('chat.goal.pursuing', 'Goal')
     case 'set':
-      return t('chat.goal.set', 'Goal set')
+      return t('chat.goal.set', 'Goal')
     case 'paused':
-      return t('chat.goal.paused', 'Paused goal')
+      return t('chat.goal.paused', 'Goal paused')
     case 'blocked':
       return t('chat.goal.blocked', 'Goal blocked')
     case 'limited':
@@ -265,6 +265,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.statusRed
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   }
 }))

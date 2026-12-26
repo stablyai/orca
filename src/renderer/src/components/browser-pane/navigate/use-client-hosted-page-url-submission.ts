@@ -1,12 +1,12 @@
 import type { BrowserPageInitializationAction } from '../../../../../shared/browser/client-hosting/browser-page-initialization-action'
-import { issueBrowserGuestNavigation } from '../host-guest/metadata/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { useCallback } from 'react'
 import type { MutableRefObject, RefObject } from 'react'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { resolveBrowserAddressBarSubmission } from './browser-address-bar-navigation'
 import { routeWorkspaceDocAddressSubmission } from './workspace-doc-address-submission'
-import { deferBrowserPageNavigation } from './browser-page-deferred-navigation'
+import { deferBrowserPageNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import { getBrowserDisplayTitle, toDisplayUrl } from '../describe-page/browser-page-url-display'
 import type { BrowserPageUrlSetter, BrowserTabPageState } from '../describe-page/browser-page-types'
 
@@ -42,7 +42,10 @@ export function useClientHostedPageUrlSubmission(params: {
       if (consumedAsWorkspaceDoc) {
         return
       }
-      const submission = resolveBrowserAddressBarSubmission(value, { allowFileUrls: false })
+      const submission = resolveBrowserAddressBarSubmission(value, {
+        allowFileUrls: false,
+        allowExtensionPages: !onInitializationAction
+      })
       if (submission.status === 'invalid') {
         onUpdatePageState(browserTabId, { loadError: submission.loadError })
         return

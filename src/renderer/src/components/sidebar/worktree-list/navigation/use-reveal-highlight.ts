@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 export type SidebarRevealHighlight = ReturnType<typeof useSidebarRevealHighlight>
 
@@ -51,12 +51,18 @@ export function useSidebarRevealHighlight() {
     [clearRevealHighlightFrame, clearRevealHighlightTimeout]
   )
 
+  useLayoutEffect(() => {
+    return () => {
+      cancelPendingRevealFrames()
+      clearRevealHighlightFrame()
+      clearRevealHighlightTimeout()
+    }
+  }, [cancelPendingRevealFrames, clearRevealHighlightFrame, clearRevealHighlightTimeout])
+
   return {
     highlightedRevealRowKey,
     cancelPendingRevealFrames,
     schedulePendingRevealFrame,
-    clearRevealHighlightFrame,
-    clearRevealHighlightTimeout,
     flashRevealedRow
   }
 }

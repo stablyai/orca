@@ -19,6 +19,11 @@ export type PtyProcessInspectionOptions = {
   foregroundOnly?: boolean
   expectedIncarnationId?: PtyIncarnationId
   scanChildProcesses?: boolean
+  /** Opt-in: return bounded argv strings for live foreground process(es) (setup-command verification only). */
+  includeForegroundCommandLines?: boolean
+  /** Workspace cleanup requests a process capture from after the user clicked. */
+  runningWorkSinceMs?: number
+  signal?: AbortSignal
   /** Adoption only: ignore members outside both shell ancestry and console; close still reaches the whole job. */
   ignoreDetached?: boolean
   /** Name-only cadence polls may use cheap captures and omit evidence; evidence consumers must never set this. */

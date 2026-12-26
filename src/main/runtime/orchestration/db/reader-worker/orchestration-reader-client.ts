@@ -11,7 +11,29 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
+import {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
+import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
+import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
+import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
+import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
+import {
+  readDispatchWorkerListing,
+  readWorkerLineageRows
+} from '../dispatch-context/dispatch-worker-reads'
+import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
+import {
+  batchDispatchReports,
+  readPrints
+} from '../../../../bots/items/bot-items-linked-worker-print-reads'
+import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
+import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
+import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -40,8 +62,39 @@ const IN_PLACE: {
     args: OrchestrationReads[K]['args']
   ) => OrchestrationReads[K]['value']
 } = {
+  peerWorkerReportPage: readPeerWorkerReportPage,
+  consumedWorkerReports: readConsumedWorkerReports,
   connectorWorkerCandidates: (connection, args) =>
-    readConnectorWorkerCandidates(connection, args.sessionIds, args.now)
+    readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
+  workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
+  workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId),
+  workerCreatedWorktrees: (connection, args) =>
+    listWorkerCreatedWorktrees(connection, args.worktreeIds),
+  botOrchestrationRows: (connection, args) =>
+    queryBotOrchestrationRows(connection, args.worktreeIds),
+  dispatchesCreatedByAny: (connection, args) =>
+    listDispatchesCreatedByAny(connection, args.creators, args.recentLimit),
+  dispatchWorkerListing: (connection, args) => readDispatchWorkerListing(connection, args),
+  dispatchWorkerRows: (connection, args) =>
+    batchReadDispatchWorkerRows(connection, args.dispatchIds, {
+      structuredHandlesToFetch: args.structuredHandles,
+      compactTasks: true
+    }),
+  workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  serverOwnedWorkerRows: (connection, args) =>
+    readServerOwnedWorkerRows(connection, args.dispatchIds),
+  workerAttentionInputs: (connection, args) =>
+    readWorkerAttentionInputs(connection, args.dispatchIds),
+  linkedWorkerPrints: (connection, args) => readPrints(connection, args.kept),
+  linkedWorkerReportsAndReasons: (connection, args) => ({
+    reports: batchDispatchReports(connection, args.reportDispatchIds),
+    reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
+  }),
+  inboxReply: readInboxReply,
+  // Why: importing this query here would load it on main; only the thread runs it.
+  mailboxesHoldingMail: () => {
+    throw new Error('mailboxesHoldingMail needs an orchestration database file')
+  }
 }
 
 /** The file a connection reads; empty for an in-memory database. */
@@ -86,7 +139,9 @@ export class OrchestrationReaderClient {
   async read<K extends OrchestrationReadName>(
     connection: OrchestrationDbConnection,
     read: K,
-    args: OrchestrationReads[K]['args']
+    args: OrchestrationReads[K]['args'],
+    /** Withdraws the read while it is still queued; a read already running finishes. */
+    signal?: AbortSignal
   ): Promise<OrchestrationReads[K]['value']> {
     let path = this.files.get(connection)
     if (path === undefined) {
@@ -99,7 +154,10 @@ export class OrchestrationReaderClient {
     const response = await this.queue.dispatch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.
       (id) => ({ id, path, read, args }) as OrchestrationReaderRequest,
-      this.timeoutMs
+      this.timeoutMs,
+      signal,
+      undefined,
+      true
     )
     if (!response.ok) {
       throw new Error(response.error)

@@ -1,15 +1,16 @@
+import { launchAccountFencedError } from '../providers/structured-agent-session-adapter-errors'
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   settlePostAcquisitionAttachFailure,
-  settleUnsupportedReservation
+  settleUnsupportedReservation,
+  warnFailedProviderStart
 } from './structured-agent-session-attach-failure'
 import {
   failedAcquisitionRefusal,
   failedAcquisitionSettlement,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
-import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import type * as Provider from '../providers/structured-agent-session-adapter'
 
 import type {
   AgentSessionAttachResult,
@@ -18,7 +19,7 @@ import type {
 import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice as Permission } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   admitAttachOrRefuse,
   attachJournal,
@@ -37,7 +38,7 @@ import type { StructuredAgentRegistry } from '../providers/structured-agent-regi
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 import { captureAttachedHydration } from './structured-agent-session-attach-hydration'
-import { acquireOwner } from './structured-agent-session-acquisition'
+import { acquireOwner, unsupportedAgentSessionAttach } from './structured-agent-session-acquisition'
 import {
   importAdoptedTranscript,
   prepareAdoptedTranscript
@@ -49,7 +50,7 @@ import {
 import type { StructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-contract'
 import type { StructuredAgentSessionStartupProgress } from '../startup/structured-agent-session-startup-tracking'
 import type { JournalReplacementItem } from '../../agent-session-journal/context-epochs/journal-epoch-replacement'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
   heldStructuredAgentSessionAttachLock,
@@ -60,9 +61,10 @@ export type AttachedOwner = 'acquired' | 'kept' | 'none'
 
 export type AttachFlowInput = {
   store: AgentSessionRecordStore
-  adapter: StructuredAgentSessionAdapter
+  adapter: Provider.StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
   logger: StructuredAgentSessionLogger
+  stateDirectory?: string
   authority: AgentSessionAttachAuthority
   callerKey: string
   telemetryCaller?: () => string | undefined
@@ -81,16 +83,18 @@ export type AttachFlowInput = {
     attempt: StructuredAgentSessionStartupAttempt
   ) => StructuredAgentSessionStartupProgress
   startupOptions?: Readonly<Record<string, string>>
-  launchPermissionMode?: (
-    record: AgentSessionRecord
-  ) => Promise<AgentChatPermissionChoice | undefined>
+  /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
+  accountFence?: AgentSessionAccountHome
+  targetAccount?: Provider.StructuredAgentSessionAcquireInput['targetAccount']
+  restartAccountCurrent?: Provider.RestartAccountCheck
+  launchPermissionMode?: (record: AgentSessionRecord) => Promise<Permission | undefined>
   /** Publish journal before new-owner sends; distinguish newly starting, retained live and resting owners. */
   onAttached: (
     attached: AttachedJournal,
     acquisitionGeneration: string | null,
     owner: AttachedOwner,
-    /** The account home the spawned child launched under, when its adapter reports one. */
-    accountHome?: AgentSessionAccountHome
+    /** The account the spawned child launched under, as far as its adapter reports one. */
+    launched: { accountHome?: AgentSessionAccountHome; accountKey?: string; accountTarget?: string }
   ) => Promise<void> | void
   /** Wait outside commits for sink drains/provider reads. */
   beforePublish?: (owner: AttachedOwner) => Promise<void>
@@ -108,6 +112,8 @@ export type AttachFlowInput = {
   /** Report release failure cause and whether provider-root exit was observed. */
   onAcquisitionReleased?: (cause: unknown, verdict: { rootGone: boolean }) => void
   /** Provider words stay host-side, outside refusals. */
+  startedFor?: string | undefined
+  passiveRelayRebind?: boolean | undefined
   onAcquisitionFailed?: (error: unknown) => void
 }
 
@@ -115,14 +121,6 @@ export async function performAttach(
   input: AttachFlowInput
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const { params, store } = input
-  const unsupported = (): AgentSessionMutationResult<AgentSessionAttachResult> => ({
-    ok: false,
-    refusal: refuse(
-      'structured_agent_session_unsupported',
-      { reason: 'hostUnsupported' },
-      'This execution host cannot create the requested structured agent session.'
-    )
-  })
   const sessionId = params.envelope.sessionId
   const admitted = admitAttachOrRefuse(params)
   if (!admitted.ok) {
@@ -136,7 +134,7 @@ export async function performAttach(
       : hostCanStartRecord(input, record)
   // Ensure/recovery bypass create intent, so recheck before effects.
   if (!supported(store.getRecord(sessionId))) {
-    return unsupported()
+    return unsupportedAgentSessionAttach()
   }
 
   const lock = input.lock ?? heldStructuredAgentSessionAttachLock(input.acquireSignal)
@@ -154,7 +152,7 @@ export async function performAttach(
   ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
     let record: AgentSessionRecord
     let acquisitionGeneration: string | null = null
-    let accountHome: AgentSessionAccountHome | undefined
+    let launched: Parameters<AttachFlowInput['onAttached']>[3] = {}
     let owner: AttachedOwner = 'kept'
     let reservedRecord: AgentSessionRecord | null = null
     let unsupportedReservationSettlementAttempted = false
@@ -177,6 +175,9 @@ export async function performAttach(
       )
       record = reserved.record
       replayed = reserved.disposition === 'replayed'
+      if (input.targetAccount && (replayed || reserved.disposition === 'retry-reservation')) {
+        throw launchAccountFencedError()
+      }
       // Recheck support after reservation; settle pending reservations invalidated by drift.
       reservedRecord = record
       if (!supported(record)) {
@@ -188,7 +189,7 @@ export async function performAttach(
           unsupportedReservationSettlementAttempted = true
           await settleUnsupportedReservation(input, record)
         }
-        return unsupported()
+        return unsupportedAgentSessionAttach()
       }
       if (
         replayed &&
@@ -210,12 +211,16 @@ export async function performAttach(
         // Successful creates replay at rest after their child ends; next send starts another.
         owner = 'none'
       } else {
-        const acquired = await withAgentSessionCreatePhase('acquire_owner', input.recordPhase, () =>
+        const {
+          record: acquiredRecord,
+          acquisitionGeneration: nextGeneration,
+          ...rest
+        } = await withAgentSessionCreatePhase('acquire_owner', input.recordPhase, () =>
           acquireOwner(input, record)
         )
-        record = acquired.record
-        acquisitionGeneration = acquired.acquisitionGeneration
-        accountHome = acquired.accountHome
+        record = acquiredRecord
+        acquisitionGeneration = nextGeneration
+        launched = rest
         owner = 'acquired'
       }
     } catch (error) {
@@ -245,13 +250,13 @@ export async function performAttach(
       input.onAcquisitionFailed?.(error)
       const failed = failedAcquisitionRefusal(error, wording)
       const thrown = failed ? error : preSpawnFailureInWords(error, wording)
-      if (failed || thrown !== error) {
-        input.logger.warn('starting the provider failed', {
-          scope: 'provider-start',
-          sessionId,
-          error
-        })
-      }
+      warnFailedProviderStart(
+        input.logger,
+        sessionId,
+        wording.record,
+        error,
+        Boolean(failed || thrown !== error)
+      )
       return (
         failed ?? {
           ok: false,
@@ -273,8 +278,12 @@ export async function performAttach(
           record: acquired,
           openConversation: input.openConversation
         })
-        await importAdoptedTranscript(params, journal, acquired, preparedItems, { store })
-        await input.onAttached(journal, acquisitionGeneration, owner, accountHome)
+        await importAdoptedTranscript(params, journal, acquired, preparedItems, {
+          store,
+          stateDirectory: input.stateDirectory,
+          logger: input.logger
+        })
+        await input.onAttached(journal, acquisitionGeneration, owner, launched)
         return journal
       })
       await lock.wait(input.beforePublish?.(owner) ?? Promise.resolve())
