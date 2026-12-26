@@ -199,10 +199,6 @@ export class TerminalOutputPart implements TerminalOutput {
       : 0
   }
 
-  getPtyEscapeTail(ptyId: string): string {
-    return this.escapeTails.of(ptyId)
-  }
-
   subscribeToTerminalData(
     ptyId: string,
     listener: (data: string, meta?: RuntimeTerminalDataMeta) => void

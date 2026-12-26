@@ -56,8 +56,6 @@ export type TerminalOutput = {
   getPtyOutputSequence(ptyId: string): number
   /** How much output a snapshot from the provider covers that has not arrived here; 0 before the numberings match. */
   getProviderSnapshotLead(ptyId: string, snapshotSequence: number): number
-  /** The unfinished escape sequence the output so far ends inside, or ''. */
-  getPtyEscapeTail(ptyId: string): string
   /** Ends resume onto output published so far: the phone's next subscribe gets a snapshot. */
   resetPublishedCoverage(ptyId: string): void
   /** Whether the quit ledger proves the reattached frame is this agent's own last paint. */
@@ -88,7 +86,6 @@ export type TerminalOutputDeps = {
 export const TERMINAL_OUTPUT_API = [
   'consumeLastPtyEscapeBoundary',
   'getProviderSnapshotLead',
-  'getPtyEscapeTail',
   'getPtyOutputSequence',
   'getTerminalSideEffectSnapshot',
   'getTrackedPtyTitle',

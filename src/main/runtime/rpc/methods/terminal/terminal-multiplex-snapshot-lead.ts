@@ -41,7 +41,7 @@ export function armSnapshotLead(
     seq: snapshotSeq,
     length,
     escapeTail,
-    arrivedEscapeTail: state.runtime.getPtyEscapeTail(stream.ptyId),
+    arrivedEscapeTail: state.runtime.parts.output.escapeTails.of(stream.ptyId),
     held: [],
     timer
   }
