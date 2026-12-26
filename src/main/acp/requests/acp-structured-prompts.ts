@@ -132,7 +132,7 @@ export class AcpStructuredPrompts {
 
   async answer(input: {
     itemId: string
-    response: AgentSessionPromptResponse
+    response: AgentSessionPromptResponse | null
     commit: () => Promise<void>
   }): Promise<void> {
     const entry = this.find(input.itemId)
@@ -163,8 +163,8 @@ export class AcpStructuredPrompts {
       // A URL request's completion that arrived before the answer was saved applies now.
       ...lane.translator.elicitations.answered(entry.key)
     ])
-    if (entry.permission && entry.signal.aborted) {
-      // Protocol cancellation already replied while the permission answer was being saved.
+    if ((entry.permission || input.response === null) && entry.signal.aborted) {
+      // Protocol cancellation already replied while the answer was being saved.
       throw new Error(`the agent stopped waiting for the answer to ${input.itemId}`)
     }
   }

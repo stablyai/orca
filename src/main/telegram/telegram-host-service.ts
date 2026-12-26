@@ -69,17 +69,16 @@ export class TelegramHostService {
       new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
-    const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
+    const findBot = (botId: string | undefined) =>
+      deps.getBots().find((b) => b.id === botId) ?? null
     this.bridge = new TelegramBridge({
       seam: deps.seam,
       host: deps.host,
       stateStore: this.stateStore,
       getClient: (id) => this.clients.get(id) ?? null,
       listConnectedBotIds: () => [...this.clients.keys()],
-      getBotForTelegramId: (id) => {
-        const cred = this.botsCache.get(id)
-        return cred ? findBot(cred.botId) : null
-      },
+      getBotForTelegramId: (id) => findBot(this.botsCache.get(id)?.botId),
+      getOwnerUserId: (id) => this.botsCache.get(id)?.ownerUserId,
       getInstallationId: (id) => this.botsCache.get(id)?.installationId,
       replyJournal: this.replies.journal,
       now: deps.now
@@ -109,7 +108,9 @@ export class TelegramHostService {
             cached?.id === update.update_id ? cached.d : await this.router.routeUpdate(cred, update)
           this.retries.delete(cred.telegramBotId)
           if (d.kind === 'message') {
-            await this.bridge.dispatchInbound(d, signal)
+            if ((await this.bridge.dispatchInbound(d, signal)) === 'consumed') {
+              return
+            }
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {

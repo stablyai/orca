@@ -133,6 +133,15 @@ export class LarkRouter {
 
   roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
 
+  canAnswerNow(appId: string, actor: string, installationId?: string, botId?: string): boolean {
+    const app = this.deps.getApp(appId)
+    if (!app || app.installationId !== installationId || (botId && app.botId !== botId)) {
+      return false
+    }
+    const bot = this.deps.getBot(app.botId)
+    return !!bot && !!localSenderRole(bot, 'lark', appId, app.ownerOpenId, actor)
+  }
+
   private async routeAdmitted(
     receivedBy: LarkAppCredential,
     event: LarkInboundMessageEvent,
@@ -281,7 +290,7 @@ export class LarkRouter {
       bindingId: app.installationId
     })
     if (settled) {
-      this.promptCards.drop(prompt)
+      this.promptCards.drop(prompt, { kind: 'answered_here' })
       return toast('success', 'Response sent.')
     }
     if (this.promptCards.find(mapKey) || this.promptCards.isSettled(mapKey)) {

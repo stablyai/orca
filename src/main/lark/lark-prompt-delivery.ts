@@ -2,10 +2,14 @@
 import { randomUUID } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import { SKIP_CLARIFY } from '../external-conversations/external-conversation-clarification'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { PromptCardRetirement } from '../external-conversations/connector-prompt-cards'
+import type {
+  PostedCard,
+  PromptCardRetirement
+} from '../external-conversations/connector-prompt-cards'
 import {
   buildNoteCard,
   buildPromptCard,
@@ -39,17 +43,12 @@ export async function postLarkPromptCard(
   externalId: string,
   prompt: ConnectorPrompt,
   replyInThreadDisabled: Set<string>,
-  note?: LarkCardText
-): Promise<LarkPendingPrompt | null> {
+  options: { note?: LarkCardText; remember?: (id: string) => Promise<void> } = {}
+): Promise<PostedCard<LarkPendingPrompt> | null> {
+  const pending = () => buildNoteCard(larkCardText((words) => words.needsAttention))
   // Outside a DM an Orca-raised prompt shows neither its text nor its option labels.
   if (prompt.raisedBy === 'orca' && target.isGroup) {
-    await deliverLarkMessage(
-      client,
-      target,
-      'interactive',
-      buildNoteCard(larkCardText((words) => words.needsAttention)),
-      { replyInThreadDisabled }
-    )
+    await deliverLarkMessage(client, target, 'interactive', pending(), { replyInThreadDisabled })
     return null
   }
   if (prompt.kind === 'unsupported') {
@@ -63,7 +62,7 @@ export async function postLarkPromptCard(
       question.trim() ? words.answerInOrca : `${words.needsAttention}\n\n${words.answerInOrca}`
     )
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
-    return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)
+    return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, { note })
   }
   const title: string | LarkCardText =
     prompt.kind === 'approval'
@@ -83,7 +82,7 @@ export async function postLarkPromptCard(
     kind: prompt.kind,
     title,
     body,
-    note,
+    note: options.note,
     options: prompt.options.map((opt) => ({
       ...opt,
       style:
@@ -92,7 +91,8 @@ export async function postLarkPromptCard(
   })
   let sent: { messageId: string }
   try {
-    sent = await deliverLarkMessage(client, target, 'interactive', card, {
+    const initial = options.remember ? pending() : card
+    sent = await deliverLarkMessage(client, target, 'interactive', initial, {
       replyInThreadDisabled
     })
   } catch (error: unknown) {
@@ -106,29 +106,28 @@ export async function postLarkPromptCard(
       prompt.kind === 'approval'
         ? `${shownTitle}: please approve or deny in Orca.`
         : `${shownTitle}: please answer in Orca.`
-    await deliverLarkMessage(
-      client,
-      target,
-      'text',
-      { text: larkPlainWords(fallbackText) },
-      { replyInThreadDisabled }
-    )
+    const content = { text: larkPlainWords(fallbackText) }
+    await deliverLarkMessage(client, target, 'text', content, { replyInThreadDisabled })
     return null
   }
-  return sent.messageId
-    ? {
-        appId: target.appId,
-        externalId,
-        promptId: prompt.promptId,
-        kind: prompt.kind,
-        title,
-        openMessageId: sent.messageId,
-        chatId: target.chatId,
-        isGroup: target.isGroup,
-        ...(isAsyncQuestionPrompt(prompt) ? { answeredByMessage: true as const } : {}),
-        options: prompt.options
-      }
-    : null
+  const { messageId } = sent
+  if (!messageId) {
+    return null
+  }
+  await options.remember?.(messageId)
+  return {
+    activate: options.remember ? () => client.patchCardMessage(messageId, card) : undefined,
+    appId: target.appId,
+    externalId,
+    promptId: prompt.promptId,
+    kind: prompt.kind,
+    title,
+    openMessageId: messageId,
+    chatId: target.chatId,
+    isGroup: target.isGroup,
+    ...(isAsyncQuestionPrompt(prompt) ? { answeredByMessage: true as const } : {}),
+    options: prompt.options
+  }
 }
 
 function escapeLarkMarkdownInline(text: string): string {
@@ -216,7 +215,7 @@ export function handleLarkPromptSeamEvent(input: {
   const { client, appId, event } = input
   const { externalId } = event.conversation
   return input.router.promptCards.handle(event, {
-    post: async (prompt) => {
+    post: async (prompt, acceptsReply) => {
       const saved = resolveLarkDeliveryTarget(
         input.stateStore,
         input.getBotNameForApp,
@@ -229,7 +228,10 @@ export function handleLarkPromptSeamEvent(input: {
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }
-      return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
+      const remember = (id: string) => input.stateStore.rememberQuestionCard(appId, id)
+      return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled, {
+        remember: acceptsReply ? remember : undefined
+      })
     },
     retire: (cards, why) => retireLarkPrompts(client, cards, why),
     onShown: (promptId) => input.seam?.()?.promptShown?.(event.conversation, promptId)
@@ -278,6 +280,10 @@ export async function answerLarkPrompt(input: {
           optionId,
           {
             deliveryId,
+            isStale:
+              optionId === SKIP_CLARIFY
+                ? () => !router.canAnswerNow(prompt.appId, actorOpenId, bindingId)
+                : undefined,
             asker: {
               userId: actorOpenId,
               name: name ?? (role === 'owner' ? 'the owner' : 'a member'),

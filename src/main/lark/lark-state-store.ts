@@ -2,7 +2,8 @@
 import {
   capForApp,
   clonePendingStatusCard,
-  deleteForApp,
+  deleteMatching,
+  latestSeenAt,
   listForApp,
   pairKey,
   readSnapshotFile,
@@ -30,6 +31,8 @@ export class LarkStateStore {
   private readonly threads = new Map<string, LarkThreadRecord>()
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
   private readonly seenMessages = new Map<string, LarkSeenMessage>()
+  // A reply can name the card for as long as the app is connected.
+  private readonly questionCards = new Map<string, { appId: string; messageId: string }>()
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
   private insertsSincePrune = 0
   private dirty = false
@@ -70,6 +73,9 @@ export class LarkStateStore {
       threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
       seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
       seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
+      res.snapshot.questionCards?.forEach((m) =>
+        this.questionCards.set(pairKey(m.appId, m.messageId), m)
+      )
       pendingStatusCards.forEach((c) =>
         this.pendingStatusCards.set(pairKey(c.appId, c.messageId), clonePendingStatusCard(c))
       )
@@ -99,25 +105,20 @@ export class LarkStateStore {
     return true
   }
 
-  getLastInboundMessageAt(appId: string): number | undefined {
-    let latest: number | undefined
-    for (const entry of this.seenMessages.values()) {
-      if (entry.appId === appId && (latest === undefined || entry.seenAt > latest)) {
-        latest = entry.seenAt
-      }
-    }
-    return latest
+  rememberQuestionCard(appId: string, messageId: string): Promise<void> {
+    this.questionCards.set(pairKey(appId, messageId), { appId, messageId })
+    // An in-flight post can outlast close(), which disables debounced writes.
+    this.dirty = true
+    return this.flush({ throwOnError: true })
   }
+
+  wasQuestionCard = (appId: string, id: string) => this.questionCards.has(pairKey(appId, id))
+
+  getLastInboundMessageAt = (appId: string) => latestSeenAt(this.seenMessages.values(), appId)
 
   pruneSeenMessages(now: number = Date.now()): number {
     const cutoff = now - LARK_SEEN_MESSAGE_TTL_MS
-    let removed = 0
-    for (const [key, entry] of this.seenMessages) {
-      if (entry.seenAt < cutoff) {
-        this.seenMessages.delete(key)
-        removed += 1
-      }
-    }
+    const removed = deleteMatching(this.seenMessages, (entry) => entry.seenAt < cutoff)
     if (removed > 0) {
       this.schedulePersist()
     }
@@ -251,11 +252,14 @@ export class LarkStateStore {
   }
 
   purgeApp(appId: string): void {
-    if (
-      [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
-        .map((m) => deleteForApp(m, appId))
-        .some(Boolean)
-    ) {
+    const belongs = (entry: { appId: string }) => entry.appId === appId
+    const removed =
+      deleteMatching(this.threads, belongs) +
+      deleteMatching(this.seenPeople, belongs) +
+      deleteMatching(this.seenMessages, belongs) +
+      deleteMatching(this.questionCards, belongs) +
+      deleteMatching(this.pendingStatusCards, belongs)
+    if (removed) {
       this.schedulePersist()
     }
   }
@@ -323,6 +327,7 @@ export class LarkStateStore {
         threads: this.threads.values(),
         seenPeople: this.seenPeople.values(),
         seenMessages: this.seenMessages.values(),
+        questionCards: [...this.questionCards.values()],
         pendingStatusCards: [...this.pendingStatusCards.values()]
       })
     )

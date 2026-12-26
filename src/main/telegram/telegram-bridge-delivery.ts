@@ -3,6 +3,7 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
+import { SKIP_CLARIFY } from '../external-conversations/external-conversation-clarification'
 import { canActOnLocalConversation } from '../local-connectors/sender-role'
 import type { StopTarget } from '../local-connectors/turn-ui'
 import {
@@ -58,6 +59,7 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
 
 export async function resolveTelegramCallback(params: {
   cb: TelegramRoutedCallback
+  canAnswer: () => boolean
   client: TelegramBotApiClient
   seam: ExternalConversationSeam | null
   host: () => ExternalConversationHost
@@ -141,6 +143,7 @@ export async function resolveTelegramCallback(params: {
   answering.add(cb.token)
   const key = { source: 'telegram' as const, externalId: pending.externalId }
   const answerMeta = {
+    isStale: opt.id === SKIP_CLARIFY ? () => !params.canAnswer() : undefined,
     deliveryId: `tg-answer:${cb.query.id}`,
     asker: {
       userId: cb.senderId,
@@ -173,7 +176,7 @@ export async function resolveTelegramCallback(params: {
   if (result?.outcome !== 'accepted') {
     return
   }
-  prompts.drop(pending)
+  prompts.drop(pending, { kind: 'answered_here' })
   const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
   const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
   const { chatId, messageId } = pending

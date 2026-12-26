@@ -4,11 +4,20 @@ import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-co
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   ConnectorPromptCards,
+  PostedCard,
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { isPrivateTelegramChatId, type TelegramConversationTarget } from './telegram-addressing'
+import { answerCardReply } from '../external-conversations/answer-card-reply'
+import type { TelegramBridgeDeps } from './telegram-bridge-types'
+import { canActOnLocalConversation } from '../local-connectors/sender-role'
+import {
+  isPrivateTelegramChatId,
+  type TelegramConversationTarget,
+  type TelegramRoutedCallback,
+  type TelegramRoutedMessage
+} from './telegram-addressing'
 import type { TelegramInlineKeyboardMarkup } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { escapeTelegramHtml, TELEGRAM_MAX_MESSAGE_CHARS } from './telegram-format'
@@ -72,8 +81,9 @@ export async function postTelegramPrompt(
   stateStore: TelegramStateStore,
   target: TelegramConversationTarget,
   externalId: string,
-  prompt: ConnectorPrompt
-): Promise<PendingTelegramPrompt | null> {
+  prompt: ConnectorPrompt,
+  acceptsReply = false
+): Promise<PostedCard<PendingTelegramPrompt> | null> {
   if (prompt.kind !== 'unsupported' && prompt.options.length === 0) {
     return null
   }
@@ -94,20 +104,31 @@ export async function postTelegramPrompt(
           : prompt.question
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
   const orcaOnly = !masked && options.length === 0
-  const msg = await client.sendMessage({
-    chatId: target.chatId,
+  const content = {
     text: orcaOnly
       ? promptWithStatus(text, 'Answer in Orca to continue.')
       : sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
-    parseMode: orcaOnly ? 'HTML' : undefined,
-    messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
+    parseMode: orcaOnly ? ('HTML' as const) : undefined,
     replyMarkup: masked || orcaOnly ? undefined : buildPromptKeyboard(token, options, isApproval)
+  }
+  const { chatId, telegramBotId } = target
+  // Never invite replies until the message ID survives a restart.
+  const msg = await client.sendMessage({
+    chatId,
+    messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
+    ...(acceptsReply ? { text: 'Needs attention in Orca.' } : content)
   })
   if (masked) {
     return null
   }
-  await stateStore.addMessageToThread(target.telegramBotId, externalId, msg.message_id)
+  if (acceptsReply) {
+    await stateStore.rememberQuestionCard(telegramBotId, chatId, msg.message_id)
+  }
+  await stateStore.addMessageToThread(telegramBotId, externalId, msg.message_id)
   return {
+    activate: acceptsReply
+      ? () => client.editMessageText({ chatId, messageId: msg.message_id, ...content })
+      : undefined,
     token,
     externalId,
     promptId: prompt.promptId,
@@ -155,8 +176,73 @@ export const handleTelegramPromptSeamEvent = (
   event: ConversationEvent
 ): Promise<boolean> =>
   prompts.handle(event, {
-    post: (p) =>
-      postTelegramPrompt(client, deps.stateStore, target, event.conversation.externalId, p),
+    post: (p, acceptsReply) =>
+      postTelegramPrompt(
+        client,
+        deps.stateStore,
+        target,
+        event.conversation.externalId,
+        p,
+        acceptsReply
+      ),
     retire: (cards, why) => retireTelegramPrompts(client, cards, why),
     onShown: (promptId) => deps.seam()?.promptShown?.(event.conversation, promptId)
   })
+
+export function canAnswerTelegramNow(
+  deps: TelegramBridgeDeps,
+  { botRef, senderId }: TelegramRoutedMessage | TelegramRoutedCallback
+): boolean {
+  const { telegramBotId, installationId, botId } = botRef
+  const bot = deps.getBotForTelegramId(telegramBotId)
+  if (!bot || bot.id !== botId || deps.getInstallationId?.(telegramBotId) !== installationId) {
+    return false
+  }
+  const owner = deps.getOwnerUserId ? deps.getOwnerUserId(telegramBotId) : botRef.ownerUserId
+  return canActOnLocalConversation(bot, 'telegram', telegramBotId, owner, senderId)
+}
+
+export async function answerTelegramReply(
+  routed: TelegramRoutedMessage,
+  client: TelegramBotApiClient,
+  seam: ExternalConversationSeam,
+  deps: TelegramBridgeDeps,
+  prompts: ConnectorPromptCards<PendingTelegramPrompt>,
+  isStale: () => boolean
+): Promise<boolean> {
+  const { botRef, message, externalId, text } = routed
+  const parent = message.reply_to_message
+  if (!parent) {
+    return false
+  }
+  const card = prompts.findReply(
+    (c) =>
+      c.externalId === externalId &&
+      c.chatId === message.chat.id &&
+      c.messageId === parent.message_id
+  )
+  if (
+    !card &&
+    !deps.stateStore.wasQuestionCard(botRef.telegramBotId, message.chat.id, parent.message_id)
+  ) {
+    return false
+  }
+  return answerCardReply({
+    source: 'telegram',
+    seam,
+    host: deps.host,
+    cards: prompts,
+    isStale,
+    card,
+    text: message.text ? text : '',
+    canAnswer: () => canAnswerTelegramNow(deps, routed),
+    retire: (cards, why) => retireTelegramPrompts(client, cards, why),
+    notify: (notice) =>
+      client.sendMessage({
+        chatId: message.chat.id,
+        text: notice,
+        replyToMessageId: message.message_id,
+        messageThreadId: message.message_thread_id
+      })
+  })
+}

@@ -46,6 +46,7 @@ export type TelegramBotRuntimeState = {
   threads: Record<string, TelegramTrackedThread>
   seenPeople: Record<string, TelegramSeenPerson>
   seenMessages: Record<string, number>
+  questionCards?: Record<string, number>
   knownGroupChatIds: number[]
   sentAnswers: Record<string, TelegramSentAnswerProgress>
   pendingStatusMessages?: TelegramPendingStatusMessage[]
@@ -97,7 +98,7 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
       updateOffset: typeof entry.updateOffset === 'number' ? entry.updateOffset : 0,
       threads: parseThreads(entry.threads),
       seenPeople: parsePeople(entry.seenPeople),
-      seenMessages: parseSeenMessages(entry.seenMessages),
+      ...parseMessageIds(entry),
       knownGroupChatIds: Array.isArray(entry.knownGroupChatIds)
         ? entry.knownGroupChatIds.filter((v): v is number => typeof v === 'number')
         : [],
@@ -208,18 +209,23 @@ function parsePeople(raw: unknown): Record<string, TelegramSeenPerson> {
   return out
 }
 
-function parseSeenMessages(raw: unknown): Record<string, number> {
-  if (!isPlainRecord(raw)) {
-    return {}
-  }
-  const out: Record<string, number> = {}
-  for (const [k, v] of Object.entries(raw)) {
-    if (typeof v === 'number') {
-      out[k] = v
+function parseMessageIds(entry: Record<string, unknown>) {
+  const seenMessages: Record<string, number> = {}
+  const questionCards: Record<string, number> = {}
+  for (const raw of [entry.seenMessages, entry.questionCards]) {
+    if (!isPlainRecord(raw)) {
+      continue
+    }
+    for (const [key, value] of Object.entries(raw)) {
+      if (typeof value === 'number') {
+        const ids = key.startsWith('q:') ? questionCards : seenMessages
+        ids[key] = value
+      }
     }
   }
-  return out
+  return { seenMessages, questionCards }
 }
+
 export function upsertPendingStatusMessage(
   bot: TelegramBotRuntimeState,
   entry: TelegramPendingStatusMessage

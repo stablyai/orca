@@ -10,9 +10,11 @@ export type PromptCardRetirement =
   | { kind: 'answered_here' }
   | { kind: 'closed' }
 
+export type PostedCard<C> = C & { activate?: () => Promise<unknown> }
+
 export type PromptCardOps<C> = {
   /** Null when shown as a note that never closes; rejects when nothing was shown. */
-  post: (prompt: ConnectorPrompt) => Promise<C | null>
+  post: (prompt: ConnectorPrompt, acceptsReply: boolean) => Promise<PostedCard<C> | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   /** Called once `post` returned a live button card (not retired mid-post). */
   onShown?: (promptId: string) => void
@@ -21,9 +23,10 @@ export type PromptCardOps<C> = {
 type Slot<C> = {
   externalId: string
   promptId: string
+  acceptsReply: boolean
   survivesTurnEnd: boolean
   /** Null while posting, or when the post left no card to close (a note, a text fallback). */
-  card: C | null
+  card: PostedCard<C> | null
   retired: PromptCardRetirement | null
 }
 
@@ -84,44 +87,84 @@ export class ConnectorPromptCards<C> {
       return true
     }
     const key = `${externalId}\n${promptId}`
-    if (this.slots.has(key)) {
+    const existing = this.slots.get(key)
+    if (existing) {
+      await this.activate(existing, ops)
       return true
     }
     const slot: Slot<C> = {
       externalId,
       promptId,
+      acceptsReply:
+        event.prompt.kind === 'question' &&
+        !!event.prompt.byReply &&
+        !isAsyncQuestionPrompt(event.prompt),
       survivesTurnEnd: isAsyncQuestionPrompt(event.prompt),
       card: null,
       retired: null
     }
     this.slots.set(key, slot)
     await this.retire(externalId, (entry) => entry.promptId !== promptId, { kind: 'closed' }, ops)
-    let card: C | null
+    let card: PostedCard<C> | null
     try {
-      card = slot.retired ? null : await ops.post(event.prompt)
+      card = slot.retired ? null : await ops.post(event.prompt, slot.acceptsReply)
     } catch (error) {
-      // Nothing was shown, so a repeat of the event posts again.
+      // No active card was published. A repeat of the event may try again.
       if (this.slots.get(key) === slot) {
         this.slots.delete(key)
       }
       throw error
     }
+    slot.card = card
     if (card && slot.retired) {
       this.markSettled(this.cardKey(card))
       await ops.retire([card], slot.retired)
-    } else {
-      slot.card = card
-      if (card && event.prompt.kind !== 'unsupported') {
-        ops.onShown?.(promptId)
-      }
+    } else if (card?.activate) {
+      await this.activate(slot, ops)
+    } else if (card && event.prompt.kind !== 'unsupported') {
+      ops.onShown?.(promptId)
     }
     return true
   }
 
+  private async activate(slot: Slot<C>, ops: PromptCardOps<C>): Promise<void> {
+    const card = slot.card
+    if (!card?.activate) {
+      return
+    }
+    // Keep replies routable while editing, but let only one replay try this message at a time.
+    const edit = card.activate
+    delete card.activate
+    for (let attempt = 0; attempt < 2 && !slot.retired; attempt++) {
+      try {
+        await edit()
+        break
+      } catch {
+        if (attempt === 1) {
+          card.activate = edit
+        }
+      }
+    }
+    if (slot.retired) {
+      // The question edit may have landed after the closing edit.
+      await ops.retire([card], slot.retired)
+    } else if (!card.activate) {
+      ops.onShown?.(slot.promptId)
+    }
+  }
+
   /** The open card a button tap belongs to. */
   find(key: string): C | undefined {
+    return this.findWhere((card) => this.cardKey(card) === key)
+  }
+
+  findReply(matches: (card: C) => boolean): C | undefined {
+    return this.findWhere((card, slot) => slot.acceptsReply && matches(card))
+  }
+
+  private findWhere(matches: (card: C, slot: Slot<C>) => boolean): C | undefined {
     for (const slot of this.slots.values()) {
-      if (slot.card && this.cardKey(slot.card) === key) {
+      if (slot.card && matches(slot.card, slot)) {
         return slot.card
       }
     }
@@ -129,13 +172,13 @@ export class ConnectorPromptCards<C> {
   }
 
   /** Forgets a card that was answered from it or refused as stale; false when it was already gone. */
-  drop(card: C, markSettled = true): boolean {
+  drop(card: C, why: PromptCardRetirement | false = { kind: 'closed' }): boolean {
     const key = this.cardKey(card)
     for (const [slotKey, slot] of this.slots) {
       if (slot.card && this.cardKey(slot.card) === key) {
         this.slots.delete(slotKey)
-        slot.retired = { kind: 'closed' }
-        if (markSettled) {
+        slot.retired = why || { kind: 'closed' }
+        if (why) {
           this.markSettled(key)
         }
         return true

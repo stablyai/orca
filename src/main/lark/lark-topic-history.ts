@@ -147,7 +147,12 @@ async function fetchHistory(
     const own =
       msg.senderId &&
       (msg.senderId === app.appId || (app.botOpenId && msg.senderId === app.botOpenId))
-    if (msg.deleted || msg.messageId === event.messageId || own) {
+    if (
+      msg.deleted ||
+      msg.messageId === event.messageId ||
+      own ||
+      (msg.parentId && stateStore.wasQuestionCard(app.appId, msg.parentId))
+    ) {
       return null
     }
     const formatted = formatHistoryMessage(msg, routed)

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TELEGRAM_SEEN_MESSAGE_TTL_MS, TelegramStateStore } from './telegram-state-store'
 
 describe('TelegramStateStore & TelegramRecentContext', () => {
@@ -74,6 +74,28 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     await reloaded.flush()
     expect(reloaded.getOffset('100001001')).toBe(0)
     expect(reloaded.listPeople('100001001')).toEqual([])
+  })
+
+  it('keeps reply targets after a restart and receipt expiry until the bot is purged', async () => {
+    const file = makeStatePath()
+    const first = new TelegramStateStore(file)
+    const now = 1_700_000_000_000
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    try {
+      await first.claimMessage('100001001', 'u:1')
+      await first.rememberQuestionCard('100001001', -1001, 42)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    const restored = new TelegramStateStore(file)
+    await restored.claimMessage('100001001', 'u:2', now + TELEGRAM_SEEN_MESSAGE_TTL_MS + 1)
+    expect(restored.hasClaimed('100001001', 'u:1')).toBe(false)
+    expect(restored.wasQuestionCard('100001001', -1001, 42)).toBe(true)
+    expect(restored.wasQuestionCard('100001001', -1002, 42)).toBe(false)
+    await restored.purgeBot('100001001')
+    expect(restored.wasQuestionCard('100001001', -1001, 42)).toBe(false)
+    await restored.flush()
   })
 
   it('auto-loads before writing so existing bots are preserved and backs up newer versions', async () => {

@@ -30,6 +30,14 @@ import {
   liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
+import {
+  promptRefusal,
+  questionCard,
+  linkedClarification,
+  selectedOptionIds,
+  skipClarification,
+  SKIP_CLARIFY
+} from './external-conversation-clarification'
 import { connectorWireId } from './external-conversation-wire-id'
 
 /** The first pending prompt as of the chat's last status publish. */
@@ -94,10 +102,7 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
 // Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
 const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 
-// Options travel by position: a journal option id can be longer than the wire's ids allow.
-const optionWireId = (index: number): string => String(index + 1)
-
-/** Approvals and one-pick questions are answerable here; anything else only Orca's chat view can answer. */
+/** Show the choices and reply mode the linked chat can actually deliver. */
 export function pendingChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink
@@ -108,19 +113,10 @@ export function pendingChatPrompt(
   }
   const { body } = item
   const promptId = item.itemId
-  const question = buttonQuestion(item)
+  const clarify = chat && linkedClarification(chat, link, item)
+  const question = clarify ?? buttonQuestion(item)
   if (question) {
-    return {
-      kind: 'question',
-      promptId,
-      question: question.question,
-      ...(question.header ? { header: question.header } : {}),
-      options: question.options.map(({ label, description }, index) => ({
-        id: optionWireId(index),
-        label,
-        ...(description ? { description } : {})
-      }))
-    }
+    return questionCard(promptId, question, !!clarify)
   }
   const tool = body.kind === 'approval' ? body.displayName || body.title : ''
   if (body.kind !== 'approval' || !tool) {
@@ -153,9 +149,22 @@ export function pendingChatPrompt(
 }
 
 /** The host fields of an answer, as a click in Orca would send them; null when not offered. */
-function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
+function answerFields(
+  item: AgentJournalRenderItem,
+  answer: ConnectorAnswer,
+  clarify: AgentJournalQuestion | null
+) {
   const target = { itemId: item.itemId, expectedRevision: item.revision }
   if (answer.text !== undefined) {
+    if (clarify?.multiSelect) {
+      const optionIds = selectedOptionIds(clarify, answer.text)
+      return optionIds
+        ? {
+            kind: 'question' as const,
+            fields: { ...target, answers: [{ questionId: clarify.id, optionIds }] }
+          }
+        : null
+    }
     const question = replyQuestion(item)
     return question
       ? {
@@ -175,7 +184,7 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
     return option ? { kind: 'approval' as const, fields: { ...target, optionId: option.id } } : null
   }
   const question = buttonQuestion(item)
-  const option = question?.options.find((_, index) => optionWireId(index) === optionId)
+  const option = question?.options.find((_, index) => String(index + 1) === optionId)
   return question && option
     ? {
         kind: 'question' as const,
@@ -189,11 +198,15 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
 export async function answerChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
-  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
+  answer: { promptId: string; signal: AbortSignal; isStale?: () => boolean } & ConnectorAnswer,
   taking?: (promptId: string) => void,
   deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
+  // The installation can be detached while currentWork reads the journal.
+  if (answer.isStale?.()) {
+    return refused('connectors_disabled')
+  }
   const item = work
     ?.actionablePrompts()
     .find(({ itemId }) => itemId === answer.promptId || connectorWireId(itemId) === answer.promptId)
@@ -203,14 +216,19 @@ export async function answerChatPrompt(
   if (!item) {
     return answerAsyncQuestion(chat, link, answer, taking, deliverMessage)
   }
-  taking?.(item.itemId)
+  const clarify = linkedClarification(chat, link, item)
+  if (clarify && answer.optionId === SKIP_CLARIFY) {
+    taking?.(item.itemId)
+    return skipClarification(chat, link, item, answer.signal)
+  }
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
     return refused('prompt_unsupported')
   }
-  const answering = answerFields(item, answer)
+  const answering = answerFields(item, answer, clarify)
   if (!answering) {
     return refused('option_not_offered')
   }
+  taking?.(item.itemId)
   const { kind, fields } = answering
   const mutation = envelope(chat, link, `agentSession.respondTo:${kind}`, fields)
   if (!mutation || answer.signal.aborted) {
@@ -225,12 +243,7 @@ export async function answerChatPrompt(
     if (result.ok) {
       return { outcome: 'accepted' }
     }
-    const { code } = result.refusal
-    return refused(
-      code === 'agent_session_item_revision_stale' || code === 'agent_session_already_resolved'
-        ? 'prompt_not_pending'
-        : 'agent_not_reachable'
-    )
+    return promptRefusal(result.refusal.code)
   } catch {
     return { outcome: 'unknown', reason: 'writer_failed' }
   }

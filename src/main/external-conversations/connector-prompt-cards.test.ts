@@ -41,3 +41,26 @@ it('settles a card answered while its post is in flight before closing it', asyn
 
   expect(settledWhenClosing).toEqual([true])
 })
+
+it('only matches replies to a blocking text question while its card is open', async () => {
+  const cards = new ConnectorPromptCards<TestCard>((card) => card.id)
+  const ops: PromptCardOps<TestCard> = {
+    post: async (prompt) => ({ id: prompt.promptId }),
+    retire: async () => {}
+  }
+  const question = {
+    kind: 'question' as const,
+    question: 'Which platforms?',
+    promptId: 'platforms',
+    options: [{ id: 'skip', label: 'Skip' }],
+    byReply: true as const
+  }
+  const reply = () => cards.findReply((card) => card.id === 'platforms')
+  await cards.handle({ ...PROMPT_EVENT, prompt: question }, ops)
+  expect(reply()).toEqual({ id: 'platforms' })
+  await cards.handle(PROMPT_EVENT, ops)
+  expect(reply()).toBeUndefined()
+  expect(cards.findReply(() => true)).toBeUndefined()
+  await cards.handle({ ...PROMPT_EVENT, prompt: { ...question, outlivesTurn: true } }, ops)
+  expect(reply()).toBeUndefined()
+})
