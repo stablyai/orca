@@ -54,6 +54,12 @@ describe('htmlToText links', () => {
       'Open (https://acme.test/path)'
     )
   })
+
+  it('ignores an href with a stray equals sign in front, as browsers do', () => {
+    expect(htmlToText('<a =href="https://acme.test">Open</a>')).toBe('Open')
+    expect(htmlToText('<a class="btn"=href="https://acme.test">Open</a>')).toBe('Open')
+    expect(htmlToText('<a = href="https://acme.test">Open</a>')).toBe('Open (https://acme.test)')
+  })
 })
 
 it('keeps text on opposite sides of a horizontal rule on separate lines', () => {

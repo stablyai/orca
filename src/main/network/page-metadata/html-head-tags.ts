@@ -20,6 +20,10 @@ export function parseHtmlAttributes(attributeText: string): Map<string, string> 
     }
 
     const nameStart = index
+    // HTML reads a leading `=` as part of the name, so `=href` is not `href`.
+    if (attributeText[index] === '=') {
+      index += 1
+    }
     while (index < length) {
       const code = attributeText.charCodeAt(index)
       if (isAsciiWhitespace(code) || code === 47 || code === 61 || code === 62) {
