@@ -95,6 +95,7 @@ export function startLegacyWslRuntimeAuthDrain(
       return logDrainFailure(inFlight.task)
     }
     const shared = (): Promise<void> => {
+      startOptions.signal?.throwIfAborted()
       // Another account's launch checks for itself, as it would without the slow start; a repeat
       // takes another repeat's word, never an ordinary drain's.
       const home = startOptions.unknownError ? startOptions.askedHome : startOptions.codexHome?.()
@@ -193,7 +194,8 @@ export async function drainLegacyWslRuntimeAuth(
   assertSuccessfulDrainStep('inspect', inspection)
   void dropLegacyWslAuthProof(options.distro, 'left')
 
-  const payload = inspectPayload(inspection.stdout)
+  const clipped = isRepeat && inspection.outputTruncated
+  const payload = clipped ? null : inspectPayload(inspection.stdout)
   const inspected = payload === null ? null : parseLegacyRuntimeInspection(payload)
   if (!inspected) {
     note('deferred')

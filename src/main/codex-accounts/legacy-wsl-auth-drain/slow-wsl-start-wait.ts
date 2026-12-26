@@ -5,6 +5,7 @@ import {
   type WslSlowStartNotice
 } from '../../../shared/terminal/pty/wsl-slow-start-notice'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
+import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { noteKilledWslBoot, noteWslAnswered } from './killed-wsl-boot'
 import {
@@ -17,8 +18,6 @@ import type { PaneStartWatch } from './pane-start-watch'
 
 // With the inspect's own 5 s, 45 s. The slow starts reported in #53572 take about 30 s per wsl.exe.
 const WAIT_MS = 40_000
-// A call that WSL refuses at once is not booting it.
-const FAILED_AT_ONCE_MS = 1_000
 const WSL_ANSWERED = 'ORCA_WSL_ANSWERED'
 /** The look in the home the drain uses; $4: that home. */
 const LOOK_SCRIPT = `HOME="$4"; echo ${WSL_ANSWERED}${LEGACY_WSL_AUTH_LOOK_SCRIPT}`
@@ -51,12 +50,11 @@ export async function waitForSlowWslStart(args: {
       if (timeoutMs <= 0) {
         throw args.error
       }
-      const askedAt = performance.now()
       const result = await runWslProcess({
         distro: args.distro,
         loginPath: 'none',
         script: LOOK_SCRIPT,
-        args: [...LEGACY_WSL_AUTH_LOOK_ARGS, pathPosix.normalize(args.guestHomeLinuxPath)],
+        args: [...LEGACY_WSL_AUTH_LOOK_ARGS, args.guestHomeLinuxPath],
         timeoutMs,
         maxOutputBytes: 1024,
         signal
@@ -64,10 +62,7 @@ export async function waitForSlowWslStart(args: {
       const lines = result?.stdout.split(/\r?\n/) ?? []
       if (lines.includes(WSL_ANSWERED)) {
         noteWslAnswered(args.distro)
-      } else if (
-        (signal.aborted || result?.timedOut) &&
-        performance.now() - askedAt > FAILED_AT_ONCE_MS
-      ) {
+      } else if (result?.timedOut || (signal.aborted && !isWslHostFailureExitCode(result?.code))) {
         noteKilledWslBoot(args.distro, true)
       }
       signal.throwIfAborted()
@@ -76,7 +71,9 @@ export async function waitForSlowWslStart(args: {
           // It can't see into the old home, and the drain could take that for an empty one.
           throw args.error
         }
-        return { drainNeeded: !lines.includes(NO_SIGN_IN) }
+        // The drain resolves ".." before links, so it could look elsewhere.
+        const elsewhere = pathPosix.normalize(args.guestHomeLinuxPath) !== args.guestHomeLinuxPath
+        return { drainNeeded: elsewhere || !lines.includes(NO_SIGN_IN) }
       }
       // A distro whose wsl.exe was killed while it booted refuses calls for some seconds.
       await delay(Math.min(1_000, Math.max(0, deadline - performance.now())), undefined, {

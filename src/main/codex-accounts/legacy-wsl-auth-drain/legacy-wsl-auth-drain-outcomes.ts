@@ -26,6 +26,8 @@ export type LegacyWslAuthDrainStartOptions = {
   askedHome?: string | null
   /** The home it would start in now. */
   codexHome?: () => string | null
+  /** Ends a launch that still waits for another drain. */
+  signal?: AbortSignal
   /** The pane may wait for a slow WSL start. */
   paneStartWatch?: PaneStartWatch
 }
@@ -48,6 +50,13 @@ export function noteLegacyWslAuthDrainOutcome(
   byDistro.set(distroKey, outcome)
   if (byDistro.size > MAX_DISTROS) {
     byDistro.delete(byDistro.keys().next().value!)
+  }
+}
+
+/** A look that found nothing settles a failed drain; what another drain did since stays. */
+export function noteNothingAfterFailedDrain(distroKey: string): void {
+  if (byDistro.get(distroKey) === 'failed') {
+    noteLegacyWslAuthDrainOutcome(distroKey, 'nothing')
   }
 }
 

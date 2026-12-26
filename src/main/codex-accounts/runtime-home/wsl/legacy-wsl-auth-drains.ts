@@ -20,7 +20,7 @@ import {
   readCodexAuthIdentity
 } from '../../credentials/codex-auth-identity'
 import {
-  noteLegacyWslAuthDrainOutcome,
+  noteNothingAfterFailedDrain,
   type LegacyWslAuthDrainStartOptions,
   type LegacyWslRuntimeAuthDestinationResult
 } from '../../legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
@@ -109,7 +109,7 @@ export class LegacyWslAuthDrains {
       // Someone else's drain may still be moving the login that was not in its old place.
       const running = runningLegacyWslRuntimeAuthDrain(distro)
       if (!running) {
-        noteLegacyWslAuthDrainOutcome(distro.trim().toLowerCase(), 'nothing')
+        noteNothingAfterFailedDrain(distro.trim().toLowerCase())
       }
       await running?.then(
         (status) => {
@@ -130,7 +130,8 @@ export class LegacyWslAuthDrains {
       throwOnFailure: true,
       unknownError: failed.error,
       askedHome: failed.askedHome,
-      codexHome: failed.codexHome
+      codexHome: failed.codexHome,
+      signal: failed.watch.signal
     }).finally(() => failed.watch.signal.throwIfAborted())
     if (!isDeepStrictEqual(homes(), homesBefore)) {
       // The login may have been moved past a home that came, or was selected, meanwhile.

@@ -5,6 +5,7 @@ import {
   warmCodexPaneAccounts
 } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { getCodexSelectionLaneKey } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { noteWslAnswered } from './killed-wsl-boot'
 import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
@@ -66,7 +67,7 @@ export async function lookForLegacyWslAuth(distro: string): Promise<LegacyWslAut
     })
     await warmCodexPaneAccounts()
     const lines = stdout.split(/\r?\n/)
-    if (lines.includes(NO_SIGN_IN) || lines.includes(SOMETHING_LEFT)) {
+    if (code !== null && !timedOut && !isWslHostFailureExitCode(code)) {
       noteWslAnswered(distro)
     }
     if (
