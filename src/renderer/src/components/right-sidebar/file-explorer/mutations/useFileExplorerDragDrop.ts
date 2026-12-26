@@ -6,7 +6,7 @@ import {
   hasWorkspaceFileDragType,
   readWorkspaceFileDragPaths
 } from '@/lib/files/drop/workspace-file-drag'
-import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerDragEdgeScroll } from './useFileExplorerDragEdgeScroll'
 import { useFileExplorerMoveDrop } from './useFileExplorerMoveDrop'
 import { useFileExplorerDragExpand } from './useFileExplorerDragExpand'

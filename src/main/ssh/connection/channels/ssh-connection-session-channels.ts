@@ -17,16 +17,20 @@ import { tagSftpHandshakeCorruption } from '../../file-transfer/sftp/sftp-handsh
 import { trackSshConnectionChannelLifetime } from './ssh-connection-channel-lifetime'
 import { createSshOperationAbortError, type SshExecOptions } from '../ssh-exec-options'
 
-/** What channel opening reads from its connection; getters so each read sees the live transport. */
-export type SshSessionChannelHost = {
+/** What spawning a system-SSH command reads from its session; getters so each read sees the live transport. */
+export type SystemSshCommandHost = {
   target: SshTarget
+  isDisposed: () => boolean
+  systemSshBuildArgsOptions: () => SystemSshBuildArgsOptions
+  /** Owned by the session so reconnect and disconnect can close every live system command. */
+  systemCommandChannels: Set<ClientChannel>
+}
+
+/** What channel opening reads from its connection. */
+export type SshSessionChannelHost = SystemSshCommandHost & {
   client: () => SshClient | null
   usesSystemSshTransport: () => boolean
-  isDisposed: () => boolean
   isConnected: () => boolean
-  systemSshBuildArgsOptions: () => SystemSshBuildArgsOptions
-  /** Owned by the connection so reconnect and disconnect can close every live system command. */
-  systemCommandChannels: Set<ClientChannel>
 }
 
 /** env applies to system SSH only; on ssh2, closeStdin matters only with commandOverStdin. */
@@ -34,7 +38,7 @@ export type SshExecChannelOptions = SshExecOptions &
   Pick<SystemSshCommandOptions, 'closeStdin' | 'env'>
 
 /** Work after disconnect() fails with the operation abort error. */
-function assertNotDisposed(host: SshSessionChannelHost): void {
+function assertNotDisposed(host: Pick<SystemSshCommandHost, 'isDisposed'>): void {
   if (host.isDisposed()) {
     throw createSshOperationAbortError()
   }
@@ -42,7 +46,7 @@ function assertNotDisposed(host: SshSessionChannelHost): void {
 
 /** Names the connection and channel kind when a tracked channel's error has no other handler. */
 function reportUnhandledChannelError(
-  host: SshSessionChannelHost,
+  host: Pick<SystemSshCommandHost, 'target'>,
   kind: string
 ): (error: Error) => void {
   return (error) =>
@@ -146,7 +150,7 @@ export async function openSshSftpChannel(
 }
 
 export function spawnTrackedSystemSshChannel(
-  host: SshSessionChannelHost,
+  host: SystemSshCommandHost,
   command: string,
   options?: SshExecChannelOptions
 ): ClientChannel {

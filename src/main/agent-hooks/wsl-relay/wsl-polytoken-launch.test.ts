@@ -26,7 +26,7 @@ import {
   type GuestInstallDeps
 } from './wsl-hook-relay-guest-install'
 import { AgentHookServer } from '../server/agent-hook-server'
-import { withPolytokenWslRelayLaunch } from '../../ipc/pty/host-env/polytoken-relay-launch'
+import { withPolytokenWslRelayLaunch } from '../../pty/host-env/polytoken-relay-launch'
 import { guardWslPolytokenIngest, prepareWslPolytokenLaunch } from './wsl-polytoken-launch'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 

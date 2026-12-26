@@ -11,6 +11,8 @@ export type RemoteRuntimeTransportSubscription = {
   requestId: string
   close: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
+  /** Bytes the socket has received, counting messages still arriving. */
+  bytesReceived?: () => number | undefined
   sendRequest?: (
     method: string,
     params: unknown,

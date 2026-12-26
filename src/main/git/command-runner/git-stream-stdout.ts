@@ -297,6 +297,9 @@ function streamInSpan(
       const termination = terminationState.current
       if (termination) {
         void termination.then(grant.release)
+        if (options.terminationBarrier) {
+          await termination
+        }
       } else {
         grant.release()
       }

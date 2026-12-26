@@ -66,6 +66,8 @@ export function buildAgentResumeStartupPlan(requested: {
   launchCwd?: string | null
   /** Open a copy of the conversation instead of re-entering it; null for agents that cannot. */
   fork?: boolean
+  /** Claude only: a resume the user starts keeps their --fork-session, so an open conversation gets a copy, not a second writer. */
+  keepForkArg?: boolean
   /** Claude only: the session this pane's fork opened from, replayed so a transcript-less fork can reopen it (#72389). */
   forkParentSessionId?: string | null
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
@@ -207,6 +209,7 @@ export function buildAgentResumeStartupPlan(requested: {
     suppressedCommand,
     argv,
     shell,
+    args.keepForkArg,
     resolvedAgentCommand || args.cmdOverrides[args.agent]
   )
   if (!command) {

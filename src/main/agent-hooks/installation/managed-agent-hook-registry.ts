@@ -11,7 +11,7 @@ import type {
 import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { ampHookService } from '../../amp/hook-service'
-import { antigravityHookService } from '../../antigravity/hook-service'
+import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'

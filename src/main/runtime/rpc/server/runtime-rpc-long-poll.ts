@@ -3,20 +3,13 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/id
 
 export const KEEPALIVE_INTERVAL_MS = 10_000
 
-// Reserve half the 32 connections for short RPCs; overflow returns runtime_busy.
-export const LONG_POLL_CAP = 16
-// Agent waits keep their own bounded pool so waiting on chats cannot starve terminal/ask/browser-host polls.
+// One local or paired connection can carry many calls, so socket limits cannot bound what it holds.
+export const LONG_POLLS_PER_CONNECTION_CAP = 512
+// Agent waits reread their chat's journal on every change, so they keep a bounded pool.
 export const AGENT_WAIT_LONG_POLL_CAP = 16
 
-// Ask may block for minutes; reserve half the long-poll budget so waiting workers cannot starve other clients.
-export const ASK_LONG_POLL_SHARE = 0.5
-// Eight host slots allow two paired desktops to overlap four hosts each.
-export const BROWSER_HOST_LONG_POLL_SHARE = 0.5
-// Asks plus permanent hosts leave the prior quarter-budget reservation for waits.
-export const SPECIALIZED_LONG_POLL_SHARE = 0.75
-
-// Ask shares abort/keepalive wiring with a sub-cap; agent-wait has its own pool and skips local keepalives.
-export type RuntimeLongPollClass = 'ask' | 'browser-host' | 'wait' | 'agent-wait'
+// A held 'wait' is an idle in-memory waiter: no host-wide cap. agent-wait has its own pool and skips local keepalives.
+export type RuntimeLongPollClass = 'wait' | 'agent-wait'
 
 // One long-poll classifier owns admission, abort and keepalive.
 export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollClass | null {
@@ -63,7 +56,7 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
     return 'wait'
   }
   if (request.method === 'browser.clientHost.attach') {
-    return 'browser-host'
+    return 'wait'
   }
   if (request.method === 'terminal.wait') {
     return 'wait'
@@ -82,7 +75,7 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   }
   // Ask blocks by default up to 600s; keepalive avoids idle timeout and disconnect abort releases the waiter.
   if (request.method === 'orchestration.ask') {
-    return 'ask'
+    return 'wait'
   }
   if (request.method === 'orchestration.check') {
     const params = request.params as { wait?: unknown } | undefined

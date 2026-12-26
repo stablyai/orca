@@ -3,11 +3,7 @@ import {
   installWslRelayGuestFromHome,
   maybeRerunWslRelayGuestInstall
 } from './wsl-hook-relay-guest-install'
-import {
-  prepareWslPolytokenLaunch,
-  guardWslPolytokenIngest,
-  type WslPolytokenLaunch
-} from './wsl-polytoken-launch'
+import * as wslPolytoken from './wsl-polytoken-launch'
 import { buildWslRelaySpawnEnv, launchWslRelayWithInstall } from './wsl-hook-relay-launch'
 import {
   defaultWslHookRelayDeps,
@@ -63,7 +59,7 @@ export class WslHookRelayManager {
   async ensureForDistro(
     distro: string | null,
     codexHomePath?: string | null,
-    launchKind?: 'pi' | 'omp' | WslPolytokenLaunch
+    launchKind?: 'pi' | 'omp' | wslPolytoken.WslPolytokenLaunch
   ): Promise<void> {
     if (this.disposed || !isWslHookRelayAllowed(this.deps)) {
       return
@@ -121,12 +117,12 @@ export class WslHookRelayManager {
   private async ensureInternal(
     requestedDistro: string | null,
     requestedCodexHomePath?: string,
-    launchKind?: 'pi' | 'omp' | WslPolytokenLaunch
+    launchKind?: 'pi' | 'omp' | wslPolytoken.WslPolytokenLaunch
   ): Promise<WslRelayDistroState | undefined> {
     if (typeof launchKind === 'object') {
       const state = await this.ensureInternal(requestedDistro, requestedCodexHomePath)
       if (state?.phase === 'running') {
-        await prepareWslPolytokenLaunch(this.deps, state, launchKind)
+        await wslPolytoken.prepareWslPolytokenLaunch(this.deps, state, launchKind)
       }
       return state
     }
@@ -211,6 +207,7 @@ export class WslHookRelayManager {
       version: bundle.version,
       io: this.deps,
       isDisposed: () => this.disposed || this.states.get(key) !== state,
+      isBlocked: async () => Boolean(await this.deps.blockedForExec(distro, { fresh: true })),
       onChild: (child) => {
         state.child = child
       },
@@ -252,7 +249,7 @@ export class WslHookRelayManager {
       distro: state.distro,
       ingest: this.idle.noteTraffic(
         state,
-        guardWslPolytokenIngest(this.deps, state, this.deps.ingest)
+        wslPolytoken.guardWslPolytokenIngest(this.deps, state, this.deps.ingest)
       ),
       beginSession: this.deps.beginRelaySession,
       receiveClaudeAgentView: (body) =>

@@ -193,6 +193,8 @@ export class AgentHookServer {
   checkAgentPresenceSince = (paneKey: string, exitedSince: number) =>
     this.parts.presence.checkSince(paneKey, exitedSince)
   agentAcceptsInput = (paneKey: string) => this.parts.presence.acceptsInput(paneKey)
+  paneConversationCameFrom = (...args: Args<'continuations', 'paneConversationCameFrom'>) =>
+    this.parts.continuations.paneConversationCameFrom(...args)
   readCliWriterObservation = (expected: AgentStatusIpcPayload) =>
     this.parts.presence.readCliWriterObservation(expected)
 
@@ -278,8 +280,7 @@ export class AgentHookServer {
 
   // Pane authority.
 
-  beginRelayLaunch = (...args: Args<'paneFences', 'beginRelayLaunch'>) =>
-    this.parts.paneFences.beginRelayLaunch(...args)
+  beginRelayLaunch = this.parts.paneFences.beginRelayLaunch.bind(this.parts.paneFences)
   resolvePaneAuthorityOwner = (paneKey: string) => this.parts.aliases.resolve(paneKey)
   getHydratedLaunchTokenHashForPaneKey = (paneKey: string) =>
     this.parts.launchAuthority.tokenHashes.get(this.parts.aliases.resolve(paneKey))
