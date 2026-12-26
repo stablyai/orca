@@ -6,8 +6,29 @@ import { pathToFileURL } from 'node:url'
 import type * as WindowsSecurityModule from '@orca/windows-security'
 import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../remote-runtime/orcad-distribution/orcad-artifacts'
 import { isBunCompiledExecutable } from '../runtime/bun-compiled-executable'
+import { installSiblingDir } from '../runtime/install-sibling-require'
+import { errorMessage } from '../errors/error-message'
 
 export type WindowsSecurityAddon = typeof WindowsSecurityModule
+/** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
+export type RawWindowsSecurityBinding = Omit<
+  WindowsSecurityAddon,
+  | 'hasNativeExport'
+  | 'compareAndWriteGenericCredential'
+  | 'driveConnectionsAsync'
+  | 'dpapiUnprotectData'
+  | 'dpapiProtectData'
+> &
+  Partial<
+    Pick<
+      WindowsSecurityAddon,
+      | 'hasNativeExport'
+      | 'compareAndWriteGenericCredential'
+      | 'driveConnectionsAsync'
+      | 'dpapiUnprotectData'
+      | 'dpapiProtectData'
+    >
+  >
 
 /** The addon (every path namespaced, async writes ordered per path) and the token's user SID. */
 export type WindowsSecurity = {
@@ -23,7 +44,7 @@ export const WINDOWS_FILE_READ_EXECUTE = 0x1200a9
 
 const compiledExecutable = isBunCompiledExecutable()
 const nativeLookupDirectory = compiledExecutable
-  ? dirname(process.execPath)
+  ? installSiblingDir(dirname(process.execPath))
   : basename(__dirname) === 'secure-storage' &&
       (basename(__filename) === 'windows-security-addon.ts' ||
         basename(__filename) === 'windows-security-addon.js')
@@ -79,7 +100,7 @@ async function loadOnceAsync(): Promise<WindowsSecurity | { error: string }> {
       const modulePath = await candidate()
       return { ...prepare(requireFromHere(modulePath)), modulePath }
     } catch (error) {
-      failures.push(error instanceof Error ? error.message : String(error))
+      failures.push(errorMessage(error))
     }
   }
   return { error: failures.join('; ') }
@@ -116,7 +137,7 @@ function loadOnce(): WindowsSecurity | { error: string } {
       const modulePath = candidate()
       return { ...prepare(requireFromHere(modulePath)), modulePath }
     } catch (error) {
-      failures.push(error instanceof Error ? error.message : String(error))
+      failures.push(errorMessage(error))
     }
   }
   return { error: failures.join('; ') }
@@ -153,7 +174,7 @@ function isInsidePackageRoot(real: string, root: string): boolean {
 
 /** Namespace paths once for MAX_PATH-limited Win32 APIs. Serialize async writes per path so a read/merge grant cannot race a re-lock and restore broader access.
  * Sync grants finish on main before restrictAsync’s post-apply verification; a broader result fails verification and evicts the directory for bounded retry. */
-function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
+function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
   const writes = new Map<string, Promise<unknown>>()
   const inPathOrder = (path: string, write: (namespaced: string) => Promise<void>) => {
     const namespaced = toNamespacedPath(path)
@@ -182,6 +203,12 @@ function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
       readGenericCredential: (target) => raw.readGenericCredential(target),
       writeGenericCredential: (target, user, data) =>
         raw.writeGenericCredential(target, user, data),
+      compareAndWriteGenericCredential: (target, user, data, expected) => {
+        if (typeof raw.compareAndWriteGenericCredential !== 'function') {
+          throw new Error('compareAndWriteGenericCredential is unavailable in windows-security')
+        }
+        return raw.compareAndWriteGenericCredential(target, user, data, expected)
+      },
       grantAccess: (path, sid, mask, options) =>
         raw.grantAccess(toNamespacedPath(path), sid, mask, options),
       grantAccessAsync: (path, sid, mask, options) =>
@@ -189,17 +216,51 @@ function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
       clearStdHandleInheritance: () => raw.clearStdHandleInheritance(),
       spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
         raw.spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
+      spawnDetachedAppIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
+        raw.spawnDetachedAppIsolated(file, commandLine, cwd, environmentBlock, onExit),
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
-      hasNativeExport: (name) => raw.hasNativeExport(name)
+      driveConnectionsAsync: async (letters) => {
+        if (typeof raw.driveConnectionsAsync !== 'function') {
+          throw new Error('driveConnectionsAsync is unavailable in windows-security')
+        }
+        return raw.driveConnectionsAsync(letters)
+      },
+      // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
+      // so a plain typeof check would pass and the native call would throw a bare TypeError instead.
+      dpapiUnprotectData: (blob) => {
+        if (
+          typeof raw.dpapiUnprotectData !== 'function' ||
+          raw.hasNativeExport?.('dpapiUnprotectData') === false
+        ) {
+          throw new Error(
+            'dpapiUnprotectData is unavailable in windows-security; rebuild the addon'
+          )
+        }
+        return raw.dpapiUnprotectData(blob)
+      },
+      dpapiProtectData: (data) => {
+        if (
+          typeof raw.dpapiProtectData !== 'function' ||
+          raw.hasNativeExport?.('dpapiProtectData') === false
+        ) {
+          throw new Error('dpapiProtectData is unavailable in windows-security; rebuild the addon')
+        }
+        return raw.dpapiProtectData(data)
+      },
+      // Staged orcad binaries are loaded directly (.node) without index.js's hasNativeExport wrapper.
+      hasNativeExport: (name) =>
+        typeof raw.hasNativeExport === 'function'
+          ? raw.hasNativeExport(name)
+          : typeof Object.getOwnPropertyDescriptor(raw, name)?.value === 'function'
     }
   }
 }
 
 /** Wrap fake addons identically to production; null simulates a load failure with `loadError`. */
 export function setWindowsSecurityForTests(
-  addon: WindowsSecurityAddon | null,
+  addon: RawWindowsSecurityBinding | null,
   loadError = 'disabled for tests'
 ): void {
   loaded = addon ? prepare(addon) : { error: loadError }

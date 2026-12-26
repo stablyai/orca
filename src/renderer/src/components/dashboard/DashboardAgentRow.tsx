@@ -8,10 +8,10 @@ import { useClaudeAgentRowView } from './rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from './rows/use-agent-send-target-row'
 import {
   AgentStateDot,
-  agentStateLabel,
   agentStateProgressLabel,
   type AgentDotState
 } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -26,8 +26,6 @@ import {
 } from '../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { agentRowStoppingLabel } from '@/lib/agent-status/presentation/agent-row-stopping-label'
-import { formatCompactDuration } from '../../../../shared/agent-status/presentation/agent-row-decay-state'
-import { agentStatusEvidenceObservedAt } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   agentRowDisplayDotState,
   agentRowDotState as asDotState
@@ -37,34 +35,38 @@ import {
   agentVerdictDisplayMark
 } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { agentToolDisplayName } from '../../../../shared/agent-status/presentation/agent-tool-preview'
-import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboard-agent-row'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
-import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
-import { translate } from '@/i18n/i18n'
+import { agentChildRowMessageLine } from '@/lib/agent-status/presentation/agent-child-row-text'
+import { agentNoUpdateText } from '@/lib/agent-status/presentation/agent-no-update-text'
+import { getIntlLocaleForCopy, translate } from '@/i18n/i18n'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useAgentRowMenuTrigger } from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
 
 function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
-  const delta = now - ts
-  if (delta < 60_000) {
+  if (now - ts < 60_000) {
     return t('auto.components.dashboard.DashboardAgentRow.justNow', 'just now')
   }
   return t('auto.components.dashboard.DashboardAgentRow.timeAgo', '{{duration}} ago', {
-    duration: formatCompactDuration(delta)
+    duration: formatUiShortTimeAgo(
+      ts,
+      getIntlLocaleForCopy('auto.components.dashboard.DashboardAgentRow.timeAgo'),
+      now
+    )
   })
 }
 
 // A child row's silence is the model's, on the clock its compact row and the strip read.
-// Worded here, not by shared agentNoUpdateLabel, so it is translated.
 function rowNoUpdateLabel(agent: DashboardAgentRowData, now: number, t: Translate): string {
-  const observedAt = agentStatusEvidenceObservedAt(
-    agent.childRow ? { updatedAt: agent.childRow.recencyAt } : agent.entry
+  return agentNoUpdateText(
+    agent.childRow ? { updatedAt: agent.childRow.recencyAt } : agent.entry,
+    now,
+    t
   )
-  return t('auto.components.dashboard.DashboardAgentRow.noUpdateIn', 'No update in {{duration}}', {
-    duration: formatCompactDuration(now - observedAt)
-  })
 }
 
 function stateDotTooltipLabel(
@@ -151,13 +153,14 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   }, [])
   // Why: stop propagation so the surrounding card's click handler can't override our tab activation.
   const handleActivate = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
+    (e?: React.MouseEvent) => {
+      e?.stopPropagation()
       onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
       void viewClaudeAgentFromRow(agent)
     },
     [onActivate, agent]
   )
+  const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const startedAt = agent.startedAt > 0 ? agent.startedAt : null
   const doneAt = lastEnteredDoneAt(agent)
@@ -255,6 +258,15 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       {displayLabel}
     </span>
   )
+  // Why: "+N" shows the hidden child count when collapsed; it sits left of the model chip so the chip column stays aligned.
+  const childCountBadge = hasChildDisclosure && !childAgentsExpanded && (
+    <span className="inline-flex shrink-0 items-center gap-0.5 text-3xs font-normal leading-none text-muted-foreground/70 tabular-nums">
+      {collapsedChildAgentsState && (
+        <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
+      )}
+      <span aria-hidden>+{childAgentCount}</span>
+    </span>
+  )
 
   return (
     // Why: no role="button" — nested interactive children (buttons, tooltip triggers) would violate ARIA nesting rules.
@@ -274,6 +286,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         sendTargetStatus === 'disabled' && 'cursor-default opacity-60'
       )}
       data-workspace-agent-row=""
+      {...menuTrigger}
       data-focused-agent-pane={highlighted ? 'true' : undefined}
       data-current={view?.current ? 'true' : undefined}
       aria-current={view?.current ? 'true' : undefined}
@@ -345,6 +358,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           // Why: title and chip split only what the fixed controls leave, so neither can push out the Send button.
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             {label}
+            {childCountBadge}
             <span
               className="min-w-0 max-w-24 truncate font-mono text-3xs text-muted-foreground/70"
               title={model}
@@ -353,16 +367,10 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             </span>
           </span>
         ) : (
-          label
-        )}
-        {/* Why: "+N" badge shows the hidden child count when collapsed; redundant once children are expanded below. */}
-        {hasChildDisclosure && !childAgentsExpanded && (
-          <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-normal leading-none text-muted-foreground/70 tabular-nums">
-            {collapsedChildAgentsState && (
-              <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
-            )}
-            <span aria-hidden>+{childAgentCount}</span>
-          </span>
+          <>
+            {label}
+            {childCountBadge}
+          </>
         )}
         <DashboardAgentRowTrailingControls
           paneKey={agent.paneKey}

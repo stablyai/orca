@@ -1,6 +1,5 @@
 import type { JSX } from 'react'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { useTranslate } from '@/i18n/use-translate'
 import { BrowserAgentVerificationPane } from './BrowserAgentVerificationPane'
 import { BrowserStoryboardWindow } from './BrowserStoryboardWindow'
 import {
@@ -42,7 +41,6 @@ function BrowserVisualFrame(props: {
   targets: BrowserVisualTargetRefs
   newBrowserShortcutLabel: string
 }): JSX.Element {
-  const t = useTranslate()
   const isSplit = isBrowserSplitPhase(props.state.phase)
   return (
     <div className="flex flex-col gap-2">
@@ -63,10 +61,9 @@ function BrowserVisualFrame(props: {
         </div>
       </div>
       <style>
-        {t(
-          'auto.components.feature.wall.BrowserAnimatedVisual.1bec24acc1',
+        {
           '@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }'
-        )}
+        }
       </style>
     </div>
   )

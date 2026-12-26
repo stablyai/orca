@@ -47,8 +47,9 @@ export async function resolveLegacyLinearLinkWorkspace(
   if (!organizationUrlKey) {
     return undefined
   }
+  const normalizedOrgKey = organizationUrlKey.toLowerCase()
   const matches = (await getConnectedWorkspaces()).filter(
-    (workspace) => workspace.organizationUrlKey === organizationUrlKey
+    (workspace) => workspace.organizationUrlKey?.toLowerCase() === normalizedOrgKey
   )
   return matches.length === 1
     ? { workspaceId: matches[0].id, organizationUrlKey }

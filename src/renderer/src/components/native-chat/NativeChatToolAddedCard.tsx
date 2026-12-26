@@ -1,18 +1,18 @@
 import { useCardBot } from '@/lib/bot-catalog'
 import { Wrench } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { botToolSubtitle, botToolTitle } from '../../../../shared/bots/bot-tool-labels'
-import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
-import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
-import { useBotToolSignInAction } from '@/components/bots/bot-tool-sign-in-action'
-import { useBotTools } from '@/components/bots/bot-tool-checks'
+import { botToolSubtitle, botToolTitle } from '../../../../shared/bots/tools/bot-tool-labels'
+import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
+import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
+import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
+import { useBotToolSignInAction } from '@/components/bots/tools/bot-tool-sign-in-action'
+import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
 import {
   BOT_TOOL_ADDED_CARD_COPY,
   botToolAddedCardView,
   type BotToolAddedCardSay
-} from '../../../../shared/bots/bot-tool-added-card-view'
+} from '../../../../shared/bots/tools/bot-tool-added-card-view'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import {
@@ -43,19 +43,20 @@ export function NativeChatToolAddedCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const say = sayWith(t)
-  useTranslation()
   const { botId, tool } = added
-  const { ref: bot } = useCardBot(botId)
+  const { bot: cardBot, ref: bot } = useCardBot(botId)
   const { view } = useBotTools(bot)
   // Kept with the chat tab: a card released mid-request returns still busy.
   const [busy, setBusy] = useNativeChatViewGuard(`bot-tool-added:${botId}:${tool.name}`, false)
   const own = view.status === 'ready' && 'own' in view.tools ? view.tools.own : null
   // The tool as the host has it now: the card's copy is from when it was added.
   const live = own?.find((entry) => entry.name === tool.name)
+  const agent = view.status === 'ready' ? view.tools.agent : cardBot?.agent
   const signIn = useBotToolSignInAction(
-    bot,
+    { ...bot, agent },
     live ?? tool,
-    view.status === 'ready' ? view.problems[tool.name] : undefined
+    view.status === 'ready' ? view.problems[tool.name] : undefined,
+    view.status === 'error'
   )
   const run = (action: () => Promise<void>) => {
     setBusy(true)
@@ -81,14 +82,27 @@ export function NativeChatToolAddedCard({
           present ? (
             <span className="flex items-center gap-2">
               {signIn.action ? (
-                <button
-                  type="button"
-                  className={actionClass}
-                  disabled={busy || signIn.action.busy}
-                  onClick={signIn.action.run}
-                >
-                  {signIn.action.label}
-                </button>
+                signIn.action.choices ? (
+                  <ConnectorPageBrowserPicker
+                    bot={bot}
+                    service={title}
+                    label={signIn.action.label}
+                    choices={signIn.action.choices}
+                    onChoose={signIn.action.run}
+                    size="xs"
+                    className="w-auto"
+                    disabled={busy || signIn.action.busy}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className={actionClass}
+                    disabled={busy || signIn.action.busy}
+                    onClick={() => signIn.action?.run()}
+                  >
+                    {signIn.action.label}
+                  </button>
+                )
               ) : null}
               <button
                 type="button"

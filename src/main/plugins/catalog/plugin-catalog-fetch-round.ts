@@ -1,6 +1,15 @@
+import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
-import type { PluginGitObjectFetcher } from '../installation/plugin-git-repository'
+import {
+  gitSupportsBlobFetch,
+  pluginGitUrlResolvesToHttps
+} from '../installation/plugin-git-repository'
+import {
+  readPluginGitBatchBlobs,
+  type PluginGitObjectFetcher,
+  type PluginGitTreeEntry
+} from '../installation/plugin-git-tree'
 
 const CATALOG_GIT_TIMEOUT_MS = 120_000
 
@@ -14,12 +23,19 @@ export function catalogGitOptions(repository: string): {
 }
 // Keep each ls-tree argv well under the Windows command-line limit.
 export const LS_TREE_PATH_CHUNK_CHARS = 16 * 1024
-// Blobs fetched per request into the blobless clone; object ids ride on the command line.
-const CATALOG_FETCH_ROUND_MAX_OBJECTS = 64
+// Blobs fetched per request into the blobless clone.
+export const CATALOG_FETCH_ROUND_MAX_OBJECTS = 64
 // Extraction's 64 MiB image budget plus one round of reads that budget later refuses; past it, read sequentially.
 export const CATALOG_BLOB_CACHE_MAX_BYTES = 96 * 1024 * 1024
+// One cat-file batch per round; extraction spends its budget between rounds.
+export const CATALOG_BLOB_ROUND_MAX_BYTES = 32 * 1024 * 1024
 // A size-limited fetch resends every blob of the commit up to its limit, including ones already local.
 const CATALOG_TAIL_FETCH_MAX_BYTES = 32 * 1024 * 1024
+
+/** Whether a catalog read of `url` can stay blobless and fetch single blobs later: HTTPS and Git 2.29+. */
+export async function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolean> {
+  return (await gitSupportsBlobFetch()) && (await pluginGitUrlResolvesToHttps(url))
+}
 
 /** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */
 export type CatalogFile = { size: number; bytes: Buffer | null } | null
@@ -50,12 +66,20 @@ export async function fetchCatalogRound(
   try {
     await listCatalogObjects(repository, commit, unlisted, objects)
   } catch {
-    // Batched passes treat these as absent. Why not read them anyway: a sized listing records a blob the clone lacks as absent.
-    for (const path of unlisted.filter((path) => !objects.has(path))) {
+    // Unlisted paths stay absent from `objects` and are marked absent below.
+  }
+  const pending = new Map<string, number>()
+  for (const [path, maxBytes] of requests) {
+    if (objects.get(path)) {
+      pending.set(path, maxBytes)
+    } else {
+      // Mark absent/unlistable paths before fetching so a fetch timeout cannot defer them.
       files.set(path, null)
     }
   }
-  const pending = new Map([...requests].filter(([path]) => objects.has(path)))
+  if (pending.size === 0) {
+    return pending
+  }
   const local = new Set<string>()
   let fetchedBytes = 0
   for (const [path, blob] of listed) {
@@ -65,10 +89,14 @@ export async function fetchCatalogRound(
     }
   }
   // Why: a blobless clone has no sizes, so a nearly spent budget would fetch every image to refuse it.
-  // Past the cap, one size-limited fetch brings the rest that could still fit; any still missing are larger.
+  // Once past the retained cap or once the remaining budget shrinks below the smallest image limit,
+  // one size-limited fetch brings the rest that could still fit; any still missing are larger.
   // It also resends local blobs, so it runs only while every blob of the commit at its limit fits its cap.
+  // Only monorepo releases listed without images reach this.
+  const maxRequested = Math.max(0, ...pending.values())
+  const budgetNearlySpent = fetchedBytes > 0 && maxRequested < PLUGIN_IMAGE_RULES.icon.maxBytes
   const waiting =
-    fetchedBytes >= CATALOG_BLOB_CACHE_MAX_BYTES
+    fetchedBytes >= CATALOG_BLOB_CACHE_MAX_BYTES || budgetNearlySpent
       ? selectCatalogFetchRound(pending, objects, local, 0).waiting
       : []
   const limit = Math.max(0, ...waiting.map((blob) => blob.maxBytes))
@@ -205,4 +233,52 @@ export function chunkByLength(paths: string[], maxChars: number): string[][] {
 /** Git for Windows accepts either separator in a pathspec but always lists `/`. */
 function gitTreePath(path: string): string {
   return process.platform === 'win32' ? path.replaceAll('\\', '/') : path
+}
+
+export async function listCatalogPaths(
+  repository: string,
+  commit: string,
+  paths: string[],
+  listed: Map<string, ListedBlob>,
+  failed: Set<string>
+): Promise<void> {
+  try {
+    for (const [path, blob] of await listCatalogBlobs(repository, commit, paths)) {
+      listed.set(path, blob)
+    }
+  } catch {
+    for (const path of paths) {
+      failed.add(path)
+    }
+  }
+}
+
+export async function readCatalogRound(
+  repository: string,
+  reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[],
+  files: Map<string, CatalogFile>,
+  failed: Set<string>
+): Promise<true> {
+  const options = catalogGitOptions(repository)
+  if (reads.length === 0) {
+    return true
+  }
+  try {
+    const objects = [...new Map(reads.map((read) => [read.object, read])).values()]
+    const batch = await gitExecFileAsyncBuffer(['cat-file', '--batch'], {
+      ...options,
+      stdin: objects.map((read) => `${read.object}\n`).join(''),
+      maxBuffer: objects.reduce((total, read) => total + read.size + 128, 0)
+    })
+    const contents = readPluginGitBatchBlobs(batch.stdout, objects)
+    for (const read of reads) {
+      files.set(read.path, { size: read.size, bytes: contents.get(read.object) ?? null })
+    }
+  } catch {
+    for (const read of reads) {
+      files.set(read.path, null)
+      failed.add(read.path)
+    }
+  }
+  return true
 }

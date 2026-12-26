@@ -1,3 +1,4 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -8,19 +9,18 @@ import {
   normalizeJiraQuickFilterState,
   type JiraQuickFilterState
 } from '../../../../../../shared/jira/jira-quick-filters'
-import type { TaskPageLinearViewStateModel } from '../../linear/use-task-page-linear-view-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMPTY_QUICK_FILTER_STATE: JiraQuickFilterState = { statuses: [] }
-type JiraQuickFilterModel = Pick<
-  TaskPageLinearViewStateModel,
-  'jiraTaskSourceContext' | 'accountBackedTaskSourceHostId' | 'taskResumeApplied' | 'taskSource'
->
-
-export function useTaskPageJiraQuickFilters(model: JiraQuickFilterModel) {
+export function useTaskPageJiraQuickFilters(
+  groups: Pick<TaskPageGroups, 'sourceState' | 'sourceHosts' | 'resumeState'>
+) {
   const t = useTranslate()
-  const ownerKey = model.jiraTaskSourceContext?.hostId ?? model.accountBackedTaskSourceHostId
+  const ownerKey =
+    groups.sourceHosts.jiraTaskSourceContext?.hostId ??
+    groups.sourceHosts.accountBackedTaskSourceHostId
   const target = useMemo(() => ipcOrRuntimeTargetForHostId(ownerKey), [ownerKey])
   const [snapshot, setSnapshot] = useState({
     ownerKey: '',
@@ -42,7 +42,7 @@ export function useTaskPageJiraQuickFilters(model: JiraQuickFilterModel) {
   const ready = target !== null && snapshot.ownerKey === ownerKey
   const state = ready ? snapshot.state : EMPTY_QUICK_FILTER_STATE
   useEffect(() => {
-    if (!model.taskResumeApplied || model.taskSource !== 'jira') {
+    if (!groups.resumeState.taskResumeApplied || groups.sourceState.taskSource !== 'jira') {
       return
     }
     let cancelled = false
@@ -60,9 +60,8 @@ export function useTaskPageJiraQuickFilters(model: JiraQuickFilterModel) {
       } catch (reason) {
         if (!cancelled) {
           setError(
-            reason instanceof Error
-              ? reason.message
-              : translate('jira.statusFilters.loadFailed', 'Could not load Jira status filters.')
+            readIpcErrorDetail(reason) ??
+              translate('jira.statusFilters.loadFailed', 'Could not load Jira status filters.')
           )
         }
       } finally {
@@ -75,7 +74,13 @@ export function useTaskPageJiraQuickFilters(model: JiraQuickFilterModel) {
     return () => {
       cancelled = true
     }
-  }, [ownerKey, target, model.taskResumeApplied, model.taskSource, refresh])
+  }, [
+    ownerKey,
+    target,
+    groups.resumeState.taskResumeApplied,
+    groups.sourceState.taskSource,
+    refresh
+  ])
 
   const select = async (statuses: string[]): Promise<void> => {
     if (

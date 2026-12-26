@@ -37,11 +37,19 @@ export const botToolsListRead = bindDeferredRpcOperation(
       z.looseObject({
         own: z.array(OwnToolSchema).optional(),
         inherited: z.array(InheritedToolSchema).optional(),
-        hostMcpServers: z.boolean().optional().catch(undefined)
+        hostMcpServers: z.boolean().optional().catch(undefined),
+        hostMcpWorkspaceKey: z.string().min(1).optional().catch(undefined)
       })
     )
   })
 )
+
+export const BotToolProblemSchema = z.looseObject({
+  kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
+  detail: z.string().optional(),
+  // A reason a newer host adds reads as none, so the row shows the host's text.
+  reason: z.literal('lost-login').optional().catch(undefined)
+})
 
 export const botToolProblemsRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -52,13 +60,7 @@ export const botToolProblemsRead = bindDeferredRpcOperation(
     read: rpcResultVariant(
       'bot-tool-problems',
       z.looseObject({
-        problems: z.record(
-          z.string(),
-          z.looseObject({
-            kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
-            detail: z.string().optional()
-          })
-        )
+        problems: z.record(z.string(), BotToolProblemSchema)
       })
     )
   })
@@ -174,6 +176,7 @@ const FAILURES = [
   'issuer-mismatch',
   'refused',
   'superseded',
+  'no-keyring',
   'desktop-only'
 ] as const
 
@@ -199,7 +202,8 @@ export const AttemptSchema = z.union([
     expiresAt: z.number(),
     state: z.literal('failed'),
     // A newer host's code this build doesn't know reads as a plain failure.
-    code: z.enum(FAILURES).catch('refused')
+    code: z.enum(FAILURES).catch('refused'),
+    privateOrigin: z.string().optional().catch(undefined)
   })
 ])
 

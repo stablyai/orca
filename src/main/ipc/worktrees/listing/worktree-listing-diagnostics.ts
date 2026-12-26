@@ -1,4 +1,6 @@
 import { shouldEmitBoundedWarning } from '../bounded-warning-dedupe'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export const loggedWorktreeListFailures = new Set<string>()
 export const loggedMalformedWorktreeMetaKeys = new Set<string>()
@@ -18,7 +20,7 @@ const SCAN_FAILURE_REASON_MAX_CHARS = 240
 
 /** Keep the summary and WSL service code, omitting trailing raw command output. */
 export function describeWorktreeScanFailure(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const summary = message
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -27,6 +29,6 @@ export function describeWorktreeScanFailure(error: unknown): string {
     .join(' ')
   const reason = summary.length > 0 ? summary : 'Worktree scan failed with no diagnostic.'
   return reason.length > SCAN_FAILURE_REASON_MAX_CHARS
-    ? `${reason.slice(0, SCAN_FAILURE_REASON_MAX_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(reason, SCAN_FAILURE_REASON_MAX_CHARS - 1)}…`
     : reason
 }

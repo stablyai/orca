@@ -20,6 +20,11 @@ export function holdOrcadTerminalAdmissionUntilExit(): void {
   runningTerminalAdmission?.holdUntilExit()
 }
 
+/** The runtime's bound terminal admission gate; null before the runtime binds it. */
+export function getOrcadStopTerminalAdmission(): TerminalUpdateAdmission | null {
+  return runningTerminalAdmission
+}
+
 export function orcadProviderSpawnAdmission(): (() => Promise<() => void>) | undefined {
   return runningTerminalAdmission || stopBegan ? admitOrcadProviderRelaySpawn : undefined
 }

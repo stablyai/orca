@@ -1,8 +1,17 @@
 import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
+import { registerSessionWriteBaselineRunner } from '../../lib/workspace/persistence/window-layout-copy-state'
+import { registerSessionWriteFlush } from '../../lib/workspace/persistence/open-draft-save'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { createSessionWriteSubscriber } from '../../lib/workspace/persistence/session-write-subscriber'
+import { dropDepartedWslMovedFolderChats } from '../../store/repos/wsl-moved-folder-chat-departure'
+import {
+  readMovedInWslHostSession,
+  showMovedInWslFolderChats,
+  wslMovedFoldersUnsavedOnHost
+} from '../../store/repos/wsl-moved-local-session-rows'
+import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
+import { createWindowOwnershipMoveInRehydrator } from '@/app-shell/window-ownership/window-ownership-move-in-rehydrator'
+import { installWindowOwnershipReleaseListener } from '@/app-shell/window-ownership/window-ownership-release-listener'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
   isIntentionalAppRestartInProgress,
@@ -12,16 +21,7 @@ import {
   buildWorkspaceSessionPayload,
   shouldPersistWorkspaceSession
 } from '../../lib/workspace/persistence/workspace-session'
-import {
-  buildWorkspaceSessionHostSnapshots,
-  patchWorkspaceSessionByHost
-} from '../../lib/workspace/persistence/workspace-session-host-persistence'
-import {
-  desktopRelaysSupported,
-  forgetAcknowledgedDesktopRelays,
-  probeDesktopRelays
-} from '../../lib/workspace/persistence/desktop-relay-writes'
-import type { DesktopRelayWrite } from '../../../../shared/workspace-session/desktop-relay-write'
+import { buildWorkspaceSessionHostSnapshots } from '../../lib/workspace/persistence/workspace-session-host-persistence'
 import { windowAcknowledgedSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'
 import {
   createShutdownCheckpointBeforeUnloadHandler,
@@ -30,7 +30,8 @@ import {
 import { showShutdownCheckpointFailureToast } from '../shutdown/shutdown-checkpoint-failure-toast'
 import { isPairedWebClientWindow } from '../chrome/desktop-window-chrome'
 import { createShutdownCheckpointPersist } from '../shutdown/shutdown-checkpoint-persist'
-import { shutdownBufferCaptures } from '../../components/terminal-pane/snapshots/shutdown-buffer-captures'
+import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { shutdownBufferCaptures } from '@/store/terminals/sleep/shutdown-buffer-captures'
 import {
   dispatchWindowCloseRequest,
   isWindowCloseCheckpointInProgress
@@ -56,30 +57,70 @@ export function useAppSessionPersistence(): void {
   useEffect(() => {
     // A remount starts from whole fields again.
     windowAcknowledgedSessionEntries.forget()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      forgetWindowLayoutCopies()
-    }
-    forgetAcknowledgedDesktopRelays()
-    probeDesktopRelays(window.api.session)
-    return createSessionWriteSubscriber({
+
+    forgetWindowLayoutCopies()
+
+    let flushPendingSessionWrite: () => Promise<void> = () => Promise.resolve()
+    let resumeAfterHold: () => void = () => {}
+    let runHydration: (apply: () => void) => void = (apply) => apply()
+    const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
       store: useAppStore,
+      getSession: (hostId, options) =>
+        readMovedInWslHostSession(useAppStore.getState().wslMovedProjects, hostId, options),
+      unsaved: {
+        among: (session, workspaceKeys) =>
+          wslMovedFoldersUnsavedOnHost(
+            useAppStore.getState().wslMovedProjects,
+            session,
+            workspaceKeys
+          ),
+        show: (hostId, workspaceKeys) =>
+          showMovedInWslFolderChats(useAppStore.getState, hostId, workspaceKeys)
+      },
+      confirmRehydration: (hostId, workspaceKeys) =>
+        window.api.session.confirmRehydration?.(hostId, workspaceKeys) ?? Promise.resolve(),
+      releaseRehydrationBarrier: (hostId) =>
+        window.api.session.releaseRehydrationBarrier?.(hostId) ?? Promise.resolve(),
+      acknowledged: windowAcknowledgedSessionEntries,
+      onResumeAfterHold: () => resumeAfterHold(),
+      runHydration: (apply) => runHydration(apply),
+      onError: (hostId, error) =>
+        console.warn(`[session] Failed to re-hydrate moved-in partition ${hostId}:`, error)
+    })
+    const unsubscribePersistence = subscribeWorkspaceSessionHostWrites({
+      store: useAppStore,
+      api: window.api.session,
+      acknowledged: windowAcknowledgedSessionEntries,
+      isWriteHeld: moveInRehydrator.isWriteHeld,
+      waitForWriteHold: moveInRehydrator.waitForWriteHold,
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
-      persist: ({ patch }) => {
-        // Route each host’s workspace slice to its own partition.
-        return patchWorkspaceSessionByHost(
-          window.api.session,
-          patch,
-          useAppStore.getState(),
-          windowAcknowledgedSessionEntries
-        ).written
+      onReady: (controls) => {
+        flushPendingSessionWrite = controls.flushNow
+        registerSessionWriteFlush(controls.flushNowOrThrow)
+        resumeAfterHold = controls.resumeAfterHold
+        runHydration = controls.runHydration
+        registerSessionWriteBaselineRunner({
+          runHydration: controls.runHydration,
+          runUnifiedTabBaselineUpdate: controls.runUnifiedTabBaselineUpdate
+        })
       }
     })
+    const unsubscribeRelease = installWindowOwnershipReleaseListener({
+      flushPendingSessionWrite: () => flushPendingSessionWrite()
+    })
+    const stopDroppingDeparted = dropDepartedWslMovedFolderChats(useAppStore.getState)
+    return () => {
+      stopDroppingDeparted()
+      registerSessionWriteBaselineRunner(null)
+      unsubscribeRelease()
+      unsubscribePersistence()
+      moveInRehydrator.dispose()
+    }
   }, [])
 
   // Capture renderer-owned state into one synchronous shutdown checkpoint.
   useEffect(() => {
     // Quit can trigger synthetic and native beforeunload. Preserve the first capture before PTY exits unmount panes and empty their buffers.
-    let stagedRelays: DesktopRelayWrite['hosts'] | undefined
     const shutdownCheckpointPersist = createShutdownCheckpointPersist({
       shouldCaptureSession: () => shouldPersistWorkspaceSession(useAppStore.getState()),
       captureTerminalBuffers: () => {
@@ -91,32 +132,24 @@ export function useAppSessionPersistence(): void {
           }
         }
       },
-      // Persist in-memory provider session IDs for cold resume after daemon death (#5232); layout-owner main captures its own panes during quit staging.
-      captureSleepingAgentSessions: ORCA_LAYOUT_OWNER_IS_MAIN
-        ? () => {}
-        : () => useAppStore.getState().captureAllSleepingAgentSessions('quit'),
+      // Persist in-memory provider session IDs for cold resume after daemon death (#5232); main captures its own panes during quit staging.
+      captureSleepingAgentSessions: () => {},
       // Reread after capture setters populate scrollback; the earlier gating snapshot lacks it.
       buildSessionSnapshots: () => {
         const freshState = useAppStore.getState()
-        const { snapshots, desktopRelays } = buildWorkspaceSessionHostSnapshots(
-          buildWorkspaceSessionPayload(freshState),
-          freshState,
-          // Unsettled at unload: relay ids stay in the snapshots, as for an older main.
-          desktopRelaysSupported(window.api.session) === true
+        const { snapshots } = buildWorkspaceSessionHostSnapshots(
+          // Title-only changes trigger no save, so this is where the shown titles reach disk.
+          buildWorkspaceSessionPayload(freshState, { shownTitles: true }),
+          freshState
         )
-        stagedRelays = desktopRelays?.hosts
         return snapshots
       },
       buildUiPatch: () => buildActiveViewUnloadPatch(useAppStore.getState()),
-      hasDirtyOpenFiles: () => useAppStore.getState().openFiles.some((file) => file.isDirty),
+      hasDirtyOpenFiles: () => filesWithUnsavedEdits(useAppStore.getState()).length > 0,
       // Allow quit fallback too; SIGKILL to escape a blocked quit loses more state (#15352).
       isDegradableShutdownInProgress: () =>
         isIntentionalAppRestartInProgress() || isWindowCloseCheckpointInProgress(),
-      // Relay ids left the snapshots; a stage without them (durable fallback) leaves main's as they are.
-      stageBeforeUnloadSync: (args) =>
-        window.api.app.stageBeforeUnloadSync(
-          args.sessions.length > 0 && stagedRelays ? { ...args, desktopRelays: stagedRelays } : args
-        )
+      stageBeforeUnloadSync: (args) => window.api.app.stageBeforeUnloadSync(args)
     })
     const shutdownCheckpoint = createShutdownCheckpointGuard(
       shutdownCheckpointPersist.run,

@@ -1,5 +1,8 @@
+import { X } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { Button } from '@/components/ui/button'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import TabGroupSplitLayout from '../TabGroupSplitLayout'
 import { SplitPaneLanding } from './SplitPaneLanding'
@@ -47,8 +50,8 @@ export const mediumWide = defineFixture({ width: 384, render: () => <Pane /> })
 const SPLIT_WT = 'preview-repo::/preview/repo/feature'
 
 function SplitWorkspace(): React.JSX.Element {
-  const layout = useAppStore((state) => state.layoutByWorktree[SPLIT_WT])
-  const focusedGroupId = useAppStore((state) => state.activeGroupIdByWorktree[SPLIT_WT])
+  const layout = useAppStoreEntry('layoutByWorktree', SPLIT_WT)
+  const focusedGroupId = useAppStoreEntry('activeGroupIdByWorktree', SPLIT_WT)
   return (
     <ConfirmationDialogProvider>
       <div className="relative flex h-[440px] border border-border bg-background">
@@ -120,4 +123,69 @@ export const splitContext = defineFixture({
     state.createEmptySplitGroup(SPLIT_WT, tab.groupId, 'right', { activate: true, landing: true })
   },
   render: () => <SplitWorkspace />
+})
+
+export const splitContextNarrow = defineFixture({
+  width: 560,
+  store: splitContext.store,
+  setup: splitContext.setup,
+  render: () => <SplitWorkspace />
+})
+
+export const shortWindow = defineFixture({
+  width: 560,
+  render: () => <Pane height={220} />
+})
+
+export const shortWindowBottom = defineFixture({
+  width: 560,
+  render: () => <Pane height={220} />,
+  interact: (frame) => {
+    const scroller = frame.querySelector<HTMLElement>('.overflow-auto')
+    if (scroller) {
+      scroller.scrollTop = scroller.scrollHeight
+    }
+  }
+})
+
+function TerminalReferenceComparison(): React.JSX.Element {
+  const theme = useAppStoreKey('settings', (settings) => settings?.theme)
+  const surface = theme === 'light' ? 'light' : 'dark'
+  return (
+    <div className="relative flex h-[440px] border border-border bg-background">
+      <div className="relative flex-1 min-w-0 border-r border-border">
+        <div className="pane-title-overlay-layer" data-pane-title-surface={surface}>
+          <div
+            className="pane-title-bar"
+            data-active-pane=""
+            data-chromeless=""
+            style={{ left: 0, top: 0, width: '100%' }}
+          >
+            <div className="flex min-w-0 flex-1 self-stretch" />
+            <div className="pane-title-actions flex shrink-0 items-center">
+              <Button
+                type="button"
+                variant="pane-title-close"
+                size="icon-xs"
+                aria-label="Close pane"
+              >
+                <X className="size-3" />
+              </Button>
+            </div>
+          </div>
+        </div>
+        <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+          Terminal pane close reference
+        </div>
+      </div>
+      <div className="relative flex-1 min-w-0">
+        <SplitPaneLanding worktreeId="wt" groupId="g" autoFocus onClosePane={() => undefined} />
+      </div>
+    </div>
+  )
+}
+
+export const terminalReference = defineFixture({
+  width: 920,
+  render: () => <TerminalReferenceComparison />
 })

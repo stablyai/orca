@@ -1,31 +1,30 @@
-import { closeStartupQueryAuthorityForPty } from '../provider/registry'
-import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { mainDeliveryBreadcrumbs } from './debug'
-import { toDroppedOutputSentinel } from './pending'
+import { extractCompleteRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
+import { pendingPtyDataText } from './pending-pty-chunks'
 import {
+  isHiddenRendererPaneMounted,
   isHiddenRendererPty,
-  isRendererRetainingGraphics,
   markHiddenRendererPty,
   recordHiddenPendingPtyDataDrop,
+  releaseWithheldHiddenDropMarker,
   shouldDropHiddenRendererPtyData,
   setRendererHiddenClaim,
   takeVisibleReportUnhideEpisode,
   unmarkHiddenRendererPty
 } from './pty-hidden-delivery-gate'
+import { sealHiddenPtyTail } from './pty-hidden-delivery-tail'
 import { invalidatePendingPtyDrainPolicy } from './visibility-state'
 import { sendModelRestoreNeededMarker, sendPtyHiddenOutputActivity } from './payload'
 import type { PtyIpcSession } from '../session'
+import type { PendingPtyData } from './pty-pending-data-drain-contract'
 
 export function transitionHiddenRendererPtyDeliveryState(
   session: PtyIpcSession,
   id: string,
   hidden: boolean
-): {
-  droppable: boolean
-  droppedWhileHidden: boolean
-  hiddenDropEpisode?: number
-  policyChanged: boolean
-} {
+): ReturnType<typeof unmarkHiddenRendererPty> & { droppable: boolean; policyChanged: boolean } {
   const settings = session.getSettings?.()
   const wasDroppable = shouldDropHiddenRendererPtyData(id, settings)
   let unmarked: ReturnType<typeof unmarkHiddenRendererPty> = { droppedWhileHidden: false }
@@ -47,6 +46,28 @@ export function transitionSpawnHiddenRendererPtyDeliveryState(
   if (transition.policyChanged) {
     invalidatePendingPtyDrainPolicy(id)
   }
+  // No 'unhide' follows this transition, so the withheld episode is reported as the gap it now is.
+  if (transition.restoreMarkerWithheld) {
+    sendModelRestoreNeededMarker(
+      session,
+      id,
+      'hidden-drop',
+      session.runtime?.getPtyOutputSequence(id),
+      transition.hiddenDropEpisode
+    )
+  }
+}
+
+/** Stops retaining a hidden PTY's tail once its bytes can no longer replay exactly, sending the 'hidden-drop' marker the episode withheld. */
+export function invalidateHiddenRendererPtyTail(
+  session: PtyIpcSession,
+  id: string,
+  markerSeq: number | undefined = session.runtime?.getPtyOutputSequence(id)
+): void {
+  const episode = releaseWithheldHiddenDropMarker(id)
+  if (episode !== undefined) {
+    sendModelRestoreNeededMarker(session, id, 'hidden-drop', markerSeq, episode)
+  }
 }
 
 /** Returns the drop episode whose 'unhide' marker was sent; `sentEpisode` was already sent by another reveal. */
@@ -65,30 +86,66 @@ export function revealHiddenRendererPty(
   if (!transition.droppedWhileHidden || transition.hiddenDropEpisode === sentEpisode) {
     return undefined
   }
+  const markerSeq = session.runtime?.getPtyOutputSequence(id)
+  // The latch stays until the painted ACK either way; a tail the renderer cannot continue falls back to its snapshot.
   const sent = sendModelRestoreNeededMarker(
     session,
     id,
     'unhide',
-    session.runtime?.getPtyOutputSequence(id),
-    transition.hiddenDropEpisode
+    markerSeq,
+    transition.hiddenDropEpisode,
+    sealHiddenPtyTail(id, transition.hiddenTail, markerSeq)
   )
   return sent ? transition.hiddenDropEpisode : undefined
 }
 
-/** Records a dropped hidden pending entry and tells the renderer the pane printed. */
+/** Gated bytes never queue, so main's model left every queued query to the renderer at ingestion. */
+function keepQueriesForMountedPane(
+  session: PtyIpcSession,
+  id: string,
+  pending: PendingPtyData
+): void {
+  // A parked pane would answer at its next mount, and a remote view's own reply is accepted once the host pane hides.
+  if (!isHiddenRendererPaneMounted(id) || session.runtime?.hasRemoteTerminalViewSubscriber(id)) {
+    return
+  }
+  // Queries only: a hidden pane ignores the sentinel's mode bytes, and scanning for them can take tens of ms.
+  const sentinel: PendingPtyData =
+    pending.droppedOutput === true
+      ? pending
+      : {
+          data: extractCompleteRendererQueryData(
+            pendingPtyDataText(pending),
+            DROPPED_QUERY_SALVAGE_MAX_CHARS
+          ),
+          droppedOutput: true
+        }
+  if (sentinel.data) {
+    session.setPendingPtyData(id, sentinel)
+    session.schedulePendingDataFlush(0)
+  }
+}
+
+/** Records a dropped hidden pending entry, tells the renderer the pane printed, and keeps its queries for the renderer. */
 export function dropHiddenPendingPtyData(
   session: PtyIpcSession,
   id: string,
-  pending: { data: string; droppedOutput?: true }
+  pending: PendingPtyData
 ): ReturnType<typeof recordHiddenPendingPtyDataDrop> {
   const drop = recordHiddenPendingPtyDataDrop(id, pending)
   if (drop.shouldEmitActivityNotice) {
     sendPtyHiddenOutputActivity(session, id)
   }
+  keepQueriesForMountedPane(session, id, pending)
   return drop
 }
 
-export type HiddenRendererPtyClaim = { id: string; hidden: boolean; retainGraphics?: boolean }
+export type HiddenRendererPtyClaim = {
+  id: string
+  hidden: boolean
+  retainGraphics?: boolean
+  retainTail?: boolean
+}
 
 export function updateHiddenRendererPtyClaim(
   session: PtyIpcSession,
@@ -97,12 +154,18 @@ export function updateHiddenRendererPtyClaim(
   if (typeof args.id !== 'string' || !args.id) {
     return
   }
-  mainDeliveryBreadcrumbs.record(args.hidden === true ? 'gate-mark' : 'gate-unmark', {
-    id: redactPtyIdForDiagnostics(args.id)
-  })
-  const wasRetainingGraphics = isRendererRetainingGraphics(args.id)
+  mainDeliveryBreadcrumbs.recordGate(args.hidden === true ? 'gate-mark' : 'gate-unmark', args.id)
   const wasDroppable = shouldDropHiddenRendererPtyData(args.id, session.getSettings?.())
-  setRendererHiddenClaim(args.id, args.hidden === true, args.retainGraphics === true)
+  setRendererHiddenClaim(
+    args.id,
+    args.hidden === true,
+    args.retainGraphics === true,
+    args.retainTail === true
+  )
+  if (args.hidden === true && args.retainTail !== true) {
+    // Transitioning from mounted hidden pane to parked-only drops tail eligibility and flushes any withheld marker.
+    invalidateHiddenRendererPtyTail(session, args.id)
+  }
   if (args.hidden !== true) {
     revealHiddenRendererPty(
       session,
@@ -121,17 +184,9 @@ export function updateHiddenRendererPtyClaim(
   const pending = session.pendingData.get(args.id)
   if (pending && transition.droppable) {
     session.pendingData.delete(args.id)
-    // Queries queued while retaining were assigned to the renderer at ingestion.
-    if (wasRetainingGraphics) {
-      const sentinel = pending.droppedOutput === true ? pending : toDroppedOutputSentinel(pending)
-      if (sentinel.data) {
-        session.setPendingPtyData(args.id, sentinel)
-        session.schedulePendingDataFlush(0)
-      }
-    }
-    session.updateProducerFlowControl(args.id)
     session.pendingOverflowMarkedPtys.delete(args.id)
     const drop = dropHiddenPendingPtyData(session, args.id, pending)
+    session.updateProducerFlowControl(args.id)
     if (drop.shouldEmitRestoreMarker) {
       sendModelRestoreNeededMarker(
         session,

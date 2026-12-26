@@ -10,9 +10,23 @@ const EFFORT_RANK: ReadonlyMap<string, number> = new Map([
   ['ultra', 7]
 ])
 
+/** Every effort level Orca knows by name, weakest first. */
+export const KNOWN_EFFORT_LEVELS: readonly string[] = [...EFFORT_RANK.keys()]
+
 const effortRank = (value: string): number | undefined => EFFORT_RANK.get(value.toLowerCase())
 
 const isDefaultEffort = (value: string): boolean => value.toLowerCase() === 'default'
+
+/** The strongest of `levels` that is no stronger than `effort`. */
+export function strongestEffortLevelUpTo(
+  levels: readonly string[],
+  effort: string
+): string | undefined {
+  const ceiling = effortRank(effort) ?? -1
+  return levels
+    .filter((level) => (effortRank(level) ?? Infinity) <= ceiling)
+    .sort((a, b) => effortRank(b)! - effortRank(a)!)[0]
+}
 
 /** Display order only: agents may report levels highest-first. Unranked entries other than
  *  `default` keep their slots; `default` is not a strength, so it is placed last. */

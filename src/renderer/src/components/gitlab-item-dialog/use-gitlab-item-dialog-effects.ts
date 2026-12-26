@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useEffect } from 'react'
 import type { GitLabWorkItem, GitLabWorkItemDetails } from '../../../../shared/gitlab/gitlab-types'
@@ -23,7 +24,12 @@ export function useGitLabItemDetailsEffect(
     setLoading(true)
     setError(null)
     void gitLabApiFor(repoSelector)
-      .workItemDetails({ ...repoSelector, iid: item.number, type: item.type })
+      .workItemDetails({
+        ...repoSelector,
+        iid: item.number,
+        type: item.type,
+        projectRef: item.projectRef
+      })
       .then((data) => {
         if (stale) {
           return
@@ -42,7 +48,7 @@ export function useGitLabItemDetailsEffect(
       })
       .catch((err) => {
         if (!stale) {
-          setError(err instanceof Error ? err.message : String(err))
+          setError(readIpcErrorDetail(err) ?? String(err))
         }
       })
       .finally(() => {

@@ -1,9 +1,12 @@
 import { Suspense, type JSX, type Ref } from 'react'
+import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
 import { useAppStore } from '@/store/index'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { EditableMonacoProvider } from '../monaco/editable-monaco-context'
 import { EditorContent } from '../EditorContent'
 import { EditorPanelHeader } from './header/EditorPanelHeader'
+import { NotesViewTabContext } from '../review-note-delivery/notes-placement-workspace'
 import { UntitledFileRenameDialog } from './untitled-rename/UntitledFileRenameDialog'
 import type { getEditorPanelRenderModel } from './editor-panel-render-model'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
@@ -11,7 +14,6 @@ import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import { shouldShowEditorPanelHeader } from './header/editor-header'
 import { getUntitledFileRoot } from './untitled-rename/untitled-file-rename-path'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artifacts'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { EditorReloadUi } from '../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
 
@@ -45,7 +47,7 @@ type EditorPanelShellProps = {
   onToggleMarkdownTableOfContents: () => void
   onToggleMarkdownFrontmatter: () => void
   onExportMarkdownToPdf: () => void
-  createArtifactRequest?: () => Promise<ArtifactWriteRequest>
+  createArtifactRequest?: ArtifactRequestSource
   onContentChange: (content: string) => void
   onContentChangeForFile: (file: OpenFile, content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
@@ -100,12 +102,11 @@ export function EditorPanelShell({
   onRenameConfirm,
   markdownAnnotationsEnabled
 }: EditorPanelShellProps): JSX.Element {
-  return (
+  const panel = (
     <div ref={panelRef} className="flex flex-col flex-1 min-w-0 min-h-0">
       {shouldShowEditorPanelHeader(activeFile, model.isCombinedDiff) && (
         <EditorPanelHeader
           activeFile={activeFile}
-          viewStateId={activeViewStateId ?? activeFile.id}
           copiedPathVisible={copiedPathVisible}
           isSingleDiff={model.isSingleDiff}
           isDiffSurface={model.isDiffSurface}
@@ -128,6 +129,7 @@ export function EditorPanelShell({
           markdownFrontmatterVisible={markdownFrontmatterVisible}
           sideBySide={sideBySide}
           openFileState={model.openFileState}
+          executableBitChange={model.executableBitChange}
           onCopyPath={onCopyPath}
           onOpenDiffTargetFile={onOpenDiffTargetFile}
           onOpenPreview={onOpenPreview}
@@ -195,6 +197,11 @@ export function EditorPanelShell({
         onConfirm={onRenameConfirm}
       />
     </div>
+  )
+  return (
+    <NotesViewTabContext value={activeViewStateId}>
+      <EditableMonacoProvider>{panel}</EditableMonacoProvider>
+    </NotesViewTabContext>
   )
 }
 

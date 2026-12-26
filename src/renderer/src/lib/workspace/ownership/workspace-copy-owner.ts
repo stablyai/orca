@@ -166,28 +166,32 @@ export function resolveOwnerOnHost(
   return resolveOwner(state, { workspaceId, hostId })
 }
 
-/** The one listed copy that fits, `ambiguous` when several (or an unidentifiable one) might. */
-function soleListedCopy(
+/** The one copy that fits, `ambiguous` when several (or an unidentifiable one) might; hidden checkouts count only when no listed copy fits. */
+function soleKnownCopy(
   state: WorktreeOperationRouteState,
   workspaceId: string,
   fits: (authority: HostAuthority) => boolean
 ): OwnerMatch {
-  const copies = new Map<string, HostAuthority>()
-  for (const record of findIndexedWorktreeOwners(selectWorktreesByRepo(state), workspaceId)) {
-    const owner = resolveRecordOwner(state, record)
-    if (owner.kind === 'ambiguous') {
-      return owner
+  for (const records of [
+    findIndexedWorktreeOwners(selectWorktreesByRepo(state), workspaceId),
+    findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), workspaceId)
+  ]) {
+    const copies = new Map<string, HostAuthority>()
+    for (const record of records) {
+      const owner = resolveRecordOwner(state, record)
+      if (owner.kind === 'ambiguous') {
+        return owner
+      }
+      if (owner.kind === 'resolved' && fits(owner.owner)) {
+        copies.set(authorityKey(owner.owner), owner.owner)
+      }
     }
-    if (owner.kind === 'resolved' && fits(owner.owner)) {
-      copies.set(authorityKey(owner.owner), owner.owner)
+    const [only] = copies.values()
+    if (only) {
+      return copies.size > 1 ? { kind: 'ambiguous' } : { kind: 'resolved', owner: only }
     }
   }
-  const [only] = copies.values()
-  return copies.size > 1
-    ? { kind: 'ambiguous' }
-    : only
-      ? { kind: 'resolved', owner: only }
-      : { kind: 'missing' }
+  return { kind: 'missing' }
 }
 
 /** A resource's copy from its tab: captured provenance, else the endpoint (and SSH place) it names. */
@@ -250,7 +254,7 @@ export function resolveSourceCopy(
     const hostId = namedHostForOwnerRef(state, { workspaceId })
     return hostId
       ? resolveOwnerOnHost(state, workspaceId, hostId)
-      : soleListedCopy(state, workspaceId, () => true)
+      : soleKnownCopy(state, workspaceId, () => true)
   }
   const ownerState = focusFreeRouteStateOf(state)
   const evidence = resourceEvidence(ownerState, workspaceId, source)
@@ -258,7 +262,7 @@ export function resolveSourceCopy(
     return { kind: 'resolved', owner: evidence.authority }
   }
   const { endpoint } = evidence
-  const listed = soleListedCopy(ownerState, workspaceId, (authority) =>
+  const listed = soleKnownCopy(ownerState, workspaceId, (authority) =>
     fitsEvidence(evidence, authority)
   )
   // A server's copy not listed yet is that server's own route, with the place its repo names.

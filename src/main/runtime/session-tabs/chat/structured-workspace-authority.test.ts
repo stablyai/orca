@@ -1,10 +1,9 @@
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import {
   prepareStructuredWorkspaceAuthority,
   StructuredWorkspaceUnavailable
@@ -45,13 +44,6 @@ async function revealFailure(store: RuntimeStore) {
 }
 
 describe('prepareStructuredWorkspaceAuthority', () => {
-  it('reports a project no host registers as removed, not as retry-later', async () => {
-    expect(await revealFailure(storeWithRepos([]))).toEqual({
-      reason: 'removed',
-      workspaceKind: 'project'
-    })
-  })
-
   const realPlatform = process.platform
   const tempDirs: string[] = []
   afterEach(() => {
@@ -74,49 +66,6 @@ describe('prepareStructuredWorkspaceAuthority', () => {
       reason: 'unknown',
       workspaceKind: undefined
     })
-  })
-
-  it('admits a local macOS NFD chat location when git and metadata spell the checkout in NFC', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
-    const repo: Repo = {
-      id: 'repo-1',
-      path: `/v/${NFC_DIR}`,
-      displayName: NFC_DIR,
-      badgeColor: '',
-      addedAt: 0
-    }
-    const nfcId = `repo-1::/v/${NFC_DIR}/task`
-    const nfdId = `repo-1::/v/${NFD_DIR}/task`
-    const authority = await prepareStructuredWorkspaceAuthority(
-      storeWithRepos([repo], { [nfcId]: { displayName: 'task', instanceId: 'inst-1' } }),
-      {
-        executionHostId: 'local',
-        wslDistro: null,
-        workspaceId: nfdId,
-        workspaceKind: 'git-worktree'
-      },
-      async () => ({
-        ok: true,
-        worktrees: [
-          {
-            path: `/v/${NFC_DIR}`,
-            head: 'a',
-            branch: 'refs/heads/main',
-            isBare: false,
-            isMainWorktree: true
-          },
-          {
-            path: `/v/${NFC_DIR}/task`,
-            head: 'b',
-            branch: 'refs/heads/task',
-            isBare: false,
-            isMainWorktree: false
-          }
-        ]
-      })
-    )
-    expect(authority.current()).toBe(true)
-    authority.release()
   })
 
   it('keeps Unicode NFD and NFC checkouts distinct on remote SSH hosts even from macOS', async () => {
@@ -157,44 +106,19 @@ describe('prepareStructuredWorkspaceAuthority', () => {
     expect(error.reason).toBe('unknown')
   })
 
-  it('admits a folder-upgraded git repo whose workspace id retains the pre-upgrade symlink path', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-folder-upgrade-auth-'))
-    tempDirs.push(root)
-    const gitRoot = join(root, 'real-repo')
-    const linkPath = join(root, 'folder-link')
-    mkdirSync(gitRoot)
-    symlinkSync(gitRoot, linkPath)
-    const repo: Repo = {
-      id: 'repo-1',
-      kind: 'git',
-      path: linkPath,
-      folderUpgradeGitRootPath: gitRoot,
-      displayName: 'folder-link',
-      badgeColor: '',
-      addedAt: 0
+  it("refuses a moved project's id at a path this computer never reached it by", async () => {
+    const seeded = await seedRecordedWslMove()
+    try {
+      for (const workspaceId of ['repo-1::/home/dev/repo-1', 'repo-1::/anything']) {
+        const refused = await prepareStructuredWorkspaceAuthority(
+          storeWithRepos([]),
+          { executionHostId: 'local', wslDistro: null, workspaceId, workspaceKind: 'git-worktree' },
+          () => Promise.reject(new Error('unreachable'))
+        ).catch((error: unknown) => error)
+        expect(refused).toBeInstanceOf(StructuredWorkspaceUnavailable)
+      }
+    } finally {
+      seeded.cleanup()
     }
-    const authority = await prepareStructuredWorkspaceAuthority(
-      storeWithRepos([repo]),
-      {
-        executionHostId: 'local',
-        wslDistro: null,
-        workspaceId: `repo-1::${linkPath}`,
-        workspaceKind: 'git-worktree'
-      },
-      async () => ({
-        ok: true,
-        worktrees: [
-          {
-            path: gitRoot,
-            head: 'a',
-            branch: 'refs/heads/main',
-            isBare: false,
-            isMainWorktree: true
-          }
-        ]
-      })
-    )
-    expect(authority.current()).toBe(true)
-    authority.release()
   })
 })

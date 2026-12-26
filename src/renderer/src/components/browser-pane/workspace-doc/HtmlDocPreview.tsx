@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
@@ -11,14 +12,14 @@ import {
 } from '@/lib/browser/history/browser-page-conversion-history'
 import { BrowserGuestAnnotateOverlays } from '@/components/browser-pane/annotate/browser-guest-annotate-overlays'
 import { attachDocPreviewWebview } from './doc-preview-webview-attach'
-import { setBrowserGuestVisible } from '../host-guest/browser-guest-activity'
+import { setBrowserGuestVisible } from '@/lib/browser/guest/browser-guest-activity'
+import { isBrowserPageRendererRecoveryPending } from '@/lib/browser/guest/webview-registry'
 import {
   buildDocPreviewGrantRequest,
   ensureDocPreviewGrant,
-  releaseDocPreviewGrant,
   type DocPreviewGrantHandle
 } from '@/lib/browser/documents/doc-preview-grants'
-import { selectWorktreeHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -34,7 +35,11 @@ import { buildDocPreviewShareControl } from './doc-preview-artifact-share'
 import { useDocPreviewWebviewHistory } from './doc-preview-webview-history'
 import { useDocPreviewGuestFocus } from './use-doc-preview-guest-focus'
 import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useDocPreviewZoom } from './use-doc-preview-zoom'
+import { useDocPreviewReload } from './use-doc-preview-reload'
+import { BrowserPageFeedbackBadge } from '../assemble-chrome/feedback/browser-page-feedback-badge'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { subscribeDocPreviewExternalLinkConfirmation } from './doc-preview-external-link-confirmation'
@@ -49,8 +54,11 @@ export function HtmlDocPreview({
   filePath,
   relativePath,
   worktreeId,
+  worktreeRoot,
+  hostLabel,
   holdsGuestFocus = false,
   isActive = true,
+  chromeShortcutScope,
   runtimeEnvironmentId = null,
   externalSshTargetId = null,
   convertedFrom = null,
@@ -61,9 +69,6 @@ export function HtmlDocPreview({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
   const isActiveRef = useRef(isActive)
-  useLayoutEffect(() => {
-    isActiveRef.current = isActive
-  }, [isActive])
   const reloadRef = useRef<(() => void) | null>(null)
   const [state, setState] = useState<PreviewState>('loading')
   const [documentGeneration, setDocumentGeneration] = useState(0)
@@ -115,33 +120,44 @@ export function HtmlDocPreview({
     [convertedFrom, convertedTo, history, previewId]
   )
 
-  const worktreeRoot = useAppStore((store) => store.getKnownWorktreeById(worktreeId)?.path ?? null)
-  const hostLabel = useAppStore((store) => selectWorktreeHostDisplayLabel(store, worktreeId))
   const identity = useMemo(
     () => buildDocPreviewDocumentIdentity({ filePath, worktreeRoot, hostLabel }),
     [filePath, hostLabel, worktreeRoot]
   )
   const isUnavailable = state === 'unavailable' || failureReason !== null
-  const {
-    grab,
-    markup,
-    annotationSend,
-    grabAnnotations,
-    browserOverlayViewport,
-    handleAnnotationViewportMessage,
-    resetBrowserOverlayViewport,
-    elementTools,
-    toolSwitch
-  } = useDocPreviewGuestTools({
+  const { handleReload, handleHardReload } = useDocPreviewReload({
+    previewId,
+    failed: isUnavailable,
+    reloadRef,
+    setRemintCount
+  })
+
+  const guestTools = useDocPreviewGuestTools({
     documentGeneration,
     previewId,
+    browserWorkspaceId,
     worktreeId,
     grantId,
     webviewRef,
     containerRef,
     isActive,
+    chromeShortcutScope,
     toolsReady: state === 'ready' && !isUnavailable
   })
+  const { handleAnnotationViewportMessage, resetBrowserOverlayViewport } = guestTools
+  const toolsActive = guestTools.toolSwitch.activeTool !== null
+  useLayoutEffect(() => {
+    const reactivated = isActive && !isActiveRef.current
+    isActiveRef.current = isActive
+    setBrowserGuestVisible(previewId, isActive, toolsActive)
+    const rendererLost = isBrowserPageRendererRecoveryPending(previewId)
+    if (reactivated && isUnavailable) {
+      handleHardReload()
+    } else if (reactivated && (rendererLost || webviewRef.current?.isConnected === false)) {
+      setRemintCount((count) => count + 1)
+    }
+  }, [handleHardReload, isActive, isUnavailable, previewId, toolsActive])
+
   const previewDocument = useMemo(
     () => ({ filePath, relativePath, worktreeId, runtimeEnvironmentId, externalSshTargetId }),
     [externalSshTargetId, filePath, relativePath, runtimeEnvironmentId, worktreeId]
@@ -242,15 +258,13 @@ export function HtmlDocPreview({
           onNavigated: syncHistory,
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {
-            useAppStore.getState().updateBrowserPageState(previewId, { title: event.title })
+            appStoreActions.updateBrowserPageState(previewId, { title: event.title })
             // A rename only — the mount already recorded this document's visit.
-            useAppStore
-              .getState()
-              .recordWorkspaceDocVisit(
-                { kind: 'workspace-doc', worktreeId, filePath },
-                event.title,
-                { bump: false }
-              )
+            appStoreActions.recordWorkspaceDocVisit(
+              { kind: 'workspace-doc', worktreeId, filePath },
+              event.title,
+              { bump: false }
+            )
           }
         })
         detach = attached.detach
@@ -289,19 +303,9 @@ export function HtmlDocPreview({
     worktreeId
   ])
 
-  useEffect(() => {
-    setBrowserGuestVisible(previewId, isActive)
-    // Eviction removes the guest, not the retained pane; only the selected preview restores it.
-    if (isActive && webviewRef.current && !webviewRef.current.isConnected) {
-      setRemintCount((count) => count + 1)
-    }
-  }, [isActive, previewId])
-
   // Record one visit per document mount; re-minting on hard reload is not a new visit.
   useEffect(() => {
-    useAppStore
-      .getState()
-      .recordWorkspaceDocVisit({ kind: 'workspace-doc', worktreeId, filePath }, null)
+    appStoreActions.recordWorkspaceDocVisit({ kind: 'workspace-doc', worktreeId, filePath }, null)
   }, [filePath, worktreeId])
 
   useDocPreviewGuestFocus({
@@ -311,25 +315,17 @@ export function HtmlDocPreview({
     previewId,
     remintCount
   })
-
-  // Reconnect changes the grant’s pinned owner IDs; mint a new grant rather than reloading the same failure.
-  const handleHardReload = useCallback(() => {
-    releaseDocPreviewGrant(previewId)
-    setRemintCount((count) => count + 1)
-  }, [previewId])
-
-  const handleReload = useCallback(() => {
-    if (failureReason !== null || state === 'unavailable') {
-      handleHardReload()
-      return
-    }
-    reloadRef.current?.()
-  }, [failureReason, handleHardReload, state])
+  const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
 
   const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
+  const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-editor-surface">
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-editor-surface"
+      data-browser-page-viewport-id={previewId}
+      data-browser-annotate-page={previewId}
+    >
       <DocPreviewToolbar
         identity={identity}
         previewId={previewId}
@@ -338,21 +334,21 @@ export function HtmlDocPreview({
         onReload={handleReload}
         onHardReload={handleHardReload}
         onCopyPath={() =>
-          void window.api.ui.writeClipboardText(
+          void copyPathText(
             formatClipboardFilePath(
               identity.absolutePath,
               getOpenFileRevealOwner(useAppStore.getState(), previewDocument)
             )
           )
         }
-        onCopyRelativePath={() => void window.api.ui.writeClipboardText(relativePath)}
-        onOpenSource={() => openDocPreviewSource(previewDocument)}
+        onCopyRelativePath={() => void copyPathText(relativePath)}
+        onOpenSource={handleOpenSource}
         onOpenExternally={() => openDocPreviewExternally(previewDocument)}
-        elementTools={elementTools}
-        markupActive={markup.isActive}
-        onToggleMarkup={() => toolSwitch.toggleTool('draw')}
+        elementTools={guestTools.elementTools}
+        markupActive={guestTools.markup.isActive}
+        onToggleMarkup={() => guestTools.toolSwitch.toggleTool('draw')}
         // Nothing has painted yet on a loading or failed preview, so there is nothing to draw on.
-        markupDisabled={isUnavailable || state !== 'ready' || grab.state !== 'idle'}
+        markupDisabled={isUnavailable || state !== 'ready' || guestTools.grab.state !== 'idle'}
         shareControl={buildDocPreviewShareControl(filePath, grant?.location ?? null)}
       />
       {notices.map((notice) => (
@@ -376,19 +372,20 @@ export function HtmlDocPreview({
         />
       ) : null}
       <div className="relative flex min-h-0 flex-1 overflow-hidden" ref={containerRef}>
+        <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
         <BrowserGuestAnnotateOverlays
-          markup={markup}
-          grab={grab}
-          annotationSend={annotationSend}
-          grabAnnotations={grabAnnotations}
+          markup={guestTools.markup}
+          grab={guestTools.grab}
+          annotationSend={guestTools.annotationSend}
+          grabAnnotations={guestTools.grabAnnotations}
           containerRef={containerRef}
           guestSurfaceRef={webviewRef}
-          browserOverlayViewport={browserOverlayViewport}
+          browserOverlayViewport={guestTools.browserOverlayViewport}
           worktreeId={worktreeId}
           currentUrl={history.currentUrl}
-          toolSwitch={toolSwitch}
+          toolSwitch={guestTools.toolSwitch}
           canPickElements={state === 'ready' && !isUnavailable}
-          showPaletteKeyHints={true}
+          showPaletteKeyHints
           isActive={isActive}
         />
         {state === 'loading' && failureReason === null ? (
@@ -408,6 +405,11 @@ export function HtmlDocPreview({
             <p className="max-w-sm text-xs text-muted-foreground">
               {docPreviewFailureDetail(failureReason, t)}
             </p>
+            {failureReason === 'too-large' ? (
+              <Button className="mt-1" variant="outline" size="sm" onClick={handleOpenSource}>
+                {t('auto.components.editor.HtmlDocPreview.openSourceControl', 'Open source file')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>

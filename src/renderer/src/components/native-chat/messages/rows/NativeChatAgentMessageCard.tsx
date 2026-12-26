@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
+import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { ListTodo, SquareTerminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -6,7 +7,10 @@ import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
+import {
+  botItemMailOwner,
+  isBotItemMailSource
+} from '../../../../../../shared/bots/items/bot-item-owner'
 import {
   agentMessageSendersShown,
   type AgentMessageSource
@@ -28,22 +32,22 @@ import { agentMessageTranscriptText } from '../../../../../../shared/agent-sessi
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import {
-  senderActivityBadge,
-  sessionWorkerActivityBadge
+  isWorkerMailSender,
+  sessionWorkerActivityBadge,
+  unlistedWorkerActivityBadge
 } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { NativeChatAgentMessageSenderNames } from '../agent-senders/NativeChatAgentMessageSenders'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 import {
   useAgentMessageSenderBot,
   useAgentMessageSenderName
-} from '../agent-senders/native-chat-agent-message-sender-label'
-import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
+import { senderBotAvatar } from './NativeChatFoldedMailIcons'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
-import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import {
   NATIVE_CHAT_READABLE_MIN,
@@ -51,6 +55,7 @@ import {
 } from '../events/native-chat-inline-chip'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
 import { NativeChatFoldedMailCard } from './NativeChatFoldedMailCard'
+import { NativeChatMergedAgentMessages } from './NativeChatMergedAgentMessages'
 import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
 import {
   agentMessageRowLead,
@@ -95,9 +100,10 @@ export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.
   const owner = useNativeChatVisualOwner()
   const worktreeId = owner?.worktreeId ?? runtimeContext?.worktreeId ?? null
   const target = owner?.target ?? runtimeContext?.target
+  const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const folded = useMemo(
-    () => foldedMailCard(message.blocks, from, message.shortened),
-    [message.blocks, from, message.shortened]
+    () => (unfoldedForFind ? null : foldedMailCard(message.blocks, from, message.shortened)),
+    [message.blocks, from, message.shortened, unfoldedForFind]
   )
   if (folded) {
     return (
@@ -138,8 +144,9 @@ function SingleAgentMessageCard({
   const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
   const { shown, more } = agentMessageSendersShown(from)
   // Mail from several senders resolves each by its own address, as the sender names do.
-  const senderDispatchId = shown.length > 1 ? undefined : dispatchId
+  const senderDispatchId = shown.length > 1 ? undefined : message.agentStartDispatchId
   const canCopy = agentMessageCanCopy(text)
+  const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const merged = message.mergedEvents ?? []
   const hasImages = message.blocks.some((block) => block.type === 'image-ref')
   const expandable = canCopy || merged.length > 0 || hasImages
@@ -160,13 +167,16 @@ function SingleAgentMessageCard({
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
   const waitingId = agentMessageWaitingQueuedId(message)
+  // A message from before the worker failed doesn't carry the failure; its start stands for the whole run.
+  const sentBeforeFailure =
+    !message.agentStartDispatchId && (message.timestamp ?? Infinity) < (worker?.settledAt ?? 0)
   const badge = worker
-    ? worker.state === 'failed'
+    ? worker.state === 'failed' && !sentBeforeFailure
       ? 'failed'
       : sessionWorkerActivityBadge(worker)
-    : sender?.party.address.startsWith('dispatch:')
-      ? senderActivityBadge(view.dot)
-      : sender?.relation !== 'worker' && view.dot === 'working'
+    : isWorkerMailSender(sender)
+      ? unlistedWorkerActivityBadge(view.dot)
+      : view.dot === 'working'
         ? 'running'
         : null
   return (
@@ -178,7 +188,7 @@ function SingleAgentMessageCard({
         ) : (
           <AgentMessageAvatar
             sender={sender}
-            dispatchId={dispatchId}
+            dispatchId={senderDispatchId}
             agentType={worker?.agent ?? view.agentType}
             worktreeId={worktreeId}
             target={target}
@@ -258,6 +268,7 @@ function SingleAgentMessageCard({
       }
       preview={preview.line}
       more={
+        (unfoldedForFind && canCopy) ||
         preview.more ||
         merged.length > 0 ||
         hasImages ||
@@ -290,6 +301,7 @@ function SingleAgentMessageCard({
             <NativeChatTextAttachments
               content={textAttachmentContent ?? text}
               structured={textAttachmentContent !== undefined}
+              hideTokens={false}
               runtimeContext={runtimeContext}
               renderText={() => (
                 <NativeChatMarkdown
@@ -302,9 +314,7 @@ function SingleAgentMessageCard({
                 />
               )}
             />
-            {merged.map((earlier) => (
-              <MergedAgentMessage key={earlier.id} message={earlier} newerLead={words} />
-            ))}
+            <NativeChatMergedAgentMessages merged={merged} newerLead={words} />
           </>
         ) : null
       }
@@ -312,50 +322,32 @@ function SingleAgentMessageCard({
   )
 }
 
-/** An earlier message about the same Dispatch, under the newer row it merged into: its time (and
- *  its lead when it differs, as "Started", with the items its start was for), then its words. */
-function MergedAgentMessage({
+const BOT_TILE = 'size-3.5 rounded-sm border-0 text-3xs'
+
+/** The mark an agent's message row draws for its sender, on its own: a bot fold row's newest sender. */
+export function NativeChatAgentMessageMark({
   message,
-  newerLead
+  from
 }: {
   message: NativeChatMessage
-  newerLead: string
+  from: AgentMessageSource
 }): React.JSX.Element {
-  const t = useTranslate()
-  const from = message.from
-  const heading = from && agentMessageHeading(from, message)
-  const text = agentMessageTranscriptText(message.blocks, from, message.shortened)
+  const owner = useNativeChatVisualOwner()
+  const worktreeId = owner?.worktreeId ?? null
+  const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
+  const sender = agentMessagePrimarySender(from)
+  const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
+  const view = useAgentMessageSenderView(sender, worktreeId, owner?.target, dispatchId)
   return (
-    <>
-      <p className="flex min-w-0 items-center gap-1 text-xs text-chat-foreground-faint">
-        {heading && agentMessageRowLead(heading, t) !== newerLead ? (
-          <span>{agentMessageRowLead(heading, t, true)}</span>
-        ) : null}
-        {message.agentStartItems?.length ? (
-          <>
-            <span>{t('components.native-chat.agentMessage.row.forItems', 'for')}</span>
-            {message.agentStartItems.map((item) => (
-              <ItemChip key={item.uid} item={item} />
-            ))}
-          </>
-        ) : null}
-        <NativeChatMessageTimestamp timestamp={message.timestamp} />
-      </p>
-      {text.trim() ? (
-        <NativeChatMarkdown
-          rowKey={message.id}
-          data-native-chat-find-entry={message.id}
-          content={text}
-          variant="document"
-          className="text-sm"
-          renderCodeBlock={NativeChatCodeBlock}
-        />
-      ) : null}
-    </>
+    <AgentMessageAvatar
+      sender={sender}
+      dispatchId={message.agentStartDispatchId}
+      agentType={worker?.agent ?? view.agentType}
+      worktreeId={worktreeId}
+      target={owner?.target}
+    />
   )
 }
-
-const BOT_TILE = 'size-3.5 rounded-sm border-0 text-3xs'
 
 function AgentMessageAvatar({
   dispatchId,
@@ -371,16 +363,11 @@ function AgentMessageAvatar({
   target?: RuntimeClientTarget
 }): React.JSX.Element {
   const bot = useAgentMessageSenderBot(sender, worktreeId, target, dispatchId)
-  return bot ? (
-    <BotAvatar bot={bot} className={BOT_TILE} />
-  ) : sender?.bot && sender.host ? (
-    // A paired computer's agent, which this computer's catalog doesn't hold.
-    <CarriedBotAvatar
-      name={sender.name ?? ''}
-      avatar={sender.botAvatar ?? null}
-      className={BOT_TILE}
-    />
-  ) : !agentType && agentMessageSenderIsSelfNamed(sender) ? (
+  const mark = senderBotAvatar(sender, bot, BOT_TILE)
+  if (mark) {
+    return mark
+  }
+  return !agentType && agentMessageSenderIsSelfNamed(sender) ? (
     <SquareTerminal className="size-3.5 text-muted-foreground" aria-hidden />
   ) : (
     <AgentTypeIcon agentType={agentType} size={14} />

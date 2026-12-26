@@ -1,3 +1,4 @@
+import type { StdioOptions } from 'node:child_process'
 import { runProcess } from '@orca/process-host'
 import { access, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
@@ -13,6 +14,8 @@ export type SshResolvedConfig = {
   identityAgent?: string
   identitiesOnly: boolean
   forwardAgent: boolean
+  /** Explicit OpenSSH ForwardAgent socket path or $ENV_VAR (non-yes/non-no); honored by system ssh, never mapped to ssh2's default agent. */
+  forwardAgentSocket?: string
   /** Includes system GSSAPI defaults except HOME-divergent -F resolution, which skips site config. */
   gssapiAuthentication?: boolean
   proxyCommand?: string
@@ -31,6 +34,10 @@ export type SshResolvedConfig = {
 }
 
 const SSH_G_TIMEOUT_MS = 5000
+
+/** Win32-OpenSSH can stall after writing to a synchronous stderr pipe, seen when Orca runs under an sshd session (#61551); POSIX keeps 'pipe' for the worker launcher. */
+export const SSH_G_STDIO: StdioOptions =
+  process.platform === 'win32' ? ['pipe', 'pipe', 'overlapped'] : 'pipe'
 
 function passwdHomeSshConfigPath(): string {
   try {
@@ -204,6 +211,7 @@ export async function runSshG(args: string[]): Promise<SshResolvedConfig | null>
       // Honor the user's explicit ssh override; otherwise PATH ssh, which may be newer than the system one.
       program: process.env.ORCA_SYSTEM_SSH_PATH || 'ssh',
       args,
+      stdio: SSH_G_STDIO,
       timeoutMs: SSH_G_TIMEOUT_MS
     })
     if (result.code !== 0 || result.timedOut) {
@@ -224,8 +232,8 @@ export function parseSshGOutput(stdout: string): SshResolvedConfig {
     if (spaceIdx === -1) {
       continue
     }
-    const key = line.substring(0, spaceIdx).toLowerCase()
-    const value = line.substring(spaceIdx + 1).trim()
+    const key = line.slice(0, spaceIdx).toLowerCase()
+    const value = line.slice(spaceIdx + 1).trim()
     if (key === 'identityfile') {
       // `IdentityFile none` loads no key; it is not a path.
       if (value.toLowerCase() !== 'none') {
@@ -295,6 +303,14 @@ function buildSshResolvedConfig(
       ? resolveSshConfigHomePath(rawControlPath)
       : undefined
 
+  const rawForwardAgent = map.get('forwardagent')?.trim()
+  const lowerForwardAgent = rawForwardAgent?.toLowerCase()
+  const forwardAgent = lowerForwardAgent === 'yes'
+  const forwardAgentSocket =
+    rawForwardAgent && lowerForwardAgent !== 'yes' && lowerForwardAgent !== 'no'
+      ? rawForwardAgent
+      : undefined
+
   return {
     hostname: map.get('hostname') ?? '',
     user: map.get('user') || undefined,
@@ -302,7 +318,8 @@ function buildSshResolvedConfig(
     identityFile: identityFiles,
     identityAgent,
     identitiesOnly: map.get('identitiesonly') === 'yes',
-    forwardAgent: map.get('forwardagent') === 'yes',
+    forwardAgent,
+    forwardAgentSocket,
     gssapiAuthentication: map.get('gssapiauthentication') === 'yes',
     proxyCommand,
     proxyUseFdpass: map.get('proxyusefdpass') === 'yes',

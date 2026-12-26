@@ -42,6 +42,7 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
   const genericFrames = new CodexJournalGenericFrames(
     {
       ...producerDeps,
+      model: (threadId) => (threadId === primaryThreadId() ? deps.model?.() : undefined),
       stopTurnId: (threadId, providerTurnId) => commands.journalTurnId(threadId, providerTurnId)
     },
     activeTurn
@@ -71,9 +72,19 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     if (!turnId) {
       return admission
     }
-    const text = readActivity(event.method, event.params)
-    if (text !== undefined) {
-      deps.sink.setActivity?.(text ? { turnId, text } : null)
+    const activity = readActivity(event.method, event.params, event.observedAt)
+    if (activity !== undefined) {
+      // A command's activity belongs to its journal turn, such as a /compact's.
+      const journalTurnId = commands.journalTurnId(event.threadId, turnId)
+      deps.sink.setActivity?.(
+        activity
+          ? {
+              turnId: journalTurnId,
+              text: activity.text,
+              ...(activity.retry ? { retry: activity.retry } : {})
+            }
+          : null
+      )
     }
     return admission
   }

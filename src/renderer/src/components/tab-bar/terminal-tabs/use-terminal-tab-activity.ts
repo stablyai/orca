@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { useLiveRuntimePaneTitles } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { getPaneForegroundAgentsByTabId } from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
@@ -32,7 +32,7 @@ function sameTabForegroundEntries(a: TabForegroundEntries, b: TabForegroundEntri
 }
 
 /** One tab's status selector; store writes that leave this tab's inputs untouched reuse the last answer. */
-function createActivityStatusSelector(): (input: ActivityStatusInput) => TerminalTabActivityStatus {
+function createActivityStatusSelector(): (input: ActivityStatusInput) => TerminalTabActivity {
   let last: {
     tabId: string
     title: string
@@ -42,14 +42,15 @@ function createActivityStatusSelector(): (input: ActivityStatusInput) => Termina
     ptyIds: string[] | undefined
     layoutRoot: NonNullable<ActivityStatusInput['terminalLayout']>['root'] | undefined
     foreground: TabForegroundEntries
-    status: TerminalTabActivityStatus
+    activity: TerminalTabActivity
   } | null = null
   return (input) => {
     const { id } = input.tab
     const flags = getTerminalTabActivityFlags(
       input.agentStatusByPaneKey,
-      input.agentStatusEpoch
-    ).get(id)
+      input.agentStatusEpoch,
+      id
+    )
     const foreground = input.paneForegroundAgentByPaneKey
       ? getPaneForegroundAgentsByTabId(input.paneForegroundAgentByPaneKey).get(id)
       : undefined
@@ -64,12 +65,18 @@ function createActivityStatusSelector(): (input: ActivityStatusInput) => Termina
       last.layoutRoot === input.terminalLayout?.root &&
       sameTabForegroundEntries(last.foreground, foreground)
     ) {
-      return last.status
+      return last.activity
     }
-    const status = resolveTerminalTabActivityStatus({
-      ...input,
-      paneForegroundAgentByPaneKey: foreground ? Object.fromEntries(foreground) : undefined
+    const activityStatus = resolveTerminalTabActivityStatus(input, {
+      flags,
+      foreground: foreground ? Object.fromEntries(foreground) : undefined
     })
+    const programProgress = resolveTerminalTabProgramProgress(activityStatus, flags)
+    const activity =
+      last?.activity.activityStatus === activityStatus &&
+      Object.is(last.activity.programProgress, programProgress)
+        ? last.activity
+        : { activityStatus, programProgress }
     last = {
       tabId: id,
       title: input.tab.title,
@@ -79,42 +86,41 @@ function createActivityStatusSelector(): (input: ActivityStatusInput) => Termina
       ptyIds: input.ptyIdsByTabId?.[id],
       layoutRoot: input.terminalLayout?.root,
       foreground,
-      status
+      activity
     }
-    return status
+    return activity
   }
 }
 
-/** A terminal tab's status glyph and progress, as primitives so unrelated agent updates can't repaint it. */
+/** A terminal tab's status glyph and progress share one subscription to the same pane flags. */
 export function useTerminalTabActivity(
   tab: Pick<TerminalTab, 'id' | 'title' | 'launchAgent'>
 ): TerminalTabActivity {
   // Every store write reruns this per mounted tab; skip title heuristics when this tab's inputs held.
   const [selectActivityStatus] = useState(createActivityStatusSelector)
-  const baselinePaneTitles = useAppStore((s) => s.runtimePaneTitlesByTabId[tab.id])
+  const baselinePaneTitles = useAppStoreEntry('runtimePaneTitlesByTabId', tab.id)
   const livePaneTitles = useLiveRuntimePaneTitles(tab.id, baselinePaneTitles)
   const singleTabPaneTitles = useMemo(
     () => ({ [tab.id]: livePaneTitles }),
     [tab.id, livePaneTitles]
   )
-  const activityStatus = useAppStore((s) =>
-    selectActivityStatus({
-      tab,
-      agentStatusByPaneKey: s.agentStatusByPaneKey,
-      agentStatusEpoch: s.agentStatusEpoch,
-      runtimePaneTitlesByTabId: singleTabPaneTitles,
-      ptyIdsByTabId: s.ptyIdsByTabId,
-      terminalLayout: s.terminalLayoutsByTabId?.[tab.id],
-      paneForegroundAgentByPaneKey: s.paneForegroundAgentByPaneKey
-    })
+  return useAppStoreFields(
+    [
+      'agentStatusByPaneKey',
+      'agentStatusEpoch',
+      'ptyIdsByTabId',
+      'terminalLayoutsByTabId',
+      'paneForegroundAgentByPaneKey'
+    ],
+    (s) =>
+      selectActivityStatus({
+        tab,
+        agentStatusByPaneKey: s.agentStatusByPaneKey,
+        agentStatusEpoch: s.agentStatusEpoch,
+        runtimePaneTitlesByTabId: singleTabPaneTitles,
+        ptyIdsByTabId: s.ptyIdsByTabId,
+        terminalLayout: s.terminalLayoutsByTabId?.[tab.id],
+        paneForegroundAgentByPaneKey: s.paneForegroundAgentByPaneKey
+      })
   )
-  const programProgress = useAppStore((s) =>
-    resolveTerminalTabProgramProgress({
-      tabId: tab.id,
-      status: activityStatus,
-      agentStatusByPaneKey: s.agentStatusByPaneKey,
-      agentStatusEpoch: s.agentStatusEpoch
-    })
-  )
-  return { activityStatus, programProgress }
 }

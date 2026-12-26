@@ -2,8 +2,8 @@ import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { automationsTableGridClass } from './automations-table-layout'
 import {
-  LIST_TABLE_HEADER_CLASS,
-  LIST_TABLE_STICKY_HEADER_CELL_CLASS
+  LIST_TABLE_SCROLL_EDGE_HEADER_CLASS,
+  LIST_TABLE_SCROLL_EDGE_STICKY_HEADER_CELL_CLASS
 } from '@/lib/list-interaction/list-table-layout'
 import { RailPageSortHeader } from '@/components/rail-page/RailPageSortHeader'
 import type { AutomationListSort, AutomationListSortField } from './automation-list-view'
@@ -45,21 +45,27 @@ const COLUMNS: readonly HeaderColumn[] = [
 export function AutomationListTableHeader({
   sort = null,
   onSort,
-  showHost = false
+  showHost = false,
+  scrolledUnder = false
 }: {
   sort?: AutomationListSort | null
   onSort?: (field: AutomationListSortField) => void
   showHost?: boolean
+  /** Rows are scrolled beneath the header: shows its hairline. */
+  scrolledUnder?: boolean
 } = {}): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className={`${automationsTableGridClass(showHost)} ${LIST_TABLE_HEADER_CLASS}`}>
+    <div
+      data-scrolled-under={scrolledUnder ? '' : undefined}
+      className={`${automationsTableGridClass(showHost)} ${LIST_TABLE_SCROLL_EDGE_HEADER_CLASS}`}
+    >
       {COLUMNS.filter((column) => showHost || !column.hostOnly).map((column, index) => {
         const label = t(column.key, column.fallback)
         return (
           <span
             key={column.key}
-            className={index === 0 ? LIST_TABLE_STICKY_HEADER_CELL_CLASS : undefined}
+            className={index === 0 ? LIST_TABLE_SCROLL_EDGE_STICKY_HEADER_CELL_CLASS : undefined}
           >
             {column.sortField && onSort ? (
               <RailPageSortHeader
