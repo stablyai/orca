@@ -11117,7 +11117,7 @@
           "dfbc12c8c8": "Hardware-Debugging und Tools zur Kommunikation mit USB-Geräten.",
           "f903bf20b5": "Terminals und Tools Verbindungen zu Diensten in deinem lokalen Netzwerk erlauben. macOS meldet den Status dieser Berechtigung nicht.",
           "4a73f5217a": "Apple Events für Skripte, die andere lokale Apps steuern.",
-          "e119f0d66b": "Automatisierung",
+          "e119f0d66b": "Automation",
           "7ca17b62c8": "macOS ordnet Zugriffe von Agenten und Terminals Orca zu. Erteile Zugriff und starte Orca neu, um Rückfragen beim Lesen von Daten anderer Apps zu reduzieren.",
           "c566bca278": "Festplattenvollzugriff",
           "9f35980756": "Tools zum Senden von Tastendrücken, zur Fenstersteuerung und zur Automatisierung von Benutzeroberflächen.",
@@ -11535,7 +11535,7 @@
           "19d39113b6": "Coding-Agenten die Steuerung des aktiven mobilen Emulators über Orca-CLI-Befehle ermöglichen.",
           "8aec2f99a0": "Emulatorverfügbarkeit aktualisieren",
           "ae1612c58c": "Verfügbarkeit",
-          "f9af91ea26": "„Neuer mobiler Emulator“ anzeigen und Agenten die Verbindung zum aktiven Emulator erlauben.",
+          "f9af91ea26": "„Neuen Mobilgeräte-Emulator erstellen“ anzeigen und Agenten die Verbindung zum aktiven Emulator erlauben.",
           "bc39d0f115": "Unterstützung für Mobilgeräte-Emulatoren in Orca und für Coding-Agenten konfigurieren.",
           "a4f1c82d90": "Deaktiviert",
           "b5e2d93e01": "Wird geprüft…",
@@ -11575,7 +11575,7 @@
           "5e2c7a1f84": "Smartphone-Größe beibehalten, um Umbrüche zu vermeiden, oder Desktop-Größe wiederherstellen. Später über „Wiederherstellen“ oder „Alle wiederherstellen“ im Banner anpassen.",
           "codeRefreshesAutomatically": "Der Code wird automatisch erneuert. Ein kopierter Code funktioniert bis zu 10 Minuten.",
           "legacyEncryption": "Verwendet ältere Verschlüsselung. Aktualisiere die Orca-App auf diesem Gerät.",
-          "olderPairingMethod": "Verwendet eine ältere Kopplungsmethode. Aktualisiere die Orca-App auf diesem Telefon.",
+          "olderPairingMethod": "Verwendet eine ältere Kopplungsmethode. Aktualisiere die Orca-App auf diesem Smartphone.",
           "5f539ff331": "Gekoppelte Smartphones"
         },
         "MobileSettingsPane": {
@@ -11824,8 +11824,8 @@
           "d2b3016c20": "Gemeinsam",
           "4611b78617": "Befehlsquelle",
           "c5a55a2d2e": "Erweitert",
-          "0ce113fd7b": "Lokale Skripte sind gespeichert, aber als Skriptquelle ist „Nur orca.yaml“ festgelegt.",
-          "7f78e5eea6": "Lokale Skripte sind gespeichert. Orca prüft noch orca.yaml, bevor eine Skriptquelle empfohlen werden kann.",
+          "0ce113fd7b": "Lokale Skripte sind gespeichert, aber als Befehlsquelle ist „Nur orca.yaml“ festgelegt.",
+          "7f78e5eea6": "Lokale Skripte sind gespeichert. Orca prüft noch orca.yaml, bevor eine Befehlsquelle empfohlen werden kann.",
           "2b6356e744": "Gespeichert",
           "81057d5f71": "Wird gespeichert…",
           "da37d6f10e": "Kopieren",
@@ -11925,7 +11925,7 @@
             "disconnected": "Verbinde diesen Host, um Projekte einzurichten",
             "error": "Host-Verbindung erfordert Aufmerksamkeit",
             "provisioning": "VM wird noch bereitgestellt",
-            "suspended": "Reaktiviere diese VM, um Projekte einzurichten",
+            "suspended": "Setze diese VM fort, um Projekte einzurichten",
             "waking": "VM wird aufgeweckt",
             "asleepWsl": "Dieser WSL-Host schläft. Wecke ihn auf, um Projekte einzurichten."
           }
