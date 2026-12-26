@@ -94,6 +94,26 @@ paints, a client answers for a remote Orca host only when that host advertises
 ² OpenCode's root record covers the visible session, and its child records are other open sessions,
 not subagents. Orca ignores them.
 
+## OSC 7577: resuming with status hooks off
+
+With hooks off, nothing tells Orca which conversation a pane holds, so a restart brings back an empty
+shell. [Program Resume](https://www.superlogical.com/rex/docs/build/program-resume) fills that gap: the
+program names the command that brings it back.
+
+- **Only with status hooks off.** With them on, no terminal gets a token and nothing changes.
+- **Agents:** Copilot, Kimi, pi and oh-my-pi (`server/program-status/program-resume-session.ts`), each
+  checked by running the real CLI in Orca on Linux. Add one only after the same check.
+- **Not Codex:** it withholds its command when started with `-c`, which Orca's wrapper passes, and a
+  token makes some versions unreadable in `/proc`, which Orca's folder-in-use check needs.
+- **Orca never runs the reported command.** It takes only the session id or transcript, then resumes
+  with its own command.
+- The daemon gives each terminal its own `OSC7577_TOKEN` and verifies reports against it
+  (`src/main/daemon/program-resume/`). The token never reaches main.
+- **A quit is a withdrawal followed by that process's exit**, and only then is its conversation
+  forgotten. A kill or shutdown withdraws nothing, and `/new` withdraws but keeps running.
+- **Not covered:** SSH, WSL and tmux panes, terminals run as root, and terminals of a daemon started by
+  an older Orca.
+
 ## Could an agent drop its hook for OSC 7501?
 
 Not today. OSC 7501 has no field for the prompt, tool input, assistant reply, model, or provider

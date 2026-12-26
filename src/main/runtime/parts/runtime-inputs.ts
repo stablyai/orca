@@ -72,6 +72,7 @@ export function runtimeInputs(
     onPtyStopped: given.onPtyStopped ?? null,
     onTerminalAgentStatus: given.onTerminalAgentStatus ?? null,
     onTerminalProgramStatusFacet: given.onTerminalProgramStatusFacet ?? null,
+    onTerminalProgramResume: given.onTerminalProgramResume ?? null,
     onTerminalSideEffects: given.onTerminalSideEffects ?? null,
     orchestrationEnvironmentTransport: given.orchestrationEnvironmentTransport ?? null,
     prepareAiVaultSessionResume: given.prepareAiVaultSessionResume ?? null,

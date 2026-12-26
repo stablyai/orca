@@ -5,6 +5,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
+import type { ProgramResumeChange } from '../../../shared/program-resume/command'
 import type { TerminalSpawnGate } from '../admission/terminal-spawn-gate'
 
 export type TerminalHostOptions = {
@@ -32,6 +33,7 @@ export type TerminalHostOptions = {
   onSessionReaped?: (sessionId: string) => void
   /** A watched foreground agent's process exited; the session itself lives on. */
   onSessionForegroundChange?: (sessionId: string) => void
+  onSessionProgramResume?: (sessionId: string, change: ProgramResumeChange) => void
   /** Use an injected file-log sink because detached daemon stdio is ignored. */
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
   // Finish shutdown checkpoints in-process before native teardown.

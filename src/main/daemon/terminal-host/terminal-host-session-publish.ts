@@ -137,6 +137,7 @@ export async function spawnAndPublishSession(
     uncHost: opts.cwd ? extractUncShareHost(opts.cwd) : undefined,
     // A WSL guest root rides only this live session's inventory row; it dies with the session.
     ...(wslDistro ? { onWslGuestRoot: (root) => recordRoot(root) } : {}),
+    onProgramResumeChange: (change) => deps.onSessionProgramResume?.(opts.sessionId, change),
     onExit: createSessionExitHandler(
       deps.onSessionExit,
       opts.sessionId,

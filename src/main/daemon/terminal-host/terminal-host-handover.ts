@@ -10,6 +10,7 @@ import {
   shutdownSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
+import type { TerminalHostOptions } from './terminal-host-options'
 import type { HandoverSessionRecord } from '../sessions/session-handover-state'
 import { resolveDaemonSessionScrollbackRows } from '../sessions/daemon-session-scrollback-window'
 import type { Session } from '../sessions/session'
@@ -42,6 +43,7 @@ export type TerminalHostHandoverAccess = {
   isAutomaticSession?: (sessionId: string) => boolean
   onAdoptedSessionsAdded?: (sessions: readonly { sessionId: string; automatic: boolean }[]) => void
   onAdoptedSessionExit: (sessionId: string) => void
+  onSessionProgramResume?: TerminalHostOptions['onSessionProgramResume']
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
 }
 

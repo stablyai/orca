@@ -61,7 +61,10 @@ export class TerminalStatusIngest {
       exits: Pick<AgentExits, 'forget'>
       observations: Pick<AgentStatusObservationSequencer, 'rebind'>
       rowTiming: Pick<StatusRowTiming, 'turnCompletedAt'>
-      programStatus: Pick<PaneProgramStatus, 'facets' | 'deferRecheck' | 'cancelRecheck'>
+      programStatus: Pick<
+        PaneProgramStatus,
+        'facets' | 'sessions' | 'deferRecheck' | 'cancelRecheck'
+      >
       interrupts: Pick<InterruptInference, 'settleClaudePromptBlocked'>
       refresh: Pick<TerminalEvidenceRefresh, 'refresh'>
       applier: Pick<AgentStatusApplier, 'apply'>
@@ -293,7 +296,8 @@ export class TerminalStatusIngest {
 
   private apply(report: TerminalReport): void {
     const { paneKey, tabId, worktreeId, connectionId, terminalHandle, payload } = report
-    const { providerSession, mainAgent } = preservedRowIdentity(report)
+    const { providerSession: recorded, mainAgent } = preservedRowIdentity(report)
+    const providerSession = this.parts.programStatus.sessions.sessionForReport(report, recorded)
     // Terminal observations cannot establish prompt-sent telemetry.
     this.parts.applier.apply(
       {

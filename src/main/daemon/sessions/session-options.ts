@@ -3,6 +3,8 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
+import type { ProgramResumeChange } from '../../../shared/program-resume/command'
+import type { SessionProgramResumeHandover } from '../program-resume/session-program-resume'
 import type { OutputPlaneHandoverHydration } from './session-handover-state'
 
 export type SessionOptions = {
@@ -11,6 +13,8 @@ export type SessionOptions = {
   incarnationId?: string
   /** Pre-populated VT checkpoint and output sequence for live daemon handover hydration. */
   handoverOutput?: OutputPlaneHandoverHydration
+  programResumeHandover?: SessionProgramResumeHandover
+  onProgramResumeChange?: (change: ProgramResumeChange) => void
   cols: number
   rows: number
   terminalHandle?: string

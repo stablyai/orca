@@ -9,6 +9,7 @@ import type { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { SessionTerminationController } from './session-termination-controller'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { createSessionInitialOutput } from './session-initial-output'
+import type { SessionProgramResume } from '../program-resume/session-program-resume'
 import type { SessionState } from '../protocol/daemon-rpc-contract'
 import { withWslShellReportedExit } from './session-wsl-shell-exit-marker'
 
@@ -100,6 +101,7 @@ export async function exportSessionHandoverRecord(
     readonly launchAgent: TuiAgent | null
     readonly wslDistro: string | null
     readonly ownerBackend?: PtyOwnerBackend
+    readonly programResume: SessionProgramResume
   },
   meta: RustPtySubprocessMeta | undefined,
   isDisposed: boolean,
@@ -124,6 +126,7 @@ export async function exportSessionHandoverRecord(
         launchAgent: session.launchAgent,
         wslDistro: session.wslDistro,
         ownerBackend: session.ownerBackend,
+        programResume: session.programResume.exportHandover(),
         appliedSize: outputPlane.getAppliedSize(),
         output,
         meta

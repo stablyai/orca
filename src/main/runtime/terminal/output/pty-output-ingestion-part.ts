@@ -105,6 +105,9 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
       case '2031-unsubscribe':
       case 'foreground-changed':
         terminalSideEffects.record(ptyId, { kind: fact.kind })
+        return
+      case 'program-resume':
+        this.deps.output.agentStatusPublisher.noteProgramResume(ptyId, fact)
     }
   }
 

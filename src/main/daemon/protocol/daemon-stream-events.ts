@@ -1,4 +1,5 @@
 import type { TerminalGitHubPRLink } from '../../../shared/terminal/links/terminal-github-pr-link-detector'
+import type { ProgramResumeChange } from '../../../shared/program-resume/command'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
@@ -62,6 +63,8 @@ export type DaemonTransientFact =
   | { kind: '2031-unsubscribe' }
   /** The foreground process exited or a late lookup found an agent; older mains ignore unknown kinds. */
   | { kind: 'foreground-changed' }
+  /** The terminal's verified OSC 7577 command; null once its program ends. Resent on every attach. */
+  | ({ kind: 'program-resume' } & ProgramResumeChange)
 
 export type TransientFactEvent = {
   type: 'event'

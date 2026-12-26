@@ -6,12 +6,14 @@ import type { HookStatusRows } from '../rows/hook-status-rows'
 import { ProgramStatusFacetStore } from './facet-store'
 import { PaneTimers } from './pane-timers'
 import { deferProgramStatusRecheck } from './program-status-recheck'
+import { ProgramSessions } from './program-sessions'
 
 const PROGRAM_STATUS_FACET_REPUBLISH_MS = 250
 
 /** Each pane's OSC 7501 facet, and the timers that republish it or re-offer a report that yielded to a hook. */
 export class PaneProgramStatus {
   readonly facets = new ProgramStatusFacetStore()
+  readonly sessions = new ProgramSessions()
   /** Retry yielded OSC 7501 reports when hook precedence expires; programs may not resend. */
   private readonly hookSilenceRechecks = new PaneTimers()
   /** Coalesce facet-only ticks that arrive at PTY chunk rate. */
@@ -66,17 +68,20 @@ export class PaneProgramStatus {
   /** The program ended with its pane asleep; a pending facet republish still finds the kept row. */
   endForSleep(paneKey: string): void {
     this.facets.delete(paneKey)
+    this.sessions.forget(paneKey)
     this.hookSilenceRechecks.cancel(paneKey)
   }
 
   forget(paneKey: string): void {
     this.facets.delete(paneKey)
+    this.sessions.forget(paneKey)
     this.hookSilenceRechecks.cancel(paneKey)
     this.republishes.cancel(paneKey)
   }
 
   move(from: string, toPaneKey: string): void {
     this.facets.move(from, toPaneKey)
+    this.sessions.move(from, toPaneKey)
     this.hookSilenceRechecks.move(from, toPaneKey)
     this.republishes.move(from, toPaneKey)
   }
@@ -85,5 +90,6 @@ export class PaneProgramStatus {
     this.hookSilenceRechecks.clear()
     this.republishes.clear()
     this.facets.clear()
+    this.sessions.clear()
   }
 }

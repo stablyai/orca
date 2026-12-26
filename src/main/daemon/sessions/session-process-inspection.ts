@@ -7,6 +7,8 @@ import type {
 import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { SessionFocusReport } from './session-focus-report'
 import { SessionLaunchNote } from './session-launch-note'
+import type { SessionOptions } from './session-options'
+import { SessionProgramResume } from '../program-resume/session-program-resume'
 import { SessionRepaintNudge } from './session-repaint-nudge'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
@@ -16,6 +18,7 @@ export abstract class SessionProcessInspection {
   abstract readonly sessionId: string
   /** Main's launch note for this process; Session feeds it the output that can retire it. */
   readonly launchNote = new SessionLaunchNote()
+  readonly programResume: SessionProgramResume
 
   readonly processNameIsSpawnFile: boolean
   readonly shellIsRootChild: boolean
@@ -34,7 +37,14 @@ export abstract class SessionProcessInspection {
   abstract get isAlive(): boolean
   abstract getAppliedSize(): { cols: number; rows: number } | null
 
-  constructor(protected readonly subprocess: SubprocessHandle) {
+  constructor(
+    protected readonly subprocess: SubprocessHandle,
+    opts: Pick<SessionOptions, 'programResumeHandover' | 'onProgramResumeChange'>
+  ) {
+    this.programResume = new SessionProgramResume(
+      { token: subprocess.programResumeToken, handover: opts.programResumeHandover },
+      (change) => opts.onProgramResumeChange?.(change)
+    )
     this.processNameIsSpawnFile = subprocess.processNameIsSpawnFile === true
     this.shellIsRootChild = subprocess.shellIsRootChild === true
   }
@@ -125,7 +135,8 @@ export abstract class SessionProcessInspection {
     assertSessionInputOpen(this)
   }
 
-  protected noteOutput(): void {
+  protected noteOutput(data: string): void {
+    this.programResume.observe(data)
     this.focusReport.finishGain()
     this._outputChunks += 1
     this._lastActivityAt = Date.now()

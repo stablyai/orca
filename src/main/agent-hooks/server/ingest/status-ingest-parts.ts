@@ -13,6 +13,7 @@ import { LocalHookIngest } from './local-hook-ingest'
 import { LocalHookNormalizer } from './local-hook-normalizer'
 import { OpenCodeSessionBindingLoop } from './opencode-session-binding-loop'
 import { ProgramPaneClaims } from './program-pane-claims'
+import { ProgramResumeIngest } from './program-resume-ingest'
 import { RelayedHookIngest } from './relayed-hook-ingest'
 import { SpoolHookReplay } from './spool-hook-replay'
 import { StructuredChildWork } from './structured-child-work'
@@ -191,6 +192,16 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     subscribers,
     attributionDiagnostics
   })
+  const programResume = new ProgramResumeIngest({
+    rows,
+    aliases,
+    programStatus,
+    agents,
+    endings,
+    commits,
+    persistence,
+    publisher
+  })
   const structuredStatus = new StructuredStatusIngest({
     rows,
     canonicalStatus,
@@ -241,6 +252,7 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     spool,
     launchIdentity,
     terminalStatus,
+    programResume,
     structuredStatus,
     structuredChildWork,
     relayedHooks,

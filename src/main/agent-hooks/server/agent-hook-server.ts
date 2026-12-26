@@ -219,6 +219,10 @@ export class AgentHookServer {
     this.parts.programStatus.ingestFacet(...args)
   }
 
+  ingestProgramResume(...args: Args<'programResume', 'ingest'>): Promise<void> {
+    return this.parts.programResume.ingest(...args)
+  }
+
   recordLaunchResumeIdentity(event: LaunchResumeIdentityEvent): void {
     this.parts.launchIdentity.record(event)
   }

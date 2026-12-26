@@ -6,6 +6,7 @@ import type { TerminalAgentStatusTarget } from './terminal-pane-attribution'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import type { ProgramResumeChange } from '../../../../shared/program-resume/command'
 import { programStatusStateOutlivesProgram } from '../../../../shared/program-status/protocol'
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
@@ -27,6 +28,7 @@ export type TerminalAgentStatusPublisherHost = {
   recordPromptLifecycle(ptyId: string, status: AgentStatus | null): void
   statusListener(): ((event: RuntimeTerminalAgentStatusEvent) => void) | null
   facetListener(): ((event: RuntimeTerminalProgramStatusFacetEvent) => void) | null
+  resumeListener(): ((paneKey: string, change: ProgramResumeChange) => void) | null
 }
 
 /** Tells the status rows what a terminal's in-band reports say, and renews the ones still standing. */
@@ -39,8 +41,28 @@ export class TerminalAgentStatusPublisher {
     { payload: ParsedAgentStatusPayload; trackedAt: number }
   >()
   private leaseTimer: ReturnType<typeof setInterval> | null = null
+  // A reattach resends the OSC 7577 command before its pane registers.
+  private readonly undeliveredResumes = new Map<string, ProgramResumeChange>()
 
   constructor(private readonly host: TerminalAgentStatusPublisherHost) {}
+
+  /** The daemon verified this command; the hook server decides whether its pane needs it. */
+  noteProgramResume(ptyId: string, change: ProgramResumeChange): void {
+    this.undeliveredResumes.set(ptyId, change)
+    this.deliverProgramResume(ptyId)
+  }
+
+  private deliverProgramResume(ptyId: string): void {
+    const change = this.undeliveredResumes.get(ptyId)
+    const targets = change === undefined ? [] : this.host.targetsOf(ptyId)
+    if (change === undefined || targets.length === 0) {
+      return
+    }
+    this.undeliveredResumes.delete(ptyId)
+    for (const { paneKey } of targets) {
+      this.host.resumeListener()?.(paneKey, change)
+    }
+  }
 
   publish(
     ptyId: string,
@@ -52,6 +74,7 @@ export class TerminalAgentStatusPublisher {
     /** False for rows projected from the screen: they are not the agent's own prompt state. */
     recordsPromptLifecycle = true
   ): void {
+    this.deliverProgramResume(ptyId)
     const facet = chunk.programStatusFacet
     if (chunk.payloads.length === 0 && facet === undefined) {
       return
@@ -194,6 +217,7 @@ export class TerminalAgentStatusPublisher {
   }
 
   forgetLiveFacet(ptyId: string): void {
+    this.undeliveredResumes.delete(ptyId)
     this.liveFacetPtyIds.delete(ptyId)
   }
 }

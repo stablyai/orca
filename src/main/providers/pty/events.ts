@@ -1,3 +1,4 @@
+import type { ProgramResumeChange } from '../../../shared/program-resume/command'
 import type { TerminalGitHubPRLink } from '../../../shared/terminal/links/terminal-github-pr-link-detector'
 
 export type PtyDataEvent = {
@@ -18,6 +19,7 @@ export type PtyTransientFact =
   | { kind: '2031-subscribe' }
   | { kind: '2031-unsubscribe' }
   | { kind: 'foreground-changed' }
+  | ({ kind: 'program-resume' } & ProgramResumeChange)
 
 export type PtyBackgroundStreamEvent =
   | {

@@ -20,6 +20,7 @@ import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
+import { PROGRAM_RESUME_TOKEN_ENV } from '../../../shared/program-resume/command'
 import { extractRustPtySubprocessMeta } from './rust-pty-subprocess-meta'
 
 export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOwner>
@@ -177,12 +178,11 @@ export function createDaemonPtySubprocessHandle(args: {
     shellPath: args.shellPath,
     shellCwd: args.spawnCwd,
     shellPathEnv: args.env.PATH,
+    programResumeToken: args.env[PROGRAM_RESUME_TOKEN_ENV],
     ...(slavePath ? { slavePath } : {}),
     ...(readForegroundGroup ? { readForegroundGroup } : {}),
     ...(readForegroundGroupAsync ? { readForegroundGroupAsync } : {}),
-    ...(args.startupCommandDeliveredInShellArgs
-      ? { startupCommandDeliveredInShellArgs: true }
-      : {}),
+    startupCommandDeliveredInShellArgs: args.startupCommandDeliveredInShellArgs,
     observeForeground: () => observePtyForeground(proc, () => !dead && !ioFailed && !masterRetired),
     getForegroundProcess: foreground.getForegroundProcess,
     confirmForegroundProcess: foreground.confirmForegroundProcess,

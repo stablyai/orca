@@ -78,6 +78,8 @@ export class DaemonServer {
       listSessions: () => this.host.listSessions(),
       ownsEndpoint: () => !this.endpoint.lost && !this.handover.isRetired
     })
+    const sendFact = (sessionId: string, fact: Parameters<typeof sendDaemonTransientFact>[3]) =>
+      sendDaemonTransientFact(this.attachments, this.streamDataBatcher, sessionId, fact)
     this.host = new TerminalHost({
       spawnSubprocess: options.spawnSubprocess,
       spawnGate: this.automaticWork.gate,
@@ -89,10 +91,8 @@ export class DaemonServer {
         options.onPtySessionExit?.(sessionId)
         this.lifecycle.reevaluateIdleShutdown()
       },
-      onSessionForegroundChange: (sessionId) =>
-        sendDaemonTransientFact(this.attachments, this.streamDataBatcher, sessionId, {
-          kind: 'foreground-changed'
-        })
+      onSessionForegroundChange: (id) => sendFact(id, { kind: 'foreground-changed' }),
+      onSessionProgramResume: (id, change) => sendFact(id, { kind: 'program-resume', ...change })
     })
     const streams = createDaemonSessionStreams({
       host: this.host,

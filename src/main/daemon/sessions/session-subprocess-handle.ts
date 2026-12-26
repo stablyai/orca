@@ -71,6 +71,8 @@ export type SubprocessHandle = {
   shellPath?: string
   shellCwd?: string
   shellPathEnv?: string
+  /** Verifies this terminal's OSC 7577 reports; it must never leave the daemon. */
+  programResumeToken?: string | undefined
   /** The PTY's foreground process group (tcgetpgrp); absent for ConPTY. */
   readForegroundGroup?: PtyForegroundGroupReader
   /** Async live tcgetpgrp query for Rust-backed POSIX PTYs. */

@@ -39,7 +39,8 @@ export function createTerminalOutputPublishers(
     isStoppedReversibly,
     recordPromptLifecycle: (ptyId, status) => input().agentPromptLifecycles.record(ptyId, status),
     statusListener: () => host.inputs.onTerminalAgentStatus,
-    facetListener: () => host.inputs.onTerminalProgramStatusFacet
+    facetListener: () => host.inputs.onTerminalProgramStatusFacet,
+    resumeListener: () => host.inputs.onTerminalProgramResume
   })
 
   const commandCodeCompletion = new CommandCodeCompletion({
