@@ -12,7 +12,7 @@ import type { FreedForkParents } from './codex-rollout-fork-links'
 import type {
   CodexForkIndexIncompleteReason,
   CodexRolloutHistoryReferences
-} from './codex-rollout-history-references'
+} from './codex-rollout-history-references-contract'
 import type {
   CodexRolloutReferencesRequest,
   CodexRolloutReferencesResponse,

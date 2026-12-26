@@ -42,6 +42,7 @@ import {
   forgetMobileNativeChatAppliedSessionOptionFill,
   useMobileNativeChatAppliedSessionOptionSeed
 } from './use-mobile-native-chat-applied-session-option-seed'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 export type MobileNativeChatSessionOptionsController = {
   optionSurface?: SessionOptionsSurface
@@ -88,7 +89,6 @@ type HookArgs = {
 }
 
 const EMPTY_SNAPSHOT: SessionOptionDescriptor[] = []
-const subscribeEmpty = (): (() => void) => () => {}
 const getEmptySnapshot = (): SessionOptionDescriptor[] => EMPTY_SNAPSHOT
 
 // Kept across remounts: the same session repeating its model and effort is not fresh evidence, and reapplying it would revert a newer pick.
@@ -237,7 +237,7 @@ export function useMobileNativeChatSessionOptions(
   }, [discoveredModels, entry])
 
   useEffect(() => {
-    if (!surface || !scopeKey || !agent || !catalog || !reportedModel) {
+    if (!surface || !scopeKey || !agent || !catalog || (!reportedModel && !reportedEffort)) {
       return
     }
     const currentModelDescriptor = surface.getSnapshot().find((row) => row.id === 'model')
@@ -271,7 +271,7 @@ export function useMobileNativeChatSessionOptions(
   ])
 
   const snapshot = useSyncExternalStore(
-    surface?.subscribe ?? subscribeEmpty,
+    surface?.subscribe ?? subscribeToNothing,
     surface?.getSnapshot ?? getEmptySnapshot,
     surface?.getSnapshot ?? getEmptySnapshot
   )

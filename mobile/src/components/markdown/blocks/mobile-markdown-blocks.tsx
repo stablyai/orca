@@ -4,17 +4,20 @@ import {
   mobileMarkdownNestedBlocks,
   mobileMarkdownParagraphImages
 } from './mobile-markdown-image-placement'
-import type { Code, List, Nodes, RootContent, Table } from 'mdast'
-import { Fragment, type ReactNode } from 'react'
-import { Pressable, Text as NativeText, View, type StyleProp, type TextStyle } from 'react-native'
+import type { Code, Heading, List, RootContent } from 'mdast'
+import { Fragment, type ReactNode, type RefCallback } from 'react'
+import {
+  Pressable,
+  Text as NativeText,
+  View,
+  type HostInstance,
+  type StyleProp,
+  type TextStyle
+} from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
 import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
-import { mobileMathMeasureText } from '../math/mobile-markdown-math-nodes'
-import {
-  mobileMarkdownTableColumnWidths,
-  TABLE_MEASURED_TEXT_SIZE
-} from './mobile-markdown-table-columns'
+import { renderTable } from './mobile-markdown-table'
 import {
   mobileMarkdownCardPlaceholderIndex,
   mobileMarkdownVisualPlaceholderIndex
@@ -26,7 +29,7 @@ import {
   renderInline,
   type MarkdownInlineContext
 } from '../parsing/mobile-markdown-inline'
-import { DEFAULT_MARKDOWN_TONE, scaledMarkdownText } from '../mobile-markdown-styles'
+import { scaledMarkdownText } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { codeFenceClosed } from './mobile-markdown-code-nodes'
 import { listItemReadsRtl, listNumberDigits } from './mobile-markdown-list-item-direction'
@@ -36,7 +39,6 @@ import { MobileMarkdownCallout } from './MobileMarkdownCallout'
 import { MobileMarkdownListMarker } from './MobileMarkdownListMarker'
 import { MobileMarkdownCodeBlock } from './MobileMarkdownCodeBlock'
 import { MobileMarkdownDetails } from './MobileMarkdownDetails'
-import { MobileMarkdownTable } from './MobileMarkdownEdgeFadeScroll'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { drawnBlock } from './mobile-markdown-drawn-blocks'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -70,6 +72,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   documentImages: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
+  /** Keeps a drawn heading's view, so an in-page link can scroll to it. */
+  headingRef?: (node: Heading) => RefCallback<HostInstance>
 }
 
 /** How a document draws an image: `inline` beside others in a row (its own width, no caption),
@@ -152,56 +156,6 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
   )
 }
 
-/** What a cell draws, with each formula as wide as it typesets rather than as its TeX. */
-function cellText(node: Nodes): string {
-  if (node.type === 'inlineMath') {
-    return mobileMathMeasureText(node.value)
-  }
-  return 'children' in node ? node.children.map(cellText).join('') : plainText(node)
-}
-
-function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): ReactNode {
-  const { styles } = ctx
-  const rows = node.children.map((row) => row.children)
-  // Rows lay out independently, so a shared width per column is what lines them up.
-  const columnWidths = mobileMarkdownTableColumnWidths(
-    rows.map((cells) => cells.map(cellText)),
-    (ctx.textScale * styles.tableCell.fontSize) / TABLE_MEASURED_TEXT_SIZE
-  )
-  // A table's cells set their own colour, so its spans keep the default palette.
-  const cellCtx = { ...ctx, tone: DEFAULT_MARKDOWN_TONE }
-  return (
-    <MobileMarkdownTable key={key} styles={styles}>
-      <View style={styles.table}>
-        {rows.map((cells, rowIndex) => (
-          <View key={rowIndex} style={styles.tableRow}>
-            {columnWidths.map((width, cellIndex) => (
-              <MarkdownText
-                key={cellIndex}
-                selectable
-                style={[
-                  styles.tableCell,
-                  rowIndex === 0 ? styles.tableHeader : null,
-                  cellIndex === columnWidths.length - 1 ? styles.tableCellLastColumn : null,
-                  rowIndex === rows.length - 1 ? styles.tableCellLastRow : null,
-                  scaledMarkdownText(styles.tableCell, ctx.textScale, ctx.lineSpacing),
-                  rowIndex === 0
-                    ? scaledMarkdownText(styles.tableHeader, ctx.textScale, ctx.lineSpacing)
-                    : null,
-                  ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
-                  { width, textAlign: node.align?.[cellIndex] ?? 'left' }
-                ]}
-              >
-                {renderInline(cells[cellIndex]?.children ?? [], cellCtx)}
-              </MarkdownText>
-            ))}
-          </View>
-        ))}
-      </View>
-    </MobileMarkdownTable>
-  )
-}
-
 function renderBlock(
   node: RootContent,
   key: number,
@@ -216,6 +170,9 @@ function renderBlock(
         {plainText(node)}
       </MarkdownText>
     )
+  }
+  if (node.type === 'table') {
+    return renderTable(node, key, ctx, depth)
   }
   const nested = mobileMarkdownNestedBlocks(node, depth)[0]
   switch (node.type) {
@@ -293,7 +250,7 @@ function renderBlock(
       ]
       return (
         renderImageHeading(node.children, key, ctx, style) ?? (
-          <MarkdownText key={key} selectable style={style}>
+          <MarkdownText key={key} ref={ctx.headingRef?.(node)} selectable style={style}>
             {renderInline(node.children, ctx)}
           </MarkdownText>
         )
@@ -344,8 +301,6 @@ function renderBlock(
       )
     case 'list':
       return renderList(node, key, ctx, depth)
-    case 'table':
-      return renderTable(node, key, ctx)
     case 'thematicBreak':
       return <View key={key} style={styles.rule} />
     case 'details':

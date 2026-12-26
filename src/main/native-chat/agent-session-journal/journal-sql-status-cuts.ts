@@ -8,10 +8,10 @@ import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import { isJournalSqlSkippedRequestRow } from './journal-request-boundary-row'
-import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import { isJournalSqlSkippedRequestRow } from './request-failures/journal-request-boundary-row'
+import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { JournalStatusItem } from './journal-status-items'
+import type { JournalStatusItem } from './status/journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
@@ -26,9 +26,9 @@ import {
   readJournalSqlTurnUsageLimitBetween,
   scanJournalRequestBoundary,
   type JournalCutRowBudget
-} from './journal-sql-usage-limit-lookup'
+} from './status/journal-sql-usage-limit-lookup'
 
-export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
+export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
 export function latestRequestBoundary(
@@ -119,8 +119,8 @@ function usageLimitCutForTurn(
   if (!limit) {
     return { bounded: false, cut: null }
   }
-  const chainResult = readUsageLimitChain(state, latest.item.itemId, latest.position, budget)
-  if (chainResult.bounded) {
+  const chainResult = readUsageLimitChain(state, latest.item.itemId, latest.position, { budget })
+  if (!chainResult) {
     return { bounded: true, cut: null }
   }
   const fence = state.itemFence(latest.item.itemId)
@@ -129,7 +129,7 @@ function usageLimitCutForTurn(
     bounded: false,
     cut: {
       turnItemId: latest.item.itemId,
-      chain: chainResult.chain,
+      ...chainResult,
       ...(fence === undefined ? {} : { fence }),
       ...(launchAccount ? { launchAccount } : {}),
       ...limit,
@@ -175,13 +175,22 @@ export function readUsageLimitChain(
   state: JournalSqlStatusContext,
   turnItemId: string,
   initialPosition: JournalStatusItem['position'],
-  budget?: JournalCutRowBudget,
+  { budget }: { budget?: JournalCutRowBudget } = {},
   acceptPredecessor?: (
     current: string,
     previous: JournalStatusItem,
     limit: AgentSessionUsageLimit
   ) => boolean
-): { bounded: boolean; chain: number } {
+): Pick<HostUsageLimitCut, 'chain' | 'refused'> | null {
+  const refused: NonNullable<HostUsageLimitCut['refused']> = []
+  const note = (item: JournalStatusItem['item'], limit: AgentSessionUsageLimit) => {
+    const launch = state.itemLaunchAccount(item.itemId)
+    const id = launch?.route === 'system' ? null : launch?.accountId
+    const end = readAgentJournalTurn(item.body)?.completedAt ?? item.recoveredAt
+    if (id !== undefined && end) {
+      refused.push({ ...limit, id, turnEndedAt: end })
+    }
+  }
   let current = state.displayed(turnItemId)
   let currentPosition = initialPosition
   let chain = 0
@@ -231,14 +240,14 @@ export function readUsageLimitChain(
         isJournalSqlSkippedRequestRow(state, candidate.item, commands)
     )
     if (prevScan.kind === 'bounded') {
-      return { bounded: true, chain }
+      return null
     }
     if (prevScan.kind !== 'found' || !readAgentJournalTurn(prevScan.candidate.item.body)) {
       break
     }
     const previous = prevScan.candidate
     if (!consumeJournalCutRow(budget)) {
-      return { bounded: true, chain }
+      return null
     }
     const limit = readJournalSqlTurnUsageLimitBetween(
       state,
@@ -264,12 +273,15 @@ export function readUsageLimitChain(
     if (acceptPredecessor && !acceptPredecessor(current.itemId, previous, limit)) {
       break
     }
+    if (!acceptPredecessor) {
+      note(previous.item, limit)
+    }
     chain++
     current = previous.item
     currentPosition = previous.position
     inputBound = ordinal
   }
-  return { bounded: false, chain }
+  return { chain, ...(refused.length && { refused }) }
 }
 
 export function readJournalSqlOrcaStopCut(

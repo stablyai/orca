@@ -7,10 +7,7 @@ import {
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import {
-  BrowserClientPageMetadataParams,
-  isChromeExtensionSchemeUrl
-} from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { isChromeExtensionSchemeUrl } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
@@ -159,35 +156,7 @@ export function prepareBrowserClientPageInventoryForAttach(
   return prepared.success ? prepared.data : undefined
 }
 
-/** Include user navigation so restored pages reopen where the guest was left. */
-export function recordBrowserClientPagePublishedUrl(
-  pages: ReadonlyMap<
-    string,
-    { generation: number; inventory: BrowserClientHostedPageInventory; metadataRevision?: number }
-  >,
-  params: unknown,
-  freedPages?: ReadonlyMap<
-    string,
-    { inventory: BrowserClientHostedPageInventory; metadataRevision?: number }
-  >
-): void {
-  const metadata = BrowserClientPageMetadataParams.safeParse(params)
-  if (!metadata.success) {
-    return
-  }
-  const { browserPageId, pageHostGeneration, revision, url } = metadata.data
-  const page = pages.get(browserPageId)
-  if (page && page.generation === pageHostGeneration) {
-    page.metadataRevision = Math.max(page.metadataRevision ?? 0, revision)
-    page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, url)
-    return
-  }
-  const freed = freedPages?.get(browserPageId)
-  if (freed && freed.inventory.pageHostGeneration === pageHostGeneration) {
-    freed.metadataRevision = Math.max(freed.metadataRevision ?? 0, revision)
-  }
-}
-
+/** Follows user navigation, so a restored page reopens where its guest was left. */
 export function updateBrowserClientPageInventoryCurrentUrl(
   inventory: BrowserClientHostedPageInventory,
   currentUrl: string

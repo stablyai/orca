@@ -1,6 +1,7 @@
 import { app } from 'electron'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
 /** Keep import badges on this desktop because its route jars are absent from server profile records.
@@ -62,7 +63,7 @@ function change(apply: (sources: StoredSources) => StoredSources | null): Promis
     try {
       const path = storePath()
       await mkdir(dirname(path), { recursive: true })
-      await writeFile(path, JSON.stringify(next))
+      await writeFileDurable(durableWriteTempPath(path), path, JSON.stringify(next))
     } catch {
       // A display-only badge must not make cookie import or clear fail.
     }

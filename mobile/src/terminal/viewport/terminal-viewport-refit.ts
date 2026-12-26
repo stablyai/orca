@@ -130,7 +130,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
             if (terminalUnsubsRef && !terminalUnsubsRef.current.has(handle)) {
               return
             }
-            // Why: prefer in-place updateViewport over resubscribe to keep the mobile subscriber record alive. See docs/mobile-presence-lock.md.
+            // Why: prefer in-place updateViewport over resubscribe to keep the mobile subscriber record alive.
             const rpc = clientRef.current
             const deviceToken = deviceTokenRef.current
             if (rpc && deviceToken && updateViewportCapabilityRef.current !== 'unsupported') {

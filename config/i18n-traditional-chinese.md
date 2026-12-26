@@ -55,6 +55,8 @@ The catalog lives at `src/renderer/src/i18n/locales/zh-Hant.json` and is maintai
 | generate / sample / DM         | 產生 / 範例 / 私訊                  |
 | connector / push with lease    | 連接器 / 使用 lease 推送            |
 | bot / Bots (Orca feature)      | bot / Bots，不用機器人              |
+| pin / unpin                    | 固定 / 取消固定                     |
+| worker (orchestration)         | 工作者                              |
 
 ## Style
 

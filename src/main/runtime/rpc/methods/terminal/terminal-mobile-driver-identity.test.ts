@@ -15,12 +15,8 @@ describe('mobile terminal driver identity boundary', () => {
       getForegroundProcess: async () => 'bash'
     })
     runtime.registerPty('pty-1', 'wt-1')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test registers a PTY and reads its runtime handle.
-    const internals = runtime as unknown as {
-      issuePtyHandle: (pty: unknown) => string
-      ptysById: Map<string, unknown>
-    }
-    const handle = internals.issuePtyHandle(internals.ptysById.get('pty-1'))
+    const { records } = runtime.parts
+    const handle = records.issuePtyHandle(records.ptysById.get('pty-1')!)
     const dispatcher = new RpcDispatcher({
       runtime,
       methods: [...TERMINAL_SEND_METHODS, ...TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS]

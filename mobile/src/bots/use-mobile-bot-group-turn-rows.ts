@@ -8,7 +8,7 @@ import {
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
   type BotGroupTurn
-} from '../../../src/shared/bots/bot-group'
+} from '../../../src/shared/bots/groups/bot-group'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupTurnRows } from './bot-group-operations'

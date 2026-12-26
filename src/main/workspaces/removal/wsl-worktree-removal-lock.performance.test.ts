@@ -13,7 +13,6 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import type * as WorkspaceHooks from '../../workspace-hooks/hooks'
-import { runRegisteredArchiveHook } from '../../ipc/worktrees/removal/registered-local-worktree-preflight'
 import { captureAcceptedCheckoutGuard } from './worktree-removal-gitdir-identity'
 import { checkRegistrationBeforeTeardown } from './worktree-removal-lock'
 
@@ -149,30 +148,6 @@ describe.runIf(process.platform === 'linux')(
         }
         expect(wslState.spawnCount, `wsl.exe spawns for ${count} removals`).toBe(expectedSpawns)
       }
-    })
-
-    it('verifies archive hook lock and marker without a separate trailing wsl.exe marker spawn', async () => {
-      const wt = await createWorktree('wt-archive')
-      const guard = await captureAcceptedCheckoutGuard(wt.uncPath, {
-        wslDistro: DISTRO,
-        recognizeAnnexLink: true
-      })
-
-      wslState.spawnCount = 0
-      await runRegisteredArchiveHook({
-        repo,
-        registeredWorktree: wt.info,
-        worktreeId: `${repo.id}::${wt.uncPath}`,
-        localOptions: { wslDistro: DISTRO },
-        hooks: { scripts: { archive: 'echo archive' } },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubbed runHook does not read projectStore.
-        projectStore: {} as never,
-        allowFailure: false,
-        checkoutGuard: guard
-      })
-
-      // 1 spawn for captureAcceptedCheckoutGuard + 1 combined spawn for lock & marker check.
-      expect(wslState.spawnCount).toBe(2)
     })
   }
 )

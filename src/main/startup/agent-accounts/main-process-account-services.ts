@@ -68,7 +68,7 @@ export async function initializeMainProcessAccountServices(
   core.claudeAccounts = services.claudeAccounts
   core.orcaAccount = createDesktopOrcaAccountService(openExternal)
   const orcaAccount = core.orcaAccount
-  // A paired client may sign this host in too (D3); the desktop keeps its own window sign-in.
+  // A paired client may sign this host in too; the desktop keeps its own window sign-in.
   installOrcaServerSignIn(async () => {
     const { OrcaServerSignIn } = await import('../../orca-profiles/orca-server-sign-in')
     return new OrcaServerSignIn({ account: orcaAccount })
@@ -81,7 +81,7 @@ export async function initializeMainProcessAccountServices(
   // Defer shared-home migration; compatibility launches re-arm non-destructive scans for new rollouts (#4444, #8612, #12480).
   core.codexSessionMigration.scheduleInitialRun()
   installProviderAccountCatalogWarmup(store)
-  await store.migrateLegacyOpenCodeGoApiKey({
+  await store.parts.preferences.migrateLegacyOpenCodeGoApiKey({
     has: hasOpenCodeGoApiKey,
     read: readOpenCodeGoApiKey,
     save: saveOpenCodeGoApiKey

@@ -84,7 +84,15 @@ export const larkPeopleRead = connectorRead(
         app: z.literal(true).optional().catch(undefined)
       })
     ),
-    groups: z.array(z.looseObject({ chatId: z.string(), name: z.string() })).optional(),
+    groups: z
+      .array(
+        z.looseObject({
+          chatId: z.string(),
+          name: z.string(),
+          nameShared: z.literal(true).optional().catch(undefined)
+        })
+      )
+      .optional(),
     complete: z.boolean().optional()
   })
 )

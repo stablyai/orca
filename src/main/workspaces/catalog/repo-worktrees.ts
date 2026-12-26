@@ -18,24 +18,22 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
-import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
+import { isWslMovedGitProject, WslMovedProjectCatalogError } from './wsl-moved-project-worktrees'
 import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availability'
 
 type LocalRepoWorktreeListOptions = {
   wslDistro?: string
   signal?: AbortSignal
+  /** Background callers only; see `GitWorktreeExecOptions`. */
+  keepDistrosStopped?: boolean
 }
 
 function hasLocalRepoWorktreeListOptions(options: LocalRepoWorktreeListOptions | undefined) {
-  return options?.wslDistro !== undefined || options?.signal !== undefined
-}
-
-export function isRepoRoot(repos: Repo[], resolvedTarget: string): boolean {
-  return repos.some(
-    (repo) =>
-      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-      areWorktreePathsEqual(repo.path, resolvedTarget)
+  return (
+    options?.wslDistro !== undefined ||
+    options?.signal !== undefined ||
+    options?.keepDistrosStopped === true
   )
 }
 
@@ -84,6 +82,13 @@ function assertLocalGitRoute(repo: Repo): void {
   }
 }
 
+// The kept local row of a moved project: its WSL host runs its Git, so reading here only loads wsl.exe.
+function assertNotWslHostOwned(repo: Repo): void {
+  if (isWslMovedGitProject(repo)) {
+    throw new WslMovedProjectCatalogError(repo)
+  }
+}
+
 async function listRoutedRepoWorktrees(
   repo: Repo,
   options: LocalRepoWorktreeListOptions | undefined,
@@ -96,6 +101,7 @@ async function listRoutedRepoWorktrees(
     return [createFolderWorktree(repo)]
   }
   assertLocalGitRoute(repo)
+  assertNotWslHostOwned(repo)
   const worktrees = hasLocalRepoWorktreeListOptions(options)
     ? await listLocal(repo.path, options)
     : await listLocal(repo.path)

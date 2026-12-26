@@ -6,14 +6,14 @@ import {
   botMemoryUpdatedSummary,
   type BotMemoryUpdatedNote,
   type BotMemoryUpdatedRow
-} from '../../../../../../src/shared/bots/bot-memory-updated-note'
+} from '../../../../../../src/shared/bots/soul-memory/bot-memory-updated-note'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useBotPanelOpener } from '../../../../bots/bot-item-open'
+import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
 import {
   MobileNativeChatDetailsSheet,
   MobileNativeChatSheetButton,

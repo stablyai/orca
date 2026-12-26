@@ -1,5 +1,4 @@
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -39,6 +38,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { worktreeGitRows } from '@/lib/workspace/ownership/worktree-git-rows'
 import { selectDetectedWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /** The one host registering `repoId`, which its listings stamp rows with; else undefined. */
 function soleRegistrationHostId(
@@ -50,8 +50,8 @@ function soleRegistrationHostId(
 }
 
 export function createUpdateWorktreeGitIdentity(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreeGitIdentity'] {
   return (worktreeId, identity, ownerHostId) => {
     let shouldPersistHostedReviewClear = false

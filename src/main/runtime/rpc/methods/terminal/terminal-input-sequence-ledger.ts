@@ -317,9 +317,9 @@ function rememberUnknown(session: Session, seq: number): void {
   }
 }
 
-const ledgers = new WeakMap<object, TerminalInputSequenceLedger>()
+const ledgers = new WeakMap<WeakKey, TerminalInputSequenceLedger>()
 
-export function getTerminalInputSequenceLedger(runtime: object): TerminalInputSequenceLedger {
+export function getTerminalInputSequenceLedger(runtime: WeakKey): TerminalInputSequenceLedger {
   let ledger = ledgers.get(runtime)
   if (!ledger) {
     ledger = new TerminalInputSequenceLedger()

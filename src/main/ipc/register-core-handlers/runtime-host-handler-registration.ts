@@ -1,9 +1,7 @@
 import { app } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import {
-  registerRuntimeEnvironmentHandlers,
-  invalidateRuntimeEnvironmentTransport
-} from '../runtime-environments/runtime-environments'
+import { registerRuntimeEnvironmentHandlers } from '../runtime-environments/runtime-environments'
+import { invalidateRuntimeEnvironmentTransport } from '../../runtime/environments/saved-runtime-environments'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 
 export async function registerRuntimeHostHandlers(

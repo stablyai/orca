@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { BotItemNoteEntry } from '../../../../../../shared/bots/bot-item-note'
+import type { BotItemNoteEntry } from '../../../../../../shared/bots/items/bot-item-note'
 import type { NativeChatTranscriptRowContext } from '../../messages/rows/NativeChatTranscriptRow'
 import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatTranscriptRowStack } from './NativeChatTranscriptItems'

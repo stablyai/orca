@@ -1,8 +1,8 @@
 import { acpInitializeRequest, type AcpSessionRuntimeOptions } from './acp-session-runtime-options'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
-import { AcpRpcError } from '../transport/acp-errors'
-import { AcpPromptRequest } from './acp-prompt-request'
+import { AcpAgentError, AcpRpcError } from '../transport/acp-errors'
+import { AcpPromptRequest, type AcpPromptRequestObserver } from './acp-prompt-request'
 import {
   callAcpSession,
   dispatchAcpSessionNotification,
@@ -44,6 +44,7 @@ export class AcpSessionRuntime {
     protected readonly options: AcpSessionRuntimeOptions = {}
   ) {
     this.prompts = new AcpPromptRequest(options.promptBusy, options.concurrentPrompts === true)
+    this.subscribe((event) => this.prompts.observe(event, this.started?.sessionId))
     this.peer = new AcpJsonRpcPeer(
       input,
       output,
@@ -68,9 +69,7 @@ export class AcpSessionRuntime {
 
   subscribe(listener: (event: AcpSessionEvent) => void): () => void {
     this.listeners.add(listener)
-    return () => {
-      this.listeners.delete(listener)
-    }
+    return () => this.listeners.delete(listener)
   }
 
   initialize(): Promise<Acp.InitializeResponse> {
@@ -163,28 +162,31 @@ export class AcpSessionRuntime {
     prompt: Acp.PromptRequest['prompt'],
     meta?: Meta,
     received?: (response: Acp.PromptResponse) => void,
-    rejected?: (error: unknown) => void
+    rejected?: (error: unknown) => void,
+    busyObserver?: AcpPromptRequestObserver
   ): Promise<Acp.PromptResponse> {
     const params: Acp.PromptRequest = { sessionId: this.sessionId(), prompt, ...withMeta(meta) }
-    return this.prompts.run((release) =>
-      this.call(
-        'session/prompt',
-        params,
-        Acp.PromptResponseSchema,
-        (response) => {
-          release()
-          received?.(response)
-        },
-        null,
-        {
-          rejected: (error) => {
-            if (!this.prompts.willRetry(error)) {
-              release()
-              rejected?.(error)
+    return this.prompts.run(
+      (release) =>
+        this.call(
+          'session/prompt',
+          params,
+          Acp.PromptResponseSchema,
+          (response) => {
+            release()
+            received?.(response)
+          },
+          null,
+          {
+            rejected: (error) => {
+              if (!this.prompts.willRetry(error)) {
+                release()
+                rejected?.(error)
+              }
             }
           }
-        }
-      )
+        ),
+      busyObserver
     )
   }
 
@@ -202,6 +204,16 @@ export class AcpSessionRuntime {
   steerSession(contentBlocks: Acp.PromptRequest['prompt'], clientUserMessageId: string) {
     const params = { sessionId: this.sessionId(), contentBlocks, clientUserMessageId }
     return this.call('session/steer', params, z.unknown(), undefined, 30_000)
+  }
+
+  /** Empty params add no input: a CodeBuddy that has the method refuses them as invalid. */
+  async probeSteerSession(): Promise<boolean> {
+    try {
+      await this.call('session/steer', {}, z.unknown(), undefined, 2_000)
+      return false
+    } catch (error) {
+      return error instanceof AcpAgentError && error.code === -32602
+    }
   }
 
   /** Stop and steering share this notification; the adapter owns their completion policy. */

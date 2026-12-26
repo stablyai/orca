@@ -29,10 +29,6 @@ function openCodeCommandAgent(launchCommand: string | undefined): 'opencode' | '
   return binary === 'opencode' || binary === 'opencode2' ? binary : null
 }
 
-export function isOpenCode2LaunchCommand(launchCommand: string | undefined): boolean {
-  return openCodeCommandAgent(launchCommand) === 'opencode2'
-}
-
 export function selectOpenCodeHookAgent(
   launchAgent: TuiAgent | undefined,
   launchCommand: string | undefined,

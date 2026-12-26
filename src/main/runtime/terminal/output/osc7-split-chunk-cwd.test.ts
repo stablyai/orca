@@ -4,10 +4,10 @@ import { TerminalOscCwdTitleScanner } from '../../../daemon/emulation/terminal-o
 
 class CwdProbeRuntime extends OrcaRuntimeService {
   trackedCwd(ptyId: string): string | undefined {
-    return this.terminalCwdByPtyId.get(ptyId)
+    return this.parts.records.terminalCwds.cwdOf(ptyId)
   }
   osc7ScanTail(ptyId: string): string | undefined {
-    return this.osc7ScanTailByPtyId.get(ptyId)
+    return this.parts.records.terminalCwds['scanTails'].get(ptyId)
   }
 }
 
@@ -21,8 +21,8 @@ it.each([
   for (let split = 1; split < output.length; split += 1) {
     const ptyId = `pty-${split}`
     runtime.registerPty(ptyId, 'repo::/wt', null)
-    runtime.onPtyData(ptyId, output.slice(0, split), 1)
-    runtime.onPtyData(ptyId, output.slice(split), 2)
+    runtime.parts.ingestion.onPtyData(ptyId, output.slice(0, split), 1)
+    runtime.parts.ingestion.onPtyData(ptyId, output.slice(split), 2)
     if (runtime.trackedCwd(ptyId) !== '/Users/me/proj') {
       missed.push(`runtime cwd @${split}`)
     }
@@ -40,14 +40,21 @@ it.each([
   expect(missed).toEqual([])
 })
 
-it.each(['\x1b', '\x1b]', '\x1b]7'])(
-  'drops a carried %j and stays on the fast path once the next chunk cannot complete ESC ] 7 ;',
-  (fragment) => {
-    const runtime = new CwdProbeRuntime(null)
-    runtime.registerPty('pty', 'repo::/wt', null)
-    runtime.onPtyData('pty', `$ ${fragment}`, 1)
-    expect(runtime.osc7ScanTail('pty')).toBe(fragment)
-    runtime.onPtyData('pty', 'x\x1b]2;open title', 2)
-    expect(runtime.osc7ScanTail('pty')).toBeUndefined()
-  }
-)
+it('updates the live cwd when a long percent-encoded OSC 7 is split before BEL', () => {
+  const cwd = `/${Array.from({ length: 8 }, () => 'é'.repeat(100)).join('/')}`
+  const runtime = new CwdProbeRuntime(null)
+  runtime.registerPty('pty', 'repo::/wt', null)
+  const scanner = new TerminalOscCwdTitleScanner({ pathFlavor: 'posix' })
+  const previous = '\x1b]7;file://localhost/tmp\x07'
+  const report = `\x1b]7;file://localhost${encodeURI(cwd)}`
+
+  runtime.parts.ingestion.onPtyData('pty', previous, 1)
+  scanner.scan(previous)
+  runtime.parts.ingestion.onPtyData('pty', report, 2)
+  scanner.scan(report)
+  expect([runtime.trackedCwd('pty'), scanner.cwd]).toEqual(['/tmp', '/tmp'])
+
+  runtime.parts.ingestion.onPtyData('pty', '\x07', 3)
+  scanner.scan('\x07')
+  expect([runtime.trackedCwd('pty'), scanner.cwd]).toEqual([cwd, cwd])
+})

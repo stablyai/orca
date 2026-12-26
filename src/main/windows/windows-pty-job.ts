@@ -135,7 +135,7 @@ export function terminatePtyJob(
   return 'terminated'
 }
 
-/** Null means unverifiable, never dead: shell exit closes the job even while its handle record survives until kill(). Tracked jobs include detached descendants; see docs/reference/ssh-execution-boundary.md. */
+/** Null means unverifiable, never dead: shell exit closes the job even while its handle record survives until kill(). Tracked jobs include detached descendants; see docs/agents-md-refs/ssh-execution-boundary.md. */
 export function listPtyJobProcessIds(proc: IPty): readonly number[] | null {
   const owned: SelfOwnedPty = proc
   if (typeof owned.listOwnedProcessIds === 'function') {

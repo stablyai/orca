@@ -110,8 +110,8 @@ export const CONNECTOR_SHARE_NAMES_FEATURE = 'shareNames'
  *  the cloud's contract keeps it. */
 export const CONNECTOR_SHARE_PHONES_FEATURE = 'shares.phones'
 
-/** Listed by this Orca, which keeps a reply outbox, and by a cloud that takes its `reply` events
- *  (design item 125). Its own constant, as the cloud's contract keeps it. */
+/** Listed by this Orca, which keeps a reply outbox, and by a cloud that takes its `reply` events.
+ *  Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 
 /** The cloud shows a usage-limit pause this Orca will resume (turn-ended `resumes`) as paused. Its
@@ -135,6 +135,9 @@ export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
 
 /** The cloud reads `source` on `/v1/connector/actions` to scope resolution strictly to that app. */
 export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
+
+/** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
+export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
 
 /** Cloud feature flag required to leave threads on Slack or Discord. */
 export const leaveThreadCloudFeature = (source: 'slack' | 'discord'): string =>

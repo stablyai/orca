@@ -1,7 +1,7 @@
 // A paired machine's host list is current only while this window stays in contact with it: a host
 // can stop idle while the window is away. On losing contact its hosts stop being followed; on
 // regaining it the list is read again (a read of the machine itself, which never wakes a host)
-// before anything automatic reaches them, so a reconnect never wakes an idle-stopped host (E9).
+// before anything automatic reaches them, so a reconnect never wakes an idle-stopped host.
 import {
   markRelayedWslMachineUnverified,
   noteRelayedWslMachineContactRegained,

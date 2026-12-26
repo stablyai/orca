@@ -3,7 +3,7 @@ import {
   releaseClaudeDispatchesUnansweredAtIdle
 } from './claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
-import { forgetRetiredWaiter } from '../dispatch/claude-structured-dispatch-waiters'
+import { forgetRetiredWaiter, forgetWaiter } from '../dispatch/claude-structured-dispatch-waiters'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import {
   claudeHasReplayContent,
@@ -11,11 +11,13 @@ import {
 } from '../journal/claude-structured-item-translation'
 import type {
   ClaudeDispatchWaiter,
+  ClaudeHeldSendState,
   ClaudeLateDispatchOutcome
 } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeDispatchContentKey } from '../dispatch/claude-structured-dispatch-content'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Settle provider-proven delivery independently of replay-row acceptance reconciliation. */
@@ -66,7 +68,7 @@ export function resolveClaudeReplayTurn(
     }
     const live = session.dispatchWaiters.find((candidate) => candidate.sentUuid === member)
     if (live) {
-      settleWaiter(session, live, member, onSettledLate, joinedTurn(session))
+      settleWaiter(session, live, member, onSettledLate, answeredTurnFor(session, live))
       continue
     }
     const late = session.retiredDispatchWaiters.find((candidate) => candidate.sentUuid === member)
@@ -152,7 +154,7 @@ export function resolveClaudeReplayTurn(
   if (isCompletedCommand && session.replayContentFallbackBlocked) {
     return null
   }
-  const waiter = uuid ? session.dispatchWaiters.shift() : undefined
+  const waiter = uuid ? session.dispatchWaiters[0] : undefined
   if (waiter && uuid) {
     settleWaiter(session, waiter, uuid, onSettledLate)
     return isUserReplay
@@ -176,7 +178,13 @@ function settleLiveDispatch(
   if (isUserReplay && joinsTurn) {
     session.translator?.turnCycle.confirmProviderCycle()
   }
-  settleWaiter(session, waiter, uuid, onSettledLate, joinsTurn ? joinedTurn(session) : undefined)
+  settleWaiter(
+    session,
+    waiter,
+    uuid,
+    onSettledLate,
+    joinsTurn ? answeredTurnFor(session, waiter) : undefined
+  )
   return isUserReplay && !joinsTurn
     ? { requestedAt: waiter.requestedAt, clientMessageId: waiter.clientMessageId }
     : null
@@ -189,10 +197,20 @@ function claudeResultUserMessageUuids(message: Record<string, unknown>): string[
     : []
 }
 
-/** The running turn a send joined: the provider's current turn, which another send opened. */
-function joinedTurn(session: ClaudeSession): AgentJournalAnsweredTurnIdentity | undefined {
-  const turn = session.translator?.turnCycle.identity
-  return turn ? { turn, via: 'steer' } : undefined
+/** The provider's current turn; output can open it for this send before the echo arrives. */
+function answeredTurnFor(
+  session: ClaudeSession,
+  waiter: ClaudeDispatchWaiter
+): AgentJournalAnsweredTurnIdentity | undefined {
+  const cycle = session.translator?.turnCycle
+  const turn = cycle?.identity
+  if (!turn) {
+    return undefined
+  }
+  const openedTurn =
+    waiter.clientMessageId !== null &&
+    cycle.userItemId === agentJournalSubmissionKey(waiter.clientMessageId)
+  return { turn, via: openedTurn ? 'start' : 'steer' }
 }
 
 function settleWaiter(
@@ -202,10 +220,7 @@ function settleWaiter(
   onSettledLate?: ClaudeLateDispatchSettlement,
   answeredInTurn?: AgentJournalAnsweredTurnIdentity
 ): void {
-  const index = session.dispatchWaiters.indexOf(waiter)
-  if (index !== -1) {
-    session.dispatchWaiters.splice(index, 1)
-  }
+  forgetWaiter(session, waiter)
   session.latestReadDispatchSequence = Math.max(
     session.latestReadDispatchSequence,
     waiter.dispatchSequence
@@ -243,7 +258,7 @@ function recoverLateIdentity(
 
 /** Retain send ownership until publication and its delivery receipts have both settled. */
 export function withClaudeReplaySettlements(
-  session: ClaudeSession | null,
+  session: ClaudeHeldSendState | null,
   settlements: ClaudeLateDispatchOutcome[],
   publish: () => void,
   report: (settlement: ClaudeLateDispatchOutcome) => void
@@ -263,8 +278,9 @@ export function withClaudeReplaySettlements(
         report(settlement)
       }
     } finally {
-      if (session) {
+      if (session && session.unreportedSettlements !== reported) {
         session.unreportedSettlements = reported
+        session.noteHeldSendsMoved?.()
       }
     }
   }

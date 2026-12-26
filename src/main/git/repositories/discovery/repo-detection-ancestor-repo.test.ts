@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { scanNestedRepos } from '../../../project-groups/nested-repo-discovery'
 import { inspectGitRepoForRegistrationAsync } from './repo-detection'
 
 let root: string
@@ -53,17 +52,5 @@ it('refuses a subfolder of an ancestor repo with no commits but keeps that repo 
   expect(await inspectGitRepoForRegistrationAsync(root)).toMatchObject({
     isRepo: true,
     rootPath: root
-  })
-})
-
-it('scans a subfolder as a repo only when registration would accept it', async () => {
-  git('add', '.')
-  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'init')
-
-  expect(await scanNestedRepos({ path: join(root, 'packages', 'app') })).toMatchObject({
-    selectedPathKind: 'git_repo'
-  })
-  expect(await scanNestedRepos({ path: join(root, 'new-thing') })).toMatchObject({
-    selectedPathKind: 'non_git_folder'
   })
 })

@@ -1,5 +1,5 @@
 import { accessSync, constants, readFileSync, readdirSync, statSync } from 'node:fs'
-import { access, readdir, readFile, stat } from 'node:fs/promises'
+import { access, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import {
   hasNativeExecutableMagic,
   isNativeExecutable,
@@ -106,14 +106,22 @@ async function isNativeExecutableAsync(path: string): Promise<boolean> {
 
 async function readAsync(
   read: CliFsRead,
-  options: AsyncCliFsReadOptions
+  options: AsyncCliFsReadOptions,
+  pathAllowed?: (path: string) => boolean
 ): Promise<CliFsReadResult> {
   const { signal } = options
   signal?.throwIfAborted()
   try {
     switch (read.kind) {
       case 'runnable':
-        return await isRunnableCommandAsync(read.platform, read.path, options)
+        if (pathAllowed && !pathAllowed(read.path)) {
+          return false
+        }
+        if (!(await isRunnableCommandAsync(read.platform, read.path, options))) {
+          return false
+        }
+        signal?.throwIfAborted()
+        return !pathAllowed || pathAllowed(await realpath(read.path))
       case 'file': {
         if (!(await stat(read.path)).isFile()) {
           return null
@@ -155,14 +163,15 @@ export function runCliFsReadsSync<T>(reads: CliFsReads<T>): T {
 
 export async function runCliFsReadsAsync<T>(
   reads: CliFsReads<T>,
-  options: AsyncCliFsReadOptions = {}
+  options: AsyncCliFsReadOptions = {},
+  pathAllowed?: (path: string) => boolean
 ): Promise<T> {
   const { signal } = options
   signal?.throwIfAborted()
   let step = reads.next()
   while (!step.done) {
     signal?.throwIfAborted()
-    const result = await readAsync(step.value, options)
+    const result = await readAsync(step.value, options, pathAllowed)
     signal?.throwIfAborted()
     step = reads.next(result)
   }

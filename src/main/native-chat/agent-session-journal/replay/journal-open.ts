@@ -43,14 +43,6 @@ export type JournalLoad = {
   damage: JournalDamage | null
 }
 
-export function replayJournal(db: Database.Database, sessionId: string): JournalLoad | null {
-  const epoch = readJournalSessionEpoch(db, sessionId)
-  if (epoch === null) {
-    return null
-  }
-  return foldJournalFromState(db, createJournalReducerState(sessionId, epoch))
-}
-
 /** The read is synchronous, like main's replay: it blocks once for one chat's saved records (its
  * frozen input prefix, then each outcome key's newest record), and nothing can interleave with it.
  * Admission comes first, so a newer chat is never folded. */
@@ -249,4 +241,4 @@ export function startJournalRowFold(
   return { add: input.untilDamage ? (entry) => add(entry) && damage === null : add, finish }
 }
 
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'

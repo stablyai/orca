@@ -17,7 +17,7 @@ import type {
   NativeChatNotesStatus,
   useNativeChatNotesEditor
 } from './use-native-chat-notes-editor'
-import { observeNativeChatPrimaryComposerIn } from '../../composer/focus/native-chat-composer-destination'
+import { observeNativeChatPrimaryComposerIn } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import {
   attachNativeChatNotes,
   nativeChatNotesCloseErrorText,
@@ -26,6 +26,8 @@ import {
   type NativeChatMediaLoaded,
   type NativeChatNotesDestination
 } from './native-chat-notes-handoff'
+
+const NOTES_ROOT = '[data-native-chat-notes-root], [data-native-chat-root]'
 
 type Editor = ReturnType<typeof useNativeChatNotesEditor>
 
@@ -107,8 +109,7 @@ export function useNativeChatNotesDelivery({
     unsubscribeObserverRef.current = null
   }
   const resolveDestination = (): NativeChatNotesDestination | null => {
-    const root =
-      opener.current?.closest<HTMLElement>('[data-native-chat-root]') ?? chatRootRef.current
+    const root = opener.current?.closest<HTMLElement>(NOTES_ROOT) ?? chatRootRef.current
     if (root) {
       chatRootRef.current = root
     }
@@ -131,8 +132,7 @@ export function useNativeChatNotesDelivery({
       stopObservingPrimary()
       return
     }
-    const root =
-      opener.current?.closest<HTMLElement>('[data-native-chat-root]') ?? chatRootRef.current
+    const root = opener.current?.closest<HTMLElement>(NOTES_ROOT) ?? chatRootRef.current
     if (!root) {
       return
     }

@@ -1,8 +1,9 @@
 import { text } from 'node:stream/consumers'
-import { captureLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { captureLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import { checkCopiedAddress } from '../setup/claude-profile-copied-address'
 import { wslClaudeProfile } from './claude-profile-wsl-paths'
 import { provisionWslClaudeAccountProfile } from './claude-profile-wsl-provision'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Runs inside a WSL distro on Orca's pinned Node: `<guest home> <distro> <account id>`.
 async function main(): Promise<void> {
@@ -30,6 +31,6 @@ async function main(): Promise<void> {
   }
 }
 void main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : String(error))
+  console.error(errorMessage(error))
   process.exitCode = 1
 })
