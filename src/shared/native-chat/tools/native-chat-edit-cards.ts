@@ -20,6 +20,16 @@ export function nativeChatEditFilePatchText(lines: readonly NativeChatEditLine[]
     .join('\n')
 }
 
+/** A created file's own text; null when the card doesn't hold the whole file. */
+export function nativeChatCreatedFileText(file: NativeChatEditFile): string | null {
+  const isWholeFile =
+    file.changeKind === 'added' &&
+    !file.truncated &&
+    file.lines.length > 0 &&
+    file.lines.every((line) => line.kind === 'add')
+  return isWholeFile ? file.lines.map((line) => line.text).join('\n') : null
+}
+
 const normalizedEdits = new WeakMap<
   NativeChatBlock,
   {
