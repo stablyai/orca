@@ -26,10 +26,7 @@ import {
   listWslMovePanes,
   type WslMoveGateFactSources
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-gate-facts'
-import {
-  classifyWslGuestPaneForeground,
-  readWslGuestPaneShellCwd
-} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-guest-foreground'
+import { classifyWslGuestPaneForeground } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-guest-foreground'
 import {
   listWslMoveSleptSessionPanes,
   readWslMoveSleptScrollbackFromHistory,
@@ -42,10 +39,7 @@ import { wslMoveOpenableTabs } from '../../persistence/moving-wsl-projects/manif
 import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { scheduleWslMoveRewriteRetry } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
-import {
-  captureWslMoveRestoreHints,
-  type WslMoveRestoreHintPane
-} from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-restore-hints'
+import { captureWslMoveRestoreHints } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-restore-hints'
 import {
   isWslMoveProjectFenced,
   wslMoveProjectRefForWorkspace
@@ -53,14 +47,19 @@ import {
 import { buildWslMoveShellHistoryBlobs } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-shell-history-blobs'
 import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/process-inspection'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { getWorktreeMirrorDistro } from '../../workspaces/execution-host/project-runtime-git-options'
 import { fullAppWindows, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
+import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
+import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
+import { readWslMovePaneShellCwds } from './wsl-move-pane-shell-cwds'
+import { relayedPhoneHold, type RelayedPhoneRegistry } from './wsl-move-relayed-phones'
 import type { WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { connectWslMoveHost } from './wsl-move-host-wiring'
 import {
@@ -94,8 +93,19 @@ const unsavedEditsKeeper =
       cutover
     )
 
+const isMainWindow = (senderId: number): boolean => mainWindowWebContents()?.id === senderId
+
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
-export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
+export function registerWslMoveWiring(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  pairedDevices: () => RelayedPhoneRegistry | null
+): void {
+  const phoneHold = () => relayedPhoneHold(pairedDevices(), Date.now())
+  const moveDeps = (hostConnect: WslMoveHostConnectMode): WslMoveDriverDeps => ({
+    ...createWslMoveDriverDeps(store, runtime, hostConnect, 'move'),
+    relayedPhonesLoseProjects: () => phoneHold() === 'relayed-phone'
+  })
   setWslMoveReloadableWindows(() =>
     fullAppWindows().map(({ window }) => wslMoveReloadableWindow(window.webContents))
   )
@@ -105,38 +115,16 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
     runtime.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
   })
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
+  registerWslMoveStayingHandOver(store, runtime)
   registerWslMoveHandlers(
     () => app.getPath('userData'),
-    (senderId) => mainWindowWebContents()?.id === senderId,
-    () => createWslMoveDriverDeps(store, runtime, 'user', 'move'),
+    isMainWindow,
+    () => moveDeps('user'),
     () => store.getSettings()
   )
-  registerWslMoveWorktreeRepairHandler(
-    store,
-    (senderId) => mainWindowWebContents()?.id === senderId
-  )
-  registerWslMoveOrchestrator(store, (hostConnect) =>
-    createWslMoveDriverDeps(store, runtime, hostConnect, 'move')
-  )
-}
-
-/** Each live bridge pane's shell folder, one process read per distro. */
-async function readWslMovePaneShellCwds(
-  panes: readonly WslMoveRestoreHintPane[]
-): Promise<Map<string, string>> {
-  const cwds = new Map<string, string>()
-  const distros = new Set(panes.flatMap((pane) => (pane.wslDistro ? [pane.wslDistro] : [])))
-  for (const distro of distros) {
-    const rows = await readWslGuestProcessTable(distro)
-    for (const pane of panes) {
-      const cwd =
-        rows && pane.wslDistro === distro ? readWslGuestPaneShellCwd(rows, pane.paneKey) : null
-      if (cwd) {
-        cwds.set(pane.paneKey, cwd)
-      }
-    }
-  }
-  return cwds
+  registerWslMoveWorktreeRepairHandler(store, isMainWindow)
+  registerWslMoveKeptEditsHandler(store, runtime, () => app.getPath('userData'), isMainWindow)
+  registerWslMoveOrchestrator(store, moveDeps, phoneHold)
 }
 
 export function createWslMoveDriverDeps(
@@ -177,19 +165,21 @@ export function createWslMoveDriverDeps(
         }
       : {}),
     scrollbackBytes: async (tabId, leafId) =>
-      (await store.statTerminalScrollbackSnapshotSize(
+      (await store.parts.sessions.statTerminalScrollbackSnapshotSize(
         makeTerminalScrollbackSnapshotRef(tabId, leafId)
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
     dispatches: () =>
-      (runtime.getExistingOrchestrationDb()?.listLegacyWorkerTerminalRecoveryRows() ?? []).map(
-        (row) => ({
-          dispatchId: row.dispatch_id,
-          worktreeId: row.worktree_id,
-          state: row.worker_state
-        })
-      )
+      (
+        runtime
+          .getExistingOrchestrationDb()
+          ?.terminalRecovery.listLegacyWorkerTerminalRecoveryRows() ?? []
+      ).map((row) => ({
+        dispatchId: row.dispatch_id,
+        worktreeId: row.worktree_id,
+        state: row.worker_state
+      }))
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>
@@ -202,7 +192,8 @@ export function createWslMoveDriverDeps(
       repos: store.getRepos(),
       folderWorkspaces: store.getFolderWorkspaces(),
       projectGroups: store.getProjectGroups(),
-      savedTabs: wslMoveOpenableTabs(store)
+      savedTabs: wslMoveOpenableTabs(store),
+      gitDistroOf: (repo) => getWorktreeMirrorDistro(store, repo)
     }),
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
@@ -277,7 +268,7 @@ export function createWslMoveDriverDeps(
           )
         )
     },
-    snapshots: store,
+    snapshots: store.parts.orcadSourceExport,
     sleptScrollback: (panes, distro, migrationId, workspaceIds, reported, mappedDrives) =>
       readWslMoveSleptScrollbackFromHistory(
         new HistoryReader(getDaemonHistoryDir()),

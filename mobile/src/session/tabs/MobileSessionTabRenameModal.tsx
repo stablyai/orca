@@ -1,19 +1,14 @@
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import { useState } from 'react'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
 import { useDraftRenameSheet } from '../../components/rename/use-draft-rename-sheet'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useWorkspaceHostName } from '../../worktree/execution-hosts/use-workspace-host-name'
-import type { MobileSessionController } from '../use-mobile-session-controller'
 
 export type MobileSessionTabRenameModalController = Pick<
-  MobileSessionController,
-  | 'hostId'
-  | 'renameTarget'
-  | 'setRenameTarget'
-  | 'handleRename'
-  | 'terminalRenameWrite'
-  | 'chatRenameWrite'
+  MobileSessionGroups,
+  'route' | 'sheets' | 'closeActions'
 >
 
 /** Renames a terminal or a chat; the desktop's name is the one every client shows. */
@@ -23,7 +18,9 @@ export function MobileSessionTabRenameModal({
   controller: MobileSessionTabRenameModalController
 }) {
   const t = useMobileTranslation()
-  const { hostId, renameTarget, setRenameTarget, handleRename } = controller
+  const { hostId } = controller.route
+  const { renameTarget, setRenameTarget } = controller.sheets
+  const { handleRename } = controller.closeActions
   // The sheet keeps its words while it slides away.
   const [shown, setShown] = useState(renameTarget)
   if (renameTarget && renameTarget !== shown) {
@@ -37,8 +34,10 @@ export function MobileSessionTabRenameModal({
         ? `chat-rename:${hostId}:${renameTarget.sessionId}`
         : `terminal-rename:${hostId}:${renameTarget.handle}`,
     currentName: renameTarget?.title ?? '',
-    blockedOffline: (chat ? controller.chatRenameWrite : controller.terminalRenameWrite)
-      .blockedOffline,
+    blockedOffline: (chat
+      ? controller.closeActions.chatRenameWrite
+      : controller.closeActions.terminalRenameWrite
+    ).blockedOffline,
     hostName: useWorkspaceHostName(hostId),
     failureMessage: (reason) =>
       chat

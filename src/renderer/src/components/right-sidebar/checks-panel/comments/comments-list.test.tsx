@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
   GitHubCommentResult,
@@ -10,6 +11,7 @@ import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-
 import { PRCommentsList } from './comments-list'
 import { useChecksPanelCommentMutations } from './use-checks-panel-comment-mutations'
 
+beforeEach(() => useAppStore.setState({ addPRConversationComment: post }))
 afterEach(cleanup)
 
 const prRepo = { host: 'github.com', owner: 'acme', repo: 'widgets' }
@@ -18,34 +20,38 @@ const reviewKey = (prNumber: number) =>
   checksPanelAsyncResultKey('widgets', 'main', prNumber, prRepo, 'head')
 let shownKey = ''
 
+type CommentGroups = Parameters<typeof useChecksPanelCommentMutations>[0]
+type FixtureFields<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends object
+    ? { [Key in keyof T]?: FixtureFields<T[Key]> }
+    : T
+
+function panelGroups(value: FixtureFields<CommentGroups>): CommentGroups {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies every field posting a comment reads.
+  return value as CommentGroups
+}
+
 function Panel({ prNumber, comments }: { prNumber: number; comments?: PRComment[] }) {
   shownKey = reviewKey(prNumber)
-  const { handleAddPRComment } = useChecksPanelCommentMutations({
-    activeWorktree: null,
-    addPRConversationComment: post,
-    addPRReviewCommentReply: post,
-    branch: 'main',
-    commentsDisabledReason: undefined,
-    commentsRef: { current: [] },
-    confirm: async () => true,
-    isCurrentAsyncResult: (key) => key === shownKey,
-    pr: {
-      number: prNumber,
-      title: 'Widgets',
-      state: 'open',
-      url: '',
-      checksStatus: 'success',
-      updatedAt: '',
-      mergeable: 'MERGEABLE',
-      headSha: 'head',
-      prRepo
-    },
-    prCacheKey: 'widgets',
-    prNumber,
-    repo: { id: 'widgets', path: '/widgets', displayName: '', badgeColor: '', addedAt: 0 },
-    setComments: () => {},
-    setPRCommentReaction: async () => true
-  })
+  const { handleAddPRComment } = useChecksPanelCommentMutations(
+    panelGroups({
+      workspace: {
+        activeWorktree: null,
+        branch: 'main',
+        repo: { id: 'widgets', path: '/widgets' }
+      },
+      panel: { confirm: async () => true },
+      commentsRead: { commentsRef: { current: [] }, setComments: () => {} },
+      review: {
+        pr: { number: prNumber, headSha: 'head', prRepo },
+        prCacheKey: 'widgets',
+        prNumber
+      },
+      activeRead: { isCurrentAsyncResult: (key) => key === shownKey },
+      commentResolution: { commentsDisabledReason: undefined }
+    })
+  )
   return (
     <TooltipProvider>
       <PRCommentsList

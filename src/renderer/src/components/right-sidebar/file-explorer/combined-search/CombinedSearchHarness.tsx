@@ -8,7 +8,7 @@ import {
   getTextSearchTooLongMessage
 } from '../content-search/useFileSearchRunner'
 import { buildSearchRows } from '../content-search/search-rows'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { CombinedSearchResults } from './CombinedSearchResults'
 import { CombinedSearchStrip } from './CombinedSearchStrip'
 import {

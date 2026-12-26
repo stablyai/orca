@@ -221,15 +221,25 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     summary: AgentSessionStatusSummary,
     options: StructuredAgentSessionStatusObserverOptions
   ): void => {
+    const turnEnded =
+      summary.status === 'idle' &&
+      options.previousStatus !== undefined &&
+      options.previousStatus !== 'idle'
     if (
       options.replay ||
       options.firstInputSubmissionKey === null ||
-      summary.status !== 'working'
+      (summary.status !== 'working' && !turnEnded)
     ) {
       return
     }
     try {
       const record = deps.getStore()?.getRecord(summary.sessionId)
+      if (record && turnEnded) {
+        void providerNamer
+          .adoptOwnTitle(record)
+          .catch((error: unknown) => warn(record.sessionId, error))
+        return
+      }
       if (!record || attempted.get(summary.sessionId) === contextId(record)) {
         return
       }

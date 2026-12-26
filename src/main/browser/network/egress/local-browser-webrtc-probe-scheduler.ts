@@ -21,8 +21,7 @@ export {
   setBaselineRecoveryCallback,
   type ActiveNativeProbe,
   type ProbeWaiter,
-  type QueuedProbeRequest,
-  type SessionProbeScheduler
+  type QueuedProbeRequest
 }
 
 export const MAX_CONCURRENT_PROXY_PROBES = 8

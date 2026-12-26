@@ -69,6 +69,7 @@ import {
 } from './schemas/telemetry-feature-education-event-schemas'
 import { workflowOutcomeEventSchemas } from './schemas/telemetry-workflow-outcome-schemas'
 import {
+  botItemRestoreOutcomeSchema,
   chatUiFeatureTipActionSchema,
   chatUiFeatureTipExposureSchema,
   agentDefaultSurfaceChangedSchema,
@@ -208,6 +209,7 @@ export const eventSchemas = {
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
+  bot_item_restore_outcome: botItemRestoreOutcomeSchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 
   telemetry_opted_in: telemetryOptedInSchema,

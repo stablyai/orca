@@ -31,6 +31,14 @@ export function wslMoveBrowserLoginsNotCarried(reason: string, t: Translate = tr
       )
 }
 
+/** The preview's note for phones another computer connects; it can't show them this one's WSL hosts. */
+export function wslMoveRelayedPhonesCopy(t: Translate = translate): string {
+  return t(
+    'wslMove.preview.relayedPhones',
+    'Phones connected through another computer won’t see these projects after the move.'
+  )
+}
+
 export function wslMoveRefusalMessage(
   refusal: WslMoveRefusal,
   distro: string,

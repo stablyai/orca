@@ -51,7 +51,7 @@ export async function settleStructuredMailSends(input: {
   let observedAccepted = false
   // A card's rows settle together, against one observation taken after any withdrawal.
   const cards = new Map<string, StructuredMailSendRow[]>()
-  for (const row of db.getStructuredMailSends(mailboxHandle)) {
+  for (const row of db.structuredMailSends.getStructuredMailSends(mailboxHandle)) {
     const key = `${row.session_id}\0${row.operation_id}`
     const card = cards.get(key)
     if (card) {
@@ -206,7 +206,9 @@ async function joinAdmittedCards(
         observed.set(cardKey, card)
       }
       const [joined] =
-        card.state.kind === 'absent' ? [row] : db.moveStructuredMailSends([row], cardId)
+        card.state.kind === 'absent'
+          ? [row]
+          : db.structuredMailSends.moveStructuredMailSends([row], cardId)
       if (joined && joined.operation_id === cardId) {
         cards.set(cardKey, [...(cards.get(cardKey) ?? []), joined])
       } else {
@@ -219,7 +221,7 @@ async function joinAdmittedCards(
 
 /** The mailbox's attempt for this message is still this one, for this chat. */
 function isCurrentAttempt(db: OrchestrationDb, row: StructuredMailSendRow): boolean {
-  const current = db.getStructuredMailSend(row.mailbox_handle, row.message_id)
+  const current = db.structuredMailSends.getStructuredMailSend(row.mailbox_handle, row.message_id)
   return current?.operation_id === row.operation_id && current.session_id === row.session_id
 }
 

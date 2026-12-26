@@ -12,19 +12,24 @@ export function withOneEntryPerOpenFile(
     return payload
   }
   const openFilesByWorktree = Object.fromEntries(
-    Object.entries(saved.openFilesByWorktree).map(([owner, files]) => {
-      const kept = new Map<string, PersistedOpenFile>()
-      for (const file of files) {
-        const key = editorFileKey(file)
-        const first = kept.get(key)
-        // A preview tab is replaced by the next file opened; a tab the user kept must not be.
-        if (!first || (first.isPreview && !file.isPreview)) {
-          kept.set(key, file)
-        }
-      }
-      return [owner, [...kept.values()]]
-    })
+    Object.entries(saved.openFilesByWorktree).map(([owner, files]) => [
+      owner,
+      oneEntryPerOpenFile(files)
+    ])
   )
   const workspaceSession = { ...saved, openFilesByWorktree }
   return { ...payload, dormantState: { ...dormantState, workspaceSession } }
+}
+
+export function oneEntryPerOpenFile(files: readonly PersistedOpenFile[]): PersistedOpenFile[] {
+  const kept = new Map<string, PersistedOpenFile>()
+  for (const file of files) {
+    const key = editorFileKey(file)
+    const first = kept.get(key)
+    // A preview tab is replaced by the next file opened; a tab the user kept must not be.
+    if (!first || (first.isPreview && !file.isPreview)) {
+      kept.set(key, file)
+    }
+  }
+  return [...kept.values()]
 }
