@@ -13,6 +13,7 @@ import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-d
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { pairedDesktopInstanceId } from '../../ipc/runtime-environments/connections/paired-desktop-instance-id'
 import { relayedPhoneKey, unavailable, type RelayedPhone } from './mobile-desktop-relay-link'
+import { RelayedAccessRefusal } from './relayed-access-refusal'
 
 const SyncResultSchema = lazyZodSchema(() =>
   z.object({
@@ -116,11 +117,9 @@ export function relayedGrantOf(
   const key = relayedPhoneKey(phone)
   const grant = grants.grants.get(key)
   if (!grant || grants.refused.has(key)) {
-    throw unavailable(
-      runtimeClient
-        ? 'The server does not accept this computer.'
-        : 'The server does not accept this phone.'
-    )
+    throw runtimeClient
+      ? new RelayedAccessRefusal('The server does not accept this computer.')
+      : unavailable('The server does not accept this phone.')
   }
   return { grant, refused: grants.refused }
 }

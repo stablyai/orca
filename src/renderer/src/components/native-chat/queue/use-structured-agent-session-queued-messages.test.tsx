@@ -7,18 +7,18 @@ import { headSendableQueuedMessageCard } from '../../../../../shared/agent-sessi
 import {
   dropStructuredAgentSessionSends,
   resetStructuredAgentSessionSendsForTests
-} from '../session/structured/delivery/structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import {
   getStructuredAgentSessionPendingSends,
   updateStructuredAgentSessionPendingSend
-} from '../session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   beginSend,
   finish,
   handBack,
   retainUnconfirmed
-} from '../session/structured/delivery/structured-agent-session-send-runtime'
-import { takeStructuredAgentSessionSendSlot } from '../session/structured/delivery/structured-agent-session-send-slot'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
+import { takeStructuredAgentSessionSendSlot } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 
 afterEach(() => {

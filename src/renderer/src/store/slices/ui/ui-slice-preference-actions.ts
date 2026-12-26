@@ -272,6 +272,9 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
 
     agentDashboardDrawerOpen: false,
     setAgentDashboardDrawerOpen: (open) => set({ agentDashboardDrawerOpen: open }),
+    agentDashboardDialogWorktreeId: null,
+    setAgentDashboardDialogWorktreeId: (worktreeId) =>
+      set({ agentDashboardDialogWorktreeId: worktreeId }),
     statusBarVisible: true,
     setStatusBarVisible: (v) => {
       window.api.ui.set({ statusBarVisible: v }).catch(console.error)
@@ -300,7 +303,10 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       set({ usageMachine })
     },
     usageQuotaWindow: 'auto',
-    setUsageQuotaWindow: (usageQuotaWindow) => set({ usageQuotaWindow }),
+    setUsageQuotaWindow: (usageQuotaWindow) => {
+      window.api.ui.set({ usageQuotaWindow }).catch(console.error)
+      set({ usageQuotaWindow })
+    },
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       // Why: choosing either mode discovers the selector; old hosts never arm the new notice.

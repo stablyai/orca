@@ -13,7 +13,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { room, setup } from '../../../../bots/bot-group-recovery.test-fixture'
+import { room, setup } from '../../../../bots/groups/bot-group-recovery.test-fixture'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../../../../runtime/rpc/methods/structured-agent-session-cancel-method'
 import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 

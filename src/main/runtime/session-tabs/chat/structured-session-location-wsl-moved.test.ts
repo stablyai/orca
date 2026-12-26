@@ -24,6 +24,7 @@ import {
   openTopologyStore
 } from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { agentModelCatalogDeps } from './agent-model-catalog-deps'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fs>()
@@ -36,7 +37,10 @@ class LocationProbe extends OrcaRuntimeService {
   }
 
   launchFolder(workspaceId: string) {
-    return this.structuredAgentCatalogDependencies().resolveWorkspacePath(workspaceId)
+    return agentModelCatalogDeps(
+      this.parts.chatHost['deps'],
+      this.parts.chatHost
+    ).resolveWorkspacePath(workspaceId)
   }
 }
 
@@ -154,11 +158,11 @@ it("resolves a moved folder's chat with its rows gone, and never as its host twi
   })
   // Set after load: load normalization would re-home a host folder row to this computer.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test only replaces the loaded folder rows.
-  const state = (store as unknown as { state: PersistedState }).state
+  const state = (store as unknown as { runtime: { state: PersistedState } }).runtime.state
   const selector = 'id:folder:folder-1'
 
   state.folderWorkspaces = [folderRow('local', MOVED_FOLDER_PATH)]
-  const resolve = vi.spyOn(runtime, 'resolveRuntimeFileTarget')
+  const resolve = vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget')
   const target = {
     worktree: { id: 'folder:folder-1', path: MOVED_FOLDER_PATH, repoId: '' },
     executionHostId: 'local' as const

@@ -104,10 +104,12 @@ export function UsageRosterRowSummary({
     )
   }
   const poolGroupLabel = formatSummaryPoolGroupLabel(p, headline.window)
+  const period = headline.window.windowMinutes
   const windowLabel =
-    headline.window.windowMinutes > 0 &&
-    !p.buckets?.some((bucket) => bucket === headline.window && !bucket.group)
-      ? shortUsageLabel(p, headline, false, t)
+    period > 0
+      ? poolGroupLabel
+        ? shortUsageLabel(p, headline, false, t)
+        : formatWindowLabel(period)
       : poolGroupLabel
   const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
   // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
@@ -120,13 +122,8 @@ export function UsageRosterRowSummary({
   const blocker = getBlockedUsageWindows(p).get(headline.window)
   const reason = formatBlockedUsageReason(p, blocker, now, t)
   const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
-  // Why the period: "now" beside an assumed 0% would read as a reset still to come.
-  const period = headline.window.windowMinutes
   const resetLabel =
-    resetsAt === null
-      ? null
-      : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
-        (period > 0 && !windowLabel ? formatWindowLabel(period) : null))
+    resetsAt === null ? null : formatLocalizedResetDuration(resetsAt, now, intlLocale)
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2" title={reason ?? undefined}>
       {scoped ? (

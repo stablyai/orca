@@ -16,33 +16,20 @@ beforeEach(() => {
   callRuntimeResult.mockReset()
 })
 
-it('saves the quota window locally without breaking a mixed write to an older host', async () => {
-  let hostWidth = 240
+it('keeps the latest quota window in the browser and never sends it to the host', async () => {
+  const hostWrites: object[] = []
   callRuntimeResult.mockImplementation(async (method, params) => {
     if (method === 'ui.set') {
-      if ('usageQuotaWindow' in params) {
-        throw new Error('Unrecognized UI preference')
-      }
-      hostWidth = params.sidebarWidth
+      hostWrites.push(params)
+      throw new Error('offline')
     }
-    return { ui: { sidebarWidth: hostWidth } }
+    return { ui: { usageQuotaWindow: '5h' } }
   })
 
-  await createWebUiApi().setWithAck?.({ usageQuotaWindow: 'weekly', sidebarWidth: 320 })
-
-  expect(await createWebUiApi().get()).toMatchObject({
-    usageQuotaWindow: 'weekly',
-    sidebarWidth: 320
-  })
-  expect(hostWidth).toBe(320)
-})
-
-it('settles a browser-only choice while the host is unreachable, but still reports lost host writes', async () => {
-  callRuntimeResult.mockRejectedValue(new Error('offline'))
   const ui = createWebUiApi()
+  await ui.set({ usageQuotaWindow: 'weekly' })
+  await ui.set({ usageQuotaWindow: 'auto' })
 
-  await ui.setWithAck?.({ usageQuotaWindow: 'weekly' })
-
-  expect(await createWebUiApi().get()).toMatchObject({ usageQuotaWindow: 'weekly' })
-  await expect(ui.setWithAck?.({ sidebarWidth: 320 })).rejects.toThrow('offline')
+  expect(await createWebUiApi().get()).toMatchObject({ usageQuotaWindow: 'auto' })
+  expect(hostWrites.filter((write) => 'usageQuotaWindow' in write)).toEqual([])
 })

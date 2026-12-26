@@ -239,8 +239,7 @@ export function createWebStatusBarCompat() {
     const hasItems = Array.isArray(hostUpdates.statusBarItems)
     const hasFlags = hasStatusBarDefaultFlag(hostUpdates)
     if (!hasItems && !hasFlags) {
-      // Why: browser-only choices are already saved; an unreachable host must not leave them unsettled.
-      return Object.keys(hostUpdates).length > 0 ? options.sendRpc(hostUpdates) : undefined
+      return options.sendRpc(hostUpdates)
     }
 
     const key = resolveHostKey(hostKey)

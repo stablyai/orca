@@ -218,6 +218,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'contextualToursSeenIds',
   'contextualToursAutoEligible',
   'osc52ClipboardDefaultOnNoticePending',
+  '_agentsReadFilterDefaultedToUnread',
   '_antigravityStatusBarDefaultAdded',
   '_antigravityStatusBarDefaultRestored',
   '_cursorStatusBarDefaultAdded',

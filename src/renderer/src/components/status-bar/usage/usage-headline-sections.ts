@@ -7,6 +7,7 @@ import {
 } from './rate-limit-window-localized-label'
 import {
   CURSOR_MODELS_BUCKET_NAME,
+  CURSOR_ON_DEMAND_BUCKET_NAME,
   formatCursorUsageBucketLabel
 } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
@@ -204,8 +205,12 @@ export function getUsageHeadlineSection(
 ): UsageSection | null {
   if (preference !== 'auto') {
     const minutes = preference === '5h' ? FIVE_HOUR_WINDOW_MINUTES : WEEKLY_WINDOW_MINUTES
-    const primary = primarySections(p, t)
-    const matching = primary.filter(({ window }) => window.windowMinutes === minutes)
+    // Why: paid overage shares the plan's cycle but is not a plan pool.
+    const matching = primarySections(p, t).filter(
+      ({ label, window }) =>
+        window.windowMinutes === minutes &&
+        !(p.provider === 'cursor' && label === CURSOR_ON_DEMAND_BUCKET_NAME)
+    )
     if (matching.length) {
       return tightestSection(p, matching, t)
     }

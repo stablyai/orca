@@ -13,7 +13,7 @@ import type { WorktreeDefaultTabsLaunch } from '../../../../../shared/worktree/c
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { windowStartupAfterCreate } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'
 import { useAppStore } from '@/store/index'
-import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 
 /** Mount startup-owing tabs without activating: hidden workspaces otherwise never run renderer agent/setup/issue startup despite announcing readiness. */
 export function mountCreatedWorktreeStartupTabsInBackground(worktreeId: string): void {
@@ -94,6 +94,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
   readonly backendSpawned: boolean
   readonly onCreationHost: { executionHostId?: ExecutionHostId }
   readonly activateCreatedTabs?: boolean
+  readonly onSetupTabCreated?: (tabId: string) => void
 }): string | null {
   const {
     worktreeId,
@@ -105,7 +106,8 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
     structuredLaunch,
     backendSpawned,
     onCreationHost,
-    activateCreatedTabs = false
+    activateCreatedTabs = false,
+    onSetupTabCreated
   } = args
   const startupOpt = windowStartup.startup
   const hasExplicitTerminalWork = Boolean(
@@ -124,6 +126,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
         defaultTabs,
         {
           activateCreatedTabs,
+          ...(onSetupTabCreated ? { onSetupTabCreated } : {}),
           ...onCreationHost,
           ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
           ...windowStartup.terminalOptions
