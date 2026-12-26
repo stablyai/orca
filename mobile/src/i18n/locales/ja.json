@@ -1579,10 +1579,10 @@
       "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
       "title": "見回りはオフです",
       "meta_one": "直近の確認に失敗しました",
-      "meta_other": "直近 {{count}} 回の確認に失敗しました"
+      "meta_other": "直近 {{count}} 回の見回りに失敗しました"
     },
     "sharedHeld": {
-      "waiting": "{{owner}} さんのコンピューターを待機中",
+      "waiting": "{{owner}} さんのコンピューターの接続を待っています",
       "notSent": "未送信",
       "notHeld": "再送信できませんでした",
       "waitingShort": "待機中",
@@ -2498,7 +2498,7 @@
       "steer": {
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
-        "unread": "未読"
+        "unread": "読み取り待ち"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
@@ -2772,7 +2772,7 @@
       "handshakeTimeoutNextStep": "デスクトップで互換性のある Orca バージョンが実行されていることを確認し、再試行してください。",
       "healthy": "接続は正常です。",
       "healthyViaPath": "{{path}} 経由の接続は正常です。",
-      "keepOpenRetryAuto": "Orca を開いたままにしてください。自動的に再試行して復旧します。",
+      "keepOpenRetryAuto": "Orca を開いたままにしてください。自動的に復旧を再試行するはずです。",
       "livenessTimeout": "{{path}} が認証済みヘルスチェックに応答しなくなりました。",
       "livenessTimeoutNextStep": "Orca は古いセッションを閉じて復旧を開始しました。",
       "noActionNeeded": "対応は不要です。",
@@ -2784,7 +2784,7 @@
       "relayDialClosedNextStep": "Relay の復旧が再試行されている間、Orca を開いたままにしてください。",
       "relayDialClosedRetry": "Relay がコード {{code}} で接続を閉じました。復旧を再試行します。",
       "relayHostOffline": "Relay は応答しましたが、デスクトップが接続されていません（終了コード {{code}}、ホストがオフライン）。",
-      "relayHostOfflineNextStep": "デスクトップが起動していること、Orca が実行中であること、および Orca Cloud にサインインしていることを確認してください。",
+      "relayHostOfflineNextStep": "デスクトップがスリープしていないこと、Orca が実行中であること、および Orca Cloud にサインインしていることを確認してください。",
       "relayPending": "Relay 復旧が選択されていますが、より具体的な失敗理由はまだ記録されていません。",
       "relayPendingNextStep": "次の復旧イベントが記録されるまでこのページを開いたままにしてください。",
       "relayRecoveryInProgress": "Relay の復旧が進行中です。再試行中は Orca を開いたままにしてください。",
@@ -2796,7 +2796,7 @@
       "relayUnreachable": "スマートフォンから Relay セルに接続できませんでした（トランスポート終了コード {{code}}）。",
       "relayUnreachableNextStep": "このスマートフォンのネットワーク接続を確認してください。Relay 復旧は自動的に再試行されます。",
       "repairPhone": "このスマートフォンを再ペアリングしてください。",
-      "suspendedDial": "接続タイムアウト通知の配信が遅延しました。アプリが一時停止されていた可能性があります。",
+      "suspendedDial": "接続のタイムアウト処理が遅延しました。アプリが一時停止されていた可能性があります。",
       "suspendedDialNextStep": "Orca は接続を確認するために再接続しています。再試行中はアプリを開いたままにしてください。",
       "tailscaleTimeout": "保存された Tailscale エンドポイントがタイムアウト前に応答しませんでした。",
       "unknown": "記録されたイベントから単一の失敗原因を特定できません。",
@@ -2963,7 +2963,7 @@
       "clashTitleSeveral_one": "{{count}} 件のファイルが {{folder}} に既にあります",
       "clashTitleSeveral_other": "{{count}} 件のファイルが {{folder}} に既にあります",
       "lost_one": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
-      "lost_other": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
+      "lost_other": "スマートフォンが選択済みのファイルを保持できなくなったため、{{count}} 件のファイルはアップロードされませんでした。もう一度選んでください。",
       "nameTaken": "同じ名前があります · タップして選択",
       "workspaceRoot": "ワークスペースのルート",
       "lost": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
@@ -8127,7 +8127,7 @@
       "onLabel": "メモリーを整理",
       "schedule": "スケジュール",
       "repeat": "繰り返し",
-      "runAfter": "実行時刻"
+      "runAfter": "この時刻以降に実行"
     },
     "items": {
       "chat": {
@@ -8929,7 +8929,7 @@
       "sendStep": "古いボットにこのメッセージを送ってください",
       "copyMessage": "メッセージをコピーする",
       "seeMessage": "メッセージを見る",
-      "addStep": "作成したフォルダーを追加",
+      "addStep": "古いボットが作成したフォルダーを追加してください",
       "removePath": "{{name}} を削除",
       "replyPlaceholder": "返信があれば貼り付けてください",
       "replyLabel": "その返信",
@@ -9447,11 +9447,11 @@
     },
     "settingsPage": {
       "off": "オフ",
-      "lastLooked": "最後の見回り {{when}}",
+      "lastLooked": "前回の見回り {{when}}",
       "yesterdayAt": "昨日 {{time}}",
       "today": "今日",
       "yesterday": "昨日",
-      "lastTidied": "最後の整理 {{when}}"
+      "lastTidied": "前回の整理 {{when}}"
     },
     "whoCanAsk": {
       "cap": "ここでは最大 {{count}} 人までです。",
@@ -10142,7 +10142,7 @@
     "reenterHeader": "ヘッダーを再入力",
     "reenterHeadersNote": "保存すると、このサーバーの保存済みヘッダーがすべて置き換えられます。保存する前に、必要なヘッダーをすべて入力してください。",
     "reenterEnv": "環境変数の値を再入力",
-    "turnAllOff": "すべてオフ",
+    "turnAllOff": "すべてオフにする",
     "connecting": "{{host}} に接続中…",
     "addedMany": "{{count}} 件のサーバーを追加しました",
     "workspacesAddedLater": "今後追加されるワークスペース",
@@ -10366,7 +10366,7 @@
     "googleReadinessUnreachable": "Google に接続できませんでした。",
     "claudeUnrenderableContent": "Claude から、Orca がまだ表示できないコンテンツが送信されました",
     "commandNotStarted": "コマンドはまだ開始されていません。",
-    "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超える要求を行ったため、Orca がキャンセルしました。"
+    "piDialogTooLarge": "Pi が要求したダイアログが大きすぎるか、同時に開けるダイアログの上限を超えたため、Orca がキャンセルしました。"
   },
   "workspaceRepos": {
     "defaults": "プロジェクトのデフォルト",
@@ -10413,7 +10413,7 @@
     }
   },
   "artifacts": {
-    "checkFailed": "アーティファクトの共有を確認できませんでした。もう一度試して、このコンピュータを確認してください。",
+    "checkFailed": "このコンピュータでアーティファクトの共有を確認できませんでした。もう一度お試しください。",
     "openError": "リンクを開けませんでした",
     "back": "アーティファクトに戻る",
     "phone": "スマートフォン用レイアウトを使用",
