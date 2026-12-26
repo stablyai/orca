@@ -4,6 +4,8 @@ import {
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_MR_APPROVAL_RUNTIME_CAPABILITY,
+  GITLAB_MR_APPROVAL_UPDATE_REQUIRED_MESSAGE,
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE
 } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -142,6 +144,18 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
           error: translate(
             'codeHost.errors.gitlab.readyForReviewUpdateRequired',
             GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE
+          )
+        }
+      }
+      if (
+        args.updates.approval &&
+        !(await transport.supportsCapability(GITLAB_MR_APPROVAL_RUNTIME_CAPABILITY))
+      ) {
+        return {
+          ok: false,
+          error: translate(
+            'codeHost.errors.gitlab.approvalUpdateRequired',
+            GITLAB_MR_APPROVAL_UPDATE_REQUIRED_MESSAGE
           )
         }
       }

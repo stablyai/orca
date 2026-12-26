@@ -22,6 +22,8 @@ import { useReadyHostedReviewAction } from './use-ready-hosted-review-action'
 import type { HostedReviewActionState } from './use-hosted-review-action-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { useGitLabApprovalAction } from './use-gitlab-approval-action'
+import type { GitLabApprovalChange } from './hosted-review-gitlab-actions'
 
 export type HostedReviewActionInfo = Pick<
   HostedReviewInfo,
@@ -38,6 +40,7 @@ export type HostedReviewActionInfo = Pick<
       | 'mergeStateStatus'
       | 'gitlabProject'
       | 'headSha'
+      | 'approval'
     >
   >
 
@@ -67,6 +70,7 @@ export function useHostedReviewActions({
   handleMerge: (method?: GitHubPRMergeMethod) => Promise<void>
   handleAutoMerge: () => Promise<void>
   handleMarkReadyForReview: () => Promise<void>
+  handleApproval: (approval: GitLabApprovalChange) => Promise<void>
   handleCloseReview: () => Promise<void>
   handleReopenReview: () => Promise<void>
 } {
@@ -80,6 +84,13 @@ export function useHostedReviewActions({
     isGitLab,
     shortLabel,
     reviewLabel,
+    onRefreshReview,
+    actionState
+  })
+  const { handleApproval } = useGitLabApprovalAction({
+    reviewNumber: review.number,
+    repo,
+    projectRef: review.gitlabProject,
     onRefreshReview,
     actionState
   })
@@ -290,6 +301,7 @@ export function useHostedReviewActions({
     handleMerge,
     handleAutoMerge,
     handleMarkReadyForReview,
+    handleApproval,
     handleCloseReview,
     handleReopenReview
   }
