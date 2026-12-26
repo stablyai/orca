@@ -113,6 +113,11 @@ export class PaneRestartAttempt {
       : Promise.resolve(false)
   }
 
+  /** The terminal a manual move created. */
+  created() {
+    return this.successor?.created()
+  }
+
   followSuccessor(): void {
     const { records } = this.deps
     this.successor = trackSuccessor(
