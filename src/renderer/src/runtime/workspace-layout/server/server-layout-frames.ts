@@ -9,7 +9,7 @@ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/
 import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
-import { createFrameFilter, routingInputs, sameValues } from './server-layout-frame-routing-inputs'
+import * as frameRouting from './server-layout-frame-routing-inputs'
 import {
   createPairedServerViewReport,
   createServerLayoutApplyRoute,
@@ -38,7 +38,6 @@ import { trackAwaitedServerFrames } from './awaited-server-frames'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { createServerFramesStore, type FramesStore } from './server-frames-store'
-import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { createMovedChatRebinder, keptChatIds } from './server-layout-moved-chats'
 import { createOrphanedDesktopOnlyTabPruner } from './prune-orphaned-desktop-only-tabs'
 import {
@@ -46,11 +45,6 @@ import {
   setFrameDrawnServerWorkspaces,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-
-/** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
-function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
-  return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
-}
 
 function openServerFrames(
   store: FramesStore,
@@ -62,7 +56,7 @@ function openServerFrames(
   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
     keptChatIds(store.getState())
   )
-  const draws = serverDraws(environmentId)
+  const draws = frameRouting.serverDraws(environmentId)
   const owns = (key: string): boolean => draws(store.getState())(key)
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
@@ -100,10 +94,10 @@ function openServerFrames(
   )
   /** Per connection: a workspace a refusal kept on the mirror tries again on the next one. */
   let handover = startHandover()
-  let selectForFrame: ReturnType<typeof createFrameFilter> | undefined
+  let selectForFrame: ReturnType<typeof frameRouting.createFrameFilter> | undefined
   /** Gates the workspaces the stream holds that are this server's; returns the ones newly gated. */
   const regate = (serverRemoved = false, listed = translator.keys()): string[] => {
-    selectForFrame ??= createFrameFilter(
+    selectForFrame ??= frameRouting.createFrameFilter(
       () => store.getState(),
       () => gated,
       owns,
@@ -225,10 +219,10 @@ function openServerFrames(
     }
     // A workspace a route-less restored file holds asks again when that file closes or moves.
     const next = [
-      ...routingInputs(state, statuses),
+      ...frameRouting.routingInputs(state, statuses),
       handover.waitsOnFiles() ? state.openFiles : null
     ]
-    if (sameValues(next, routing)) {
+    if (frameRouting.sameValues(next, routing)) {
       return
     }
     routing = next
@@ -297,7 +291,7 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   let inputs: unknown[] = []
   const reconcile = (state: AppState, statuses: RuntimeStatuses): void => {
     const next = [state.runtimeEnvironments, statuses]
-    if (sameValues(next, inputs)) {
+    if (frameRouting.sameValues(next, inputs)) {
       return
     }
     inputs = next

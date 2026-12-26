@@ -1,3 +1,4 @@
+import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { workspaceOwnerInputs } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -26,6 +27,21 @@ export function routingInputs(state: AppState, statuses: RuntimeStatuses): unkno
 /** Compared by reference: store slices are replaced, never edited in place. */
 export function sameValues(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
+/** Ignore active host selection so a host twin cannot let a paired server overwrite the primary bare-key bucket. */
+export function ownedServerEnvironmentId(state: AppState, key: string): string | null {
+  return mirroredRuntimeEnvironmentIdForWorkspace(
+    state.activeWorkspaceExecutionHostId
+      ? { ...state, activeWorkspaceExecutionHostId: null }
+      : state,
+    key
+  )
+}
+
+/** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
+export function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
+  return (state) => (key) => ownedServerEnvironmentId(state, key) === environmentId
 }
 
 export function createFrameFilter(

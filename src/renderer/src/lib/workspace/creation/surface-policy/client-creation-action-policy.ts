@@ -2,6 +2,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspac
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { resolveSessionTabsFrameOwnerConflict } from '@/runtime/web-session-tabs-sync/identity/session-tabs-frame-owner'
 import { isPairedWebClientWindow } from '../../../../app-shell/chrome/desktop-window-chrome'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -30,6 +31,13 @@ export function getRuntimeBrowserUnavailableMessage(): string {
   return translate(
     'auto.lib.clientCreationActionPolicy.runtimeBrowserUnavailable',
     'Managed browser tabs are unavailable because the paired runtime does not support browser streaming.'
+  )
+}
+
+function getOwnerConflictBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.ownerConflictBrowserUnavailable',
+    'Managed browser tabs are unavailable because this worktree is owned by another runtime.'
   )
 }
 
@@ -81,17 +89,22 @@ export function resolveClientCreationActionPolicy(args: {
   runtimeHostsPagesOnThisDesktop?: boolean
   /** The runtime is another person's shared workspace host, reached as a collaborator. */
   sharedWorkspaceHost?: boolean
+  /** False when projection would refuse this runtime's frames for the workspace (e.g. a host twin). */
+  canProjectPairedRuntimeBrowser?: boolean
 }): ClientCreationActionPolicy {
-  const browserStreamingAvailable = args.runtimeStatus?.capabilities?.includes(
-    BROWSER_SCREENCAST_RUNTIME_CAPABILITY
-  )
+  const canProjectPairedRuntimeBrowser = args.canProjectPairedRuntimeBrowser !== false
+  const browserStreamingAvailable =
+    canProjectPairedRuntimeBrowser &&
+    Boolean(args.runtimeStatus?.capabilities?.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY))
+  const desktopHostedPairedRuntime =
+    canProjectPairedRuntimeBrowser && Boolean(args.runtimeHostsPagesOnThisDesktop)
 
   if (args.surface === 'electron') {
     return {
       'managed-browser': {
         state: 'enabled',
         provider:
-          browserStreamingAvailable || args.runtimeHostsPagesOnThisDesktop
+          browserStreamingAvailable || desktopHostedPairedRuntime
             ? 'paired-runtime'
             : 'local-client'
       },
@@ -109,7 +122,12 @@ export function resolveClientCreationActionPolicy(args: {
       ? { state: 'hidden', reason: getFloatingBrowserUnavailableMessage() }
       : browserStreamingAvailable
         ? { state: 'enabled', provider: 'paired-runtime' }
-        : { state: 'hidden', reason: getManagedBrowserUnavailableMessage() },
+        : {
+            state: 'hidden',
+            reason: canProjectPairedRuntimeBrowser
+              ? getManagedBrowserUnavailableMessage()
+              : getOwnerConflictBrowserUnavailableMessage()
+          },
     // The web preload cannot stream emulator frames, even when the host can run emulator tasks.
     'mobile-emulator': { state: 'hidden', reason: getMobileEmulatorUnavailableMessage() }
   }
@@ -137,11 +155,18 @@ export function getWorkspaceClientCreationActionPolicy(
   statuses: RuntimeStatuses = readAppRuntimeStatuses()
 ): ClientCreationActionPolicy {
   const floatingWorkspace = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  const runtimeEnvironmentId = floatingWorkspace
+    ? null
+    : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+  const canProjectPairedRuntimeBrowser =
+    runtimeEnvironmentId === null ||
+    resolveSessionTabsFrameOwnerConflict(state, runtimeEnvironmentId, worktreeId, statuses) === null
   return creationPolicyForRuntime(
     state,
-    floatingWorkspace ? null : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
+    runtimeEnvironmentId,
     floatingWorkspace,
-    statuses
+    statuses,
+    canProjectPairedRuntimeBrowser
   )
 }
 
@@ -149,7 +174,8 @@ function creationPolicyForRuntime(
   state: RuntimeBrowserHostingState,
   runtimeEnvironmentId: string | null,
   floatingWorkspace: boolean,
-  statuses: RuntimeStatuses
+  statuses: RuntimeStatuses,
+  canProjectPairedRuntimeBrowser = true
 ): ClientCreationActionPolicy {
   const runtimeStatus = runtimeEnvironmentId ? hostStatusOf(statuses, runtimeEnvironmentId) : null
 
@@ -162,7 +188,8 @@ function creationPolicyForRuntime(
       runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId, statuses),
     sharedWorkspaceHost:
       runtimeEnvironmentId !== null &&
-      sharedBotHostFor({ kind: 'environment', environmentId: runtimeEnvironmentId }) !== null
+      sharedBotHostFor({ kind: 'environment', environmentId: runtimeEnvironmentId }) !== null,
+    canProjectPairedRuntimeBrowser
   })
 }
 
@@ -219,10 +246,26 @@ export function assertClientCreationActionAvailable(
   }
 }
 
-export function assertRuntimeManagedBrowserCreationAvailable(
-  state: RuntimeBrowserHostingState,
-  runtimeEnvironmentId: string
+export function assertPairedRuntimeBrowserFrameOwnerAvailable(
+  state: WorktreeRuntimeOwnerState,
+  runtimeEnvironmentId: string,
+  worktreeId: string
 ): void {
+  if (resolveSessionTabsFrameOwnerConflict(state, runtimeEnvironmentId, worktreeId) !== null) {
+    throw Object.assign(new Error(getOwnerConflictBrowserUnavailableMessage()), {
+      code: 'browser_owner_unavailable'
+    })
+  }
+}
+
+export function assertRuntimeManagedBrowserCreationAvailable(
+  state: RuntimeBrowserHostingState & WorktreeRuntimeOwnerState,
+  runtimeEnvironmentId: string,
+  worktreeId?: string
+): void {
+  if (worktreeId) {
+    assertPairedRuntimeBrowserFrameOwnerAvailable(state, runtimeEnvironmentId, worktreeId)
+  }
   const statuses = readAppRuntimeStatuses()
   const capabilities = hostStatusOf(statuses, runtimeEnvironmentId)?.capabilities
   if (

@@ -120,6 +120,8 @@ export type TabsSlice = {
       recordClose?: 'user' | 'cleanup'
       /** User confirmed Don't Save; force-retire any host-held unsaved draft for mirrored editor tabs. */
       discardUnsavedDraft?: boolean
+      /** Skip layout-owner closeTabs for local-only cleanup of unowned placeholders. */
+      localOnly?: true
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (
@@ -164,7 +166,7 @@ export type TabsSlice = {
     options?: { freshId?: boolean }
   ) => string
   focusGroup: (worktreeId: string, groupId: string) => void
-  closeEmptyGroup: (worktreeId: string, groupId: string) => boolean
+  closeEmptyGroup: (worktreeId: string, groupId: string, options?: { localOnly?: true }) => boolean
   createEmptySplitGroup: (
     worktreeId: string,
     sourceGroupId: string,

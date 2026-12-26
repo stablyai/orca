@@ -241,6 +241,7 @@ export function createTabsCloseActions(
         )
       // Main closes an editor, browser, chat, room or simulator tab first; its frame drops it.
       if (
+        !opts?.localOnly &&
         closeContentTabThroughLayoutOwner(get, tab, {
           nextActiveTabId,
           ...(isEditorTabContentType(tab.contentType)

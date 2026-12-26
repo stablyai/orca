@@ -1,11 +1,19 @@
 // A frame-drawn server's main writes the tab under this desktop's page id before the page starts; its frame then lists the placeholder's own ids.
 
+import { assertPairedRuntimeBrowserFrameOwnerAvailable } from '../../../lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { subscribeLinkOpenRequests } from '../../../lib/links/link-open-request'
 import { useAppStore } from '../../../store/index'
 import { subscribeAppStoreKeys } from '../../../store/use-app-store-keys'
-import { pendingEmptyGroupCreation } from '../../workspace-layout/commands/empty-group-layout-owner'
+import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { resolveSessionTabsFrameOwnerConflict } from '../../web-session-tabs-sync/identity/session-tabs-frame-owner'
+import {
+  acknowledgedEmptyGroupOwner,
+  pendingEmptyGroupCreation,
+  type EmptyGroupCreationOutcome
+} from '../../workspace-layout/commands/empty-group-layout-owner'
 import { afterLayoutFrame } from '../../workspace-layout/frames/layout-frame-position'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
+import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
 import {
   discardStagedWebRuntimeBrowserTab,
   isStagedWebRuntimeBrowserTabLive,
@@ -19,10 +27,26 @@ import {
   type WebRuntimeBrowserCreationContext
 } from './web-runtime-browser-creation-context'
 import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 export type FrameDrawnTargetGroupState = {
-  pending: Promise<boolean> | null
+  pending: Promise<EmptyGroupCreationOutcome> | null
   createdOnServer: boolean
+  /** Exact paired runtime that acknowledged `createEmptyGroup`, if known. */
+  acknowledgedEnvironmentId: string | null
+  outcome: EmptyGroupCreationOutcome | null
+}
+
+function applyEmptyGroupOutcome(
+  targetGroup: FrameDrawnTargetGroupState,
+  outcome: EmptyGroupCreationOutcome,
+  frameDrawn: boolean,
+  environmentId: string
+): void {
+  targetGroup.outcome = outcome
+  targetGroup.acknowledgedEnvironmentId = outcome.created ? outcome.ownerEnvironmentId : null
+  targetGroup.createdOnServer =
+    frameDrawn && outcome.created && outcome.ownerEnvironmentId === environmentId
 }
 
 /** Captures an in-flight or already-applied `createEmptyGroup` for a caller-created split target. */
@@ -30,16 +54,42 @@ export function captureFrameDrawnTargetGroup(
   context: Pick<WebRuntimeBrowserCreationContext, 'frameDrawn' | 'environmentId' | 'args'>
 ): FrameDrawnTargetGroupState {
   const { frameDrawn, environmentId, args } = context
-  if (!frameDrawn || !args.clientTargetGroupCreated || !args.clientTargetGroupId) {
-    return { pending: null, createdOnServer: false }
+  if (!args.clientTargetGroupCreated || !args.clientTargetGroupId) {
+    return { pending: null, createdOnServer: false, acknowledgedEnvironmentId: null, outcome: null }
   }
   const pending = pendingEmptyGroupCreation(args.worktreeId, args.clientTargetGroupId)
+  if (pending) {
+    const targetGroup: FrameDrawnTargetGroupState = {
+      pending,
+      createdOnServer: false,
+      acknowledgedEnvironmentId: null,
+      outcome: null
+    }
+    void pending.then((outcome) => {
+      applyEmptyGroupOutcome(targetGroup, outcome, frameDrawn, environmentId)
+    })
+    return targetGroup
+  }
+  const acknowledgedOwner = acknowledgedEmptyGroupOwner(args.worktreeId, args.clientTargetGroupId)
+  if (acknowledgedOwner) {
+    return {
+      pending: null,
+      createdOnServer: frameDrawn && acknowledgedOwner === environmentId,
+      acknowledgedEnvironmentId: acknowledgedOwner,
+      outcome: { created: true, ownerEnvironmentId: acknowledgedOwner }
+    }
+  }
   const createdOnServer =
-    pending === null &&
+    frameDrawn &&
     serverLayoutApplyRoute(environmentId, args.worktreeId)
       ?.serverLayout?.()
       ?.groups.some((group) => group.id === args.clientTargetGroupId) === true
-  return { pending, createdOnServer }
+  return {
+    pending: null,
+    createdOnServer,
+    acknowledgedEnvironmentId: createdOnServer ? environmentId : null,
+    outcome: createdOnServer ? { created: true, ownerEnvironmentId: environmentId } : null
+  }
 }
 
 export async function awaitFrameDrawnTargetGroup(
@@ -56,7 +106,7 @@ export async function awaitFrameDrawnTargetGroup(
     }
   }
   checkActive()
-  const pending = targetGroup.pending
+  const pending = context.frameDrawn ? targetGroup.pending : null
   if (!pending) {
     return
   }
@@ -94,8 +144,8 @@ export async function awaitFrameDrawnTargetGroup(
       return
     }
     void pending.then(
-      (created) => {
-        targetGroup.createdOnServer = created
+      (outcome) => {
+        applyEmptyGroupOutcome(targetGroup, outcome, context.frameDrawn, context.environmentId)
         done()
       },
       () => done()
@@ -131,32 +181,96 @@ export function frameDrawnCreatePlace(
   }
 }
 
-/** Waits for the frame that shows the created tab, then lets frames draw the placeholder as that tab. */
+function serverLayoutAdoptsBrowserPage(
+  layout: PublishedWorkspaceLayout | undefined,
+  browserPageId: string
+): boolean {
+  if (!layout) {
+    return false
+  }
+  const matchingBrowserTabIds = new Set(
+    layout.browserTabs
+      .filter(
+        (browserTab) =>
+          browserTab.id === browserPageId || browserTab.pageIds?.includes(browserPageId) === true
+      )
+      .map((browserTab) => browserTab.id)
+  )
+  return (
+    matchingBrowserTabIds.size > 0 &&
+    layout.tabs.some((tab) => tab.kind === 'browser' && matchingBrowserTabIds.has(tab.entityId))
+  )
+}
+
+/** Waits for the frame that adopts the created tab for this runtime/workspace, then settles staging. */
 export async function settleFrameDrawnBrowserCreate(
   context: WebRuntimeBrowserCreationContext,
   created: BrowserTabCreateResult,
   /** A client-hosted page's handle comes with its placement from session.tabs, as before. */
   clientHosted: boolean
-): Promise<void> {
+): Promise<boolean> {
   await waitForLayoutFrame(created.frameSeq, context.environmentId)
   const staged = context.staged
-  if (!staged) {
-    return
-  }
   const state = useAppStore.getState()
-  if (created.browserPageId !== staged.pageId) {
-    // A host that minted its own id: its frame draws that tab, so the placeholder goes.
-    discardStagedWebRuntimeBrowserTab(staged)
-  } else if (
-    !clientHosted &&
-    state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged === true
-  ) {
-    state.setRemoteBrowserPageHandle(staged.pageId, {
-      environmentId: context.environmentId,
-      remotePageId: created.browserPageId
-    })
+  const { environmentId } = context
+  const { worktreeId } = context.args
+  const releaseStaged = (): void => {
+    staged?.releaseDrawn?.()
   }
-  staged.releaseDrawn?.()
+  if (resolveSessionTabsFrameOwnerConflict(state, environmentId, worktreeId) !== null) {
+    releaseStaged()
+    assertPairedRuntimeBrowserFrameOwnerAvailable(state, environmentId, worktreeId)
+  }
+  const route = isFrameDrawnServerWorkspace(environmentId, worktreeId)
+    ? serverLayoutApplyRoute(environmentId, worktreeId)
+    : null
+  if (!route) {
+    releaseStaged()
+    return false
+  }
+  if (!serverLayoutAdoptsBrowserPage(route.serverLayout?.(), created.browserPageId)) {
+    releaseStaged()
+    if (!clientHosted) {
+      throw new Error('The created browser tab did not materialize in the client.')
+    }
+    return false
+  }
+  const stagedLive = staged !== null && isStagedWebRuntimeBrowserTabLive(staged, worktreeId)
+  if (staged) {
+    if (created.browserPageId !== staged.pageId) {
+      // A host that minted its own id: its frame draws that tab, so the placeholder goes.
+      discardStagedWebRuntimeBrowserTab(staged)
+      if (stagedLive) {
+        context.staged = null
+      }
+    } else if (
+      !clientHosted &&
+      state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged === true
+    ) {
+      state.setRemoteBrowserPageHandle(staged.pageId, {
+        environmentId,
+        remotePageId: created.browserPageId
+      })
+    }
+    releaseStaged()
+  }
+  if (clientHosted) {
+    return false
+  }
+  if (staged && !stagedLive) {
+    return false
+  }
+  if (
+    !hasMaterializedWebRuntimeBrowserPage(
+      useAppStore.getState(),
+      environmentId,
+      worktreeId,
+      created.browserPageId
+    )
+  ) {
+    throw new Error('The created browser tab did not materialize in the client.')
+  }
+  return true
 }
 
 export function waitForLayoutFrame(frameSeq: number | undefined, environmentId: string) {
