@@ -68,6 +68,7 @@ function stopPluginsAndSessions(
   core.stopLazyPluginWatchers = null
   core.ensurePluginsInitialized = null
   core.onPluginsInitialized = null
+  core.pluginUsageProviders?.bind()
   const pendingPluginInit = core.pendingPluginInitialization
   core.pendingPluginInitialization = null
   let pluginHostShutdown: Promise<void>

@@ -143,6 +143,7 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
         stopWatchers()
         core.onPluginsInitialized?.()
         const boundService = core.pluginService
+        core.pluginUsageProviders?.bind(boundService?.usageProviders)
         const rollbackAtBind = activeColdEnableRollback
         if (rollbackAtBind && !rollbackAtBind.priorEnabled && boundService) {
           // Retain cold-enable rollback ownership until initial discovery settles without delaying startup.

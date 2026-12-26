@@ -255,9 +255,7 @@ export function configureRuntimeServices(
     claudeAccounts,
     codexAccounts,
     rateLimits,
-    get pluginUsageProviders() {
-      return core.pluginService?.usageProviders
-    }
+    pluginUsageProviders: core.pluginUsageProviders
   })
   installWslOrcadAccountShim(store)
   runtime.setCommitMessageAgentEnvironmentResolvers({
