@@ -155,10 +155,12 @@ export async function readFullAxTree(
   const { frameId, ...rest } = params
   if (
     Object.keys(rest).length === 0 &&
+    // Chromium itself must refuse a malformed frame.
+    (frameId === undefined || typeof frameId === 'string') &&
     !pagesInPieces.has(page) &&
     recentChangedReads(page) < CHANGED_READS_BEFORE_PAUSE
   ) {
-    const frame = typeof frameId === 'string' ? { frameId } : {}
+    const frame = frameId === undefined ? {} : { frameId }
     const nodes = await readInPieces(page, send, frame, sessionId, isCancelled).catch(() => null)
     if (nodes) {
       return { nodes }
