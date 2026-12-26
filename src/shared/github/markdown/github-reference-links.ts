@@ -237,6 +237,14 @@ function walkGitHubReferences(
         insideAnchor = endsInsideRawAnchor(child.value, insideAnchor)
       } else if (INLINE_PHRASING_WRAPPERS.has(child.type)) {
         insideAnchor = walkGitHubReferences(child, defaultRepo, insideAnchor)
+      } else if (
+        trackRawAnchors &&
+        (child.type === 'link' ||
+          child.type === 'linkReference' ||
+          child.type === 'footnoteReference')
+      ) {
+        // HTML5 forbids nested <a>, so any emitted Markdown link closes an open raw anchor.
+        insideAnchor = false
       } else {
         // Raw HTML anchors only track within inline phrasing; block containers never inherit across boundaries.
         walkGitHubReferences(child, defaultRepo, false)
