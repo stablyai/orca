@@ -1,3 +1,4 @@
+import { assertCodexPlanModeBindingEdit } from '#shared/keybindings/codex-plan-mode-binding'
 import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
@@ -184,6 +185,14 @@ export function writeWebKeybindingAction(
   const candidateOverrides = {
     ...currentSnapshot.commonOverrides,
     ...currentSnapshot.platformOverrides[platform]
+  }
+  if (bindings !== null && normalizedBindings !== null) {
+    assertCodexPlanModeBindingEdit(
+      actionId,
+      normalizedBindings,
+      platform,
+      candidateOverrides[actionId] ?? []
+    )
   }
   if (normalizedBindings === null) {
     const common = currentSnapshot.commonOverrides[actionId]

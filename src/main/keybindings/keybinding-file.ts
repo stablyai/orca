@@ -1,3 +1,4 @@
+import { assertCodexPlanModeBindingEdit } from '../../shared/keybindings/codex-plan-mode-binding'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeCanonicalOpenCodePluginAtomically } from '../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
@@ -236,6 +237,14 @@ export function writeKeybindingOverride(
     ...fallbackOverrides,
     ...currentSnapshot.commonOverrides,
     ...currentSnapshot.platformOverrides[keybindingPlatform]
+  }
+  if (bindings !== null && normalizedBindings !== null) {
+    assertCodexPlanModeBindingEdit(
+      actionId,
+      normalizedBindings,
+      keybindingPlatform,
+      candidateOverrides[actionId] ?? []
+    )
   }
   if (normalizedBindings === null) {
     const common = currentSnapshot.commonOverrides[actionId]

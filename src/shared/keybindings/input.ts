@@ -86,6 +86,9 @@ export function keybindingFromInputForAction(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): KeybindingValidationResult {
+  if (actionId === 'chat.toggleCodexPlanMode' && input.doubleTapModifier) {
+    return keybindingValidationFailure('doubleTapUnsupported')
+  }
   const result = keybindingFromInputWithOptions(
     input,
     platform,

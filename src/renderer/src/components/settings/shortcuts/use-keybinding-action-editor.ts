@@ -28,7 +28,10 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useEditableRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { EMPTY_DISABLED_TUI_AGENTS } from './shortcut-groups'
-import { buildShortcutDefinitionCatalog } from './shortcut-definition-catalog'
+import {
+  buildShortcutDefinitionCatalog,
+  codexPlanModeBindingConflict
+} from './shortcut-definition-catalog'
 import { useMacCapturedDigitChords } from './use-mac-captured-digit-chords'
 import { keybindingValidationErrorText } from './keybinding-diagnostic-text'
 import {
@@ -137,6 +140,17 @@ export function useKeybindingActionEditor() {
           'Shortcut is no longer available.'
         )
       }))
+      return false
+    }
+    const unsupportedBinding = codexPlanModeBindingConflict(
+      actionId,
+      normalizedResult,
+      platform,
+      t,
+      effectiveBindingsForAction(actionId)
+    )
+    if (unsupportedBinding) {
+      setErrors((prev) => ({ ...prev, [actionId]: unsupportedBinding }))
       return false
     }
     const defaults = getEffectiveKeybindingsForDefinition(definition, platform, {})
