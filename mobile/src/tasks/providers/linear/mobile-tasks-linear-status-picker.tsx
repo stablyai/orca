@@ -53,6 +53,7 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
               key={state.id}
               title={state.name}
               subtitle={state.type}
+              accessibilityLabel={state.name}
               leading={
                 <View
                   style={[

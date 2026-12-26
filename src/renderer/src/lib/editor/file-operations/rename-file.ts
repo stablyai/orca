@@ -3,13 +3,13 @@ import { basename, dirname, joinPath } from '@/lib/path'
 import {
   commitFileExplorerOp,
   getFileExplorerHistoryMark
-} from '@/components/right-sidebar/file-explorer/mutations/fileExplorerUndoRedo'
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
-import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import { translate } from '@/i18n/i18n'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 

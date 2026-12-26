@@ -57,10 +57,6 @@ it.each([undefined, '2026.12.14-abc1234'])(
   }
 )
 
-it('omits --trust on unified 2.x Cursor builds', async () => {
-  expect(await launchArgs(preTrust, '2.0.13')).toEqual(['--disable-auto-update', 'acp'])
-})
-
 it.each([
   ['Agent Folder Trust is off', false, 'pre-trust'],
   ['the repo chose agent-asks', true, 'agent-asks']

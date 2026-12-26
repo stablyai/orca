@@ -11,6 +11,7 @@ import {
   scanShellStartupOutput,
   type ShellStartupOutputScanState
 } from '../../pty/shell-startup/shell-startup-output-scanner'
+import { LaunchPromptCommandMarks } from '../../pty/shell-startup/launch-prompt-command-marks'
 import {
   createShellPromptReadinessProbe,
   type ShellPromptReadinessProbe
@@ -66,6 +67,8 @@ export class SessionShellReadyBarrier {
   private readyTimer: ReturnType<typeof setTimeout> | null = null
   private releaseDeviceAttributesResponder: (() => void) | null = null
   private preReadyStdinQueue: string[] = []
+  private readonly promptMarks = new LaunchPromptCommandMarks()
+  private readonly markerFromLineEditor: boolean
   private typedAhead = false
   private readonly postReadyFlushGate: PostReadyFlushGate
 
@@ -101,9 +104,10 @@ export class SessionShellReadyBarrier {
       this._state = 'unsupported'
     }
 
+    this.markerFromLineEditor = shellReadyMarkerComesFromLineEditor(deps.subprocess.shellPath ?? '')
     this.postReadyFlushGate = new PostReadyFlushGate(
       () => this.flushPreReadyQueue(),
-      shellReadyMarkerComesFromLineEditor(deps.subprocess.shellPath ?? '')
+      this.markerFromLineEditor
     )
   }
 
@@ -127,6 +131,7 @@ export class SessionShellReadyBarrier {
       return false
     }
     this.preReadyStdinQueue.push(data)
+    this.promptMarks.launchQueued()
     return true
   }
 
@@ -140,6 +145,7 @@ export class SessionShellReadyBarrier {
 
   ingestSubprocessData(data: string): void {
     let releaseStartupDeviceAttributes = false
+    data = this.promptMarks.strip(data)
     if (this._state === 'pending' && this.scanState) {
       const scanned = scanShellStartupOutput(this.scanState, data)
       data = scanned.output
@@ -162,11 +168,13 @@ export class SessionShellReadyBarrier {
   }
 
   releaseHeldBytes(): string {
-    if (!this.scanState) {
+    const heldBytes =
+      (this.scanState ? drainShellStartupOutputScanState(this.scanState) : '') +
+      this.promptMarks.drain()
+    this.scanState = null
+    if (!heldBytes) {
       return ''
     }
-    const heldBytes = drainShellStartupOutputScanState(this.scanState)
-    this.scanState = null
     // Preserve an incomplete marker prefix when timeout or exit ends scanning.
     this.deps.acceptStartupIngress(heldBytes)
     return heldBytes
@@ -289,6 +297,7 @@ export class SessionShellReadyBarrier {
       this.deps.subprocess.write(KILL_TYPED_LINE)
     }
     this.typedAhead = false
+    this.promptMarks.launchTyped(this._state === 'ready' && this.markerFromLineEditor)
     for (const data of queued) {
       this.deps.noteQueuedInputWritten?.()
       this.deps.subprocess.write(data)

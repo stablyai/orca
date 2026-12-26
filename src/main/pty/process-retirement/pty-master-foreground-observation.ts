@@ -234,11 +234,16 @@ async function observeKiroRelayedForeground(
       return sample
     }
     // Command lines, not names: Kiro's startup hooks run `kiro-cli` in this terminal too.
+    // Still in front: an agent suspended since the sample left the terminal to its shell.
     const rows = await readPtyTerminalRows(tty, pid, deadlineMs - Date.now())
-    return rows?.some(
-      (row) =>
-        row.pgid === sample.foregroundPgid && recognizeAgentProcessFromCommandLine(row.command)
-    )
+    return sample.tty === tty &&
+      rows?.some(
+        (row) =>
+          row.pgid === sample.foregroundPgid &&
+          row.tpgid === row.pgid &&
+          !/[TZ]/.test(row.stat) &&
+          recognizeAgentProcessFromCommandLine(row.command)
+      )
       ? sample
       : { verdict: 'unverifiable', reason: 'relayed_program_unrecognized' }
   }

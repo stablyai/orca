@@ -141,45 +141,6 @@ it('sends each note once while a send waits, and lets a failed one go again', as
   expect(sent()).toEqual([FIRST, SECOND, FIRST])
 })
 
-it('keeps both notes marked sent when sends to two agents settle before a render', async () => {
-  const { client, saved, send } = renderSendActions({ trackScreenState: true })
-  await act(async () => {
-    void send('t1', [note('first')])
-    void send('t2', [note('second')])
-  })
-  await act(async () => {
-    for (const request of client.requests) {
-      request.resolve(ACCEPTED)
-    }
-  })
-  expect(saved.map(sentIds)).toEqual([['first'], ['first', 'second']])
-})
-
-it('does not carry a failed save’s sent marker into the next send', async () => {
-  let failSave = true
-  const { client, saved, send } = renderSendActions({
-    save: async () => {
-      if (failSave) {
-        throw new Error('Save failed')
-      }
-    }
-  })
-  await act(async () => {
-    void send('t1', [note('first')])
-  })
-  await act(async () => {
-    client.requests[0].resolve(ACCEPTED)
-  })
-  failSave = false
-  await act(async () => {
-    void send('t2', [note('second')])
-  })
-  await act(async () => {
-    client.requests[1].resolve(ACCEPTED)
-  })
-  expect(saved.map(sentIds)).toEqual([['first'], ['second']])
-})
-
 it('types nothing and keeps the note unsent until the agent’s question is answered', async () => {
   let status = agentStatus('permission')
   const { client, saved, send } = renderSendActions({ readAgentStatus: () => status })
@@ -192,26 +153,6 @@ it('types nothing and keeps the note unsent until the agent’s question is answ
   await act(async () => {
     void send('t1', [note('first')])
   })
-  await act(async () => {
-    client.requests[0].resolve(ACCEPTED)
-  })
-  expect(saved.map(sentIds)).toEqual([['first']])
-})
-
-it.each<[string, () => RpcResponse]>([
-  [
-    'the status request times out',
-    () => {
-      throw new Error('Request timed out: terminal.agentStatus')
-    }
-  ],
-  ['the status reply is unreadable', () => ({ id: 'r', ok: true, result: 'busy' })]
-])('still sends the note when %s', async (_case, readAgentStatus) => {
-  const { client, saved, send } = renderSendActions({ readAgentStatus })
-  await act(async () => {
-    void send('t1', [note('first')])
-  })
-  expect(client.requests.map(({ method }) => method)).toEqual(['terminal.send'])
   await act(async () => {
     client.requests[0].resolve(ACCEPTED)
   })

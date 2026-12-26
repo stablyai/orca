@@ -70,7 +70,9 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
   const runtime = ctx.deps.runtime
   // A resume into an Agent-slept pane takes the handle the pane already answers to.
   const sleptPaneHandle =
-    ctx.preAdoptedStablePane || !runtime ? null : runtime.sleptPaneHandleForSpawn(ctx.stablePaneKey)
+    ctx.preAdoptedStablePane || !runtime
+      ? null
+      : runtime.sleptAgents.handleForSpawn(ctx.stablePaneKey)
   ctx.preAllocatedHandle =
     shouldPreAllocateTerminalHandle || sleptPaneHandle
       ? (ctx.preAdoptedStablePane?.owner.handle ??
@@ -80,7 +82,7 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
       : null
   if (shouldRefreshAgentTeamsEnv && ctx.preAllocatedHandle && runtime) {
     // Agent Teams tokens are process-local; regenerate them for the new leader PTY.
-    const prepared = await runtime.prepareClaudeAgentTeamsLeaderForHandle({
+    const prepared = await runtime.claudeTeamLeads.prepareLeaderForHandle({
       handle: ctx.preAllocatedHandle,
       baseEnv: ctx.baseEnv ?? {}
     })

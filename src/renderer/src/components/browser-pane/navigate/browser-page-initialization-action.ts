@@ -24,7 +24,7 @@ import {
   beginBrowserPageInitializationAction,
   endBrowserPageInitializationAction,
   hasBrowserPageInitializationAction
-} from './browser-page-deferred-navigation'
+} from '@/lib/browser/navigation/browser-page-deferred-navigation'
 
 export async function routeBrowserPageInitializationAction(input: {
   pageId: string
