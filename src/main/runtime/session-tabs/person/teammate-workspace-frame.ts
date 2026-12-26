@@ -82,7 +82,7 @@ export class TeammateWorkspaceFrames {
     if (live && (live.tabs.length > 0 || live.snapshotVersion > 0)) {
       return true
     }
-    const saved = this.host.getStore()?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = this.host.getStore()?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     return saved?.unifiedTabs?.[list] !== undefined || saved?.tabsByWorktree?.[list] !== undefined
   }
 }
@@ -113,7 +113,7 @@ export class TeammateWorkspaceEnding {
       ...(listed ?? []).map((info) => info.id)
     ])
     const filed = (ptyId: string) => ptyWorkspaceOf(ptyId, this.host.getPtys().get(ptyId))
-    const saved = this.host.getStore()?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = this.host.getStore()?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     const keys = new Set(
       [
         ...this.host.getListedWorkspaces(),
