@@ -231,6 +231,10 @@ export async function getFolderWorkspacePathStatus(
     }
     return getResolvedFolderWorkspacePathStatus(result.value.workspace, result.value.hostId)
   }
+  // The caller already chose this host, so an SSH project at the same path must not answer for it.
+  if (request.scope === 'path' && !request.connectionId) {
+    return statFolderPath(request.path, { kind: 'local' })
+  }
   const scope = resolveFolderWorkspaceStatusPath({ store, request })
   return getFolderWorkspacePathStatusForPath({
     folderPath: scope.folderPath,
