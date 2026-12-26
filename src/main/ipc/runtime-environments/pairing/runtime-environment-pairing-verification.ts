@@ -10,7 +10,9 @@ import {
   type ParsedHostAccessLink
 } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import {
+  cancelledPairingVerificationResult,
   verifyRemotePairingRuntimeStatus,
+  type PairingVerificationStage,
   type RemotePairingFailure,
   type VerifyAndAddRuntimeEnvironmentResult
 } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
@@ -41,11 +43,22 @@ type VerifiedPairingCode = {
   runtimeStatus: RuntimeStatus
 }
 
+type VerifyAndAddOptions = {
+  signal?: AbortSignal
+  onStage?: (stage: PairingVerificationStage) => void
+  /** Fires once cancellation can no longer prevent the save (the store write is dispatched). */
+  onCommit?: () => void
+}
+
 /** Proves a pairing link reaches a compatible host that accepts it, without saving anything. */
 async function verifyPairingCode(
   pairingCode: string,
-  allowLoopback: boolean | undefined
+  allowLoopback: boolean | undefined,
+  signal?: AbortSignal
 ): Promise<VerifiedPairingCode | RemotePairingFailure> {
+  if (signal?.aborted) {
+    return cancelledPairingVerificationResult()
+  }
   const parsed = parseHostAccessLink(pairingCode)
   if (!parsed.ok) {
     return { ok: false, kind: 'access-link-invalid', message: parsed.message }
@@ -65,7 +78,7 @@ async function verifyPairingCode(
       15_000,
       undefined,
       undefined,
-      undefined,
+      signal,
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
       undefined,
       undefined
@@ -87,20 +100,37 @@ async function verifyPairingCode(
       runtimeStatus: statusVerification.runtimeStatus
     }
   } catch (error) {
-    return classifyPairingVerificationError(error, parsed.value.displayEndpoint)
+    return classifyPairingVerificationError(error, parsed.value.displayEndpoint, signal)
   }
 }
 
 export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   userDataPath: string,
-  args: VerifyAndAddRuntimeEnvironmentArgs
+  args: VerifyAndAddRuntimeEnvironmentArgs,
+  options: VerifyAndAddOptions = {}
 ): Promise<VerifyAndAddRuntimeEnvironmentResult> {
-  const verified = await verifyPairingCode(args.pairingCode, args.allowLoopback)
+  const { signal } = options
+  let committed = false
+  const markCommitted = (): void => {
+    if (committed) {
+      return
+    }
+    committed = true
+    options.onCommit?.()
+  }
+  options.onStage?.('verifying')
+  const verified = await verifyPairingCode(args.pairingCode, args.allowLoopback, signal)
   if (!verified.ok) {
     return verified
   }
+  if (signal?.aborted) {
+    return cancelledPairingVerificationResult()
+  }
   const { link, runtimeStatus } = verified
   const usesSshTunnel = link.endpointKind === 'loopback' && args.allowLoopback === true
+  // Cancellation stops being effective once the store write is dispatched, so the result stays reportable.
+  markCommitted()
+  options.onStage?.('saving')
   let outcome: Awaited<ReturnType<typeof addOrUpdateEnvironmentFromPairingCode>>
   try {
     outcome = await addOrUpdateEnvironmentFromPairingCode(userDataPath, {
@@ -198,7 +228,14 @@ function pairingSaveFailure(
   }
 }
 
-function classifyPairingVerificationError(error: unknown, endpoint: string): RemotePairingFailure {
+export function classifyPairingVerificationError(
+  error: unknown,
+  endpoint: string,
+  signal?: AbortSignal
+): RemotePairingFailure {
+  if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+    return cancelledPairingVerificationResult()
+  }
   if (error instanceof RemoteRuntimeClientError) {
     if (error.code === 'invalid_argument') {
       return invalidAccessLinkResult()

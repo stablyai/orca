@@ -97,6 +97,7 @@ export function RuntimeEnvironmentsPane({
   })
   const {
     isSaving,
+    saveStage,
     removingId,
     removeError,
     setRemoveError,
@@ -111,11 +112,9 @@ export function RuntimeEnvironmentsPane({
     removeEnvironment
   } = useRuntimeEnvironmentMutationActions({
     settings,
-    allowLocalRuntime,
     mountedRef,
     setAddServerFormOpen: (open) => setDialog(open ? 'add' : null),
-    loadEnvironments,
-    connectEnvironment
+    loadEnvironments
   })
 
   const environmentIdsKey = environments.map((environment) => environment.id).join('\n')
@@ -271,6 +270,7 @@ export function RuntimeEnvironmentsPane({
         name={name}
         accessLink={pairingCode}
         busy={isBusy}
+        stage={saveStage}
         failure={addServerFailure}
         onNameChange={setName}
         onAccessLinkChange={(value) => {
