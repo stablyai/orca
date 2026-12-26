@@ -92,6 +92,10 @@ export async function sendUsageLimitProviderFallback(args: {
     }
     return 'none'
   }
+  // A stopped distro is not started for a move either; a later pass asks again.
+  if (await deps.distroAsleep?.(id)) {
+    return 'waiting'
+  }
   const release = args.admit ? args.admit(id) : () => {}
   if (!release) {
     return 'waiting'
