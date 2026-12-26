@@ -50,12 +50,12 @@ describe('continueRebase against real git', () => {
   })
 
   const MESSAGE = '#4123 Keep the query\n\n# Why\n\nIt was lost.\n\n#4099 is related.\n'
+  const LIST = 'Keep search settings\n\n- By the sprint\n- Via the current profile\n'
 
   it('keeps list items after a rejected Continue with a custom comment character', async () => {
     const { repoPath, git, write } = createFeatureBehindConflictingMain()
-    const message = 'Keep search settings\n\n- Preserve filters\n- Restore sort order\n'
     git('config', 'core.commentChar', '-')
-    git('commit', '--amend', '--cleanup=verbatim', '-m', message)
+    git('commit', '--amend', '--cleanup=verbatim', '-m', LIST)
     expect(() => git('rebase', '--merge', '--onto', 'main', 'feature~1', 'feature')).toThrow()
     write('b.txt', 'resolved b\n')
     git('add', 'b.txt')
@@ -68,7 +68,22 @@ describe('continueRebase against real git', () => {
     expect((await resume()).outcome).toBe('failed')
     rmSync(hooks, { recursive: true })
     expect((await resume()).outcome).toBe('completed')
-    expect(git('log', '-1', '--format=%B')).toBe(`${message}\n`)
+    expect(git('log', '-1', '--format=%B')).toBe(`${LIST}\n`)
+  })
+
+  it('keeps By and Via bullets but not Git’s merge log credits', async () => {
+    const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    git('config', 'core.commentChar', '-')
+    git('checkout', '--quiet', '-B', 'feature', 'main~1')
+    write('b.txt', 'feature b\n')
+    git('commit', '-am', 'Keep filters', '--author=Another Author <other@example.test>')
+    git('checkout', '--quiet', 'main')
+    expect(() => git('merge', '--edit', '--log', '-m', LIST, 'feature')).toThrow()
+    write('b.txt', 'resolved b\n')
+    git('add', 'b.txt')
+
+    await completeMerge(repoPath)
+    expect(git('log', '-1', '--format=%B')).toBe(`${LIST}\n* feature:\n  Keep filters\n\n`)
   })
 
   it.each([
@@ -127,12 +142,16 @@ describe('continueRebase against real git', () => {
   })
 
   it.each([
-    { message: 'untouched', edited: null, committed: MESSAGE },
-    { message: 'edited', edited: 'edited subject\n', committed: 'edited subject\n' }
-  ])('commits the $message message of a stopped fixup', async ({ edited, committed }) => {
+    { message: 'untouched', original: MESSAGE, edited: null },
+    { message: 'edited', original: MESSAGE, edited: 'edited subject\n' },
+    { message: 'bulleted', original: LIST, edited: null }
+  ])('commits the $message message of a stopped fixup', async ({ original, edited }) => {
     const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    if (original === LIST) {
+      git('config', 'core.commentChar', '-')
+    }
     git('checkout', '--quiet', '-B', 'feature', 'main~1')
-    git('commit', '--quiet', '--allow-empty', '-m', MESSAGE)
+    git('commit', '--quiet', '--allow-empty', '-m', original)
     write('b.txt', 'fixed b\n')
     git('commit', '--quiet', '-a', '--fixup', 'HEAD')
     const autosquash = ['-c', 'sequence.editor=true', 'rebase', '-i', '--autosquash', 'main']
@@ -145,7 +164,7 @@ describe('continueRebase against real git', () => {
 
     await continueRebase(repoPath, 'continue', { expected: await stopToken(repoPath) })
     await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
-    expect(git('log', '-1', '--format=%B')).toBe(`${committed}\n`)
+    expect(git('log', '-1', '--format=%B')).toBe(`${edited ?? original}\n`)
   })
 
   it.each([

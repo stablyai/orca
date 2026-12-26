@@ -26,18 +26,32 @@ const CONFLICT_LIST = /\n(\S.*?) (?:-{24} >8 -{24}\n(?:\1.*\n){1,9}?\1 )?Conflic
 // latin1 keeps the bytes of a message in any encoding.
 const readMessage = (file: string): Promise<string> => readFile(file, 'latin1').catch(() => '')
 
-const withoutConflictList = (message: string, list = CONFLICT_LIST.exec(message)): string =>
-  message.slice(0, list?.index).replace(/(?<!\n)\n*$/, '\n')
+const withFinalNewline = (message: string): string => message.replace(/(?<!\n)\n*$/, '\n')
 
 function hasLineStartingWith(text: string, prefix: string): boolean {
   return text.startsWith(prefix) || text.includes(`\n${prefix}`)
 }
 
-function hasMergeNotes(text: string, prefix: string): boolean {
-  return (
-    /^Merge tag /m.test(text) ||
-    ['By', 'Via', '-----BEGIN'].some((word) => hasLineStartingWith(text, `${prefix} ${word} `))
-  )
+function withoutMergeCredits(text: string, prefix: string): string {
+  const input = text.split('\n')
+  const lines: string[] = []
+  for (const [i, line] of input.entries()) {
+    // Git puts By and Via directly above each shortlog. The same words in a list are user text.
+    if (/^\* .+:(?: \(.+\))?$/.test(line) && input[i + 1]?.startsWith('  ')) {
+      let start = lines.length
+      if (lines[start - 1]?.startsWith(`${prefix} Via `)) {
+        start--
+      }
+      if (lines[start - 1]?.startsWith(`${prefix} By `)) {
+        start--
+      }
+      if (lines[start - 1] === '') {
+        lines.length = start
+      }
+    }
+    lines.push(line)
+  }
+  return lines.join('\n')
 }
 
 async function replaceMessage(messageFile: string, message: string): Promise<void> {
@@ -55,23 +69,33 @@ type RestoreMessage = () => Promise<void>
 /** Keep the message's own comment lines. On failure the caller can put Git's trailer back for retry. */
 export async function keepCommentLines(
   messageFile: string,
-  { source = messageFile, isMerge = false }: { source?: string; isMerge?: boolean } = {}
+  {
+    fixup,
+    isMerge = false
+  }: { fixup?: { text: string; generated: string }; isMerge?: boolean } = {}
 ): Promise<RestoreMessage | null> {
-  const prepared = await readMessage(source)
-  const list = CONFLICT_LIST.exec(prepared)
-  const prefix = list?.[1]
-  const written = withoutConflictList(prepared, list)
-  // Without a conflict, MERGE_MSG can end in Git's translated editor help, which only the cleanup removes.
-  if (isMerge && (!prefix || hasMergeNotes(written, prefix))) {
-    return null
+  const prepared = fixup?.text ?? (await readMessage(messageFile))
+  const list = fixup ? null : CONFLICT_LIST.exec(prepared)
+  // A fixup has no conflict list. Git starts message-squash with its own comment instead.
+  const prefix = fixup ? /^\S+/.exec(fixup.generated)?.[0] : list?.[1]
+  let written = withFinalNewline(prepared.slice(0, list?.index))
+  if (isMerge) {
+    // Leave translated editor help and tag signatures to Git's cleanup.
+    if (
+      !prefix ||
+      /^Merge tag /m.test(written) ||
+      hasLineStartingWith(written, `${prefix} -----BEGIN `)
+    ) {
+      return null
+    }
+    written = withoutMergeCredits(written, prefix)
   }
-  // Git's own trailer gives the comment prefix, including multi-character core.commentString.
   if (!/^[#;]/m.test(written) && !(prefix && hasLineStartingWith(written, prefix))) {
     return null
   }
   await replaceMessage(messageFile, written)
   return async () => {
-    if (source === messageFile && list && (await readMessage(messageFile)) === written) {
+    if (list && (await readMessage(messageFile)) === written) {
       await replaceMessage(messageFile, prepared).catch(() => undefined)
     }
   }
@@ -90,14 +114,15 @@ export async function keepRebaseCommentLines(gitDir: string): Promise<RestoreMes
     return keepCommentLines(message)
   }
   // What Git commits for a fixup without a conflict; a stopped squash has no such file.
-  const source = path.join(state, 'message-fixup')
   const [generated, fixup, current] = await Promise.all(
-    [path.join(state, 'message-squash'), source, message].map(readMessage)
+    [path.join(state, 'message-squash'), path.join(state, 'message-fixup'), message].map(
+      readMessage
+    )
   )
   // An edited message still has Git's notes around the user's text, so leave it to Git.
   // After a failed Continue, `message` holds what was written here from `source`.
-  if (current !== generated && current !== withoutConflictList(fixup)) {
+  if (current !== generated && current !== withFinalNewline(fixup)) {
     return null
   }
-  return keepCommentLines(message, { source })
+  return keepCommentLines(message, { fixup: { text: fixup, generated } })
 }
