@@ -20,20 +20,25 @@ export async function readKeepMessageConfig(
     : ['-c', 'commit.cleanup=verbatim', '-c', 'commit.status=false']
 }
 
-// "#", or ";" for users whose core.commentChar frees "#" for issue numbers.
-const COMMENT_LINE = /^[#;]/m
-
-// Git's own comments in a merge message: merge.log credits and a tag's signature.
-const GIT_MERGE_NOTES = /^(?:Merge tag |\S (?:By|Via|-----BEGIN) )/m
-
 // Git appends this at a conflict, below a cut line with commit.cleanup=scissors.
 const CONFLICT_LIST = /\n(\S.*?) (?:-{24} >8 -{24}\n(?:\1.*\n){1,9}?\1 )?Conflicts:\n(?:\1\t.*\n)+$/
 
 // latin1 keeps the bytes of a message in any encoding.
 const readMessage = (file: string): Promise<string> => readFile(file, 'latin1').catch(() => '')
 
-const withoutConflictList = (message: string): string =>
-  message.replace(CONFLICT_LIST, '').replace(/(?<!\n)\n*$/, '\n')
+const withoutConflictList = (message: string, list = CONFLICT_LIST.exec(message)): string =>
+  message.slice(0, list?.index).replace(/(?<!\n)\n*$/, '\n')
+
+function hasLineStartingWith(text: string, prefix: string): boolean {
+  return text.startsWith(prefix) || text.includes(`\n${prefix}`)
+}
+
+function hasMergeNotes(text: string, prefix: string): boolean {
+  return (
+    /^Merge tag /m.test(text) ||
+    ['By', 'Via', '-----BEGIN'].some((word) => hasLineStartingWith(text, `${prefix} ${word} `))
+  )
+}
 
 async function replaceMessage(messageFile: string, message: string): Promise<void> {
   const staged = `${messageFile}.${randomUUID()}.tmp`
@@ -45,47 +50,44 @@ async function replaceMessage(messageFile: string, message: string): Promise<voi
   }
 }
 
-type KeptMessage = { prepared: string; written: string }
+type RestoreMessage = () => Promise<void>
 
-/** Set if `source` has "#" lines of its own; `messageFile` then holds it without Git's conflict list. */
+/** Keep the message's own comment lines. On failure the caller can put Git's trailer back for retry. */
 export async function keepCommentLines(
   messageFile: string,
   { source = messageFile, isMerge = false }: { source?: string; isMerge?: boolean } = {}
-): Promise<KeptMessage | null> {
+): Promise<RestoreMessage | null> {
   const prepared = await readMessage(source)
-  const written = withoutConflictList(prepared)
+  const list = CONFLICT_LIST.exec(prepared)
+  const prefix = list?.[1]
+  const written = withoutConflictList(prepared, list)
   // Without a conflict, MERGE_MSG can end in Git's translated editor help, which only the cleanup removes.
-  if (isMerge && (!CONFLICT_LIST.test(prepared) || GIT_MERGE_NOTES.test(written))) {
+  if (isMerge && (!prefix || hasMergeNotes(written, prefix))) {
     return null
   }
-  if (!COMMENT_LINE.test(written)) {
+  // Git's own trailer gives the comment prefix, including multi-character core.commentString.
+  if (!/^[#;]/m.test(written) && !(prefix && hasLineStartingWith(written, prefix))) {
     return null
   }
   await replaceMessage(messageFile, written)
-  return { prepared, written }
-}
-
-/** Puts back the conflict list that a retried merge is recognized by, unless the message changed since. */
-export async function restorePreparedMessage(
-  messageFile: string,
-  { prepared, written }: KeptMessage
-): Promise<void> {
-  if ((await readMessage(messageFile)) === written) {
-    await replaceMessage(messageFile, prepared)
+  return async () => {
+    if (source === messageFile && list && (await readMessage(messageFile)) === written) {
+      await replaceMessage(messageFile, prepared).catch(() => undefined)
+    }
   }
 }
 
 /** `keepCommentLines` for the step a rebase stopped at. */
-export async function keepRebaseCommentLines(gitDir: string): Promise<boolean> {
+export async function keepRebaseCommentLines(gitDir: string): Promise<RestoreMessage | null> {
   const state = path.join(gitDir, 'rebase-merge')
   const message = path.join(state, 'message')
   const todo = await readMessage(path.join(state, 'git-rebase-todo'))
   // These steps put Git's own "#" notes into a message, which only the cleanup removes.
   if (/^[ \t]*(?:s|squash|(?:f|fixup)[ \t]+-c)[ \t]/m.test(todo)) {
-    return false
+    return null
   }
   if (!(await pathExists(path.join(state, 'current-fixups')))) {
-    return (await keepCommentLines(message)) !== null
+    return keepCommentLines(message)
   }
   // What Git commits for a fixup without a conflict; a stopped squash has no such file.
   const source = path.join(state, 'message-fixup')
@@ -95,7 +97,7 @@ export async function keepRebaseCommentLines(gitDir: string): Promise<boolean> {
   // An edited message still has Git's notes around the user's text, so leave it to Git.
   // After a failed Continue, `message` holds what was written here from `source`.
   if (current !== generated && current !== withoutConflictList(fixup)) {
-    return false
+    return null
   }
-  return (await keepCommentLines(message, { source })) !== null
+  return keepCommentLines(message, { source })
 }

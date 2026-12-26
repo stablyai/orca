@@ -6,7 +6,7 @@ import { pathExists } from '../../source-control/mutations/git-conflict-operatio
 import { keepCommentLines } from '../../source-control/mutations/prepared-commit-message'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 
-/** Runs `git cherry-pick|revert --abort|--continue`; a continued pick keeps the "#" lines of its message. */
+/** Runs `git cherry-pick|revert --abort|--continue` without dropping comment lines from a picked message. */
 export async function runSequencerCommand(
   operation: GitCommitAction,
   action: 'abort' | 'continue',
@@ -20,12 +20,17 @@ export async function runSequencerCommand(
   if (operation === 'cherry-pick') {
     const gitDir = await resolveGitDir(execution.cwd, execution)
     // Without CHERRY_PICK_HEAD, MERGE_MSG is a leftover and not the message of a stopped step.
-    const keepsMessage =
+    const restore =
       (await pathExists(join(gitDir, 'CHERRY_PICK_HEAD'))) &&
-      (await keepCommentLines(join(gitDir, 'MERGE_MSG'))) !== null
-    if (keepsMessage) {
+      (await keepCommentLines(join(gitDir, 'MERGE_MSG')))
+    if (restore) {
       // The commit `--continue` makes for the stopped step, which always passes --cleanup=strip.
-      await gitExecFileAsync(['commit', '--no-edit', '--cleanup=verbatim'], editorless)
+      try {
+        await gitExecFileAsync(['commit', '--no-edit', '--cleanup=verbatim'], editorless)
+      } catch (error) {
+        await restore()
+        throw error
+      }
       if (!(await pathExists(join(gitDir, 'sequencer')))) {
         return
       }

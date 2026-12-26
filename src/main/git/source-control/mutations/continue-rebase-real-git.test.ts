@@ -51,6 +51,26 @@ describe('continueRebase against real git', () => {
 
   const MESSAGE = '#4123 Keep the query\n\n# Why\n\nIt was lost.\n\n#4099 is related.\n'
 
+  it('keeps list items after a rejected Continue with a custom comment character', async () => {
+    const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    const message = 'Keep search settings\n\n- Preserve filters\n- Restore sort order\n'
+    git('config', 'core.commentChar', '-')
+    git('commit', '--amend', '--cleanup=verbatim', '-m', message)
+    expect(() => git('rebase', '--merge', '--onto', 'main', 'feature~1', 'feature')).toThrow()
+    write('b.txt', 'resolved b\n')
+    git('add', 'b.txt')
+
+    const hooks = join(repoPath, '.git', 'no-hooks')
+    mkdirSync(hooks)
+    writeFileSync(join(hooks, 'prepare-commit-msg'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const resume = async () =>
+      continueRebase(repoPath, 'continue', { expected: await stopToken(repoPath) })
+    expect((await resume()).outcome).toBe('failed')
+    rmSync(hooks, { recursive: true })
+    expect((await resume()).outcome).toBe('completed')
+    expect(git('log', '-1', '--format=%B')).toBe(`${message}\n`)
+  })
+
   it.each([
     {
       operation: 'rebase',
