@@ -5,7 +5,6 @@ import {
   orchestrationMailNotice,
   readAgentMessageSource
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { deliveredMailPayload } from '../formatting/message-formatting'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 
 type Notice = NonNullable<ReturnType<typeof orchestrationMailNotice>>
@@ -101,6 +100,6 @@ export function structuredMailWasDeliveredWhole(
   return (
     equal(content.subject, message.subject, true) &&
     equal(content.body, message.body) &&
-    equal(content.payload, deliveredMailPayload(message.payload))
+    equal(content.payload, message.payload)
   )
 }

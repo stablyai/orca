@@ -2,6 +2,7 @@ import { OrchestrationStore } from '../orchestration-store'
 import type { MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeQuestionTimestamps } from '../utc-timestamp'
+import { reportedCleanly } from '../dispatch-context/answered-worker-continuation'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
@@ -162,7 +163,13 @@ export class QuestionStore extends OrchestrationStore {
       /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
       | { answeredBy: { dispatchId: string; consumerGeneration: number } }
     )
-  ): { question: QuestionRow; message: MessageRow; duplicate: boolean } {
+  ): {
+    question: QuestionRow
+    message: MessageRow
+    duplicate: boolean
+    /** Answered after its worker's clean report, so the answer is that worker's follow-up mail. */
+    continuesWorker: boolean
+  } {
     return this.notifyCrewAfter('answerQuestion', params, () =>
       this.inOneWrite(() => {
         const answeredBy = 'answeredBy' in params ? params.answeredBy : null
@@ -194,7 +201,11 @@ export class QuestionStore extends OrchestrationStore {
             )
           }
         }
-        if (question.status === 'closed') {
+        const continuesWorker =
+          question.status === 'closed' &&
+          generation !== null &&
+          reportedCleanly(this.orchestration, question.dispatch_id)
+        if (question.status === 'closed' && !continuesWorker) {
           throw new OrchestrationError(
             'dispatch_inactive',
             `Question ${params.messageId} is closed because its Dispatch is inactive.`
@@ -212,7 +223,12 @@ export class QuestionStore extends OrchestrationStore {
           if (!message) {
             throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
           }
-          return { question: exposeQuestionTimestamps(question), message, duplicate: true }
+          return {
+            question: exposeQuestionTimestamps(question),
+            message,
+            duplicate: true,
+            continuesWorker: false
+          }
         }
 
         this.orchestration.workerDockSources.changedDispatchProgress(question.dispatch_id)
@@ -235,15 +251,20 @@ export class QuestionStore extends OrchestrationStore {
             `UPDATE question_threads
          SET status = 'answered', answer_message_id = ?, answer_body = ?,
              answered_by_generation = ?, answered_at = datetime('now'), awaiting = NULL
-         WHERE message_id = ? AND status = 'pending'`
+         WHERE message_id = ? AND status IN ('pending', 'closed')`
           )
           .run(message.id, params.body, generation, question.message_id)
+        if (continuesWorker) {
+          // As the report's own settlement does, so a restart still continues the worker with it.
+          this.orchestration.workerReports.markUnreadMailForFollowUp(question.dispatch_id)
+        }
         const answered = this.getQuestionRaw(question.message_id) as QuestionRow
         const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
         return {
           question: exposeQuestionTimestamps(answered),
           message: storedMessage,
-          duplicate: false
+          duplicate: false,
+          continuesWorker
         }
       })
     )
