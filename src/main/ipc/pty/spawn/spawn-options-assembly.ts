@@ -1,6 +1,12 @@
+import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
+import {
+  resolveAvailableWindowsTerminalShell,
+  resolveLocalWindowsAgentStartupShell
+} from '../../../../shared/shell/launch/windows-terminal-shell'
+import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
@@ -8,16 +14,22 @@ import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
 import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { getStartupTerminalIngressIntent } from '../host-env/terminal-startup-color-query-replies'
-import { promoteAgentTeamsShimPath } from '../host-env/path'
-import { resolveConfiguredTerminalShellArgs } from '../host-env/configured-terminal-shell-args'
-import { ptySizes } from '../delivery/visibility-state'
-import { shouldSeedPreAttachPtySize } from '../delivery/attached-pty-size'
+import { getStartupTerminalIngressIntent } from '../../../pty/host-env/terminal-startup-color-query-replies'
+import { promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
+import { resolveConfiguredTerminalShellArgs } from '../../../pty/host-env/configured-terminal-shell-args'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
+import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
+import { injectTerminalProjectEnv, resolveTerminalProjectEnv } from './terminal-project-env'
+import { keepClaudePluginUpdates } from './claude-plugin-update-env'
+import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -25,6 +37,7 @@ export type PtySpawnLaunchOptionsInput = {
   args: {
     cols: number
     rows: number
+    cell?: PtyCellSize
     launchAgent?: unknown
     command?: string
     commandDelivery?: PtySpawnOptions['commandDelivery']
@@ -35,6 +48,9 @@ export type PtySpawnLaunchOptionsInput = {
     connectionId?: string | null
     shellOverride?: string
     telemetry?: { agent_kind?: unknown }
+    launchConfig?: PtySpawnIpcArgs['launchConfig']
+    resumeProviderSession?: PtySpawnIpcArgs['resumeProviderSession']
+    resumeOrigin?: PtySpawnIpcArgs['resumeOrigin']
   }
   env: Record<string, string> | undefined
   /** Mutated: OpenCode prep may add the keys its launch must drop. */
@@ -51,6 +67,7 @@ export type PtySpawnLaunchOptionsInput = {
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
   shellOverride: string | undefined
+  gitBashAvailable?: boolean
   paneKey: string | null | undefined
   sessionId: string | undefined
   /** Each lane's own admission rule for which caller intents reach the provider. */
@@ -69,16 +86,32 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane; null when it was left as main leaves it. */
   terminalMcp: TerminalMcpPaneLaunch | null
+  /** Run again right before the provider starts it: a team rule can arrive while it waits. */
+  applyTeamRules: (spawnOptions: PtySpawnOptions) => void
 }> {
   const { args } = input
   const connectionId = args.connectionId ?? undefined
   const launchAgent = isTuiAgent(args.launchAgent) ? args.launchAgent : undefined
+  const isLocalHostShell = !connectionId && input.codexRuntime !== 'wsl'
+  const shouldResolveLocalGitBash = isLocalHostShell && input.expectedWslDistro === null
+  const resolveLocalShell = (shell: string | undefined) =>
+    process.platform === 'win32' && input.gitBashAvailable !== undefined
+      ? (resolveAvailableWindowsTerminalShell(shell, input.gitBashAvailable) ?? shell)
+      : resolveEffectiveWindowsTerminalShellAsync(shell)
+  const effectiveShellOverride =
+    shouldResolveLocalGitBash && input.shellOverride !== undefined
+      ? await resolveLocalShell(input.shellOverride)
+      : input.shellOverride
+  const effectiveWindowsShell = shouldResolveLocalGitBash
+    ? (effectiveShellOverride ??
+      (await resolveLocalShell(input.getSettings?.()?.terminalWindowsShell)))
+    : (input.shellOverride ?? input.getSettings?.()?.terminalWindowsShell)
   const shell = resolveStartupShell(
     input.codexRuntime === 'wsl' ? 'linux' : process.platform,
     resolveLocalWindowsAgentStartupShell({
       platform: process.platform,
-      isRemote: Boolean(connectionId) || input.codexRuntime === 'wsl',
-      terminalWindowsShell: input.shellOverride ?? input.getSettings?.()?.terminalWindowsShell
+      isRemote: !isLocalHostShell,
+      terminalWindowsShell: effectiveWindowsShell
     })
   )
   const openCodeLaunch = await prepareOpenCodePtyLaunch({
@@ -96,6 +129,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const settings = input.getSettings?.()
   const env = { ...openCodeLaunch.env }
+  if (input.isDaemonHostSpawn && isLocalHostShell && input.expectedWslDistro === null) {
+    suppressDeniedDaemonExtensions(env, input.envToDelete, settings)
+  }
   const inlineImagesEnabled = applyTerminalImageEnvironment(
     env,
     input.envToDelete,
@@ -103,9 +139,22 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
+  const resumeCommand = await withClaudeForkResumeFallback(
+    input,
+    openCodeLaunch.command,
+    launchAgent,
+    shell
+  )
+  const projectEnv = connectionId
+    ? {}
+    : await resolveTerminalProjectEnv(input.store, args.worktreeId)
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: openCodeLaunch.command,
+    command: await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell, {
+      ...process.env,
+      ...projectEnv,
+      ...env
+    }),
     env,
     shell,
     connectionId
@@ -125,17 +174,27 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const launchCommand = rootLaunch?.command ?? viewedCommand
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
+  const startupIngress = getStartupTerminalIngressIntent(args)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,
     rows: args.rows,
+    ...(!connectionId && process.platform !== 'win32' && args.cell ? { cell: args.cell } : {}),
     cwd: input.cwd,
     ...(input.prevalidatedCwd && !input.isDaemonHostSpawn
       ? { prevalidatedCwd: input.prevalidatedCwd }
       : {}),
     env,
+    // The floating terminal belongs to no workspace, so it keeps the shell's own history (#15942).
     historyIsolationEnabled:
-      input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true,
+      args.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
+      (input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true),
+    ...(launchAgent ? { launchAgent } : {}),
+    ...(input.spawnIntent ? { spawnIntent: input.spawnIntent } : {}),
     ...(input.isNewSession ? { isNewSession: true } : {}),
+    ...(rootLaunch ? { startupNotice: rootLaunch.notice } : {}),
+    ...(args.commandDelivery !== undefined ? { commandDelivery: args.commandDelivery } : {}),
+    ...(args.worktreeId !== undefined ? { worktreeId: args.worktreeId } : {}),
+    ...(startupIngress ? { startupIngress } : {}),
     envToDelete: input.envToDelete
   }
   if (!connectionId && !input.isDaemonHostSpawn) {
@@ -144,7 +203,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   const noDaemonLaunch = planCodexNoDaemonLaunch({
     command: launchCommand,
     executesOnThisHost: !connectionId && input.codexRuntime !== 'wsl',
-    shellOverride: input.shellOverride,
+    shellOverride: effectiveShellOverride,
     env,
     envToDelete: input.envToDelete,
     cwd: input.cwd
@@ -156,27 +215,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         ? withCodexStartupImageCommand(command, shell)
         : command
   }
-  if (rootLaunch) {
-    spawnOptions.startupNotice = rootLaunch.notice
-  }
-  if (args.commandDelivery !== undefined) {
-    spawnOptions.commandDelivery = args.commandDelivery
-  }
   if (args.startupCommandDelivery !== undefined) {
     spawnOptions.startupCommandDelivery = args.startupCommandDelivery
-  }
-  if (launchAgent) {
-    spawnOptions.launchAgent = launchAgent
-  }
-  if (args.worktreeId !== undefined) {
-    spawnOptions.worktreeId = args.worktreeId
-  }
-  if (input.spawnIntent) {
-    spawnOptions.spawnIntent = input.spawnIntent
-  }
-  const startupIngress = getStartupTerminalIngressIntent(args)
-  if (startupIngress) {
-    spawnOptions.startupIngress = startupIngress
   }
   const trustWrite = applyAgentWorkspaceTrustToSpawn({
     launchAgent: args.launchAgent,
@@ -206,9 +246,11 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
+    injectTerminalProjectEnv(projectEnv, spawnOptions, env)
+    await keepClaudePluginUpdates(input, spawnOptions, projectEnv, shell)
     // Daemon spawns must honor saved Windows shell preference too.
-    if (input.shellOverride !== undefined) {
-      spawnOptions.shellOverride = input.shellOverride
+    if (effectiveShellOverride !== undefined) {
+      spawnOptions.shellOverride = effectiveShellOverride
     }
     spawnOptions.terminalShellArgs = resolveConfiguredTerminalShellArgs({
       connectionId,
@@ -222,59 +264,23 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       spawnOptions.terminalWindowsPowerShellImplementation = input.getSettings
         ? (input.getSettings()?.terminalWindowsPowerShellImplementation ?? 'auto')
         : undefined
-    }
-  }
-  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane }
-}
-
-export type PtySpawnSizeSeed = {
-  cachedBeforeAttach: { cols: number; rows: number } | undefined
-  rollback: (options?: { reattachId?: string; exitedBeforeSpawnReply?: boolean }) => void
-}
-
-/** Samples and seeds geometry only when preparation reaches this resource. */
-export function seedPtySpawnSize(input: {
-  sessionId: string | undefined
-  sessionAppId: string | undefined
-  isFreshSessionId: boolean
-  requestIsUnmeasured: boolean
-  cols: number
-  rows: number
-}): PtySpawnSizeSeed {
-  const key = input.sessionAppId ?? input.sessionId
-  const cachedBeforeAttach = key !== undefined ? ptySizes.get(key) : undefined
-  if (
-    input.sessionId !== undefined &&
-    shouldSeedPreAttachPtySize({
-      isFreshSessionId: input.isFreshSessionId,
-      hasCachedSize: cachedBeforeAttach !== undefined,
-      requestIsUnmeasured: input.requestIsUnmeasured
-    })
-  ) {
-    // Daemon output can precede the reply; the grid must exist before byte zero.
-    ptySizes.set(key!, { cols: input.cols, rows: input.rows })
-  }
-  return {
-    cachedBeforeAttach,
-    rollback: (options) => {
-      if (input.sessionId === undefined || key === options?.reattachId) {
-        return
-      }
-      if (cachedBeforeAttach && !options?.exitedBeforeSpawnReply) {
-        ptySizes.set(key!, cachedBeforeAttach)
-      } else {
-        ptySizes.delete(key!)
+      // Inherited ORIGINAL_PATH makes login Git Bash discard this launch's prepended PATH.
+      if (
+        shouldResolveLocalGitBash &&
+        (input.isDaemonHostSpawn || !getWslContextFromWorktreeId(args.worktreeId)) &&
+        spawnOptions.env?.ORIGINAL_PATH === undefined &&
+        !input.envToDelete.includes('ORIGINAL_PATH')
+      ) {
+        input.envToDelete.push('ORIGINAL_PATH')
       }
     }
   }
-}
-
-/** Takes the acquired seed so teardown and outer failure cannot restore it twice. */
-export function restoreProvisionalPtySize(
-  state: { provisionalPtySize: PtySpawnSizeSeed | undefined },
-  options?: Parameters<PtySpawnSizeSeed['rollback']>[0]
-): void {
-  const seed = state.provisionalPtySize
-  state.provisionalPtySize = undefined
-  seed?.rollback(options)
+  const applyTeamRules = (options: PtySpawnOptions): void =>
+    applyFullAccessRuleToSpawn(input, options, shell)
+  applyTeamRules(spawnOptions)
+  if (spawnOptions.env !== env) {
+    // Project variables gave the options their own copy; the launch keeps this one.
+    applyTeamRules({ ...spawnOptions, env })
+  }
+  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane, applyTeamRules }
 }

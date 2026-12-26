@@ -11,8 +11,28 @@ import { clearTerminalScrollbackAndFollowOutput } from '@/lib/pane-manager/termi
 import { terminalMouseEncodingRestoreAnsi } from '@/lib/pane-manager/terminal-protocol/terminal-mouse-encoding-tracker'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void {
+export type PaneSerializerRegister = {
+  registerPaneSerializerFor: (ptyId: string) => void
+  replayWriteQueue: Promise<void>
+}
+
+type PaneSerializerRegisterSession = PaneSessionBase &
+  PaneSerializerRegister &
+  Pick<
+    ConnectPanePtySession,
+    | 'rendererOrderedPtyId'
+    | 'rendererOrderedSeq'
+    | 'kittyKeyboardModes'
+    | 'clearHiddenOutputRestoreState'
+    | 'streamPosition'
+    | 'writeInputModeGround'
+    | 'isNativeWindowsConpty'
+    | 'onDataDisposable'
+  >
+
+export function bindRegisterPaneSerializer(session: PaneSerializerRegisterSession): void {
   session.registerPaneSerializerFor = (ptyId: string): void => {
     // Ignore disposed StrictMode mounts whose spawn resolved late; stale serializer registration could shadow the live xterm’s owner token.
     if (session.disposed) {
@@ -65,13 +85,16 @@ export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void
         clear: () => {
           session.deps.invalidateRetainedInlineScrollback(session.pane.leafId)
           session.clearHiddenOutputRestoreState()
+          session.streamPosition.invalidate()
           discardTerminalOutput(session.pane.terminal)
           clearTerminalScrollbackAndFollowOutput(session.pane.terminal)
         },
-        resetInputModes: () =>
+        resetInputModes: () => {
+          session.streamPosition.invalidate({ grounded: true })
           session.writeInputModeGround(
             buildProcessBoundaryGround({ keepFocusReporting: session.isNativeWindowsConpty })
           )
+        }
       }
     )
     const unregisterTitleSource = registerPtyTitleSource(ptyId, (handler) =>

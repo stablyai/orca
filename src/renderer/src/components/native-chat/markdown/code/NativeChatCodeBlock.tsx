@@ -3,13 +3,15 @@ import React, { useContext, useEffect, useRef, useState } from 'react'
 import { WrapText } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { withoutRenderedCodeNewline } from '@/lib/clipboard/clipboard-line-endings'
 import { getCodeFenceLanguageLabel } from './code-fence-language-label'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
-import { NativeChatMarkdownRowKeyContext } from '../native-chat-markdown-row-identity'
+import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
+import { useNativeChatFindInDrawnSource } from '../../viewport/find/NativeChatFindDrawnSource'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 
 /** Code fences need their own copy target rather than the whole chat message. */
@@ -17,19 +19,21 @@ export function NativeChatCodeBlock({
   children,
   language,
   sourceLine,
+  fenceClosed = false,
   plain = false,
   deferHighlight = false
 }: {
   children?: React.ReactNode
   language?: string
   sourceLine?: number
+  fenceClosed?: boolean
   plain?: boolean
   /** Color only once on screen (an item's clamped, unvirtualized text); chat colors at once. */
   deferHighlight?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const code = extractCodeText(children)
-  const rowKey = useContext(NativeChatMarkdownRowKeyContext)
+  const { rowKey, growing } = useContext(NativeChatMarkdownCodeBlockContext)
   // Keep wrap state in the transcript store so windowing and streaming block recuts cannot reset it; never persist it.
   const blockKey =
     rowKey === undefined || sourceLine === undefined ? undefined : `${rowKey}:${sourceLine}`
@@ -42,16 +46,20 @@ export function NativeChatCodeBlock({
     blockKey && `code-preview:${blockKey}`,
     false
   )
-  const previewing = htmlDocument && previewOpen
+  const previewAvailable = !growing || fenceClosed
+  const previewing = htmlDocument && previewAvailable && previewOpen
+  // Find counts the page's source, so a match in it shows the source under the preview.
+  const foundUnderPreview = useNativeChatFindInDrawnSource(previewing ? code : null)
+  const sourceHidden = previewing && !foundUnderPreview
   const content = useRef<HTMLPreElement | null>(null)
   const highlights = Boolean(language && code && !plain)
-  const colored = useSeenOnScreen(content, highlights && deferHighlight)
+  const colored = useSeenOnScreen(content, highlights && deferHighlight && !sourceHidden)
   const actions = code ? (
     <>
       <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
       <NativeChatCopyButton
         platformLineEndings
-        text={code}
+        text={withoutRenderedCodeNewline(code)}
         label={t('components.native-chat.copyCode', 'Copy code')}
       />
     </>
@@ -59,6 +67,7 @@ export function NativeChatCodeBlock({
 
   return (
     <div
+      dir="ltr"
       data-native-chat-code-block={code ? '' : undefined}
       className="group/code relative my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface"
     >
@@ -70,10 +79,16 @@ export function NativeChatCodeBlock({
           )}
         >
           {htmlDocument ? (
-            <NativeChatHtmlViewToggle previewing={previewing} onChange={setPreviewing} />
+            <NativeChatHtmlViewToggle
+              previewing={previewing}
+              previewAvailable={previewAvailable}
+              onChange={setPreviewing}
+            />
           ) : (
             <span
               data-code-language={language}
+              // Chrome, not the message's words: Find counts what the message says.
+              data-native-chat-find-skip
               className="min-w-0 font-sans text-xs text-chat-foreground-faint"
             >
               <span className="truncate">{getCodeFenceLanguageLabel(language)}</span>
@@ -86,17 +101,32 @@ export function NativeChatCodeBlock({
       <pre
         ref={content}
         data-native-chat-code-content
-        hidden={previewing}
+        hidden={sourceHidden}
         className={cn(
           'scrollbar-sleek m-0 max-w-full font-mono text-chat-code text-chat-code-foreground',
           wrapped ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
           // Margin, not padding: overflowing text scrolls under padding, so only a margin keeps it out from under the actions.
-          htmlDocument ? 'px-3 pt-0.5 pb-3' : language ? 'px-3.5 pt-0.5 pb-3' : 'mr-17 p-3 pr-1.5'
+          htmlDocument
+            ? cn(
+                'px-3 pb-3',
+                foundUnderPreview ? 'border-t border-chat-code-border pt-3' : 'pt-0.5'
+              )
+            : language
+              ? 'px-3.5 pt-0.5 pb-3'
+              : 'mr-17 p-3 pr-1.5'
         )}
       >
         {highlights && language ? (
           <code>
-            {colored ? <NativeChatHighlightedCode code={code} language={language} /> : code}
+            {colored && !sourceHidden ? (
+              <NativeChatHighlightedCode
+                code={code}
+                language={language}
+                streaming={growing && !fenceClosed}
+              />
+            ) : (
+              code
+            )}
           </code>
         ) : (
           children

@@ -1,26 +1,38 @@
-// Keeps the gateway's copy of this host's unread count current; the gateway sums every host's count into the phone's icon badge.
+// Keeps the gateway's copy of this host's Needs-you count current; the gateway sums every host's count into the phone's icon badge.
 import { randomUUID } from 'node:crypto'
+import type {
+  MobilePushRegistration,
+  MobilePushRegisterInput
+} from '../../../shared/notifications/mobile-push-contract'
 import type { PushGatewayClient } from './push-gateway-client'
+import { deliverBadgeBatches } from './push-badge-delivery'
 import {
-  dropDeadPushRegistrations,
-  MAX_REGISTRATIONS_PER_SEND,
+  isLiveClearedIosBadgeRenewal,
+  livePushTargets,
+  maxLiveBadgeExpiry,
   type PushDispatcherRegistry
-} from './push-dispatcher'
+} from './push-target-registry'
+import {
+  countNeedsYouForBadge,
+  subscribeNeedsYouBadgeChanges,
+  WaitingPanesTracker,
+  type CachedBotSubtotal,
+  type NeedsYouBadgeSource
+} from './needs-you-badge-count'
 
-// Coalesces a burst of record writes into one recount, under the gateway's per-host event quota.
+// Coalesces a burst of state changes into one recount, under the gateway's per-host event quota.
 const BADGE_SETTLE_MS = 1_000
 const BADGE_RETRY_BASE_MS = 30_000
 const BADGE_RETRY_MAX_MS = 10 * 60_000
-// An older gateway refuses the badge kind; ask again later instead of on every write.
+// An older gateway refuses the badge kind; ask again later instead of on every change.
 const BADGE_REFUSED_PAUSE_MS = 60 * 60_000
+// Node setTimeout caps signed 32-bit delays at ~24.85 days; never wake earlier on idle hosts.
+const BADGE_MAX_EXPIRY_MS = 2_147_483_647
 
 type PushBadgeSyncOptions = {
   client: Pick<PushGatewayClient, 'send'>
   registry: PushDispatcherRegistry
-  runtime: {
-    countUnreadWorkspaces: () => number
-    onUnreadStateWritten: (listener: () => void) => () => void
-  }
+  runtime: NeedsYouBadgeSource
 }
 
 export class PushBadgeSync {
@@ -30,6 +42,7 @@ export class PushBadgeSync {
   private readonly accepted = new Map<string, number>()
   /** Re-registered during the current send, so its answer must not count as delivered. */
   private readonly reregistered = new Set<string>()
+  private readonly waitingPanes = new WaitingPanesTracker()
   private timer: { cancel: () => void; dueAt: number } | null = null
   private running = false
   private dirty = false
@@ -38,6 +51,13 @@ export class PushBadgeSync {
   private pausedUntil = 0
   private stopped = true
   private unsubscribe: (() => void) | null = null
+  private expiryTimer: { cancel: () => void } | null = null
+  private nextExpiryAt: number | null = null
+  /** Maximum expiresAt among live badge registrations; 0 means no live recipient. */
+  private liveTargetExpiresAt = 0
+  private cachedBotSubtotal: CachedBotSubtotal | undefined
+  private botCountsGeneration = 0
+  private botCountsInvalidatedAt = -Infinity
   private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
   private readonly runtime: PushBadgeSyncOptions['runtime']
@@ -50,8 +70,32 @@ export class PushBadgeSync {
 
   start(): void {
     this.stopped = false
-    this.unsubscribe ??= this.runtime.onUnreadStateWritten(() => this.request())
+    this.refreshLiveTargetHorizon(Date.now())
+    this.unsubscribe ??= subscribeNeedsYouBadgeChanges(this.runtime, {
+      isActive: () => this.isActive(Date.now()),
+      onChange: () => this.request(),
+      getCachedBotSubtotal: () => this.cachedBotSubtotal,
+      onBotSubtotalSnapshot: (subtotal) => this.acceptBotSubtotal(subtotal),
+      onBotSubtotalInvalidated: () => this.invalidateBotSubtotal(),
+      waitingPanes: this.waitingPanes
+    })
     this.request()
+  }
+
+  private acceptBotSubtotal(subtotal: CachedBotSubtotal): void {
+    if (
+      subtotal.at > this.botCountsInvalidatedAt &&
+      (!this.cachedBotSubtotal || subtotal.at >= this.cachedBotSubtotal.at)
+    ) {
+      this.cachedBotSubtotal = subtotal
+      this.botCountsGeneration++
+    }
+  }
+
+  private invalidateBotSubtotal(): void {
+    this.cachedBotSubtotal = undefined
+    this.botCountsGeneration++
+    this.botCountsInvalidatedAt = Date.now()
   }
 
   stop(): void {
@@ -60,21 +104,62 @@ export class PushBadgeSync {
     this.unsubscribe = null
     this.timer?.cancel()
     this.timer = null
+    this.liveTargetExpiresAt = 0
+    this.accepted.clear()
+    this.clearTracking()
   }
 
-  /** A phone (re)registered: a badge push it missed while offline is gone, so send the count again. */
-  noteRegistered(registrationId: string): void {
-    this.accepted.delete(registrationId)
-    this.reregistered.add(registrationId)
+  noteRegistered(
+    registrationId: string,
+    input: MobilePushRegisterInput,
+    previous: MobilePushRegistration | undefined
+  ): void {
+    const now = Date.now()
+    if (input.filter.badge !== true) {
+      this.accepted.delete(registrationId)
+      this.refreshLiveTargetHorizon(now)
+      return
+    }
+    const wasWatching = now < this.liveTargetExpiresAt
+    this.refreshLiveTargetHorizon(now)
+    // Clients that clear their iOS badge on open keep an unchanged count cached across live lease renewals.
+    const renewsLiveCleared = isLiveClearedIosBadgeRenewal(registrationId, input, previous, now)
+    if (renewsLiveCleared && this.accepted.has(registrationId)) {
+      if (this.nextExpiryAt !== null && !this.expiryTimer) {
+        this.scheduleExpiry(this.nextExpiryAt - now, now)
+      }
+      return
+    }
+    if (!wasWatching) {
+      this.clearTracking()
+    }
+    if (!renewsLiveCleared) {
+      this.accepted.delete(registrationId)
+      if (this.running) {
+        this.reregistered.add(registrationId)
+      }
+    }
     this.request()
+  }
+
+  /** Alert delivery retired one or more dead registrations; drop tracking immediately if none remain. */
+  noteRegistrationsChanged(): void {
+    this.refreshLiveTargetHorizon(Date.now())
   }
 
   /** The count or the set of registrations may have changed. */
   request(delayMs = BADGE_SETTLE_MS): void {
-    const dueAt = Date.now() + delayMs
+    const now = Date.now()
+    const dueAt = now + delayMs
     // A change brings a pending send forward, but not a backoff after the gateway failed.
     if (this.stopped || (this.timer && (this.timer.dueAt <= dueAt || this.backingOff))) {
       return
+    }
+    if (now >= this.liveTargetExpiresAt) {
+      this.refreshLiveTargetHorizon(now)
+      if (now >= this.liveTargetExpiresAt) {
+        return
+      }
     }
     this.timer?.cancel()
     const timer = setTimeout(() => {
@@ -84,6 +169,37 @@ export class PushBadgeSync {
     // Why: a pending badge update must never hold the app open at quit.
     timer.unref?.()
     this.timer = { cancel: () => clearTimeout(timer), dueAt }
+  }
+
+  private isActive(now: number): boolean {
+    if (this.stopped || now < this.liveTargetExpiresAt) {
+      return !this.stopped
+    }
+    if (
+      this.liveTargetExpiresAt > 0 ||
+      this.accepted.size > 0 ||
+      this.waitingPanes.isSeeded() ||
+      this.cachedBotSubtotal !== undefined
+    ) {
+      this.refreshLiveTargetHorizon(now)
+    }
+    return now < this.liveTargetExpiresAt
+  }
+
+  private refreshLiveTargetHorizon(now: number): void {
+    this.liveTargetExpiresAt = maxLiveBadgeExpiry(this.registry.listDevices(), now)
+    if (this.liveTargetExpiresAt === 0) {
+      this.accepted.clear()
+      this.clearTracking()
+    }
+  }
+
+  private clearTracking(): void {
+    this.reregistered.clear()
+    this.waitingPanes.reset()
+    this.cachedBotSubtotal = undefined
+    this.botCountsGeneration++
+    this.scheduleExpiry(undefined)
   }
 
   private async flush(): Promise<void> {
@@ -96,10 +212,11 @@ export class PushBadgeSync {
     try {
       backoffMs = await this.sendChangedCount()
     } catch (error) {
-      console.warn('[push] Failed to send the unread badge count:', error)
+      console.warn('[push] Failed to send the Needs You badge count:', error)
       backoffMs = this.nextRetryDelay()
     } finally {
       this.running = false
+      this.reregistered.clear()
     }
     this.backingOff = backoffMs !== null
     if (backoffMs === null) {
@@ -116,6 +233,27 @@ export class PushBadgeSync {
     }
   }
 
+  private scheduleExpiry(nextExpiryMs: number | undefined, now = Date.now()): void {
+    this.expiryTimer?.cancel()
+    this.expiryTimer = null
+    this.nextExpiryAt =
+      nextExpiryMs === undefined ? null : now + Math.max(nextExpiryMs, BADGE_SETTLE_MS)
+    if (
+      this.stopped ||
+      this.nextExpiryAt === null ||
+      this.nextExpiryAt >= this.liveTargetExpiresAt
+    ) {
+      return
+    }
+    const delayMs = Math.min(this.nextExpiryAt - now, BADGE_MAX_EXPIRY_MS)
+    const timer = setTimeout(() => {
+      this.expiryTimer = null
+      this.request(0)
+    }, delayMs)
+    timer.unref?.()
+    this.expiryTimer = { cancel: () => clearTimeout(timer) }
+  }
+
   private nextRetryDelay(): number {
     const delayMs = this.retryDelayMs
     this.retryDelayMs = Math.min(delayMs * 2, BADGE_RETRY_MAX_MS)
@@ -129,13 +267,10 @@ export class PushBadgeSync {
     if (now < this.pausedUntil) {
       return this.pausedUntil - now
     }
-    const live = this.registry
-      .listDevices()
-      .flatMap(({ deviceId, pushRegistration: registration }) =>
-        registration && registration.filter.badge === true && registration.expiresAt > now
-          ? [{ deviceId, registration }]
-          : []
-      )
+    const live = livePushTargets(this.registry.listDevices(), now).filter(
+      (target) => target.registration.filter.badge === true
+    )
+    this.liveTargetExpiresAt = live.reduce((max, t) => Math.max(max, t.registration.expiresAt), 0)
     const liveIds = new Set(live.map((target) => target.registration.registrationId))
     for (const registrationId of this.accepted.keys()) {
       if (!liveIds.has(registrationId)) {
@@ -143,51 +278,41 @@ export class PushBadgeSync {
       }
     }
     if (live.length === 0) {
+      this.clearTracking()
       return null
     }
-    const count = this.runtime.countUnreadWorkspaces()
-    const stale = live.filter(
-      (target) => this.accepted.get(target.registration.registrationId) !== count
+    const botGen = this.botCountsGeneration
+    const { count, nextExpiryMs, botSubtotal } = await countNeedsYouForBadge(
+      this.runtime,
+      Date.now,
+      { cachedBotSubtotal: this.cachedBotSubtotal, waitingPanes: this.waitingPanes }
     )
-    let retry = false
-    for (let start = 0; start < stale.length; start += MAX_REGISTRATIONS_PER_SEND) {
-      const batch = stale.slice(start, start + MAX_REGISTRATIONS_PER_SEND)
-      // The gateway may store this count even when its push fails, so the old one is no longer known.
-      for (const target of batch) {
-        this.accepted.delete(target.registration.registrationId)
-      }
-      const result = await this.client.send({
-        registrationIds: batch.map((target) => target.registration.registrationId),
-        notification: {
-          kind: 'badge',
-          badge: count,
-          notificationEpoch: this.epoch,
-          notificationSeq: this.seq++,
-          source: 'agent-task-complete',
-          agentState: null,
-          title: 'Orca',
-          body: ''
-        }
-      })
-      if (!result.ok) {
-        if (result.reason === 'rejected') {
-          this.pausedUntil = now + BADGE_REFUSED_PAUSE_MS
-          return BADGE_REFUSED_PAUSE_MS
-        }
-        retry = true
-        continue
-      }
-      for (const entry of result.results) {
-        if (entry.status === 'queued') {
-          if (!this.reregistered.has(entry.registrationId)) {
-            this.accepted.set(entry.registrationId, count)
-          }
-        } else if (entry.status !== 'dead') {
-          retry = true
-        }
-      }
-      dropDeadPushRegistrations(this.registry, batch, result.results)
+    if (this.stopped || Date.now() >= this.liveTargetExpiresAt) {
+      this.refreshLiveTargetHorizon(Date.now())
+      return null
     }
-    return retry ? this.nextRetryDelay() : null
+    if (this.botCountsGeneration === botGen) {
+      this.cachedBotSubtotal = botSubtotal
+    }
+    this.scheduleExpiry(nextExpiryMs, Date.now())
+    const stale = live.filter((t) => this.accepted.get(t.registration.registrationId) !== count)
+    const outcome = await deliverBadgeBatches({
+      client: this.client,
+      registry: this.registry,
+      accepted: this.accepted,
+      reregistered: this.reregistered,
+      stale,
+      count,
+      epoch: this.epoch,
+      nextSeq: () => this.seq++
+    })
+    if (outcome === 'refused') {
+      this.pausedUntil = now + BADGE_REFUSED_PAUSE_MS
+      return BADGE_REFUSED_PAUSE_MS
+    }
+    if (stale.length > 0) {
+      this.refreshLiveTargetHorizon(Date.now())
+    }
+    return outcome === 'retry' ? this.nextRetryDelay() : null
   }
 }

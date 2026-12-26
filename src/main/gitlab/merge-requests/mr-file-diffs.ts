@@ -1,10 +1,14 @@
 import type { GitLabMRFile } from '../../../shared/gitlab/gitlab-types'
 import { encodedProject } from '../projects/project-path-encoding'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
-import { classifyGlabError } from '../requests/glab-error-classification'
+import {
+  classifyGlabError,
+  isGlabInternalServerError,
+  isRejectedPerPage
+} from '../requests/glab-error-classification'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 
 /** Count unified hunks only; header-less agent diffs need the separate shared/native-chat-diff parser. */
@@ -68,8 +72,13 @@ function mapMRFile(raw: RawMRFile): GitLabMRFile {
 
 // Bound the visible snapshot to one page of GitLab's paginated diffs.
 const MR_FILES_PAGE_SIZE = 100
+// Stock GitLab clamps oversized per_page; some customized deployments reject values above its default 20.
+const MR_FILES_FALLBACK_PAGE_SIZE = 20
+const MR_FILES_FALLBACK_PAGES = MR_FILES_PAGE_SIZE / MR_FILES_FALLBACK_PAGE_SIZE
 // GitLab before 15.7 lacks the diffs route; skip its 404 once the changes route has worked.
 const changesRouteHosts = new Set<string>()
+// Hosts whose diffs route rejected per_page=100; keep reading smaller pages up to the same limit.
+const cappedPerPageHosts = new Set<string>()
 
 export async function fetchMRFiles(
   repoPath: string,
@@ -85,9 +94,23 @@ export async function fetchMRFiles(
         ...glabHostnameArgs(projectRef, connectionId),
         `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/${endpoint}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     return JSON.parse(stdout)
+  }
+  const readCappedDiffs = async (): Promise<RawMRFile[]> => {
+    const files: RawMRFile[] = []
+    // Sequential: a short page means the MR has no more files to request.
+    for (let page = 1; page <= MR_FILES_FALLBACK_PAGES; page += 1) {
+      const rows = await readJson<RawMRFile[]>(
+        `diffs?per_page=${MR_FILES_FALLBACK_PAGE_SIZE}&page=${page}`
+      )
+      files.push(...rows)
+      if (rows.length < MR_FILES_FALLBACK_PAGE_SIZE) {
+        break
+      }
+    }
+    return files
   }
   const readChanges = async (): Promise<RawMRFile[]> => {
     // The legacy payload is the MR with its file entries under changes; it is not paginated.
@@ -97,15 +120,26 @@ export async function fetchMRFiles(
   let files: RawMRFile[]
   if (changesRouteHosts.has(projectRef.host)) {
     files = await readChanges()
+  } else if (cappedPerPageHosts.has(projectRef.host)) {
+    files = await readCappedDiffs()
   } else {
     try {
       files = await readJson<RawMRFile[]>(`diffs?per_page=${MR_FILES_PAGE_SIZE}`)
     } catch (error) {
-      if (classifyGlabError(extractExecError(error).stderr).type !== 'not_found') {
+      // Status decisions read stderr only: a timeout or maxBuffer kill leaves diff text on stdout.
+      const detail = extractExecError(error)
+      if (classifyGlabError(detail.stderr).type === 'not_found') {
+        files = await readChanges()
+        changesRouteHosts.add(projectRef.host)
+      } else if (isRejectedPerPage(detail.stderr, detail.stdout)) {
+        files = await readCappedDiffs()
+        cappedPerPageHosts.add(projectRef.host)
+      } else if (isGlabInternalServerError(detail.stderr)) {
+        // A 500 can be one heavy MR rather than the host's page limit, so it never caps the host.
+        files = await readCappedDiffs()
+      } else {
         throw error
       }
-      files = await readChanges()
-      changesRouteHosts.add(projectRef.host)
     }
   }
   return files.map(mapMRFile).filter((file) => file.path)

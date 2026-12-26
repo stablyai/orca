@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   ContinueRebaseAction,
   ContinueRebaseRequest,
@@ -8,13 +8,16 @@ import { getConnectionExecutionHostId } from '../../../../shared/execution-host/
 import { readRebaseAutoStash } from '../../../git/source-control/mutations/git-conflict-operation'
 import { continueRebase } from '../../../git/source-control/mutations/rebase-continue'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 
-export function registerFilesystemGitRebaseHandlers({ store }: FilesystemHandlerContext): void {
-  ipcMain.handle(
+export function registerFilesystemGitRebaseHandlers(
+  { store }: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle(
     'git:continueRebase',
     async (
       _event,
@@ -45,7 +48,7 @@ export function registerFilesystemGitRebaseHandlers({ store }: FilesystemHandler
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:rebaseAutoStash',
     async (_event, args: { worktreePath: string; connectionId?: string }): Promise<boolean> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))

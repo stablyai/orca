@@ -9,7 +9,8 @@ import { readCompletePRCheckObservation } from '../check/complete-pr-check-obser
 import type { GhExecOptions } from '../github-exec-scope'
 import type { PullRequestLookupData } from './pull-request-lookup-data'
 import { readPullRequestSidebarQuery } from './pull-request-sidebar-query'
-import { readBatchedPullRequestSidebarQuery } from './pull-request-sidebar-batch'
+import { outsideGroupSlot } from '../../execution/github-operation-slots'
+import { inPRReadGroup, readBatchedPullRequestSidebarQuery } from './pull-request-sidebar-batch'
 
 // Only provider requests are shared: every checkout still derives containment, divergence and
 // hiding from its own HEAD over the shared response.
@@ -69,21 +70,29 @@ export function readSharedPullRequestSidebarQuery(
   executionScope: string,
   reads: PRProviderReadOptions = {}
 ): Promise<PullRequestLookupData | null | undefined> {
-  return sharedRead(
-    sidebarReads,
-    (limit) => JSON.stringify(sharedPRKey(repository, number, options, executionScope, limit)),
-    reads,
-    () =>
-      reads.batchSidebar && !reads.userRefresh
-        ? readBatchedPullRequestSidebarQuery(
-            repository,
-            number,
-            options,
-            executionScope,
-            reads.checkPageLimit
-          )
-        : readPullRequestSidebarQuery(repository, number, options, reads.checkPageLimit)
-  )
+  // Only a group's members join its reads: they wait without the slots those reads need.
+  const grouped = inPRReadGroup() && !reads.userRefresh
+  const read = () =>
+    sharedRead(
+      sidebarReads,
+      (limit) =>
+        JSON.stringify([
+          ...sharedPRKey(repository, number, options, executionScope, limit),
+          grouped
+        ]),
+      reads,
+      () =>
+        grouped || (reads.batchSidebar && !reads.userRefresh)
+          ? readBatchedPullRequestSidebarQuery(
+              repository,
+              number,
+              options,
+              executionScope,
+              reads.checkPageLimit
+            )
+          : readPullRequestSidebarQuery(repository, number, options, reads.checkPageLimit)
+    )
+  return grouped ? outsideGroupSlot(read) : read()
 }
 
 export function readSharedPRCheckObservation(

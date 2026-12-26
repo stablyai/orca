@@ -5,19 +5,20 @@ import {
 } from '@/runtime/agent-orchestration/remote-row-orchestration'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { parseAgentStatusPaneIdentity } from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import { buildTitleDerivedAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-title-derived-agent-rows'
-import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { buildTitleDerivedAgentRows } from '@/lib/workspace/activity/worktree-title-derived-agent-rows'
 import { AgentStatusStoreDraftTable } from '../../../../../../shared/agent-status/store/agent-status-store-table'
-import {
-  readRecordChanges,
-  readTabMapChanges
-} from '../../../record-transitions/keyed-record-change-reads'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
+import { stageChatTabTopology } from './agent-status-projection-chat-tabs'
+import {
+  EMPTY_STRING_SET,
+  changedRecordKeys,
+  changedRemoteRowKeys
+} from './agent-status-projection-key-diff'
+import { stageTerminalTabTopology } from './agent-status-projection-terminal-tabs'
 
 const SEAM_AGENT_PRESENTATION_FIELDS = [
   'runtimePaneTitlesByTabId',
@@ -25,21 +26,38 @@ const SEAM_AGENT_PRESENTATION_FIELDS = [
   'terminalLayoutsByTabId'
 ] as const
 
-/** Row keys whose applied remote context changed, including re-keyed chats and a first or last host. */
-function changedRemoteRowKeys(
-  before: AgentStatusProjectionState['remoteRows'],
-  after: AgentStatusProjectionState['remoteRows']
-): Set<string> {
-  const keys = new Set<string>()
-  if (before === after) {
-    return keys
+/** Rows a status write re-placed among the accepted ones. */
+function movedStatusKeys(statuses: AppState['agentStatusByPaneKey']): ReadonlySet<string> {
+  if (statuses.replacementCount === 0) {
+    return EMPTY_STRING_SET
   }
-  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (before[key] !== after[key]) {
-      keys.add(key)
+  const moved = new Set<string>()
+  for (const key of statuses.stagedKeys()) {
+    if (statuses.wasMoved(key)) {
+      moved.add(key)
     }
   }
-  return keys
+  return moved
+}
+
+/** Panes whose agent is too old to report status, by pane key; null retires the row it had. */
+function stageUnsupportedRows(
+  rowsByPtyId: AppState['migrationUnsupportedByPtyId'],
+  previousByPtyId: AppState['migrationUnsupportedByPtyId'] | undefined
+): Map<string, AgentStatusEntry | null> {
+  const nextUnsupported = new Map<string, AgentStatusEntry | null>()
+  for (const ptyId of changedRecordKeys(rowsByPtyId, previousByPtyId)) {
+    const retiredKey = previousByPtyId?.[ptyId]?.paneKey
+    if (retiredKey) {
+      nextUnsupported.set(retiredKey, null)
+    }
+    const current = rowsByPtyId[ptyId]
+    const row = current ? migrationUnsupportedToAgentStatusEntry(current) : null
+    if (row) {
+      nextUnsupported.set(row.paneKey, row)
+    }
+  }
+  return nextUnsupported
 }
 
 export function stageProjectionTopology(
@@ -49,156 +67,71 @@ export function stageProjectionTopology(
   refreshKeys: readonly string[]
 ) {
   const previous = data.inputs
-  const moved = new Set(
-    [...state.agentStatusByPaneKey.stagedKeys()].filter((key) =>
-      state.agentStatusByPaneKey.wasMoved(key)
-    )
-  )
   const changedTabs = new Set<string>()
   const bindingTabs = new Set<string>()
-  const acceptedKeys = new Set(changes.map((change) => change.paneKey))
-  const changedKeys = new Set([...acceptedKeys, ...refreshKeys])
+  const acceptedKeys = new Set<string>()
+  const changedKeys = new Set<string>()
+  for (let i = 0; i < changes.length; i += 1) {
+    const paneKey = changes[i].paneKey
+    acceptedKeys.add(paneKey)
+    changedKeys.add(paneKey)
+  }
+  for (let i = 0; i < refreshKeys.length; i += 1) {
+    changedKeys.add(refreshKeys[i])
+  }
   const nextTabs = new Map<string, TerminalTab | null>()
   const nextTabOwners = new Map<string, string | null>()
   if (state.tabsByWorktree !== previous?.tabsByWorktree) {
-    const diff = previous ? readTabMapChanges(state.tabsByWorktree, previous.tabsByWorktree) : null
-    const owners =
-      diff?.kind === 'addressed'
-        ? diff.workspaceIds
-        : new Set([
-            ...Object.keys(previous?.tabsByWorktree ?? {}),
-            ...Object.keys(state.tabsByWorktree ?? {})
-          ])
-    for (const owner of owners) {
-      for (const tab of previous?.tabsByWorktree[owner] ?? []) {
-        if (diff?.kind === 'addressed' && !diff.tabIds.has(tab.id)) {
-          continue
-        }
-        nextTabs.set(tab.id, null)
-        nextTabOwners.set(tab.id, null)
-        changedTabs.add(tab.id)
-        bindingTabs.add(tab.id)
-      }
-      for (const tab of state.tabsByWorktree[owner] ?? []) {
-        if (diff?.kind === 'addressed' && !diff.tabIds.has(tab.id)) {
-          continue
-        }
-        nextTabs.set(tab.id, tab)
-        nextTabOwners.set(tab.id, owner)
-        changedTabs.add(tab.id)
-        bindingTabs.add(tab.id)
-      }
-    }
+    stageTerminalTabTopology(state.tabsByWorktree, previous?.tabsByWorktree, {
+      nextTabs,
+      nextTabOwners,
+      changedTabs,
+      bindingTabs
+    })
   }
   const represented = new AgentStatusStoreDraftTable(data.represented)
   if (state.unifiedTabsByWorktree !== previous?.unifiedTabsByWorktree) {
-    const diff = previous
-      ? readTabMapChanges(state.unifiedTabsByWorktree, previous.unifiedTabsByWorktree)
-      : null
-    const owners =
-      diff?.kind === 'addressed'
-        ? diff.workspaceIds
-        : new Set([
-            ...Object.keys(previous?.unifiedTabsByWorktree ?? {}),
-            ...Object.keys(state.unifiedTabsByWorktree ?? {})
-          ])
-    for (const owner of owners) {
-      for (const tab of previous?.unifiedTabsByWorktree[owner] ?? []) {
-        if (
-          tab.contentType === 'agent-session' &&
-          (diff?.kind !== 'addressed' || diff.tabIds.has(tab.id))
-        ) {
-          changedTabs.add(tab.id)
-          const key = structuredAgentSessionPaneKey(tab.id, tab.entityId)
-          changedKeys.add(key)
-          represented.delete(key)
-          nextTabOwners.set(tab.id, null)
-        }
-      }
-      for (const tab of state.unifiedTabsByWorktree[owner] ?? []) {
-        if (
-          tab.contentType === 'agent-session' &&
-          (diff?.kind !== 'addressed' || diff.tabIds.has(tab.id))
-        ) {
-          changedTabs.add(tab.id)
-          const key = structuredAgentSessionPaneKey(tab.id, tab.entityId)
-          changedKeys.add(key)
-          if (isStructuredTab(tab)) {
-            represented.set(key, tab)
-          }
-          nextTabOwners.set(tab.id, owner)
-        }
-      }
-    }
+    stageChatTabTopology(state.unifiedTabsByWorktree, previous?.unifiedTabsByWorktree, {
+      represented,
+      nextTabOwners,
+      changedTabs,
+      changedKeys
+    })
   }
   for (const field of SEAM_AGENT_PRESENTATION_FIELDS) {
-    if (state[field] === previous?.[field]) {
-      continue
-    }
-    const diff = previous ? readRecordChanges(state[field], previous[field]) : null
-    for (const tab of diff?.kind === 'addressed'
-      ? diff.keys
-      : new Set([...Object.keys(previous?.[field] ?? {}), ...Object.keys(state[field] ?? {})])) {
-      changedTabs.add(tab)
-      if (field !== 'runtimePaneTitlesByTabId' && state[field][tab] !== previous?.[field][tab]) {
-        bindingTabs.add(tab)
+    for (const tabId of changedRecordKeys(state[field], previous?.[field])) {
+      changedTabs.add(tabId)
+      if (field !== 'runtimePaneTitlesByTabId') {
+        bindingTabs.add(tabId)
       }
     }
   }
-  for (const field of [
-    'paneForegroundAgentByPaneKey',
-    'runtimeAgentOrchestrationByPaneKey'
-  ] as const) {
-    if (state[field] === previous?.[field]) {
-      continue
-    }
-    const diff = previous ? readRecordChanges(state[field], previous[field]) : null
-    for (const key of diff?.kind === 'addressed'
-      ? diff.keys
-      : new Set([...Object.keys(previous?.[field] ?? {}), ...Object.keys(state[field] ?? {})])) {
-      changedKeys.add(key)
-      const identity = parseAgentStatusPaneIdentity(key, represented.get(key))
-      if (identity) {
-        changedTabs.add(identity.tabId)
-      }
-    }
-  }
-  // Rows whose remote context changed re-place, as the local map's keys do.
-  const remoteRows = remoteRowContextsFor(state)
-  for (const key of changedRemoteRowKeys(data.remoteRows, remoteRows)) {
+  const markRowAndTabChanged = (key: string): void => {
     changedKeys.add(key)
     const identity = parseAgentStatusPaneIdentity(key, represented.get(key))
     if (identity) {
       changedTabs.add(identity.tabId)
     }
   }
-  const nextUnsupported = new Map<string, AgentStatusEntry | null>()
-  if (state.migrationUnsupportedByPtyId !== previous?.migrationUnsupportedByPtyId) {
-    const diff = previous
-      ? readRecordChanges(state.migrationUnsupportedByPtyId, previous.migrationUnsupportedByPtyId)
-      : null
-    for (const pty of diff?.kind === 'addressed'
-      ? diff.keys
-      : new Set([
-          ...Object.keys(previous?.migrationUnsupportedByPtyId ?? {}),
-          ...Object.keys(state.migrationUnsupportedByPtyId ?? {})
-        ])) {
-      const old = previous?.migrationUnsupportedByPtyId[pty],
-        current = state.migrationUnsupportedByPtyId[pty]
-      if (old?.paneKey) {
-        nextUnsupported.set(old.paneKey, null)
-        changedKeys.add(old.paneKey)
-      }
-      const row = current ? migrationUnsupportedToAgentStatusEntry(current) : null
-      if (row) {
-        nextUnsupported.set(row.paneKey, row)
-        changedKeys.add(row.paneKey)
-      }
-    }
+  for (const field of [
+    'paneForegroundAgentByPaneKey',
+    'runtimeAgentOrchestrationByPaneKey'
+  ] as const) {
+    changedRecordKeys(state[field], previous?.[field]).forEach(markRowAndTabChanged)
   }
-  const now = Date.now(),
-    nextFallback = new Map<string, DashboardAgentRow | null>(),
-    nextFallbackTabs = new Map<string, Set<string>>()
+  // Rows whose remote context changed re-place, as the local map's keys do.
+  const remoteRows = remoteRowContextsFor(state)
+  changedRemoteRowKeys(data.remoteRows, remoteRows).forEach(markRowAndTabChanged)
+  const nextUnsupported = stageUnsupportedRows(
+    state.migrationUnsupportedByPtyId,
+    previous?.migrationUnsupportedByPtyId
+  )
+  for (const key of nextUnsupported.keys()) {
+    changedKeys.add(key)
+  }
+  const now = Date.now()
+  const nextFallback = new Map<string, DashboardAgentRow | null>()
+  const nextFallbackTabs = new Map<string, Set<string>>()
   for (const tabId of changedTabs) {
     for (const key of data.acceptedByTab.get(tabId) ?? []) {
       changedKeys.add(key)
@@ -243,7 +176,7 @@ export function stageProjectionTopology(
   return {
     previous,
     remoteRows,
-    moved,
+    moved: movedStatusKeys(state.agentStatusByPaneKey),
     changedTabs,
     bindingTabs,
     acceptedKeys,

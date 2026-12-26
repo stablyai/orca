@@ -36,6 +36,7 @@ export function browserExtensionPermissionWarning(
   switch (permission) {
     case 'tabs':
     case 'webNavigation':
+    case 'declarativeNetRequestFeedback':
       return 'history'
     case 'history':
       return 'historyWrite'
@@ -65,16 +66,25 @@ export function browserExtensionPermissionWarning(
   }
 }
 
+const HOST_PATTERN_REGEX = /^([^:]+):\/\/([^/]*)/
+
 /** `*://*.example.com/*` → `example.com`; null when the pattern covers every site. */
 export function browserExtensionHostLabel(pattern: string): string | null {
   if (pattern === '<all_urls>') {
     return null
   }
-  const host = /^[^:]+:\/\/([^/]*)/.exec(pattern)?.[1] ?? ''
-  if (host === '*' || host === '') {
+  const match = HOST_PATTERN_REGEX.exec(pattern)
+  if (!match) {
     return null
   }
-  return host.replace(/^\*\./, '')
+  // Why: Chromium treats `file:///*`, `file://*` and `file://*/*` as local files only, not every website.
+  if (match[1] === 'file') {
+    return 'file://'
+  }
+  if (match[2] === '*' || match[2] === '') {
+    return null
+  }
+  return match[2].replace(/^\*\./, '')
 }
 
 export type BrowserExtensionHostWarning =

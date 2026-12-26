@@ -1,9 +1,20 @@
 import type { NativeImage } from 'electron'
 import type {
   BrowserScreencastOptions,
+  BrowserScreencastViewport,
   ScreencastImageSize
 } from './browser-screencast-stream-types'
 
+export const SCREENCAST_MAX_WIDTH = 3840
+export const SCREENCAST_MAX_HEIGHT = 2160
+export function screencastViewportScale(viewport: BrowserScreencastViewport): number {
+  const dpr = positiveNumber(viewport.deviceScaleFactor) ?? 1
+  return Math.min(
+    1,
+    SCREENCAST_MAX_WIDTH / ((positiveInteger(viewport.viewportWidth) ?? 1) * dpr),
+    SCREENCAST_MAX_HEIGHT / ((positiveInteger(viewport.viewportHeight) ?? 1) * dpr)
+  )
+}
 function isNear(value: number, expected: number): boolean {
   return Math.abs(value - expected) <= Math.max(2, expected * 0.02)
 }
@@ -85,4 +96,18 @@ export function positiveInteger(value: number | undefined): number | null {
 
 export function positiveNumber(value: number | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+}
+
+/** CDP `Page.captureScreenshot` clip scale that keeps output inside `maxWidth`/`maxHeight` under emulated DPR. */
+export function screencastScreenshotScale(
+  viewportWidth: number,
+  viewportHeight: number,
+  options: BrowserScreencastOptions
+): number {
+  const dpr = positiveNumber(options.deviceScaleFactor) ?? 1
+  return Math.min(
+    1,
+    options.maxWidth / (viewportWidth * dpr),
+    options.maxHeight / (viewportHeight * dpr)
+  )
 }

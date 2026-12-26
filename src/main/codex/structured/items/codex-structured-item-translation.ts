@@ -1,7 +1,10 @@
 import {
   codexCommandOutput,
+  codexDynamicToolOutput,
   codexReasoningText,
-  mcpToolArguments,
+  qualifiedToolCallName,
+  readCodexCappedOutputMeta,
+  toolCallArguments,
   mcpToolOutput
 } from './codex-item-result-readers'
 import {
@@ -13,6 +16,7 @@ import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/native-chat/input/questions/codex-async-question-input'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
+import { codexDelegatedPromptBody } from './codex-delegated-prompt'
 import { codexImageItemBody } from './codex-image-item-translation'
 import { commandActionFacts } from './codex-command-action-class'
 import {
@@ -75,6 +79,11 @@ export type CodexJournalItem = {
   handled: boolean
 }
 
+function toolOutput(item: CodexThreadItem, text: string) {
+  const capped = readCodexCappedOutputMeta(item, text)
+  return capped ? { ...capped, truncated: true } : journalPayload(text)
+}
+
 function commandItem(item: CodexThreadItem): CodexJournalItem {
   const output = codexCommandOutput(item)
   const parsed = commandActionFacts(item)
@@ -87,7 +96,7 @@ function commandItem(item: CodexThreadItem): CodexJournalItem {
       input: { command: item.command ?? null, cwd: item.cwd ?? null, ...parsed?.fields },
       state: codexItemRunState(item),
       ...toolExecutionMetadata(item),
-      ...(output === null ? {} : { output: journalPayload(output) })
+      ...(output === null ? {} : { output: toolOutput(item, output) })
     },
     handled: true
   }
@@ -131,13 +140,6 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
   }
 }
 
-/** Preserve names for exact dispatch; qualify by server to avoid tool collisions. */
-function mcpToolCallName(item: CodexThreadItem): string {
-  const tool = readString(item, 'tool')
-  const server = readString(item, 'server')
-  return tool === null ? 'mcp' : server === null ? tool : `${server}/${tool}`
-}
-
 /** Labels read top-level keys; wrap non-object arguments and omit empty objects. */
 function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
   const server = readString(item, 'server')
@@ -147,12 +149,28 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
   return {
     body: {
       kind: 'tool-call',
-      name: mcpToolCallName(item),
+      name: qualifiedToolCallName(item, 'server', 'mcp'),
       callId: item.id,
       ...(server && tool ? { mcpIdentity: { server, tool } } : {}),
-      input: mcpToolArguments(item.arguments),
+      input: toolCallArguments(item.arguments),
       state: failure === null ? codexItemRunState(item) : 'failed',
-      ...(text === null ? {} : { output: journalPayload(text) })
+      ...(text === null ? {} : { output: toolOutput(item, text) })
+    },
+    handled: true
+  }
+}
+
+function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
+  const text = codexDynamicToolOutput(item)
+  return {
+    body: {
+      kind: 'tool-call',
+      name: qualifiedToolCallName(item, 'namespace', 'dynamic', 'dynamic'),
+      callId: item.id,
+      input: toolCallArguments(item.arguments),
+      state: codexItemRunState(item),
+      ...toolExecutionMetadata(item),
+      ...(text === null ? {} : { output: toolOutput(item, text) })
     },
     handled: true
   }
@@ -210,6 +228,10 @@ export function codexJournalItem(
       handled: true
     }
   }
+  const delegatedPrompt = codexDelegatedPromptBody(item)
+  if (delegatedPrompt) {
+    return { body: delegatedPrompt, handled: true }
+  }
   if (item.type === 'commandExecution') {
     return commandItem(item)
   }
@@ -218,6 +240,9 @@ export function codexJournalItem(
   }
   if (item.type === 'mcpToolCall') {
     return mcpToolCallItem(item)
+  }
+  if (item.type === 'dynamicToolCall') {
+    return dynamicToolCallItem(item)
   }
   if (item.type === 'webSearch') {
     return webSearchItem(item)

@@ -6,7 +6,9 @@ import {
   registerPersistentWebview,
   unregisterPersistentWebview,
   webviewRegistry
-} from '@/components/browser-pane/host-guest/webview-registry'
+} from '@/lib/browser/guest/webview-registry'
+import { reportBrowserGuestVisibility } from '@/lib/browser/guest/browser-guest-activity'
+import { enableBrowserPinchZoom } from '@/components/browser-pane/host-guest/viewport/browser-pinch-zoom'
 import { isPageDocumentNavigationStart } from '@/components/browser-pane/host-guest/lifecycle/browser-page-webview-navigation-handlers'
 
 export function attachDocPreviewWebview({
@@ -17,7 +19,9 @@ export function attachDocPreviewWebview({
   onLoadStarted,
   onLoadStopped,
   onLoadFailed,
+  onRenderProcessGone,
   onNavigated,
+  onDocumentCommitted,
   onTitleUpdated,
   onViewportMessage
 }: {
@@ -28,7 +32,10 @@ export function attachDocPreviewWebview({
   onLoadStarted: () => void
   onLoadStopped: () => void
   onLoadFailed: (event: Electron.DidFailLoadEvent) => void
+  onRenderProcessGone: () => void
   onNavigated: () => void
+  /** Main-frame document commits only; subframe loads and fragment changes keep the document. */
+  onDocumentCommitted: (event: Electron.DidNavigateEvent) => void
   onTitleUpdated: (event: Electron.PageTitleUpdatedEvent) => void
   onViewportMessage: (event: { message?: string }) => void
 }): { webview: Electron.WebviewTag; detach: () => void; reload: () => void } {
@@ -48,15 +55,21 @@ export function attachDocPreviewWebview({
       onLoadStarted()
     }
   }
+  // A remote grant can finish while hidden, before getWebContentsId is available.
+  const onReady = (): void => reportBrowserGuestVisibility(previewId)
+  webview.addEventListener('dom-ready', onReady)
   webview.addEventListener('did-start-navigation', onNavigationStarted)
   webview.addEventListener('did-stop-loading', onLoadStopped)
   webview.addEventListener('did-fail-load', onLoadFailed)
+  webview.addEventListener('render-process-gone', onRenderProcessGone)
   // Track both sibling-document navigation and fragment history for Back/Forward.
   webview.addEventListener('did-navigate', onNavigated)
   webview.addEventListener('did-navigate-in-page', onNavigated)
+  webview.addEventListener('did-navigate', onDocumentCommitted)
   // Let document titles name the tab while keeping the internal grant origin hidden.
   webview.addEventListener('page-title-updated', onTitleUpdated)
   webview.addEventListener('console-message', onViewportMessage)
+  enableBrowserPinchZoom(webview)
   // Register before append so a guest attached mid-drag cannot swallow the pointer stream.
   registerPersistentWebview(previewId, webview)
   publishNativeChatVisualGuestTheme()
@@ -66,11 +79,14 @@ export function attachDocPreviewWebview({
   return {
     webview,
     detach: () => {
+      webview.removeEventListener('dom-ready', onReady)
       webview.removeEventListener('did-start-navigation', onNavigationStarted)
       webview.removeEventListener('did-stop-loading', onLoadStopped)
       webview.removeEventListener('did-fail-load', onLoadFailed)
+      webview.removeEventListener('render-process-gone', onRenderProcessGone)
       webview.removeEventListener('did-navigate', onNavigated)
       webview.removeEventListener('did-navigate-in-page', onNavigated)
+      webview.removeEventListener('did-navigate', onDocumentCommitted)
       webview.removeEventListener('page-title-updated', onTitleUpdated)
       webview.removeEventListener('console-message', onViewportMessage)
       moveFocusToRendererBeforeWebviewDetach(webview)

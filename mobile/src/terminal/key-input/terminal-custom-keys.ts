@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
-import { TERMINAL_CSI_U_CTRL_ENTER_INPUT } from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+import {
+  TERMINAL_CSI_U_CTRL_ENTER_INPUT,
+  TERMINAL_KITTY_ALT_ENTER_INPUT
+} from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 
 const CUSTOM_ACCESSORY_KEYS_STORAGE_KEY = 'orca:custom-accessory-keys'
 
@@ -28,17 +31,22 @@ function isCustomKey(value: unknown): value is CustomKey {
   )
 }
 
-// Ctrl+Enter keys saved before it had its own encoding stored CR; read them as the shortcut they name.
-function upgradeSavedCtrlEnter(key: CustomKey): CustomKey {
-  return key.label === 'Ctrl+Enter' && key.bytes === '\r'
-    ? { ...key, bytes: TERMINAL_CSI_U_CTRL_ENTER_INPUT }
-    : key
+// Ctrl+Enter and Alt+Enter keys saved before they had their own encodings stored CR and ESC CR;
+// read them as the shortcut they name.
+function upgradeSavedModifiedEnter(key: CustomKey): CustomKey {
+  if (key.label === 'Ctrl+Enter' && key.bytes === '\r') {
+    return { ...key, bytes: TERMINAL_CSI_U_CTRL_ENTER_INPUT }
+  }
+  if (key.label === 'Alt+Enter' && key.bytes === '\x1b\r') {
+    return { ...key, bytes: TERMINAL_KITTY_ALT_ENTER_INPUT }
+  }
+  return key
 }
 
 function parseStoredCustomKeys(raw: string | null): CustomKey[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter(isCustomKey).map(upgradeSavedCtrlEnter) : []
+    return Array.isArray(parsed) ? parsed.filter(isCustomKey).map(upgradeSavedModifiedEnter) : []
   } catch {
     return []
   }

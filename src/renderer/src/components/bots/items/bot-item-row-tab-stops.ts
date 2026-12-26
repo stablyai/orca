@@ -1,5 +1,7 @@
 // Where Tab stops inside an item row, for a long group that moves Tab on to the next row.
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { revealFocusBelowBotPanelHeader } from '../panel/BotPanelStickyHeader'
+import { isPlainSearchKey } from './bot-item-search-keys'
 
 /** Which end of a row focus enters at: Tab forward lands on its first control, Shift+Tab on its last. */
 export type BotItemRowEdge = 'first' | 'last'
@@ -22,7 +24,7 @@ export function rowTabStops(row: HTMLElement, inOrder = true): HTMLElement[] {
 
 /** The control a row takes focus on: the row itself while its controls are off, else the end Tab came
  *  in from, else its title. */
-export function rowFocusControl(
+function rowFocusControl(
   row: HTMLElement,
   edge: BotItemRowEdge | undefined,
   disabled: boolean
@@ -36,6 +38,23 @@ export function rowFocusControl(
   }
   const controls = rowTabStops(row, false)
   return (edge === 'first' ? controls[0] : controls.at(-1)) ?? title
+}
+
+export function focusBotItemRow(
+  row: HTMLElement,
+  edge: BotItemRowEdge | undefined,
+  disabled: boolean,
+  quiet: boolean,
+  reveal = false
+): void {
+  const control = rowFocusControl(row, edge, disabled)
+  if (quiet && control) {
+    revealFocusBelowBotPanelHeader(control, row)
+  }
+  control?.focus({ preventScroll: quiet })
+  if (reveal && !quiet && control) {
+    revealFocusBelowBotPanelHeader(control, row)
+  }
 }
 
 /** Tab or Shift+Tab, with no other modifier and not already handled. */
@@ -70,6 +89,105 @@ export function rowTabTarget(
     return null
   }
   return { uid: item.uid, at, edge: event.shiftKey ? 'last' : 'first' }
+}
+
+const groupFocusers = new WeakMap<HTMLElement, (edge: 'first' | 'last') => boolean>()
+
+export function registerBotItemGroupFocus(
+  group: HTMLElement,
+  focusEdge: (edge: 'first' | 'last') => boolean
+): () => void {
+  groupFocusers.set(group, focusEdge)
+  return () => {
+    if (groupFocusers.get(group) === focusEdge) {
+      groupFocusers.delete(group)
+    }
+  }
+}
+
+/** Moves search focus to the adjacent open group in DOM order (or first if `from` is null), or back to the search input. */
+export function stepAcrossSearchGroups(
+  panel: HTMLElement | null,
+  from: HTMLElement | null,
+  direction: 1 | -1
+): boolean {
+  if (!panel) {
+    return false
+  }
+  const groups = [...panel.querySelectorAll<HTMLElement>('[data-bot-item-group]')]
+  const start = from ? groups.indexOf(from) + direction : direction > 0 ? 0 : groups.length - 1
+  for (let i = start; i >= 0 && i < groups.length; i += direction) {
+    if (groupFocusers.get(groups[i]!)?.(direction > 0 ? 'first' : 'last')) {
+      return true
+    }
+  }
+  if (direction < 0) {
+    panel
+      .querySelector<HTMLInputElement>('[data-bot-items-search-input]')
+      ?.focus({ preventScroll: true })
+    return true
+  }
+  return false
+}
+
+/** Handles Tab, grid arrows (ArrowUp/ArrowDown/Home/End), and cross-group search arrows. */
+export function handleBotItemRowsKeyDown(
+  event: React.KeyboardEvent<HTMLDivElement>,
+  ctx: {
+    all: boolean
+    disabled: boolean
+    searchArrows: boolean
+    items: readonly BotItem[]
+    setTarget: (target: { uid: string; at: number; edge?: BotItemRowEdge }) => void
+  }
+): void {
+  const { all, disabled, searchArrows, items, setTarget } = ctx
+  if (!all && plainTab(event)) {
+    const next = disabled ? null : rowTabTarget(event, items)
+    if (next) {
+      event.preventDefault()
+      setTarget(next)
+    }
+    return
+  }
+  if (
+    (!searchArrows && all) ||
+    !isPlainSearchKey(event) ||
+    !(event.target instanceof Element) ||
+    !event.currentTarget.contains(event.target)
+  ) {
+    return
+  }
+  const row = event.target.closest<HTMLElement>('[data-bot-item-index]')
+  const at = row && event.currentTarget.contains(row) ? Number(row.dataset.botItemIndex) : -1
+  if (at < 0) {
+    return
+  }
+  const dir = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+  if (dir !== 0) {
+    const nextIndex = at + dir
+    const item = items[nextIndex]
+    if (item) {
+      event.preventDefault()
+      setTarget({ uid: item.uid, at: nextIndex })
+    } else if (searchArrows) {
+      event.preventDefault()
+      stepAcrossSearchGroups(
+        event.currentTarget.closest('[data-bot-items-scroller]'),
+        event.currentTarget,
+        dir
+      )
+    }
+    return
+  }
+  if (!all && (event.key === 'Home' || event.key === 'End')) {
+    const nextIndex = event.key === 'Home' ? 0 : items.length - 1
+    const item = items[nextIndex]
+    if (nextIndex !== at && item) {
+      event.preventDefault()
+      setTarget({ uid: item.uid, at: nextIndex })
+    }
+  }
 }
 
 /** Where focus went as it left a long group's grid: still inside; elsewhere on the page, or to nothing

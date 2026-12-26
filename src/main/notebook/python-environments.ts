@@ -1,5 +1,5 @@
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import type {
@@ -8,6 +8,8 @@ import type {
   PythonEnvironments
 } from '../../shared/editor/notebooks/notebook-kernel-types'
 import { venvInterpreterSegments } from '../../shared/editor/notebooks/notebook-venv-location'
+import { errorMessage } from '../../shared/errors/error-message'
+import { translateMain } from '../i18n/main-i18n'
 
 const PROBE = 'import sys, platform; print(sys.executable); print(platform.python_version())'
 const PROBE_TIMEOUT_MS = 10_000
@@ -36,7 +38,13 @@ export function findWorkspaceInterpreters(
       }
     }
     const fromRoot = rootPath === null ? '' : relative(rootPath, dir)
-    if (!fromRoot || fromRoot.startsWith('..') || isAbsolute(fromRoot) || dirname(dir) === dir) {
+    if (
+      !fromRoot ||
+      fromRoot === '..' ||
+      fromRoot.startsWith(`..${sep}`) ||
+      isAbsolute(fromRoot) ||
+      dirname(dir) === dir
+    ) {
       return interpreters
     }
   }
@@ -155,13 +163,15 @@ function failureDetail(result: ProcessResult): string {
     return output
   }
   if (result.timedOut) {
-    return 'Timed out.'
+    return translateMain('editor.notebook.errors.timedOut', 'Timed out.')
   }
-  return result.signal ? `Stopped by ${result.signal}.` : `Exited with code ${result.code}.`
-}
-
-function errorDetail(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return result.signal
+    ? translateMain('editor.notebook.errors.stoppedBySignal', 'Stopped by {{signal}}.', {
+        signal: result.signal
+      })
+    : translateMain('editor.notebook.errors.exitedWithCode', 'Exited with code {{code}}.', {
+        code: result.code
+      })
 }
 
 export async function installIpykernel(python: string): Promise<{ ok: boolean; detail: string }> {
@@ -184,7 +194,7 @@ export async function installIpykernel(python: string): Promise<{ ok: boolean; d
       ? { ok: true, detail: '' }
       : { ok: false, detail: failureDetail(imported) }
   } catch (error) {
-    return { ok: false, detail: errorDetail(error) }
+    return { ok: false, detail: errorMessage(error) }
   }
 }
 
@@ -206,7 +216,7 @@ export async function createNotebookVenv(
         return { ok: false, detail: failureDetail(created) }
       }
     } catch (error) {
-      return { ok: false, detail: errorDetail(error) }
+      return { ok: false, detail: errorMessage(error) }
     }
   }
   const installed = await installIpykernel(interpreter)
@@ -216,5 +226,12 @@ export async function createNotebookVenv(
   const environment = await describePython(interpreter)
   return environment
     ? { ok: true, environment }
-    : { ok: false, detail: `${interpreter} did not run after the environment was created.` }
+    : {
+        ok: false,
+        detail: translateMain(
+          'editor.notebook.errors.interpreterDidNotRun',
+          '{{interpreter}} did not run after the environment was created.',
+          { interpreter }
+        )
+      }
 }
