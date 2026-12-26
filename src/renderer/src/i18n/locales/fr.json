@@ -29118,7 +29118,11 @@
       "turnOffAndStop": "Désactiver et arrêter le serveur"
     },
     "paneMove": {
-      "failed": "Impossible de déplacer le volet vers un nouvel onglet."
+      "failed": "Impossible de déplacer le volet vers un nouvel onglet.",
+      "pending": "Déplacement du volet… La saisie est suspendue.",
+      "toTabFailed": "Impossible de déplacer le volet dans cet onglet.",
+      "unconfirmed": "Orca n'a pas pu confirmer le déplacement du volet. Vérifiez vos onglets avant de réessayer.",
+      "draftsUnavailable": "Ce volet ne peut être déplacé qu'une fois qu'Orca a chargé les brouillons de chat enregistrés."
     },
     "paneTopBanner": {
       "openNewTerminal": "Ouvrir un nouveau terminal",
