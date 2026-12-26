@@ -1,14 +1,14 @@
 import type { AppState } from '@/store/types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../../../shared/worktree/id'
+} from '../../../../../shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { buildValidWorktreeIdsForSessionHydration } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../../shared/worktree/id'
 import {
   awaitsListing,
   isOfferedInNotice
@@ -23,7 +23,7 @@ import {
   currentWindowKey,
   isWorkspaceOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import type { WindowOwnershipSnapshot } from '../../../../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'

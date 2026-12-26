@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { reopenPlaces } from '@/components/editor/model-lifetime/retention/stranded-draft-workspace'
+import { reopenPlaces } from './stranded-draft-workspace'
 import { translate } from '@/i18n/i18n'
 import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
