@@ -23,5 +23,6 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalSlackQuestionCards: false,
   experimentalFleetDashboard: false,
   experimentalWorkerFleet: false,
-  fleetOfferComputerUse: false
+  fleetOfferComputerUse: false,
+  experimentalShallowCloneRepack: false
 } satisfies Partial<GlobalSettings>

@@ -2997,7 +2997,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "モバイルエミュレータ"
+            "372d21d428": "モバイルエミュレータ",
+            "shuttingDown": "シャットダウン中…"
           }
         }
       },
@@ -5561,6 +5562,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "ターミナルで {{agent}} を開いています",
+            "queueInChat": "待っている間にメッセージをキューに追加できます。",
+            "switchToChat": "チャットに切り替え",
             "dabd226118": "閉じる",
             "34dd5ee38b": "再試行",
             "ed2a664f8b": "ワークツリーを作成できませんでした",
@@ -5813,6 +5817,9 @@
             "capacityDetail": "Git Bash がコンソール数の上限（128）に達しました。不要な Git Bash ターミナルを閉じてから、このターミナルを再起動してください。",
             "failedTitle": "ターミナルが終了しました",
             "endedDetail": "ターミナルはもう実行されていません。",
+            "inputClosedTitle": "ターミナルが入力を受け付けなくなりました",
+            "inputClosedDetail": "プログラムはまだ実行中の可能性がありますが、入力はもう届きません。再起動するとそのプログラムが終了し、ここに新しいターミナルが開きます。",
+            "dismiss": "閉じる",
             "close": "閉じる",
             "restart": "再起動"
           },
@@ -6830,6 +6837,7 @@
             "earlierReading": "{{time}} 時点の以前の値",
             "modelWeeklyLimit": "{{model}} の週間上限: {{usage}}",
             "resetsIn": "{{duration}}後にリセット",
+            "resetAt": "{{time}} にリセット済み",
             "refreshProvider": "{{provider}} の使用状況を更新",
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
@@ -6997,6 +7005,7 @@
             "accounts": "アカウント"
           },
           "InlineUsageBars": {
+            "resetAt": "{{time}} にリセット済み",
             "resetsIn": "{{duration}}後にリセット"
           },
           "UsageDisplayToggle": {
@@ -7532,7 +7541,7 @@
           "connectHost": "SSH ホストに接続してください"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca のコピーに置き換える（バックアップを保持）"
+          "replaceWithOrca": "このバージョンの Orca のコピーに置き換える（バックアップを保持）"
         },
         "host": {
           "local": "このマシン",
@@ -8136,10 +8145,7 @@
           "0e0e6764af": "含まれるプロジェクト",
           "55f75628c0": "ディスク上のプロジェクトフォルダーは削除されません。",
           "removeContainedProjects_other": "含まれる {{count}} 件のプロジェクトを削除",
-          "deleteGroupDescription": "<name>{{name}}</name> を削除します。",
-          "moreProjects_other": "ほか {{count}} 件",
-          "removeContainedProjects_one": "含まれる {{count}} 件のプロジェクトを削除",
-          "moreProjects_one": "+ 他 {{count}} 件"
+          "removeContainedProjects_one": "含まれる {{count}} 件のプロジェクトを削除"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "キャンセル",
@@ -9505,6 +9511,7 @@
           "a122332371": "wrk_… (自動検索の場合は空白のままにします)",
           "dbdb0b0bd8": "ワークスペース ID の上書き",
           "d70a5287a4": "自動検索が失敗した場合は、オプションのワークスペース ID をオーバーライドします。",
+          "d5267cce63": ")。以前の認証 Cookie だけでは不十分です。OpenCode Go の認証は Web ベースであり、Windows と WSL ターミナル間で共有されます。",
           "67e3c33670": "OpenCode Go セッション Cookie",
           "ea631977b5": "OpenCode Go プロバイダー設定を構成します。",
           "4ac10b4d08": "OpenCode Go",
@@ -14679,8 +14686,8 @@
           }
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "クリーンアップを停止しますか？",
-          "description": "VM は実行されたままになり、料金が発生する可能性があります。後でクリーンアップを再試行できます。",
+          "title": "{{name}} のクリーンアップを停止しますか？",
+          "description": "VM は実行されたままになり、料金が発生する可能性があります。後で再試行できます。",
           "cancel": "クリーンアップを続ける",
           "stopping": "停止中…",
           "confirm": "クリーンアップを停止"
@@ -14987,6 +14994,7 @@
           "runtimeNoexec": "このホストでは ~/.orca-remote からのプログラムの実行が許可されていないため、Orca はそこでサーバーを起動できません。これは通常、ホームフォルダーが noexec でマウントされていることを意味します。ホストの管理者にそこでプログラムの実行を許可するよう依頼してから、再度接続してください。",
           "automationsLeftDisabled_one": "このホストの Orca サーバーは {{count}} 件の自動化を引き継ぎましたが、再度オンにできませんでした。自動化でオンにしてください。",
           "automationsLeftDisabled_other": "このホストの Orca サーバーは {{count}} 件の自動化を引き継ぎましたが、再度オンにできませんでした。「自動化」でオンにしてください。",
+          "unsavedEditsAfterRestart": "移動したプロジェクトの未保存の変更は、Orca を再起動すると表示されます。",
           "windowsBuildUnsupported": "このホストは Windows 10 および Windows Server 2016 より古いバージョンの Windows を実行しているため、Orca のサーバーを実行できません。より新しいバージョンの Windows のホスト、または Linux か macOS のホストを使用してください。",
           "windowsNoExtractor": "この Windows ホストには tar.exe も PowerShell の Expand-Archive もないため、Orca はサーバーを展開できません。ホストに Windows PowerShell 5.1 をインストールしてから、もう一度接続してください。",
           "linkedProjects": "このホストの Orca サーバーには {{paths}} が既にあったため、このデスクトップはサーバーのコピーを使用します。このデスクトップのタブと {{count}} 件のオートメーションは移動されず、ここで作成したワークツリーは外部ワークツリーとして表示されます。",
@@ -15162,7 +15170,10 @@
           "title": "削除したホストを復元しますか？",
           "description": "削除した ~/.ssh/config のホストを、設定とすべてのホスト選択メニューに戻します。",
           "none": "~/.ssh/config から削除したホストはありません。",
-          "confirm": "復元"
+          "confirm": "復元",
+          "showHosts": "ホストを表示",
+          "titleCount_one": "削除した {{count}} 件のホストを復元しますか？",
+          "titleCount_other": "削除した {{count}} 件のホストを復元しますか？"
         },
         "SshTargetList": {
           "addedInOrca": "Orca で追加",
@@ -17026,9 +17037,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} 行追加、{{value1}} 行削除",
                       "8a9b97b666": "{{value0}} 行追加",
                       "52c366d88d": "{{value0}} 行が削除されました",
+                      "additions_one": "{{count}} 行追加",
+                      "additions_other": "{{count}} 行追加",
+                      "deletions_one": "{{count}} 行削除",
+                      "deletions_other": "{{count}} 行削除",
+                      "countsJoin": "{{value0}}、{{value1}}",
                       "4c1f70ba92": "{{value0}} — テストコード: {{value1}} 行追加、{{value2}} 行削除",
                       "6b2d0f14a7": "テスト",
                       "9e4a3c5081": "非テスト",
@@ -17203,7 +17218,9 @@
             "currentProjectLower": "現在のプロジェクト",
             "project": "プロジェクト",
             "hostScopeAriaLabel": "セッション履歴のホスト: {{value0}}",
-            "host": "ホスト"
+            "host": "ホスト",
+            "viewOptionsChangedAriaLabel": "セッション履歴の表示オプション（デフォルトから {{count}} 件変更）",
+            "viewOptionsChanged": "表示オプション（{{count}} 件変更済み）"
           },
           "AiVaultSessionDetails": {
             "resumeInWorktree": "ワークツリーで再開",
@@ -17799,6 +17816,7 @@
             "listLabel": "プロジェクト",
             "noProjects": "まだプロジェクトがありません。",
             "projectDetail": "プロジェクト",
+            "hostsConfigured": "{{count}} 台のホストを設定済み",
             "manageProjects": "プロジェクトを管理"
           },
           "RunTargetCombobox": {
@@ -18805,6 +18823,8 @@
           "94756f08ba": "インライン差分に切り替える",
           "c98ce191da": "この差分には開ける変更後のファイルがありません",
           "9b80bbe1de": "ファイルタブを開く",
+          "executableAdded": "実行ビットが追加されました",
+          "executableRemoved": "実行ビットが削除されました",
           "f0fd4174b5": "リッチ Markdown で編集するにはファイルタブを開いてください",
           "a10d9b8337": "ファイルを開く",
           "2076ecfc9c": "前の変更",
@@ -20690,7 +20710,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "保存された実行ホストが、このプロジェクトの設定と一致しなくなりました。",
-          "projectSetupNotReady": "選択した自動化ホストでのプロジェクト設定は現在 {{setupState}} です。"
+          "projectSetupNotReady": "選択した自動化ホストでのプロジェクト設定は現在 {{setupState}} です。",
+          "missingProject": "対象のプロジェクトは利用できなくなりました。",
+          "missingWorkspace": "対象のワークスペースは利用できなくなりました。",
+          "connectSshHost": "手動で実行する前に、この SSH ホストに接続してください。",
+          "sshHostConnecting": "この SSH ホストへの接続はまだ完了していません。",
+          "checkingRemoteServer": "手動で実行する前に、選択したリモートサーバーを確認しています。",
+          "reconnectRemoteServer": "手動で実行する前に、このリモートサーバーに再接続してください。",
+          "remoteServerNotReady": "選択したリモートサーバーは、まだオートメーションを実行する準備ができていません。"
         },
         "launchSettings": {
           "needsFreshSession": "Agent の起動設定を使うには、実行ごとに新しいセッションが必要です。"
@@ -24973,6 +25000,8 @@
         "promptSuggestionsPredictorCopy": "有効な Agent の中から、利用可能なときに追加リクエストで提案を生成する Agent を選択します。Claude と Codex のチャットでは常にそれぞれの提案機能を使います。",
         "promptSuggestionsPredictorAuto": "自動（利用可能な中で最速）",
         "promptSuggestionsPredictorDisabled": "{{agent}}（無効）",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} は無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} は {{host}} で無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
         "promptSuggestionsSearchNext": "次のプロンプト",
         "promptSuggestionsSearchGhost": "ゴーストテキスト",
         "composerSpellcheckTitle": "スペルチェックと自動修正",
@@ -26151,6 +26180,8 @@
       "remotePreviewUnavailable": "このリモートセッションにはプレビューがありません。ワークスペースを開いてターミナルを表示してください。"
     },
     "close": "ダッシュボードを閉じる",
+    "overWorkspace": "ワークスペースの上に表示",
+    "escClose": "閉じる",
     "settingsTooltip": "ボード設定",
     "filters": {
       "remove": "{{label}} フィルターを削除",
@@ -26709,6 +26740,7 @@
         "count_one": "{{count}} 件のサイトを選択しました。",
         "cookieCount_one": "Cookie {{count}} 件"
       },
+      "detectFailed": "インストール済みのブラウザを検索できませんでした。",
       "canceled": "インポートがキャンセルされました。",
       "closeBrowserFirst": "{{browser}} が完全に終了していることを確認してください",
       "cookiesAppBound": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
@@ -28634,6 +28666,10 @@
       "skippedControlPaths": "この Windows ターミナルでは、制御文字を含むパスをスキップしました。",
       "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。"
     },
+    "manualRecoveryBanner": {
+      "title": "このターミナルは応答しなくなりました",
+      "body": "Orca は過去数分間にすでに何度か再接続しました。"
+    },
     "newerDaemonBanner": {
       "failedTitle": "このターミナルを再度開けませんでした",
       "title": "このターミナルは新規バージョンの Orca で開かれました",
@@ -29553,6 +29589,7 @@
     "unknownValue": "不明"
   },
   "workspaceSpace": {
+    "folder": "フォルダー",
     "table": {
       "lastActive": "最終アクティブ",
       "actions": "操作"
@@ -29595,7 +29632,8 @@
       "errorDescription": "Space を閉じて開き直し、再試行してください。"
     },
     "status": {
-      "notManaged": "管理されていない"
+      "notManaged": "管理されていない",
+      "keepFolder": "保持: フォルダー"
     },
     "metric": {
       "linkedWorktrees": "リンクされたワークツリー"
@@ -29612,6 +29650,7 @@
       "unavailable": "このワークスペースは保護されているか、使用できません。",
       "unmanaged": "このワークスペースは Orca によって管理されなくなりました。",
       "main": "メインのワークツリーは保護されています。",
+      "folder": "フォルダープロジェクトは保護されています。",
       "pending": "削除が進行中です。"
     },
     "rowActions": "{{name}} の操作"
@@ -30410,7 +30449,8 @@
       "changed": "以前に移動した後、古いバージョンの Orca によってここで変更されました。再び移動されることはありません。",
       "chatsStay": "既存のチャットはこのコンピューターに残ります。このプロジェクトの新しいチャットは WSL ホストで開始されます。",
       "browserLoginsConflict": "ホストのブラウザープロファイルがすでに使用中のため、ブラウザーのサインイン状態は引き継がれません。移動後、ホストのブラウザータブで再度サインインしてください。",
-      "browserLoginsNotCarried": "ブラウザのサインイン状態はこのホストに引き継がれません。移動後、そのブラウザタブで再度サインインしてください。"
+      "browserLoginsNotCarried": "ブラウザのサインイン状態はこのホストに引き継がれません。移動後、そのブラウザタブで再度サインインしてください。",
+      "relayedPhones": "別のコンピューター経由で接続しているスマートフォンでは、移動後にこれらのプロジェクトが表示されなくなります。"
     },
     "cancel": "キャンセル",
     "progress": {
@@ -30556,6 +30596,10 @@
       "title": "再読み込みして移動を完了"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "何も移動されませんでした。すべてのウィンドウで未保存の変更を確認し、各バージョンのコピーを残してから、もう一度「ホストへ移動」を選択してください。",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} 件のプロジェクト（{{names}}）は、保存済みデータの一部を Orca がまだ移動できないため、このコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
+      "autoMovedNoticeBlocked_other": "{{count}} 件のプロジェクトは、保存済みデータの一部を Orca がまだ移動できないため、このコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
+      "autoMovedNoticeUnlisted_other": "ほかに {{count}} 件のプロジェクトもこのコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
       "chatNotOpened": "Orca はそのチャットを開けませんでした。再確認して更新してください。",
       "showChat": "チャットを表示",
       "showTerminal": "ターミナルを表示",
@@ -30695,7 +30739,8 @@
       "openSome": "{{n}} 件を開く",
       "open": "オープン",
       "later": "後で",
-      "hide": "今後表示しない"
+      "hide": "今後表示しない",
+      "handedOver_other": "{{count}} 件の編集は、WSL ホスト上の元のワークスペースに移されました。そこに表示されない場合は、Orca を再起動してください。"
     },
     "leftOut": {
       "remove": "このコンピューターから削除",
@@ -30719,6 +30764,17 @@
       "changeSettingToo": "「ワークツリーの場所」を変更するだけでは足りません。上にあるほかのフォルダーも {{distro}} の外にあります。",
       "changeSetting": "プロジェクト設定で「ワークツリーの場所」を {{distro}} 内のフォルダーに変更するか、空にしてください。その後、再確認してください。",
       "openSettings": "プロジェクト設定を開く"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "一部のタブと未保存の編集はこのコンピューターに残ります。このフォルダーが使用できるようになると戻ります。",
+      "folderMissing": "一部のタブはこのコンピューターに残ります。このフォルダーが使用できるようになると戻ります。",
+      "hostOutdated": "{{distro}} ホストが更新されるまで、一部のタブはこのコンピューターに残ります。",
+      "notTaken": "一部のタブはこのコンピューターに残ります。",
+      "textAtNextStart": "このワークスペースの未保存の編集は、次回 Orca を起動したときに開きます。",
+      "outputKept": "このワークスペースのターミナルタブは新しいシェルで開きます。以前の出力はこのコンピューターに残ります。",
+      "chatsKept": "このワークスペースのチャットは、サイドバーの「WSL ホストに移動済み」にあります。",
+      "close": "閉じる",
+      "hostHasTabs": "このワークスペースには独自のタブがあるため、一部のタブはこのコンピューターに残ります。ターミナルタブとブラウザタブを移すには、ここですべてのタブを閉じてから Orca を再起動してください。"
     }
   },
   "automations": {
@@ -33024,6 +33080,7 @@
       "group": {
         "closed": "クローズ",
         "new": "新着 {{count}} 件",
+        "showFewer": "表示数を減らす",
         "showMore": "さらに {{count}} 件を表示",
         "stale": "停滞中",
         "snoozed": "スヌーズ中"
@@ -34136,6 +34193,7 @@
       "deliveryUnconfirmed": "配信未確認",
       "starting": "開始中…",
       "notStarted": "未開始",
+      "noBotAsked": "どのボットにも依頼していません。@名前 でボットをメンションするか、「返信」の設定を変更してください。",
       "continuedInNextMessage": "次のメッセージで続行しました",
       "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
       "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。",

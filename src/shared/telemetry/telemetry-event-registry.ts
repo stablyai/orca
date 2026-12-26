@@ -13,6 +13,7 @@ import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usag
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
 import { botOutcomeEventSchemas } from './schemas/telemetry-bot-outcome-schemas'
+import { gitPackRepackSchema } from './schemas/telemetry-git-repack-event-schema'
 import * as deletedChats from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
@@ -285,6 +286,8 @@ export const eventSchemas = {
   legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
   chat_history_cleanup_run: deletedChats.chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChats.deletedChatsDiscardSchema,
+
+  git_pack_repack: gitPackRepackSchema,
 
   plugin_installed: pluginInstalledSchema,
 

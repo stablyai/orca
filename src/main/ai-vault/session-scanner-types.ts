@@ -75,6 +75,8 @@ export type AiVaultScanOptions = {
   orcaJournalDbPath?: string
   /** Folder workspace id -> directory path for journal records without a pinned launchDirectory. */
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  /** Task folder workspace id -> taskFolderRoot for journal records without a pinned launchDirectory. */
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   limit?: number
   unlimited?: boolean
   limitPerAgent?: number
@@ -127,6 +129,7 @@ export type SessionFileCandidate = {
   codexHome: string | null
   antigravityHistoryPath?: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
 }
 
 // Pass-local wrapper; only its original physical candidates may reach parsers or IPC.

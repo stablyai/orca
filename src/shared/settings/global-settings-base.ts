@@ -156,6 +156,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalMacTerminalHostIdentity?: boolean
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
+    /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
+    experimentalShallowCloneRepack?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting &

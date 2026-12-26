@@ -1,5 +1,5 @@
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
@@ -20,6 +20,7 @@ import {
   headSendableQueuedMessageCard,
   queuedMessageCardNeedsAttention
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import type { QueuedEditAttachTarget } from './editing/NativeChatQueuedMessageComposer'
 import { invalidateNativeChatDockFit } from '../pane/dock/native-chat-dock-fit'
 import { useNativeChatDockFitToken } from '../pane/dock/use-native-chat-dock-fit'
@@ -63,6 +64,8 @@ export function NativeChatQueuedMessageList({
   const { cards, pause, sendAll } = controller
   const limitHeld = useUsageLimitHoldsQueue()
   const limit = useQueueLimitLabel(limitHeld, controller)
+  const held = Boolean(pause || limit)
+  const clearable = useMemo(() => held && cards.some(clearAllTakes), [cards, held])
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -233,6 +236,7 @@ export function NativeChatQueuedMessageList({
             limit={limit}
             limitHeld={limitHeld}
             queuePending={controller.queuePending}
+            clearable={clearable}
             clearCapable={controller.clearCapable}
             expanded={listShown}
             listId={listId}

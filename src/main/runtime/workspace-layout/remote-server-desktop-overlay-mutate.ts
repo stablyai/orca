@@ -33,12 +33,9 @@ import {
   noteTextTakenOver,
   readableDraft
 } from './remote-server-draft-origins'
-import {
-  asUnlistedText,
-  notClosedCheck,
-  type ListedLayoutOf
-} from './remote-server-unlisted-workspaces'
-import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
+import { isDraftHandedOver, type OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
+import { asUnlistedText, notClosedCheck } from './remote-server-unlisted-workspaces'
+import { isMovedDraftsKey, mergeMovedDrafts, textsOf } from './remote-server-moved-drafts'
 
 export function migrateStoredSessionIntoOverlay(
   environmentId: string,
@@ -49,9 +46,13 @@ export function migrateStoredSessionIntoOverlay(
   const migrated = entry.byWindow[MIGRATED_WINDOW_KEY] ?? emptyOverlayBucket()
   const ownedDrafts = new Set<string>()
   const ownedPages = new Set<string>()
+  const staged = Object.entries(entry.byWindow).flatMap(([key, { drafts }]) =>
+    isStagedDraftsKey(key) ? [drafts] : []
+  )
   for (const [bucketKey, bucket] of Object.entries(entry.byWindow)) {
-    // A moved text is read beside the window's own text of the file, so it replaces none.
-    for (const key of isMovedDraftsKey(bucketKey) ? [] : Object.keys(bucket.drafts)) {
+    // A moved text is read beside the file's own one, and a move still under way may be undone.
+    const isMove = isMovedDraftsKey(bucketKey) || isStagedDraftsKey(bucketKey)
+    for (const key of isMove ? [] : Object.keys(bucket.drafts)) {
       ownedDrafts.add(key)
     }
     for (const key of Object.keys(bucket.browserPages)) {
@@ -59,11 +60,13 @@ export function migrateStoredSessionIntoOverlay(
     }
   }
   for (const [wsKey, files] of Object.entries(storedSession?.openFilesByWorktree ?? {})) {
-    const texts = unsavedDraftFiles(files).map((file) => ({
-      ...file,
-      worktreeId: wsKey,
-      runtimeEnvironmentId: environmentId
-    }))
+    const texts = unsavedDraftFiles(files)
+      // A text equal to the staged one is the move's own copy, which its commit or undo settles.
+      .filter(({ filePath, dirtyDraftContent }) => {
+        const tabKey = pureClientDraftTabKey(wsKey, filePath)
+        return !staged.some((drafts) => textsOf(drafts[tabKey]).includes(dirtyDraftContent))
+      })
+      .map((file) => ({ ...file, worktreeId: wsKey, runtimeEnvironmentId: environmentId }))
     for (const file of foldRepeatedEditorFiles(texts)) {
       const tabKey = pureClientDraftTabKey(wsKey, file.filePath)
       if (!ownedDrafts.has(tabKey)) {
@@ -101,14 +104,6 @@ export function migrateStoredSessionIntoOverlay(
   if (!isOverlayBucketEmpty(migrated)) {
     entry.byWindow[MIGRATED_WINDOW_KEY] = migrated
   }
-}
-
-/** Whether a tab showing the removed entry is still open outside the window that removes it. */
-export type OverlayHeldOutsideWindow = {
-  readonly browserTab?: (browserTabId: string) => boolean
-  readonly draft?: (draftTabKey: string) => boolean
-  /** The server's current list. */
-  readonly layoutOf?: ListedLayoutOf
 }
 
 /** A window's own texts, open or closed; one only stored, or waiting to be recovered, is no newer copy. */
@@ -178,7 +173,7 @@ export function applyOverlayPatchToEntry(
   for (const tabKey of patch.draftsRemove ?? []) {
     const own = bucket.drafts[tabKey]
     const keptUnlisted = notClosed.draft(own)
-    if (!patch.draftsEnded?.includes(tabKey) && (keptUnlisted || heldOutside?.draft?.(tabKey))) {
+    if (isDraftHandedOver(patch, tabKey, keptUnlisted, heldOutside)) {
       if (own && keptUnlisted) {
         bucket.drafts[tabKey] = asUnlistedText(own)
       }

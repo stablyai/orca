@@ -39,6 +39,7 @@ import { mayHoldGatewayCredentials } from '../../runtime/orchestration/db/hosts/
 import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
+import { installOrcadMigrationSettledServerDrafts } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
 import { readStayingHandOver } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-staying-hand-over'
 import { readKeptWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { isWslMoveWindowWriteHeld } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
@@ -206,6 +207,8 @@ export function initializeMainProcessRuntime(
       }
     }
   })
+  installOrcadMigrationSettledServerDrafts(runtime.remoteServerLayouts.partitions.overlay)
+  deps.registerCleanup(() => installOrcadMigrationSettledServerDrafts(null))
   const detachWindowWatch = onAppWindowsChanged((event) => {
     if (event.type === 'unregistered' && event.entry.trust === 'full') {
       runtime.remoteServerLayouts.onWindowClosed(event.entry.windowKey)
