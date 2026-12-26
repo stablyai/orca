@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { NormalizedLinkRoute } from '../../../../../shared/plugins/contributions/plugin-link-route-matching'
+import type { NormalizedLinkRoute } from '#shared/plugins/contributions/plugin-link-route-matching'
 
 // Approved, conflict-filtered, ranked route table. Read synchronously at link-click time via
 // getState(), so it must already be populated before the first click — see

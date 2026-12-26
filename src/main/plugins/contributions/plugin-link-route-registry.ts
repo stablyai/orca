@@ -3,7 +3,7 @@ import {
   rankLinkRoutes,
   type LinkRouteDestination,
   type NormalizedLinkRoute
-} from '../../../shared/plugins/contributions/plugin-link-route-matching'
+} from '#shared/plugins/contributions/plugin-link-route-matching'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,

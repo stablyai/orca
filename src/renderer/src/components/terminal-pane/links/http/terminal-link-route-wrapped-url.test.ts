@@ -5,7 +5,7 @@ import {
   type HttpLinkActionDestinations
 } from '@/lib/browser/navigation/http-link-destinations'
 import { usePluginLinkRouteStore } from '@/store/plugins/links/plugin-link-routes'
-import type { NormalizedLinkRoute } from '../../../../../../shared/plugins/contributions/plugin-link-route-matching'
+import type { NormalizedLinkRoute } from '#shared/plugins/contributions/plugin-link-route-matching'
 import { handleTerminalWebLinkClick } from './terminal-web-link-click'
 
 // The first physical row parses as a *different, shorter* host than the full link. A route matched

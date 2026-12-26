@@ -14,7 +14,7 @@ import type { BrowserLinkOpenContext } from './browser-link-destination'
 import type { HttpLinkBrowserRequestFields } from './http-link-browser-placement'
 import type { Translate } from '@/i18n/use-translate'
 import { getPluginLinkRoutes } from '@/store/plugins/links/plugin-link-routes'
-import { matchLinkRoute } from '../../../../../shared/plugins/contributions/plugin-link-route-matching'
+import { matchLinkRoute } from '#shared/plugins/contributions/plugin-link-route-matching'
 
 export type OpenHttpLinkOptions = {
   worktreeId?: string | null

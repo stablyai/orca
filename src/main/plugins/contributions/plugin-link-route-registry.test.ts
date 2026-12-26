@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
-import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
-import { formatRoutePattern } from '../../../shared/plugins/contributions/plugin-link-route-matching'
+import { fingerprintPluginConsent } from '#shared/plugins/approval/plugin-consent-fingerprint'
+import { pluginManifestSchema } from '#shared/plugins/manifest/plugin-manifest'
+import { formatRoutePattern } from '#shared/plugins/contributions/plugin-link-route-matching'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { PluginLinkRouteRegistry } from './plugin-link-route-registry'
 

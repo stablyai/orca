@@ -76,6 +76,7 @@ export class PluginService {
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
     deactivate: (pluginKey) => this.workerController.deactivate(pluginKey),
+    onRemoved: () => this.performActivationStateReconciliation(),
     notifyChanged: () => this.notifyChanged(false)
   })
 

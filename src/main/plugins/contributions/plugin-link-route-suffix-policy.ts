@@ -2,7 +2,7 @@ import { parse } from 'tldts'
 import {
   normalizeRoutePattern,
   type NormalizedRoutePattern
-} from '../../../shared/plugins/contributions/plugin-link-route-matching'
+} from '#shared/plugins/contributions/plugin-link-route-matching'
 
 // Second half of the link-route safety floor. Lives in main because it needs the public suffix list;
 // the shape rules stay in the shared zod schema so `PluginManifest` keeps its guarantee.

@@ -46,7 +46,7 @@ import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-en
 import type { PluginStatusBarOverrides } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import type { PluginDeclaredSettingsSnapshot } from '../../../shared/plugins/contributions/plugin-settings-values'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
-import type { NormalizedLinkRoute } from '../../../shared/plugins/contributions/plugin-link-route-matching'
+import type { NormalizedLinkRoute } from '#shared/plugins/contributions/plugin-link-route-matching'
 
 export type PluginHostLogLine = {
   ts: number
