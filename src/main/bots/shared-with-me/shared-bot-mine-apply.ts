@@ -2,8 +2,8 @@
 // waits for its Accept: until then nothing of it is kept here (no entry, no device keys), so nothing
 // pairs. A share this account declined is kept as declined and never offered again.
 import { isDeepStrictEqual } from 'node:util'
-import { botShareUsable } from '../../../shared/bots/bot-team-shares'
-import type { SharedBotRequestView } from '../../../shared/bots/shared-bot-hosts'
+import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
+import type { SharedBotRequestView } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { SharedBotHeldSends } from './shared-bot-held-sends'
 import {
   newSharedBotHostEntry,
@@ -102,4 +102,21 @@ export function sharedBotCard(entry: SharedBotHostEntry, share: MineShare | unde
     ...(share?.agentCard ? { agentCard: share.agentCard } : {}),
     ...(share?.botPurpose ? { botPurpose: share.botPurpose } : {})
   }
+}
+
+/** Saves this viewer's sidebar order for a shared agent locally; returns null when unknown. */
+export function setSharedBotHostSidebarOrder(
+  store: SharedBotHostStore,
+  environmentId: string,
+  sidebarOrder: number
+): 'unchanged' | 'changed' | null {
+  const entry = store.list().find((other) => other.environmentId === environmentId)
+  if (!entry) {
+    return null
+  }
+  if (entry.sidebarOrder === sidebarOrder) {
+    return 'unchanged'
+  }
+  store.put({ ...entry, sidebarOrder })
+  return 'changed'
 }

@@ -108,6 +108,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     type?: 'issue' | 'pr'
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:workItem', args),
   workItemByOwnerRepo: (args: {
     repoPath: string
@@ -119,6 +120,8 @@ export const ghPullRequestsAndWorkItemsApi = {
     number: number
     type: 'issue' | 'pr'
     preview?: boolean
+    omitMergeSettings?: boolean
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:workItemByOwnerRepo', args),
   workItemDetails: (args: {
     expectedGhAccount?: GhAccountBinding | null
@@ -260,5 +263,6 @@ export const ghPullRequestsAndWorkItemsApi = {
     method?: 'merge' | 'squash' | 'rebase'
     prRepo?: GitHubOwnerRepo | null
     expectedHeadSha?: string | null
-  }): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('gh:mergePR', args)
+  }): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> =>
+    ipcRenderer.invoke('gh:mergePR', args)
 } satisfies Partial<PreloadApi['gh']>

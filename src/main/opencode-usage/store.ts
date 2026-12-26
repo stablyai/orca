@@ -20,7 +20,7 @@ import { getDefaultState, normalizePersistedState } from './persisted-state-norm
 import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
 import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
 import {
-  dailyRowsFrom,
+  dailyRowsOn,
   filterUsageDaily,
   filterUsageSessions
 } from '../usage/reporting/range-query/usage-scope-filters'
@@ -28,9 +28,9 @@ import {
   addCost,
   buildOpenCodeUsageBreakdownRows,
   buildOpenCodeUsageDailyPoints,
-  buildOpenCodeUsageRecentSessions,
   buildOpenCodeUsageSummary
 } from './snapshot-rollups'
+import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
 import {
   scanOpenCodeUsageDatabasesViaWorker,
@@ -105,7 +105,7 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     const day = formatLocalDay(new Date())
     let tokens = 0
     let estimatedCostUsd: number | null = null
-    for (const row of dailyRowsFrom(this.state.dailyAggregates, day)) {
+    for (const row of dailyRowsOn(this.state.dailyAggregates, day)) {
       tokens += row.totalTokens
       estimatedCostUsd = addCost(estimatedCostUsd, row.estimatedCostUsd)
     }
@@ -164,7 +164,7 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     range: OpenCodeUsageRange,
     limit = 10
   ): OpenCodeUsageSessionRow[] {
-    return buildOpenCodeUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+    return buildScopedUsageRecentSessions(scope, this.getFilteredSessions(scope, range), limit)
   }
 
   private getFilteredDaily(

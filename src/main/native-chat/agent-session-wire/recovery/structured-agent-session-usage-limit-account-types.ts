@@ -1,3 +1,5 @@
+import type { allowanceFor } from './structured-agent-session-usage-limit-codex-refill'
+import type { codexRefillSource } from '../../../runtime/agent-session/installation/codex-refill-source'
 import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -7,6 +9,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 
 export type UsageLimitAccountSwitching = {
+  manualSwitchAt?: (provider: string) => number
   automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
   /** A turn succeeded on the account `record` launched under (`startedAt` lower-bounds its start); must not throw. */
   noteTurnSucceeded?: (record: AgentSessionRecord, startedAt: number) => void
@@ -16,23 +19,16 @@ export type UsageLimitAccountSwitching = {
 
 export type UsageLimitAccountUsage = {
   key: string
+  redeemedAt?: number
   read: () => ProviderRateLimits | null
   refresh: (notWithinMs?: number) => boolean
 }
 
 export type UsageLimitAccountScope = {
+  unmanagedCodex?: boolean
+  codexRefill?: ReturnType<typeof codexRefillSource>
   scope: string
   nonSubscription?: boolean
-  codexRefill?: {
-    login: string
-    binding: string
-    epoch: number
-    matchesLogin: () => Promise<boolean>
-    accountId: string
-    lastAuthenticatedAt: number
-    enabled: () => boolean
-    refresh: () => void
-  }
   account?: UsageLimitAccountUsage
   bootstrap?: (notWithinMs?: number) => boolean
 }
@@ -50,10 +46,8 @@ export type UsageLimitAccountVerdict = {
   awaitingRoom: boolean
   /** A room reading, rather than a reset time, made this cut eligible. */
   releasedByRoom: boolean
-  checkCodexRefill?: boolean
-  verifyCodexRefill?: () => Promise<boolean>
-  dispatchRefill?: (now: number) => boolean
-  refillSource?: UsageLimitAccountScope['codexRefill']
+  allowance?: ReturnType<typeof allowanceFor>
+  early?: 'named' | 'unnamed'
   /** The saved account the chat moved to, out of quota until `resetsAt`; '' when it has no name. */
   limitedAccount?: string
   limitedAccountMethod?: UsageLimitAccountLabel['method']

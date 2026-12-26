@@ -51,8 +51,7 @@ export function refusedUsageLimitRefill(send: AgentJournalCardSubmission) {
     send.origin === 'host' &&
     tag?.resetFromSwitch === false &&
     tag.turnItemId &&
-    Number.isFinite(tag.resetsAt) &&
-    tag.resetsAt > 0 &&
+    (tag.resetsAt === undefined || (Number.isFinite(tag.resetsAt) && tag.resetsAt > 0)) &&
     send.dispatchState === 'rejected' &&
     send.handoverRecorded === true &&
     !send.answeredInTurn &&

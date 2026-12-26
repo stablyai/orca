@@ -8,17 +8,18 @@ import {
   loadMailboxMessagesByIds
 } from '../../../../orchestration/db/messages/role-mailbox-filtered-selection'
 import {
-  deleteAudienceCacheEntry,
   ensureAudienceBucketOrdered,
-  getRunMailboxAudienceCache,
-  insertAudienceCacheEntries,
   type CachedAudienceEntry
+} from '../../../../orchestration/db/messages/audience-bucket'
+import {
+  deleteAudienceCacheEntry,
+  getRunMailboxAudienceCache
 } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
 import { runOwnsDirectMessageSql } from '../../../../orchestration/db/runs/run-coordinator-mail-routing'
 import type { StructuredMailProvenanceCache } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import {
   AUDIENCE_META_COLUMNS,
-  classifyAudienceBatch,
+  cacheAudienceRows,
   type AudienceMetaRow,
   type CheckMailAudience
 } from './check-audience-classifier'
@@ -53,30 +54,18 @@ export function readAudienceFilteredDirectMessages(args: {
   }
   const extraSql = extraClauses.length ? ` AND ${extraClauses.join(' AND ')}` : ''
 
-  const recordPage = (page: readonly AudienceMetaRow[]): void => {
-    const unseen = page.filter(
-      (row) => !cache.conversation.entries.has(row.id) && !cache.orca.entries.has(row.id)
+  const recordPage = (page: readonly AudienceMetaRow[]): void =>
+    cacheAudienceRows(
+      {
+        db: args.db,
+        mailboxHandle: args.handle,
+        sessionId: args.sessionId,
+        senderSnapshot,
+        provenanceCache
+      },
+      cache,
+      page
     )
-    if (unseen.length === 0) {
-      return
-    }
-    const classified = classifyAudienceBatch({
-      db: args.db,
-      mailboxHandle: args.handle,
-      sessionId: args.sessionId,
-      senderSnapshot,
-      provenanceCache,
-      messages: unseen
-    })
-    const convEntries: CachedAudienceEntry[] = []
-    const orcaEntries: CachedAudienceEntry[] = []
-    for (const row of unseen) {
-      const entry: CachedAudienceEntry = { id: row.id, sequence: row.sequence, type: row.type }
-      ;(classified.get(row.id) ? convEntries : orcaEntries).push(entry)
-    }
-    insertAudienceCacheEntries(args.db, cache, cache.conversation, convEntries)
-    insertAudienceCacheEntries(args.db, cache, cache.orca, orcaEntries)
-  }
 
   if (args.typeFilter?.length) {
     const stmt = args.db.db.prepare(
@@ -185,5 +174,6 @@ export function readAudienceFilteredDirectMessages(args: {
     }
   }
   flush()
-  return loadMailboxMessagesByIds(args.db, matchingIds)
+  // The bucket is in priority order, but the whole list is read at once.
+  return loadMailboxMessagesByIds(args.db, matchingIds).toSorted((a, b) => a.sequence - b.sequence)
 }

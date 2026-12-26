@@ -1,18 +1,11 @@
+import { readCodexRefillIdentity } from '../../../codex/structured/launch/codex-refill-login'
+import { allowanceBackoffs } from './codex-allowance-backoff'
+import { refreshRetryFor } from './codex-usage-refresh-retry'
 import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
-import {
-  readCodexLogin,
-  readCodexRefillIdentity
-} from '../../../codex/structured/launch/codex-refill-login'
-import {
-  codexReadingOwners,
-  carryCodexDenials,
-  codexWindowProbe,
-  discardCodexProbe
-} from './codex-rate-limit-window-mapper'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { isCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -101,7 +94,8 @@ async function fetchViaRpc(
               networkProxySettings: options?.networkProxySettings,
               envOverride: attemptEnv,
               signal: options?.signal,
-              rpcTimeoutMs: RPC_TIMEOUT_MS
+              rpcTimeoutMs: RPC_TIMEOUT_MS,
+              disableLazyToolInstall: true
             },
             (ctx) => readCodexRateLimitsViaRpc({ ...ctx, fetchOptions: options, onContact })
           )
@@ -155,44 +149,27 @@ export async function consumeCodexRateLimitResetCredit(options: {
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  const account = options?.readingAccount
-  const home = options?.codexHomePath
-  const identity = await readCodexRefillIdentity(home, account?.accountId)
-  const holds = options?.holds
-  const until = identity && (await holds?.restore(identity))
-  const reading =
-    until && until > Date.now() && !options?.explicit
-      ? {
+  const slot = options?.readingAccount
+  const owner =
+    slot?.runtime === 'host' && slot.accountId
+      ? await readCodexRefillIdentity(options?.codexHomePath, slot.accountId)
+      : undefined
+  if (owner) {
+    const backoffs = allowanceBackoffs()
+    await backoffs.loaded
+    const until = backoffs.read(owner.subject)
+    if (Number.isFinite(until) && until > Date.now() && !refreshRetryFor(options)) {
+      return withUsageReadingAccount(
+        {
           ...codexUnavailable('Codex usage is temporarily rate limited.', 'error'),
-          usageMetadata: { failureKind: 'rate-limited' as const, retryAtMs: until }
-        }
-      : await readCodexRateLimits(options)
-  const result = withUsageReadingAccount(reading, account)
-  if (
-    identity &&
-    identity.login === (await readCodexLogin(home, account?.accountId)) &&
-    !options?.signal?.aborted
-  ) {
-    const { login, subject } = identity
-    carryCodexDenials(result, reading)
-    codexReadingOwners.set(result, login)
-    const window = result.session ?? result.weekly
-    if (window) {
-      codexReadingOwners.set(window, login)
+          usageMetadata: { failureKind: 'rate-limited', retryAtMs: until }
+        },
+        slot
+      )
     }
-    const probe = codexWindowProbe(reading)
-    if (probe) {
-      probe.login = login
-      // A sibling fetch can delay publication after this login's next 429 is already known.
-      if (holds) {
-        probe.retryAt = () => holds.deadline(result)
-      }
-    }
-    holds?.observe(result, subject, login)
-  } else {
-    discardCodexProbe(reading)
   }
-  return result
+  const result = await readCodexRateLimits(owner ? { ...options, allowanceOwner: owner } : options)
+  return withUsageReadingAccount(result, slot)
 }
 
 async function readCodexRateLimits(

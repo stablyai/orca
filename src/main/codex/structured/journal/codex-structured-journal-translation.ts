@@ -8,34 +8,21 @@ import {
   type CodexHistoryTranslator,
   type CodexJournalTranslatorDeps
 } from './codex-structured-journal-contracts'
-import { settleCodexJournalSession } from './codex-structured-journal-settlement'
-import {
-  restoreCodexHistoryItem,
-  restoreCodexJournalThread
-} from './codex-structured-journal-translation-restore'
+import * as settlement from './codex-structured-journal-settlement'
+import * as restore from './codex-structured-journal-translation-restore'
 import { CodexJournalTurnBoundaries } from './codex-structured-journal-translation-turn-boundaries'
 import { createCodexJournalTranslatorWriters } from './codex-structured-journal-translation-writers'
 import { publishCodexTurnLifecycle } from './codex-structured-journal-translation-turns'
 import { codexProviderRetryRowBody, isCodexProviderRetryFrame } from './codex-provider-retry-row'
 import { createCodexThreadItemRouter } from './codex-structured-journal-thread-item-routing'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import {
-  observeCodexExecutionFrame,
-  readCodexBackgroundTaskFrame
-} from '../background-work/codex-background-task-frames'
+import * as background from '../background-work/codex-background-task-frames'
 
 export function createCodexJournalTranslator(
   deps: CodexJournalTranslatorDeps
 ): CodexJournalTranslator {
   const { restoreThread: _history, ...live } = createCodexTranslation(deps)
   return live
-}
-
-export function createCodexHistoryTranslator(
-  deps: CodexJournalTranslatorDeps
-): CodexHistoryTranslator {
-  const { restoreThread, dispose } = createCodexTranslation(deps)
-  return { restoreThread, dispose }
 }
 
 function createCodexTranslation(
@@ -84,23 +71,32 @@ function createCodexTranslation(
   })
 
   return {
-    seedTurnOrdinals: (threadId, turnId, ids) =>
-      ids.forEach((id) => items.ordinals.ordinalFor(threadId, turnId, id)),
+    seedTurnOrdinals: (threadId, turnId, ids, restored) =>
+      items.ordinals.seed(threadId, turnId, ids, restored),
     seedSavedRows: (rows) => rows?.forEach((identity, key) => items.identities.set(key, identity)),
     seedRunningItems: (threadId, turnId, running, identities) =>
       running.map((item, i) => items.seedRunning(threadId, turnId, item, identities?.[i])),
     seedRunningOutput: (threadId, itemId, output) =>
       items.streams.seedText(threadId, itemId, output),
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
+    settleGoneCommands: (owner, threadId, itemIds) =>
+      settlement.settleCodexGoneCommands({
+        owner,
+        threadId,
+        itemIds,
+        sink: deps.sink,
+        items,
+        attributionFor
+      }),
     restoreThread: (threadId, thread) => {
       resetActivityReader(threadId)
-      return restoreCodexJournalThread({
+      return restore.restoreCodexJournalThread({
         threadId,
         thread,
         currentTurnIds: activeTurns.byThread,
         ordinals: items.ordinals,
         handleItem: (event) =>
-          restoreCodexHistoryItem(event, {
+          restore.restoreCodexHistoryItem(event, {
             primaryThreadId: deps.primaryThreadId?.() ?? null,
             compactions,
             items,
@@ -126,9 +122,9 @@ function createCodexTranslation(
       genericFrames.receive(event.type === 'notification' ? event.observedAt : undefined)
       if (event.type === 'notification' && primaryThreadId !== null) {
         // Register execution first so rows from this frame carry the child's run.
-        observeCodexExecutionFrame(
+        background.observeCodexExecutionFrame(
           executions,
-          readCodexBackgroundTaskFrame(event, primaryThreadId),
+          background.readCodexBackgroundTaskFrame(event, primaryThreadId),
           primaryThreadId
         )
       }
@@ -142,7 +138,7 @@ function createCodexTranslation(
           return suppressionAdmission
         }
         const settledTurnIds = new Set<string>()
-        const admission = settleCodexJournalSession({
+        const admission = settlement.settleCodexJournalSession({
           event,
           sink: deps.sink,
           streams: items.streams,
@@ -180,6 +176,9 @@ function createCodexTranslation(
       if (event.type === 'notification') {
         const streamResult = items.openText.handleStream(event)
         if (streamResult.handled) {
+          if (streamResult.admission.accepted) {
+            deps.onRefillProgress?.(event)
+          }
           return publishActivity(event, streamResult.admission)
         }
         if (event.method === CODEX_TOKEN_USAGE_METHOD) {

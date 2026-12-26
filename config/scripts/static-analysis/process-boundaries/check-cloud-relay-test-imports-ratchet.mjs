@@ -35,7 +35,7 @@ await build({
           if (kind === 'dynamic-import') {
             return { external: true }
           }
-          if (!importer || request.startsWith('.') || path.isAbsolute(request)) {
+          if (!importer || /^[.#]/.test(request) || path.isAbsolute(request)) {
             return
           }
           const file = path.relative(root, importer).replaceAll('\\', '/')

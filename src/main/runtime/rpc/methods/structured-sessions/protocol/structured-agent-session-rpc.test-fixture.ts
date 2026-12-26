@@ -20,7 +20,6 @@ import type { RpcAnyMethodDeclaration, RpcContext, RpcResponse } from '../../../
 import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../structured-agent-session'
 import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-import { resetStructuredAgentSessionClosesBeforeCreateForTests } from '../creation/structured-agent-session-close-before-create'
 // Share one dispatcher harness; repopulate stable hostCalls/runtimeCalls objects per test so imports keep their identities.
 
 export const hostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
@@ -182,7 +181,7 @@ export function dispatcher(
   const runtime = {
     structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,
     getRuntimeId: () => 'runtime-1',
-    readPairedDeviceName: () => null,
+    pairedDeviceName: () => null,
     getClientSettings: () => ({ nativeChatProviders: EVERY_AGENT_CHAT }),
     // The host reads saved settings privately; follow the client settings each test chose.
     requireStore: () => ({ getSettings: () => runtime.getClientSettings() }),
@@ -234,13 +233,6 @@ export async function openStream(
     client
   )
   return replies
-}
-
-/** Every suite wants the same lifecycle: a fresh stub per test, no host left installed. */
-export function installStructuredHostStub(): void {
-  // A switch-on close remembers the session, refusing its later create; each test starts clean.
-  resetStructuredAgentSessionClosesBeforeCreateForTests()
-  setStructuredAgentSessionHost(hostStub())
 }
 
 export const clearStructuredHostStub = (): void => setStructuredAgentSessionHost(null)

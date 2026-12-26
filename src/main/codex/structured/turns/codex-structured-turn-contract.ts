@@ -15,7 +15,7 @@ export type CodexTurnHost = {
   threadId: string
   permissions?: CodexSession['permissions']
   options: Map<string, string>
-  refillTurn?: { threadId: string; turnId: string; model?: string }
+  refillTurn?: CodexSession['refillTurn']
   appliedTurnOptions?: Readonly<Record<string, string>>
   appliedTurnInputOptions?: Readonly<Record<string, string>>
   appliedSettings?: CodexSession['appliedSettings']

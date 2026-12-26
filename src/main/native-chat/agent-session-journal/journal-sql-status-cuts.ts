@@ -4,19 +4,18 @@ import {
   readAgentJournalTurnOutcome
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
   collectRefillRetries,
-  nonRequestUserSubmission,
-  type JournalStatusItem
-} from './journal-status-items'
-export { nonRequestUserSubmission } from './journal-status-items'
+  isJournalSqlSkippedRequestRow,
+  skipRefill
+} from './request-failures/journal-request-boundary-row'
+import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
+import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { JournalStatusItem } from './status/journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
@@ -31,9 +30,9 @@ import {
   readJournalSqlTurnUsageLimitBetween,
   scanJournalRequestBoundary,
   type JournalCutRowBudget
-} from './journal-sql-usage-limit-lookup'
+} from './status/journal-sql-usage-limit-lookup'
 
-export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
+export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
 export function latestRequestBoundary(
@@ -73,8 +72,8 @@ export function latestRequestBoundary(
       [Symbol.iterator](),
     budget,
     ({ item }) =>
-      isStructuredAgentSessionNonRequestRow(item, commands) ||
-      nonRequestUserSubmission(state, item, retries.collect) ||
+      isJournalSqlSkippedRequestRow(state, item, commands) ||
+      skipRefill(state, item, retries.collect) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -142,7 +141,9 @@ function usageLimitCutForTurn(
     cut: {
       turnItemId: latest.item.itemId,
       chain: chainResult.chain,
-      ...(retry && { refillRetry: { at: retry.at, count: retry.count } }),
+      ...(retry && {
+        refillRetry: { messageId: retry.messageId, at: retry.at, count: retry.count }
+      }),
       ...(fence === undefined ? {} : { fence }),
       ...(launchAccount ? { launchAccount } : {}),
       ...limit,
@@ -239,10 +240,10 @@ export function readUsageLimitChain(
         })
         [Symbol.iterator](),
       budget,
-      ({ item }) =>
-        openerKeys.has(item.itemId) ||
-        isStructuredAgentSessionNonRequestRow(item, commands) ||
-        nonRequestUserSubmission(state, item, (_, refill) => usageLimitContinueTag(refill) === tag)
+      (candidate) =>
+        openerKeys.has(candidate.item.itemId) ||
+        isJournalSqlSkippedRequestRow(state, candidate.item, commands) ||
+        skipRefill(state, candidate.item, (_, refill) => usageLimitContinueTag(refill) === tag)
     )
     if (prevScan.kind === 'bounded') {
       return { bounded: true, chain }
@@ -270,7 +271,11 @@ export function readUsageLimitChain(
         ? input.usageLimitContinuation.resetsAt
         : undefined)
     if (
-      reset === undefined ||
+      (reset === undefined &&
+        !(
+          input.usageLimitContinuation?.resetFromSwitch === false &&
+          input.usageLimitContinuation.turnItemId === previous.item.itemId
+        )) ||
       usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag
     ) {
       break

@@ -44,17 +44,15 @@ import { hasBranchConditionalConfigInclude } from '../../../git/worktrees/creati
 import { warmCowTemplateInBackground } from '../../../git/worktrees/creation/worktree-cow-template'
 import {
   getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
+  getWorktreeCreationMirrorDistro
 } from '../../execution-host/project-runtime-git-options'
-import {
-  computeWorkspaceRootAsync,
-  getWorktreePathSettings
-} from '../../../ipc/worktrees/paths/worktree-logic'
+import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../../paths/worktree-logic'
 import {
   recordPreparationConsume,
   resetPreparationConsumeHistoryForTests
 } from './worktree-create-preparation-burst'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
+import { prepareUnlessDistroStopped } from './worktree-preparation-stopped-distro'
 import { timePhase, type ConsumePreparedWorktreeArgs } from './worktree-preparation-consumption'
 
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
@@ -108,10 +106,11 @@ async function prepareWorktreeCreateInBackground(
   }
   const options = getLocalProjectWorktreeGitOptions(store, repo)
   // Resolve WSL homes asynchronously with createLocalWorktree's mirror distro and root key.
+  const mirrorDistro = getWorktreeCreationMirrorDistro(store, repo)
   const [workspaceRoot, canonicalBase, hasBranchInclude] = await Promise.all([
     computeWorkspaceRootAsync(
       repo.path,
-      getWorktreePathSettings(repo, store.getSettings(), getWorktreeMirrorDistro(store, repo))
+      getWorktreePathSettings(repo, store.getSettings(), mirrorDistro)
     ),
     canonicalBaseRef(repo.path, baseBranch, options),
     hasBranchConditionalConfigInclude(repo.path, options)
@@ -123,7 +122,7 @@ async function prepareWorktreeCreateInBackground(
   if (store.getRepo && !store.getRepo(repo.id)) {
     return
   }
-  return startPreparation({
+  const args = {
     repoPath: repo.path,
     workspaceRoot,
     baseBranch,
@@ -131,7 +130,8 @@ async function prepareWorktreeCreateInBackground(
     options,
     beforeMaterialization,
     canPrepare: () => !store.getRepo || Boolean(store.getRepo(repo.id))
-  })
+  }
+  return prepareUnlessDistroStopped(args, startPreparation)
 }
 
 type ClaimedPreparation =
@@ -170,7 +170,8 @@ async function claimPreparedWorktree(
 }
 
 function startDeferredPreparation(preparation: DeferredPreparation): void {
-  void startPreparation(preparation.args, preparation.kind).catch(() => {
+  const start = (args: DeferredPreparation['args']) => startPreparation(args, preparation.kind)
+  void prepareUnlessDistroStopped(preparation.args, start).catch(() => {
     // A later create still has the normal add path if speculative preparation fails.
   })
 }

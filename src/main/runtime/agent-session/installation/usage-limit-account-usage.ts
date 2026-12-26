@@ -1,3 +1,5 @@
+import { allowanceBackoffs } from '../../../rate-limits/providers/codex/codex-allowance-backoff'
+import { codexUsageScope } from './codex-refill-source'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -12,23 +14,16 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
 import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
-import {
-  createAccountRecoveryDeps,
-  type AccountRecoveryOptions
-} from './account-recovery-turn-feed'
-import {
-  continuesAfterUsageLimit,
-  lowerSwitchFloorForCut
-} from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
+import * as recoveryFeed from './account-recovery-turn-feed'
+import * as auto from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import * as claude from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
-import { codexRefillSource } from './codex-refill-source'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
+import { agyUsageLimitAccounts } from '../../../antigravity/accounts/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
@@ -89,10 +84,10 @@ type WitnessedSource =
   | NonNullable<ReturnType<RateLimitService['usageReadingAccount']>>
 
 export type UsageLimitAccountSourceDeps = {
-  rateLimits: () =>
-    | (Pick<RateLimitService, 'usageReadingAccount' | 'usageReading' | 'requestUsageReading'> &
-        Partial<Pick<RateLimitService, 'canCheckCodexRefill'>>)
-    | null
+  rateLimits: () => Pick<
+    RateLimitService,
+    'usageReadingAccount' | 'usageReading' | 'requestUsageReading'
+  > | null
   /** Replaced, never mutated, on every write, so its identity names the settings it holds. */
   settings: () => AccountSettings
   /** The cached login-shell capture launches start from; never starts a shell. */
@@ -111,6 +106,8 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   accountWitness: (provider: string) => string
   accountUsage: AccountUsageReader
 } {
+  // Start recovery before the first synchronous sweep can ask for a usage reading.
+  void allowanceBackoffs().loaded
   const ids = new WeakMap<WitnessedSource, number>()
   let nextId = 0
   const idOf = (source: WitnessedSource | null | undefined): number => {
@@ -150,43 +147,40 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')
-        if (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())) {
+        if (
+          claude.CLAUDE_NON_SUBSCRIPTION_ENV.some((name) =>
+            claude.isNonSubscriptionEnvInUse(name, env[name])
+          )
+        ) {
           return { scope: JSON.stringify([home, 'non-subscription']), nonSubscription: true }
         }
       }
       const scope = JSON.stringify([home, 'subscription'])
-      const codexRefill =
-        provider === 'codex' ? codexRefillSource(deps, settings, service, path) : undefined
+      const meta = {
+        scope,
+        ...(provider === 'codex' && codexUsageScope(deps, settings, service, path))
+      }
+      const refresh = (notWithinMs?: number) =>
+        service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
       if (!reading) {
         // No reading has said where it was taken yet (a headless start polls nothing on its own).
-        return {
-          scope,
-          codexRefill,
-          bootstrap: (notWithinMs) =>
-            service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
-        }
+        return { ...meta, bootstrap: refresh }
       }
       if ((await canonicalHome(reading.home)) !== home) {
-        return { scope, codexRefill }
+        return meta
       }
       const identity = readingIdentity(provider, reading, settings)
       return {
-        scope,
-        codexRefill,
+        ...meta,
         account: {
           key: JSON.stringify([home, identity]),
+          redeemedAt: reading.redeemedAt,
           // Only while the reading still comes from the source this attribution saw.
-          read: () => {
-            const source = service.usageReadingAccount(provider)
-            return source === reading ||
-              (codexRefill &&
-                source?.home === reading.home &&
-                source.provenance === reading.provenance)
+          read: () =>
+            service.usageReadingAccount(provider) === reading
               ? service.usageReading(provider)
-              : null
-          },
-          refresh: (notWithinMs) =>
-            service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
+              : null,
+          refresh
         }
       }
     }
@@ -217,7 +211,10 @@ export function earliestOtherCoolingDownAccountResetAt(
   p: string,
   s: Partial<AccountSwitchSettings>,
   now: number,
-  rl?: Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
+  rl?:
+    | (Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> &
+        Partial<Pick<SwitchRateLimits, 'cachedUsageRevision'>>)
+    | null,
   model?: string,
   freshness?: { staleAt: number },
   sourceId?: string | null
@@ -227,8 +224,16 @@ export function earliestOtherCoolingDownAccountResetAt(
   }
   const paused = readPausedAccountIds(s, p)
   const demand = demandEval.deriveAccountQuotaDemand({ provider: p, model })
+  const rev = rl?.cachedUsageRevision?.()
   const obs = p === 'antigravity' ? undefined : rl?.cachedAccountUsage(p, true)
-  const cd = cdCodec.indexProviderCooldowns(p, effectiveProviderCooldowns(s, p, obs, now))
+  const eff = effectiveProviderCooldowns(
+    s,
+    p,
+    rl,
+    now,
+    rl ? { service: rl, revision: rev, observations: obs } : undefined
+  )
+  const cd = cdCodec.indexProviderCooldowns(p, eff)
   type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
   const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
     const payers = [cdCodec.hostCooldownPayer(p, id)]
@@ -267,17 +272,19 @@ export function usageLimitAutoContinueSwitchDeps(
   settings: () => Partial<AccountSwitchSettings>,
   rateLimits: () => (SwitchRateLimits & Partial<Pick<RateLimitService, 'onUsageRevision'>>) | null,
   updateSettings?: (patch: Partial<GlobalSettings>) => void,
-  recovery?: AccountRecoveryOptions
+  recovery?: recoveryFeed.AccountRecoveryOptions
 ) {
   type CE = { s: unknown; rl: unknown; rev: number; until: number; val?: number }
   const cache = new Map<string, CE>()
   return {
-    isEnabled: () => continuesAfterUsageLimit(settings()),
+    isEnabled: () => auto.continuesAfterUsageLimit(settings()),
+    manualSwitchAt: (provider: string) =>
+      isSwitchProvider(provider) ? (settings().automaticAccountSwitchFloors?.[provider] ?? 0) : 0,
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
-    ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
+    ...recoveryFeed.createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {
       const floors = provider
-        ? lowerSwitchFloorForCut(provider, settings(), turnEndedAt)
+        ? auto.lowerSwitchFloorForCut(provider, settings(), turnEndedAt)
         : undefined
       if (floors) {
         updateSettings?.({ automaticAccountSwitchFloors: floors })

@@ -1,37 +1,35 @@
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import type { StructuredSendHostParams } from '../delivery/structured-agent-session-send-admission'
+import { bindTarget, moving } from '../host/structured-agent-session-account-move-transition'
+import { withdrawMoveCard } from '../host/structured-agent-session-account-move-queue'
+import type { TurnOutcome } from './structured-agent-session-turns'
 import { forgetNativeChatPrompt } from '../../../telemetry/native-chat-prompt-submissions'
 import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import { RestartContinuationSupersededError } from '../recovery/structured-agent-session-restart-continuation'
-import { captureRestartAccount } from '../../../antigravity/agy-restart-selection'
+import { captureRestartAccount } from '../../../antigravity/accounts/agy-restart-selection'
 import { STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER } from '../recovery/structured-agent-session-restart-resume-wiring'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 // Accept into conversations without provider ownership; delivery starts children after acceptance.
 
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
+import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { journalOpenRefusal } from '../../agent-session-journal/replay/journal-open-failure'
-import {
-  structuredAgentSessionAwaitedCommand,
-  type StructuredAgentSessionAwaitedCommandJournal
-} from './structured-agent-session-command-turn'
+import * as commands from './structured-agent-session-command-turn'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { ReadyOperationSelection } from './structured-agent-session-operation-child'
 import { operationDidNotRun } from './structured-agent-session-operation-did-not-run'
-import './structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from './structured-agent-session-mutation-refusals'
 import type { AgentSessionMutationSessionPreparation } from './structured-agent-session-mutation-admission'
 import { agentSessionOperationOutcomeUnknown } from './structured-agent-session-replay-outcome'
 import { rewindRefusal } from '../rewind/structured-rewind-refusal'
 import { recoverStructuredRewind } from '../rewind/structured-rewind-recovery'
-import {
-  sameProviderChild,
-  structuredAgentSessionConversationFence
-} from '../host/structured-agent-session-provider-child'
+import * as children from '../host/structured-agent-session-provider-child'
 import { conversationCommandInFlight } from './structured-conversation-command-admission'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
@@ -52,7 +50,7 @@ export function structuredAgentSessionSendBlock(
 
 export async function openConversationForWrite(
   openConversation: (sessionId: string) => Promise<StructuredAgentSessionHostSession | null>,
-  envelope: AgentSessionMutationEnvelope,
+  envelope: Wire.AgentSessionMutationEnvelope,
   logger: StructuredAgentSessionLogger
 ): Promise<AgentSessionMutationSessionPreparation> {
   let session: StructuredAgentSessionHostSession | null
@@ -74,7 +72,7 @@ export async function openConversationForWrite(
 
 export function openForWrite(
   context: Pick<StructuredAgentSessionMutationContext, 'openConversation' | 'deps'>,
-  envelope: AgentSessionMutationEnvelope
+  envelope: Wire.AgentSessionMutationEnvelope
 ): () => Promise<AgentSessionMutationSessionPreparation> {
   return () => openConversationForWrite(context.openConversation, envelope, context.deps.logger)
 }
@@ -85,7 +83,7 @@ export function openForProviderWrite(
     StructuredAgentSessionMutationContext,
     'openConversation' | 'joinChildClose' | 'deps'
   >,
-  envelope: AgentSessionMutationEnvelope
+  envelope: Wire.AgentSessionMutationEnvelope
 ): () => Promise<AgentSessionMutationSessionPreparation> {
   return async () => {
     const opened = await openConversationForWrite(
@@ -111,7 +109,7 @@ async function recoverRewindOnLiveChild(
       context.deps,
       sessionId,
       journal,
-      structuredAgentSessionConversationFence(context.deps.store, sessionId),
+      children.structuredAgentSessionConversationFence(context.deps.store, sessionId),
       context.deps.adapter
     )
   } catch (error) {
@@ -133,11 +131,16 @@ export function sendPreparation(
     StructuredAgentSessionMutationContext,
     'openConversation' | 'deps' | 'sessions' | 'publish' | 'now'
   >,
-  envelope: AgentSessionMutationEnvelope,
-  arrival: { clearInFlight?: boolean; refusesInRun?: boolean } = {},
+  envelope: Wire.AgentSessionMutationEnvelope,
+  arrival: {
+    clearInFlight?: boolean
+    refusesInRun?: boolean
+    asked?: (ledger: 'admit' | 'replay') => void
+  } = {},
   selection?: ReadyOperationSelection
 ): (ledger: 'admit' | 'replay') => Promise<AgentSessionMutationSessionPreparation> {
   return async (ledger) => {
+    arrival.asked?.(ledger)
     if (ledger === 'admit' && arrival.clearInFlight) {
       return { ok: false, refusal: conversationCommandInFlight() }
     }
@@ -164,7 +167,7 @@ export function sendPreparation(
       !child ||
       child.phase !== 'ready' ||
       child.close ||
-      !sameProviderChild(child, selection.child)
+      !children.sameProviderChild(child, selection.child)
     ) {
       return rewindRefusal('outcome-unknown')
     }
@@ -178,9 +181,9 @@ export function sendPreparation(
 /** Name the recorded agent and any command a failed start leaves to retry. */
 export function structuredAgentSessionFailureWordsContext(
   record: Pick<AgentSessionRecord, 'provider'> | null,
-  journal?: StructuredAgentSessionAwaitedCommandJournal
+  journal?: commands.StructuredAgentSessionAwaitedCommandJournal
 ): AgentSessionFailureWordsContext {
-  const command = journal && structuredAgentSessionAwaitedCommand(journal)
+  const command = journal && commands.structuredAgentSessionAwaitedCommand(journal)
   return {
     ...(record && isTuiAgent(record.provider)
       ? { agentName: TUI_AGENT_DISPLAY_NAMES[record.provider] }
@@ -211,23 +214,54 @@ export async function readStructuredAgentSessionFailureWordsContext(
     : words
 }
 
-/** The journal never took this send. */
-export function forgetUnadmittedSend(
-  context: Pick<StructuredAgentSessionMutationContext, 'sessions'>,
+export type HostAccountOptions = StructuredSendHostParams & {
+  restartAccount?: RestartAccountCheck
+  targetAccount?: TargetAccount
+  continuation?: true
+  admitted?: () => void | Promise<void>
+  usageLimitContinuationOfTurnItemId?: string
+}
+
+export async function finishHostSend(
+  context: StructuredAgentSessionMutationContext,
   ctx: { sessionId: string; journal: AgentSessionJournal },
-  id: string
-): void {
-  forgetNativeChatPrompt(ctx.journal, id)
-  settleRestartSelection(context.sessions.get(ctx.sessionId), id)
+  params: HostAccountOptions & { envelope: Wire.AgentSessionMutationEnvelope },
+  send: () => Promise<TurnOutcome<Wire.AgentSessionSendResult>>
+) {
+  const id = params.envelope.clientOperationId
+  const move = params.targetAccount && params.continuation
+  const forget = () => {
+    forgetNativeChatPrompt(ctx.journal, id)
+    settleRestartSelection(context.sessions.get(ctx.sessionId), id)
+  }
+  try {
+    const sent = await send()
+    if (sent.ok) {
+      if (!move) {
+        moving.get(ctx.journal)?.send('queued' in sent.value)
+      } else if ('queued' in sent.value) {
+        throw new RestartContinuationSupersededError()
+      }
+      await params.admitted?.()
+    } else {
+      forget()
+    }
+    return sent
+  } catch (error) {
+    const submission = await ctx.journal.reads.submission(id)
+    const queued = await ctx.journal.queuedMessages.get(id)
+    if (!submission && (!queued || (move && (await withdrawMoveCard(ctx.journal, id))))) {
+      forget()
+    }
+    throw error
+  }
 }
 
 export async function beforeSend(
   context: StructuredAgentSessionMutationContext,
   record: AgentSessionRecord | null,
-  params: {
-    continuation?: true
-    restartAccount?: RestartAccountCheck
-    envelope: AgentSessionMutationEnvelope
+  params: HostAccountOptions & {
+    envelope: Wire.AgentSessionMutationEnvelope
     beforeRun?: () => void | Promise<void>
   },
   caller: string
@@ -236,14 +270,28 @@ export async function beforeSend(
   if (blocked) {
     return blocked
   }
+  const quota =
+    caller === 'trusted-local:usage-limit-continue' && params.usageLimitContinuationOfTurnItemId
+  const restart =
+    params.continuation && caller === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER
+  const target = params.targetAccount
   const session =
-    (params.continuation &&
-      caller === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER &&
-      record?.provider === 'antigravity') ||
-    (record?.provider === 'codex' && params.restartAccount?.codexRefill)
+    record &&
+    (target || params.restartAccount?.codexRefill || (restart && record.provider === 'antigravity'))
       ? context.sessions.get(record.sessionId)
       : undefined
-  const current = session && (params.restartAccount ?? captureRestartAccount())
+  if (
+    target &&
+    (!session ||
+      params.restartAccount ||
+      !params.expectedContinuationLaunch ||
+      (record?.provider !== 'claude' && record?.provider !== 'codex') ||
+      record.location.wslDistro !== null ||
+      !(restart || quota))
+  ) {
+    throw new RestartContinuationSupersededError()
+  }
+  const current = session && !target && (params.restartAccount ?? captureRestartAccount())
   if (params.restartAccount?.codexRefill && !session) {
     throw new RestartContinuationSupersededError()
   }
@@ -256,7 +304,15 @@ export async function beforeSend(
     }
   }
   await params.beforeRun?.()
-  if (session && current) {
+  if (session && target) {
+    if (!target.current() || context.sessions.get(params.envelope.sessionId) !== session) {
+      throw new RestartContinuationSupersededError()
+    }
+    session.restartSelection = {
+      messageId: params.envelope.clientOperationId,
+      ...bindTarget(session, target)
+    }
+  } else if (session && current) {
     session.restartSelection = { messageId: params.envelope.clientOperationId, current }
   }
   return null

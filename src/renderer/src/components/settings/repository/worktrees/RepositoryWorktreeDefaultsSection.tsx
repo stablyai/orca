@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
+import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { Button } from '../../../ui/button'
@@ -9,6 +10,7 @@ import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
 import { useTranslate } from '@/i18n/use-translate'
+import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   effectiveExternalWorktreeVisibility,
@@ -39,6 +41,7 @@ export function RepositoryWorktreeDefaultsSection({
 }: RepositoryWorktreeDefaultsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const selectId = useId()
+  const editedLocationRepoRef = useRef<string | null>(null)
   const {
     identity: [externalWorktreesSearch, baseSearch, locationSearch]
   } = getRepositoryGitWorktreeSearchMetadata(repo, t)
@@ -52,13 +55,17 @@ export function RepositoryWorktreeDefaultsSection({
   )
   const updateVisibility = async (value: string): Promise<void> => {
     const visibility = value === 'global' ? null : value === 'show' ? 'show' : 'hide'
-    let updated = await updateRepo(repo.id, { externalWorktreeVisibility: visibility })
-    if (updated === false && visibility === null) {
-      updated = await updateRepo(repo.id, { externalWorktreeVisibility: effectiveVisibility })
+    const updated = await updateRepo(repo.id, { externalWorktreeVisibility: visibility })
+    if (updated === false) {
+      toast.error(
+        t(
+          'auto.components.sidebar.WorktreeVisibilityDialog.d40d436fc2',
+          'Could not update worktree visibility. Try again.'
+        )
+      )
+      return
     }
-    if (updated !== false) {
-      await refreshRepo(repo.id)
-    }
+    await refreshRepo(repo.id)
   }
   return (
     <>
@@ -178,9 +185,22 @@ export function RepositoryWorktreeDefaultsSection({
           repoId={repo.id}
           storeValue={repo.worktreeBasePath ?? ''}
           placeholder={settings?.workspaceDir ?? ''}
-          onTextChange={() => {}}
+          onTextChange={() => {
+            editedLocationRepoRef.current = repo.id
+          }}
           onBlur={(e) => {
-            const worktreeBasePath = e.currentTarget.value.trim() || undefined
+            // Saving makes the host create the folder, so a visit without an edit saves nothing.
+            if (editedLocationRepoRef.current !== repo.id) {
+              return
+            }
+            const typed = typedPathForHostOrRefuse(
+              e.currentTarget.value.trim(),
+              getRepoExecutionHostId(repo)
+            )
+            if (typed === null) {
+              return
+            }
+            const worktreeBasePath = typed || undefined
             // Skip unchanged paths because main still prepares the root and may touch the filesystem.
             if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
               return

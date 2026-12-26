@@ -23,7 +23,7 @@ export async function usageLimitContinueMutation(input: {
     sessionId,
     clientOperationId: usageLimitContinueMessageId(
       input.at,
-      usageLimitContinueTag(cut),
+      usageLimitContinueTag(cut.allowanceOnly ? { turnItemId: cut.turnItemId } : cut),
       randomUUID().replaceAll('-', '').slice(0, 16)
     ),
     expectedRuntimeFence: input.expectedRuntimeFence,
@@ -38,7 +38,7 @@ export async function usageLimitContinueMutation(input: {
       ? {
           usageLimitContinuation: {
             turnItemId: cut.turnItemId,
-            resetsAt: cut.resetsAt,
+            ...(cut.allowanceOnly ? {} : { resetsAt: cut.resetsAt }),
             resetFromSwitch: !!cut.resetFromSwitch
           }
         }

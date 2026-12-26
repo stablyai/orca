@@ -4,12 +4,12 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { z } from 'zod'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_IMPORT_APP_LABELS, type BotImportSource } from '../../shared/bots/bot-import'
+import { BOT_IMPORT_APP_LABELS, type BotImportSource } from '../../shared/bots/create/bot-import'
 import {
   BotImportDoneInputSchema,
   BotImportPlanInputSchema
-} from '../../shared/bots/bot-import-cards'
-import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/bot-text-scan'
+} from '../../shared/bots/create/bot-import-cards'
+import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/sharing/bot-text-scan'
 import { botImportReadRefusal } from './bot-import-read-refusal'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { decodeInputText, readStdin } from '../arguments/flag-or-stdin-payload'

@@ -40,6 +40,7 @@ export function SidebarRow({
   const reduceMotion = useReduceMotion()
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const rowRef = useRef<HostInstance>(null)
+  const closeIcon = <X size={13} color={colors.textMuted} strokeWidth={2.2} />
   return (
     <Pressable
       ref={rowRef}
@@ -82,7 +83,7 @@ export function SidebarRow({
                 onClose()
               }}
             >
-              <X size={13} color={colors.textMuted} strokeWidth={2.2} />
+              {closeIcon}
             </Pressable>
           ) : opensPage ? (
             <View style={sidebarRowStyles.close}>

@@ -1,14 +1,12 @@
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function isUsageLimitContinuationRow(value: unknown): boolean {
   return (
-    isPlainObject(value) &&
+    isPlainRecord(value) &&
     typeof value.turnItemId === 'string' &&
     value.turnItemId.length > 0 &&
-    typeof value.resetsAt === 'number' &&
-    Number.isFinite(value.resetsAt) &&
+    ((value.resetFromSwitch === false && value.resetsAt === undefined) ||
+      (typeof value.resetsAt === 'number' && Number.isFinite(value.resetsAt))) &&
     typeof value.resetFromSwitch === 'boolean'
   )
 }

@@ -1,12 +1,11 @@
-import type { CodexRefillHolds } from './codex-refill-holds'
 import { createHash } from 'node:crypto'
 import type {
   ProviderRateLimits,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import type { GrokAuthReadResult } from '../providers/grok/grok-auth'
+import type { ActiveClaudeOutcomeHooks } from './service-inactive-claude-coordination'
 import type { OpenCodeGoApiKeyResolution } from '../providers/opencode-go/opencode-go-api-key-source'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { settleSiblingProviderFetch } from './service-sibling-provider-result'
@@ -90,22 +89,23 @@ function makeZcodePlanCredentialError(message: string): ProviderRateLimits {
 
 export type StartFullCycleProviderFetchesArgs = {
   force?: boolean
-  explicitCodex?: boolean
+  explicit?: boolean
+  requestedAt?: number
   previousState: InternalRateLimitState
   cycleSignal: AbortSignal
   providerSignals: Record<GatedUsageProvider, AbortSignal>
   claudeFetchSignal: AbortSignal
-  networkProxySettings: NetworkProxySettings | undefined
+  networkProxySettings: ClaudeUsageProxySettings | undefined
   claudeDisabled: boolean
   claudeFetchGated: boolean
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
   allowClaudePtyFallback: boolean
   allowClaudeUsagePanelSupplement: boolean
+  bindClaudeOutcome?: () => ActiveClaudeOutcomeHooks
   codexDisabled: boolean
   codexFetchGated: boolean
   codexHomePath: string | null
   codexReadingAccount: UsageReadingAccount | undefined
-  codexHolds?: CodexRefillHolds
   missingWslCodexHome: ProviderRateLimits | null
   opencodeSkipped: boolean
   openCodeGoApiKey: string
@@ -117,7 +117,7 @@ export type StartFullCycleProviderFetchesArgs = {
   miniMaxDisabled: boolean
   miniMaxConfigResult: MiniMaxResolvedConfig
   grokDisabled: boolean
-  grokAuthReadResult: GrokAuthReadResult | null
+  fetchGrok: (signal: AbortSignal) => Promise<ProviderRateLimits>
   geminiDisabled: boolean
   geminiCliOAuthEnabled: boolean
   cursorDisabled: boolean
@@ -158,7 +158,7 @@ export function startFullCycleProviderFetches(
           ({ fetchMistralVibeRateLimits }) =>
             vibeSignal.aborted
               ? providerDisabledUsageSnapshot('mistral-vibe')
-              : fetchMistralVibeRateLimits({ signal: vibeSignal })
+              : fetchMistralVibeRateLimits({ signal: vibeSignal, force: args.force === true })
         )
       )
   const cursorResultPromise = settleSiblingProviderFetch(
@@ -203,14 +203,7 @@ export function startFullCycleProviderFetches(
   const grokResultPromise = settleSiblingProviderFetch(
     args.grokDisabled
       ? Promise.resolve(providerDisabledUsageSnapshot('grok'))
-      : import('../providers/grok/grok-fetcher').then(({ fetchGrokRateLimits }) =>
-          grokSignal.aborted
-            ? providerDisabledUsageSnapshot('grok')
-            : fetchGrokRateLimits({
-                signal: grokSignal,
-                authReadResult: args.grokAuthReadResult ?? undefined
-              })
-        )
+      : args.fetchGrok(grokSignal)
   )
 
   const geminiResultPromise = settleSiblingProviderFetch(
@@ -240,6 +233,10 @@ export function startFullCycleProviderFetches(
                   allowPtyFallback: args.allowClaudePtyFallback,
                   allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
                   networkProxySettings: args.networkProxySettings,
+                  explicit: args.explicit === true,
+                  requestedAt: args.requestedAt,
+                  previousReading: previousState.claude,
+                  ...args.bindClaudeOutcome?.(),
                   signal: args.claudeFetchSignal
                 })
         ),
@@ -257,8 +254,6 @@ export function startFullCycleProviderFetches(
             : fetchCodexRateLimits({
                 codexHomePath: args.codexHomePath,
                 readingAccount: args.codexReadingAccount,
-                holds: args.codexHolds,
-                explicit: args.explicitCodex,
                 networkProxySettings: args.networkProxySettings,
                 signal: codexSignal
               })

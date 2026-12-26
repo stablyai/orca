@@ -12,13 +12,24 @@ import {
 import { CodexManagedHomePath } from '../../../codex-accounts/managed-homes/codex-managed-home-path'
 import { codexAuthEpochForHome } from './codex-auth-retirement'
 
-export type CodexRefillLogin = { login: string; binding: string; epoch: number }
+export type CodexRefillLogin = { login: string; subject: string; binding: string; epoch: number }
 export type CodexRefillCheck = (
   launch: CodexLaunchAccountBinding | undefined,
   model: string | undefined
 ) => boolean
 export type RefillGuard = { codexRefill?: CodexRefillCheck }
-export type CodexRefillTurn = CodexRefillLogin & { model: string; listed?: boolean }
+export type CodexRefillReply = {
+  messageId: string
+  threadId: string
+  turnId: string
+  model?: string
+  usedAllowance: boolean
+}
+export type CodexRefillTurn = CodexRefillLogin & {
+  model: string
+  listed?: boolean
+  usedAllowance?: boolean
+}
 
 function digest(parts: unknown[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
@@ -44,23 +55,11 @@ export function codexRefillLogin(owner: CodexManagedAccount): CodexRefillLogin |
   }
   const epoch = codexAuthEpochForHome(owner.managedHomePath)
   const binding = digest([login, owner.lastAuthenticatedAt])
-  return { login: digest([login, epoch]), binding, epoch }
+  return { login: digest([login, epoch]), subject: login, binding, epoch }
 }
 
 // The auth epoch is local to this process. Only the sign-in binding survives a restart.
-export async function readCodexLogin(
-  home: string | null | undefined,
-  id?: string | null,
-  verifyVersion = false
-): Promise<string | undefined> {
-  return (await readCodexRefillIdentity(home, id, verifyVersion))?.login
-}
-
-export async function readCodexRefillIdentity(
-  home: string | null | undefined,
-  id?: string | null,
-  verifyVersion = false
-) {
+export async function readCodexRefillIdentity(home: string | null | undefined, id: string) {
   if (!home || id === null || parseWslUncPath(home) || basename(home) !== 'home') {
     return
   }
@@ -72,23 +71,25 @@ export async function readCodexRefillIdentity(
       return
     }
     const path = join(trusted, 'auth.json')
-    const before = verifyVersion && (await stat(path, { bigint: true }))
+    const before = await stat(path, { bigint: true })
     const raw = await readFile(path, 'utf8')
-    if (before) {
-      const after = await stat(path, { bigint: true })
-      if (
-        before.dev !== after.dev ||
-        before.ino !== after.ino ||
-        before.mtimeNs !== after.mtimeNs ||
-        before.ctimeNs !== after.ctimeNs
-      ) {
-        return
-      }
+    const after = await stat(path, { bigint: true })
+    if (
+      before.dev !== after.dev ||
+      before.ino !== after.ino ||
+      before.mtimeNs !== after.mtimeNs ||
+      before.ctimeNs !== after.ctimeNs
+    ) {
+      return
     }
     const identity = isCodexSubscriptionAuth(JSON.parse(raw)) && readCodexAuthIdentity(raw)
     const key = identity && subject(slot, identity)
     return key && epoch === codexAuthEpochForHome(home)
-      ? { login: digest([key, epoch]), subject: key }
+      ? {
+          login: digest([key, epoch]),
+          subject: key,
+          account: digest([identity && identity.providerAccountId])
+        }
       : undefined
   } catch {
     return undefined

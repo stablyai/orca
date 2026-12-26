@@ -14,7 +14,7 @@ import {
 } from '../../app-server/codex-structured-thread-facts'
 import { CODEX_SESSION_OPTION_CATALOG } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import type { CodexRefillTurn } from '../launch/codex-refill-login'
-import { noteCodexRefusal } from './codex-refill-events'
+import { noteCodexRefusal } from '../../../rate-limits/providers/codex/codex-allowance'
 
 const RATE_LIMITS_UPDATED = 'notification:account/rateLimits/updated'
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -117,13 +117,13 @@ export class CodexUsageLimits {
           update.limitId === 'codex' &&
           raw.usedPercent === 100 &&
           typeof minutes === 'number' &&
-          typeof raw.resetsAt === 'number' &&
-          Number.isSafeInteger(raw.resetsAt)
+          (raw.resetsAt == null ||
+            (typeof raw.resetsAt === 'number' && Number.isSafeInteger(raw.resetsAt)))
         ) {
           if (this.reportedResets.has(minutes)) {
             this.reportedResets.delete(minutes)
           } else {
-            this.reportedResets.set(minutes, raw.resetsAt * 1000)
+            this.reportedResets.set(minutes, (raw.resetsAt ?? 0) * 1000)
           }
         }
         this.snapshot[position] = {
@@ -170,24 +170,27 @@ export class CodexUsageLimits {
     // Partial reports, inferred durations and text-only resets can schedule a timer, but cannot prove a refill.
     const turn = this.refillTurn?.(threadId, turnId)
     if (
-      limit &&
-      'blockers' in limit &&
       turn &&
       (turn.listed || CODEX_SESSION_OPTION_CATALOG.models.some((m) => m.id === turn.model)) &&
       !/^(?:auto|default)$|(?:^|-)spark(?:-|$)/i.test(turn.model)
     ) {
-      for (const blocker of limit.blockers ?? []) {
+      const blockers = limit && 'blockers' in limit ? limit.blockers : undefined
+      // The guarded turn can disprove its grant before any window reports exhaustion.
+      if (blockers?.length || (turn.usedAllowance && !this.otherPool)) {
+        noteCodexRefusal(turn.login, failureAt ?? now)
+      }
+      for (const blocker of blockers ?? []) {
         if (blocker.provider === 'codex' && blocker.scope === 'window' && this.rejectedPool) {
           blocker.reported = {
             binding: turn.binding,
             model: turn.model,
-            ...((!blocker.resetsAt ||
-              this.otherPool ||
-              this.reportedResets.get(blocker.minutes) !== blocker.resetsAt) && { inexact: true })
+            ...((this.otherPool ||
+              this.reportedResets.get(blocker.minutes) !== (blocker.resetsAt ?? 0)) && {
+              inexact: true
+            })
           }
         }
       }
-      noteCodexRefusal(limit, failureAt ?? now, turn.epoch)
     }
     return agentSessionFailureFact('usageLimitReached', {
       ...(limit ? { usageLimit: limit } : {}),

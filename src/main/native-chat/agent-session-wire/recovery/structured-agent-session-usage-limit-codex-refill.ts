@@ -1,30 +1,25 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  usageLimitRetryAt,
-  type HostUsageLimitCut
-} from './structured-agent-session-usage-limit-chain'
+import type { HostUsageLimitCut, SwitchReset } from './structured-agent-session-usage-limit-chain'
+import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-types'
+import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import type { UsageLimitDueEntry } from './structured-agent-session-usage-limit-send'
 import {
   sameAccountHome,
   type usageLimitCutLaunch
 } from './structured-agent-session-usage-limit-relaunch'
-import { isSameUsageSlot } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
-  confirmedCodexReset,
-  codexReadingDenials,
-  codexRefusals
-} from '../../../codex/structured/catalog/codex-refill-events'
+  currentCodexLogin,
+  type CodexRefillCheck
+} from '../../../codex/structured/launch/codex-refill-login'
 import {
-  codexReadingOwners,
-  codexWindowProbe
-} from '../../../rate-limits/providers/codex/codex-rate-limit-window-mapper'
-import {
-  CODEX_SESSION_WINDOW_MINUTES,
-  CODEX_WEEKLY_WINDOW_MINUTES
-} from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
-import { MIN_REFETCH_MS } from '../../../rate-limits/service/service-types'
-import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-types'
+  releaseRefusedTrial,
+  canBatchAllowance,
+  canTryAllowance,
+  currentAllowance,
+  reserveAllowance
+} from '../../../rate-limits/providers/codex/codex-allowance'
+import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 
 export function codexRefillScope(
   scope: UsageLimitAccountScope | undefined,
@@ -44,6 +39,15 @@ export function codexRefillScope(
     cut.signedOut ||
     cut.switchOnly ||
     !cut.turnEndedAt ||
+    !cut.blockers?.length ||
+    !cut.blockers.every(
+      (b) =>
+        b.provider === 'codex' &&
+        b.scope === 'window' &&
+        (b.minutes === 300 || b.minutes === 10080) &&
+        b.reported?.binding === source.binding &&
+        !b.reported.inexact
+    ) ||
     !(source.lastAuthenticatedAt < cut.turnEndedAt)
   ) {
     return { ...scope, codexRefill: undefined }
@@ -71,151 +75,142 @@ export function codexRefillScope(
   return { ...scope, codexRefill: { ...source, enabled } }
 }
 
-export function checkCodexRefill(
+// Keep the existing system-home relaunch rule separate from managed Codex recovery.
+export function unmanagedRelaunch(
+  scope: UsageLimitAccountScope | undefined,
+  cut: NativeChatUsageLimitCut
+) {
+  return scope?.unmanagedCodex === true && !cut.blockers?.some((b) => 'reported' in b && b.reported)
+}
+
+export function allowanceFor(
+  scope: UsageLimitAccountScope | undefined,
   cut: NativeChatUsageLimitCut & Pick<HostUsageLimitCut, 'refillRetry'>,
-  source: NonNullable<UsageLimitAccountScope['codexRefill']>,
-  hold: { refill?: ProviderRateLimits },
-  reading: ProviderRateLimits | null | undefined,
   now: number
-): 'recovered' | 'waiting' | undefined {
+) {
+  const source = scope?.codexRefill
   const ended = cut.turnEndedAt
-  if (!ended || !cut.blockers?.length || !source.enabled()) {
+  const retry = cut.refillRetry
+  if (
+    !source ||
+    !ended ||
+    !source.enabled() ||
+    !cut.blockers?.length ||
+    (retry && (retry.count >= 5 || now < retry.at + 60_000 * 2 ** (retry.count - 1)))
+  ) {
     return
   }
-  const rejected = new Map<number, number>()
-  for (const b of cut.blockers) {
-    if (
-      b.provider !== 'codex' ||
-      b.scope !== 'window' ||
-      b.reported?.binding !== source.binding ||
-      b.reported.inexact ||
-      (b.minutes !== CODEX_SESSION_WINDOW_MINUTES && b.minutes !== CODEX_WEEKLY_WINDOW_MINUTES) ||
-      !b.resetsAt ||
-      b.resetsAt <= ended ||
-      b.resetsAt > ended + b.minutes * 60_000
-    ) {
-      return
-    }
-    if (b.resetsAt > now) {
-      rejected.set(b.minutes, b.resetsAt)
-    }
-  }
-  if (!rejected.size) {
+  const minutes = cut.blockers.map((b) => ('minutes' in b ? b.minutes : 0))
+  const after = Math.max(ended, retry?.at ?? 0)
+  const proofAt = (time: number) =>
+    currentAllowance(scope.account?.read(), source.login, source.accountId, after, minutes, time)
+  const proof = proofAt(now)
+  if (!proof) {
     return
   }
-  // A local refusal spends an early attempt, not the provider's new period or the original timer.
-  if ((cut.refillRetry?.count ?? 0) >= 5 || now < usageLimitRetryAt(cut.refillRetry)) {
+  return {
+    login: source.login,
+    at: proof.startedAt,
+    available: () => canTryAllowance(source.login),
+    guard(messageId: string, stillEligible: () => boolean, clock: () => number) {
+      let release: (() => void) | undefined
+      const current = () =>
+        stillEligible() &&
+        source.enabled() &&
+        proofAt(clock()) === proof &&
+        canTryAllowance(source.login, messageId)
+      const codexRefill: CodexRefillCheck = (launch, model) =>
+        current() &&
+        launch?.route === 'managed' &&
+        launch.accountId === source.accountId &&
+        launch.refill?.binding === source.binding &&
+        launch.refill.login === source.login &&
+        !!model &&
+        !!cut.blockers?.every(
+          (b) => b.provider === 'codex' && b.scope === 'window' && b.reported?.model === model
+        ) &&
+        currentCodexLogin(launch.codexHome, source.accountId) === source.login
+      const releaseRefill = () => release?.()
+      return {
+        release: releaseRefill,
+        restartAccount: Object.assign(current, { codexRefill, releaseRefill }),
+        admitting: () => {
+          if (!current() || currentCodexLogin(source.home, source.accountId) !== source.login) {
+            throw new RestartContinuationSupersededError()
+          }
+          release ??= reserveAllowance(source.login, messageId)
+        }
+      }
+    }
+  }
+}
+
+export async function pendingRefill(session: StructuredAgentSessionHostSession | undefined) {
+  const pin = session?.restartSelection
+  if (!session || !pin || 'targetAccount' in pin || !pin.current.codexRefill) {
     return
   }
-  const meta = reading?.usageMetadata
-  const slot = meta?.readingAccount
+  const row = await session.journal.reads.submission(pin.messageId)
+  const tag = row?.usageLimitContinuation
+  return row?.origin === 'host' &&
+    row.dispatchState === 'pending' &&
+    row.handoverRecorded &&
+    !row.answeredInTurn &&
+    tag?.resetFromSwitch === false
+    ? tag
+    : undefined
+}
+
+export function withAllowance<T extends NativeChatUsageLimitCut>(
+  scope: UsageLimitAccountScope | undefined,
+  cut: T & SwitchReset
+): T & SwitchReset {
+  if (cut.resetsAt !== undefined || !scope?.codexRefill) {
+    return cut
+  }
+  const at = scope.account?.read()?.updatedAt
+  const proof = at && allowanceFor(scope, cut, at)
+  // This is only the earliest send instant. The cut and its durable tag have no reset.
+  return proof ? { ...cut, resetsAt: proof.at, allowanceOnly: true } : cut
+}
+export function requestAllowance(
+  scope: UsageLimitAccountScope | undefined,
+  cut: HostUsageLimitCut & SwitchReset,
+  now: number
+) {
+  const source = scope?.codexRefill
+  if (source && cut.refillRetry) {
+    releaseRefusedTrial(source.login, cut.refillRetry.messageId)
+  }
   if (
-    !reading ||
-    reading.provider !== 'codex' ||
-    !slot ||
-    slot.accountId !== source.accountId ||
-    slot.runtime !== 'host' ||
-    slot.wslDistro !== null ||
-    !isSameUsageSlot(slot, meta?.attemptedAccount) ||
-    !(reading.updatedAt > ended && reading.updatedAt <= now)
+    source?.enabled() &&
+    (cut.allowanceOnly || (cut.resetsAt ?? Infinity) > now) &&
+    (cut.refillRetry?.count ?? 0) < 5
   ) {
-    return 'waiting'
+    source.refresh(now)
   }
-  const probe = codexWindowProbe(reading)
-  const owner = codexReadingOwners.get(reading.session ?? reading.weekly ?? reading)
-  if (owner && owner !== source.login) {
-    return 'waiting'
-  }
-  const last = hold.refill
-  if (
-    last &&
-    last !== reading &&
-    (reading.updatedAt <= last.updatedAt || (probe && probe.startedAt < last.updatedAt))
-  ) {
-    return 'waiting'
-  }
-  if (reading.status !== 'fetching') {
-    hold.refill = reading
-  }
-  if (
-    reading.status !== 'ok' ||
-    reading.error !== null ||
-    meta?.failureKind ||
-    meta?.unsupportedUsage ||
-    meta?.unverifiableOwner ||
-    meta?.authFailureAccount ||
-    meta?.apiKeyBilling ||
-    (meta?.retryAtMs ?? 0) > now ||
-    reading.monthly ||
-    reading.fableWeekly ||
-    reading.buckets?.length
-  ) {
-    return 'waiting'
-  }
-  const windows = [reading.session, reading.weekly].filter((w) => w != null)
-  if (
-    meta?.source === 'live-session' ||
-    !probe ||
-    probe.login !== source.login ||
-    (probe.retryAt?.() ?? 0) > now ||
-    probe.startedAt <= Math.max(ended, cut.refillRetry?.at ?? 0) ||
-    probe.startedAt > reading.updatedAt ||
-    now - probe.startedAt > MIN_REFETCH_MS
-  ) {
-    return 'waiting'
-  }
-  // A lower percentage can lag a rejection. Require a new period already underway at
-  // request start, or a confirmed redemption followed by an empty window.
-  const refusals = codexRefusals(source.binding, now)
-  const service = codexReadingDenials(source.login, now)
-  const reset = confirmedCodexReset(source.login, now)
-  if (reset && (probe.startedAt < reset.at || probe.order < reset.observed)) {
-    return 'waiting'
-  }
-  let ready = windows.every((w) => w.usedPercent < 100)
-  for (const minutes of new Set([
-    ...rejected.keys(),
-    ...(service?.keys() ?? []),
-    ...(refusals?.keys() ?? [])
-  ])) {
-    const refusal = refusals?.get(minutes)
-    if (rejected.has(minutes) && source.epoch > (refusal?.epoch ?? 0)) {
-      return 'waiting'
-    }
-    const negative = service?.get(minutes)
-    const cleared = Math.max(negative?.clearedAt ?? 0, refusal?.clearedAt ?? 0)
-    const deniedAt = Math.max(negative?.at ?? 0, refusal?.at ?? 0)
-    if (
-      !rejected.has(minutes) &&
-      ((!refusal && negative?.conditional) || (cleared >= deniedAt && probe.startedAt >= cleared))
-    ) {
+}
+
+export function firstPerPool(due: UsageLimitDueEntry[]) {
+  const first = new Map<string, UsageLimitDueEntry>()
+  for (const entry of due) {
+    if (entry.kind !== 'continue' || !entry.allowance) {
       continue
     }
-    const w = windows.find((candidate) => candidate.windowMinutes === minutes)
-    const denied = Math.max(rejected.has(minutes) ? ended : 0, refusal?.at ?? 0)
-    const start = w?.resetsAt && w.resetsAt - minutes * 60_000
-    const newPeriod =
-      !!start &&
-      start > Math.max(negative?.at ?? 0, denied) &&
-      start <= probe.startedAt &&
-      (w?.resetsAt ?? 0) > Math.max(rejected.get(minutes) ?? 0, refusal?.resetsAt ?? 0)
-    const redeemed = reset && reset.at > denied && reset.cleared.get(minutes)
+    const previous = first.get(entry.allowance)
     if (
-      !w ||
-      w.usedPercent >= 100 ||
-      (w.resetsAt !== null && w.resetsAt <= now) ||
-      (!newPeriod && !redeemed)
+      !previous ||
+      previous.kind !== 'continue' ||
+      previous.cut.turnEndedAt > entry.cut.turnEndedAt
     ) {
-      ready = false
-      continue
-    }
-    // Remember an independently resolved sibling window even if another one still blocks.
-    if (refusal) {
-      refusal.clearedAt ??= reading.updatedAt
-    }
-    if (negative) {
-      negative.clearedAt ??= reading.updatedAt
+      first.set(entry.allowance, entry)
     }
   }
-  return ready ? 'recovered' : 'waiting'
+  return due.filter(
+    (entry) =>
+      entry.kind !== 'continue' ||
+      !entry.allowance ||
+      first.get(entry.allowance) === entry ||
+      canBatchAllowance(entry.allowance)
+  )
 }

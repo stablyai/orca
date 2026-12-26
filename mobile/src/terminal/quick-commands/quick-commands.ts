@@ -31,7 +31,8 @@ export type MobileQuickCommandLaunch = {
 }
 
 export function buildMobileQuickCommandLaunch(
-  command: TerminalQuickCommand
+  command: TerminalQuickCommand,
+  hostPlatform?: NodeJS.Platform
 ): MobileQuickCommandLaunch | null {
   if (isTerminalAgentQuickCommand(command)) {
     if (!command.prompt.trim() || !supportsTerminalAgentQuickCommand(command.agent)) {
@@ -43,7 +44,7 @@ export function buildMobileQuickCommandLaunch(
     return null
   }
   // One shell list, as on desktop: a typed line break would run the lines of an insert-only command.
-  const { command: shellCommand } = flattenTerminalQuickCommand(command)
+  const { command: shellCommand } = flattenTerminalQuickCommand(command, hostPlatform)
   return command.appendEnter === false
     ? {
         options: {

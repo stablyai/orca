@@ -1,4 +1,6 @@
 import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
+import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { noteAllowanceProgress } from '../../../rate-limits/providers/codex/codex-allowance'
 import { currentCodexLogin } from '../launch/codex-refill-login'
 import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 import { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
@@ -22,8 +24,8 @@ import {
 export function createCodexSessionJournalTranslator(input: {
   sink: StructuredAgentSessionEventSink | undefined
   account: () => AgentSessionAccountKind | undefined
+  session: () => CodexSession | undefined
   localClock: boolean
-  session?: () => CodexSession | undefined
   sessionId: string
   acquisitionId: string
   deps: CodexStructuredSessionAdapterDeps
@@ -41,12 +43,45 @@ export function createCodexSessionJournalTranslator(input: {
     ? createCodexJournalTranslator({
         sink,
         account,
+        model: () => {
+          const session = input.session()
+          return session && session.connection === input.connection()
+            ? (session.appliedTurnOptions?.model ?? session.options.get('model'))
+            : undefined
+        },
         localClock: input.localClock,
+        onRefillProgress: ({ threadId, method, params }) => {
+          if (
+            method !== 'item/agentMessage/delta' ||
+            threadId !== input.primaryThreadId() ||
+            !params ||
+            typeof params !== 'object' ||
+            !('delta' in params) ||
+            typeof params.delta !== 'string' ||
+            !params.delta.trim()
+          ) {
+            return
+          }
+          const turnId = readCodexTurnId(params)
+          if (!turnId) {
+            return
+          }
+          const s = input.session()
+          const reply = s?.refillTurn
+          if (
+            s?.connection === input.connection() &&
+            reply?.threadId === threadId &&
+            reply.turnId === turnId &&
+            started?.turnId === turnId
+          ) {
+            noteAllowanceProgress(reply.messageId)
+          }
+        },
         onRefillTurnStarted: (turnId) => {
-          started = { turnId, model: input.session?.()?.appliedTurnOptions?.model }
+          started = { turnId, model: input.session()?.appliedTurnOptions?.model }
         },
         refillTurn: (threadId, turnId) => {
-          const session = input.session?.()
+          const session = input.session()
           const reply = session?.refillTurn
           // An explicit model is temporarily absent from applied options in the reply's stdout batch.
           const model = session?.appliedTurnOptions?.model ?? reply?.model
@@ -79,6 +114,7 @@ export function createCodexSessionJournalTranslator(input: {
             ? {
                 ...launch.refill,
                 model,
+                usedAllowance: reply?.usedAllowance,
                 listed: codexAcquireCatalogListing(session.catalogAccess, true)?.models.some(
                   (m) => m.id === model
                 )

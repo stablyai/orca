@@ -1,11 +1,8 @@
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
-import {
-  codexRefillLogin,
-  readCodexLogin
-} from '../../../codex/structured/launch/codex-refill-login'
-import { MIN_REFETCH_MS } from '../../../rate-limits/service/service-types'
+import { codexRefillLogin } from '../../../codex/structured/launch/codex-refill-login'
+import { mayReadAllowance } from '../../../rate-limits/providers/codex/codex-allowance'
 import type { UsageLimitAccountSourceDeps } from './usage-limit-account-usage'
 
 function selectedOwner(
@@ -29,6 +26,14 @@ function selectedOwner(
   return owner
 }
 
+export function codexUsageScope(...args: Parameters<typeof codexRefillSource>) {
+  const settings = args[1]
+  return {
+    unmanagedCodex: hostSelectionId('codex', settings) === null,
+    codexRefill: codexRefillSource(...args)
+  }
+}
+
 export function codexRefillSource(
   deps: UsageLimitAccountSourceDeps,
   settings: ReturnType<UsageLimitAccountSourceDeps['settings']>,
@@ -46,23 +51,19 @@ export function codexRefillSource(
   }
   return {
     ...login,
-    matchesLogin: async () => (await readCodexLogin(path, owner.id, true)) === login.login,
+    home: path,
     accountId: owner.id,
     lastAuthenticatedAt: owner.lastAuthenticatedAt,
     enabled: () => {
       const current = deps.settings()
-      if (
-        current.nativeChatAutoContinueAfterUsageLimit !== true ||
-        service !== deps.rateLimits() ||
-        !service.canCheckCodexRefill?.()
-      ) {
+      if (current.nativeChatAutoContinueAfterUsageLimit !== true || service !== deps.rateLimits()) {
         return false
       }
       const selected = selectedOwner(current, home)
       const active = selected && codexRefillLogin(selected)
       return active?.binding === login.binding && active.login === login.login
     },
-    refresh: () =>
-      service.requestUsageReading('codex', { notWithinMs: MIN_REFETCH_MS, allowDisabled: false })
+    refresh: (now: number) =>
+      mayReadAllowance(login, now) && service.requestUsageReading('codex', { notWithinMs: 300_000 })
   }
 }

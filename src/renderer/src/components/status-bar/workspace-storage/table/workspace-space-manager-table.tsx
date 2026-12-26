@@ -171,7 +171,7 @@ export function WorkspaceSpaceManagerTable({
                               })
                         }
                         onDelete={() => deleteWorktrees([worktree], { forceOnConfirm: true })}
-                        onForceDelete={() => forceDeleteWorktree(worktree)}
+                        onForceDelete={() => void forceDeleteWorktree(worktree)}
                       />
                     )
                   }}

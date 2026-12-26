@@ -1,3 +1,4 @@
+import { holdAllowance, noteCodexRefusal, type Owner } from './codex-allowance'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
@@ -16,14 +17,7 @@ import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-option
 import { mapCodexCredits } from './codex-credit-balance'
 import {
   mapCodexIndividualLimitWindow,
-  mapCodexRateLimitWindow,
-  codexWindowProbe,
-  discardCodexProbe,
-  codexDenials,
-  carryCodexDenials,
-  recordCodexDenials,
-  recordCodexWindowProbe,
-  startCodexObservation
+  mapCodexRateLimitWindow
 } from './codex-rate-limit-window-mapper'
 import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
@@ -38,10 +32,9 @@ type BackendRateLimitWindow = {
 
 type BackendUsageResponse = {
   plan_type?: string
-  additional_rate_limits?: unknown[] | null
   rate_limit?: {
-    allowed?: boolean
-    limit_reached?: boolean
+    allowed?: unknown
+    limit_reached?: unknown
     primary_window?: BackendRateLimitWindow | null
     secondary_window?: BackendRateLimitWindow | null
   } | null
@@ -53,8 +46,7 @@ type BackendUsageResponse = {
 }
 
 function backendWindowToSnapshot(
-  raw: BackendRateLimitWindow | null | undefined,
-  display = true
+  raw: BackendRateLimitWindow | null | undefined
 ): CodexRateWindowSnapshot | null {
   if (!raw) {
     return null
@@ -64,9 +56,7 @@ function backendWindowToSnapshot(
     typeof limitWindowSeconds === 'number' &&
     Number.isFinite(limitWindowSeconds) &&
     limitWindowSeconds > 0
-      ? display
-        ? Math.ceil(limitWindowSeconds / 60)
-        : limitWindowSeconds / 60
+      ? Math.ceil(limitWindowSeconds / 60)
       : undefined
   return { usedPercent: raw.used_percent, windowDurationMins, resetsAt: raw.reset_at }
 }
@@ -90,22 +80,23 @@ export async function fetchCodexRateLimitsViaBackend(
   if (!headers || signal.aborted) {
     return null
   }
-  return requestCodexBackendUsage(request, headers, signal)
+  return requestCodexBackendUsage(request, headers, signal, options?.allowanceOwner)
 }
 
 /** One usage GET with resolved auth headers; null when the response has no usable reading. */
 export async function requestCodexBackendUsage(
   request: CodexBackendRequest,
   headers: Record<string, string>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  owner?: Owner
 ): Promise<ProviderRateLimits | null> {
-  const observation = startCodexObservation()
   const response = await request(CODEX_USAGE_URL, { headers, signal })
   if (!response.ok) {
-    await cancelUnreadResponseBody(response)
     if (response.status === 429) {
       const now = Date.now()
       const retryAfter = parseUsageRetryAfterMs(response.headers.get('retry-after'), now)
+      const hold = owner && holdAllowance(owner, now + (retryAfter ?? 0))
+      await Promise.all([cancelUnreadResponseBody(response), hold])
       return {
         provider: 'codex',
         session: null,
@@ -120,6 +111,7 @@ export async function requestCodexBackendUsage(
         }
       }
     }
+    await cancelUnreadResponseBody(response)
     if (response.status === 401) {
       return {
         provider: 'codex',
@@ -134,15 +126,22 @@ export async function requestCodexBackendUsage(
     return null
   }
   const payload = (await response.json()) as BackendUsageResponse
+  const limit = payload?.rate_limit
+  if (
+    owner &&
+    (limit?.allowed === false ||
+      limit?.limit_reached === true ||
+      [limit?.primary_window, limit?.secondary_window].some((w) => w?.used_percent === 100))
+  ) {
+    noteCodexRefusal(owner.login, Date.now())
+  }
   if (typeof payload.plan_type !== 'string') {
     return null
   }
-  const rate = payload.rate_limit
-  const raw = {
-    primary: backendWindowToSnapshot(rate?.primary_window),
-    secondary: backendWindowToSnapshot(rate?.secondary_window)
-  }
-  const classified = classifyCodexRateLimitWindows(raw)
+  const classified = classifyCodexRateLimitWindows({
+    primary: backendWindowToSnapshot(payload.rate_limit?.primary_window),
+    secondary: backendWindowToSnapshot(payload.rate_limit?.secondary_window)
+  })
   const session = mapCodexRateLimitWindow(
     classified.session,
     snapshotWindowMinutes(classified.session, CODEX_SESSION_WINDOW_MINUTES)
@@ -152,19 +151,6 @@ export async function requestCodexBackendUsage(
     snapshotWindowMinutes(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
   )
   const individualLimit = payload.spend_control?.individual_limit
-  const refused = rate?.allowed === false || rate?.limit_reached === true
-  if (
-    !refused &&
-    !individualLimit &&
-    !payload.additional_rate_limits?.length &&
-    [rate?.primary_window, rate?.secondary_window].every(
-      (w) =>
-        w == null ||
-        (typeof w.limit_window_seconds === 'number' && w.limit_window_seconds % 60 === 0)
-    )
-  ) {
-    recordCodexWindowProbe(raw, session, weekly, observation)
-  }
   const extraUsage = mapCodexCredits({
     hasCredits: payload.credits?.has_credits,
     unlimited: payload.credits?.unlimited,
@@ -178,31 +164,23 @@ export async function requestCodexBackendUsage(
           remainingPercent: individualLimit?.remaining_percent,
           resetsAt: individualLimit?.reset_at
         })
-  return recordCodexDenials(
-    {
-      provider: 'codex',
-      session,
-      weekly,
-      monthly,
-      planType: payload.plan_type,
-      ...(extraUsage ? { extraUsage } : {}),
-      ...(payload.rate_limit_reset_credits !== undefined
-        ? {
-            rateLimitResetCredits:
-              mapBackendRateLimitResetCredits(payload.rate_limit_reset_credits) ?? null
-          }
-        : {}),
-      updatedAt: Date.now(),
-      error: null,
-      status: 'ok'
-    },
-    {
-      primary: backendWindowToSnapshot(rate?.primary_window, false),
-      secondary: backendWindowToSnapshot(rate?.secondary_window, false)
-    },
-    refused,
-    observation
-  )
+  return {
+    provider: 'codex',
+    session,
+    weekly,
+    monthly,
+    planType: payload.plan_type,
+    ...(extraUsage ? { extraUsage } : {}),
+    ...(payload.rate_limit_reset_credits !== undefined
+      ? {
+          rateLimitResetCredits:
+            mapBackendRateLimitResetCredits(payload.rate_limit_reset_credits) ?? null
+        }
+      : {}),
+    updatedAt: Date.now(),
+    error: null,
+    status: 'ok'
+  }
 }
 
 export async function supplementCodexUsageWindows(
@@ -214,69 +192,29 @@ export async function supplementCodexUsageWindows(
   if (options?.signal?.aborted || limits.status !== 'ok' || limits.session || limits.monthly) {
     return limits
   }
-  const prior = codexWindowProbe(limits)
-  // A successful RPC may remain useful for display even if the later usage read contradicts it.
-  discardCodexProbe(limits)
   try {
     const backend = await fetchCodexRateLimitsViaBackend(request, options)
     if (backend?.status !== 'ok') {
-      const retryAtMs = backend?.usageMetadata?.retryAtMs
-      if (backend?.usageMetadata?.failureKind === 'rate-limited' && !retryAtMs) {
-        return carryCodexDenials({ ...backend, weekly: limits.weekly }, limits)
-      }
-      return retryAtMs
-        ? carryCodexDenials(
-            { ...limits, usageMetadata: { ...limits.usageMetadata, retryAtMs } },
-            limits
-          )
-        : limits
+      return limits
     }
-    const next = codexWindowProbe(backend)
-    const coherent =
-      prior &&
-      next &&
-      next.startedAt >= limits.updatedAt &&
-      backend.weekly &&
-      limits.weekly &&
-      backend.weekly.usedPercent === limits.weekly.usedPercent &&
-      backend.weekly.resetsAt === limits.weekly.resetsAt
-    if (coherent && next && prior) {
-      next.startedAt = prior.startedAt
-      next.order = prior.order
-    } else {
-      discardCodexProbe(backend)
-    }
-    const merged = (result: ProviderRateLimits) => carryCodexDenials(result, limits, backend)
     const rateLimitResetCredits = backend.rateLimitResetCredits ?? limits.rateLimitResetCredits
     const planType = backend.planType ?? limits.planType
     if (!backend.session) {
       const monthly = limits.weekly ? null : backend.monthly
-      const denied = backend.weekly && codexDenials.has(backend)
-      if (
-        !coherent &&
-        !denied &&
-        !monthly &&
+      return !monthly &&
         rateLimitResetCredits === limits.rateLimitResetCredits &&
         planType === limits.planType
-      ) {
-        return merged(limits)
-      }
-      return merged({
-        ...limits,
-        monthly,
-        rateLimitResetCredits,
-        planType,
-        ...((coherent || denied) && { weekly: backend.weekly, updatedAt: backend.updatedAt })
-      })
+        ? limits
+        : { ...limits, monthly, rateLimitResetCredits, planType }
     }
-    return merged({
+    return {
       ...limits,
       session: backend.session,
       weekly: backend.weekly ?? limits.weekly,
       planType,
       ...(rateLimitResetCredits !== undefined ? { rateLimitResetCredits } : {}),
       updatedAt: backend.updatedAt
-    })
+    }
   } catch {
     return limits
   }

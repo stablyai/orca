@@ -8,7 +8,14 @@ import { expect, test, vi } from 'vitest'
 import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { getRuntimeMetadataPath } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { RuntimeClient } from '../../runtime/client'
+import { attachMutationRecovery } from '../../runtime/connection/client-error-recovery'
+import {
+  RuntimeClientError,
+  RuntimeConnectionLostError,
+  RuntimeRpcFailureError
+} from '../../runtime/connection/types'
 import { ORCHESTRATION_WORKER_LAUNCH_HANDLER } from './worker-launch-handler'
+import { reconcileWorkerStartTimeout } from './worker-start-timeout'
 
 test('a lost worker-start reply returns the original receipt without another start', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-worker-'))
@@ -108,3 +115,119 @@ test('a lost worker-start reply returns the original receipt without another sta
     await rm(profile, { recursive: true })
   }
 })
+
+test('a paired server completed receipt is not returned as a local start', async () => {
+  const receipt = { dispatchId: 'dispatch:remote', taskId: 'task:remote', state: 'ready' }
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  vi.spyOn(client, 'call').mockResolvedValue({
+    id: 'show-1',
+    ok: true,
+    result: {
+      requestId: 'request-1',
+      method: 'orchestration.workerStart',
+      state: 'completed',
+      receipt
+    },
+    _meta: { runtimeId: 'local-runtime' }
+  })
+  const error = new RuntimeClientError('runtime_timeout', 'timed out', {
+    orchestrationRequestId: 'request-1',
+    server: 'paired-server'
+  })
+  await expect(
+    reconcileWorkerStartTimeout(client, new Map([['on', 'paired-server']]), error)
+  ).resolves.toBeUndefined()
+})
+
+const LOST = ['remote_runtime_unavailable', 'Remote Orca runtime stopped responding.'] as const
+const RECEIPT = { dispatchId: 'dispatch:original', taskId: 'task:original', state: 'ready' }
+
+async function startLosingReply(
+  lost: RuntimeClientError,
+  shown: { state: string; receipt: unknown },
+  on?: string
+) {
+  const request = randomUUID()
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  const call = vi.spyOn(client, 'call').mockImplementation(async (method) => {
+    if (method === 'orchestration.workerStart') {
+      throw attachMutationRecovery(lost, request)
+    }
+    return {
+      id: 'show',
+      ok: true,
+      result: { requestId: request, method: 'orchestration.workerStart', ...shown },
+      _meta: { runtimeId: 'r' }
+    }
+  })
+  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    const failure: unknown = await Promise.resolve(
+      ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+        flags: new Map<string, string | boolean>([
+          ['agent', 'codex'],
+          ['task', RECEIPT.taskId],
+          ['from', 'term_fixture'],
+          ['worktree', 'new-top-level'],
+          ['full', true],
+          ...(on ? [['on', on] as const] : [])
+        ]),
+        client,
+        cwd: tmpdir(),
+        json: true
+      })
+    ).then(
+      () => undefined,
+      (error: unknown) => error
+    )
+    const calls = call.mock.calls.map(([method, params]) => ({ method, params }))
+    return { request, failure, calls, printed: output.mock.calls.map(([line]) => line) }
+  } finally {
+    output.mockRestore()
+  }
+}
+
+test('a worker-start that lost its own connection to the host finds the original receipt', async () => {
+  const { failure, printed } = await startLosingReply(new RuntimeConnectionLostError(...LOST), {
+    state: 'completed',
+    receipt: RECEIPT
+  })
+
+  expect(failure).toBeUndefined()
+  expect(JSON.parse(printed[0])).toMatchObject({ result: RECEIPT })
+})
+
+test.each([
+  ['unconfirmed once the server completed it', 'completed', RECEIPT, {}],
+  [
+    'unconfirmed and names the worker the server accepted',
+    'pending',
+    { accepted: { dispatchId: RECEIPT.dispatchId } },
+    { dispatchId: RECEIPT.dispatchId }
+  ]
+])(
+  'a forwarded worker-start whose server connection was lost stays %s',
+  async (_, state, receipt, named) => {
+    const lost = new RuntimeRpcFailureError({
+      id: 'start',
+      ok: false,
+      error: { code: LOST[0], message: LOST[1], data: { server: 'srv' } }
+    })
+    const { request, failure, calls, printed } = await startLosingReply(
+      lost,
+      { state, receipt },
+      'srv'
+    )
+
+    expect(failure).toMatchObject({
+      code: LOST[0],
+      data: { orchestrationRequestId: request, server: 'srv', ...named }
+    })
+    expect(calls).toContainEqual({
+      method: 'orchestration.requestShow',
+      params: { request, on: 'srv' }
+    })
+    expect(calls.map(({ method }) => method)).not.toContain('orchestration.workerRetain')
+    expect(printed).toEqual([])
+  }
+)

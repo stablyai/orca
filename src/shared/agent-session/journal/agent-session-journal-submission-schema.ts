@@ -29,9 +29,10 @@ export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
     usageLimitContinuation: z
       .object({
         turnItemId: z.string().min(1),
-        resetsAt: z.number().finite(),
+        resetsAt: z.number().finite().optional(),
         resetFromSwitch: z.boolean()
       })
+      .refine((t) => !t.resetFromSwitch || t.resetsAt !== undefined)
       .optional(),
     // The kind only; an object's other keys (a sender) are stripped, never published.
     source: z.object({ kind: z.string() }).optional(),
@@ -39,12 +40,6 @@ export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
     options: AgentSessionExecutionOptionsSchema.optional()
   })
 )
-
-export function isAdmissibleAgentJournalSubmission(
-  value: unknown
-): value is AgentJournalSubmission {
-  return AgentJournalSubmissionSchema.validate(value)
-}
 
 /** Compile-time proof that every submission this build writes is admissible. */
 type Admits<T extends true> = T

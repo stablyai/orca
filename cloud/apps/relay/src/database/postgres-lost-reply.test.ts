@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PostgresDatabase } from './database.js'
+import { PostgresDatabase } from './postgres-database.js'
 import { POSTGRES_READ_TIMEOUT_MESSAGE } from './relay-database-rejection-fence.js'
 
 // pg's query_timeout firing: the statement's reply never arrived.
@@ -8,7 +8,7 @@ const readTimeout = () => new Error(POSTGRES_READ_TIMEOUT_MESSAGE)
 
 class FakePoolClient extends EventEmitter {
   readonly statements: string[] = []
-  readonly released: Array<Error | boolean | undefined> = []
+  readonly released: (Error | boolean | undefined)[] = []
 
   constructor(private readonly timesOut: (sql: string) => boolean) {
     super()
@@ -16,7 +16,9 @@ class FakePoolClient extends EventEmitter {
 
   query = vi.fn(async (sql: string) => {
     this.statements.push(sql)
-    if (this.timesOut(sql)) throw readTimeout()
+    if (this.timesOut(sql)) {
+      throw readTimeout()
+    }
     return { rows: [{ one: 1 }], rowCount: 1 }
   })
 
@@ -67,5 +69,4 @@ describe('a lost PostgreSQL reply', () => {
     expect(clients[0]?.statements).toEqual(['BEGIN', 'SELECT 1', 'COMMIT'])
     expect(clients[0]?.released[0]).toEqual(readTimeout())
   })
-
 })

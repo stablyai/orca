@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnBody,
@@ -20,17 +20,34 @@ export const usageLimitContinueIdentity = (
   cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => JSON.stringify([cut.turnItemId, cut.resetsAt])
 
-export function usageLimitRetryAt(failure?: { at: number; count: number }): number {
-  return failure && failure.count > 0 ? failure.at + 60_000 * 2 ** (failure.count - 1) : 0
-}
-
 /** Set on a cut whose reset is the time its chat moved accounts (see `withSwitchReset`). */
-export type SwitchReset = { resetFromSwitch?: true }
+export type SwitchReset = { resetFromSwitch?: true; allowanceOnly?: true }
 
 /** The identity of the cut as its journal reads, before a switch stood in for its reset. */
 export const switchFreeIdentity = (
   cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
-): string => usageLimitContinueIdentity(cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut)
+): string =>
+  usageLimitContinueIdentity(
+    cut.resetFromSwitch || cut.allowanceOnly ? { turnItemId: cut.turnItemId } : cut
+  )
+
+// Cancellation uses the store's existing zero marker when the original stop had no date.
+export function usageLimitCancelIdentity(
+  cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt' | 'blockers'> & {
+    allowanceOnly?: true
+    resetFromSwitch?: boolean
+  },
+  sessionId?: string
+) {
+  const undated =
+    cut.allowanceOnly ||
+    (cut.resetsAt === undefined &&
+      (cut.resetFromSwitch === false || cut.blockers?.some((b) => 'reported' in b && b.reported)))
+  const resetsAt = undated ? 0 : cut.resetsAt
+  return JSON.stringify(
+    sessionId === undefined ? [cut.turnItemId, resetsAt] : [sessionId, cut.turnItemId, resetsAt]
+  )
+}
 
 /** Names the cut an automatic continue answers; its message id carries this, so the journal keeps the chain. */
 export const usageLimitContinueTag = (
@@ -59,7 +76,7 @@ export type HostUsageLimitFailedContinue = {
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
-  refillRetry?: { at: number; count: number }
+  refillRetry?: { messageId: string; at: number; count: number }
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */
   launchAccount?: AgentSessionLaunchedAccount
@@ -68,6 +85,12 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */
   signedOut?: HostUsageLimitFailedContinue
 }
+
+/** What an account hold reads of a cut with a known reset. */
+export type UsageLimitHoldCut = Pick<
+  HostUsageLimitCut,
+  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers' | 'refillRetry'
+> & { resetsAt: number; chain?: number } & SwitchReset
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
 export async function readSavedUsageLimitCut(
