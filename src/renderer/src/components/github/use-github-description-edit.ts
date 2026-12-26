@@ -53,10 +53,10 @@ export function useGitHubDescriptionEdit(body: string) {
     close,
     save: async (
       post: (text: string, edit: GitHubDescriptionEdit) => Promise<void>,
-      readDraft: (original: string) => string = () => draft
+      readDraft?: (original: string) => string
     ): Promise<void> => {
       const baseBody = original ?? body
-      const text = draft === body ? body : readDraft(baseBody)
+      const text = draft === body ? body : (readDraft?.(baseBody) ?? draft)
       if (text === body) {
         close()
         return
