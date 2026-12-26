@@ -4,6 +4,7 @@ import { DeepSeekUsage } from './deepseek-usage'
 import { GrokUsage } from './grok-usage'
 import { KimiUsage } from './kimi-usage'
 import { MiniMaxUsage } from './minimax-usage'
+import { OllamaUsage } from './ollama-usage'
 import { OpenCodeGoUsage } from './opencode-go-usage'
 import type { SiblingProviderHost } from './sibling-provider-host'
 import { ZcodeUsage } from './zcode-usage'
@@ -19,6 +20,7 @@ export function createSiblingProviders(host: SiblingProviderHost) {
     grok: new GrokUsage(host),
     kimi: new KimiUsage(host),
     miniMax: new MiniMaxUsage(host),
+    ollama: new OllamaUsage(host),
     openCodeGo: new OpenCodeGoUsage(host),
     zcode: new ZcodeUsage(host)
   }

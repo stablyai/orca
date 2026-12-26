@@ -7,6 +7,8 @@ import { CodexUsagePane } from './CodexUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
+import { OllamaUsagePane } from './OllamaUsagePane'
+import { OllamaIcon } from '../status-bar/accounts/provider-icons'
 import { UsageOverviewPane } from './UsageOverviewPane'
 import {
   StatsHostCaption,
@@ -71,7 +73,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok' | 'ollama'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -109,12 +111,22 @@ const USAGE_ANALYTICS_OPTIONS = [
     get label() {
       return translate('auto.components.stats.StatsPane.grokUsageTab', 'Grok')
     }
+  },
+  {
+    id: 'ollama',
+    get label() {
+      return translate('auto.components.stats.StatsPane.ollamaUsageTab', 'Ollama')
+    }
   }
 ] as const satisfies readonly { id: UsageTab; label: string }[]
 
 function UsageAnalyticsOptionIcon({ tab }: { tab: UsageTab }): React.JSX.Element {
   if (tab === 'overview') {
     return <BarChart3 className="size-3.5 text-muted-foreground" />
+  }
+  // 'ollama' is a cloud subscription (no TUI binary), not a TuiAgent; use its own glyph.
+  if (tab === 'ollama') {
+    return <OllamaIcon size={14} />
   }
   return <AgentIcon agent={tab} size={14} />
 }
@@ -129,6 +141,7 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
         <StatsPaneContent
           key={usageHostKey(host.target)}
           hostName={host.name}
+          isRemoteHost={host.target.kind !== 'local'}
           usageSupport={usageSupport}
           view={view}
         />
@@ -139,10 +152,12 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
 
 function StatsPaneContent({
   hostName,
+  isRemoteHost,
   usageSupport,
   view
 }: {
   hostName: string | null
+  isRemoteHost: boolean
   usageSupport: StatsHostUsageSupport
   /** The store's view of this host; a new one (contact returned) reads it again. */
   view: number
@@ -154,8 +169,8 @@ function StatsPaneContent({
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
-  const usageOptions = hostName
-    ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
+  const usageOptions = isRemoteHost
+    ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok' && option.id !== 'ollama')
     : USAGE_ANALYTICS_OPTIONS
   const activeUsageOption =
     usageOptions.find((option) => option.id === activeUsageTab) ?? usageOptions[0]
@@ -259,18 +274,22 @@ function StatsPaneContent({
           {usageSupport === 'checking' ? (
             // Panes would start reads before the host says whether it can answer them.
             <ClaudeUsageLoadingState title={activeUsageOption.label} />
-          ) : usageSupport === 'unsupported' && hostName ? (
-            <StatsHostTooOldNotice name={hostName} />
-          ) : activeUsageTab === 'overview' ? (
+          ) : usageSupport === 'unsupported' && isRemoteHost ? (
+            <StatsHostTooOldNotice
+              name={hostName ?? t('auto.components.stats.remoteHost', 'remote host')}
+            />
+          ) : activeUsageOption.id === 'overview' ? (
             <UsageOverviewPane />
-          ) : activeUsageTab === 'claude' ? (
+          ) : activeUsageOption.id === 'claude' ? (
             <ClaudeUsagePane />
-          ) : activeUsageTab === 'codex' ? (
+          ) : activeUsageOption.id === 'codex' ? (
             <CodexUsagePane />
-          ) : activeUsageTab === 'opencode' ? (
+          ) : activeUsageOption.id === 'opencode' ? (
             <OpenCodeUsagePane />
-          ) : activeUsageTab === 'muse' ? (
+          ) : activeUsageOption.id === 'muse' ? (
             <MuseUsagePane />
+          ) : activeUsageOption.id === 'ollama' ? (
+            <OllamaUsagePane />
           ) : (
             <GrokUsagePane />
           )}

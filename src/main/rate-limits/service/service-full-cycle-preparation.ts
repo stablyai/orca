@@ -19,6 +19,7 @@ import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fal
 import * as usageGate from './provider-usage-gate'
 import * as claudeFresh from './service-claude-freshness'
 import * as fetchers from './service-full-cycle-fetchers'
+import { resolveFullCycleSiblingGates } from './service-full-cycle-sibling-preparation'
 import { withFetchingStatus } from './service-result-policy'
 import type {
   FullFetchOptions,
@@ -139,20 +140,13 @@ export class FullCyclePreparation {
     const opencodeSkipped =
       opencodeBlockedBeforeProbe || opencodeMissingCredential || isBlocked('opencode-go')
 
-    const grokDisabled = isBlocked('grok')
-
-    const zcodeSkipped = zcodeBlockedBeforeProbe || zcodeMissingCredential || isBlocked('zcode')
-    const siblingGates = {
-      kimiDisabled: isBlocked('kimi'),
-      miniMaxDisabled: isBlocked('minimax'),
-      grokDisabled,
-      geminiDisabled: isBlocked('gemini'),
-      cursorDisabled: isBlocked('cursor'),
-      zcodeSkipped,
-      mistralVibeSkipped:
-        isBlocked('mistral-vibe') ||
-        (!force && shouldSkipAutomatedFetch('mistral-vibe', readings.current.mistralVibe))
-    }
+    const siblingGates = resolveFullCycleSiblingGates(
+      isBlocked,
+      force,
+      readings.current,
+      zcodeBlockedBeforeProbe,
+      zcodeMissingCredential
+    )
     const codexFetchGated = codexDisabled || codexHome.skip
     const codexHomePath = codexHome.homePath
     const codexProvenance = codexFetchGated
@@ -168,7 +162,7 @@ export class FullCyclePreparation {
       !siblingGates.miniMaxDisabled &&
       siblings.miniMax.generation.advance(fetchers.hashMiniMaxConfig(miniMaxConfigResult))
     const zcodeConfigChanged =
-      !zcodeSkipped &&
+      !siblingGates.zcodeSkipped &&
       siblings.zcode.generation.advance(fetchers.hashZcodePlanConfig(zcodePlanConfigResult))
     const opencodeGeneration = siblings.openCodeGo.generation.current
     const miniMaxGeneration = siblings.miniMax.generation.current
@@ -232,6 +226,11 @@ export class FullCyclePreparation {
     if (await credentialWatcher.watchFullCycleHost(claudeWatch, codexWatch, signal)) {
       return null
     }
+    const ollamaCycle = siblings.ollama.prepareFullCycleFetch(
+      siblingGates.ollamaDisabled,
+      signal,
+      providerSignals.ollama
+    )
     const { resultsPromise, ...siblingResultPromises } = fetchers.startFullCycleProviderFetches({
       force,
       explicit: cp.explicit,
@@ -300,6 +299,7 @@ export class FullCyclePreparation {
       miniMaxGeneration,
       zcodeConfigChanged,
       zcodeGeneration,
+      ...ollamaCycle,
       claudeFetchGated,
       providerSignals,
       results,

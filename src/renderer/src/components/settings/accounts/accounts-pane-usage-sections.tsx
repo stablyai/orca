@@ -18,6 +18,8 @@ import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSecti
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
+import { OllamaCloudAccountsSection } from '../OllamaCloudAccountsSection'
+import { getAccountsOllamaSearchEntries } from '../ollama-cloud-accounts-search'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
 import type { UsageCredentialHost } from './usage/usage-credential-host'
@@ -151,6 +153,10 @@ export function renderAccountsUsageSections(options: {
           deepseekRateLimits={deepSeekRateLimits}
         />
       </SettingsSearchScope>
+    ) : null,
+    !isRemoteAccountScope &&
+    matchesSettingsSearch(searchQuery, getAccountsOllamaSearchEntries()) ? (
+      <OllamaCloudAccountsSection key={`ollama:${accountOwnerKey}`} host={usageCredentialHost} />
     ) : null
   ]
 }

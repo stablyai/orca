@@ -200,7 +200,8 @@ export class UsagePolling {
       claude: () => queue.fetchClaude(),
       codex: () => queue.fetchCodex(),
       kimi: () => queue.fetchKimi(),
-      grok: () => queue.fetchGrok()
+      grok: () => queue.fetchGrok(),
+      ollama: () => queue.fetchForced('ollama')
     }
     for (const provider of sharedProviders) {
       await singleFetchers[provider]?.()
