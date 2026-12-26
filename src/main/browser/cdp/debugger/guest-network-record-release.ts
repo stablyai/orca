@@ -71,6 +71,7 @@ function hasEmulatedConditions(): boolean {
   if (lastBlocker && hasDevTools(lastBlocker)) {
     return true
   }
+  devToolsBlocker = undefined
   if ([...attachments.values()].some((use) => use.emulatesConditions)) {
     return true
   }
