@@ -5926,6 +5926,11 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
     box-shadow 100ms ease;
 }
 
+.orca-diff-comment-add-btn > svg {
+  max-width: calc(100% - 2px);
+  max-height: calc(100% - 2px);
+}
+
 .orca-diff-comment-add-btn:hover {
   color: var(--primary);
   border-color: color-mix(in srgb, var(--primary) 52%, var(--border));

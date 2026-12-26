@@ -13,6 +13,31 @@ import {
 
 // Monaco glyph decorations don't expose usable click events, so we own an absolutely-positioned "+" button that follows the hovered line.
 
+// Fixed 18px square on normal line-heights; shrink to fit narrow glyph margins at small zooms.
+const BUTTON_SIZE = 18
+const MIN_BUTTON_SIZE = 8
+const FALLBACK_LEFT_PX = 4
+
+type AddButtonGeometry = {
+  left: number
+  size: number
+}
+
+function getAddButtonGeometry(layoutInfo: monacoEditor.EditorLayoutInfo): AddButtonGeometry {
+  if (layoutInfo.glyphMarginWidth <= 0) {
+    return { left: layoutInfo.glyphMarginLeft + FALLBACK_LEFT_PX, size: BUTTON_SIZE }
+  }
+  const size = Math.max(
+    MIN_BUTTON_SIZE,
+    Math.min(BUTTON_SIZE, Math.floor(layoutInfo.glyphMarginWidth))
+  )
+  const left = Math.max(
+    layoutInfo.glyphMarginLeft,
+    Math.floor(layoutInfo.glyphMarginLeft + (layoutInfo.glyphMarginWidth - size) / 2)
+  )
+  return { left, size }
+}
+
 type AddButtonOverlayArgs = {
   editor: monacoEditor.ICodeEditor
   editorDomNode: HTMLElement
@@ -56,6 +81,8 @@ export function installDiffCommentAddButtonOverlay({
 
   // Cache last-applied styles so positionAtLine skips redundant DOM writes on high-freq mousemove (restyling under the cursor flickers).
   let lastTop: number | null = null
+  let lastLeft: number | null = null
+  let lastSize: number | null = null
   let lastDisplay: string | null = null
   let dragging = false
 
@@ -67,22 +94,36 @@ export function installDiffCommentAddButtonOverlay({
     lastDisplay = value
   }
 
-  // Fixed 18px square centered in the line box — tracking line-height made a rectangle on taller line-heights.
-  const BUTTON_SIZE = 18
+  const syncButtonGeometry = (): number => {
+    const { left, size } = getAddButtonGeometry(editor.getLayoutInfo())
+    if (left !== lastLeft) {
+      plus.style.left = `${left}px`
+      lastLeft = left
+    }
+    if (size !== lastSize) {
+      plus.style.width = `${size}px`
+      plus.style.height = `${size}px`
+      lastSize = size
+    }
+    return size
+  }
 
   const canCommentOnLine = (lineNumber: number): boolean => {
     return commentableLineSet === null || commentableLineSet.has(lineNumber)
   }
 
   const positionAtLine = (lineNumber: number): void => {
+    const size = syncButtonGeometry()
     const lineTop = editor.getTopForLineNumber(lineNumber) - editor.getScrollTop()
-    const top = Math.round(lineTop + (getLineHeight() - BUTTON_SIZE) / 2)
+    const top = Math.round(lineTop + (getLineHeight() - size) / 2)
     if (top !== lastTop) {
       plus.style.top = `${top}px`
       lastTop = top
     }
     setDisplay('flex')
   }
+
+  syncButtonGeometry()
 
   const rangeDrag = installDiffCommentRangeDrag({
     editor,
@@ -137,12 +178,19 @@ export function installDiffCommentAddButtonOverlay({
     }
   })
   const onScroll = editor.onDidScrollChange(() => {
-    if (!dragging && hoverLineRef.current != null) {
+    if (!dragging && lastDisplay === 'flex' && hoverLineRef.current != null) {
       positionAtLine(hoverLineRef.current)
     }
   })
+  const onLayoutChange = editor.onDidLayoutChange(() => {
+    if ((dragging || lastDisplay === 'flex') && hoverLineRef.current != null) {
+      positionAtLine(hoverLineRef.current)
+    } else {
+      syncButtonGeometry()
+    }
+  })
 
-  const disposables = [onMouseMove, onMouseLeave, onScroll]
+  const disposables = [onMouseMove, onMouseLeave, onScroll, onLayoutChange]
 
   return {
     dispose: () => {

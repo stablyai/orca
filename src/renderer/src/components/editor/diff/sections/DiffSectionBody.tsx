@@ -45,6 +45,7 @@ type DiffSectionBodyProps = {
   language: string
   modelPathBase: string
   isEditable: boolean
+  glyphMargin: boolean
   typography: EditorTypography
   diffWordWrap?: boolean
   diffShowWhitespace?: boolean
@@ -65,6 +66,7 @@ export function DiffSectionBody({
   language: coreLanguage,
   modelPathBase,
   isEditable,
+  glyphMargin,
   typography,
   diffWordWrap,
   diffShowWhitespace,
@@ -96,6 +98,7 @@ export function DiffSectionBody({
       ...PLUGIN_SYNTAX_EDITOR_OPTIONS,
       ...monacoTypographyOptions(typography),
       lineNumbers: 'on',
+      glyphMargin,
       ...buildDiffEditorWordWrapOptions(diffWordWrap),
       ...buildDiffEditorWhitespaceOptions(diffShowWhitespace),
       automaticLayout: true,
@@ -105,7 +108,15 @@ export function DiffSectionBody({
       find: monacoFindOptions,
       unicodeHighlight
     }),
-    [isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, unicodeHighlight]
+    [
+      isEditable,
+      sideBySide,
+      typography,
+      glyphMargin,
+      diffWordWrap,
+      diffShowWhitespace,
+      unicodeHighlight
+    ]
   )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap

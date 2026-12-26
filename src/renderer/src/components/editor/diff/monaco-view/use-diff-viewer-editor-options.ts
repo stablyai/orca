@@ -17,7 +17,8 @@ export function useDiffViewerEditorOptions(
   language: string,
   editable: boolean | undefined,
   sideBySide: boolean,
-  diffWordWrap: boolean | undefined
+  diffWordWrap: boolean | undefined,
+  glyphMargin: boolean
 ): editor.IDiffEditorConstructionOptions {
   const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
   const diffCollapseUnchangedRegions = useAppStoreKey(
@@ -38,6 +39,7 @@ export function useDiffViewerEditorOptions(
       ...PLUGIN_SYNTAX_EDITOR_OPTIONS,
       ...monacoTypographyOptions(diffTypography),
       lineNumbers: 'on',
+      glyphMargin,
       ...buildDiffEditorWordWrapOptions(diffWordWrap),
       ...buildDiffEditorWhitespaceOptions(diffShowWhitespace),
       ...buildDiffEditorHideUnchangedOptions(diffCollapseUnchangedRegions),
@@ -53,6 +55,7 @@ export function useDiffViewerEditorOptions(
       editable,
       sideBySide,
       diffTypography,
+      glyphMargin,
       diffWordWrap,
       diffShowWhitespace,
       diffCollapseUnchangedRegions
