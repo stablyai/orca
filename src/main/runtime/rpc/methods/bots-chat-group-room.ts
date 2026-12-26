@@ -1,7 +1,4 @@
-import {
-  findBotGroupRoomOfSession,
-  isBotGroupMemberSession
-} from '../../../../shared/bots/groups/bot-group'
+import { findBotGroupRoomOfSession, isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
@@ -19,7 +16,11 @@ export async function focusOpensBotGroupRoom(
     // Room storage may create the orchestration DB synchronously.
     const [bots] = await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
     const groups = bots.runtimeBotGroups(runtime).store.list()
-    return findBotGroupRoomOfSession(groups, sessionId) !== null
+    // The window may have closed while these loaded.
+    return (
+      findBotGroupRoomOfSession(groups, sessionId) !== null &&
+      runtime.isAuthoritativeWindowLive(null)
+    )
   } catch (error) {
     // An unreadable room store must not keep the chat from opening.
     console.warn('[bots] Could not read group rooms for a member chat:', error)

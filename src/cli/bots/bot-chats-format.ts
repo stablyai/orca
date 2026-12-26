@@ -75,20 +75,3 @@ export function formatBotChatsClose({ bot, chats }: BotChatsCloseResult): string
       ].join('\n')
     : lines.join('\n')
 }
-
-export type BotChatOpenResult = {
-  bot: string
-  chatId: string
-  title: string | null
-  focused: boolean
-  /** A group member's chat, which got no tab: the host's window opens its room. */
-  opensRoom?: boolean
-}
-
-/** `orca bot chats open` as text. */
-export function formatBotChatOpen(value: BotChatOpenResult): string {
-  const name = value.title ? JSON.stringify(value.title) : value.chatId
-  return value.opensRoom
-    ? `Asked Orca to open the group room where ${name} is read.`
-    : `${value.focused ? 'Opened and focused' : 'Opened'} ${name} in ${value.bot}'s tabs.`
-}

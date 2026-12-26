@@ -87,7 +87,6 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     }
     // The window follows a listed chat only when asked (#5435); a paired device's own view isn't moved.
     const focus = params.focus === true && agentLaunchMovesHostWindow(context)
-    // A tab here would take the focus that opens a group member's room.
     const opensRoom = focus && (await focusOpensBotGroupRoom(runtime, chat.sessionId))
     if (!opensRoom) {
       await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
@@ -95,7 +94,8 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     if (focus) {
       runtime.focusLaunchedChatInHostWindow(
         folderWorkspaceKey(bot.folderWorkspaceId),
-        chat.sessionId
+        chat.sessionId,
+        { userInitiated: true, ...(opensRoom ? { roomMemberSessionId: chat.sessionId } : {}) }
       )
     }
     const opened = { bot: bot.name, chatId, sessionId: chat.sessionId, title: chat.title }

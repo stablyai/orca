@@ -20,8 +20,6 @@ import { callerChat } from '../automations/automation-caller-chat'
 import {
   formatBotChats,
   formatBotChatsClose,
-  formatBotChatOpen,
-  type BotChatOpenResult,
   type BotChatsCloseResult,
   type BotChatsResult
 } from './bot-chats-format'
@@ -169,13 +167,24 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     }
     // The host resolves the name, so no bot's waits and items are built just to find one.
     const bot = getPresentStringFlag(flags, 'bot')
-    const result = await callBots<BotChatOpenResult>(client, 'bots.chats.open', {
+    const result = await callBots<{
+      bot: string
+      chatId: string
+      title: string | null
+      focused: boolean
+      opensRoom?: boolean
+    }>(client, 'bots.chats.open', {
       ...callerChat(),
       ...(bot ? { bot } : {}),
       chatId,
       ...(flags.has('focus') ? { focus: true } : {})
     })
-    printResult(result, json, formatBotChatOpen)
+    printResult(
+      result,
+      json,
+      (value) =>
+        `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId}${value.opensRoom ? '' : ` in ${value.bot}'s tabs`}.`
+    )
   },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
