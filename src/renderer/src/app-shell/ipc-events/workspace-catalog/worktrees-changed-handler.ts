@@ -184,16 +184,7 @@ async function refetchRepoWorktrees(
   options: WorktreeChangeOwner | undefined
 ): Promise<void> {
   const executionHostId = options?.executionHostId
-  await useAppStore
-    .getState()
-    .fetchWorktrees(
-      repoId,
-      options?.forceLocalOwner
-        ? { forceLocalOwner: true, forceFresh: true }
-        : executionHostId
-          ? { executionHostId, suppressRemoteLineageRefresh: true, forceFresh: true }
-          : { forceFresh: true }
-    )
+  // Lineage first: a child created from a parent is listed under it from its first render.
   const owner = parseExecutionHostId(executionHostId)
   const lineageStaysFresh =
     options?.sortOrderOnly === true &&
@@ -212,6 +203,16 @@ async function refetchRepoWorktrees(
             : undefined
       )
   }
+  await useAppStore
+    .getState()
+    .fetchWorktrees(
+      repoId,
+      options?.forceLocalOwner
+        ? { forceLocalOwner: true, forceFresh: true }
+        : executionHostId
+          ? { executionHostId, suppressRemoteLineageRefresh: true, forceFresh: true }
+          : { forceFresh: true }
+    )
 }
 
 function pruneExpiredRenames(now: number): void {

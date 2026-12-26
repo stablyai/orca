@@ -97,8 +97,8 @@ describe('watcher refresh never joins a pre-change detected worktree lease', () 
       expect(listDetected).toHaveBeenCalledTimes(1)
 
       runtime.worktreeChangeRefreshQueue.enqueue({ repoId, forceLocalOwner: true })
-      // Watcher refresh must start a fresh request rather than joining the pre-change lease.
-      expect(listDetected).toHaveBeenCalledTimes(2)
+      // Watcher refresh (after its lineage read) starts a fresh request rather than joining the pre-change lease.
+      await vi.waitFor(() => expect(listDetected).toHaveBeenCalledTimes(2))
 
       // A later non-fresh caller must join the fresh post-change lease, not the pre-change one.
       const trailingCaller = useAppStore
