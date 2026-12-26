@@ -40,8 +40,8 @@ export function listStoredWorkspaceSessionHostIds(): ExecutionHostId[] {
 /** Every open Orca page writes the shared copy, so a reload prefers the copy this page wrote. */
 function readStoredSession(hostId?: string | null): WorkspaceSessionState {
   const key = sessionStorageKeyForHost(hostId)
-  const shared = readJson(key, getDefaultWorkspaceSession())
-  return sanitizeWebRuntimeWorkspaceSession(readJson(key, shared, window.sessionStorage))
+  const storage = window.sessionStorage.getItem(key) ? window.sessionStorage : window.localStorage
+  return sanitizeWebRuntimeWorkspaceSession(readJson(key, getDefaultWorkspaceSession(), storage))
 }
 
 export function storeWorkspaceSession(
@@ -50,8 +50,18 @@ export function storeWorkspaceSession(
 ): void {
   const key = sessionStorageKeyForHost(hostId)
   const saved = sanitizeWebRuntimeWorkspaceSession(session)
-  writeJson(key, saved, window.sessionStorage)
-  writeJson(key, saved)
+  try {
+    writeJson(key, saved, window.sessionStorage)
+  } catch {
+    // An older copy left here would win over the shared one after a reload.
+    window.sessionStorage.removeItem(key)
+  }
+  try {
+    writeJson(key, saved)
+  } catch {
+    // Without the open files the rest of the session may still fit.
+    writeJson(key, sanitizeWebRuntimeWorkspaceSession({ ...saved, openFilesByWorktree: {} }))
+  }
 }
 
 export function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSessionState {
