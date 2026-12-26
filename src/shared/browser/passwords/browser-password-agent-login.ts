@@ -15,12 +15,6 @@ export type BrowserPasswordAgentLoginEntry = {
   lastUsedAt: number | null
 }
 
-export type BrowserPasswordAgentLoginsResult = {
-  /** The tab's current origin the list was matched against. */
-  origin: string
-  entries: BrowserPasswordAgentLoginEntry[]
-}
-
 /**
  * How a `login` ended.
  * - signed_in: submitted and the login tracker judged it worked.
@@ -72,15 +66,6 @@ export type BrowserPasswordAgentLoginResult = {
   detail?: string
 }
 
-/** RPC params for `browser.passwordLogin`: names a page and a login, never a value. */
-export type BrowserPasswordAgentLoginRequest = {
-  page: string
-  worktree?: string
-  entry?: string
-  username?: string
-  submit?: boolean
-}
-
 // ── Main ↔ guest preload ──────────────────────────────────────────────────────
 
 /** What main asks the preload to do for an agent login. The preload picks the form itself. */
@@ -113,9 +98,5 @@ export type BrowserPasswordAgentFillResult = {
   submitted: boolean
 }
 
-/** What the preload reports while main waits for a submitted agent login's verdict. */
-export type BrowserPasswordAgentChallengeProbe = { requestId: string }
-export type BrowserPasswordAgentChallengeProbeResult = { requestId: string; challenge: boolean }
 /** Sent when a tab that once had an agent login fill shows a document again (back/forward cache). */
 export type BrowserPasswordAgentDocumentQuery = { requestId: string }
-export type BrowserPasswordAgentDocumentReply = { requestId: string; vaultFilled: boolean }
