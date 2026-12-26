@@ -122,7 +122,8 @@ export function resumeClaudePermissionWait(
     'PermissionRequest',
     true,
     call.toolAgentId,
-    isClaudePluginToolUseId(call.toolUseId),
+    // Plugin calls are never held, so none is resumed.
+    false,
     previousLead
   )
   const lead = setClaudeMainAgentTurnState(state, paneKey, {

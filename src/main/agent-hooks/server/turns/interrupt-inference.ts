@@ -82,19 +82,7 @@ export class InterruptInference {
       },
       {
         awaitedCall: (row) => this.claudeLeadPermissionCall(row.paneKey)?.toolUseId,
-        approved: (row) => {
-          if (!isServerRow(row)) {
-            return
-          }
-          this.host.inferQuestionAnswered({
-            paneKey: row.paneKey,
-            baselineUpdatedAt: row.receivedAt,
-            baselineStateStartedAt: row.stateStartedAt,
-            baselinePrompt: row.payload.prompt,
-            baselineAgentType: 'claude',
-            claudePermissionApproval: true
-          })
-        },
+        approved: (row) => this.approveClaudePermission(row),
         dismissed: (row, toolUseId) => {
           if (isServerRow(row)) {
             this.permissionDismissals.schedule(row, toolUseId)
@@ -118,6 +106,23 @@ export class InterruptInference {
 
   rebindClaudePermission(paneKey: string): void {
     this.terminalInterrupts.rebindPermission(paneKey)
+  }
+
+  claudeClosedDialogSince(paneKey: string, at: number): boolean {
+    return this.terminalInterrupts.closedDialogSince(paneKey, at)
+  }
+
+  approveClaudePermission(row: AgentHookEventPayload): void {
+    if (isServerRow(row)) {
+      this.host.inferQuestionAnswered({
+        paneKey: row.paneKey,
+        baselineUpdatedAt: row.receivedAt,
+        baselineStateStartedAt: row.stateStartedAt,
+        baselinePrompt: row.payload.prompt,
+        baselineAgentType: 'claude',
+        claudePermissionApproval: true
+      })
+    }
   }
 
   moveClaudeDismissal(from: string, to: string): void {

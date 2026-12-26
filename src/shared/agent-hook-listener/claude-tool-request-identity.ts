@@ -19,6 +19,8 @@ export type ClaudeToolRequestFields = {
 export type ClaudeToolCall = ClaudeToolRequestFields & {
   kind: 'tool'
   toolUseId: string
+  /** When its PreToolUse arrived; Claude opens the call's dialog only after that hook returns. */
+  openedAt?: number
   /** A permission request or question about this call waits on the user; no Post*, batch end or stop has settled it. */
   awaitingUser?: true
 }
@@ -90,6 +92,7 @@ export function withClaudeToolRequestId(
       ...fields,
       kind: 'tool',
       toolUseId,
+      openedAt: Date.now(),
       ...(isAskUserQuestionTool(fields.toolName) ? { awaitingUser: true as const } : {})
     })
   }

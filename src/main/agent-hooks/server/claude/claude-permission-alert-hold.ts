@@ -4,11 +4,11 @@ import type {
 } from '#shared/agent-hook-listener/claude-tool-request-identity'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { resumeClaudePermissionWait } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-tool-request-wait'
+import { isClaudePluginToolUseId } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-tool-events'
 import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 import { PROMPT_ATTENTION_HOLD_MS } from '#shared/agent-status/lifecycle/prompt-attention-hold'
 import type { AgentStatusApplier } from '../ingest/agent-status-applier'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
-import type { ProgramStatusFacetStore } from '../program-status/facet-store'
 import { type EnrichedAgentHookEventPayload, isServerRow } from '../rows/status-row-types'
 
 type Row = EnrichedAgentHookEventPayload
@@ -25,7 +25,8 @@ export class ClaudePermissionAlertHold {
     private readonly state: HookListenerState,
     private readonly host: {
       aliases: Pick<PaneKeyAliases, 'resolve'>
-      facets: Pick<ProgramStatusFacetStore, 'get'>
+      closedDialogSince: (paneKey: string, at: number) => boolean
+      approve: (row: Row) => void
       restate: AgentStatusApplier['restate']
       waitResumed: (paneKey: string) => void
     }
@@ -79,18 +80,19 @@ export class ClaudePermissionAlertHold {
         request.kind === 'tool' &&
         request.toolUseId === row.toolUseId &&
         request.toolAgentId === row.toolAgentId &&
+        !isClaudePluginToolUseId(request.toolUseId) &&
         !isAskUserQuestionTool(request.toolName)
     )
     if (!call || this.held.has(call)) {
       return
     }
-    const lapse = (): void => this.lapse(row.paneKey, call, row.receivedAt)
+    const lapse = (): void => this.lapse(row.paneKey, call)
     const timer = setTimeout(lapse, PROMPT_ATTENTION_HOLD_MS)
     timer.unref?.()
     this.held.set(call, { timer, lapse })
   }
 
-  private lapse(heldPaneKey: string, call: ClaudeToolCall, askedAt: number): void {
+  private lapse(heldPaneKey: string, call: ClaudeToolCall): void {
     this.held.delete(call)
     const paneKey = this.host.aliases.resolve(heldPaneKey)
     const row = this.state.lastStatusByPaneKey.get(paneKey)
@@ -102,22 +104,21 @@ export class ClaudePermissionAlertHold {
     ) {
       return
     }
+    if (call.openedAt !== undefined && this.host.closedDialogSince(paneKey, call.openedAt)) {
+      this.host.approve(row)
+      delete call.awaitingUser
+      return
+    }
     if (row.payload.awaitingPermissionHook) {
       this.host.restate({ ...row, payload: { ...row.payload, awaitingPermissionHook: undefined } })
-    } else if (row.payload.state !== 'waiting' && !this.movedOn(row, call, askedAt)) {
+    } else if (row.payload.state !== 'waiting' && !this.turnEnded(row, call)) {
       this.restoreWait(row, call)
     }
   }
 
-  /** The turn ended, or Claude reported work after it asked, so no dialog of this call is on screen. */
-  private movedOn(row: Row, call: ClaudeToolCall, askedAt: number): boolean {
-    const report = this.host.facets.get(row.paneKey)
-    return (
-      (call.toolAgentId === undefined &&
-        row.payload.mainAgent?.state === 'done' &&
-        row.payload.mainAgent.stateStartedAt > askedAt) ||
-      (report?.state === 'working' && report.observedAt >= askedAt)
-    )
+  /** An interrupt ends the lead's turn without settling its open calls. */
+  private turnEnded(row: Row, call: ClaudeToolCall): boolean {
+    return call.toolAgentId === undefined && row.payload.mainAgent?.state === 'done'
   }
 
   /** A parallel request that settled first took the row back to work; this one still waits. */

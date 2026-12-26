@@ -135,7 +135,8 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
   const childWorkExpiry = new ChildWorkExpiry(state, run, restate)
   const permissionAlerts = new ClaudePermissionAlertHold(state, {
     aliases,
-    facets,
+    closedDialogSince: (paneKey, at) => interrupts.claudeClosedDialogSince(paneKey, at),
+    approve: (row) => interrupts.approveClaudePermission(row),
     restate,
     waitResumed: (paneKey) => interrupts.rebindClaudePermission(paneKey)
   })

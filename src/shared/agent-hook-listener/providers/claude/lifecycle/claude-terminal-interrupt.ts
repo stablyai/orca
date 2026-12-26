@@ -26,6 +26,8 @@ type Observation<Row> = {
   programReports?: boolean
   /** Claude's OSC 7501 activity says a dialog blocks it. */
   blocked?: boolean
+  /** When the last dialog closed into work; unset while one is open or after Claude rests. */
+  dialogClosedAt?: number
   /** The lead call whose permission dialog blocks Claude. */
   permissionCall?: string
   /** The lead already waited on no single lead call while blocked, so a later sole call is another dialog's. */
@@ -118,7 +120,7 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
       if (evidence.status !== 'idle') {
         this.permission?.cancelDismissal(paneKey)
       }
-      const dismissedCall = this.settlePermission(observed, row, evidence.status)
+      const dismissedCall = this.settlePermission(observed, row, evidence.status, now)
       if (evidence.status !== null) {
         this.settle(
           observed,
@@ -162,17 +164,29 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
     this.bindPermissionCall(observed, row)
   }
 
+  /** Claude closed every dialog it showed since `at` and went back to work. */
+  closedDialogSince(paneKey: string, at: number): boolean {
+    const closedAt = this.observations.get(paneKey)?.dialogClosedAt
+    return closedAt !== undefined && closedAt >= at
+  }
+
   /** Settles an approved dialog; on idle, returns the closed lead call whose transcript may show Esc/No. */
   private settlePermission(
     observed: Observation<Row>,
     row: Row,
-    status: AgentStatus | null
+    status: AgentStatus | null,
+    now: number
   ): string | undefined {
     if (!this.permission) {
       return undefined
     }
     const wasBlocked = observed.blocked === true
     observed.blocked = status === 'permission'
+    if (status !== 'working') {
+      observed.dialogClosedAt = undefined
+    } else if (wasBlocked) {
+      observed.dialogClosedAt = now
+    }
     if (observed.blocked) {
       observed.closedPermissionCall = undefined
       this.bindPermissionCall(observed, row)

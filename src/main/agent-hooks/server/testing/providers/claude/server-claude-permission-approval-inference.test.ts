@@ -265,7 +265,7 @@ it("ends a subagent's restored permission wait with its own call", async () => {
 it.each([
   ['after the turn ended', true],
   ['before any turn', false]
-])('alerts for a plugin call still open %s', async (_when, hadTurn) => {
+])('alerts at once for a plugin call %s', async (_when, hadTurn) => {
   const alerts = recordAlerts()
   if (hadTurn) {
     await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
@@ -275,14 +275,58 @@ it.each([
   await pre('plugin_pending')
   await pre('plugin_allowed')
   await ask('plugin_pending')
+  expect(alerts).toEqual(['plugin_pending'])
   await ask('plugin_allowed')
   await post('plugin_allowed')
   expect(row()?.state).toBe('done')
-  await vi.advanceTimersByTimeAsync(1_000)
+  await vi.advanceTimersByTimeAsync(5_000)
   expect(alerts).toEqual(['plugin_pending'])
+})
+
+// A plugin call can outlive the lead's turn, so its Stop must not swallow the alert.
+it('alerts for a plugin call whose lead turn stops right after it asked', async () => {
+  const alerts = recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await pre('plugin_pending')
+  await ask('plugin_pending')
+  await vi.advanceTimersByTimeAsync(300)
+  await hook({ hook_event_name: 'Stop', last_assistant_message: 'Done.' })
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(alerts).toEqual(['plugin_pending'])
+})
+
+// A fast hook answers before Orca's own PermissionRequest hook posts.
+it.each([[['slow']], [['slow', 'quick']]])(
+  'stays quiet when the dialogs of %j closed before their requests arrived',
+  async (commands) => {
+    const alerts = recordAlerts()
+    await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+    activity('working')
+    for (const command of commands) {
+      await pre(command)
+    }
+    activity('permission')
+    activity('working')
+    for (const command of commands) {
+      await ask(command)
+    }
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(row()?.state).toBe('working')
+    expect(alerts).toEqual([])
+  }
+)
+
+it('alerts for a request whose dialog Claude reports only after it asked', async () => {
+  const alerts = recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  activity('working')
+  await pre('pending')
+  await ask('pending')
+  await vi.advanceTimersByTimeAsync(40)
+  activity('permission')
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(alerts).toEqual(['pending'])
   expect(row()?.state).toBe('waiting')
-  await post('plugin_pending')
-  expect(row()?.state).toBe('done')
 })
 
 it('alerts for a second request raised during the hold of an answered one', async () => {
