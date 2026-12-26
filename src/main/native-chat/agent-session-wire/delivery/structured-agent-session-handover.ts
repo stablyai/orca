@@ -114,6 +114,10 @@ export async function beginSubmissionHandover(
     noteChatSwitchHandover(ctx.sessionId, submission, needsHandoff && !providerHandoffText)
   }
   let ownsChild = stillCurrent
+  // Quit closes the handovers it finds; one that would begin after that is left to the next open.
+  if (ctx.quitting?.()) {
+    return null
+  }
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false
   const release = ctx.deliveryOrder?.activateSend(ctx.sessionId, clientMessageId)
