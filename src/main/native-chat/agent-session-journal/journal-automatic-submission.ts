@@ -18,7 +18,8 @@ export type JournalAutomaticSelection = {
   } | null
   steering: StructuredMessageSteeringInputs
   /** Whether other agents' mail may join a running turn. False where the provider can only take a
-   *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end.
+   *  new message by cancelling its prompt (`steering: 'queue'`), and in an Antigravity room seat;
+   *  that mail waits for the turn's end.
    *  'urgent': only mail marked so, since Codex is writing its answer. */
   mailJoinsTurn: boolean | 'urgent'
   /** The agent reads a send now with those it has yet to read, so unread sends hold no card. */

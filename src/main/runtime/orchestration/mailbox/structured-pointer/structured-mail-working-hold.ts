@@ -67,13 +67,20 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     outstanding: ReadonlySet<string> | undefined
   ): Promise<{ held: boolean; idle?: boolean }> {
     const { mailboxHandle, sessionId, db } = selection
+    const { host } = this.admission().deps
+    if (await host.turnKeepsMailOut?.(sessionId)) {
+      this.parking.park(mailboxHandle, sessionId, selection.reservedTypes)
+      // Read again once parked: a turn that ended before the watch began gave it no edge.
+      if (await host.turnKeepsMailOut?.(sessionId)) {
+        return { held: true }
+      }
+    }
     await this.seed(selection, outstanding)
     const card = this.ordinaryCard.get(mailboxHandle)
     if (!card) {
       return { held: false }
     }
     const idle = card.sessionId === sessionId ? await this.idle(sessionId) : undefined
-    const { host } = this.admission().deps
     if (idle === false && (await host.waitingCard?.(sessionId, card.operationId))) {
       const passing = await selectOwnedMail(this.admission().deps, {
         ...selection,

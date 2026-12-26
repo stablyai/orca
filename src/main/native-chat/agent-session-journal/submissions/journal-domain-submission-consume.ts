@@ -202,7 +202,8 @@ export function nextJournalDomainQueueCard(
           !pastBoundaryQueuedCard) ||
         joinsByBoundary
       if (steer && (card.body.command || !joins)) {
-        pastQueueBarrier = true
+        // Mail this turn never takes holds no person's follow-up back from its boundary.
+        pastQueueBarrier ||= !mail || selection.mailJoinsTurn !== false
         if (boundaryEligible && selection.queueBoundary !== undefined) {
           pastBoundaryQueuedCard = true
         }

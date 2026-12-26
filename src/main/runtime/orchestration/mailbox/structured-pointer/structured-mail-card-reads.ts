@@ -1,5 +1,6 @@
 /** What the chat's journal says of a mail card the lane admitted. */
 
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 
@@ -30,4 +31,16 @@ export async function waitingMailCard(sessionId: string, operationId: string): P
   } catch {
     return false
   }
+}
+
+/** An Antigravity room seat at work. Work that can't be read holds nothing: the send answers for it. */
+export async function turnKeepsMailOut(sessionId: string): Promise<boolean> {
+  const host = getStructuredAgentSessionHost()
+  if (
+    !isBotGroupMemberSession(sessionId) ||
+    host?.deps.store.getRecord(sessionId)?.provider !== 'antigravity'
+  ) {
+    return false
+  }
+  return (await host.currentWorkAtRest(sessionId).catch(() => null))?.working() === true
 }

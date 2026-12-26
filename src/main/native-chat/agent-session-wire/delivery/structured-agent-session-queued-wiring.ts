@@ -75,10 +75,12 @@ export function wireStructuredAgentSessionQueuedMessages(
         ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
         // One writing its answer gets it at the turn's next step, unless it is urgent.
+        // Antigravity ends its turn to read mail, which would move a room post's answer under the mail.
         mailJoinsTurn:
           !record ||
           ((ctx.deps.adapter.steeringMode?.(sessionId) ??
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            !(record.provider === 'antigravity' && isBotGroupMemberSession(sessionId)) &&
             (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
