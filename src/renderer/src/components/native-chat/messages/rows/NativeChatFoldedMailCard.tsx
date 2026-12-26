@@ -53,6 +53,7 @@ type FoldedMailCardProps = {
   worktreeId: string | null
   target?: RuntimeClientTarget
   runtimeContext?: RuntimeFileOperationArgs | null
+  structuredAttachments?: boolean
   onRefolded: () => void
 }
 
@@ -87,6 +88,8 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
   message,
   from,
   folded,
+  runtimeContext,
+  structuredAttachments,
   worktreeId,
   target,
   onRefolded,
@@ -231,6 +234,7 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
               key={item.messageId}
               from={from}
               item={item}
+              attachmentTarget={structuredAttachments ? runtimeContext?.target : undefined}
               worktreeId={worktreeId}
               target={target}
               fallback={fallback}

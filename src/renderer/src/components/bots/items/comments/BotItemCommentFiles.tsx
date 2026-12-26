@@ -11,19 +11,22 @@ import { useNativeChatLinkClick } from '../../../native-chat/links/actions/nativ
 import { isNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { isBrowserAttachmentFileToken } from '@/lib/files/drop/browser-attachment-files'
 import { handleChatAttachmentClick } from '../../../native-chat/media/text/native-chat-attachment-click'
+import { NativeChatAttachmentZip } from '@/components/native-chat/media/files/NativeChatAttachmentZip'
 import { NativeChatAttachmentOpener } from '../../../native-chat/media/text/NativeChatTextAttachments'
 
 export function BotItemCommentFiles({
   paths,
+  images,
   stagedScope
 }: {
   paths: readonly string[]
+  images?: readonly { path: string }[]
   stagedScope?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const onLinkClick = useNativeChatLinkClick()
   const openAttachment = useContext(NativeChatAttachmentOpener)
-  if (paths.length === 0) {
+  if (paths.length === 0 && (images?.length ?? 0) < 2) {
     return null
   }
   return (
@@ -57,6 +60,11 @@ export function BotItemCommentFiles({
           </a>
         )
       })}
+      {!stagedScope && paths.length + (images?.length ?? 0) > 1 ? (
+        <NativeChatAttachmentZip
+          paths={images?.length ? [...paths, ...images.map((image) => image.path)] : paths}
+        />
+      ) : null}
     </div>
   )
 }

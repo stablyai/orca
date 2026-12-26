@@ -24404,7 +24404,12 @@
         "zoomToggleLabel": "{{current}} — {{action}}"
       },
       "attachment": {
-        "preview": "预览附件"
+        "preview": "预览附件",
+        "saveZip": "将 {{count}} 个文件保存为 ZIP",
+        "zipProgress": "正在保存第 {{current}} 个，共 {{total}} 个",
+        "zipFailed": "无法保存 ZIP（{{file}}）。{{reason}}",
+        "zipLimit": "一次最多可将 {{limit}} 个文件保存为 ZIP。",
+        "browserLimit": "这些文件过大，浏览器无法一次下载。请分别保存或使用桌面应用。"
       },
       "lookAround": {
         "turnedOff_one": "已关闭巡视：最近 {{count}} 次巡视失败。可在设置中重新开启。",

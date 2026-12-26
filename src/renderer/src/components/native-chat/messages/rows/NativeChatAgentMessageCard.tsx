@@ -111,6 +111,7 @@ export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.
         message={message}
         from={from}
         folded={folded}
+        structuredAttachments={props.textAttachmentContent !== undefined}
         worktreeId={worktreeId}
         target={target}
         runtimeContext={runtimeContext}
@@ -302,6 +303,18 @@ function SingleAgentMessageCard({
               content={textAttachmentContent ?? text}
               structured={textAttachmentContent !== undefined}
               hideTokens={false}
+              imagePaths={
+                hasImages
+                  ? message.blocks.flatMap((block) =>
+                      block.type === 'image-ref' && block.path && !block.url ? [block.path] : []
+                    )
+                  : undefined
+              }
+              // Find can flatten several mails into one row. Never export them as one message.
+              allowZip={
+                from.orchestration?.message !== 'mail-notice' ||
+                from.orchestration.messages.length === 1
+              }
               runtimeContext={runtimeContext}
               renderText={() => (
                 <NativeChatMarkdown

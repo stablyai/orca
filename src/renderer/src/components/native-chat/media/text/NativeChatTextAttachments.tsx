@@ -26,6 +26,7 @@ import {
   useNativeChatLinkClick
 } from '../../links/actions/native-chat-link-click-context'
 import type { NativeChatFileOpener } from '../../links/actions/use-native-chat-file-link-click'
+import { NativeChatAttachmentZip } from '@/components/native-chat/media/files/NativeChatAttachmentZip'
 import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
@@ -258,6 +259,8 @@ export function NativeChatTextAttachments({
   content,
   structured,
   hideTokens = true,
+  imagePaths,
+  allowZip = true,
   runtimeContext,
   stagedScope,
   renderText
@@ -265,6 +268,8 @@ export function NativeChatTextAttachments({
   content: string
   structured: boolean
   hideTokens?: boolean
+  imagePaths?: readonly string[]
+  allowZip?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
   renderText: (text: string) => ReactNode
@@ -297,6 +302,13 @@ export function NativeChatTextAttachments({
           stagedScope={stagedScope}
         />
       ))}
+      {structured && allowZip && paths.length + (imagePaths?.length ?? 0) > 1 ? (
+        <NativeChatAttachmentZip
+          paths={imagePaths?.length ? [...paths, ...imagePaths] : paths}
+          target={runtimeContext?.target}
+          stagedPaths={stagedPaths}
+        />
+      ) : null}
     </>
   )
 }
