@@ -24,7 +24,7 @@ import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-orig
 import type {
   AiVaultSessionResumeActions,
   AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
   extractVaultVirtualRowIndexes,

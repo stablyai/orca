@@ -26,10 +26,7 @@ import {
   listWslMovePanes,
   type WslMoveGateFactSources
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-gate-facts'
-import {
-  classifyWslGuestPaneForeground,
-  readWslGuestPaneShellCwd
-} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-guest-foreground'
+import { classifyWslGuestPaneForeground } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-guest-foreground'
 import {
   listWslMoveSleptSessionPanes,
   readWslMoveSleptScrollbackFromHistory,
@@ -42,10 +39,7 @@ import { wslMoveOpenableTabs } from '../../persistence/moving-wsl-projects/manif
 import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { scheduleWslMoveRewriteRetry } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
-import {
-  captureWslMoveRestoreHints,
-  type WslMoveRestoreHintPane
-} from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-restore-hints'
+import { captureWslMoveRestoreHints } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-restore-hints'
 import {
   isWslMoveProjectFenced,
   wslMoveProjectRefForWorkspace
@@ -64,6 +58,9 @@ import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
+import { readWslMovePaneShellCwds } from './wsl-move-pane-shell-cwds'
+import { PhoneHoldStart } from './wsl-move-phone-hold-start'
+import { relayedPhoneHold, type RelayedPhoneRegistry } from './wsl-move-relayed-phones'
 import type { WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { connectWslMoveHost } from './wsl-move-host-wiring'
 import {
@@ -100,7 +97,17 @@ const unsavedEditsKeeper =
 const isMainWindow = (senderId: number): boolean => mainWindowWebContents()?.id === senderId
 
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
-export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
+export function registerWslMoveWiring(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  pairedDevices: () => RelayedPhoneRegistry | null
+): void {
+  const holdStart = new PhoneHoldStart(app.getPath('userData'))
+  const phoneHold = () => relayedPhoneHold(pairedDevices(), Date.now(), holdStart)
+  const moveDeps = (hostConnect: WslMoveHostConnectMode): WslMoveDriverDeps => ({
+    ...createWslMoveDriverDeps(store, runtime, hostConnect, 'move'),
+    relayedPhonesLoseProjects: () => phoneHold() === 'relayed-phone'
+  })
   setWslMoveReloadableWindows(() =>
     fullAppWindows().map(({ window }) => wslMoveReloadableWindow(window.webContents))
   )
@@ -114,33 +121,12 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
   registerWslMoveHandlers(
     () => app.getPath('userData'),
     isMainWindow,
-    () => createWslMoveDriverDeps(store, runtime, 'user', 'move'),
+    () => moveDeps('user'),
     () => store.getSettings()
   )
   registerWslMoveWorktreeRepairHandler(store, isMainWindow)
   registerWslMoveKeptEditsHandler(store, runtime, () => app.getPath('userData'), isMainWindow)
-  registerWslMoveOrchestrator(store, (hostConnect) =>
-    createWslMoveDriverDeps(store, runtime, hostConnect, 'move')
-  )
-}
-
-/** Each live bridge pane's shell folder, one process read per distro. */
-async function readWslMovePaneShellCwds(
-  panes: readonly WslMoveRestoreHintPane[]
-): Promise<Map<string, string>> {
-  const cwds = new Map<string, string>()
-  const distros = new Set(panes.flatMap((pane) => (pane.wslDistro ? [pane.wslDistro] : [])))
-  for (const distro of distros) {
-    const rows = await readWslGuestProcessTable(distro)
-    for (const pane of panes) {
-      const cwd =
-        rows && pane.wslDistro === distro ? readWslGuestPaneShellCwd(rows, pane.paneKey) : null
-      if (cwd) {
-        cwds.set(pane.paneKey, cwd)
-      }
-    }
-  }
-  return cwds
+  registerWslMoveOrchestrator(store, moveDeps, phoneHold)
 }
 
 export function createWslMoveDriverDeps(

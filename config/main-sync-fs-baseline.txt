@@ -20,7 +20,7 @@
 3 src/main/ai-vault/scanners/omp/omp-session-root.ts # small fixed profile-dir probes mirroring OMP dirs.ts; one readdir + per-profile candidate checks, not a per-file sweep
 4 src/main/amp/hook-service.ts
 2 src/main/amp/managed-plugin-install-status.ts
-3 src/main/antigravity/native-file-credentials.ts
+3 src/main/antigravity/credentials/native-file-credentials.ts
 3 src/main/artifacts/artifact-create-intent-store.ts
 2 src/main/artifacts/artifact-share-record-store.ts
 1 src/main/automations/external-managers/external-manager-discovery.ts
@@ -218,7 +218,7 @@
 5 src/main/jcode/hook-service.ts
 2 src/main/keybindings/keybinding-file-parser.ts
 1 src/main/keybindings/keybinding-file.ts
-13 src/main/kimi/hook-service.ts
+2 src/main/kimi/hook-service.ts
 3 src/main/kiro/hook-service.ts
 1 src/main/kiro/standalone-hooks.ts
 3 src/main/lib/hidden-probe-cwd.ts

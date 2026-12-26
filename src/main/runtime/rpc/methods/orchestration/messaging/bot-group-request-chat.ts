@@ -1,6 +1,6 @@
 // A group member's request lands in the target's chat in the sender's group, never another chat.
-import type { GroupPeerScope } from '../../../../../bots/bot-group-peer-requests'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import type { GroupPeerScope } from '../../../../../bots/groups/bot-group-peer-requests'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
