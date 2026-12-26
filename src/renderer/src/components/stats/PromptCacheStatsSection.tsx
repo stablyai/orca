@@ -4,17 +4,17 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   hasPromptCacheRuns,
   mergePromptCacheSummaries,
   type PromptCacheSummary
-} from '../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+} from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 import {
   parsePromptCacheBreakdown,
   type PromptCacheBreakdown,
   type PromptCacheSource
-} from '../../../../shared/agent-usage/prompt-cache/prompt-cache-breakdown'
+} from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
 import {
   formatPromptCacheFloor,
   formatPromptCacheRate,

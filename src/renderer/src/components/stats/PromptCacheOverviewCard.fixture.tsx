@@ -1,7 +1,7 @@
 // Stats & Usage › overview › prompt cache card: headline figures and a hit rate bar per provider.
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { PromptCacheOverviewSummary } from './PromptCacheOverviewCard'
-import type { PromptCacheSummary } from '../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+import type { PromptCacheSummary } from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 
 const bucket = (runs: number, promptTokens: number, cacheReadTokens: number) => ({
   runs,

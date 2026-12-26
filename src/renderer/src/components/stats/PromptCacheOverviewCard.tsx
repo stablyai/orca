@@ -2,14 +2,14 @@ import React from 'react'
 import { Button } from '../ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   hasPromptCacheHeadline,
   hasPromptCacheRuns,
   promptCacheHitRate,
   type PromptCacheSummary
-} from '../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
-import type { PromptCacheBreakdown } from '../../../../shared/agent-usage/prompt-cache/prompt-cache-breakdown'
+} from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
+import type { PromptCacheBreakdown } from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
 import {
   formatPromptCacheFloor,
   formatPromptCacheRate,

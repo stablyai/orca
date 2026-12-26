@@ -2,8 +2,8 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { PromptCacheStatsTable } from './PromptCacheStatsSection'
 import { PromptCacheItemsTable } from './PromptCacheItemsTable'
-import type { PromptCacheBreakdown } from '../../../../shared/agent-usage/prompt-cache/prompt-cache-breakdown'
-import type { PromptCacheSummary } from '../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+import type { PromptCacheBreakdown } from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
+import type { PromptCacheSummary } from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 
 const bucket = (
   runs: number,

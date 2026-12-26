@@ -5,7 +5,7 @@ import {
   PROMPT_CACHE_HEADLINE_MIN_PROMPT_TOKENS,
   type PromptCacheBucket,
   type PromptCacheSummary
-} from '../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+} from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 import { formatAutomationTokens } from '../automations/runs/automation-usage-model'
 import { formatSharePercent } from './usage-formatters'
 

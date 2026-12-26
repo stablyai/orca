@@ -1,11 +1,11 @@
 import { defineMethod } from '../../core'
-import type { PromptCacheBreakdown } from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-breakdown'
+import type { PromptCacheBreakdown } from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
 import {
   automationPromptCacheBreakdownRows,
   automationPromptCacheItems,
   automationPromptCacheSummaries,
   automationUsagePending
-} from '../../../../../shared/automations/history/automation-prompt-cache-breakdown'
+} from '#shared/automations/history/automation-prompt-cache-breakdown'
 
 /** This host's prompt cache hit rates per source and agent, and per automation, bot and worker
  *  agent, for Stats & Usage. */
