@@ -36,6 +36,7 @@ import {
   type LocalImageRuntimeContext
 } from './local-image-src-path'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
   getLocalImageCacheKey,
@@ -56,8 +57,6 @@ export function useLocalImageSrc(
   return useLocalImageSrcResult(rawSrc, filePath, connectionId, runtimeContext, access, retryKey)
     .src
 }
-
-const noopSubscribe = (): (() => void) => () => {}
 
 /** `useLocalImageSrc`, plus whether its source belongs to the current read: while a reread is
  *  pending, `src` keeps the previous URL only if it is still within its revocation grace window. */
@@ -86,7 +85,7 @@ export function useLocalImageSrcResult(
       !externalSrc && cacheKey ? subscribeToLocalImageCacheKey(cacheKey, listener) : () => {},
     [cacheKey, externalSrc]
   )
-  const keySubscribe = !externalSrc && cacheKey ? subscribeKey : noopSubscribe
+  const keySubscribe = !externalSrc && cacheKey ? subscribeKey : subscribeToNothing
   const retryRevision = useSyncExternalStore(keySubscribe, () =>
     cacheKey ? getLocalImageRetryRevision(cacheKey) : 0
   )
