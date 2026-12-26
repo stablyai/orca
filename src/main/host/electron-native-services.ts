@@ -15,6 +15,7 @@ import {
   installElectronHeavyWorkerHost,
   installElectronJournalReaderHost
 } from './electron-utility-worker-hosts'
+import { setApiKeyAgentDepsLoader } from '../api-keys/api-key-agent-host'
 
 export function installElectronNativeServices(): void {
   installScreencastFitScaleReporting()
@@ -41,6 +42,10 @@ export function installElectronNativeServices(): void {
     import('./electron-speech-services').then((module) => module.electronSpeechServiceFactories)
   )
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
+  // Only Electron can unseal the API key vault; other hosts refuse key calls.
+  setApiKeyAgentDepsLoader(() =>
+    import('../api-keys/api-key-agent-deps').then((module) => module.liveApiKeyAgentDeps())
+  )
   installElectronJournalReaderHost()
   installElectronHeavyWorkerHost()
 }

@@ -24,6 +24,7 @@ import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessio
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import type { AgentBrowserElementCalls } from './agent-browser-element-calls'
 import { waitForPagePaint } from './agent-browser-page-input'
+import { assertBrowserPasswordAgentMayRead } from '../../../browser-passwords/browser-password-agent-page-guard'
 
 /** Files a page takes in or hands out. */
 export class AgentBrowserFileCommands {
@@ -135,6 +136,9 @@ export class AgentBrowserFileCommands {
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
+        // The page can write a filled password into the file it hands over; replies get scrubbed,
+        // a file the agent reads from disk cannot be.
+        assertBrowserPasswordAgentMayRead(target.webContentsId, '`download`')
         await mkdir(path.dirname(savePath), { recursive: true })
         const claim = this.executor.browserManager.downloadClaims.claimNext(
           target.webContentsId,

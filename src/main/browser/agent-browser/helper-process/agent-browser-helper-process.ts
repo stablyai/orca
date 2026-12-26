@@ -23,6 +23,7 @@ import {
   createAgentBrowserProcessEnvironment,
   pointAtEmptyAgentBrowserConfig
 } from './agent-browser-process-environment'
+import { scrubBrowserPasswordText } from '../../../browser-passwords/browser-password-agent-reply-scrub'
 
 const STALE_SESSION_CLOSE_TIMEOUT_MS = 3_000
 const CONSECUTIVE_TIMEOUT_LIMIT = 3
@@ -223,9 +224,9 @@ export class AgentBrowserHelperProcess {
                 }
                 if (parsed.error) {
                   const code = classifyErrorCode(parsed.error)
-                  reject(
-                    this.host.commandError(sessionName, parsed.error, code, session?.webContentsId)
-                  )
+                  // A failed helper's error skips translateResult's scrub; it can quote the page.
+                  const message = scrubBrowserPasswordText(parsed.error)
+                  reject(this.host.commandError(sessionName, message, code, session?.webContentsId))
                   return
                 }
               } catch {}
@@ -234,7 +235,7 @@ export class AgentBrowserHelperProcess {
             const code = classifyErrorCode(message)
             const failure = this.host.commandError(
               sessionName,
-              message,
+              scrubBrowserPasswordText(message),
               code,
               session?.webContentsId
             )

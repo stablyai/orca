@@ -21,6 +21,11 @@ import {
 } from '../protocol/agent-browser-wait-arguments'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import type { AgentBrowserElementCalls } from './agent-browser-element-calls'
+import {
+  assertBrowserPasswordAgentMayGet,
+  assertBrowserPasswordAgentMayMatch,
+  assertBrowserPasswordAgentMayWait
+} from '../../../browser-passwords/browser-password-agent-page-guard'
 
 // Three queued waits should leave half the CLI snapshot budget for other work.
 const LONG_SELECTOR_WAIT_SLICE_MS = 10_000
@@ -138,14 +143,15 @@ export class AgentBrowserPageReadCommands {
     return this.executor.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => {
+      async (sessionName, target) => {
+        assertBrowserPasswordAgentMayGet(target.webContentsId, what, selector)
         if (what === 'value' && selector) {
-          const target = await this.elementCalls.captureElement(sessionName, selector, {
+          const element = await this.elementCalls.captureElement(sessionName, selector, {
             pointAtTarget: false
           })
           return await this.elementCalls.callElementFunction(
             sessionName,
-            target,
+            element,
             selector,
             'read value of',
             READ_ELEMENT_VALUE_FUNCTION
@@ -173,7 +179,8 @@ export class AgentBrowserPageReadCommands {
     return this.executor.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => {
+      async (sessionName, target) => {
+        assertBrowserPasswordAgentMayMatch(target.webContentsId, `\`is ${what}\``, selector)
         return await this.executor.execAgentBrowser(sessionName, ['is', what, selector])
       },
       { elements: [selector] }
@@ -211,6 +218,7 @@ export class AgentBrowserPageReadCommands {
               ? (options ?? {})
               : { ...options, timeout: Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS) }
           )
+          assertBrowserPasswordAgentMayWait(target.webContentsId, options)
           try {
             return await this.executor.execAgentBrowser<BrowserWaitResult>(sessionName, args, {
               timeoutMs: processTimeoutMs,

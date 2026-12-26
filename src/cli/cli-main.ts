@@ -3,11 +3,10 @@
 import {
   findCommandSpec,
   isCommandGroup,
-  normalizeCommandPositionals,
-  parseArgs,
   resolveHelpPath,
   validateCommandAndFlags
 } from './arguments/args'
+import { parseCommandLine, refuseStrayTrailingCommand } from './arguments/trailing-command'
 import { specPaths } from './discovery/command-spec'
 import { readOrcaCliVersion } from './cli-version'
 import { dispatch } from './dispatch/dispatch'
@@ -90,10 +89,10 @@ export async function runCliMain(
   // Why: tools that use orca as BROWSER run it with the URL as the only argument (#21956).
   const commandArgv =
     argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
-  const parsed = normalizeCommandPositionals(
-    COMMAND_SPECS,
-    parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
-  )
+  const parsed = parseCommandLine(commandArgv, COMMAND_SPECS, COMMAND_PATHS)
+  if (refuseStrayTrailingCommand(parsed)) {
+    return
+  }
   const helpPath = resolveHelpPath(parsed)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)
