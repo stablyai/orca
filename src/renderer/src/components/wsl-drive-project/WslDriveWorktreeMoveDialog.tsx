@@ -1,5 +1,7 @@
-import React, { useState } from 'react'
+import React, { useEffect, useEffectEvent, useState } from 'react'
 import { toast } from 'sonner'
+import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import { onWindowCloseCancelled } from '@/app-shell/shutdown/window-close-request-coordinator'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
@@ -37,6 +39,21 @@ export function WslDriveWorktreeMoveDialog({
   const [step, setStep] = useState<'review' | 'moving' | 'restarting' | 'unsettled'>('review')
   const [alignLineEndings, setAlignLineEndings] = useState(true)
   const isBusy = step !== 'review'
+  const isRestarting = step === 'restarting' || step === 'unsettled'
+  // The next start finishes the move; until then this must not block the window.
+  const onRestartCancelled = useEffectEvent(() => onNotMoved({ outcome: 'move-pending' }))
+  useEffect(() => {
+    if (!isRestarting) {
+      return
+    }
+    const unsubscribe = onWindowCloseCancelled(onRestartCancelled)
+    // Cancelled in another window.
+    window.addEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, onRestartCancelled)
+    return () => {
+      unsubscribe()
+      window.removeEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, onRestartCancelled)
+    }
+  }, [isRestarting])
   const { distro, chats, nestedCheckouts } = plan
   const worktrees = plan.worktrees.filter((worktree) => worktree.canMove)
   const closedChats = chats?.filter(({ isOpen }) => !isOpen) ?? []
