@@ -1,4 +1,5 @@
 import type { GitUpstreamStatus } from '../../shared/git/status/git-status-types'
+import { remoteTrackingRefExists } from '#shared/git/remotes/git-configured-branch-target'
 import { splitRemoteBranchNameByKnownRemote } from '#shared/git/remotes/git-effective-upstream'
 import { deriveOriginStandInRemoteName } from '#shared/git/remotes/git-remote-identity'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
@@ -21,10 +22,13 @@ export async function renamedReviewHead(
   if (!pushed || pushed.branchName === branch) {
     return undefined
   }
-  const [isFormerName, remotes] = await Promise.all([
+  const [isFormerName, isPushedUnderNewName, remotes] = await Promise.all([
     tracksFormerBranchName(run, branch, pushed),
+    remoteTrackingRefExists(run, pushed.remoteName, branch),
     run(['remote', '-v'])
   ])
   const reviewRemote = deriveOriginStandInRemoteName(remotes.stdout) ?? 'origin'
-  return isFormerName && pushed.remoteName === reviewRemote ? pushed.branchName : undefined
+  return isFormerName && !isPushedUnderNewName && pushed.remoteName === reviewRemote
+    ? pushed.branchName
+    : undefined
 }
