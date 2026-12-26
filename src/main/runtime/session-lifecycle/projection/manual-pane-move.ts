@@ -17,8 +17,36 @@ import {
   type AutomaticPaneMover
 } from './automatic-pane-move'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import { LaunchedAgentExitedError } from '../../terminal/wait/launched-agent-exit-watch'
 
 import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'
+
+/** Whether the resumed agent quit before it was ready, as when it cannot resume its conversation. */
+async function endedAtStart(
+  runtime: OrcaRuntimeService,
+  agent: TuiAgent,
+  created: RuntimeTerminalCreate | undefined,
+  deadline: number
+): Promise<boolean> {
+  if (!created) {
+    return false
+  }
+  const { waitForWorkerAgentReady } =
+    await import('../../terminal/wait/launched-agent-composer-readiness')
+  return waitForWorkerAgentReady(runtime, created.handle, {
+    agent,
+    reusesTerminal: false,
+    timeoutMs: Math.max(1, deadline - Date.now()),
+    creation: created
+  }).then(
+    (wait) => wait.status === 'exited',
+    (error: unknown) =>
+      error instanceof LaunchedAgentExitedError || !!readTerminalStartFailure(error)
+  )
+}
 
 type Refusal = { moved: false; reason: string }
 const refuse = (reason: string): Refusal => ({ moved: false, reason })
@@ -282,15 +310,19 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
             }
           }
         }
-        const reason = !sameAccount()
-          ? 'superseded'
-          : busy && Date.now() >= deadline
-            ? 'timeout'
-            : result.keptOldAccount
-              ? 'kept_old_account'
-              : prompt === 'refused' || prompt === 'unconfirmed'
-                ? `followup_${prompt}`
-                : null
+        // An interrupted agent proves itself by taking its message; an idle one must be watched.
+        const ended = !busy && (await endedAtStart(runtime, agent, result.created, deadline))
+        const reason = ended
+          ? 'agent_exited'
+          : !sameAccount()
+            ? 'superseded'
+            : busy && Date.now() >= deadline
+              ? 'timeout'
+              : result.keptOldAccount
+                ? 'kept_old_account'
+                : prompt === 'refused' || prompt === 'unconfirmed'
+                  ? `followup_${prompt}`
+                  : null
         return { ...moved, prompt, reason }
       } finally {
         controller.abort()

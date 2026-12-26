@@ -1,4 +1,4 @@
-import { beginProgress, progress, moveFailure, type Reason } from './manual-switch-progress'
+import { beginProgress, progress, type Reason } from './manual-switch-progress'
 import { trackAccountSessionMove } from '../../../telemetry/automatic-account-switch-telemetry'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -98,7 +98,7 @@ async function execute(
       let attempted = false
       const checked = (reason?: Reason) => {
         // A move that began can leave a session stopped, whatever account it now shows.
-        const began = attempted && (reason === 'failed' || reason === 'unconfirmed')
+        const began = attempted && (reason === 'stopped' || reason === 'unconfirmed')
         const stayed = began || batch.stayed?.(id) !== false
         tracking.checked(!reason ? 'moved' : stayed ? reason : 'gone')
       }
@@ -142,7 +142,7 @@ async function execute(
             }
             attempted = true
             const result = await row.run()
-            checked(moveFailure(result))
+            checked(result)
             return
           } finally {
             release()
@@ -150,7 +150,7 @@ async function execute(
         }
         checked('changed')
       } catch {
-        checked(attempted ? 'failed' : pick.signal.aborted ? 'changed' : 'read-failed')
+        checked(attempted ? 'unconfirmed' : pick.signal.aborted ? 'changed' : 'read-failed')
       }
     })
   )

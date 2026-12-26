@@ -1,4 +1,4 @@
-import { paneFailure } from './manual-switch-progress'
+import { paneMoveFailure } from './manual-switch-progress'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout } from '../../session-lifecycle/projection/automatic-pane-move'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
@@ -108,7 +108,10 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
           if (result.outcome === 'superseded') {
             return 'changed'
           }
-          return result.outcome === 'moved' && result.continued ? undefined : 'failed'
+          if (result.outcome !== 'moved') {
+            return 'not-moved'
+          }
+          return result.continued ? undefined : 'stopped'
         }
         return { key, live: false, run }
       }
@@ -129,20 +132,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     if ('reason' in move) {
       return
     }
-    const run = async () => {
-      const result = await move.move()
-      if (result.prompt === 'unconfirmed') {
-        return 'unconfirmed'
-      }
-      // A later pick can be the reason, but this terminal's work was already interrupted.
-      if (result.stage === 'stopped' || result.prompt === 'refused') {
-        return 'failed'
-      }
-      if (result.stage !== 'moved' || result.keptOldAccount || result.reason) {
-        return paneFailure(result.reason)
-      }
-      return undefined
-    }
+    const run = async () => paneMoveFailure(await move.move())
     return { key: identity(move.source, move.dispatchId), live: true, run }
   }
   for (const key of keys) {

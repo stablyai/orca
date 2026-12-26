@@ -253,8 +253,8 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
 const sessionCount = () => z.number().int().min(0)
-/** The question about moving sessions after an account pick. `moved`, `gone` and the reasons a
- *  session stayed or may have stopped add up to `offered`. */
+/** The question about moving sessions after an account pick. The counts of
+ *  `finished` other than `offered` add up to it. */
 export const accountSessionMoveSchema = lazyZodSchema(() => {
   const provider = z.enum(['claude', 'codex'])
   return z.discriminatedUnion('stage', [
@@ -270,8 +270,9 @@ export const accountSessionMoveSchema = lazyZodSchema(() => {
       changed: sessionCount(),
       busy: sessionCount(),
       read_failed: sessionCount(),
-      unconfirmed: sessionCount(),
-      failed: sessionCount()
+      not_moved: sessionCount(),
+      stopped: sessionCount(),
+      unconfirmed: sessionCount()
     })
   ])
 })

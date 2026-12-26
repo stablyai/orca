@@ -1,8 +1,17 @@
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
 import type { Provider } from './manual-switch-selection'
 import { trackAccountSessionMove } from '../../../telemetry/automatic-account-switch-telemetry'
+import type { ManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
+import type { StructuredAgentSessionHost as Host } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
-export type Reason = 'account-busy' | 'changed' | 'busy' | 'read-failed' | 'unconfirmed' | 'failed'
+export type Reason =
+  | 'account-busy'
+  | 'changed'
+  | 'busy'
+  | 'read-failed'
+  | 'not-moved'
+  | 'stopped'
+  | 'unconfirmed'
 type Selection = { provider: Provider; accountId: string | null }
 type Progress = Selection & {
   owner: string
@@ -53,9 +62,10 @@ export function beginProgress(
       }
       report.done = true
       const { 'account-busy': account_busy = 0, 'read-failed': read_failed = 0 } = report.skipped
-      const { changed = 0, busy = 0, unconfirmed = 0, failed = 0 } = report.skipped
-      const stayed = { account_busy, changed, busy, read_failed, unconfirmed, failed }
-      trackAccountSessionMove({ provider, stage: 'finished', offered, moved, gone, ...stayed })
+      const { 'not-moved': not_moved = 0, changed = 0, busy = 0 } = report.skipped
+      const { stopped = 0, unconfirmed = 0 } = report.skipped
+      const rest = { account_busy, changed, busy, read_failed, not_moved, stopped, unconfirmed }
+      trackAccountSessionMove({ provider, stage: 'finished', offered, moved, gone, ...rest })
       setTimeout(() => entries.delete(id), 300_000).unref()
     }
   }
@@ -79,28 +89,57 @@ export function progress(
   return { action: 'progress', done: report.done, skipped: { ...report.skipped } } as const
 }
 
+/** A limited terminal's move says only why it ended; these end it after its agent was stopped. */
 export function paneFailure(reason: string | null): Reason {
+  if (reason === 'create_failed' || reason === 'wrong_successor') {
+    return 'stopped'
+  }
+  if (reason === 'stop_failed' || reason === 'error') {
+    return 'unconfirmed'
+  }
   if (reason === 'busy' || reason === 'turn_started' || reason === 'resume_in_progress') {
     return 'busy'
   }
   if (reason === 'superseded' || reason === 'not_eligible' || reason === 'shared_session') {
     return 'changed'
   }
-  return 'failed'
+  return 'not-moved'
 }
 
-export function moveFailure(result: unknown): Reason | undefined {
-  if (result === 'busy' || result === 'changed' || result === 'unconfirmed') {
-    return result
-  }
-  if (result === 'superseded') {
-    return 'changed'
-  }
-  if (result === 'may have continued' || result === 'interrupted-without-resume') {
+export function paneMoveFailure(
+  move: Awaited<ReturnType<ManualPaneMove['move']>>
+): Reason | undefined {
+  if (move.prompt === 'unconfirmed') {
     return 'unconfirmed'
   }
-  if (result === 'failed' || result === 'refused') {
-    return 'failed'
+  // Its interrupted work was not told to go on, so it ended whatever account it is on.
+  if (move.stage === 'stopped' || move.prompt === 'refused' || move.reason === 'agent_exited') {
+    return 'stopped'
   }
-  return undefined
+  if (move.stage === 'stop_failed') {
+    return move.stillRunning ? 'not-moved' : 'stopped'
+  }
+  if (move.stage !== 'moved' || move.keptOldAccount) {
+    const reason = paneFailure(move.reason)
+    return reason === 'stopped' || reason === 'unconfirmed' ? 'not-moved' : reason
+  }
+  return move.reason === 'worker_not_bound' ? 'unconfirmed' : undefined
+}
+
+export function chatMoveFailure(
+  result: Awaited<ReturnType<Host['moveAccount']>>
+): Reason | undefined {
+  switch (result.outcome) {
+    case 'interrupted-without-resume':
+      return result.exitProven ? 'stopped' : 'unconfirmed'
+    case 'interrupted-unconfirmed':
+      return 'unconfirmed'
+    case 'superseded':
+      return 'changed'
+    case 'refused':
+    case 'failed':
+      return 'not-moved'
+    default:
+      return undefined
+  }
 }
