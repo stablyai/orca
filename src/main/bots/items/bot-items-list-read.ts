@@ -1,5 +1,5 @@
 // Bot item list filters and shared account scoping.
-import type { BotItemStatus } from '../../../shared/bots/items/bot-items'
+import { parseBotItemPrRef, type BotItemStatus } from '../../../shared/bots/items/bot-items'
 import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {
@@ -42,4 +42,25 @@ export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
         sql: ' AND EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))',
         args: [JSON.stringify(accounts)]
       }
+}
+
+/** Items holding a URL in any of the bound `[from, to]` ranges; ranges, unlike LIKE, seek the ref index. */
+export const WWW_PR_LINKS = `SELECT item_links.item_uid FROM json_each(?) AS span CROSS JOIN item_links
+  WHERE item_links.kind = 'url'
+    AND item_links.ref BETWEEN json_extract(span.value, '$[0]') AND json_extract(span.value, '$[1]')`
+
+/** The www.github.com URLs of a PR and its pages, which earlier versions stored verbatim. */
+export function wwwPrUrlRanges(prRef: string): [from: string, to: string][] | null {
+  const pr = parseBotItemPrRef(prRef)
+  return (
+    pr &&
+    ['https', 'http'].flatMap((scheme) => {
+      const url = `${scheme}://www.github.com/${pr.repo}/pull/${pr.number}`
+      const pages = ['/', '?', '#'].map((mark): [string, string] => [
+        `${url}${mark}`,
+        `${url}${mark}\u{10ffff}`
+      ])
+      return [[url, url] satisfies [string, string], ...pages]
+    })
+  )
 }

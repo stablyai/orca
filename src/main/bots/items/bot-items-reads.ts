@@ -29,7 +29,12 @@ import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 
-import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
+import {
+  peopleScope,
+  WWW_PR_LINKS,
+  wwwPrUrlRanges,
+  type BotItemListQuery
+} from './bot-items-list-read'
 
 export { peopleScope, type BotItemListQuery }
 
@@ -141,8 +146,9 @@ export class BotItemsReads {
         ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR (json_extract(source, '$.kind') = 'home' AND json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?))))"
         : ' AND chat_id IN (SELECT value FROM json_each(?))'
     const legacy = query.link?.legacyUrl
+    const wwwPr = query.link?.kind === 'pr' ? wwwPrUrlRanges(query.link.ref) : null
     const link = query.link
-      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${legacy ? " OR (kind = 'url' AND ref = ?)" : ''})`
+      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${legacy ? " OR (kind = 'url' AND ref = ?)" : ''}${wwwPr ? ` UNION ${WWW_PR_LINKS}` : ''})`
       : ''
     const person = peopleScope(query)
     const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
@@ -152,7 +158,8 @@ export class BotItemsReads {
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : []),
-      ...(legacy ? [legacy] : [])
+      ...(legacy ? [legacy] : []),
+      ...(wwwPr ? [JSON.stringify(wwwPr)] : [])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {
