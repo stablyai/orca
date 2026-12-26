@@ -8,6 +8,7 @@ import { refused, type Delivery } from '../external-conversations/external-conve
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
+import { waitPendingLarkContinuation } from './lark-continue-owner'
 import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -58,6 +59,12 @@ export async function openOrReuseLarkContainer(params: {
   now: number
 }) {
   const { client, routed, stateStore, replyInThreadDisabled, now } = params
+  await waitPendingLarkContinuation(routed.app.appId, [
+    routed.existingThreadId,
+    routed.event.threadId,
+    routed.event.rootId,
+    routed.event.parentId
+  ])
   const existingThreadId = routed.existingThreadId ?? routed.event.threadId
   const existingThread =
     routed.isGroup && existingThreadId

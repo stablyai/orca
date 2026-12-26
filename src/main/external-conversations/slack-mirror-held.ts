@@ -31,6 +31,11 @@ const HeldTurnEnd = lazyZodSchema(() =>
     failure: ConnectorFailure.optional(),
     links: z.array(ConnectorWorkLink).optional(),
     mirror: z.literal(true).optional(),
+    stateOnly: z.literal(true).optional(),
+    paused: z.literal(true).optional(),
+    resumes: z.literal(true).optional(),
+    adopted: z.literal(true).optional(),
+    answers: z.array(z.string()).optional(),
     // Whom the turn acts for, decided when it ended: kept across the hold, never decided again.
     turnFor: z.enum(['owner', 'someone_else', 'none']).optional(),
     answerDeliveryId: z.string().min(1).optional()

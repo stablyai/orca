@@ -8,6 +8,10 @@ import { chatPaneKey } from '../external-conversations/external-conversation-cha
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 import { larkContinueInConnectorAdapter } from '../lark/lark-continue-in-connector'
 import { createLarkConversationMirror } from '../lark/lark-mirror'
+import {
+  holdPendingLarkContinuation,
+  waitPendingLarkContinuation
+} from '../lark/lark-continue-owner'
 import { LarkApiError } from '../lark/lark-rest-client'
 import { LarkStateStore } from '../lark/lark-state-store'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -491,5 +495,33 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
     expect(second.status).toBe('already_linked')
     expect(dbCalls).toBe(3)
     abort.abort()
+  })
+
+  it('holds early inbound replies on a newly opened continuation topic until workspace link commit', async () => {
+    let release!: () => void
+    const done = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    holdPendingLarkContinuation(FEISHU_APP_ID, ['om_root_early', 'omt_early_1'], done)
+
+    let resumed = false
+    const inbound = waitPendingLarkContinuation(FEISHU_APP_ID, [
+      'omt_early_1',
+      'om_root_early'
+    ]).then(() => {
+      resumed = true
+    })
+    await Promise.resolve()
+    expect(resumed).toBe(false)
+
+    release()
+    await inbound
+    expect(resumed).toBe(true)
+
+    let immediate = false
+    await waitPendingLarkContinuation(FEISHU_APP_ID, ['omt_early_1']).then(() => {
+      immediate = true
+    })
+    expect(immediate).toBe(true)
   })
 })

@@ -76,6 +76,8 @@ export type ContinueInConnectorAdapter = {
     runtime: ContinueInConnectorRuntime
     appId?: string
     signal?: AbortSignal
+    /** Resolves once the workspace link commits (or rolls back), letting adapters hold early inbound replies. */
+    untilCommitted?: Promise<void>
   }): Promise<ContinueInConnectorAnchor>
   afterLinked?(input: {
     bot: Bot
