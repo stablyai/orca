@@ -25268,7 +25268,6 @@
         "keywordTrust": "신뢰",
         "orcaYamlApprovalDescription": "저장소의 공유 스크립트가 확인 메시지 없이 실행될 수 있도록 승인합니다.",
         "orcaYamlApprovalTitle": "orca.yaml 스크립트",
-        "orcaYamlApproved": "승인됨",
         "orcaYamlApprovalUnavailable": "서버 승인 상태 확인 불가",
         "orcaYamlNeedsApproval": "승인 필요",
         "revokeOrcaYamlApproval": "승인 철회",

@@ -3,6 +3,7 @@ import type {
   OrcaHooks,
   RepoHookSettings
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { hashOrcaHookContent } from '#shared/hashing/orca-hook-content-hash'
 import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '../../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { Translate } from '@/i18n/use-translate'
@@ -52,7 +53,11 @@ export function repositoryHookPolicyView({
   t: Translate
 }) {
   const { setup, archive } = hookSettingsDraft.scripts
-  const hasSharedSetupTrust = Boolean(getSetupTrustContent(yamlHooks))
+  const sharedSetupTrustContent = getSetupTrustContent(yamlHooks)
+  const hasSharedSetupTrust = Boolean(sharedSetupTrustContent)
+  const sharedSetupTrustHash = sharedSetupTrustContent
+    ? hashOrcaHookContent(sharedSetupTrustContent)
+    : null
   const hasSharedArchiveScript = showArchive && Boolean(yamlHooks?.scripts.archive?.trim())
   const hasSharedScript = hasSharedSetupTrust || hasSharedArchiveScript
   const hasLocalScript = Boolean(setup?.trim() || (showArchive && archive?.trim()))
@@ -63,6 +68,7 @@ export function repositoryHookPolicyView({
   return {
     hasSharedSetupScript: Boolean(yamlHooks?.scripts.setup?.trim()),
     hasSharedSetupTrust,
+    sharedSetupTrustHash,
     hasSharedArchiveScript,
     hasSharedScript,
     commandSourcePolicy,

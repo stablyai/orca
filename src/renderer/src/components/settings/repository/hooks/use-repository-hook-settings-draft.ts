@@ -15,7 +15,7 @@ export function useRepositoryHookSettingsDraft({
 }: {
   repo: Pick<Repo, 'hookSettings'>
   repoHostIdentity: string
-  onUpdateHookSettings: (settings: RepoHookSettings) => void
+  onUpdateHookSettings: (settings: RepoHookSettings) => void | Promise<boolean>
 }): {
   hookSettingsDraft: RepoHookSettings
   updateScriptDraft: (hookName: LocalHookName, nextScript: string) => void
@@ -30,12 +30,27 @@ export function useRepositoryHookSettingsDraft({
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
   const localCommandsDraftDirtyRef = useRef(false)
   const localCommandsAutosaveTimerRef = useRef<number | null>(null)
-  const persistRef = useRef(onUpdateHookSettings)
-  const localCommandsPersistForRepoRef = useRef(onUpdateHookSettings)
+  // Keep subsequent full-settings writes behind the policy save, including script autosaves.
+  const pendingPolicy = useRef<Promise<RepoHookSettings['setupTrustPolicy']> | null>(null)
+  const persist = useCallback(
+    (settings: RepoHookSettings) => {
+      const pending = pendingPolicy.current
+      if (pending) {
+        void pending.then((setupTrustPolicy) => {
+          void onUpdateHookSettings({ ...settings, setupTrustPolicy })
+        })
+      } else {
+        void onUpdateHookSettings(settings)
+      }
+    },
+    [onUpdateHookSettings]
+  )
+  const persistRef = useRef(persist)
+  const localCommandsPersistForRepoRef = useRef(persist)
 
   useEffect(() => {
-    persistRef.current = onUpdateHookSettings
-  }, [onUpdateHookSettings])
+    persistRef.current = persist
+  }, [persist])
 
   const syncHookSettingsDraft = useCallback((next: RepoHookSettings) => {
     if (!areHookSettingsDraftsEqual(hookSettingsDraftRef.current, next)) {
@@ -96,35 +111,48 @@ export function useRepositoryHookSettingsDraft({
     },
     [flushScriptDraft]
   )
-  const updateHookSettingsPolicyDraft = useCallback((updates: HookSettingsPolicyDraft) => {
-    const next = { ...hookSettingsDraftRef.current, ...updates }
-    hookSettingsDraftRef.current = next
-    setHookSettingsDraft(next)
-    localCommandsDraftDirtyRef.current = false
-    persistRef.current(next)
-  }, [])
+  const updateHookSettingsPolicyDraft = useCallback(
+    (updates: HookSettingsPolicyDraft) => {
+      const next = { ...hookSettingsDraftRef.current, ...updates }
+      hookSettingsDraftRef.current = next
+      setHookSettingsDraft(next)
+      localCommandsDraftDirtyRef.current = false
+      if (updates.setupTrustPolicy === undefined) {
+        persistRef.current(next)
+        return
+      }
+      const savedPolicy = repo.hookSettings?.setupTrustPolicy ?? 'always'
+      const pending = Promise.resolve(onUpdateHookSettings(next)).then(
+        (saved) => (saved === false ? savedPolicy : updates.setupTrustPolicy),
+        () => savedPolicy
+      )
+      pendingPolicy.current = pending
+      void pending.then((setupTrustPolicy) => {
+        if (pendingPolicy.current === pending) {
+          pendingPolicy.current = null
+          syncHookSettingsDraft({ ...hookSettingsDraftRef.current, setupTrustPolicy })
+        }
+      })
+    },
+    [onUpdateHookSettings, repo.hookSettings, syncHookSettingsDraft]
+  )
 
   useEffect(() => {
     const next = getHookSettingsDraft(repo.hookSettings)
     if (localCommandsRepoIdentityRef.current === repoHostIdentity) {
-      localCommandsPersistForRepoRef.current = onUpdateHookSettings
-      if (!localCommandsDraftDirtyRef.current) {
+      localCommandsPersistForRepoRef.current = persist
+      if (!localCommandsDraftDirtyRef.current && !pendingPolicy.current) {
         syncHookSettingsDraft(next)
       }
       return
     }
     flushScriptDraft(localCommandsPersistForRepoRef.current)
+    pendingPolicy.current = null
     localCommandsRepoIdentityRef.current = repoHostIdentity
-    localCommandsPersistForRepoRef.current = onUpdateHookSettings
+    localCommandsPersistForRepoRef.current = persist
     hookSettingsDraftRef.current = next
     setHookSettingsDraft(next)
-  }, [
-    flushScriptDraft,
-    onUpdateHookSettings,
-    repo.hookSettings,
-    repoHostIdentity,
-    syncHookSettingsDraft
-  ])
+  }, [flushScriptDraft, persist, repo.hookSettings, repoHostIdentity, syncHookSettingsDraft])
 
   return {
     hookSettingsDraft,

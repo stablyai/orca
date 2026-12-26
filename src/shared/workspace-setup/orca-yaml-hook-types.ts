@@ -2,6 +2,7 @@ import type { ProjectSecretDeclaration } from '../project/project-config-types'
 
 export type SetupRunPolicy = 'ask' | 'run-by-default' | 'skip-by-default'
 export type SetupAgentStartupPolicy = 'start-immediately' | 'wait-for-setup'
+export type SetupTrustPolicy = 'always' | 'per-version'
 export type HookCommandSourcePolicy = 'shared-only' | 'local-only' | 'run-both'
 
 export type OrcaProjectCommand = {
@@ -76,6 +77,7 @@ export type RepoHookSettings = {
   mode: 'auto' | 'override'
   setupRunPolicy?: SetupRunPolicy
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
+  setupTrustPolicy?: SetupTrustPolicy
   commandSourcePolicy?: HookCommandSourcePolicy
   scripts: {
     setup: string

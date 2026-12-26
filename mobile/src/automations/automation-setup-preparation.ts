@@ -1,5 +1,8 @@
 import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../src/shared/hashing/orca-hook-content-hash'
-import { canUseRepoWideTrust } from '../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
+import {
+  canUseRepoWideTrust,
+  type OrcaHookTrustRepoRef
+} from '../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -40,7 +43,7 @@ export async function prepareAutomationSetup(args: {
   confirm: (
     prompt: OrcaHookTrustPrompt,
     trust: PersistedTrustedOrcaHooks,
-    repos: readonly { id: string }[]
+    repos: readonly OrcaHookTrustRepoRef[]
   ) => Promise<'run' | 'skip' | null>
 }): Promise<AutomationDraft | null> {
   const { client, draft, original, targets, current } = args
@@ -126,18 +129,22 @@ export async function prepareAutomationSetup(args: {
   if (!setupTrust) {
     // As desktop: approving no shared setup in an untrusted repo pins empty content, so setup the base
     // branch adds later is skipped for review instead of running unseen.
-    if (canUseRepoWideTrust(trust, repos, setup.repoId)) {
+    if (canUseRepoWideTrust(trust, repos, setup.repoId, { scriptKind: 'setup' })) {
       return readRepoHooksSetupCommand(details.value)
         ? { ...draft, setupDecision: 'run', setupTrustHash: undefined }
         : { ...draft, setupDecision: 'inherit', setupTrustHash: undefined }
     }
     return { ...draft, setupDecision: 'run', setupTrustHash: EMPTY_ORCA_HOOK_CONTENT_HASH }
   }
-  if (isOrcaHookTrusted(trust, repos, setup.repoId, 'setup', setupTrust.contentHash)) {
+  // A project grant may be revoked. Pin a version to an automation only with explicit consent.
+  if (
+    !usesVersionedOrcaHookTrust(repos, setup.repoId, 'setup') &&
+    isOrcaHookTrusted(trust, repos, setup.repoId, 'setup', setupTrust.contentHash)
+  ) {
     return {
       ...draft,
       setupDecision: 'run',
-      setupTrustHash: canUseRepoWideTrust(trust, repos, setup.repoId)
+      setupTrustHash: canUseRepoWideTrust(trust, repos, setup.repoId, { scriptKind: 'setup' })
         ? undefined
         : setupTrust.contentHash
     }
@@ -149,7 +156,7 @@ export async function prepareAutomationSetup(args: {
       repoName: setup.displayName,
       ...setupTrust,
       previouslyApproved: wasOrcaHookPreviouslyApproved(trust, setup.repoId, 'setup'),
-      versionOnly: usesVersionedOrcaHookTrust(repos, setup.repoId)
+      versionOnly: usesVersionedOrcaHookTrust(repos, setup.repoId, 'setup')
     },
     trust,
     repos
@@ -157,8 +164,9 @@ export async function prepareAutomationSetup(args: {
   if (!approved || !current()) {
     return null
   }
-  // A runtime host or multi-host repo can't save repo-wide trust, so later runs stay pinned to the approved content.
-  return approved === 'run' && (runtimeHost || usesVersionedOrcaHookTrust(repos, setup.repoId))
+  // A runtime host, multi-host repo, or per-version setup repo keeps later runs pinned to the approved content.
+  return approved === 'run' &&
+    (runtimeHost || usesVersionedOrcaHookTrust(repos, setup.repoId, 'setup'))
     ? { ...draft, setupDecision: 'run', setupTrustHash: setupTrust.contentHash }
     : { ...draft, setupDecision: approved, setupTrustHash: undefined }
 }

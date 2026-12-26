@@ -2673,6 +2673,8 @@
     "worktree.setupTrust.branchDiffersTitle",
     "worktree.setupTrust.branchSetupScript",
     "worktree.setupTrust.runOnce",
+    "worktree.setupTrust.trustVersion",
+    "worktree.setupTrust.trustVersionScope",
     "wslMove.leftOut.removeFolderConfirm",
     "wslMove.orchestrator.addOnHost",
     "wslMove.orchestrator.cancel",

@@ -184,7 +184,7 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
 
   const persistSetupHookTrust = useCallback(
     async (
-      prompt: Pick<OrcaHookTrustPrompt, 'repoId' | 'contentHash'>,
+      prompt: Pick<OrcaHookTrustPrompt, 'repoId' | 'contentHash' | 'versionOnly'>,
       alwaysTrust: boolean
     ): Promise<CreateSetupApproval | null> => {
       if (!client) {
@@ -196,11 +196,12 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
         repos,
         repoId: prompt.repoId,
         contentHash: prompt.contentHash,
-        alwaysTrust
+        alwaysTrust: alwaysTrust && !prompt.versionOnly,
+        saveVersion: alwaysTrust && prompt.versionOnly
       })
       setTrustedOrcaHooks(trusted)
       keepUi({ trustedOrcaHooks: trusted })
-      return approvedCreateSetup(repos, prompt, alwaysTrust)
+      return approvedCreateSetup(repos, prompt, alwaysTrust && !prompt.versionOnly)
     },
     [client, keepUi, repos, trustedOrcaHooks]
   )

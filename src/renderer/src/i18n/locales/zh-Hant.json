@@ -26690,7 +26690,6 @@
         "keywordTrust": "信任",
         "orcaYamlApprovalDescription": "核准共用的存放庫指令碼，讓它們無需再次確認即可執行。",
         "orcaYamlApprovalTitle": "orca.yaml 指令碼",
-        "orcaYamlApproved": "已核准",
         "orcaYamlApprovalUnavailable": "無法取得伺服器核准狀態",
         "orcaYamlNeedsApproval": "需要核准",
         "revokeOrcaYamlApproval": "撤銷核准",

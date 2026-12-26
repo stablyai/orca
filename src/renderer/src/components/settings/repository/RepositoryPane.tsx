@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useCallback, useState } from 'react'
 import type {
   OrcaHooks,
@@ -149,10 +150,16 @@ export function RepositoryPane({
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
 
-  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) => {
-    updateSelectedRepo(repo.id, {
-      hookSettings: nextSettings
-    })
+  const updateSelectedRepoHookSettings = async (nextSettings: RepoHookSettings) => {
+    try {
+      if ((await updateSelectedRepo(repo.id, { hookSettings: nextSettings })) !== false) {
+        return true
+      }
+    } catch {
+      // A rejected write and a false result both leave the saved policy unchanged.
+    }
+    toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
+    return false
   }
 
   const refreshRepoWorktrees = useCallback(

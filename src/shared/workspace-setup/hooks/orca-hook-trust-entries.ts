@@ -1,9 +1,15 @@
 import type {
   PersistedTrustedOrcaHookRepo,
-  PersistedTrustedOrcaHooks
+  PersistedTrustedOrcaHooks,
+  RepoHookSettings
 } from '../orca-yaml-hook-types'
 
 export type OrcaHookTrustKind = Exclude<keyof PersistedTrustedOrcaHookRepo, 'all'>
+
+export type OrcaHookTrustRepoRef = {
+  id: string
+  hookSettings?: Pick<RepoHookSettings, 'setupTrustPolicy'>
+}
 
 const ORCA_HOOK_TRUST_KINDS = [
   'setup',
@@ -22,12 +28,30 @@ export function isOrcaHookRepoIdOnSeveralHosts(
   return repos.filter((repo) => repo.id === repoId).length > 1
 }
 
+export function repoRequiresVersionedSetupTrust(
+  repos: readonly OrcaHookTrustRepoRef[],
+  repoId: string,
+  kind?: OrcaHookTrustKind
+): boolean {
+  if (kind !== undefined && kind !== 'setup') {
+    return false
+  }
+  return repos.some(
+    (repo) => repo.id === repoId && repo.hookSettings?.setupTrustPolicy === 'per-version'
+  )
+}
+
 export function canUseRepoWideTrust(
   trust: PersistedTrustedOrcaHooks,
-  repos: readonly { id: string }[],
-  repoId: string
+  repos: readonly OrcaHookTrustRepoRef[],
+  repoId: string,
+  options?: { scriptKind?: OrcaHookTrustKind }
 ): boolean {
   // Why: with the id on two hosts, trusting one row's script could run the other's unseen.
+  // Per-version setup trust opts out of repo-wide approval for setup scripts specifically.
+  if (options?.scriptKind === 'setup' && repoRequiresVersionedSetupTrust(repos, repoId, 'setup')) {
+    return false
+  }
   return Boolean(trust[repoId]?.all) && !isOrcaHookRepoIdOnSeveralHosts(repos, repoId)
 }
 
@@ -37,18 +61,21 @@ export function canUseRepoWideTrust(
  */
 export function isOrcaHookRepoTrusted(
   trust: PersistedTrustedOrcaHooks,
-  repos: readonly { id: string }[],
+  repos: readonly OrcaHookTrustRepoRef[],
   repoId: string,
   { sharedFolderArchive = false }: { sharedFolderArchive?: boolean } = {}
 ): boolean {
   if (canUseRepoWideTrust(trust, repos, repoId)) {
     return true
   }
+  const versionedSetup = repoRequiresVersionedSetupTrust(repos, repoId)
   return (
     !sharedFolderArchive &&
     !isOrcaHookRepoIdOnSeveralHosts(repos, repoId) &&
     ORCA_HOOK_TRUST_KINDS.some(
-      (kind) => approvedOrcaHookContentHashes(trust, repoId, kind).length > 0
+      (kind) =>
+        !(versionedSetup && kind === 'setup') &&
+        approvedOrcaHookContentHashes(trust, repoId, kind).length > 0
     )
   )
 }

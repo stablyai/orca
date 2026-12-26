@@ -13,16 +13,26 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { canUseRepoWideTrust } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import {
+  approvedOrcaHookContentHashes,
+  canUseRepoWideTrust
+} from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type {
+  PersistedTrustedOrcaHooks,
+  SetupTrustPolicy
+} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+
+export type OrcaYamlApprovalKind = 'always' | 'version' | 'partial' | 'none'
 
 export type OrcaYamlApprovalState = {
   isPairedHost: boolean
   pairedTrustLoading: boolean
   pairedTrustError: boolean
   retryPairedTrust: () => void
+  approvalKind: OrcaYamlApprovalKind
   isApproved: boolean
   hasPartialApproval: boolean
+  repoWideApproved: boolean
   refreshDesktopResidue: () => void
 }
 
@@ -36,7 +46,12 @@ function hasNonEmptyEntry(
 
 export function useOrcaYamlApprovalState(
   repoId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  options?: {
+    setupTrustPolicy?: SetupTrustPolicy
+    hasSharedSetup?: boolean
+    currentSetupContentHash?: string | null
+  }
 ): OrcaYamlApprovalState {
   const host = parseExecutionHostId(hostId)
   const isPairedHost = host?.kind === 'runtime'
@@ -161,8 +176,11 @@ export function useOrcaYamlApprovalState(
     (pairedTrustState.trustKey !== trustKey || pairedTrustState.status === 'loading')
   const pairedTrustError =
     isPairedHost && pairedTrustState.trustKey === trustKey && pairedTrustState.status === 'error'
+  const setupTrustPolicy = options?.setupTrustPolicy ?? 'always'
+  const hasSharedSetup = options?.hasSharedSetup ?? true
+  const currentSetupContentHash = options?.currentSetupContentHash ?? null
   // Why canUseRepoWideTrust: matches worker-start --on and lets partial/versioned entries upgrade to Always trust.
-  const { isApproved, hasPartialApproval } = useMemo(() => {
+  const { approvalKind, isApproved, hasPartialApproval, repoWideApproved } = useMemo(() => {
     const trustedOrcaHooks: PersistedTrustedOrcaHooks = isPairedHost
       ? pairedTrustState.trustKey === trustKey && pairedTrustState.trust
         ? pairedTrustState.trust
@@ -171,16 +189,47 @@ export function useOrcaYamlApprovalState(
         ? { [repoId]: repoTrust }
         : {}
     const trustRepos = [...reposForPairedHookTrustHost(repos, hostId)]
-    const approved = canUseRepoWideTrust(trustedOrcaHooks, trustRepos, repoId)
+    const broadApproval = canUseRepoWideTrust(trustedOrcaHooks, trustRepos, repoId)
+    const approvedSetupHashes = approvedOrcaHookContentHashes(trustedOrcaHooks, repoId, 'setup')
+    const setupVersionApproved =
+      currentSetupContentHash !== null
+        ? approvedSetupHashes.includes(currentSetupContentHash)
+        : setupTrustPolicy !== 'per-version' && approvedSetupHashes.length > 0
     const hasLegacyDesktopResidue =
       isPairedHost &&
       !hasDesktopRepoWithSameId &&
       (Boolean(repoTrust && Object.keys(repoTrust).length > 0) ||
         (desktopResidueState.repoId === repoId && desktopResidueState.hasResidue))
+    const hasAnyApproval = hasNonEmptyEntry(trustedOrcaHooks, repoId) || hasLegacyDesktopResidue
+    let nextApprovalKind: OrcaYamlApprovalKind
+    if (setupTrustPolicy === 'per-version') {
+      if (hasSharedSetup && setupVersionApproved) {
+        nextApprovalKind = 'version'
+      } else if (!hasSharedSetup && broadApproval) {
+        nextApprovalKind = 'always'
+      } else if (hasAnyApproval) {
+        nextApprovalKind = 'partial'
+      } else {
+        nextApprovalKind = 'none'
+      }
+    } else if (broadApproval) {
+      nextApprovalKind = 'always'
+    } else if (setupVersionApproved) {
+      nextApprovalKind = 'version'
+    } else if (hasAnyApproval) {
+      nextApprovalKind = 'partial'
+    } else {
+      nextApprovalKind = 'none'
+    }
+    const nextIsApproved =
+      setupTrustPolicy === 'per-version' && hasSharedSetup
+        ? nextApprovalKind === 'version'
+        : nextApprovalKind === 'always'
     return {
-      isApproved: approved,
-      hasPartialApproval:
-        !approved && (hasNonEmptyEntry(trustedOrcaHooks, repoId) || hasLegacyDesktopResidue)
+      repoWideApproved: broadApproval,
+      approvalKind: nextApprovalKind,
+      isApproved: nextIsApproved,
+      hasPartialApproval: hasAnyApproval && !nextIsApproved
     }
   }, [
     repos,
@@ -191,7 +240,10 @@ export function useOrcaYamlApprovalState(
     desktopResidueState,
     repoTrust,
     repoId,
-    hostId
+    hostId,
+    setupTrustPolicy,
+    hasSharedSetup,
+    currentSetupContentHash
   ])
 
   return {
@@ -199,8 +251,10 @@ export function useOrcaYamlApprovalState(
     pairedTrustLoading,
     pairedTrustError,
     retryPairedTrust: () => setRetry((n) => n + 1),
+    approvalKind,
     isApproved,
     hasPartialApproval,
+    repoWideApproved,
     refreshDesktopResidue
   }
 }
