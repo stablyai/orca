@@ -151,7 +151,7 @@ export async function chooseWorkerFollowUpPlacement(
           earlierWork: earlierWork(db, latest),
           reopen: (dispatchId, launchPreferences) =>
             reopenWorkerTerminal(
-              runtime,
+              runtime.parts.mobileTerminals,
               worktreeId,
               session,
               dispatchId,

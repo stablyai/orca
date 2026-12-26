@@ -41,7 +41,7 @@ export async function openClosedWorkerTerminal(
     return { kind: 'terminal', handle: held }
   }
   const reopened = await reopenWorkerTerminal(
-    runtime,
+    runtime.parts.mobileTerminals,
     resource.worktree_id,
     session,
     mutationId,

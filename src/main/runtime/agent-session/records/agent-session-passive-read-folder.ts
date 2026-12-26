@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { agentSessionPinnedLaunchDirectory } from './agent-session-record-launch-directory'
 
@@ -22,6 +23,25 @@ export async function chatPassiveReadFolder(
     )
   }
   return folder
+}
+
+/** Whether a turn nobody asked for would boot the stopped distro this chat runs in. */
+export async function isChatDistroAsleep(
+  record: Pick<AgentSessionRecord, 'launchDirectory' | 'location'>,
+  resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+): Promise<boolean> {
+  if (process.platform !== 'win32') {
+    return false
+  }
+  const { workspaceId, wslDistro } = record.location
+  const launchDirectory =
+    record.launchDirectory ??
+    // A stopped distro can fail the lookup; the id still names the folder.
+    (await resolveWorkspacePath?.(workspaceId).catch(() => undefined)) ??
+    splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+  // Read as a pin, so a moved chat's drive letter that leads elsewhere now counts as its share.
+  const folder = agentSessionPinnedLaunchDirectory({ ...record, launchDirectory }) ?? ''
+  return (await blockedWslDistroForPath(folder, wslDistro)) !== null
 }
 
 /** Whether a chat's folder is still there. */
