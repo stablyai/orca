@@ -123,6 +123,14 @@ export const richMarkdownTableCells = [TableHeader, TableCell].map((cell) =>
   })
 )
 
+const LIST_TYPES = new Set(['bulletList', 'orderedList', 'taskList'])
+
+// Why: Tiptap passes each block of a multi-block cell on its own, and rendering a bare node renders only its children,
+// which drops a list's numbers and runs its items together.
+function withListMarkers(nodes: JSONContent | JSONContent[]): JSONContent | JSONContent[] {
+  return !Array.isArray(nodes) && LIST_TYPES.has(nodes.type ?? '') ? [nodes] : nodes
+}
+
 const RichMarkdownTable = Table.extend({
   markdownTokenizer:
     tokenizer && typeof tokenizer !== 'function'
@@ -159,7 +167,7 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
       const table = renderTableToMarkdown(splitMergedCells(node), {
         ...h,
         renderChildren: (nodes, separator) => {
-          const markdown = h.renderChildren(nodes, separator)
+          const markdown = h.renderChildren(withListMarkers(nodes), separator)
           return markdown.includes('|') ||
             (markdown.includes('`') && /  |[^\S \r\n]/.test(markdown))
             ? renderCell(markdown, htmlSuperscriptLinks, save)
