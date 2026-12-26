@@ -67,7 +67,9 @@ export function createOpenUnstagedDiff(
             skippedConflicts: undefined,
             conflictReview: undefined,
             isPreview: updatedPreview,
-            ...(options?.repoPath ? { repoPath: options.repoPath } : {}),
+            // Replace, never keep, the previous repository scope: reopening from the root
+            // repository must not keep reading the nested one the tab was opened from.
+            repoPath: options?.repoPath || undefined,
             ...contentOwner
           })
           return {

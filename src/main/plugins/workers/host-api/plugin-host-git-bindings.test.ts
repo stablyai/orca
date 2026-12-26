@@ -6,6 +6,7 @@ import {
   projectGitStatusAnswer
 } from './plugin-host-git-bindings'
 import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
+import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import { PluginHostCallError, UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
 import { BranchSwitchRefusedError } from '../../../git/worktrees/checkout/branch-switch'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
@@ -148,6 +149,55 @@ it('TC-013-2 an over-long subject is cut before the answer leaves the host', () 
   expect(answer.commits[0].subject).toHaveLength(PLUGIN_GIT_SUBJECT_MAX_LENGTH)
 })
 
+it('TC-006 marks exactly the entries Git reports as conflicted', () => {
+  const answer = projectGitStatusAnswer({
+    entries: [
+      { path: 'a.txt', status: 'modified', area: 'unstaged', conflictKind: 'both_modified' },
+      { path: 'b.txt', status: 'modified', area: 'unstaged' }
+    ]
+  })
+
+  expect(answer.entries.map(({ conflicted }) => conflicted)).toEqual([true, false])
+})
+
+/** The git.status binding plus the runtime call it makes, for one prepared call. */
+function gitStatus(entries: Record<string, unknown>[]) {
+  const runtimeRpc = vi.fn().mockResolvedValue({ entries })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service.
+  const services = { runtimeRpc } as unknown as PluginHostServices
+  const ctx: PluginHostMethodContext = {
+    pluginId: 'plugin-1',
+    surface: 'worker',
+    services,
+    scope: UNSCOPED_PLUGIN_HOST_CALL
+  }
+  const prepare = (params: Record<string, unknown>) =>
+    PLUGIN_GIT_HOST_HANDLERS['git.status'].prepare(params)
+  const run = async (params: Record<string, unknown>) => {
+    const prepared = prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+  return { runtimeRpc, prepare, run }
+}
+
+describe('git.status conflicted flag', () => {
+  it('TC-006 keeps the flag on the answer the plugin schema validates', async () => {
+    const { run } = gitStatus([
+      { path: 'a.txt', status: 'modified', area: 'unstaged', conflictKind: 'both_modified' },
+      { path: 'b.txt', status: 'modified', area: 'unstaged' }
+    ])
+
+    const result = await run({ workspaceId: 'ws-1', repo: '' })
+
+    expect(result).toMatchObject({
+      value: { entries: [{ conflicted: true }, { conflicted: false }] }
+    })
+  })
+})
+
 /** The git.diff binding plus the runtime calls it makes, for one prepared call. */
 function gitDiff(routes: Record<string, unknown>) {
   const runtimeRpc = vi.fn(async (method: string, _params?: unknown) => {
@@ -175,6 +225,55 @@ function gitDiff(routes: Record<string, unknown>) {
     runtimeRpc.mock.calls.filter(([called]) => called === method).map(([, params]) => params)
   return { runtimeRpc, run, callOf }
 }
+
+describe('git.commitFiles', () => {
+  const runCommitFiles = (answer: unknown) => {
+    const runtimeRpc = vi.fn(async () => answer)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service.
+    const services = { runtimeRpc } as unknown as PluginHostServices
+    const ctx: PluginHostMethodContext = {
+      pluginId: 'plugin-1',
+      surface: 'worker',
+      services,
+      scope: UNSCOPED_PLUGIN_HOST_CALL
+    }
+    const prepared = PLUGIN_GIT_HOST_HANDLERS['git.commitFiles'].prepare({
+      workspaceId: 'ws-1',
+      repo: '',
+      sha: 'a'.repeat(40)
+    })
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+
+  it('TC-021-1 refuses a sha the repository does not have', async () => {
+    await expect(
+      runCommitFiles({
+        summary: { commitOid: 'a'.repeat(40), parentOid: null, status: 'invalid-commit' },
+        entries: []
+      })
+    ).rejects.toMatchObject({ code: 'action_failed' })
+  })
+
+  it('TC-021-2 refuses an unreadable change list instead of reporting an empty one', async () => {
+    await expect(
+      runCommitFiles({
+        summary: { commitOid: 'a'.repeat(40), parentOid: null, status: 'error' },
+        entries: []
+      })
+    ).rejects.toMatchObject({ code: 'action_failed' })
+  })
+
+  it('TC-021-3 keeps a ready comparison with no entries', async () => {
+    const answer = {
+      summary: { commitOid: 'a'.repeat(40), parentOid: null, status: 'ready' },
+      entries: []
+    }
+    await expect(runCommitFiles(answer)).resolves.toEqual({ value: { entries: [] } })
+  })
+})
 
 describe('git.diff', () => {
   const diffAnswer = { kind: 'text', originalContent: 'old', modifiedContent: 'new' }
@@ -486,6 +585,76 @@ describe('Git writes', () => {
   })
 })
 
+type GitFileWriteName = 'git.stage' | 'git.unstage' | 'git.discard'
+
+/** The file-write binding plus the runtime call it makes, for one prepared call. */
+function gitFileWrite(name: GitFileWriteName, services?: PluginHostServices) {
+  const runtimeRpc = vi.fn<PluginRuntimeRpc>(async () => ({ ok: true }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service (or none, to test the refusal).
+  const hostServices = services ?? ({ runtimeRpc } as unknown as PluginHostServices)
+  const ctx: PluginHostMethodContext = {
+    pluginId: 'plugin-1',
+    surface: 'worker',
+    services: hostServices,
+    scope: UNSCOPED_PLUGIN_HOST_CALL
+  }
+  const run = async (params: Record<string, unknown>) => {
+    const prepared = PLUGIN_GIT_HOST_HANDLERS[name].prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+  return { runtimeRpc, run }
+}
+
+describe('Git file writes', () => {
+  const routes = [
+    ['git.stage', 'git.bulkStage'],
+    ['git.unstage', 'git.bulkUnstage'],
+    ['git.discard', 'git.bulkDiscard']
+  ] as const
+
+  it.each(routes)('TC-008-1 routes %s to %s with the repository named', async (name, method) => {
+    const { runtimeRpc, run } = gitFileWrite(name)
+
+    await expect(
+      run({ workspaceId: 'ws-1', repo: 'pkg/sub', paths: ['a.ts', 'b.txt'] })
+    ).resolves.toEqual({ value: { ok: true } })
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      method,
+      { worktree: 'id:ws-1', repoPath: 'pkg/sub', filePaths: ['a.ts', 'b.txt'] },
+      expect.objectContaining({ plugin: { key: 'plugin-1', name: 'plugin-1' } })
+    )
+  })
+
+  it.each(routes)(
+    'TC-008-2 validates the root with repoPath when %s names the workspace root',
+    async (name, method) => {
+      const { runtimeRpc, run } = gitFileWrite(name)
+
+      await expect(run({ workspaceId: 'ws-1', repo: '', paths: ['a.ts'] })).resolves.toEqual({
+        value: { ok: true }
+      })
+      // The method too: a root write that routes to another bulk call would pass a params-only check.
+      expect(runtimeRpc).toHaveBeenCalledWith(
+        method,
+        { worktree: 'id:ws-1', repoPath: '.', filePaths: ['a.ts'] },
+        expect.anything()
+      )
+    }
+  )
+
+  it.each(routes)('TC-008-3 answers unavailable when this host cannot run %s', async (name) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty service set is what a host without a runtime hands a binding.
+    const { run } = gitFileWrite(name, {} as unknown as PluginHostServices)
+
+    await expect(run({ workspaceId: 'ws-1', repo: '', paths: ['a.ts'] })).rejects.toMatchObject({
+      code: 'unavailable'
+    })
+  })
+})
+
 describe('partly answered reads', () => {
   const runWith = async (
     name: 'git.status' | 'git.diff',
@@ -542,5 +711,151 @@ describe('partly answered reads', () => {
         }
       )
     ).rejects.toMatchObject({ code: 'action_failed', message: 'this diff is too large to read' })
+  })
+})
+
+type GitCommitName = 'git.commit' | 'git.generateCommitMessage'
+
+/** The commit binding plus the runtime calls it makes, for one prepared call. */
+function gitCommitBindings(
+  name: GitCommitName,
+  runtime: (method: string, params: unknown) => Promise<unknown>
+) {
+  const runtimeRpc = vi.fn<PluginRuntimeRpc>(runtime)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service.
+  const services = { runtimeRpc } as unknown as PluginHostServices
+  const ctx: PluginHostMethodContext = {
+    pluginId: 'plugin-1',
+    surface: 'worker',
+    services,
+    scope: UNSCOPED_PLUGIN_HOST_CALL
+  }
+  const run = async (params: Record<string, unknown>) => {
+    const prepared = PLUGIN_GIT_HOST_HANDLERS[name].prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+  return { runtimeRpc, run }
+}
+
+describe('git.commit', () => {
+  it('TC-019-1 never reports an unrelated HEAD when an older host omits the commit id', async () => {
+    const { runtimeRpc, run } = gitCommitBindings('git.commit', async (method) =>
+      method === 'git.commit'
+        ? { success: true }
+        : { items: [{ id: 'c'.repeat(40) }], hasMore: false }
+    )
+
+    await expect(run({ workspaceId: 'ws-1', repo: 'pkg/sub', message: 'fix: x' })).resolves.toEqual(
+      { value: { ok: true, sha: null } }
+    )
+    expect(runtimeRpc.mock.calls.map(([method]) => method)).toEqual(['git.commit'])
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      'git.commit',
+      { worktree: 'id:ws-1', repoPath: 'pkg/sub', message: 'fix: x' },
+      expect.objectContaining({ plugin: { key: 'plugin-1', name: 'plugin-1' } })
+    )
+  })
+
+  it('TC-019-2 validates the root with repoPath when the commit names the workspace root', async () => {
+    const { runtimeRpc, run } = gitCommitBindings('git.commit', async () => ({ success: true }))
+
+    await expect(run({ workspaceId: 'ws-1', repo: '', message: 'fix: x' })).resolves.toEqual({
+      value: { ok: true, sha: null }
+    })
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      'git.commit',
+      { worktree: 'id:ws-1', repoPath: '.', message: 'fix: x' },
+      expect.anything()
+    )
+  })
+
+  it('TC-019-5 answers the commit id the runtime captured, without a second read', async () => {
+    const sha = 'a'.repeat(40)
+    const { runtimeRpc, run } = gitCommitBindings('git.commit', async () => ({
+      success: true,
+      sha
+    }))
+
+    await expect(run({ workspaceId: 'ws-1', repo: '', message: 'fix: x' })).resolves.toEqual({
+      value: { ok: true, sha }
+    })
+    expect(runtimeRpc.mock.calls.map(([method]) => method)).toEqual(['git.commit'])
+  })
+
+  it('TC-019-6 keeps a completed commit when the history read fails', async () => {
+    const { runtimeRpc, run } = gitCommitBindings('git.commit', async (method) => {
+      if (method === 'git.history') {
+        throw new Error('paired server disconnected')
+      }
+      return { success: true }
+    })
+
+    // The commit landed; only its id is unknown, so the answer reports it as null.
+    await expect(run({ workspaceId: 'ws-1', repo: '', message: 'fix: x' })).resolves.toEqual({
+      value: { ok: true, sha: null }
+    })
+    expect(runtimeRpc.mock.calls.map(([method]) => method)).toEqual(['git.commit'])
+  })
+
+  it('TC-019-3 keeps the reason Git refused the commit and never reads HEAD', async () => {
+    const { runtimeRpc, run } = gitCommitBindings('git.commit', async () => ({
+      success: false,
+      error: 'nothing to commit, working tree clean'
+    }))
+
+    await expect(run({ workspaceId: 'ws-1', repo: '', message: 'fix: x' })).rejects.toMatchObject({
+      code: 'action_failed',
+      message: 'nothing to commit, working tree clean'
+    })
+    expect(runtimeRpc.mock.calls.map(([method]) => method)).toEqual(['git.commit'])
+  })
+})
+
+describe('git.generateCommitMessage', () => {
+  it('TC-019-1 reads the named repository and projects the generated message', async () => {
+    const { runtimeRpc, run } = gitCommitBindings('git.generateCommitMessage', async () => ({
+      success: true,
+      message: 'fix: x',
+      agentLabel: 'Codex'
+    }))
+
+    await expect(run({ workspaceId: 'ws-1', repo: 'pkg/sub' })).resolves.toEqual({
+      value: { success: true, message: 'fix: x' }
+    })
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      'git.generateCommitMessage',
+      { worktree: 'id:ws-1', repoPath: 'pkg/sub' },
+      expect.anything()
+    )
+  })
+
+  it('TC-019-3 keeps the failure reason and the canceled flag, dropping host-only fields', async () => {
+    const { run } = gitCommitBindings('git.generateCommitMessage', async () => ({
+      success: false,
+      error: 'Generation canceled.',
+      canceled: true,
+      errorCode: 'canceled'
+    }))
+
+    await expect(run({ workspaceId: 'ws-1', repo: '' })).resolves.toEqual({
+      value: { success: false, error: 'Generation canceled.', canceled: true }
+    })
+  })
+
+  it('TC-019-4 cuts a generated message at the public result bound instead of failing it', async () => {
+    const { run } = gitCommitBindings('git.generateCommitMessage', async () => ({
+      success: true,
+      message: 'a'.repeat(5000)
+    }))
+
+    const answer = await run({ workspaceId: 'ws-1', repo: '' })
+    expect(answer?.value).toEqual({ success: true, message: 'a'.repeat(4096) })
+    // The answer the worker receives must pass its own result schema.
+    expect(
+      PLUGIN_HOST_API['git.generateCommitMessage'].result.safeParse(answer?.value).success
+    ).toBe(true)
   })
 })

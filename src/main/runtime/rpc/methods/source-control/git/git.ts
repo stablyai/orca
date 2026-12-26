@@ -237,7 +237,7 @@ export const GIT_METHODS = [
     params: GitCommit,
     handler: (params, context) =>
       rememberClientWrite('git.commit', params.clientWriteId, context, () =>
-        context.runtime.commitRuntimeGit(params.worktree, params.message)
+        context.runtime.commitRuntimeGit(params.worktree, params.message, params.repoPath)
       )
   }),
   ...GIT_COMMIT_MESSAGE_GENERATION_METHODS,
@@ -254,8 +254,8 @@ export const GIT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitBulkStage,
-    handler: async (params, { runtime }) =>
-      runtime.bulkStageRuntimeGitPaths(params.worktree, params.filePaths, params.scope)
+    handler: async ({ worktree, filePaths, scope, repoPath }, { runtime }) =>
+      runtime.bulkStageRuntimeGitPaths(worktree, filePaths, scope, repoPath)
   }),
   defineGitUserActMethod({
     name: 'git.resolveConflict',
@@ -278,8 +278,8 @@ export const GIT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitBulkPaths,
-    handler: async (params, { runtime }) =>
-      runtime.bulkUnstageRuntimeGitPaths(params.worktree, params.filePaths)
+    handler: async ({ worktree, filePaths, repoPath }, { runtime }) =>
+      runtime.bulkUnstageRuntimeGitPaths(worktree, filePaths, repoPath)
   }),
   defineGitUserActMethod({
     name: 'git.discard',
@@ -294,8 +294,8 @@ export const GIT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitBulkDiscard,
-    handler: async (params, { runtime }) =>
-      runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths, params.stagedPaths)
+    handler: async ({ worktree, filePaths, stagedPaths, repoPath }, { runtime }) =>
+      runtime.bulkDiscardRuntimeGitPaths(worktree, filePaths, stagedPaths, repoPath)
   }),
   ...GIT_REMOTE_METHODS,
   ...GIT_REMOTE_URL_METHODS

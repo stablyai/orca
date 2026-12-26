@@ -12,6 +12,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-pathspec'
+import { waitForIndexLockRelease } from '../status/status-index-lock-wait'
 import type { BulkDiscardResult } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
@@ -41,6 +42,10 @@ export async function discardChanges(
     )
     const intentToAdd =
       emptyIndexEntry && (await listIntentToAddPaths(worktreePath, [filePath], options)).size > 0
+    // Only a tracked path rewrites the index; removing an untracked file never touches it.
+    if (tracked) {
+      await waitForIndexLockRelease(worktreePath, options, { forWrite: true })
+    }
     if (tracked && !intentToAdd) {
       const beforeStart = guardTrackedRestore(
         worktreePath,
@@ -105,6 +110,7 @@ export async function bulkDiscardChanges(
     return { refused: [] }
   }
 
+  await waitForIndexLockRelease(worktreePath, options, { forWrite: true })
   try {
     assertPathsWithinWorktree(worktreePath, filePaths)
 

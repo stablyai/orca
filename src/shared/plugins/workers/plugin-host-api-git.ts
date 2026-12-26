@@ -24,6 +24,8 @@ export const PLUGIN_GIT_MAX_LIMIT = GIT_HISTORY_MAX_LIMIT
 export const PLUGIN_GIT_MAX_SKIP = 100_000
 /** Subject length the result accepts; a longer one is cut to this before it leaves the host. */
 export const PLUGIN_GIT_SUBJECT_MAX_LENGTH = 4096
+/** A generated commit message is public text; the result schema bounds it here. */
+export const PLUGIN_GIT_MESSAGE_MAX_LENGTH = 4096
 /** Author length the result accepts; a longer one is cut to this before it leaves the host. */
 export const PLUGIN_GIT_AUTHOR_MAX_LENGTH = 512
 /** Ref-name length the result accepts; a branch is a path below `refs/heads/`, so it can be long. */
@@ -79,7 +81,8 @@ const historyResult = lazyZodSchema(() =>
     commits: z.array(
       z.object({
         sha,
-        parents: z.array(sha).max(64),
+        // An octopus merge may name any number of parents; a cap here fails the whole page.
+        parents: z.array(sha),
         /** Author name; absent when the host could not read it. */
         author: z.string().max(PLUGIN_GIT_AUTHOR_MAX_LENGTH).nullable(),
         /** Epoch milliseconds of the commit, as the host's history rows carry it. */
@@ -149,7 +152,9 @@ const statusResult = lazyZodSchema(() =>
         oldPath: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH).nullable(),
         /** Lines this row adds; null when the host did not count them. */
         added: z.number().int().nonnegative().nullable(),
-        removed: z.number().int().nonnegative().nullable()
+        removed: z.number().int().nonnegative().nullable(),
+        /** Git left this path unmerged; older hosts omit the flag (absent means not conflicted). */
+        conflicted: z.boolean().optional()
       })
     ),
     head: z.string().max(128).nullable(),
@@ -216,6 +221,25 @@ const diffResult = lazyZodSchema(() =>
     modifiedContent: z.string(),
     path: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH)
   })
+)
+
+const generateCommitMessageParams = lazyZodSchema(() =>
+  z.strictObject({ workspaceId, repo: repoPath })
+)
+const generateCommitMessageResult = lazyZodSchema(() =>
+  z.union([
+    z.object({
+      success: z.literal(true),
+      /** The generated commit message; the plugin shows it in the commit box for review. */
+      message: z.string().max(PLUGIN_GIT_MESSAGE_MAX_LENGTH)
+    }),
+    z.object({
+      success: z.literal(false),
+      /** Why generation failed, in English; a canceled run also sets `canceled`. */
+      error: z.string().max(4096),
+      canceled: z.boolean().optional()
+    })
+  ])
 )
 
 export const PLUGIN_GIT_API = {
@@ -292,5 +316,16 @@ export const PLUGIN_GIT_API = {
     surfaces: WORKER_ONLY,
     params: diffParams,
     result: diffResult
+  }),
+  'git.generateCommitMessage': spec({
+    summary:
+      "Summarizes the staged changes of the named repository as a commit message, with the host owner's AI agent settings.",
+    since: 17,
+    scope: 'any-workspace',
+    capability: 'workspace:read',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: generateCommitMessageParams,
+    result: generateCommitMessageResult
   })
 }

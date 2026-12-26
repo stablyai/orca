@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from './git-metadata-path'
 
 describe('resolveGitMetadataPath', () => {
+  it('strips a long terminator run but keeps a pathname that ends in spaces', () => {
+    const value = `metadata  ${'\r\n'.repeat(20_000)}`
+
+    expect(resolveGitMetadataPath('/repo', value, { platform: 'linux' })).toBe('/repo/metadata  ')
+  })
+
   it('maps a drvfs pointer to its drive spelling on a Windows host with no distro context', () => {
     expect(
       resolveGitMetadataPath(
