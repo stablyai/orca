@@ -11,6 +11,7 @@ import { back, look, make, update, use, NEW, OLD } from './from-323.mjs'
 import { cases, verdict } from './mv.mjs'
 import { install } from './offline-chats.mjs'
 import { record } from './settle.mjs'
+import { logHistories } from './history.mjs'
 import { useSharePaths } from './saved-paths.mjs'
 import * as u from './update-323-auto.mjs'
 const { step, log, js, sleep } = q, { TAG, W, P, short } = u, off = { ORCA_WSL_MOVE_AUTO: '0' }, ON = { ...off, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }
@@ -30,7 +31,7 @@ async function known50(p) { const o = await openIt(p); if (!o?.id) throw new Err
 /** the saved session id of every pane of the project's terminals */
 const layout = (p) => js(`const w=Object.values(g().worktreesByRepo).flat().find(x=>x.path===A.p);if(!w)return 'NOT LISTED';return (g().tabsByWorktree[w.id]||[]).map(t=>[t.id.slice(0,8),t.ptyId??null,g().terminalLayoutsByTabId?.[t.id]?.ptyIdsByLeafId??null])`, { p }).catch(String)
 async function measure(t, p, folder = true) {
-  log(`LAYOUT ${t}, before it is opened ` + short(await layout(p), 1500))
+  logHistories(`${t}, before it is opened`, TAG, 'LINE50QA'); log(`LAYOUT ${t}, before it is opened ` + short(await layout(p), 1500))
   const o = await openIt(p).catch(String); await sleep(6000); const tab = await q.click(q.rect(`[...document.querySelectorAll('[data-tab-id]')].find(e=>e.getClientRects().length&&!/^(a\\.txt)/.test(e.innerText.trim()))`)); await sleep(4000)
   const b = String(await buffer()), vis = String(await js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('\\n')`)), disk = saved(), meta = await js(`const id=g().activeWorktreeId;return (g().tabsByWorktree[id]||[]).map(t=>[t.title,t.cwd??t.startupCwd??null,!!t.ptyId])`); await q.shot(file(`${t}-terminal`))
   let pwd = null; if (folder) { await enter('pwd'); const x = String(await buffer()); pwd = x.split('\n').slice(-4).join(' / ') }

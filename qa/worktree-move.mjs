@@ -2,6 +2,7 @@
 // Moved; refused (open chat, busy terminal, changes, late commit, executable file); failed half way; Orca killed at fixed points; put back without losing a file
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { logHistories } from './history.mjs'
 import * as q from './lib.mjs'
 import { asPrerelease } from './released.mjs'
 import { app } from './repoint.mjs'
@@ -315,15 +316,15 @@ export async function runWindow() {
   log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
 }
 /** what loses the text and folder of the terminal: the offline start, the stopped distro, or the move. No button is used, so main can do it too */
-export async function runText({ offline = true, stop = true } = {}) {
+export async function runText({ offline = true, stop = true, quit = false } = {}) {
   app(); const name = 'm-go'; FULL = [name]; NAMES = [name, 'm-ctl']
   try {
-    await prepare(); await terminal(oldFolder(name, 'a')); log('TEXT before the quit ' + J(await allLines(), 1500)); const before = await look(name); await saved(); await kill()
+    await prepare(); await terminal(oldFolder(name, 'a')); log('TEXT before the quit ' + J(await allLines(), 1500)); const before = await look(name); await saved(); if (quit) log('quit normally ' + String(await q.quitApp().catch(String)).slice(0, 80)); else await kill(); logHistories('after the end of Orca', TAG, 'MARK-' + name)
     asPrerelease(); OFF = { ...OFF, ORCA_QA_WSL_BRIDGE_OFFLINE: offline ? 'on' : 'off' }; await start('start again'); const now = await js('return g().wslBridgeOffline===true'); log('PROOF wslBridgeOffline=' + now); if (now !== offline) setup('the offline switch is not as asked')
-    await open(oldFolder(name, 'a')); await sleep(4000); log('TEXT after the start ' + J(await allLines(), 1500)); await q.shot('after-the-start')
+    await open(oldFolder(name, 'a')); await sleep(4000); log('TEXT after the start ' + J(await allLines(), 1500)); await q.shot('after-the-start'); logHistories('after it was opened', TAG, 'MARK-' + name)
     if (stop) { log('stop ' + await q.stopDistro('qarun')); await sleep(20000); log('TEXT distro stopped ' + J(await allLines(), 1500)); q.hold('qarun') }
-    const { request, targets } = await ask(name), answer = await move(name, request); if (answer.outcome !== 'restarting') setup('move not accepted ' + J(answer)); await comesBack(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name); await sleep(10000)
-    await moved(`m-go moved, offline ${offline}, distro stopped before ${stop}`, name, before, targets)
+    const { request, targets } = await ask(name), answer = await move(name, request); if (answer.outcome !== 'restarting') setup('move not accepted ' + J(answer)); await comesBack(name); log(killAll()); await sleep(4000); logHistories('after the move, before the start', TAG, 'MARK-' + name); await start('start after the move'); await finished(name); await sleep(10000)
+    await moved(`m-go moved, offline ${offline}, distro stopped before ${stop}, normal quit ${quit}`, name, before, targets); logHistories('at the end', TAG, 'MARK-' + name)
   } catch (error) { const line = `RESULT terminal text: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
   log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
 }
