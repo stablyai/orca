@@ -15,6 +15,7 @@ export type MobileWake = Pick<Wake, 'onSessionLaunched' | 'skipClaimKeys'> & {
 }
 type PendingWake = Pick<MobileWake, 'skipClaimKeys' | 'onSessionLaunched'> & {
   claims: ReadonlyMap<string, string>
+  placedClaims: Map<string, string>
   release: () => void
 }
 type Activation = {
@@ -23,7 +24,7 @@ type Activation = {
   desktopRequested: boolean
   wake?: PendingWake
   hasFreshClaims: boolean
-  phonePlacedClaims?: ReadonlyMap<string, string>
+  phoneRequested: boolean
 }
 
 const inFlight = new Map<string, Activation>()
@@ -33,21 +34,24 @@ const pendingWakes = new Map<string, PendingWake>()
 // same pane still represents the requested conversation on its original host.
 function rememberWake(
   owner: string,
-  { requestedRecords, onSessionLaunched, skipClaimKeys }: MobileWake
+  { requestedRecords, onSessionLaunched, skipClaimKeys, placedClaims: placed }: MobileWake
 ) {
   pendingWakes.get(owner)?.release()
   const claims = new Map(
     requestedRecords.map((record) => [record.paneKey, getProviderSessionClaimKey(record)] as const)
   )
+  const placedClaims = new Map(placed)
   const pruneClaims = () => {
     const current = useAppStore.getState().sleepingAgentSessionsByPaneKey
-    for (const [key, claim] of claims) {
-      const record = current[key]
-      if (!record || getProviderSessionClaimKey(record) !== claim) {
-        claims.delete(key)
+    for (const group of [claims, placedClaims]) {
+      for (const [key, claim] of group) {
+        const record = current[key]
+        if (!record || getProviderSessionClaimKey(record) !== claim) {
+          group.delete(key)
+        }
       }
     }
-    if (claims.size === 0) {
+    if (!claims.size && !placedClaims.size) {
       pending.release()
     }
   }
@@ -56,6 +60,7 @@ function rememberWake(
     onSessionLaunched,
     skipClaimKeys,
     claims,
+    placedClaims,
     release: () => {
       unsubscribe()
       if (pendingWakes.get(owner) === pending) {
@@ -92,7 +97,7 @@ export function queueWorktreeActivation(
     existing.desktopRequested ||= !mobileWake
     if (mobileWake) {
       existing.hasFreshClaims = true
-      existing.phonePlacedClaims = mobileWake.placedClaims
+      existing.phoneRequested = true
     }
     existing.wake = wake ?? existing.wake
     return existing.gate
@@ -129,15 +134,10 @@ export function queueWorktreeActivation(
     // The sweep may retire the original pane before resuming a newer record
     // for the same conversation. Freeze the surviving claims for this sweep.
     const requested = new Set(mobile.claims.values())
-    // Keep placed sessions on this activation, including its automatic retry.
-    // A later desktop retry must not inherit these background mounts.
-    if (request.phonePlacedClaims?.size) {
-      const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
-      for (const [paneKey, claim] of request.phonePlacedClaims) {
-        const record = records[paneKey]
-        if (record && getProviderSessionClaimKey(record) === claim) {
-          requested.add(claim)
-        }
+    // A separate desktop activation can reuse the wake, but not its placed sessions.
+    if (request.phoneRequested) {
+      for (const claim of mobile.placedClaims.values()) {
+        requested.add(claim)
       }
     }
     return {
@@ -179,6 +179,13 @@ export function queueWorktreeActivation(
       return 'blocked' as const
     })
     .finally(() => {
+      // Retain placed sessions through the one retry, never beyond this phone open.
+      if (request.phoneRequested && request.wake) {
+        request.wake.placedClaims.clear()
+        if (!request.wake.claims.size && pendingWakes.get(owner) === request.wake) {
+          request.wake.release()
+        }
+      }
       if (inFlight.get(worktreeId) === request) {
         inFlight.delete(worktreeId)
       }
@@ -188,7 +195,7 @@ export function queueWorktreeActivation(
     gate,
     desktopRequested: !mobileWake,
     hasFreshClaims: Boolean(mobileWake),
-    phonePlacedClaims: mobileWake?.placedClaims,
+    phoneRequested: Boolean(mobileWake),
     wake
   }
   inFlight.set(worktreeId, request)
