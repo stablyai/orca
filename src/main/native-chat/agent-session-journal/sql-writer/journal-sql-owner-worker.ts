@@ -95,9 +95,7 @@ export function spawnJournalSqlWorker(params: JournalSqlWorkerSpawnParams): Jour
   ready.promise.catch(() => {})
   const exited = Promise.withResolvers<void>()
   worker.on('message', (response: JournalSqlResponse) => params.onMessage(worker, ready, response))
-  worker.on('error', (error: unknown) =>
-    params.onError(worker, error instanceof Error ? error : new Error(String(error)))
-  )
+  worker.on('error', (error) => params.onError(worker, error))
   worker.once('exit', (code) => {
     exited.resolve()
     params.onExit(worker, code)
