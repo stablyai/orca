@@ -10,7 +10,7 @@ import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
 import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import { launchProcessSpecOnWindowsWorker } from '../../git/command-runner/process-capture/process-spec-worker-launch'
-import { isAbandonedWorkerChildError } from '../../worker-thread-child-process/worker-thread-child-process'
+import { isWorkerLossError } from '../../worker-thread-child-process/worker-thread-child-process'
 
 export type SshResolvedConfig = {
   hostname: string
@@ -207,12 +207,18 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
 }
 
 // Delegate Include/Match/wildcard resolution to OpenSSH rather than duplicate its rules.
-export async function resolveWithSshG(host: string): Promise<SshResolvedConfig | null> {
-  return runSshG(await sshGArgsForHost(host))
+export async function resolveWithSshG(
+  host: string,
+  signal?: AbortSignal
+): Promise<SshResolvedConfig | null> {
+  return runSshG(await sshGArgsForHost(host), signal)
 }
 
 /** `ssh` with `-G` among `args`: prints the resolved config and exits, never connecting. */
-export async function runSshG(args: string[]): Promise<SshResolvedConfig | null> {
+export async function runSshG(
+  args: string[],
+  signal?: AbortSignal
+): Promise<SshResolvedConfig | null> {
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
     const env = createWindowsAppPathSnapshot(process.env)
@@ -225,7 +231,8 @@ export async function runSshG(args: string[]): Promise<SshResolvedConfig | null>
       args,
       env,
       stdio: SSH_G_STDIO,
-      timeoutMs: SSH_G_TIMEOUT_MS
+      timeoutMs: SSH_G_TIMEOUT_MS,
+      signal
     }
     const result = await (process.platform === 'win32'
       ? runProbeOnWindowsWorker(probe)
@@ -249,10 +256,10 @@ async function runProbeOnWindowsWorker(probe: ProcessSpec): Promise<ProcessResul
         launchProcessSpecOnWindowsWorker(spec, undefined, () => {}, true, outputCapture)
     })
   } catch (error) {
-    if (!isAbandonedWorkerChildError(error)) {
+    if (!isWorkerLossError(error)) {
       throw error
     }
-    // The worker died, not ssh. The probe only reads, so it can run again here.
+    // The worker was lost, not ssh. The probe only reads, so it can run again here.
     return runProcess(probe)
   }
 }
