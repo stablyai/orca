@@ -286,8 +286,8 @@ export async function continueLimitedTerminal(
     maybeRememberTerminalOnward(args, originalCut, originalId, hop)
   }
   if (moved || outcome.outcome === 'moved') {
-    const unmovedReason = outcome.outcome === 'unmoved' ? outcome.reason : undefined
-    trackTerminalSwitchContinued(provider, hop, continued, unmovedReason, deps.now() - turnEndedAt)
+    trackTerminalSwitchContinued(provider, hop, continued, outcome.reason, deps.now() - turnEndedAt)
   }
-  return outcome
+  const { reason: _telemetry, ...result } = outcome
+  return result
 }

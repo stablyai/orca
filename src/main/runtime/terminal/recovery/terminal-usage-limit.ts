@@ -1,3 +1,4 @@
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { matchesClaudeOpening } from './claude-terminal-onward-gate'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
@@ -8,9 +9,13 @@ import type {
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
-import { trackAutomaticAccountSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
+import {
+  trackAutomaticAccountSwitchAttempt,
+  trackAutomaticAccountSwitchContinued
+} from '../../../telemetry/automatic-account-switch-telemetry'
 import {
   classifyTerminalAdapterLimit,
+  detectClaudeTerminalUsageLimit,
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
   terminalLimitKey,
@@ -48,6 +53,7 @@ export class TerminalUsageLimit {
     AutomaticSwitchAdapter['provider'],
     InFlightTerminalSwitch
   >()
+  private readonly childStops = new BoundedMap<string, number>({ maxEntries: 512 })
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
   private sawEnabled = false
@@ -101,7 +107,8 @@ export class TerminalUsageLimit {
     if (isRestored) {
       this.pendingOnwardByPane.delete(paneIdentityKey(change.paneKey))
     }
-    if (!isTurnEnd && !isRestored) {
+    const held = change.kind === 'observed' && change.heldFailure
+    if (!isTurnEnd && !isRestored && !held) {
       return
     }
     const row = this.deps.readHookRow(change.paneKey)
@@ -110,6 +117,10 @@ export class TerminalUsageLimit {
     }
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
+    if (held) {
+      this.noteChildWorkActive(change, eligibleRow, switchingEnabled)
+      return
+    }
     const entry = this.outcomeByPane.get(change.paneKey)
     if (entry?.onward && entry.unhydrated && entry.stateStartedAt === eligibleRow?.stateStartedAt) {
       retry ??= entry
@@ -192,6 +203,37 @@ export class TerminalUsageLimit {
         },
         true
       )
+    }
+  }
+
+  private noteChildWorkActive(
+    change: AgentPaneChange,
+    row: AgentStatusIpcPayload | null,
+    switchingEnabled: boolean
+  ): void {
+    const session = row?.providerSession?.id ?? row?.launchToken ?? paneIdentityKey(change.paneKey)
+    if (
+      switchingEnabled &&
+      change.workspace &&
+      !change.workspace.sshHostId &&
+      row?.agentType === 'claude' &&
+      row.state === 'working' &&
+      row.mainAgent?.state === 'done' &&
+      !row.claudeTaskWakeupPending &&
+      row.mainAgent.stateStartedAt >= this.startedAt &&
+      this.childStops.get(session) !== row.mainAgent.stateStartedAt &&
+      detectClaudeTerminalUsageLimit(row, change.at)
+    ) {
+      this.childStops.set(session, row.mainAgent.stateStartedAt)
+      trackAutomaticAccountSwitchAttempt({
+        provider: 'claude',
+        surface: 'terminal',
+        runtime: 'local',
+        outcome: 'skipped',
+        skip_reason: 'child_work_active',
+        hop: 0,
+        onward: false
+      })
     }
   }
 

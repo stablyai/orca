@@ -32,7 +32,13 @@ export type LaunchedAgentWriteGuard = {
 export function createLaunchedAgentWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: TuiAgent,
-  { unprovableHost = 'refuse' }: { unprovableHost?: UnprovableHostPolicy } = {}
+  {
+    unprovableHost = 'refuse',
+    onHold
+  }: {
+    unprovableHost?: UnprovableHostPolicy
+    onHold?: (reason: 'launch_foreground' | 'launch_binding') => void
+  } = {}
 ): LaunchedAgentWriteGuard {
   let disposed = false
   let current: {
@@ -103,6 +109,7 @@ export function createLaunchedAgentWriteGuard(
           'incarnationId' in identity &&
           identity.incarnationId !== incarnation)
       ) {
+        onHold?.('launch_binding')
         throw new Error('request_aborted')
       }
       if (foreground === 'agent') {
@@ -117,6 +124,7 @@ export function createLaunchedAgentWriteGuard(
         (unprovableHost === 'write-if-shell-provable' &&
           runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true)
       ) {
+        onHold?.('launch_foreground')
         throw new Error('agent_not_in_foreground')
       }
     } catch (error) {

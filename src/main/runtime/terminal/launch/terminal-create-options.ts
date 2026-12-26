@@ -1,3 +1,4 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { WorktreeStartupFollowup } from '../../workspaces/startup/runtime-worktree-agent-startup'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
@@ -50,6 +51,7 @@ export type TerminalCreateOptions = {
   onStartupPromptCarry?: (carried: boolean) => void
   /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
   startupFollowup?: WorktreeStartupFollowup & {
+    onHold?: (reason: TerminalHoldReason) => void
     manualContinuation?: { signal: AbortSignal; unconfirmed: () => void }
     workerBound?: Promise<boolean>
     assertBeforePromptWrite?: () => void
