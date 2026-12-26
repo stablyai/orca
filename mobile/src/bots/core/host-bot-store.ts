@@ -19,6 +19,7 @@ export const pendingHostBotReads = new Map<string, PendingHostBotRead>()
 
 type TaskBotRead = { epoch: string; readers: number; unsupported?: boolean }
 export const taskBotReads = new Map<string, TaskBotRead>()
+export const queuedTaskBotReads = new Map<string, () => void>()
 
 const entries = new Map<string, HostBotsEntry>()
 // The listing key each published bot object came from, so its upload reads only from that host.
@@ -83,7 +84,7 @@ export function forgetHostBots(pairedHostId: string): void {
   const prefix = `${pairedHostId}\n`
   const before = entries.size
   // Drop pending owners too, so a late list can't restore the removed host.
-  for (const store of [pendingHostBotReads, taskBotReads, entries]) {
+  for (const store of [pendingHostBotReads, taskBotReads, queuedTaskBotReads, entries]) {
     for (const key of store.keys()) {
       if (key === pairedHostId || key.startsWith(prefix)) {
         store.delete(key)

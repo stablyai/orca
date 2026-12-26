@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { forgetHostBots, publishHostBots } from '../core/host-bot-store'
+import { forgetHostBots, publishHostBots, queuedTaskBotReads } from '../core/host-bot-store'
 import { useTaskBotHosts } from './use-task-bot-hosts'
 import { describe, expect, it, vi } from 'vitest'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
@@ -16,6 +16,7 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { readTaskBotsOnce } from './task-bot-hosts'
 
 vi.mock('react-native', () => ({
@@ -74,7 +75,11 @@ vi.mock('../../worktree/execution-hosts/relay-hosts-feed', async (load) => ({
   useRelayHosts: () => servers
 }))
 
-function detail(size: number, pairedHostId: string) {
+function detail(size: number, pairedHostId: string, holdLists = false) {
+  const listGate = Promise.withResolvers<void>()
+  const probes: string[] = []
+  let hosts: ReturnType<typeof useTaskBotHosts> = []
+  let refresh: () => void
   servers = Array.from({ length: size }, (_, i) => ({
     hostId: `runtime:${i}`,
     label: String(i),
@@ -88,6 +93,7 @@ function detail(size: number, pairedHostId: string) {
   client.sendRequest = async (method, _, options) => {
     const server = options?.envelope?.executionHost
     if (method === 'status.get') {
+      probes.push(String(server ?? 'local'))
       if (server) {
         peak = Math.max(peak, ++active)
       }
@@ -98,13 +104,16 @@ function detail(size: number, pairedHostId: string) {
       return rpcSuccess('status', { capabilities })
     }
     lists.push(typeof server === 'string' ? server : 'local')
+    if (holdLists) {
+      await listGate.promise
+    }
     return rpcSuccess('list', { bots: [], botsEnabled: true, hideBotCreatedWorkspaces: false })
   }
   function Reader() {
-    useTaskBotHosts({
+    hosts = useTaskBotHosts({
       client,
       pairedHostId,
-      hostCapabilities: capabilities,
+      hostCapabilities: [...capabilities],
       hostLabel: 'Desktop',
       connState: 'connected',
       active: true
@@ -116,12 +125,87 @@ function detail(size: number, pairedHostId: string) {
     act(() => {
       tree = create(createElement(Reader))
     })
+    refresh = () => act(() => tree.update(createElement(Reader)))
     return () => act(() => tree.unmount())
   }
-  return { open, lists, peak: () => peak, release: () => act(async () => gate.resolve()) }
+  return {
+    open,
+    lists,
+    probes,
+    hosts: () => hosts,
+    refresh: () => refresh(),
+    finish: () => act(async () => listGate.resolve()),
+    peak: () => peak,
+    release: () => act(async () => gate.resolve())
+  }
 }
 
 for (const size of [10, 100]) {
+  it(`visits only populated hosts on sparse edits and keeps burst order at ${size}`, async () => {
+    const id = 'sparse-' + size
+    const page = detail(size, id)
+    const close = page.open()
+    const publish = (host: string, name?: string) =>
+      publishHostBots(id + '\n' + host, {
+        bots: name ? [{ name } as PhoneBot] : [],
+        hideBotCreated: false
+      })
+    const iterator = Object.getPrototypeOf(new Map().values())
+    const next = iterator.next
+    let visits = 0
+    iterator.next = function () {
+      const result = next.call(this)
+      if (result.value?.hostKey?.startsWith(id + '\n')) {
+        visits++
+      }
+      return result
+    }
+    try {
+      for (let i = 0; i < size; i++) {
+        await act(async () => publish('runtime:0', String(i)))
+        expect(page.hosts()[0]?.bots[0]?.name).toBe(String(i))
+      }
+      expect.soft(visits).toBeLessThanOrEqual(size)
+      visits = 0
+      await act(async () => {
+        for (const { hostId } of servers.toReversed()) {
+          publish(hostId, hostId)
+        }
+        publish('local', 'Desktop')
+      })
+      expect(visits).toBe(size + 1)
+      expect(page.hosts().map((h) => h.hostId)).toEqual(['local', ...servers.map((s) => s.hostId)])
+      await act(async () => publish('runtime:0'))
+      expect(page.hosts().map((h) => h.hostId)).toEqual([
+        'local',
+        ...servers.slice(1).map((s) => s.hostId)
+      ])
+      act(() => forgetHostBots(id))
+      expect(page.hosts()).toEqual([])
+    } finally {
+      iterator.next = next
+      close()
+      await page.release()
+      forgetHostBots(id)
+    }
+  })
+
+  it(`drops every abandoned waiter behind four held probes at ${size}`, async () => {
+    const id = 'toggle-' + size
+    const page = detail(size, id)
+    for (let i = 0; i < 10; i++) {
+      page.open()()
+    }
+    expect.soft(queuedTaskBotReads.size).toBe(0)
+    const close = page.open()
+    await page.release()
+    close()
+    expect(page.peak()).toBe(4)
+    expect(new Set(page.lists).size).toBe(size + 1)
+    expect(page.lists).toHaveLength(size + 1)
+    forgetHostBots(id)
+  })
+
   it(`bounds cold catalog copies and probes with a surviving reader at ${size}`, async () => {
     const id = 'survive-' + size
     const page = detail(size, id)
@@ -222,4 +306,21 @@ it('fences late replies and queued probes when the pairing is replaced', async (
   expect(old.lists).toEqual([])
   expect(current.lists).toHaveLength(11)
   forgetHostBots('replace')
+})
+
+it('keeps surviving reads when a server joins and leaves during a list', async () => {
+  const page = detail(1, 'join', true)
+  const close = page.open()
+  await page.release()
+  const original = servers
+  servers = [...original, { hostId: 'runtime:1', label: '1', relay: 'ready' }]
+  await act(async () => page.refresh())
+  servers = original
+  await act(async () => page.refresh())
+  await page.finish()
+  close()
+  forgetHostBots('join')
+  for (const calls of [page.probes, page.lists]) {
+    expect.soft(calls.sort()).toEqual(['local', 'runtime:0', 'runtime:1'])
+  }
 })

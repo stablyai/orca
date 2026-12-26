@@ -1,58 +1,56 @@
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
-import { createPairedHostReadLimiter } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
-import { listedHostBotsEpoch, taskBotReads } from '../core/host-bot-store'
-import type { PhoneBot } from '../core/host-bots-operations'
+import { PAIRED_READS_AT_ONCE } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
+import { listedHostBotsEpoch, taskBotReads, queuedTaskBotReads } from '../core/host-bot-store'
+import type { PhoneBot as Bot } from '../core/host-bots-operations'
 import { botListEpoch, botRelayFeeds, readHostBots } from '../core/host-bots-read'
 
-export type TaskBotComputer = Pick<TaskBotHost, 'hostId' | 'hostKey' | 'client'>
-export type TaskBotHost = {
-  hostId: ExecutionHostId
-  hostKey: string
-  client: RpcClient
-  label: string
-  online: boolean
-  bots: readonly PhoneBot[]
-}
+export type TaskBotComputer = { hostId: ExecutionHostId; hostKey: string; client: RpcClient }
+export type TaskBotHost = TaskBotComputer & { label: string; online: boolean; bots: readonly Bot[] }
 
-export function anyBotCanTakeTask(hosts: readonly Pick<TaskBotHost, 'online' | 'bots'>[]): boolean {
-  return hosts.some((host) => host.online && host.bots.some((bot) => !bot.paused))
-}
+export const anyBotCanTakeTask = (hosts: readonly Pick<TaskBotHost, 'online' | 'bots'>[]) =>
+  hosts.some((host) => host.online && host.bots.some((bot) => !bot.paused))
 
-const pool = createPairedHostReadLimiter()
-
-export async function readTaskBotsOnce(
-  { hostId, hostKey, client }: TaskBotComputer,
-  paired: RpcClient,
-  releases: (() => void)[] = []
-): Promise<void> {
+let active = 0
+export function readTaskBotsOnce(host: TaskBotComputer, paired: RpcClient, held?: (() => void)[]) {
+  const { hostId, hostKey, client } = host
   const feed = relayHostsFeed(paired)
-  const local = hostId === 'local'
-  if (!local) {
-    botRelayFeeds.set(client, feed)
-  }
   const epoch = botListEpoch(client, hostId, feed)
   const prior = taskBotReads.get(hostKey)
-  if (listedHostBotsEpoch(hostKey) === epoch || (prior?.epoch === epoch && prior.unsupported)) {
+  const claim = prior?.epoch === epoch ? prior : { epoch, readers: 0 }
+  if (listedHostBotsEpoch(hostKey) === epoch || claim.unsupported) {
     return
   }
-  const claim = prior?.epoch === epoch ? prior : { epoch, readers: 0 }
   const wanted = () => taskBotReads.get(hostKey) === claim
-  releases.push(() => {
+  held?.push(() => {
     if (--claim.readers === 0 && !claim.unsupported && wanted()) {
       taskBotReads.delete(hostKey)
+      queuedTaskBotReads.delete(hostKey)
     }
   })
   if (claim.readers++) {
     return
   }
   taskBotReads.set(hostKey, claim)
-  const read = () => readHostBots(client, hostKey, undefined, wanted)
-  const result = await (local ? read() : pool.run(read, { wanted }))
-  if (result?.kind === 'no-capability') {
-    claim.unsupported = true
-  } else if (wanted()) {
-    taskBotReads.delete(hostKey)
+  const read = async () => {
+    const result = await readHostBots(client, hostKey, undefined, wanted)
+    claim.unsupported = result.kind === 'no-capability'
+    if (!claim.unsupported && wanted()) {
+      taskBotReads.delete(hostKey)
+    }
   }
+  if (hostId === 'local') {
+    return read()
+  }
+  botRelayFeeds.set(client, feed)
+  const start = () => {
+    queuedTaskBotReads.delete(hostKey)
+    active++
+    return read().finally(() => {
+      active--
+      queuedTaskBotReads.values().next().value?.()
+    })
+  }
+  return active < PAIRED_READS_AT_ONCE ? start() : void queuedTaskBotReads.set(hostKey, start)
 }
