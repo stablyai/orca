@@ -26,6 +26,7 @@ import {
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 import { callerTabPerson, ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
+import { WORKTREE_SCAN_REPOS_METHOD } from './worktree-scan-repos-method'
 
 const worktreePsRowHashes = new WorktreeCatalogRowHashes()
 
@@ -204,5 +205,6 @@ export const WORKTREE_CATALOG_METHODS = [
       )
       return removalReceipt ? { ...result, removalReceipt } : result
     }
-  })
+  }),
+  WORKTREE_SCAN_REPOS_METHOD
 ]
