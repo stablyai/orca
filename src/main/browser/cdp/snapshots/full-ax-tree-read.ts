@@ -4,7 +4,12 @@ import {
   readRemoteCliAdmittedPage
 } from '../../routing/input-ownership/remote-cli-page-admission'
 
-type SendCdp = (method: string, params: Record<string, unknown>) => Promise<unknown>
+type SendCdp = (
+  method: string,
+  params: Record<string, unknown>,
+  /** Runs once Chromium has accepted, even if access is then refused. */
+  onAccepted?: () => void
+) => Promise<unknown>
 type DebuggerListener = (event: unknown, method: string, params: unknown, from?: string) => void
 /** The parts of a page's WebContents this read uses. */
 export type AxTreePage = {
@@ -19,6 +24,7 @@ export type AxTreePage = {
     ) => Promise<unknown>
     on: (event: 'message', listener: DebuggerListener) => unknown
     removeListener: (event: 'message', listener: DebuggerListener) => unknown
+    once: (event: 'detach', listener: () => void) => unknown
   }
 }
 type AxNode = Record<string, unknown> & { nodeId: string }
@@ -36,7 +42,10 @@ type PieceRead = {
   endEvents: (() => Promise<unknown>) | null
   /** The events now belong to a client that watches nodes itself. */
   handedOver: boolean
+  /** Chromium refused to end the events, so they stay hidden until the debugger detaches. */
+  leftOn: boolean
 }
+type ClientWatch = { accepted: boolean; pending: number }
 /** One per page: ending a read stops the change events another would rely on. */
 const pieceReads = new WeakMap<AxTreePage, PieceRead>()
 /** Reading a node this way also subscribes the caller to its changes. */
@@ -46,7 +55,25 @@ const WATCHING_READS = new Set([
   'Accessibility.getAXNodeAndAncestors'
 ])
 /** Sessions whose client watches nodes: a read in pieces would end or hide its change events. */
-const clientWatches = new WeakMap<AxTreePage, Set<string>>()
+const clientWatches = new WeakMap<AxTreePage, Map<string, ClientWatch>>()
+const detachAware = new WeakSet<AxTreePage>()
+
+/** Every subscription ends with the debugger session, so its records must too. */
+function forgetOnDetach(page: AxTreePage): void {
+  if (!detachAware.has(page)) {
+    detachAware.add(page)
+    page.debugger.once('detach', () => {
+      detachAware.delete(page)
+      clientWatches.delete(page)
+      pieceReads.delete(page)
+    })
+  }
+}
+
+function clientWatchesNodes(page: AxTreePage, sessionId?: string): boolean {
+  const watch = clientWatches.get(page)?.get(sessionId ?? '')
+  return !!watch && (watch.accepted || watch.pending > 0)
+}
 
 /** True for change events only Orca's own read asked for: they bypass password masking. */
 export function isPieceReadEvent(page: AxTreePage, method: string, sessionId?: string): boolean {
@@ -59,12 +86,15 @@ export function isPieceReadEvent(page: AxTreePage, method: string, sessionId?: s
   )
 }
 
-/** Call before forwarding a client's command: what it turns off or watches must stand. */
+/**
+ * Call before forwarding a client's command: what it turns off or watches must stand.
+ * For a command that watches nodes, call the result with whether Chromium accepted it.
+ */
 export function noteClientAccessibility(
   page: AxTreePage,
   method: string,
   sessionId?: string
-): void {
+): ((accepted: boolean) => void) | undefined {
   const current = pieceReads.get(page)
   const read = current?.sessionId === sessionId ? current : undefined
   const turnsOff = method === 'Accessibility.disable'
@@ -75,14 +105,26 @@ export function noteClientAccessibility(
     read.interrupted = true
     read.turnedOff = turnsOff
   }
-  if (WATCHING_READS.has(method)) {
-    const watched = clientWatches.get(page) ?? new Set()
-    clientWatches.set(page, watched.add(sessionId ?? ''))
-    if (read) {
-      read.interrupted = true
-      // Chromium runs commands in order, so this ends only events asked for before the client's.
-      void read.endEvents?.().then(() => (read.handedOver = true))
+  if (!WATCHING_READS.has(method)) {
+    return undefined
+  }
+  if (read) {
+    read.interrupted = true
+    // Chromium runs commands in order, so this ends only events asked for before the client's.
+    if (read.endEvents) {
+      void read.endEvents().then(() => (read.handedOver = true))
+    } else {
+      read.handedOver = true
     }
+  }
+  forgetOnDetach(page)
+  const watches = clientWatches.get(page) ?? new Map<string, ClientWatch>()
+  const watch = watches.get(sessionId ?? '') ?? { accepted: false, pending: 0 }
+  clientWatches.set(page, watches.set(sessionId ?? '', watch))
+  watch.pending++
+  return (accepted) => {
+    watch.pending--
+    watch.accepted ||= accepted
   }
 }
 
@@ -173,7 +215,8 @@ async function readInPieces(
     interrupted: false,
     turnedOff: false,
     endEvents: null,
-    handedOver: false
+    handedOver: false,
+    leftOn: false
   }
   // Otherwise every node read keeps sending events, and a large later change stalls main.
   // Sent directly: it reads nothing, and must run after access is revoked too.
@@ -181,35 +224,39 @@ async function readInPieces(
     read.endEvents = null
     if (!read.turnedOff && !page.isDestroyed() && dbg.isAttached()) {
       const reset = ['Accessibility.disable', 'Accessibility.enable']
-      await Promise.allSettled(reset.map((method) => dbg.sendCommand(method, {}, sessionId)))
+      const [ended] = await Promise.allSettled(
+        reset.map((method) => dbg.sendCommand(method, {}, sessionId))
+      )
+      read.leftOn = ended?.status === 'rejected' && !page.isDestroyed() && dbg.isAttached()
     }
   }
   const onMessage: DebuggerListener = (_event, method, _params, from) => {
     changed ||= isPieceReadEvent(page, method, from || undefined)
   }
+  forgetOnDetach(page)
   pieceReads.set(page, read)
   dbg.on('message', onMessage)
   try {
     // Fails when accessibility is off for this client, which must then stay off.
-    const root = await readRoot(send, frame)
-    if (!root) {
-      return null
-    }
-    if (read.interrupted) {
-      return null
-    }
-    read.endEvents = endEvents
-    try {
-      return await walkAxTree(send, frame, root, () => changed || read.interrupted || isCancelled())
-    } finally {
-      await read.endEvents?.()
-    }
+    const root = await readRoot(
+      (method, params) =>
+        send(method, params, () => {
+          read.endEvents = read.handedOver ? null : endEvents
+        }),
+      frame
+    )
+    const mustStop = (): boolean => changed || read.interrupted || isCancelled()
+    return root && !mustStop() ? await walkAxTree(send, frame, root, mustStop) : null
   } finally {
+    await read.endEvents?.()
     if (changed) {
       changedReads.set(page, { count: recentChangedReads(page) + 1, at: Date.now() })
     }
     dbg.removeListener('message', onMessage)
-    pieceReads.delete(page)
+    // After a detach, the record may belong to a newer read.
+    if (!read.leftOn && pieceReads.get(page) === read) {
+      pieceReads.delete(page)
+    }
   }
 }
 
@@ -224,17 +271,19 @@ export async function readFullAxTree(
   sessionId: string | undefined,
   isCancelled: () => boolean
 ): Promise<unknown> {
-  const send: SendCdp = (method, stepParams) =>
-    readRemoteCliAdmittedPage(page.id, () =>
-      page.debugger.sendCommand(method, stepParams, sessionId)
-    )
+  const send: SendCdp = (method, stepParams, onAccepted) =>
+    readRemoteCliAdmittedPage(page.id, async () => {
+      const reply = await page.debugger.sendCommand(method, stepParams, sessionId)
+      onAccepted?.()
+      return reply
+    })
   const { frameId, ...rest } = params
   if (
     Object.keys(rest).length === 0 &&
     // Chromium itself must refuse a malformed frame.
     (frameId === undefined || typeof frameId === 'string') &&
     !pieceReads.has(page) &&
-    !clientWatches.get(page)?.has(sessionId ?? '') &&
+    !clientWatchesNodes(page, sessionId) &&
     recentChangedReads(page) < CHANGED_READS_BEFORE_PAUSE
   ) {
     const frame = frameId === undefined ? {} : { frameId }

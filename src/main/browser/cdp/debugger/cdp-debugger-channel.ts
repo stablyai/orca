@@ -197,9 +197,10 @@ export class CdpDebuggerChannel {
     }
     const sessionId = this.sessions.resolveDebuggerSessionId(msgSessionId)
     let screencastHold: (() => void) | null = null
+    let settleWatch: ReturnType<typeof noteClientAccessibility>
     try {
       screencastHold = this.trackScreencast(method, msgSessionId)
-      noteClientAccessibility(this.webContents, method, sessionId)
+      settleWatch = noteClientAccessibility(this.webContents, method, sessionId)
       const pending =
         method === 'Accessibility.getFullAXTree'
           ? readFullAxTree(
@@ -209,6 +210,13 @@ export class CdpDebuggerChannel {
               () => !this.responder.isActiveClient(client)
             )
           : this.sendDebuggerCommand(method, params, sessionId)
+      if (settleWatch) {
+        const settle = settleWatch
+        void pending.then(
+          () => settle(true),
+          () => settle(false)
+        )
+      }
       const reply = isAccessibilityTreeMethod(method)
         ? pending.then((result) => {
             if (!this.responder.isActiveClient(client)) {
@@ -234,6 +242,7 @@ export class CdpDebuggerChannel {
           }
         })
     } catch (err) {
+      settleWatch?.(false)
       this.releaseFailedStartHold(screencastHold)
       this.responder.sendError(clientId, errorMessage(err), client)
     }

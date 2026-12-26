@@ -88,7 +88,7 @@ it('ends its own events before a client starts watching nodes, and never after',
   const sent: string[] = []
   const page = openPage({ root: ['a'], a: ['x'] }, (id) => {
     if (id === 'root') {
-      noteClientAccessibility(page, 'Accessibility.getChildAXNodes')
+      noteClientAccessibility(page, 'Accessibility.getChildAXNodes')?.(true)
       sent.push('client watches')
     }
   })
@@ -103,4 +103,17 @@ it('ends its own events before a client starts watching nodes, and never after',
   sent.length = 0
   await readFullAxTree(page, {}, undefined, () => false)
   expect(sent).toEqual(whole)
+})
+
+it('keeps change events in Orca when Chromium refuses to end them', async () => {
+  const page = openPage({ root: ['a'], a: ['x'] }, () => {})
+  const { sendCommand } = page.debugger
+  page.debugger.sendCommand = async (method, params) => {
+    if (method === 'Accessibility.disable') {
+      throw new Error('refused')
+    }
+    return sendCommand(method, params)
+  }
+  await readFullAxTree(page, {}, undefined, () => false)
+  expect(isPieceReadEvent(page, 'Accessibility.nodesUpdated')).toBe(true)
 })
