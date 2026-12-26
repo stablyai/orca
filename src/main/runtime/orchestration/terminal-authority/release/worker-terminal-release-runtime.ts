@@ -3,7 +3,7 @@ import type { StructuredSessionSurfaceRuntime } from '../../../agent-session/lif
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
 import type { AgentWorkersPart } from '../../workers/agent-workers-part'
 
-/** Looks at a worker, here or on its server; closes nothing. */
+/** What looking at a worker needs, here or on its server; has no local close. */
 export type WorkerObservationRuntime = Pick<
   OrcaRuntimeService,
   | 'resolveOrchestrationWorkerServer'
