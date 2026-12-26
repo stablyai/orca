@@ -2545,7 +2545,17 @@
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
       "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
-      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}.",
+      "fallbackAgents": "Fallback agents",
+      "fallbackOff": "A usage limit never moves {{name}}’s chats to another agent.",
+      "fallbackSharedUnknown": "Follows the shared list on {{host}}.",
+      "fallbackNone": "No agent to move to, so a usage limit never moves its chats.",
+      "fallbackOrder": "After {{agent}}: {{names}}.",
+      "fallbackDescription": "When the agent hits a usage limit, the same chat continues on the next agent. The shared list is in Settings → Agents.",
+      "fallbackShared": "Shared list",
+      "fallbackOwn": "Own list",
+      "fallbackOffLabel": "Off",
+      "lastFallback": "Last moved from {{from}} to {{to}} on {{when}}."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -3599,6 +3609,39 @@
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
+    },
+    "fallbackAgents": {
+      "title": "Fallback agents",
+      "searchLimit": "usage limit",
+      "searchBackup": "backup agent",
+      "empty": "No fallback agents. A usage limit never moves a chat.",
+      "skippedTitle": "The primary agent is skipped",
+      "skippedShort": "(skipped)",
+      "moveUp": "Move {{agent}} up",
+      "moveDown": "Move {{agent}} down",
+      "remove": "Remove {{agent}}",
+      "add": "Add agent",
+      "full": "Up to {{count}} agents.",
+      "desktopOnly": "Change it from the Orca desktop app.",
+      "sharedDescription": "Used by bot chats and workers when their agent hits a usage limit, in this order. The same chat continues on the next agent; empty turns it off.",
+      "orderTitle": "Fallback order",
+      "orderDescription": "Up to five agents, each on its default or a picked model. The same agent may appear again on another model. A bot can use its own list instead in its settings.",
+      "searchQuota": "quota",
+      "searchWorkers": "workers",
+      "searchBots": "bots",
+      "defaultChoice": "Default",
+      "model": "Model for {{agent}}",
+      "effort": "Effort for {{agent}}",
+      "customChoice": "Custom model…",
+      "customModel": "Custom model for {{agent}}",
+      "customPlaceholder": "Model id",
+      "customSave": "Use model",
+      "customCancel": "Cancel",
+      "customEmpty": "Enter a model id.",
+      "customInvalid": "\"{{model}}\" is not a valid model id.",
+      "customProviderId": "Use a provider/id model, such as anthropic/claude-sonnet-4-5.",
+      "customUnlisted": "{{agent}} runs only the models it lists.",
+      "customRepeat": "The list already has {{agent}} on this model."
     }
   },
   "menu": {
@@ -31767,7 +31810,8 @@
       "folderNotOwned": "Couldn't verify this bot's folder.",
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
       "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
-      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again."
+      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again.",
+      "fallbackHostTooOld": "The host running this bot is on an older Orca build that does not support fallback agents yet. Update Orca on that host and try again."
     },
     "slack": {
       "setup": {

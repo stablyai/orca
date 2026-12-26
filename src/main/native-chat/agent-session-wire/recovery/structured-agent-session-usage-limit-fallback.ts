@@ -1,0 +1,296 @@
+// A chat whose owner lists fallback agents moves to the next one when its agent hits a usage limit.
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  fallbackEntryKey,
+  fallbackEntryTarget,
+  isCurrentFallbackEntry
+} from '#shared/settings/fallback-agent-entries'
+import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
+import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
+import {
+  attemptIdentity,
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
+import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
+import { keepMovedModel, runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
+import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
+import {
+  cancelsCut,
+  isUsageLimitChatOpen
+} from './structured-agent-session-usage-limit-disposition'
+import {
+  pruneUsageLimitRestarts,
+  reserveUsageLimitLaunch,
+  type UsageLimitLaunchBudget,
+  type UsageLimitRestart
+} from './structured-agent-session-usage-limit-launch-budget'
+
+export type UsageLimitFallbackAttempt = {
+  identity: string
+  count: number
+  at: number
+  sent?: true
+  /** Entries whose move this cut's host refused; the next attempt tries the one after them. */
+  refused?: readonly string[]
+}
+
+/** Tries a few times, one minute apart, before the chat is left to wait out its limit as before. */
+const FALLBACK_MAX_ATTEMPTS = 3
+const FALLBACK_RETRY_MS = 60_000
+
+/** 'none': this cut is not one to move on, so the usual continue applies. 'sent' or 'waiting':
+ *  the move is made or in the making, and nothing else should send for this cut. */
+export type UsageLimitFallbackOutcome = 'none' | 'sent' | 'waiting'
+
+export async function sendUsageLimitProviderFallback(args: {
+  deps: UsageLimitContinueDeps
+  cold: UsageLimitColdCuts
+  attempts: Map<string, UsageLimitFallbackAttempt>
+  id: string
+  cut: HostUsageLimitCut
+  /** Takes this pass's launch for the move and returns how to give it back; null leaves the
+   *  chat for a later pass. */
+  admit?: (id: string) => (() => void) | null
+}): Promise<UsageLimitFallbackOutcome> {
+  const { deps, cold, attempts, id, cut } = args
+  const fallback = deps.host.usageLimitProviderFallback
+  const record = deps.host.store.getRecord(id)
+  if (!fallback || !record || !isMovableCut(deps, record, cut)) {
+    attempts.delete(id)
+    return 'none'
+  }
+  const identity = attemptIdentity(cut)
+  const prior = attempts.get(id)?.identity === identity ? attempts.get(id) : undefined
+  if (prior?.sent) {
+    return 'waiting'
+  }
+  const now = deps.now()
+  if (prior && prior.count >= FALLBACK_MAX_ATTEMPTS) {
+    return 'none'
+  }
+  if (prior && now < prior.at + FALLBACK_RETRY_MS) {
+    return 'waiting'
+  }
+  const refused = prior?.refused ?? []
+  const runsOn = runsOnEntry(record)
+  const to = fallback
+    .candidates(record)
+    .find(
+      (entry) =>
+        !isCurrentFallbackEntry(entry, runsOn) &&
+        !refused.includes(fallbackEntryKey(entry)) &&
+        deps.canSwitchTo?.(record, entry.agent) !== false
+    )
+  if (!to) {
+    // Kept once anything was refused, so a later pass does not start the list over.
+    if (!prior) {
+      attempts.delete(id)
+    }
+    return 'none'
+  }
+  // A stopped distro is not started for a move either; a later pass asks again.
+  if (await deps.distroAsleep?.(id)) {
+    return 'waiting'
+  }
+  const release = args.admit ? args.admit(id) : () => {}
+  if (!release) {
+    return 'waiting'
+  }
+  // A move that surely did not go gives its launch back, as the usual continue's send does.
+  const drop = (): void => {
+    fallback.abort(id)
+    release()
+  }
+  const attempt: UsageLimitFallbackAttempt = {
+    identity,
+    count: (prior?.count ?? 0) + 1,
+    at: now,
+    ...(refused.length ? { refused } : {})
+  }
+  const target: StructuredAgentSessionTargetSelection = fallbackEntryTarget(to)
+  try {
+    const mutation = await usageLimitContinueMutation({
+      sessionId: id,
+      cut,
+      at: now,
+      expectedRuntimeFence: record.lease.runtimeFence,
+      targetSelection: target
+    })
+    fallback.begin(id, to, mutation.envelope.clientOperationId, runsOnEntry(record))
+    const result = await deps.send({
+      ...mutation,
+      expectedContinuationLaunch: {
+        runtimeFence: record.lease.runtimeFence,
+        launchFence: record.launchedAccount?.fence
+      },
+      beforeRun: async () => {
+        const read = await cold.read(id)
+        const current = deps.host.store.getRecord(id)
+        if (
+          !read ||
+          attemptIdentity(read) !== identity ||
+          !current ||
+          !isMovableCut(deps, current, read) ||
+          !fallback
+            .candidates(current)
+            .some((entry) => fallbackEntryKey(entry) === fallbackEntryKey(to))
+        ) {
+          throw new RestartContinuationSupersededError()
+        }
+      }
+    })
+    if (result.ok) {
+      if (to.agent === record.provider) {
+        await keepMovedModel(deps, id, to, record.options)
+      }
+      fallback.sent?.(record, mutation.envelope.clientOperationId)
+      attempts.set(id, { ...attempt, sent: true })
+      deps.publish(id)
+      void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
+      return 'sent'
+    }
+    drop()
+    if (result.refusal.details?.reason === 'continuationSuperseded') {
+      attempts.delete(id)
+      return 'waiting'
+    }
+    return failedAttempt(deps, attempts, id, {
+      ...attempt,
+      refused: [...refused, fallbackEntryKey(to)]
+    })
+  } catch (error) {
+    if (error instanceof RestartContinuationSupersededError) {
+      drop()
+      attempts.delete(id)
+      return 'waiting'
+    }
+    deps.host.logger.warn('usage-limit fallback could not be confirmed', {
+      scope: 'usage-limit-continue',
+      sessionId: id,
+      error
+    })
+    if (error instanceof AgentSessionPreDispatchError) {
+      drop()
+      return failedAttempt(deps, attempts, id, attempt)
+    }
+    // An exception cannot prove the message was refused; never send it twice.
+    attempts.set(id, { ...attempt, sent: true })
+    deps.publish(id)
+    return 'waiting'
+  }
+}
+
+function failedAttempt(
+  deps: Pick<UsageLimitContinueDeps, 'publish'>,
+  attempts: Map<string, UsageLimitFallbackAttempt>,
+  id: string,
+  attempt: UsageLimitFallbackAttempt
+): UsageLimitFallbackOutcome {
+  attempts.set(id, attempt)
+  deps.publish(id)
+  return attempt.count >= FALLBACK_MAX_ATTEMPTS ? 'none' : 'waiting'
+}
+
+/** A confirmed usage limit of this chat's own agent, which no person's pick or cancel stands against. */
+function isMovableCut(
+  deps: UsageLimitContinueDeps,
+  record: AgentSessionRecord,
+  cut: HostUsageLimitCut
+): boolean {
+  const { host } = deps
+  return (
+    cut.signedOut === undefined &&
+    cut.switchOnly !== true &&
+    cut.explicitPick !== true &&
+    cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
+    host.ephemeralSession?.(record.sessionId) !== true &&
+    record.location.executionHostId === host.store.hostId &&
+    host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId) !== true &&
+    host.usageLimitAutoContinue?.isSupersededRun?.(record.sessionId, cut.turnEndedAt) !== true &&
+    isUsageLimitChatOpen(host.store, record.sessionId) &&
+    !cancelsCut(record.usageLimitContinueCancel, cut)
+  )
+}
+
+/** Keeps each chat's fallback attempts for the sweep, which hands it the chats it is about to read. */
+export class UsageLimitProviderFallbackRunner {
+  private readonly attempts = new Map<string, UsageLimitFallbackAttempt>()
+
+  constructor(
+    private readonly deps: UsageLimitContinueDeps,
+    private readonly cold: UsageLimitColdCuts,
+    private readonly activeCut: (
+      id: string,
+      read: HostUsageLimitCut | null
+    ) => HostUsageLimitCut | null,
+    private readonly restarts: Map<string, UsageLimitRestart>
+  ) {}
+
+  /** One sweep pass: moves the chats a limit lets go and hands the rest, with the launch budget
+   *  the moves spent, to the usual continue. */
+  async sweep(args: Omit<Parameters<typeof runUsageLimitContinueSweep>[0], 'budget' | 'restarts'>) {
+    const budget = { sent: 0 }
+    const candidates = await this.remaining(args.candidates, args.onSwept, budget, (id, cut) => {
+      args.noteLimitReached?.(id, cut)
+      args.noteLimitedCut(id, cut)
+    })
+    return runUsageLimitContinueSweep({ ...args, restarts: this.restarts, candidates, budget })
+  }
+
+  /** The chats the usual continue still decides: those whose limit did not move them. A move
+   *  spends the same per-pass `budget` and restart slots as the usual continue. */
+  async remaining(
+    candidates: Iterable<string>,
+    onSwept?: (id: string) => void,
+    budget: UsageLimitLaunchBudget = { sent: 0 },
+    moved?: (id: string, cut: HostUsageLimitCut) => void
+  ): Promise<string[]> {
+    const rest: string[] = []
+    pruneUsageLimitRestarts(this.deps, this.restarts, this.deps.now())
+    for (const id of candidates) {
+      const cut = await this.moveIfLimited(id, budget)
+      if (cut) {
+        onSwept?.(id)
+        moved?.(id, cut)
+      } else {
+        rest.push(id)
+      }
+    }
+    return rest
+  }
+
+  clear(): void {
+    this.attempts.clear()
+  }
+
+  private async moveIfLimited(
+    id: string,
+    budget: UsageLimitLaunchBudget
+  ): Promise<HostUsageLimitCut | null> {
+    const { deps, cold, attempts, restarts } = this
+    if (!deps.host.usageLimitProviderFallback || (!deps.sessions.has(id) && !cold.has(id))) {
+      return null
+    }
+    const raw = await cold.readForSweep(id)
+    // A failed continue on a switched account stays out even where its quota reads as a plain limit.
+    const cut = raw === 'unreadable' || raw?.signedOut ? null : this.activeCut(id, raw)
+    if (!cut) {
+      attempts.delete(id)
+      return null
+    }
+    const outcome = await sendUsageLimitProviderFallback({
+      deps,
+      cold,
+      attempts,
+      id,
+      cut,
+      // The move launches a new agent even while the old one still runs.
+      admit: (next) => reserveUsageLimitLaunch(deps, restarts, budget, next, true)
+    })
+    return outcome === 'none' ? null : cut
+  }
+}

@@ -18,11 +18,9 @@ import {
   storedMessageSource
 } from './journal-storage-message-source'
 import type { StorageDeclaresAll, UndeclaredStorageKeys } from './journal-storage-strict'
-import {
-  AgentJournalHarnessSwitchSchema,
-  AgentSessionChangeOriginSchema
-} from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
+import { AgentJournalHarnessSwitchSchema } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
+import { storedTargetSelection } from './journal-storage-target-selection-schema'
 import * as botSchema from './journal-storage-bot-schema'
 
 // What saved outcomes declare beyond the wire's open schemas, which read only the keys their
@@ -230,15 +228,9 @@ export const storedSubmission = lazyZodSchema(() =>
     rejection: storedFailureFact.optional(),
     acceptedSequence: count,
     origin: z.enum(['client', 'host']).optional(),
-    targetSelection: z
-      .object({
-        agent: z.string(),
-        options: z.record(z.string(), z.string()).optional(),
-        permissionMode: z.string().optional(),
-        modelLabel: z.string().optional(),
-        changedBy: AgentSessionChangeOriginSchema.optional()
-      })
-      .optional()
+    targetSelection: storedTargetSelection,
+    defaultTarget: z.literal(true).optional(),
+    personPick: z.literal(true).optional()
   })
 )
 

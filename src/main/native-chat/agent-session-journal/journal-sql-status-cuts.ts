@@ -18,6 +18,7 @@ import {
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { turnPickedByPerson } from './journal-sql-turn-picked-by-person'
 import {
   consumeJournalCutRow,
   hasPendingJournalSubmission,
@@ -130,6 +131,7 @@ function usageLimitCutForTurn(
     cut: {
       turnItemId: latest.item.itemId,
       chain: chainResult.chain,
+      ...(turnPickedByPerson(state, latest.item) ? { explicitPick: true as const } : {}),
       ...(fence === undefined ? {} : { fence }),
       ...(launchAccount ? { launchAccount } : {}),
       ...limit,
@@ -255,10 +257,8 @@ export function readUsageLimitChain(
       input.usageLimitContinuation.turnItemId === previous.item.itemId
         ? input.usageLimitContinuation.resetsAt
         : undefined)
-    if (
-      reset === undefined ||
-      usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag
-    ) {
+    // A limit with no reset still chains: only a fallback move tags its continue without one.
+    if (usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag) {
       break
     }
     if (acceptPredecessor && !acceptPredecessor(current.itemId, previous, limit)) {

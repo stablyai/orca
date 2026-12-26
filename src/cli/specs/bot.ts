@@ -54,13 +54,14 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Set an existing bot’s default agent, model, or reasoning effort for future chats and automations',
     usage:
-      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort'],
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--fallback <shared|none|agent[:model[@effort]],…>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort', 'fallback'],
     notes: [
-      'Pass --agent, --model, --effort, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
+      'Pass --agent, --model, --effort, --fallback, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
-      'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.'
+      'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.',
+      '--fallback picks what happens when the agent a bot’s chat runs on hits a usage, quota or rate limit. `shared` (the default) follows the shared Fallback agents list in Orca Settings, `none` turns it off, and an ordered, comma-separated list of up to five entries gives the bot its own list. Each entry is `agent[:model[@effort]]` with the model id `orca agent models --agent <agent>` lists, for example `claude:opus@high,claude:sonnet,codex`; no model is the agent’s default. Only a last `@` followed by an effort word splits off the effort, so a model id that holds `:` or `@` (`qwen3:8b`, `model@20250514`) still works. The same agent may appear again with another model. The chat continues on the next entry in the list; an entry that is the bot’s primary agent on its model is skipped, and an entry with no model skips that agent on any model. With none, the usual recovery, such as waiting for the reset, still applies. Other errors, sign-in problems and an agent picked in the message that hit the limit never move the chat.'
     ]
   },
   {
