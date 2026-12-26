@@ -13,6 +13,14 @@ export function createWslOrcadHostPushQueue(): WslOrcadHostPushQueue {
   return { pending: new Map(), generations: new Map() }
 }
 
+/** Drops the host's retries, waiting ones too. */
+export function cancelWslOrcadHostPushRetries(
+  queue: WslOrcadHostPushQueue,
+  environmentId: string
+): void {
+  queue.generations.delete(environmentId)
+}
+
 /** Serialized per host, so an older push can never land after a newer one. */
 export function pushToWslOrcadHostWithRetry(
   queue: WslOrcadHostPushQueue,

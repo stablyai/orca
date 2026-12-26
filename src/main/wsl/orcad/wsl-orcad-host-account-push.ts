@@ -17,6 +17,7 @@ import {
 } from './wsl-orcad-account-env'
 import type { WslOrcadHostCapabilityVerdict } from './wsl-orcad-host-environments'
 import {
+  cancelWslOrcadHostPushRetries,
   createWslOrcadHostPushQueue,
   pushToWslOrcadHostWithRetry,
   WSL_HOST_PUSH_RETRY_DELAYS_MS
@@ -77,6 +78,9 @@ async function pushOnce(
 }
 
 const queue = createWslOrcadHostPushQueue()
+
+export const cancelWslOrcadHostAccountPush = (environmentId: string): void =>
+  cancelWslOrcadHostPushRetries(queue, environmentId)
 
 /** Serialized per host, so an older selection can never land after a newer one. */
 export function pushWslOrcadHostAccountEnv(
