@@ -181,7 +181,7 @@ export async function authorityProfile(
     }))
   )
   if (saved) {
-    profile.setWorkspaceSession(saved)
+    profile.parts.sessionSnapshots.setWorkspaceSession(saved)
   }
   await profile.flushPendingOrThrowAsync()
   return { profile, workspace, groupId: group.id, folderId: folder.id }

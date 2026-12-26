@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, moved, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
+import type { WslMovePresence } from './wsl-move-orchestrator-ports'
 import { WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS } from './wsl-move-orchestrator-away'
 import { WSL_MOVE_ORCHESTRATOR_BACKOFF_MS } from './wsl-move-orchestrator-transitions'
 
@@ -51,6 +52,33 @@ describe("Stage 2's own moves", () => {
     await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
     expect(ports.start).toHaveBeenCalledTimes(1)
     expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
+  })
+
+  it('wait for a relayed phone, reported the day a wait for the user was; Retry still moves', async () => {
+    let presence: WslMovePresence = 'active'
+    vi.mocked(ports.presence).mockImplementation(() => presence)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    presence = 'relayed-phone'
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    const waits = vi
+      .mocked(ports.track)
+      .mock.calls.flatMap(([, , , event]) => (event?.kind === 'away-wait' ? [event.presence] : []))
+    expect(waits).toEqual(['active', 'relayed-phone'])
+    expect(ports.prepareHost).not.toHaveBeenCalled()
+    expect(ports.start).not.toHaveBeenCalled()
+    await orchestrator.userAction('Ubuntu', 'retry')
+    await orchestrator.whenIdle()
+    expect(ports.start).toHaveBeenCalledTimes(1)
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
+  })
+
+  it('leave a move an interruption left in doubt to settle while a phone holds new ones', async () => {
+    vi.mocked(ports.presence).mockReturnValue('relayed-phone')
+    vi.mocked(ports.unsettledMove).mockReturnValue('in-doubt')
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.settleMove).toHaveBeenCalledTimes(1)
+    expect(ports.start).not.toHaveBeenCalled()
   })
 
   it('sleep nothing when the user comes back while the window gathers its panes', async () => {

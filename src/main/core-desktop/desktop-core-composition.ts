@@ -18,7 +18,6 @@ import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agen
 import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
-import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
 import { firstWorkRenameDeps } from '../agent-hooks/first-work/first-work-rename-runtime'
 import { initializeMainProcessAccountServices } from '../startup/agent-accounts/main-process-account-services'
 import {
@@ -254,7 +253,6 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
-  installAgentTurnWorktreeActivity()
   await setupMainProcessPlugins(core, store)
   startBrowserAutomation(core, runtime, native, paths.userData)
   const { promise: providerMaintenanceReady, resolve: releaseProviderMaintenance } =
@@ -288,7 +286,7 @@ export async function composeDesktopCore(
   bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
-  await repairDuplicatePtyPanesOnStart(store, runtime)
+  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime)
   registerAgentCliConsent(runtime, store)
   runtime.agentCliAutoUpdate().activate()
   logStartupMilestone('services-initialized')

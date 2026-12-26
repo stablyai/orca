@@ -29,7 +29,7 @@ import { RpcDispatcher } from '../../../dispatcher'
 import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import type * as SharedHostKeys from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
@@ -62,7 +62,7 @@ vi.mock(
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
@@ -354,7 +354,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     await expect(docsAsksRanger({ to: 'bot:Vault' })).rejects.toThrow(
       'Only the agent shared with you'
     )
-    expect(owner.db.getUnreadMessages('orca_session_id:owner-home')).toEqual([])
+    expect(owner.db.inbox.getUnreadMessages('orca_session_id:owner-home')).toEqual([])
   })
 
   /** Dana's switch for a share's host, as Settings › This computer › Messages from other computers sets it. */
@@ -377,6 +377,6 @@ describe("a teammate's bots and the agent shared with them", () => {
       "Dana's Mac isn't connected right now; nothing was sent. Try again when it's online."
     )
     await ask('Review this PR?')
-    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await vi.waitFor(() => expect(dana.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
   })
 })

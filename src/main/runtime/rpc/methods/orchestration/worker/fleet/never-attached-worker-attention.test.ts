@@ -27,7 +27,7 @@ function createFailingStartFixture() {
   vi.spyOn(runtime, 'createManagedWorktree').mockRejectedValue(new Error('no default base'))
 
   const failStart = async (residualResources: object[] = []) => {
-    const task = db.createTask({ spec: 'fails at worktree_create', runId: activeRunId })
+    const task = db.tasks.createTask({ spec: 'fails at worktree_create', runId: activeRunId })
     const receipt = await call('orchestration.workerStart', {
       task: task.id,
       from: 'term_coord',
@@ -51,8 +51,8 @@ function createFailingStartFixture() {
   const expectRow = (dispatchId: string, reason: string, attention: object) =>
     expectProjection(dispatchId, { liveness: { verdict: 'unverifiable', reason }, attention })
   const startingDispatch = (spec: string) =>
-    db.createStartingWorkerDispatch({
-      taskId: db.createTask({ spec, runId: activeRunId }).id,
+    db.workerStarts.createStartingWorkerDispatch({
+      taskId: db.tasks.createTask({ spec, runId: activeRunId }).id,
       startOptions: {},
       creator: { kind: 'system' },
       maxDepth: 4,
@@ -76,14 +76,14 @@ it('clears requiresAction only for a failed start that left nothing behind', asy
   const clean = await failStart()
   await expectRow(clean.dispatchId, 'never_attached', cleared)
 
-  db.createGate({ taskId: clean.taskId, question: 'Retry elsewhere?' })
+  db.decisionGates.createGate({ taskId: clean.taskId, question: 'Retry elsewhere?' })
   await expectRow(clean.dispatchId, 'never_attached', {
     categories: ['approval', 'failure'],
     requiresAction: true
   })
 
   const leftWorktree = await failStart()
-  db.recordWorkerStage({
+  db.workerStages.recordWorkerStage({
     dispatchId: leftWorktree.dispatchId,
     stage: 'worktree_create',
     residualResources: [{ kind: 'worktree', id: 'repo::/wt/left' }]
@@ -91,7 +91,7 @@ it('clears requiresAction only for a failed start that left nothing behind', asy
   await expectRow(leftWorktree.dispatchId, 'missing_status', stillActionable)
 
   const leftTerminal = await failStart()
-  db.recordWorkerStage({
+  db.workerStages.recordWorkerStage({
     dispatchId: leftTerminal.dispatchId,
     stage: 'worktree_create',
     terminalHandle: 'term_left'
@@ -107,7 +107,7 @@ it('clears requiresAction only for a failed start that left nothing behind', asy
   await expectRow(paired.dispatchId, 'missing_status', stillActionable)
 
   const unknown = startingDispatch('unknown start')
-  db.markWorkerStartUnknown(unknown, 'worktree_create', 'connection lost')
+  db.workerDispatches.markWorkerStartUnknown(unknown, 'worktree_create', 'connection lost')
   await expectRow(unknown, 'missing_status', {
     categories: ['unverifiable'],
     requiresAction: true
@@ -131,7 +131,7 @@ it.each(['accepted', 'worktree_creating', 'terminal_creating'])(
   async (stage) => {
     const { db, runtime, expectRow, startingDispatch } = createFailingStartFixture()
     const dispatchId = startingDispatch(`cut at ${stage}`)
-    db.recordWorkerStage({ dispatchId, stage })
+    db.workerStages.recordWorkerStage({ dispatchId, stage })
 
     expect(settleRestartCutStart(db, dispatchId, runtime)).toMatchObject({ state: 'failed', stage })
 
@@ -170,7 +170,7 @@ it('keeps requiring action when a creation left a checkout it never registered',
 it('keeps requiring action when a terminal step failed in an existing workspace', async () => {
   const { db, runtime, call, activeRunId, expectRow } = createFailingStartFixture()
   vi.mocked(runtime.createTerminal).mockRejectedValue(new Error('stable_pane_required'))
-  const task = db.createTask({ spec: 'fails at terminal_create', runId: activeRunId })
+  const task = db.tasks.createTask({ spec: 'fails at terminal_create', runId: activeRunId })
 
   const receipt = await call('orchestration.workerStart', {
     task: task.id,

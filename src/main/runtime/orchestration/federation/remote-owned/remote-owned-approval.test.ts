@@ -218,7 +218,7 @@ async function createPairedApprovalRig() {
   cleanups.push(unsubscribe)
 
   // Seed local Run + remote worker placement, plus corresponding peer Run + worker on remote host.
-  const localRun = localDb.createRun({
+  const localRun = localDb.runs.createRun({
     objective: 'Paired worker approval proof',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
@@ -234,11 +234,11 @@ async function createPairedApprovalRig() {
       label: 'Local Desktop'
     }
   })
-  const remoteTask = remoteDb.createTask({
+  const remoteTask = remoteDb.tasks.createTask({
     runId: peerRun.run_id,
     spec: 'Run verification script on remote computer'
   })
-  const remoteDispatch = remoteDb.createDispatchContext({
+  const remoteDispatch = remoteDb.dispatches.createDispatchContext({
     taskId: remoteTask.id,
     assigneeHandle: WORKER_HANDLE,
     assigneePaneKey: WORKER_PANE,
@@ -540,7 +540,7 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
         typeof result.reasonMessageId === 'string'
           ? result.reasonMessageId
           : null
-      expect(reasonId && rig.remoteDb.getMessageById(reasonId)?.body).toBe(
+      expect(reasonId && rig.remoteDb.inbox.getMessageById(reasonId)?.body).toBe(
         'Approved to run verification.'
       )
     }
