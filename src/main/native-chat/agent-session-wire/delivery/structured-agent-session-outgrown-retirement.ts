@@ -71,7 +71,8 @@ type AccountReadsDeps = Pick<
 function liveAccountPolicy(
   deps: AccountReadsDeps,
   sessionId: string,
-  child: StructuredAgentSessionHostSession['child']
+  child: StructuredAgentSessionHostSession['child'],
+  next?: AgentJournalSubmission
 ) {
   const adapters = deps.usageLimitAutoContinue?.automaticSwitchAdapters
   if (!child || !adapters) {
@@ -81,8 +82,7 @@ function liveAccountPolicy(
   if (
     !record ||
     record.location.executionHostId !== deps.store.hostId ||
-    record.location.wslDistro !== null ||
-    record.launchedAccount?.fence !== child.fence
+    record.location.wslDistro !== null
   ) {
     return
   }
@@ -90,14 +90,15 @@ function liveAccountPolicy(
   if (provider !== 'claude' && provider !== 'codex') {
     return
   }
-  const account = provenAccountId(record)
-  const live =
-    account &&
-    adapters.get(provider)?.liveAccount?.(account, record.options?.model, (deps.now ?? Date.now)())
+  const account =
+    record.launchedAccount?.fence === child.fence ? provenAccountId(record) : undefined
+  const model =
+    (next && effectiveHandoverExecutionOptions(record, next)?.model) ?? record.options?.model
+  const live = adapters.get(provider)?.liveAccount?.(account, model, (deps.now ?? Date.now)())
   if (live) {
     return {
-      keepChild: !live.spent,
-      accountReplaced: () => trackIdleAccountReplacement(provider, live.spent)
+      keepChild: live === 'healthy',
+      accountReplaced: () => trackIdleAccountReplacement(provider, live)
     }
   }
   return undefined
@@ -119,7 +120,7 @@ export function structuredAgentSessionChildOnOtherAccount(
   deps: AccountReadsDeps,
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
   sessionId: string,
-  keepChild?: boolean
+  next: AgentJournalSubmission
 ): Promise<boolean> {
   const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
     deps,
@@ -130,8 +131,7 @@ export function structuredAgentSessionChildOnOtherAccount(
     launchAccountHome,
     launchAccountKey,
     launchAuthRetired,
-    keepChild ??
-      liveAccountPolicy(deps, sessionId, sessions.get(sessionId)?.child ?? null)?.keepChild
+    liveAccountPolicy(deps, sessionId, sessions.get(sessionId)?.child ?? null, next)?.keepChild
   )
 }
 
@@ -151,11 +151,25 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       return sessions.get(sessionId)?.child ? 'deferred' : 'current'
     }
     const session = sessions.get(sessionId)
+    const policy =
+      keepChild === undefined
+        ? liveAccountPolicy(deps, sessionId, session?.child ?? null, next)
+        : undefined
+    const account = childAccountReads(deps, sessionId)
+    let retired = false
     return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
-      ...(keepChild === undefined
-        ? liveAccountPolicy(deps, sessionId, session?.child ?? null)
-        : { keepChild }),
+      keepChild: keepChild ?? policy?.keepChild,
+      ...account,
+      launchAuthRetired: () => {
+        retired = account.launchAuthRetired()
+        return retired
+      },
+      accountReplaced: () => {
+        if (!retired) {
+          policy?.accountReplaced()
+        }
+      },
       requiresModelTransitionRestart: (submission) =>
         session?.child?.phase === 'ready' &&
         deps.adapter.requiresModelTransitionRestart?.({
@@ -183,7 +197,6 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         deps.store.requireWritableRecord(sessionId)
         return input.stopOutgrownAgent(sessionId, onlyIf)
       },
-      ...childAccountReads(deps, sessionId),
       runLaunchFence: session?.child
         ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)
         : undefined,

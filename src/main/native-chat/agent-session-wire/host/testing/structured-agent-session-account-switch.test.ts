@@ -1,3 +1,4 @@
+import * as telemetry from '../../../../telemetry/client'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { usageLimitAutoContinueSwitchDeps } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { switchTargetHold } from '../../../../runtime/agent-session/installation/switch-target-hold'
@@ -40,7 +41,7 @@ const settledTask = () =>
 async function idleClaudeChat(
   autoContinueClock?: () => number,
   hasOpenDispatch?: () => boolean,
-  automatic?: { settings: ReturnType<typeof getDefaultSettings>; model: string }
+  automatic?: { settings: ReturnType<typeof getDefaultSettings>; model: string; unknown?: boolean }
 ) {
   await rig?.dispose()
   let selected = '/homes/a'
@@ -70,12 +71,14 @@ async function idleClaudeChat(
         ...adapter,
         acquire: async (input) => ({
           ...(await adapter.acquire(input)),
-          launchAccount: {
-            kind: 'fresh' as const,
-            route: 'managed' as const,
-            accountId: selected.slice(-1),
-            accountHome: home(selected)
-          }
+          launchAccount: automatic.unknown
+            ? { kind: 'fresh' as const, route: 'unknown' as const, accountHome: home(selected) }
+            : {
+                kind: 'fresh' as const,
+                route: 'managed' as const,
+                accountId: selected.slice(-1),
+                accountHome: home(selected)
+              }
         })
       }),
       usageLimitAutoContinue: {
@@ -172,20 +175,50 @@ async function idleClaudeChat(
       await current.host.flushStreamedEvents(SESSION)
     },
     /** A send on the chat's current fence, as a chat view or a bot's dispatch reads it. */
-    sendOnCurrentFence: async () => {
+    sendOnCurrentFence: async (model?: string, queued = false) => {
+      const pending = queued ? await current.workingSend() : undefined
       const fence = current.store.getConversation(SESSION)!.currentFence
-      const { id, result } = current.send('and then?', undefined, { fence })
-      expect(await result).toMatchObject({ ok: true })
-      await eventually(async () =>
-        expect((await current.submission(id))?.handedOverAt).toBeDefined()
-      )
+      const { id, result } = current.send('and then?', pending ? 'queue-if-active' : undefined, {
+        fence,
+        ...(model && { carried: { model } })
+      })
+      const sent = await result
+      expect(sent).toMatchObject({ ok: true })
+      if (pending) {
+        expect(sent).toMatchObject({ value: { queued: expect.anything() } })
+        await current.settleAccepted(pending, 'second')
+      }
+      await eventually(async () => {
+        const actual = pending ? current.dispatch.mock.calls.at(2)?.[0].clientMessageId : id
+        expect(actual && (await current.submission(actual))?.handedOverAt).toBeDefined()
+      })
     }
   }
 }
 
-it.each(['removed', 'signed out', 'Fable', 'all', 'hand pick', 'other model'])(
+const accountChanges = [
+  'removed',
+  'signed out',
+  'Fable',
+  'all',
+  'hand pick',
+  'other model',
+  'pick Fable',
+  'queue Fable',
+  'pick Opus',
+  'unknown',
+  'reauth'
+]
+it.each(accountChanges)(
   'rechecks the kept login before the next send after an automatic switch: %s',
   async (change) => {
+    const events: string[] = []
+    vi.spyOn(telemetry, 'track').mockImplementation((event, props) => {
+      if (event === 'automatic_account_switch_attempt' && props && 'idle_replaced' in props) {
+        events.push(String(props.idle_replaced))
+      }
+      return true
+    })
     const settings = getDefaultSettings('/homes')
     settings.automaticAccountSwitching = true
     settings.claudeManagedAccounts = ['a', 'b'].map((id) => ({
@@ -199,7 +232,8 @@ it.each(['removed', 'signed out', 'Fable', 'all', 'hand pick', 'other model'])(
     }))
     const chat = await idleClaudeChat(undefined, undefined, {
       settings,
-      model: change === 'Fable' ? 'claude-fable-5' : 'claude-opus-4-8'
+      unknown: change === 'unknown',
+      model: change === 'Fable' || change === 'pick Opus' ? 'claude-fable-5' : 'claude-opus-4-8'
     })
     const original = chat.child()
     const thread = chat.conversation()
@@ -209,7 +243,15 @@ it.each(['removed', 'signed out', 'Fable', 'all', 'hand pick', 'other model'])(
       wsl: {},
       hostPick: { id: 'b', by: 'automatic' }
     }
+    if (change === 'reauth') {
+      chat.rig.host.deps.adapter.launchAuthRetired = () => chat.child() === original
+    }
     await chat.moveChats()
+    if (change === 'unknown' || change === 'reauth') {
+      expect(chat.child()).toBeNull()
+      expect(events).toEqual(change === 'unknown' ? ['unknown'] : [])
+      return
+    }
     expect(chat.child() === original).toBe(true)
     if (change === 'removed') {
       settings.claudeManagedAccounts = settings.claudeManagedAccounts.slice(1)
@@ -224,11 +266,20 @@ it.each(['removed', 'signed out', 'Fable', 'all', 'hand pick', 'other model'])(
         claude: { [change === 'all' ? 'v1:m:a:all' : 'v1:m:a:c.fableWeekly']: NOW + 60000 }
       }
     }
-    await chat.sendOnCurrentFence()
+    const model =
+      change === 'pick Opus'
+        ? 'claude-opus-4-8'
+        : change.endsWith(' Fable')
+          ? 'claude-fable-5'
+          : undefined
+    await chat.sendOnCurrentFence(model, change === 'queue Fable')
     expect(chat.child()?.accountHome).toEqual(
-      home(change === 'other model' ? '/homes/a' : '/homes/b')
+      home(change === 'other model' || change === 'pick Opus' ? '/homes/a' : '/homes/b')
     )
     expect(chat.conversation()).toEqual(thread)
+    if (model) {
+      expect(events).toEqual(change === 'pick Opus' ? [] : ['spent'])
+    }
   }
 )
 

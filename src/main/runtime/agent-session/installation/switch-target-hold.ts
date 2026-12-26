@@ -118,7 +118,7 @@ export function switchTargetHold(
     )
   }
   readers.set(hold, observations)
-  const liveAccount = (id: string, model: string | undefined, now: number) => {
+  const liveAccount = (id: string | null | undefined, model: string | undefined, now: number) => {
     const s = settings()
     if (provider === 'antigravity' || !s.automaticAccountSwitching) {
       return
@@ -127,15 +127,18 @@ export function switchTargetHold(
     if (!selected || selected === id) {
       return
     }
+    if (!id) {
+      return 'unknown' as const
+    }
     const { auth, reading } = managedReading(id, rateLimits(), s)
     const out = Math.max(
       auth?.signedOutAt ?? -Infinity,
       (reading && usageSignedOutAt(reading)) ?? -Infinity
     )
     if (auth && out < auth.lastAuthenticatedAt) {
-      return { spent: hold(id, model, now) !== undefined }
+      return hold(id, model, now) !== undefined ? ('spent' as const) : ('healthy' as const)
     }
-    return undefined
+    return 'unknown' as const
   }
   return Object.assign(hold, { liveAccount })
 }
