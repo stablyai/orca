@@ -24542,6 +24542,19 @@
       "claudeSignIn": {
         "signingIn": "Signing in…"
       },
+      "voice": {
+        "description": "Talk to Codex in this chat",
+        "blocked": "Your team has disabled cloud voice.",
+        "dictating": "End dictation first.",
+        "offline": "Connect this Codex chat first.",
+        "error": "Voice ended. Check microphone access and Codex voice availability.",
+        "connecting": "Connecting to Codex…",
+        "live": "Codex voice · Mic on",
+        "notice": "Codex voice sends your audio to OpenAI.",
+        "start": "Start voice",
+        "end": "End voice",
+        "close": "Close"
+      },
       "resumeCommand": {
         "description": "Open Agent Session History",
         "argumentHint": "[search]",

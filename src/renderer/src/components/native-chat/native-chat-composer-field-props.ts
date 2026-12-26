@@ -1,3 +1,4 @@
+import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
@@ -77,6 +78,7 @@ export type NativeChatComposerFieldProps = {
   onHoverMentionOption?: (index: number) => void
   onRemoveImageAttachment: (id: string) => void
   onAttach: () => void
+  voice?: NativeChatStructuredComposerTransport['voice']
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void

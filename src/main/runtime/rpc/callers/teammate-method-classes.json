@@ -468,6 +468,7 @@
     "accounts.zcodePlanClearApiKey",
     "accounts.zcodePlanCredentialsStatus",
     "accounts.zcodePlanSaveApiKey",
+    "agentSession.codexVoice",
     "agentSession.restartContinue",
     "agentSession.restartLaunchSettled",
     "agentSession.restartResumable",

@@ -180,6 +180,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   ): Promise<McpOpt.AgentSessionMcpResult>
   /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
   mcpApps?: StructuredAgentSessionMcpApps
+  /** WebRTC signaling only. A null answer ends the stream. */
+  openVoice?(
+    sessionId: string,
+    fence: number,
+    sdp: string,
+    emit: (answer: string | null) => void
+  ): () => void
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
    *  still reviewed. False: no running agent to record it. */
   approveAutoReviewDenial?(input: {
