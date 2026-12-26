@@ -68,7 +68,7 @@ type AccountReadsDeps = Pick<
   'store' | 'adapter' | 'launchAccountHome' | 'usageLimitAutoContinue' | 'now'
 >
 
-function liveAccountPolicy(
+export function liveAccountPolicy(
   deps: AccountReadsDeps,
   sessionId: string,
   child: StructuredAgentSessionHostSession['child'],
@@ -140,7 +140,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
-  stopOutgrownAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
+  stopOutgrownAgent: RetirementDeps['stopAgent']
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
   const { launchTools } = deps
@@ -193,9 +193,9 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           ? true
           : (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
             mode !== session?.child?.permissionMode),
-      stopAgent: (sessionId, onlyIf) => {
+      stopAgent: (sessionId, onlyIf, onEvicted) => {
         deps.store.requireWritableRecord(sessionId)
-        return input.stopOutgrownAgent(sessionId, onlyIf)
+        return input.stopOutgrownAgent(sessionId, onlyIf, onEvicted)
       },
       runLaunchFence: session?.child
         ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)

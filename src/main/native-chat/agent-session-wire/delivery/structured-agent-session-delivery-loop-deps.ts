@@ -58,7 +58,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
   stopPermissionTransitionChild?: (
     sessionId: string,
-    evictedBy: StructuredAgentSessionEvictedBy
+    evictedBy: StructuredAgentSessionEvictedBy,
+    next: AgentJournalSubmission
   ) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see
