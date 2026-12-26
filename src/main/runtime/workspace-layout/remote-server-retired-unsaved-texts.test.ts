@@ -1,5 +1,5 @@
 // What happens to a paired server's stored unsaved texts when its connection is retired.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,7 @@ import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-ed
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { registerSessionHandlers } from '../../ipc/session'
+import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
 import { forgetServersExcept } from './remote-server-removed-servers'
 
@@ -72,6 +73,23 @@ const settle = (tabs: PublishedWorkspaceLayout['tabs'] = []): boolean =>
 async function restart(): Promise<void> {
   layouts.partitions.dispose()
   await launch()
+}
+
+/** To an older Orca, with a tab that cannot be handed back. */
+const downgrade = (): void => {
+  settle([
+    {
+      id: 'future',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a tab kind only a newer server knows.
+      kind: 'future-kind' as PublishedWorkspaceLayout['tabs'][number]['kind'],
+      entityId: 'future',
+      executionHostId: 'local',
+      createdAt: 1,
+      customTitle: null,
+      color: null
+    }
+  ])
+  layouts.partitions.onPureClientDowngraded(ENV)
 }
 
 /** The app's own connection status for the server, which closing the connection retires. */
@@ -212,21 +230,6 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
     saveToSession(...drafts)
     return layouts.partitions.overlay.noteSavedSession(ENV, windowKey, true)
   }
-  const downgrade = (): void => {
-    settle([
-      {
-        id: 'future',
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a tab kind only a newer server knows.
-        kind: 'future-kind' as PublishedWorkspaceLayout['tabs'][number]['kind'],
-        entityId: 'future',
-        executionHostId: 'local',
-        createdAt: 1,
-        customTitle: null,
-        color: null
-      }
-    ])
-    layouts.partitions.onPureClientDowngraded(ENV)
-  }
   const unsavedFiles = (): Promise<string[]> => layouts.partitions.overlay.listUnsavedFiles(ENV)
 
   beforeEach(() => {
@@ -256,6 +259,30 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
 
     await restart()
     expect(storedTexts()).toEqual(['typed since', 'other file'])
+  })
+
+  it('keeps the text over a Disconnect before any window saved', async () => {
+    downgrade()
+    connection(1).dispose()
+    expect(storedTexts()).toEqual(['typed before'])
+    await restart()
+    expect(storedTexts()).toEqual(['typed before'])
+  })
+
+  it('keeps what the main window typed between two such downgrades when another window saves first', async () => {
+    windows = ['main', 'w2']
+    const settleSecond = () => layouts.partitions.setHandoverSettled(ENV, true, null, saved, 'w2')
+    settleSecond()
+    downgrade()
+    await saveFromWindow('main', draft('B'))
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+    settleSecond()
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('C') })
+    downgrade()
+    await saveFromWindow('w2', draft('B'))
+    await restart()
+    expect(storedTexts()).toContain('C')
   })
 
   it.each([
@@ -409,6 +436,110 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
     saveToSession(draft('typed since'))
     connection(1).dispose()
     expect(storedTexts()).toEqual(['typed since', 'typed before'])
+  })
+})
+
+describe('on a server that went back to an older Orca while the file with its texts was unreadable', () => {
+  const file = (): string => join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
+  /** Reading a folder fails with another error than a missing file, on every platform. */
+  const lock = (): void => {
+    renameSync(file(), `${file()}.held`)
+    mkdirSync(file())
+  }
+  const unlock = (): void => {
+    rmdirSync(file())
+    renameSync(`${file()}.held`, file())
+  }
+  const save = (...drafts: ReturnType<typeof draft>[]): Promise<void> => {
+    saved = {
+      ...saved,
+      unifiedTabs: { [WS]: [] },
+      openFilesByWorktree: { [WS]: drafts.flatMap((files) => Object.values(files)) }
+    }
+    return layouts.partitions.overlay.noteSavedSession(ENV, 'main', true)
+  }
+  const readAgain = (): Promise<void> => vi.waitFor(() => layouts.partitions.overlay.flushOrThrow())
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed before') })
+    layouts.partitions.dispose()
+    lock()
+    await launch()
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  /** Both are what a quit leaves: the file itself aside, or what this run held beside it. */
+  const readableAside = (): void => {
+    const aside = readdirSync(profileDir).find((name) => name.endsWith('.unreadable'))
+    rmdirSync(join(profileDir, aside!))
+    renameSync(`${file()}.held`, join(profileDir, aside!))
+  }
+  const readableInPlace = (): void => {
+    renameSync(file(), `${file()}.run.unsaved`)
+    renameSync(`${file()}.held`, file())
+  }
+  const readableBeside = (): void => {
+    renameSync(file(), `${file()}.x.unsaved`)
+    renameSync(`${file()}.held`, `${file()}.c.unreadable`)
+  }
+  /** Now, after another start, and once the server is updated. */
+  const expectOffered = async (...texts: string[]): Promise<void> => {
+    expect(storedTexts()).toEqual(texts)
+    await restart()
+    expect(storedTexts()).toEqual(texts)
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+    expect(storedTexts()).toEqual(texts)
+    await restart()
+    expect(storedTexts()).toEqual(texts)
+  }
+  const typed = 'typed since'
+  describe.each(['handed back', 'kept in their file'])('with its tabs %s', (tabs) => {
+    it.each([
+      ['is read while Orca runs', [unlock, readAgain], []],
+      ['is read only at quit', [unlock], []],
+      ['is read after typing went on', [() => save(draft(typed)), unlock, readAgain], [typed]],
+      ['is read before typing went on', [unlock, readAgain, () => save(draft(typed))], [typed]],
+      ['is read at quit after typing went on', [() => save(draft(typed)), unlock], [typed]],
+      ['was set aside at quit', [() => save(draft(typed))], [typed], readableAside],
+      ['was locked over the quit', [() => save(draft(typed))], [typed], readableInPlace],
+      ['was set aside by an earlier quit', [() => save(draft(typed))], [typed], readableBeside]
+    ])('offers its texts at the next start when it %s', async (_, steps, since, afterQuit?) => {
+      if (tabs === 'handed back') {
+        layouts.partitions.onPureClientDowngraded(ENV)
+      } else {
+        downgrade()
+      }
+      for (const step of steps) {
+        await step()
+      }
+      layouts.partitions.dispose()
+      afterQuit?.()
+      await launch()
+      await expectOffered(...since, 'typed before')
+    })
+  })
+  it('keeps a text typed before it went back, also when no window saves again', async () => {
+    settle()
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft(typed) })
+    layouts.partitions.onPureClientDowngraded(ENV)
+    unlock()
+    await restart()
+    await expectOffered(typed, 'typed before')
+  })
+
+  it('brings back no text discarded after the server was updated', async () => {
+    downgrade()
+    await save(draft(typed))
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', {
+      draftsRemove: Object.keys(draft(typed))
+    })
+    unlock()
+    await restart()
+    await expectOffered('typed before')
   })
 })
 
