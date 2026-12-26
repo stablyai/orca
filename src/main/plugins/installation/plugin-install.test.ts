@@ -17,12 +17,12 @@ import { stagePluginLocalInstall } from './plugin-staged-install'
 import { getRequiredTeamPlugins } from './plugin-team-install-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import type * as ParcelWatcherProcess from '../../ipc/filesystem/watcher-process/parcel-watcher-process'
+import type * as ParcelWatcherProcess from '../../filesystem/watcher-process/parcel-watcher-process'
 
 // Why: a dev folder would load native @parcel/watcher in this worker; on Linux its in-process
 // fallback drops `mode: 'shallow'` and recursively watches the shared temp root, where Bun aborted.
 const watchedDevRoots = vi.hoisted((): string[] => [])
-vi.mock('../../ipc/filesystem/watcher-process/parcel-watcher-process', async (importOriginal) => ({
+vi.mock('../../filesystem/watcher-process/parcel-watcher-process', async (importOriginal) => ({
   ...(await importOriginal<typeof ParcelWatcherProcess>()),
   subscribeViaWatcherProcess: async (dir: string) => {
     watchedDevRoots.push(dir)
