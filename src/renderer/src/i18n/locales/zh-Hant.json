@@ -8572,7 +8572,7 @@
           "upToDate_one": "{{count}} 個技能已是最新。"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "以 Orca 的副本取代（保留備份）"
+          "replaceWithOrca": "以此版本 Orca 的副本取代（保留備份）"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "有可用更新",
@@ -15758,8 +15758,8 @@
           "updateServerDefaults": "更新此伺服器以設定可見性預設值。"
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "停止清理？",
-          "description": "虛擬機器可能會繼續執行並產生費用。你可以稍後重試清理。",
+          "title": "要停止清理 {{name}} 嗎？",
+          "description": "虛擬機器可能會繼續執行並產生費用。你可以稍後重試。",
           "cancel": "繼續清理",
           "stopping": "正在停止…",
           "confirm": "停止清理"
@@ -16246,7 +16246,10 @@
           "title": "要還原已移除的主機嗎？",
           "description": "在「設定」與所有主機選擇器中還原已移除的 ~/.ssh/config 主機。",
           "none": "沒有已移除的 ~/.ssh/config 主機。",
-          "confirm": "還原"
+          "confirm": "還原",
+          "showHosts": "顯示主機",
+          "titleCount_one": "要還原 {{count}} 個已移除的主機嗎？",
+          "titleCount_other": "要還原 {{count}} 個已移除的主機嗎？"
         },
         "SshTargetList": {
           "addedInOrca": "在 Orca 中新增",

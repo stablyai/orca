@@ -7698,7 +7698,7 @@
           "connectHost": "Conecta el host SSH"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Reemplazar por la copia de Orca (guarda una copia de seguridad)"
+          "replaceWithOrca": "Reemplazar por la copia de esta versión de Orca (guarda una copia de seguridad)"
         },
         "host": {
           "local": "Esta máquina",
@@ -14995,11 +14995,11 @@
           "permissionDenied": "El acceso al micrófono está bloqueado. Concédelo en la configuración de tu sistema y vuelve a intentarlo."
         },
         "EphemeralVmCleanupStopDialog": {
-          "stopping": "Parada…",
-          "confirm": "detener la limpieza",
-          "title": "¿Detener la limpieza?",
-          "description": "La máquina virtual puede permanecer en funcionamiento e incurrir en cargos. Puede volver a intentar la limpieza más tarde.",
-          "cancel": "seguir limpiando"
+          "stopping": "Deteniendo…",
+          "confirm": "Detener la limpieza",
+          "title": "¿Detener la limpieza de {{name}}?",
+          "description": "La máquina virtual puede seguir en funcionamiento y generar cargos. Puedes volver a intentarlo más tarde.",
+          "cancel": "Seguir limpiando"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Clics en enlaces a archivos y URL",
@@ -15393,7 +15393,11 @@
           "title": "¿Restaurar los hosts eliminados?",
           "description": "Restaura los hosts eliminados de ~/.ssh/config en Configuración y en todos los selectores de hosts.",
           "none": "No hay hosts eliminados de ~/.ssh/config.",
-          "confirm": "Restaurar"
+          "confirm": "Restaurar",
+          "showHosts": "Mostrar hosts",
+          "titleCount_one": "¿Restaurar {{count}} host eliminado?",
+          "titleCount_many": "¿Restaurar {{count}} hosts eliminados?",
+          "titleCount_other": "¿Restaurar {{count}} hosts eliminados?"
         },
         "SshTargetList": {
           "addedInOrca": "Añadidos en Orca",
@@ -31136,6 +31140,16 @@
       "title": "Recarga para terminar el traslado"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "No se movió nada. Revisa los cambios sin guardar en cada ventana y conserva una copia de cada versión antes de volver a elegir Mover al host.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} proyecto ({{names}}) permaneció en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlockedNamed_many": "{{count}} proyectos ({{names}}) permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} proyectos ({{names}}) permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlocked_one": "{{count}} proyecto permaneció en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlocked_many": "{{count}} proyectos permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlocked_other": "{{count}} proyectos permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeUnlisted_one": "También permaneció {{count}} proyecto más en este equipo. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeUnlisted_many": "También permanecieron {{count}} proyectos más en este equipo. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeUnlisted_other": "También permanecieron {{count}} proyectos más en este equipo. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
       "chatNotOpened": "Orca no pudo abrir ese chat. Vuelve a comprobar para actualizar.",
       "showChat": "Mostrar chat",
       "showTerminal": "Mostrar terminal",
