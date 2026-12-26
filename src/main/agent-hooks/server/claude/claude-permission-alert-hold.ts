@@ -16,7 +16,10 @@ type Row = EnrichedAgentHookEventPayload
 /** Holds a Claude permission alert until the user's own PermissionRequest hook had time to answer:
  *  the row waits at once, marked, and loses the mark when a request is still open after the hold. */
 export class ClaudePermissionAlertHold {
-  private readonly held = new Map<ClaudeToolCall, ReturnType<typeof setTimeout>>()
+  private readonly held = new Map<
+    ClaudeToolCall,
+    { timer: ReturnType<typeof setTimeout>; lapse: () => void }
+  >()
 
   constructor(
     private readonly state: HookListenerState,
@@ -29,13 +32,29 @@ export class ClaudePermissionAlertHold {
 
   /** Marks a wait while every request it stands for is held; one without an identity is never held. */
   mark(row: Row, fromAgentHook: boolean): Row {
+    const held = this.holdsWait(row, fromAgentHook)
+    // Only this hold may mark a row, since only it can drop the mark again.
+    return held === (row.payload.awaitingPermissionHook === true)
+      ? row
+      : { ...row, payload: { ...row.payload, awaitingPermissionHook: held || undefined } }
+  }
+
+  /** The host is stopping and cannot check later, so what is still open alerts now. */
+  releaseAll(): void {
+    for (const { timer, lapse } of this.held.values()) {
+      clearTimeout(timer)
+      lapse()
+    }
+  }
+
+  private holdsWait(row: Row, fromAgentHook: boolean): boolean {
     // A relayed pane's open requests live on its host.
     if (
       row.payload.agentType !== 'claude' ||
       row.payload.state !== 'waiting' ||
       row.connectionId !== null
     ) {
-      return row
+      return false
     }
     const awaiting = this.openRequests(row.paneKey).filter(
       (request) => request.kind !== 'tool' || request.awaitingUser
@@ -43,17 +62,10 @@ export class ClaudePermissionAlertHold {
     if (fromAgentHook && !row.isReplay && row.hookEventName === 'PermissionRequest') {
       this.hold(row, awaiting)
     }
-    return awaiting.length > 0 &&
+    return (
+      awaiting.length > 0 &&
       awaiting.every((request) => request.kind === 'tool' && this.held.has(request))
-      ? { ...row, payload: { ...row.payload, awaitingPermissionHook: true } }
-      : row
-  }
-
-  clear(): void {
-    for (const timer of this.held.values()) {
-      clearTimeout(timer)
-    }
-    this.held.clear()
+    )
   }
 
   private openRequests(paneKey: string): readonly ClaudeToolRequest[] {
@@ -71,12 +83,10 @@ export class ClaudePermissionAlertHold {
     if (!call || this.held.has(call)) {
       return
     }
-    const timer = setTimeout(
-      () => this.lapse(row.paneKey, call, row.receivedAt),
-      PROMPT_ATTENTION_HOLD_MS
-    )
+    const lapse = (): void => this.lapse(row.paneKey, call, row.receivedAt)
+    const timer = setTimeout(lapse, PROMPT_ATTENTION_HOLD_MS)
     timer.unref?.()
-    this.held.set(call, timer)
+    this.held.set(call, { timer, lapse })
   }
 
   private lapse(heldPaneKey: string, call: ClaudeToolCall, askedAt: number): void {

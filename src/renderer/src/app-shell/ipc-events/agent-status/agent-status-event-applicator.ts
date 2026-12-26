@@ -16,11 +16,13 @@ import {
   applyResolvedAgentTerminalTitleToTab,
   hasRuntimeBackedWorktreeAttribution,
   isAgentStatusForRecentlyClosedTab,
+  isHeldWaitReleased,
   isInheritedFromActivePane,
   isSeenHostReplay,
   resolveFallbackAgentStatusOwnership,
   resolveHookPayloadAgentType,
-  shouldApplyResolvedAgentTerminalTitleToTab
+  shouldApplyResolvedAgentTerminalTitleToTab,
+  wasWaitHeldAtPageStart
 } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import {
   createAgentStatusPaneRoutingIndex,
@@ -240,9 +242,13 @@ export function createAgentStatusEventApplicator(
       },
       metadata: normalizeAgentStatusMetadata(data, authorityRestartId)
     }
-    // Why: replays are cached state, so they seed completion tracking unless they carry an unseen completion.
+    // Why: replays are cached state, so they seed completion tracking unless they carry an unseen completion or wait.
+    const unseenWait = existingStatus
+      ? isHeldWaitReleased(existingStatus, resolvedPayload)
+      : wasWaitHeldAtPageStart(data)
     const replayed =
-      options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
+      !unseenWait &&
+      (options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus))
     const applyPostCommitNotification = (): void => {
       if (statusWorktreeId && (!replayed || resolvedPayload.state === 'working')) {
         observeAgentHookCompletionForNotification({

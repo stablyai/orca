@@ -262,6 +262,31 @@ describe('agent-status-ipc-bridge missed panes', () => {
     }
   })
 
+  it('alerts once for a held permission the host released while this window was not listening', async () => {
+    const env = setupBridge()
+    try {
+      await flushMicro()
+      const [held, reloaded, old] = [1, 2, 3].map((n) => makePaneKey(`mh-${n}`, leaf(n)))
+      setTabs(['mh-1', 'mh-2', 'mh-3'])
+      env.push({ ...makeRow(held, 'waiting'), awaitingPermissionHook: true })
+      await flushMicro()
+      expect(dispatched).toEqual([])
+
+      vi.stubGlobal('performance', { ...performance, now: () => 0, timeOrigin: T + 500 })
+      env.owner.set(held, makeRow(held, 'waiting'))
+      env.owner.set(reloaded, makeRow(reloaded, 'waiting'))
+      env.owner.set(old, makeRow(old, 'waiting', T - 5_000))
+      env.ready('inc-released')
+      await flushMicro()
+      env.ready('inc-again')
+      await flushMicro()
+      expect(dispatched.map((alert) => alert.paneKey)).toEqual([held, reloaded])
+    } finally {
+      vi.unstubAllGlobals()
+      env.done()
+    }
+  })
+
   it('lets a same-millisecond push, a clear, and a restart each win during an open read', async () => {
     const env = setupBridge()
     try {

@@ -225,6 +225,22 @@ it('alerts for a second request raised during the hold of an answered one', asyn
   expect(alerts).toEqual(['second'])
 })
 
+it('stays quiet when the call resumed, and alerts at once when the host stops during the hold', async () => {
+  const alerts = recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await pre('resumed')
+  await ask('resumed')
+  await pre('resumed')
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(row()?.state).toBe('working')
+  expect(alerts).toEqual([])
+  await pre('open')
+  await ask('open')
+  expect(alerts).toEqual([])
+  server.stop()
+  expect(alerts).toEqual(['open'])
+})
+
 it('alerts at once for a request that names no open call', async () => {
   const alerts = recordAlerts()
   await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })

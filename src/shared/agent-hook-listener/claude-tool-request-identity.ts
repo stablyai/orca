@@ -202,7 +202,12 @@ function endedRequests(
   ) {
     return 'all'
   }
-  if (eventName === 'PostToolUse' || eventName === 'PostToolUseFailure') {
+  // A repeated PreToolUse resumes its call, so the request it waited on is answered.
+  if (
+    eventName === 'PostToolUse' ||
+    eventName === 'PostToolUseFailure' ||
+    (eventName === 'PreToolUse' && toolUseId !== undefined)
+  ) {
     return (entry) => isOwnedCall(entry, toolAgentId) && entry.toolUseId === toolUseId
   }
   if (eventName === 'ElicitationResult') {

@@ -14,7 +14,10 @@ import {
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
 import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
+import {
+  isHeldWaitReleased,
+  isSeenHostReplay
+} from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { remapHostAgentStatus } from '../agent-status/agent-status-primitives'
@@ -182,6 +185,7 @@ export function applyWebSessionTabsStorePatch(
             )
           const notifyCompletion =
             allowCompletionNotification === true ||
+            isHeldWaitReleased(priorRow, notificationStatus) ||
             (typeof allowCompletionNotification === 'object' &&
               (allowCompletionNotification.live === true || wakeEdge)) ||
             (!clientOwnedNotification &&

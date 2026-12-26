@@ -14,6 +14,7 @@ import type {
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { resolveAgentStatusIdentity } from '../../../../../shared/agent-status/identity/agent-status-identity'
 import { sameAgentStatusTerminalOwner } from '../../../../../shared/agent-status/identity/agent-status-terminal-owner'
+import { PROMPT_ATTENTION_HOLD_MS } from '../../../../../shared/agent-status/lifecycle/prompt-attention-hold'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { useAppStore } from '../../../store/index'
 
@@ -35,6 +36,38 @@ export function isAgentStatusForRecentlyClosedTab(
   }
   const tabId = parsePaneKey(ownerPaneKey)?.tabId
   return tabId ? store.recentlyClosedAgentStatusTabIds[tabId] === true : false
+}
+
+type HeldWaitFields = Pick<AgentStatusEntry, 'state' | 'awaitingPermissionHook'>
+
+/** The host released a Claude wait this window only ever saw held, so nothing has alerted for it yet. */
+export function isHeldWaitReleased(
+  prior: HeldWaitFields | undefined,
+  next: HeldWaitFields
+): boolean {
+  return (
+    prior?.awaitingPermissionHook === true &&
+    next.state === 'waiting' &&
+    next.awaitingPermissionHook !== true
+  )
+}
+
+/** The page before this one unloaded while the host still held this local Claude wait. */
+export function wasWaitHeldAtPageStart(
+  data: Pick<
+    AgentStatusIpcPayload,
+    'state' | 'agentType' | 'connectionId' | 'awaitingPermissionHook' | 'stateStartedAt'
+  >
+): boolean {
+  const pageStartedAt = performance.timeOrigin
+  return (
+    data.state === 'waiting' &&
+    data.agentType === 'claude' &&
+    data.connectionId === null &&
+    data.awaitingPermissionHook !== true &&
+    data.stateStartedAt < pageStartedAt &&
+    pageStartedAt < data.stateStartedAt + PROMPT_ATTENTION_HOLD_MS
+  )
 }
 
 /** Seed only previously seen host replays; a changed done row may represent completion while unreachable. */
