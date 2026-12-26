@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import { useStructuredSessionChildRowContext } from '../tools/tasks/use-structured-session-child-row-context'
-import type { NativeChatSubagentView } from './native-chat-open-subagent'
+import type { NativeChatSubagentView } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { useNativeChatWorkflowAgentTranscript } from './use-native-chat-workflow-agent-transcript'
 
 /** Where a structured chat's workflow agents are read from. */

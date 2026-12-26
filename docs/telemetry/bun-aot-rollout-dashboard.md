@@ -52,8 +52,8 @@ Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row
 - `adopted`, `memory` and `busy` rows for Node are a 10% sample and carry `sample_rate`. Bun rows are never sampled.
 - Quitting, idle stops and planned restarts are not `exited`. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
 - `daemon_kind = 'provider_relay'` still runs on Bun on Linux and Windows. Filter on `terminal` for the slow-output daemon.
-- `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v2` switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
-- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v2` switch, a terminal daemon row reports that switch. It is absent when the launch never asked it, such as for people outside the Bun rollout.
+- `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v3` switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
+- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` switch, a terminal daemon row reports that switch. It is absent when the launch never asked it, such as for people outside the Bun rollout.
 
 **Response during heavy output**
 
@@ -208,7 +208,7 @@ These have their own switches, in apps after 1.4.321: `config/bun-aot-policy/sta
 | `macos-daemon`           | The macOS terminal daemon and provider relay. Stays killed, see below |
 | `terminal-daemon`        | The Linux and Windows terminal daemon. Stays killed, see below        |
 | `macos-computer-sidecar` | The computer-use sidecar                                              |
-| `linux-daemon-v2`        | The fast Linux terminal daemon, see below. No entry yet, so off       |
+| `linux-daemon-v3`        | The fast Linux terminal daemon, see below. No entry yet, so off       |
 
 For the sidecar, and for a future daemon under a new name:
 
@@ -230,11 +230,13 @@ Raise `revision` in every file you change. CI rejects a change without it, and a
 
 `macos-daemon` and `terminal-daemon` keep the daemon on Node, because the ahead-of-time compiled Bun daemon is slow with bulk terminal output. Both are killed, and a missing file, key or readable cache also means Node, even for people who opted in. On Linux the provider relay stays on the shared percentage; on macOS it follows `macos-daemon`.
 
-Never turn these two on (CI rejects it): every app that reads them has the slow daemon. A build with a fast one must read a new name, such as `macos-daemon-v2` or `linux-daemon-v2`. Apps skip names they do not know, so raising that one reaches only builds with the fix. The daemon steps, limits and queries below are for that build.
+Never turn these two on (CI rejects it): every app that reads them has the slow daemon. A build with a fast one must read a new name, such as `macos-daemon-v3` or `linux-daemon-v3`. Apps skip names they do not know, so raising that one reaches only builds with the fix. The daemon steps, limits and queries below are for that build.
+
+The `*-daemon-v2` names are retired: 1.4.323 reads them but has an older, slower daemon. CI rejects them too.
 
 ### Fast terminal daemon on Linux
 
-`linux-daemon-v2` runs the terminal daemon on the `orca-runtime` that ships in the app, so there is nothing to download. Without an entry it stays off, even for people who opted in. The other helpers, the provider relay and `orca serve` ignore this switch.
+`linux-daemon-v3` runs the terminal daemon on the `orca-runtime` that ships in the app, so there is nothing to download. Without an entry it stays off, even for people who opted in. The other helpers, the provider relay and `orca serve` ignore this switch.
 
 - **It applies to the next daemon.** A running one stays, so the first one after someone is selected is usually still Node.
 - **AppImages run it from their extracted copy.** Until that copy exists they use Node.

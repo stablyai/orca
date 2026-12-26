@@ -1,40 +1,11 @@
-import type { ComposerModel } from '../composer-model'
-
-type GitLabProviderSelectionInput = Pick<
-  ComposerModel,
-  | 'applyLinkedGitLabWorkItem'
-  | 'branchAutoNameRef'
-  | 'eligibleRepos'
-  | 'handleBaseBranchMrSelect'
-  | 'isProjectGroupTarget'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'selectedRepo'
-  | 'setBaseBranch'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setPushTarget'
-  | 'setStartFromResetHint'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import {
   buildGitLabWorkspaceSource as toGitLabLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName
 } from '../../../../../shared/new-workspace/workspace-source'
-import { getLinkedItemDisplayName } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+import { getLinkedItemDisplayName } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toast } from 'sonner'
@@ -42,17 +13,23 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
-export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) {
+export function useGitLabProviderSelection(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'sourceIdentityActions'
+    | 'branchStartPointActions'
+  >
+) {
+  const { eligibleRepos } = groups.composerTargetStore
+  const { isProjectGroupTarget, selectedRepo } = groups.runtimeTargetSelection
+  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName } =
+    groups.sourceContextState
   const {
-    applyLinkedGitLabWorkItem,
-    branchAutoNameRef,
-    eligibleRepos,
-    handleBaseBranchMrSelect,
-    isProjectGroupTarget,
-    lastAutoNameRef,
-    linkedWorkItem,
-    name,
-    selectedRepo,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -62,13 +39,12 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
     setPushTarget,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
+  const { applyLinkedGitLabWorkItem } = groups.sourceIdentityActions
+  const { handleBaseBranchMrSelect } = groups.branchStartPointActions
 
   // Resolve MR bases through refs/merge-requests/<iid>/head; issues need no base lookup.
   const handleSmartGitLabItemSelect = useCallback(
