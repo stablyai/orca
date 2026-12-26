@@ -1,11 +1,7 @@
 import { symlinkSync, writeSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import process from 'node:process'
 import { isMainThread } from 'node:worker_threads'
-import {
-  POSIX_PROVIDER_SUPERVISOR_SCRIPT,
-  PROVIDER_SUPERVISOR_ENTRY
-} from '../../../../src/main/provider-process/provider-process-supervisor'
+import { superviseProvider } from '../../../../src/main/provider-process/provider-supervisor-entry'
 import {
   GUEST_HELPER_NAMES,
   GUEST_RUN_BEGAN_SUFFIX,
@@ -17,6 +13,7 @@ import {
   type GuestHelperName
 } from '../../../../src/shared/runtime/guest-program'
 import { collectGuestReaderByGrowth } from '../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-guest-collection'
+import { PROVIDER_SUPERVISOR_ENTRY } from '../../../../src/shared/runtime/orcad-internal-child'
 import { enableZodJitlessForBunAot } from '../../../../src/shared/schema/lazy-zod-schema'
 import { excludeReservedMemoryFromCoreDumps } from '../../desktop-build/orca-runtime-core-dump'
 
@@ -41,12 +38,6 @@ const HELPERS: Record<GuestHelperName, () => Promise<unknown>> = {
 
 excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
-
-/** The same script that Node takes with `-e`, which leaves only the arguments after `--` in argv. */
-function superviseProvider(): void {
-  process.argv.splice(1, 3)
-  new Function('require', POSIX_PROVIDER_SUPERVISOR_SCRIPT)(createRequire('/'))
-}
 
 /** Tells the host, whose pipe may be gone, that this run may have changed something. */
 function markRunBegan(): void {

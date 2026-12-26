@@ -418,7 +418,7 @@
 3 src/main/startup/cli-launch/cli-launch-redirect.ts
 2 src/main/startup/configure-process.ts
 1 src/main/startup/desktop-core-owner-store.ts # one-shot pre-Store startup read of desktop-core-owner.json
-1 src/main/startup/diagnostics/startup-diagnostics.ts
+1 src/main/diagnostics/startup-diagnostics.ts
 4 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
 2 src/main/startup/linux-display/abandoned-xauth-files.ts # one-shot procfs reads when a headless serve names its Xvfb auth file
 2 src/main/startup/linux-display/single-i915-gpu.ts # one-shot sysfs probe before Wayland GPU startup
@@ -426,7 +426,7 @@
 9 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
-1 src/main/startup/linux-runtime/linux-rttime-limit.ts
+1 src/main/system/linux-rttime-limit.ts
 2 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 5 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 2 src/main/startup/profile-startup/profile-state-recovery-preflight.ts

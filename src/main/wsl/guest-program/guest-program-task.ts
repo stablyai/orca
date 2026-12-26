@@ -5,7 +5,7 @@ import {
   isGuestHistoryTask,
   type GuestTaskName
 } from '#shared/runtime/guest-program'
-import { guestHelpersSelection } from '../../runtime/linux-server-selection'
+import { guestHelpersSelection } from '../../bun-runtime/linux-server-selection'
 import {
   findGuestHelpers,
   removeUnwantedGuestHelpers,

@@ -5,6 +5,7 @@ import {
   isBunStandaloneRuntime
 } from '../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
+import { PROVIDER_SUPERVISOR_ENTRY } from '#shared/runtime/orcad-internal-child'
 import { resolveProviderExecPath } from './provider-exec-path'
 
 /** Time the provider gets to exit on its own after its stdin ends, before SIGTERM. */
@@ -190,9 +191,6 @@ child.once('exit', (code, signal) => {
   void reapProviderExit(code, signal)
 })
 `
-
-/** Runs the script above in an AOT program, which has no `-e`; its entry must handle this name. */
-export const PROVIDER_SUPERVISOR_ENTRY = 'provider-supervisor'
 
 /** Session stdin-end requests close; one-shot stdin-end only completes the request. */
 export type ProviderSupervisorLifetime = 'session' | 'one-shot'
