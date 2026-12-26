@@ -3,6 +3,8 @@ import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceBotOwner } from '../../shared/worktree/types'
+import type { Bot } from '../../shared/bot-types'
+import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
 import { crossStoreParentRefOfRow } from '../../shared/worktree/lineage/lineage-row-identity'
 import {
@@ -264,11 +266,29 @@ export async function resolveCrossEnvironmentParentWithOwner(
   }
 }
 
-export async function resolveCrossEnvironmentParent(
+/** `worktree set`'s parent elsewhere; a bot's home also names that bot as the new owner. */
+export async function resolveCrossEnvironmentSetParent(
   client: RuntimeClient,
   args: { flags: Map<string, string | boolean>; cwd: string; environment: ParentEnvironment }
-): Promise<CrossStoreParentRef> {
-  return (await resolveCrossEnvironmentParentWithOwner(client, args)).crossStoreParent
+): Promise<{ crossStoreParent: CrossStoreParentRef; botOwner?: WorkspaceBotOwner }> {
+  const { crossStoreParent } = await resolveCrossEnvironmentParentWithOwner(client, args)
+  const parent = parseWorkspaceKey(crossStoreParent.workspaceKey)
+  if (!crossStoreParent.botOwned || parent?.type !== 'folder') {
+    return { crossStoreParent }
+  }
+  const { bots } = (
+    await parentEnvironmentClient(client, args.environment)
+      .call<{ bots: Pick<Bot, 'id' | 'folderWorkspaceId'>[] }>('bots.list')
+      .catch((error: unknown) => {
+        throw unavailableError(error, args.environment)
+      })
+  ).result
+  const bot = bots.find((entry) => entry.folderWorkspaceId === parent.folderWorkspaceId)
+  const { installationId } = crossStoreParent
+  return {
+    crossStoreParent,
+    ...(bot ? { botOwner: { installationId, botId: bot.id, how: 'handed-over' } } : {})
+  }
 }
 
 /** Sends a create/set; a miss or ambiguity on its same-environment parent names where it looked
