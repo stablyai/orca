@@ -46,8 +46,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
-import type { BrowserPasswordAgentAuditRecord } from '../../shared/browser/passwords/browser-password-agent-access'
-import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
+import type { BrowserPasswordAgentAuditRecord } from '#shared/browser/passwords/browser-password-agent-access'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { recordBeforeUse } from '../agent-secrets/sealed-audit-log'
 import {
   BrowserPasswordAgentAuditLog,
