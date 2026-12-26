@@ -48,7 +48,9 @@ export class ReserveLedgerWriter {
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer)
+    if (this.timer) {
+      clearInterval(this.timer)
+    }
     this.timer = null
   }
 
@@ -95,7 +97,9 @@ export class ReserveLedgerWriter {
     for (const entry of batch) {
       const key = `${entry.userId}\u0000${entry.relayHostId}`
       const known = latest.get(key)
-      if (!known || entry.epoch > known.epoch) latest.set(key, entry)
+      if (!known || entry.epoch > known.epoch) {
+        latest.set(key, entry)
+      }
     }
     await this.upsert([...latest.values()])
   }
@@ -161,7 +165,9 @@ export class ReserveLedgerWriter {
 
   private logSummary(): void {
     const now = this.now()
-    if (now - this.summaryAt < SUMMARY_INTERVAL_MS) return
+    if (now - this.summaryAt < SUMMARY_INTERVAL_MS) {
+      return
+    }
     this.summaryAt = now
     ;(this.input.log ?? ((line: string) => console.log(line)))(
       JSON.stringify({
@@ -181,7 +187,13 @@ export const RESERVE_LEDGER_RECONCILE_MS = 10 * 60_000
 // A seat this young may still be superseded; the next reconcile takes it.
 const RECONCILE_SETTLE_MS = 30_000
 
-type ReconcileSeat = { userId: string; relayHostId: string; cellId: string; epoch: number; joinedAt: number }
+type ReconcileSeat = {
+  userId: string
+  relayHostId: string
+  cellId: string
+  epoch: number
+  joinedAt: number
+}
 
 // Every director idempotently mirrors reserve seats; ahead/other-cell equal rows instead trigger epoch-checked 4409 demotion.
 // Demoting director raises the next minted epoch above that row (raiseEpochFloor).
@@ -198,13 +210,16 @@ export async function reconcileReserveLedger(input: {
   for (const seat of seats) {
     const row = rows.get(`${seat.userId}\u0000${seat.relayHostId}`)
     // Level with the row on another cell is the same divergence: the mirror never replaces it.
-    const behindRow = row && (row.epoch > seat.epoch || (row.epoch === seat.epoch && row.cellId !== seat.cellId))
+    const behindRow =
+      row && (row.epoch > seat.epoch || (row.epoch === seat.epoch && row.cellId !== seat.cellId))
     if (row && behindRow && input.demote) {
       input.demote(seat, row)
       demoted += 1
       continue
     }
-    if (row && row.epoch >= seat.epoch) continue
+    if (row && row.epoch >= seat.epoch) {
+      continue
+    }
     input.writer.enqueue(seat)
     upserted += 1
   }

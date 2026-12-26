@@ -5,8 +5,8 @@ import type {
   BotRemoteOfferReceipt,
   BotRemoteOfferReservation
 } from '../../../shared/rpc-contract/bot-remote-offer-params'
-import type { BotOrigin } from '../bot-controller'
-import { persistBotStore, type BotOfferStore } from '../bot-controller-store'
+import type { BotOrigin } from '../core/bot-controller'
+import { persistBotStore, type BotOfferStore } from '../core/bot-controller-store'
 import type { BotOfferCreationDeps } from './bot-offer-creation'
 import {
   botOfferDestinationKey,
