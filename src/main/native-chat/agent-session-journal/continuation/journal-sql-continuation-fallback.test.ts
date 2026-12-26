@@ -201,3 +201,31 @@ it('pins the earliest delivered prompt when more than 256 rows follow it', () =>
     )
   })
 })
+
+it('keeps an agreement made before a long run of tool calls, when the hand-over asks for it', () => {
+  const pairs = Array.from({ length: 10 }, (_, index) => [
+    message(`ask-${index}`, 2 * index + 1, 'user', [{ type: 'text', text: `Question ${index}` }]),
+    message(`answer-${index}`, 2 * index + 2, 'assistant', [
+      { type: 'text', text: index === 4 ? 'DECISION: keep the old schema.' : `Answer ${index}` }
+    ])
+  ]).flat()
+  const newest = [
+    message('newest-ask', 321, 'user', [{ type: 'text', text: 'Run the checks.' }]),
+    message('newest-answer', 322, 'assistant', [{ type: 'text', text: 'All passed.' }])
+  ]
+  // Small tool rows leave bytes to spare; larger ones would use up the whole reply.
+  for (const outputBytes of [2, 2_000]) {
+    withJournal([...pairs, ...toolTail(21, 300, outputBytes), ...newest], (db) => {
+      const boundary = { ...fence, maxReplyBytes: 128 * 1024, maxScanRows: 256 }
+      const { items } = read(db, { ...boundary, excludeStatus: true, fillEarlierMessages: true })
+      const ids = items.map(({ itemId }) => itemId)
+      expect(ids.filter((id) => !id.startsWith('tool-'))).toEqual(
+        [...pairs, ...newest].map(({ itemId }) => itemId)
+      )
+      expect(ids).toContain('tool-299')
+      expect(Buffer.byteLength(JSON.stringify(items))).toBeLessThanOrEqual(128 * 1024)
+      // Other readers of the bounded tail are not charged for it.
+      expect(handoff(db).items.some(({ itemId }) => itemId === 'answer-4')).toBe(false)
+    })
+  }
+})
