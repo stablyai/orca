@@ -34,6 +34,10 @@ export type AgentSecretTranslate = (
   named?: Record<string, string>
 ) => string
 
+/** The English text with its `{{placeholders}}` filled. */
+export const untranslated: AgentSecretTranslate = (_key, text, named) =>
+  text.replace(/\{\{(\w+)\}\}/g, (placeholder, name: string) => named?.[name] ?? placeholder)
+
 /** Who asks, as main knows it. `agentSessionId` is the chat the caller claims: shown, never trusted. */
 export type AgentSecretCallerIdentity = {
   caller: RpcCallerIdentity | undefined

@@ -5,7 +5,7 @@
  * catalog through `translate`, as the saved-password prompt's do: translateMain in the app, passed in
  * because it loads Electron, which the runtime and CLI bundles that reach this file must not.
  */
-import type { ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
+import type { ApiKeyEntry } from '#shared/api-keys/api-keys-types'
 import {
   describeAgentSecretCaller,
   type AgentSecretPrompt,
