@@ -8891,7 +8891,15 @@
         "SkillDetailDialog": {
           "agents": "Agents",
           "updated": "Updated",
-          "copy": "Copy"
+          "copy": "Copy",
+          "attachments": "Additional files",
+          "noFiles": "No additional files",
+          "readOnly": "Read only",
+          "file": "Preview file",
+          "limited": "Some files could not be listed.",
+          "loading": "Loading preview…",
+          "empty": "Empty file",
+          "unavailable": "Preview unavailable. Only UTF-8 text files up to 1 MiB are supported."
         },
         "SkillSharedLinkRow": {
           "contentsUnavailable": "Could not load what this link contains.",

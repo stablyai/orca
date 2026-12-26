@@ -1,3 +1,4 @@
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -33,6 +34,7 @@ export function SkillsList({
   skills,
   allSkills,
   local,
+  runtimeTarget,
   ownerHostId,
   agentByRootPath,
   sourceLabels,
@@ -49,6 +51,7 @@ export function SkillsList({
   allSkills: readonly DiscoveredSkill[]
   local: boolean
   /** Host the listed skill files live on. */
+  runtimeTarget: RuntimeClientTarget | null
   ownerHostId: ExecutionHostId
   agentByRootPath: ReadonlyMap<string, string>
   sourceLabels: ReadonlyMap<string, string>
@@ -123,6 +126,7 @@ export function SkillsList({
   return (
     <>
       <SkillDetailDialog
+        runtimeTarget={runtimeTarget}
         skill={detailSkill}
         agentByRootPath={agentByRootPath}
         sourceLabels={sourceLabels}

@@ -29,6 +29,7 @@ import {
   SkillUploadCommitRequestSchema
 } from '../../../../../shared/skills/sharing/skill-upload-session-contract'
 import {
+  discoveredWindowsSkill,
   discoverSkillsOnTarget,
   type ResolvedSkillDiscoveryTarget
 } from '../../../../skills/discovery/skill-discovery-target'
@@ -38,6 +39,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import {
   SkillsCancelInstallParams,
   SkillsDiscoverParams,
+  SkillsPreviewFileParams,
   SkillsGetInstallProgressParams
 } from '../../../../../shared/rpc-contract/skills/skills-params'
 import { unavailableWhileWslDistroStopped } from '../../../../skills/discovery/skill-discovery-stopped-wsl-roots'
@@ -112,6 +114,31 @@ export const SKILL_METHODS = [
         return boundSkillDiscoveryDescriptions(result)
       }
       return result
+    }
+  }),
+  defineMethod({
+    name: 'skills.previewFile',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SkillsPreviewFileParams,
+    handler: async ({ skillId, relativePath }, { runtime }) => {
+      const { previewSkillFile } = await import('../../../../skills/discovery/skill-file-preview')
+      if (process.platform === 'win32') {
+        const skill = discoveredWindowsSkill(skillId, runtime.listRepos())
+        return skill ? previewSkillFile(skill, relativePath) : { content: null }
+      }
+      const target = await resolveDiscoveryTarget({}, runtime, { refuseStoppedWslDistro: true })
+      if (target.kind !== 'native-host') {
+        throw new Error('Skill preview unavailable')
+      }
+      const result = await discoverSkillsOnTarget(target, runtime.listRepos(), {
+        providerRootOverrides: await runtime.resolveSkillDiscoveryProviderRoots(target)
+      })
+      const skill = result.skills.find((entry) => entry.id === skillId && entry.installed)
+      if (!skill) {
+        throw new Error('Skill not found')
+      }
+      return previewSkillFile(skill, relativePath)
     }
   }),
   defineMethod({
