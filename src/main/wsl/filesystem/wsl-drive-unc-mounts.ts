@@ -18,7 +18,7 @@ import {
 } from './wsl-guest-drive-mountinfo'
 import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
 import { resolveWslExecutablePathAsync } from '../execution/wsl-executable-path'
-import { isWslDistroRunning } from '../discovery/wsl-background-distro-gate'
+import { readWslDistroRunningState } from '../discovery/wsl-background-distro-gate'
 import { wslDrivePathUnderRoots } from './wsl-automount-roots'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
@@ -42,12 +42,13 @@ export async function readWslDistroDriveMounts(
   return mountInfo === null ? null : parseWindowsDriveMountInfoWithNested(mountInfo)
 }
 
-/** The same from a distro seen running just now; null, and no start, for a stopped one. Throws when unreadable. */
+/** The same from a distro seen running just now, else why not; never starts it. Throws when unreadable. */
 export async function readRunningDistroDriveMounts(
   distro: string
-): Promise<WindowsDriveMount[] | null> {
-  if (!(await isWslDistroRunning(distro, { startedAfter: performance.now() }))) {
-    return null
+): Promise<WindowsDriveMount[] | 'stopped' | 'unverifiable'> {
+  const state = await readWslDistroRunningState(distro, { startedAfter: performance.now() })
+  if (state !== 'running') {
+    return state
   }
   const mounts = await readWslDistroDriveMounts(distro)
   if (mounts === null) {

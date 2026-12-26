@@ -176,4 +176,29 @@ describe('repairWslDriveProjectWorktrees', () => {
     expect(repairCalls(runWindowsGit)).toEqual([])
     expect(records[0].link).toBe('/mnt/c/src/own/.git')
   })
+
+  it('repairs one from before the distro moved its drives, proven by its own link only', async () => {
+    const { deps, records, runWindowsGit } = fixture([
+      live('wt-a'),
+      { id: 'own', link: '/mnt/c/src/own/.git', gitFile: '../app/.git/worktrees/own' },
+      { id: 'taken', link: '/mnt/c/src/taken/.git', gitFile: '/mnt/c/src/other/.git/worktrees/x' }
+    ])
+    for (const mounts of [[], [{ mountPoint: '/c', windowsRoot: 'C:\\' }]]) {
+      records[0].link = '/mnt/c/src/wt-a/.git'
+      expect(
+        await repairWslDriveProjectWorktrees(
+          { ...deps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) },
+          request
+        )
+      ).toEqual({
+        outcome: 'repaired',
+        repaired: 1,
+        skipped: ['/mnt/c/src/own', '/mnt/c/src/taken']
+      })
+    }
+    expect(repairCalls(runWindowsGit).map(([args]) => args.slice(3))).toEqual([
+      ['C:\\src\\wt-a'],
+      ['C:\\src\\wt-a']
+    ])
+  })
 })

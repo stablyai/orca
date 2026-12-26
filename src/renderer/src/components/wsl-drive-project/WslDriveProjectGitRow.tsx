@@ -18,10 +18,7 @@ import {
 } from './WslDriveLinkedWorktrees'
 import { WslDriveLinksOnWindows } from './WslDriveLinksOnWindows'
 import { WslDriveWorktreesInDistro } from './WslDriveWorktreesInDistro'
-import {
-  reportWslWorktreeRepair,
-  reportWslWorktreeRepairThrew
-} from '../wsl-move/wsl-worktree-repair-feedback'
+import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import { isWslDriveLegacyGitRepo } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { appStoreActions } from '@/store/actions'
 
@@ -148,13 +145,8 @@ export function WslDriveProjectGitRow({
   }
   // Git for Windows rewrites the WSL-made links, then the project is checked again.
   const repairWorktrees = async (repoId: string): Promise<void> => {
-    try {
-      const result = await window.api.wslDriveProject.repairWorktrees({ projectId, repoId })
-      if (reportWslWorktreeRepair(result, t)) {
-        await check()
-      }
-    } catch {
-      reportWslWorktreeRepairThrew(t)
+    if (await repairWslDriveWorktrees({ projectId, repoId }, t)) {
+      await check()
     }
   }
   const found = 'found' in step ? step.found : null

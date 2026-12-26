@@ -65,13 +65,14 @@ export async function planWslDriveUncWorktreeLinks(
     links.push({
       record: { file: join(entry, 'gitdir'), from: link, to: `${gitPath(drivePath)}/.git` },
       // A relative or drive `.git` link already resolves for Git for Windows.
-      worktree: drivePathOf(backlink)
-        ? {
-            file: win32.join(drivePath, '.git'),
-            from: backlink,
-            to: gitPath(win32.relative(drivePath, entry))
-          }
-        : null
+      worktree:
+        (drivePathOf(backlink) ?? toWindowsWslDrivePath(backlink))
+          ? {
+              file: win32.join(drivePath, '.git'),
+              from: backlink,
+              to: gitPath(win32.relative(drivePath, entry))
+            }
+          : null
     })
   }
   return { links, blocked }

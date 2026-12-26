@@ -50,7 +50,7 @@ export function distroWorktreeMovePlanDeps(
     const read =
       reads.get(distro) ??
       readRunningDistroDriveMounts(distro).then((mounts) => {
-        if (mounts === null) {
+        if (typeof mounts === 'string') {
           reads.delete(distro)
           throw new Error('distro_worktree_drive_mounts_unreadable')
         }
