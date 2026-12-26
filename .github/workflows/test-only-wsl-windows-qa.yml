@@ -74,6 +74,50 @@ jobs:
           name: junction-round1
           path: qa-out/r1
           retention-days: 3
+  history:
+    if: contains(github.event.head_commit.message, '[history]')
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: b7f948c5909884d2b73c7dee6ca0490968c754ca
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: test-only/wsl-windows-qa
+          path: qa-harness
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts; if ($LASTEXITCODE) { throw 'install' }
+          pnpm rebuild bun; if ($LASTEXITCODE) { throw 'bun' }
+          pnpm run --if-present build:packages; if ($LASTEXITCODE) { throw 'packages' }
+      - name: Its own tests, then the merge with other processes at the file
+        timeout-minutes: 15
+        run: |
+          New-Item -ItemType Directory -Force $env:QA_OUT | Out-Null; $env:QA_NODE=(Get-Command node).Source; $d='src/main/ipc/worktrees/listing'
+          "app $(git rev-parse HEAD)" | Tee-Object "$env:QA_OUT\log.txt"
+          pnpm test "$d/windows-separator-startup-rekey.test.ts" --maxWorkers=2 2>&1 | Tee-Object "$env:QA_OUT\own-tests.txt"
+          Copy-Item qa-harness/qa/history-merge.test.ts "$d/qa-history-merge.test.ts"
+          pnpm test "$d/qa-history-merge.test.ts" --maxWorkers=1 2>&1 | Tee-Object "$env:QA_OUT\merge.txt"
+          Get-Content "$env:QA_OUT\log.txt"; exit 0
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: history-round1
+          path: qa-out/r1
+          retention-days: 3
   server:
     needs: plan
     strategy:
