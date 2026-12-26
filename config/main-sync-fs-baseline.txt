@@ -227,7 +227,6 @@
 18 src/main/managed-data-accounts/profile-removal.ts
 10 src/main/managed-data-accounts/service.ts
 1 src/main/managed-server/activation/orcad-held-fence-tokens.ts
-1 src/main/managed-server/install/orcad-deployment-target.ts
 12 src/main/mimo/hook-service.ts
 1 src/main/muse/hook-config-json.ts
 4 src/main/muse/hook-service.ts
@@ -408,7 +407,7 @@
 2 src/main/sqlite/harden-database-files.ts
 1 src/main/sqlite/row-cache/keyed-json-row-cache.ts
 2 src/main/sqlite/row-cache/legacy-json-source.ts
-2 src/main/sqlite/sync-database.ts # +1: Bun-only, once per read-only open whose WAL -shm is missing
+1 src/main/sqlite/sync-database.ts
 2 src/main/sqlite/versioned-cache-database.ts
 1 src/main/ssh/authentication/ssh-auth-resolution.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
