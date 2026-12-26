@@ -1,0 +1,76 @@
+# SCRATCH, never merged: paired server measurement on synthetic data
+name: scratch bun server arm v2
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-arm-v2]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scratch-bun-server-arm-v2
+  cancel-in-progress: true
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - run: (cd native && rustup toolchain install && rustup target add aarch64-unknown-linux-musl)
+      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=linux-arm64-glibc
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build native helpers
+        run: |
+          set -euo pipefail
+          f() { node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(git ls-files "*/$1" | head -1)" "${@:2}"; }
+          f build-orca-terminal-host.mjs --glibc-floor=server
+          f build-orca-sidecar.mjs --glibc-floor=server
+          f build-journal-file-lock.mjs
+          f build-provider-exec.mjs --target linux-arm64-glibc --host-compiler
+      - name: Build the Node server and both Bun servers
+        run: |
+          set -euo pipefail
+          n() { node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$@"; }
+          pnpm build:orcad-template --targets linux-arm64-glibc
+          n config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target linux-arm64-glibc --expected-runtime node --out-dir out/orca-server
+          B=config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs
+          n $B --target linux-arm64-glibc --aot --out-dir out/orcad-bun
+          # The keyword check changes on Bun only, so one Node build serves both.
+          git apply lab/arm/keywords.patch
+          n $B --target linux-arm64-glibc --aot --out-dir out/orcad-bunkw
+          cat out/orcad-bun/.aot out/orcad-bunkw/.aot; ls -l out/orcad-bun/orcad out/orcad-bunkw/orcad
+          bash lab/arm/slots.sh arm64 "$HOME/lab"
+      - name: The check on its own
+        run: |
+          set -euo pipefail
+          git show HEAD:src/main/runtime/terminal/wait/wait-blocked-check-state.ts > src/main/runtime/terminal/wait/lab-old-check-state.ts
+          bun build --compile --aot lab/arm/keywords.ts --outfile kw; bun build lab/arm/keywords.ts --target node --outfile kw.mjs
+          node kw.mjs ~/lab/agent.txt; ./kw ~/lab/agent.txt
+      - run: cd ~/lab && SETTLE_MS=3000 timeout 600 node perf.mjs 1 try.jsonl nodeA,nodeB,bun,bunkw && cut -c1-260 try.jsonl && rm -rf runs try.jsonl
+      - run: tar -C "$HOME" --zstd -cf "$HOME/lab.tar.zst" lab && ls -la "$HOME/lab.tar.zst"
+      - uses: actions/upload-artifact@v7
+        with: { name: lab, path: ~/lab.tar.zst, compression-level: 0, retention-days: 14 }
+  rounds:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 175
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] } }
+    steps:
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: lab, path: ~/dl }
+      - run: tar -C "$HOME" --zstd -xf ~/dl/lab.tar.zst && lscpu | head -20 && free -m
+      - name: Measure
+        env: { JOB_N: '${{ matrix.n }}' }
+        run: cd ~/lab && timeout 9900 taskset -c 3 node perf.mjs 150 "result-$JOB_N.jsonl" nodeA,nodeB,bun,bunkw
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'result-${{ matrix.n }}', path: '~/lab/result-*.jsonl', retention-days: 30 }
