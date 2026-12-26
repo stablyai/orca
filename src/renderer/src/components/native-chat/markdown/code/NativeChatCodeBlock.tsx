@@ -34,12 +34,12 @@ export function NativeChatCodeBlock({
   const t = useTranslate()
   const code = extractCodeText(children)
   const { rowKey, growing } = useContext(NativeChatMarkdownCodeBlockContext)
-  // Keep wrap state in the transcript store so windowing and streaming block recuts cannot reset it; never persist it.
+  // Wraps by default except item text. Kept in the transcript store so windowing and streaming block recuts cannot reset it; never persisted.
   const blockKey =
     rowKey === undefined || sourceLine === undefined ? undefined : `${rowKey}:${sourceLine}`
   const { open: wrapped, setOpen: setWrapped } = useNativeChatDisclosure(
     blockKey && `code-wrap:${blockKey}`,
-    false
+    !deferHighlight
   )
   const htmlDocument = !plain && isHtmlDocumentCodeBlock(language, code)
   const { open: previewOpen, setOpen: setPreviewing } = useNativeChatDisclosure(
