@@ -43,7 +43,7 @@ export function releaseHeldBotMail(
       isBotOwnChat(record, db, store)
     ) {
       runtime.structuredSessionMail.redrive(record.sessionId)
-      getStructuredAgentSessionHost()?.wakeQueuedMessages(record.sessionId)
+      getStructuredAgentSessionHost()?.queued.refresh(record.sessionId)
     }
   }
 }

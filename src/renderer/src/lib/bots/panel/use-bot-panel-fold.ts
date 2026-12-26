@@ -1,5 +1,6 @@
 // Which of a bot's panel cards its owner folded, remembered per bot and shared with the sidebar.
 import { useCallback, useSyncExternalStore } from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Items groups: the stored flag says the owner flipped the group's default.
 export type BotPanelFoldId =
@@ -145,12 +146,10 @@ function subscribe(botId: string, listener: () => void): () => void {
   }
 }
 
-const noSubscribe = (): (() => void) => () => {}
-
 /** The owner folded this card on this bot; follows a fold made in its panel while shown elsewhere. */
 export function useBotPanelFolded(botId: string | null, id: BotPanelFoldId): boolean {
   const subscribeBot = useCallback(
-    (listener: () => void) => (botId === null ? noSubscribe() : subscribe(botId, listener)),
+    (listener: () => void) => (botId === null ? subscribeToNothing() : subscribe(botId, listener)),
     [botId]
   )
   return useSyncExternalStore(

@@ -90,6 +90,5 @@ export const CHAT_TABS_API = [
   'subscribeStructuredAgentAvailability',
   'teammateChatList',
   'teammateChatTabSessionIds',
-  'teammateListsChat',
   'workspaceChatRecords'
 ] as const

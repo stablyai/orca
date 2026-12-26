@@ -247,7 +247,7 @@ export async function sendDueUsageLimitContinues<
   T extends { id: string; at: number; cut: { resetsAt: number } }
 >(args: {
   due: T[]
-  deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'now'>
+  deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'distroAsleep' | 'now'>
   restarts: Map<string, UsageLimitRestart>
   send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
   onDeferred?: (entry: T, reason: 'queue_or_busy') => void
@@ -269,6 +269,11 @@ export async function sendDueUsageLimitContinues<
   let sent = 0
   for (const next of due) {
     if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
+      onDeferred?.(next, 'queue_or_busy')
+      continue
+    }
+    // Before the send and its restart slot: a later pass asks again, and no attempt is spent.
+    if (await deps.distroAsleep?.(next.id)) {
       onDeferred?.(next, 'queue_or_busy')
       continue
     }

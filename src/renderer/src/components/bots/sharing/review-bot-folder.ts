@@ -24,7 +24,7 @@ import { botItemActivityAt, isBotItemSnoozed } from '../../../../../shared/bots/
 import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import type { Bot } from '../../../../../shared/bot-types'
 import { revealBotHome } from '../needs-you/BotHoverNeedsYou'
-import { openBotItem } from '../items/bot-item-open'
+import { openBotItem } from '../items/opening/bot-item-open'
 import { openReviewedBotChat } from '../chats/bot-session-open'
 import { botWorkerRowOpener } from '../work/bot-worker-open'
 import { readPublishedBotNeedsYou } from '../needs-you/bot-needs-you-published'

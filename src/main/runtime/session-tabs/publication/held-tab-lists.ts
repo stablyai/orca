@@ -104,7 +104,7 @@ export class HeldTabLists {
     if (!homeSessionId) {
       return snapshot
     }
-    const homeTabId = getStructuredAgentSessionHost()?.getSessionTabId(homeSessionId) ?? null
+    const homeTabId = getStructuredAgentSessionHost()?.tabs.getSessionTabId(homeSessionId) ?? null
     return placeBotHomeInSnapshot(snapshot, homeSessionId, homeTabId)
   }
 

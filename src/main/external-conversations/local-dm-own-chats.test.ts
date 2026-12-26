@@ -245,8 +245,10 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
         }
       }
     },
-    respondToPrompt: async () => ({ ok: true as const }),
-    cancel: async () => ({ ok: true as const })
+    mutations: {
+      respondToPrompt: async () => ({ ok: true as const }),
+      cancel: async () => ({ ok: true as const })
+    }
   } as unknown as ConversationChat
 
   const bots = botConversations({

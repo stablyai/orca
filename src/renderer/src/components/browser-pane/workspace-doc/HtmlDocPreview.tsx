@@ -10,8 +10,8 @@ import { attachDocPreviewWebview } from './doc-preview-webview-attach'
 import { setBrowserGuestVisible } from '@/lib/browser/guest/browser-guest-activity'
 import { isBrowserPageRendererRecoveryPending } from '@/lib/browser/guest/webview-registry'
 import {
-  buildDocPreviewGrantRequest,
   ensureDocPreviewGrant,
+  releaseStaleDocPreviewGrant,
   type DocPreviewGrantHandle
 } from '@/lib/browser/documents/doc-preview-grants'
 import { appStoreActions } from '@/store/actions'
@@ -35,6 +35,7 @@ import { useDocPreviewGuestFocus } from './use-doc-preview-guest-focus'
 import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
 import { useDocPreviewZoom } from './use-doc-preview-zoom'
 import { useDocPreviewReload } from './use-doc-preview-reload'
+import { useDocPreviewHostRecovery } from '@/lib/browser/documents/use-doc-preview-host-recovery'
 import { BrowserPageFeedbackBadge } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
@@ -74,7 +75,6 @@ export function HtmlDocPreview({
   const [downloadBlocked, setDownloadBlocked] = useState(false)
   const [blockedRequests, setBlockedRequests] = useState<DocPreviewBlockedRequests | null>(null)
   const [committedUrl, setCommittedUrl] = useState('')
-  const [remintCount, setRemintCount] = useState(0)
   const [grant, setGrant] = useState<DocPreviewGrantHandle | null>(null)
   const grantId = grant?.grantId ?? null
   const {
@@ -102,11 +102,24 @@ export function HtmlDocPreview({
   // A renderer crash leaves the grant, its allowed folders and the history valid.
   const needsFreshGrant = state === 'unavailable' || failureReason !== null
   const isUnavailable = needsFreshGrant || state === 'crashed'
+  const previewDocument = useMemo(
+    () => ({ filePath, relativePath, worktreeId, runtimeEnvironmentId, externalSshTargetId }),
+    [externalSshTargetId, filePath, relativePath, runtimeEnvironmentId, worktreeId]
+  )
+  const recovery = useDocPreviewHostRecovery(previewId, previewDocument, {
+    worktreeRoot,
+    isActive,
+    grant,
+    state,
+    failureReason
+  })
+  const { documentKey, grantRequest, grantRequestKey, awaitingHost, loadTrigger } = recovery
+  const { bumpRemint, ref: recoveryRef } = recovery
   const { handleReload, handleHardReload } = useDocPreviewReload({
     previewId,
-    failed: needsFreshGrant,
+    failed: needsFreshGrant || grant === null,
     reloadRef,
-    setRemintCount
+    onHardReload: recovery.triggerManualRemint
   })
 
   const guestTools = useDocPreviewGuestTools({
@@ -131,21 +144,34 @@ export function HtmlDocPreview({
     if (reactivated && needsFreshGrant) {
       handleHardReload()
     } else if (reactivated && (rendererLost || webviewRef.current?.isConnected === false)) {
-      setRemintCount((count) => count + 1)
+      bumpRemint()
     }
-  }, [handleHardReload, isActive, needsFreshGrant, previewId, toolsActive])
-
-  const previewDocument = useMemo(
-    () => ({ filePath, relativePath, worktreeId, runtimeEnvironmentId, externalSshTargetId }),
-    [externalSshTargetId, filePath, relativePath, runtimeEnvironmentId, worktreeId]
-  )
+  }, [bumpRemint, handleHardReload, isActive, needsFreshGrant, previewId, toolsActive])
 
   useEffect(() => {
     let disposed = false
     let detach: (() => void) | undefined
     let unsubscribeExternalLinks: (() => void) | undefined
     let loadFailed = false
-    const onLoadStarted = (): void => {
+    const rec = recoveryRef.current
+    setState('loading')
+    setFailureReason(null)
+    setAssetFailures([])
+    resetDirectoryAccess()
+    setDownloadBlocked(false)
+    setBlockedRequests(null)
+    setGrant(null)
+    resetHistory()
+    releaseStaleDocPreviewGrant(previewId, grantRequestKey)
+    if (rec.waitIfNeeded(awaitingHost, grantRequest)) {
+      return
+    }
+    if (!grantRequest) {
+      rec.failLoad(documentKey, setState)
+      return
+    }
+    const onLoadStarted = (url: string, entryUrl: string): void => {
+      rec.noteNavigationStart(grantRequest, url, entryUrl)
       setDocumentGeneration((generation) => generation + 1)
       resetBrowserOverlayViewport()
       loadFailed = false
@@ -158,7 +184,7 @@ export function HtmlDocPreview({
       // Why sync here too: a navigation's history entry is only committed once loading settles.
       syncHistory()
       if (!loadFailed) {
-        setState('ready')
+        loadFailed = rec.handleLoadStopped(documentKey, setState, setFailureReason)
       }
     }
     const onLoadFailed = (event: Electron.DidFailLoadEvent): void => {
@@ -166,28 +192,14 @@ export function HtmlDocPreview({
         return
       }
       loadFailed = true
-      setState('unavailable')
+      rec.failLoad(documentKey, setState)
     }
     const onRenderProcessGone = (): void => {
       loadFailed = true
+      rec.clearPending(documentKey)
       setState((current) => (current === 'unavailable' ? current : 'crashed'))
     }
-
-    setState('loading')
-    setFailureReason(null)
-    setAssetFailures([])
-    resetDirectoryAccess()
-    setDownloadBlocked(false)
-    setBlockedRequests(null)
-    setGrant(null)
-    resetHistory()
-    const request = buildDocPreviewGrantRequest(useAppStore.getState(), worktreeId, filePath)
-    if (!request) {
-      setState('unavailable')
-      return () => {
-        disposed = true
-      }
-    }
+    const { passive } = rec.beginMint(grantRequest)
     // Subscribe before minting: entry failures arrive out-of-band while the guest paints the error body as text.
     let boundGrantId: string | null = null
     const unsubscribeFailure = window.api.docPreview?.onLoadFailure?.((payload) => {
@@ -207,8 +219,10 @@ export function HtmlDocPreview({
         offerDirectoryAccess(payload)
         return
       }
-      if (payload.relativePath === request.entryRelativePath) {
+      if (payload.relativePath === grantRequest.entryRelativePath) {
+        loadFailed = true
         setFailureReason(payload.reason)
+        rec.settle('fail', documentKey)
         return
       }
       setAssetFailures((current) =>
@@ -218,7 +232,7 @@ export function HtmlDocPreview({
           : [...current, payload]
       )
     })
-    void ensureDocPreviewGrant(previewId, request)
+    void ensureDocPreviewGrant(previewId, grantRequest, { passive, requestKey: grantRequestKey })
       .then((handle) => {
         boundGrantId = handle.grantId
         if (disposed || !containerRef.current) {
@@ -238,7 +252,7 @@ export function HtmlDocPreview({
             'auto.components.editor.HtmlDocPreview.previewAriaLabel',
             'HTML preview'
           ),
-          onLoadStarted,
+          onLoadStarted: (url) => onLoadStarted(url, handle.url),
           onLoadStopped,
           onLoadFailed,
           onRenderProcessGone,
@@ -247,6 +261,7 @@ export function HtmlDocPreview({
             setBlockedRequests(null)
             setCommittedUrl(event.url)
           },
+          onMainFrameHttpStatus: (code, url) => rec.noteHttpStatus(code, url, handle.url),
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {
             appStoreActions.updateBrowserPageState(previewId, { title: event.title })
@@ -259,7 +274,7 @@ export function HtmlDocPreview({
           }
         })
         detach = attached.detach
-        reloadRef.current = attached.reload
+        reloadRef.current = () => rec.reloadWithContact(grantRequest, attached.reload)
         webviewRef.current = attached.webview
         setBrowserGuestVisible(previewId, isActiveRef.current)
         // Main binds the grant on first commit; tools need the attached guest pointed at it.
@@ -267,7 +282,7 @@ export function HtmlDocPreview({
       })
       .catch(() => {
         if (!disposed) {
-          setState('unavailable')
+          rec.failLoad(documentKey, setState)
         }
       })
 
@@ -280,12 +295,17 @@ export function HtmlDocPreview({
       detach?.()
     }
   }, [
+    awaitingHost,
     browserWorkspaceId,
     confirm,
+    documentKey,
     filePath,
+    grantRequest,
+    grantRequestKey,
+    loadTrigger,
     offerDirectoryAccess,
     previewId,
-    remintCount,
+    recoveryRef,
     resetDirectoryAccess,
     handleAnnotationViewportMessage,
     resetBrowserOverlayViewport,
@@ -304,7 +324,7 @@ export function HtmlDocPreview({
     holdsGuestFocus,
     ready: state === 'ready',
     previewId,
-    remintCount
+    remintCount: recovery.remintCount
   })
   const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
 

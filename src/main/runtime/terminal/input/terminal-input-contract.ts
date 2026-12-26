@@ -154,7 +154,6 @@ export type TerminalInputDeps = {
 /** What the runtime service offers its callers from here. */
 export const TERMINAL_INPUT_API = [
   'assertTerminalPromptBinding',
-  'composerHoldsUnsentText',
   'evaluateLaunchDraftPluginHook',
   'forgetTerminalAgentPromptRequest',
   'getTerminalInteractiveWait',
@@ -163,7 +162,6 @@ export const TERMINAL_INPUT_API = [
   'observeTerminalAgentPrompt',
   'readOpenCodeStartupPromptOwner',
   'readTerminalPersonHold',
-  'readUnsentText',
   'registerCarriedLaunchPromptDelivery',
   'sendTerminal',
   'sendTerminalAgentPrompt',

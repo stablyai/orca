@@ -6,14 +6,9 @@ import {
   claudeCliModelLabel,
   claudeListingRows
 } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export type ListedModel = AgentSessionModelOption & { resolvedModel: string | null }
-
-export function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
 
 export function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
@@ -33,11 +28,11 @@ function listedEfforts(row: Record<string, unknown>): AgentSessionOptionChoice[]
 }
 
 export function isCompleteClaudeModelListing(value: unknown): boolean {
-  const rows = record(value)?.models
+  const rows = asPlainRecord(value)?.models
   return (
     Array.isArray(rows) &&
     rows.length > 0 &&
-    rows.every((value) => text(record(value)?.value) !== null)
+    rows.every((value) => text(asPlainRecord(value)?.value) !== null)
   )
 }
 
@@ -71,9 +66,9 @@ function listedRow(row: Record<string, unknown>, id: string, label: string): Lis
 }
 
 export function listedModels(value: unknown): ListedModel[] {
-  const response = record(value)
+  const response = asPlainRecord(value)
   const entries = (Array.isArray(response?.models) ? response.models : []).flatMap((item) => {
-    const row = record(item)
+    const row = asPlainRecord(item)
     const id = text(row?.value)
     return row && id && row.disabled !== true ? [listedRow(row, id, cliLabel(row, id))] : []
   })

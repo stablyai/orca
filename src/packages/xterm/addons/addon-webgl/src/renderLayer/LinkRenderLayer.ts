@@ -61,6 +61,9 @@ export class LinkRenderLayer extends BaseRenderLayer {
         this._clearCells(0, this._state.y1 + 1, this._state.cols, middleRowCount);
       }
       this._clearCells(0, this._state.y2, this._state.x2, 1);
+      for (const { y, x1, x2 } of this._state.siblings ?? []) {
+        this._clearCells(x1, y, x2 - x1, 1);
+      }
       this._state = undefined;
     }
   }
@@ -72,15 +75,18 @@ export class LinkRenderLayer extends BaseRenderLayer {
     const { device, css } = this._dimensions;
     const canvas = this._ctx.canvas;
     const bounds = canvas.getBoundingClientRect();
+    const siblingRows = e.siblings?.map(({ y }) => y) ?? [];
+    const y1 = Math.min(e.y1, ...siblingRows);
+    const y2 = Math.max(e.y2, ...siblingRows);
     // Scaled screens need the full texture for identical edge filtering.
     const unscaled = bounds.width === css.canvas.width && bounds.height === css.canvas.height;
-    const height = unscaled ? Math.min(device.canvas.height, (e.y2 - e.y1 + 1) * device.cell.height) : device.canvas.height;
+    const height = unscaled ? Math.min(device.canvas.height, (y2 - y1 + 1) * device.cell.height) : device.canvas.height;
     // Grow only for longer wraps, so moving between links reuses the backing.
     if (height > canvas.height) {
       canvas.height = height;
     }
     // The full CSS box remains the hit target even when only a few rows have pixels.
-    const top = Math.min(Math.max(0, e.y1 * device.cell.height), device.canvas.height - canvas.height);
+    const top = Math.min(Math.max(0, y1 * device.cell.height), device.canvas.height - canvas.height);
     canvas.style.objectPosition = `0 ${top * css.canvas.height / device.canvas.height}px`;
     this._ctx.setTransform(1, 0, 0, 1, 0, -top);
   }
@@ -106,6 +112,9 @@ export class LinkRenderLayer extends BaseRenderLayer {
         this._fillBottomLineAtCells(0, y, e.cols);
       }
       this._fillBottomLineAtCells(0, e.y2, e.x2);
+    }
+    for (const { y, x1, x2 } of e.siblings ?? []) {
+      this._fillBottomLineAtCells(x1, y, x2 - x1);
     }
     this._state = e;
   }

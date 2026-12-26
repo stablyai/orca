@@ -114,7 +114,7 @@ function queuedGateActions(current: QueuedMessageTestRig, fence: () => number) {
     },
     send: (messageId: string) =>
       outcome(
-        current.host.queuedMessageSend(QUEUED_RIG_CALLER, {
+        current.host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
           envelope: envelope('queuedMessageSend', { messageId }),
           messageId
         })
@@ -124,7 +124,7 @@ function queuedGateActions(current: QueuedMessageTestRig, fence: () => number) {
       const messageIds = olderCards.map(({ messageId }) => messageId)
       const batch = { revision: older[0]!.batchRevision!, messageIds }
       return outcome(
-        current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+        current.host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
           envelope: envelope('queuedMessagesSendAll', { batch }),
           batch
         })
@@ -132,7 +132,7 @@ function queuedGateActions(current: QueuedMessageTestRig, fence: () => number) {
     },
     resume: () =>
       outcome(
-        current.host.queuedMessagesResume(QUEUED_RIG_CALLER, {
+        current.host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
           envelope: envelope('queuedMessagesResume')
         })
       )

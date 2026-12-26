@@ -26,7 +26,7 @@ export async function commitAgentLaunchMutation(
   store: AgentLaunchMutationStore | null,
   mutation: AgentLaunchSettingsMutation
 ): Promise<AgentLaunchMutationCommit> {
-  if (!store?.getSettings || !store.updateSettings || !store.runDurableMutation) {
+  if (!store?.getSettings || !store.updateSettings) {
     throw new Error('runtime_unavailable')
   }
   const getSettings = store.getSettings.bind(store)
