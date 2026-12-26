@@ -20,6 +20,7 @@ import type { TerminalQueries } from '../query/terminal-queries-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { ProjectTerminalSpawnAdmission } from '../stop/project-terminal-spawn-admission'
 import type { WorktreeTerminalLeases } from '../stop/worktree-terminal-leases'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { DaemonLaunchNotes } from './daemon-launch-note'
 import type { EndpointReattachWait } from './endpoint-reattach-wait'
 import type { MainDaemonAttachments } from './main-daemon-attachments'
@@ -84,6 +85,7 @@ export type PtyHost = {
 }
 
 export type PtyHostDeps = {
+  mainSurfaces: MainSurfaces
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords
@@ -101,7 +103,7 @@ export type PtyHostDeps = {
   startupPrompts: Late<StartupPrompts, 'watchLaunchComposer'>
   workers: Late<AgentWorkers, 'recheckHookAgentPresenceForPty' | 'workerExitProof'>
   sidebar: Late<SidebarInputs, 'sidebarFacts'>
-  pruning: Late<PtyPruning, 'pruneDisconnectedPtyRecords'>
+  pruning: Late<PtyPruning, 'pruneDisconnectedPtyRecords' | 'resetStateLeftByExitedProcess'>
   registry: Late<
     PtyRegistry,
     'recordPtyWorktree' | 'refreshFloatingWorkspacePtyLiveness' | 'refreshRecordsWithInventory'

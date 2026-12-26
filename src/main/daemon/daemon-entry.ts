@@ -1,8 +1,4 @@
-import {
-  claimHostMallocTunables,
-  dropInheritedOrcaIdentityEnv,
-  withHostProcessBootstrap
-} from '../pty/host-env/host-process-bootstrap'
+import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -58,10 +54,7 @@ import { setDaemonProcessName } from './daemon-process-name'
 import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
 
 async function main(): Promise<void> {
-  withHostProcessBootstrap('daemon-entry', (host) => {
-    claimHostMallocTunables(host)
-    dropInheritedOrcaIdentityEnv(host)
-  })
+  bootstrapHostProcess('daemon-entry')
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
   holdWindowsParentProcess()

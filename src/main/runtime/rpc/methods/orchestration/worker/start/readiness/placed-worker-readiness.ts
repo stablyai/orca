@@ -1,13 +1,16 @@
+import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { terminalExitError } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import { awaitSetupHandOff, watchSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 import { persistWorkerSetupWaitOutcome, type WorkerSetupStageArgs } from './worker-setup-gate'
 import { continueWorkerStartInBackground } from './awaiting-worker-start-receipt'
 import { tearDownFailedWorkerStart } from './failed-worker-start-teardown'
+import { isRefusedOverDraft, readHandOverHold } from './reused-terminal-person-hold'
 import {
   readinessStillPending,
   workerPanePtyId,
@@ -27,6 +30,7 @@ type PlacedWorkerReadiness = {
   inStartupTerminal: boolean
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
+  reusedProcess?: AgentPromptExpectedBinding
   timeoutMs: number
   readinessDeadline: number
   onSetupFailed: () => void
@@ -66,9 +70,25 @@ export async function handOverWhenReady(
     throw error
   }
   if (!pending) {
+    const hold = await readHandOverHold({
+      runtime: args.runtime,
+      terminalHandle: setupStage.terminalHandle,
+      readiness: args.readiness,
+      reusedProcess: args.reusedProcess
+    })
+    pending = hold && { blockedReason: hold }
+  }
+  if (!pending) {
     setupEnd?.dispose()
     setupWatch?.dispose()
-    return args.handOver()
+    try {
+      return await args.handOver()
+    } catch (error) {
+      if (!isRefusedOverDraft(args.reusedProcess, error)) {
+        throw error
+      }
+      pending = { blockedReason: 'agent-unexpected-composer-text' }
+    }
   }
   return continueWorkerStartInBackground({
     ...args.receipt,
@@ -77,6 +97,7 @@ export async function handOverWhenReady(
     dispatchId: setupStage.dispatchId,
     terminalHandle: setupStage.terminalHandle,
     readiness: args.readiness,
+    reusedProcess: args.reusedProcess,
     setup: setupStage.setup,
     effects: setupStage.effects,
     timeoutMs: args.timeoutMs,
@@ -92,7 +113,14 @@ export async function handOverWhenReady(
         // A fresh budget; a structured agent only starts now, under its host's own startup ceiling.
         return args.handOver(Date.now() + args.timeoutMs)
       })()
-      args.onHandedOver(await handedOver.catch((error: unknown) => args.fail(error)))
+      args.onHandedOver(
+        await handedOver.catch((error: unknown) => {
+          if (isRefusedOverDraft(args.reusedProcess, error)) {
+            throw error
+          }
+          return args.fail(error)
+        })
+      )
     },
     bindTerminal: args.bindTerminal,
     fail: async (error, failedStage) => {
@@ -207,21 +235,26 @@ async function awaitPlacedSetupHandOff(
 }
 
 /** A reused slept agent resumes in place first, so readiness, authority and custody are its woken
- *  process's; returns the stopped process whose custody passes to the resume. */
+ *  process's; returns the stopped process whose custody passes to the resume, and its agent. */
 export async function wakeReusedSleptAgent(
   runtime: OrcaRuntimeService,
   placed: Pick<PlacedWorkerReadiness, 'structuredSession'> & { terminalHandle: string },
   workerChat: unknown,
   timeoutMs: number
-): Promise<string | null> {
+): Promise<{ processIncarnation: string | null; agent: TuiAgent | null } | null> {
   if (placed.structuredSession || workerChat) {
     return null
   }
-  const incarnation = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
+  const processIncarnation = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
     ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
     : null
-  await runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
-  return incarnation
+  const wake = runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
+  if (!wake) {
+    return null
+  }
+  const agent = runtime.sleptAgentWakes.agentOf(placed.terminalHandle)
+  await wake
+  return { processIncarnation, agent }
 }
 
 /** Records the wait's Setup outcome; one that left the worker unready fails the start. */

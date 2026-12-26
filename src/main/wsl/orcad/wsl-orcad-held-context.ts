@@ -13,6 +13,7 @@ import { refuseMissingWslDistro, WslDistroVersion1Error } from '../discovery/wsl
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { createWslOrcadConnectStateReader } from './wsl-orcad-connect-state-snapshot'
 import type { WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
+import { refuseReplacedDistro } from './wsl-orcad-replaced-distro'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
 import {
   readWslAccountFacts,
@@ -112,7 +113,12 @@ export async function holdWslDistroWithContext(
   target: WslOrcadHostTarget,
   conn: OrcadHostTransport,
   holder: WslDistroHolder,
-  { signal, pairedOffer }: Pick<WslOrcadDeployOptions, 'signal' | 'pairedOffer'>
+  {
+    signal,
+    pairedOffer,
+    recordedDistroId
+  }: Pick<WslOrcadDeployOptions, 'signal' | 'pairedOffer' | 'recordedDistroId'>,
+  registeredId: Promise<string | null>
 ) {
   // One exec for the kernel, the login home and the platform the context would probe one by one.
   const facts: WslHostFacts = readWslHostFacts(
@@ -127,6 +133,10 @@ export async function holdWslDistroWithContext(
     noteWslOtherAccountServer(name, facts.otherServerAccount)
   }
   const pairedKeyChanged = refuseUnpairedHostAccount(name, facts, pairedOffer?.publicKeyB64)
+  if (recordedDistroId) {
+    const ids = { recordedId: recordedDistroId, registeredId }
+    await refuseReplacedDistro(name, facts, pairedOffer?.publicKeyB64, ids)
+  }
   // Once the hold fails, stop the probes: after dispose they fall back to fresh wsl.exe execs,
   // which would boot a distro that just went away.
   const probes = new AbortController()
