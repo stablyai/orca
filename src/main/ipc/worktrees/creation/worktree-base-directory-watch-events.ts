@@ -17,6 +17,7 @@ import { invalidateSparseCheckoutCacheForRepoId } from '../listing/register-spar
 import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import { recheckWatchedRepoGitRemote } from '../listing/watched-worktree-catalog-notification'
 import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
+import { isSharedWatcherDeliveryStalled } from '../../filesystem/watcher-process/parcel-watcher-process'
 
 export type ActiveWatch = WorktreeBaseNotificationWatch & {
   subscription: WorktreeBaseSubscription
@@ -51,12 +52,16 @@ export function updateGitCommonWatchIndex(watch: ActiveWatch, add: boolean): voi
 /** Undefined unless a live native watch covers the repo. */
 export function readLiveGitCommonWatchEpoch(repoId: string): number | undefined {
   const watch = gitCommonWatchByRepoId.get(repoId)
-  return watch &&
-    !watch.disposed &&
-    watch.subscription.isNativeLive?.() === true &&
-    hasLiveFullWindowOrFallback(watch.mainWindow)
-    ? watch.epoch
-    : undefined
+  if (
+    !watch ||
+    watch.disposed ||
+    watch.subscription.isNativeLive?.() !== true ||
+    !hasLiveFullWindowOrFallback(watch.mainWindow)
+  ) {
+    return undefined
+  }
+  // A stalled watch is silent, not quiet: a one-off epoch keeps it live but vouches for no rows.
+  return isSharedWatcherDeliveryStalled() ? nextWatchEpoch() : watch.epoch
 }
 
 export function handleLocalWatchEvents(

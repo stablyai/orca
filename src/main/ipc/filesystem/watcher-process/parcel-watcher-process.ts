@@ -30,6 +30,10 @@ export function setSharedWatcherDeliveryStallListener(
   }
 }
 
+export function isSharedWatcherDeliveryStalled(): boolean {
+  return sharedDeliveryStalled
+}
+
 export function subscribeViaWatcherProcess(
   dir: string,
   callback: WatcherProcessCallback,
