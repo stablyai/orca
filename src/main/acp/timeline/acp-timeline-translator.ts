@@ -138,15 +138,15 @@ export class AcpTimelineTranslator {
   agentTurnCalls = () => this.agentTurns.calls(this.activeTurn)
 
   promptResult(
-    clientMessageId: string,
-    { stopReason, _meta }: PromptResponse,
+    id: string,
+    r: PromptResponse,
     at: number,
     cancel?: AcpPromptCancel,
     nextTurn?: string
   ): ProviderTimelineEvent[] {
-    const hookBlock = this.dialect.hookBlock?.(_meta)
-    const end = this.finishPrompt(clientMessageId, { stopReason, at, hookBlock, cancel, nextTurn })
-    return [...end, ...this.context.promptResult(_meta, at, this.dialect, this.providerSessionId)]
+    const hookBlock = this.dialect.hookBlock?.(r._meta)
+    const e = this.finishPrompt(id, { stopReason: r.stopReason, at, hookBlock, cancel, nextTurn })
+    return [...e, ...this.context.promptResult(r, at, this.dialect, this.providerSessionId)]
   }
 
   /** Only agent-authored failures supply diagnostic text; connection loss is handled separately. */

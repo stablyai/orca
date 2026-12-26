@@ -6,6 +6,7 @@ import {
   MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
+  MAX_COST_CURRENCY_CHARS,
   type AgentSessionContextUsage
 } from './agent-session-context-usage'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -55,10 +56,26 @@ const Used = lazyZodSchema(() =>
   ])
 )
 
+const SessionSpend = lazyZodSchema(() =>
+  z.object({
+    costUsd: z.number().finite().nonnegative().nullable(),
+    currency: z.string().min(1).max(MAX_COST_CURRENCY_CHARS).optional(),
+    requestCount: z.number().int().min(0),
+    cacheReadTokens: TokenCount,
+    cacheWriteTokens: TokenCount,
+    inputTokens: TokenCount,
+    outputTokens: TokenCount,
+    billingKind: z.enum(['api_key', 'subscription', 'unknown']),
+    costUnavailable: z.boolean().optional(),
+    capturedAt: CapturedAt
+  })
+)
+
 export const AgentSessionContextUsageSchema = lazyZodSchema(() =>
   z.object({
     window: z.object({ tokens: WindowTokens, capturedAt: CapturedAt }).optional(),
-    used: Used.optional()
+    used: Used.optional(),
+    sessionSpend: SessionSpend.optional()
   })
 )
 

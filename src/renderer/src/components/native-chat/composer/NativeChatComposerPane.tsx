@@ -410,8 +410,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             {...{ onSend: sendDraft, steerPreview: steerChord.preview }}
             onSteerPreview={steerChord.runPreview}
             onStop={interrupt}
-            sessionOptionsSurface={sessionOptions.surface}
-            sessionOptionsSnapshot={sessionOptions.snapshot}
+            {...sessionOptions.fieldProps}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}

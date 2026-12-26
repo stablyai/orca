@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
+import { AcpContextTimeline } from './acp-context-usage'
+
+describe('AcpContextTimeline live session spend tracking', () => {
+  it('tracks running BYOK cost, request count across tool-loop usage_update steps, and prompt cache read/write tokens', () => {
+    const timeline = new AcpContextTimeline()
+    const join = { thread: 'session-1', turn: 'turn-1' }
+
+    const step1 = timeline.usageUpdate(
+      { used: 481_225, size: 1_000_000, cost: { amount: 9.89, currency: 'USD' } },
+      1_000,
+      join
+    )
+    expect(step1).toHaveLength(1)
+    expect(step1[0].type).toBe('context.usage')
+    if (step1[0].type === 'context.usage') {
+      expect(step1[0].usage.sessionSpend).toMatchObject({
+        costUsd: 9.89,
+        currency: 'USD',
+        requestCount: 1,
+        billingKind: 'api_key',
+        costUnavailable: false
+      })
+    }
+
+    const step2 = timeline.usageUpdate(
+      { used: 502_000, size: 1_000_000, cost: { amount: 12.45, currency: 'USD' } },
+      2_000,
+      join
+    )
+    expect(step2).toHaveLength(1)
+    if (step2[0].type === 'context.usage') {
+      expect(step2[0].usage.sessionSpend).toMatchObject({
+        costUsd: 12.45,
+        requestCount: 2,
+        billingKind: 'api_key'
+      })
+    }
+
+    const done = timeline.promptResult(
+      {
+        usage: {
+          totalTokens: 520_000,
+          inputTokens: 12_000,
+          outputTokens: 13_571,
+          cachedReadTokens: 0,
+          cachedWriteTokens: 494_429
+        }
+      },
+      3_000,
+      OPENCODE_ACP_DIALECT,
+      'session-1'
+    )
+    expect(done).toHaveLength(1)
+    if (done[0].type === 'context.usage') {
+      expect(done[0].usage.sessionSpend).toMatchObject({
+        costUsd: 12.45,
+        requestCount: 2,
+        inputTokens: 12_000,
+        outputTokens: 13_571,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 494_429,
+        billingKind: 'api_key'
+      })
+    }
+  })
+
+  it('distinguishes subscription zero-cost updates from unavailable pricing', () => {
+    const subTimeline = new AcpContextTimeline()
+    const subEvents = subTimeline.usageUpdate(
+      { used: 12_000, size: 200_000, cost: { amount: 0, currency: 'USD' } },
+      1_000,
+      { thread: 'session-sub', turn: 'turn-1' }
+    )
+    expect(subEvents[0].type).toBe('context.usage')
+    if (subEvents[0].type === 'context.usage') {
+      expect(subEvents[0].usage.sessionSpend).toMatchObject({
+        costUsd: 0,
+        requestCount: 1,
+        billingKind: 'subscription',
+        costUnavailable: false
+      })
+    }
+
+    const unpricedTimeline = new AcpContextTimeline()
+    const unpricedEvents = unpricedTimeline.usageUpdate({ used: 12_000, size: 200_000 }, 1_000, {
+      thread: 'session-unpriced',
+      turn: 'turn-1'
+    })
+    expect(unpricedEvents[0].type).toBe('context.usage')
+    if (unpricedEvents[0].type === 'context.usage') {
+      expect(unpricedEvents[0].usage.sessionSpend).toMatchObject({
+        costUsd: null,
+        requestCount: 1,
+        billingKind: 'unknown',
+        costUnavailable: true
+      })
+    }
+  })
+})

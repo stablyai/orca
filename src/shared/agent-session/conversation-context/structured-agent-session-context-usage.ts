@@ -5,7 +5,8 @@ import {
   type AgentSessionContextUsage,
   type AgentSessionContextUsageCategory,
   type AgentSessionContextUsed,
-  type AgentSessionContextWindow
+  type AgentSessionContextWindow,
+  type AgentSessionLiveSpend
 } from './agent-session-context-usage'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import type { AgentSessionOptionsResult } from '../options/protocol/agent-session-options-result'
@@ -25,6 +26,8 @@ export type StructuredAgentContextUsage = {
   estimated: boolean
   /** The provider's breakdown; empty for an estimate. */
   categories: readonly AgentSessionContextUsageCategory[]
+  /** Running session spend and request/cache counters when reported by the agent. */
+  sessionSpend?: AgentSessionLiveSpend
 }
 
 type ContextFactSource = Pick<AgentJournalRenderItem, 'sequence' | 'body'>
@@ -36,6 +39,7 @@ export function latestStructuredAgentContextFacts(
 ): AgentSessionContextUsage {
   let used: { sequence: number; fact: AgentSessionContextUsed } | null = null
   let window: { sequence: number; fact: AgentSessionContextWindow } | null = null
+  let sessionSpend: { sequence: number; fact: AgentSessionLiveSpend } | null = null
   for (const item of items) {
     if (isAgentSessionContextClear(item.body) && item.sequence > minimumSequence) {
       minimumSequence = item.sequence
@@ -44,6 +48,9 @@ export function latestStructuredAgentContextFacts(
       }
       if (window && window.sequence <= minimumSequence) {
         window = null
+      }
+      if (sessionSpend && sessionSpend.sequence <= minimumSequence) {
+        sessionSpend = null
       }
     }
     if (item.sequence <= minimumSequence) {
@@ -56,8 +63,15 @@ export function latestStructuredAgentContextFacts(
     if (facts?.window && (window === null || item.sequence >= window.sequence)) {
       window = { sequence: item.sequence, fact: facts.window }
     }
+    if (facts?.sessionSpend && (sessionSpend === null || item.sequence >= sessionSpend.sequence)) {
+      sessionSpend = { sequence: item.sequence, fact: facts.sessionSpend }
+    }
   }
-  return { ...(used ? { used: used.fact } : {}), ...(window ? { window: window.fact } : {}) }
+  return {
+    ...(used ? { used: used.fact } : {}),
+    ...(window ? { window: window.fact } : {}),
+    ...(sessionSpend ? { sessionSpend: sessionSpend.fact } : {})
+  }
 }
 
 /** Loaded rows reach the live head and outrank wholeJournal; use the host answer only for missing parts from older rows. */
@@ -109,23 +123,32 @@ function mergeLiveContextUsage(
     live.window && (!persisted.window || live.window.capturedAt >= persisted.window.capturedAt)
       ? live.window
       : persisted.window
+  const sessionSpend =
+    live.sessionSpend &&
+    (!persisted.sessionSpend || live.sessionSpend.capturedAt >= persisted.sessionSpend.capturedAt)
+      ? live.sessionSpend
+      : persisted.sessionSpend
   return {
     ...(used ? { used } : {}),
-    ...(window ? { window } : {})
+    ...(window ? { window } : {}),
+    ...(sessionSpend ? { sessionSpend } : {})
   }
 }
 
 function summarizeStructuredAgentContextFacts({
   used: fact,
-  window
+  window,
+  sessionSpend
 }: AgentSessionContextUsage): StructuredAgentContextUsage | null {
+  const spendPart = sessionSpend ? { sessionSpend } : {}
   if (fact?.kind === 'report') {
     return {
       usedTokens: fact.usedTokens,
       windowTokens: fact.windowTokens,
       percentage: fact.percentage,
       estimated: false,
-      categories: fact.categories
+      categories: fact.categories,
+      ...spendPart
     }
   }
   if (fact?.kind === 'percentage') {
@@ -134,7 +157,8 @@ function summarizeStructuredAgentContextFacts({
       windowTokens: null,
       percentage: Math.round(fact.percentage),
       estimated: false,
-      categories: []
+      categories: [],
+      ...spendPart
     }
   }
   // `unknown`, or a kind a newer host writes that this client cannot measure.
@@ -151,6 +175,7 @@ function summarizeStructuredAgentContextFacts({
     windowTokens: window.tokens,
     percentage: Math.round((usedTokens / window.tokens) * 100),
     estimated: true,
-    categories: []
+    categories: [],
+    ...spendPart
   }
 }

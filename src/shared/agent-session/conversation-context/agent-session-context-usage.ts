@@ -18,6 +18,25 @@ export const MAX_CONTEXT_MODEL_ID_CHARS = 256
 export const MAX_CONTEXT_CATEGORIES = 64
 export const MAX_CONTEXT_CATEGORY_NAME_CHARS = 80
 export const MAX_CONTEXT_CATEGORY_ID_CHARS = 32
+export const MAX_COST_CURRENCY_CHARS = 12
+
+export type AgentSessionBillingKind = 'api_key' | 'subscription' | 'unknown'
+
+/** Running session spend and request/cache counters updated across tool loops. */
+export type AgentSessionLiveSpend = {
+  /** Cumulative session cost in USD when reported by the provider; null when pricing is unavailable. */
+  costUsd: number | null
+  currency?: string
+  /** Number of model requests / steps observed in this session. */
+  requestCount: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  inputTokens: number
+  outputTokens: number
+  billingKind: AgentSessionBillingKind
+  costUnavailable?: boolean
+  capturedAt: number
+}
 
 /** One row of the provider's breakdown, as it names and counts it. */
 export type AgentSessionContextUsageCategory = {
@@ -65,6 +84,32 @@ export type AgentSessionContextUsed =
 export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
+  sessionSpend?: AgentSessionLiveSpend
+}
+
+function sameSessionSpend(
+  left: AgentSessionLiveSpend | undefined,
+  right: AgentSessionLiveSpend | undefined,
+  includeCapturedAt: boolean
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (!left || !right) {
+    return false
+  }
+  return (
+    left.costUsd === right.costUsd &&
+    left.currency === right.currency &&
+    left.requestCount === right.requestCount &&
+    left.cacheReadTokens === right.cacheReadTokens &&
+    left.cacheWriteTokens === right.cacheWriteTokens &&
+    left.inputTokens === right.inputTokens &&
+    left.outputTokens === right.outputTokens &&
+    left.billingKind === right.billingKind &&
+    left.costUnavailable === right.costUnavailable &&
+    (!includeCapturedAt || left.capturedAt === right.capturedAt)
+  )
 }
 
 function sameContextUsed(
@@ -130,7 +175,8 @@ export function sameAgentSessionContextUsage(
   return (
     left.window?.tokens === right.window?.tokens &&
     left.window?.capturedAt === right.window?.capturedAt &&
-    sameContextUsed(left.used, right.used, true)
+    sameContextUsed(left.used, right.used, true) &&
+    sameSessionSpend(left.sessionSpend, right.sessionSpend, true)
   )
 }
 
@@ -146,6 +192,8 @@ export function sameAgentSessionContextUsageFacts(
     return false
   }
   return (
-    left.window?.tokens === right.window?.tokens && sameContextUsed(left.used, right.used, false)
+    left.window?.tokens === right.window?.tokens &&
+    sameContextUsed(left.used, right.used, false) &&
+    sameSessionSpend(left.sessionSpend, right.sessionSpend, false)
   )
 }

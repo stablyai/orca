@@ -296,7 +296,7 @@ export function acpSessionUpdate(
       return [
         ...prefix,
         ...(context.usage
-          ? context.usage.update(acpWindowUsage(update, at), join.join)
+          ? context.usage.usageUpdate(update, at, join.join)
           : [{ type: 'context.usage' as const, usage: acpWindowUsage(update, at), ...join }])
       ]
     case 'available_commands_update':
