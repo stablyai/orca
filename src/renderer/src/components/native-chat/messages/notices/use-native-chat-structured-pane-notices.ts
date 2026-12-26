@@ -167,7 +167,7 @@ export function useNativeChatStructuredPaneNotices({
   )
   const wslHostOfferSettingUp = useWslHostChatOfferSettingUp(wslHostOffer?.distro)
   const movedChat = useAppStoreFieldsWhen(
-    chatRefusedForWslFolder(provisionalLaunch),
+    chatRefusedForWslFolder(provisionalLaunch, props.target.kind === 'local'),
     [
       'wslMovedProjects',
       'runtimeEnvironments',

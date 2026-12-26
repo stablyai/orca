@@ -62,19 +62,22 @@ export function readMovedProjectChat(
     : null
 }
 
-// Only this computer refuses this way, so the failure also tells the kept chat from the host's.
-export function chatRefusedForWslFolder({
-  lifecycle,
-  failure
-}: {
-  lifecycle: string | null
-  failure?: StructuredLaunchFailure | null
-}): boolean {
-  const details = failure?.details
+/** A known reason of another kind keeps its own notice. The Move reloads the window, which drops
+ *  the reason; then only where the chat runs tells the kept chat from the host's. */
+export function chatRefusedForWslFolder(
+  { lifecycle, failure }: { lifecycle: string | null; failure?: StructuredLaunchFailure | null },
+  runsOnThisComputer: boolean
+): boolean {
+  if (lifecycle !== 'failed') {
+    return false
+  }
+  if (!failure) {
+    return runsOnThisComputer
+  }
+  const { details, hostReason } = failure
   return (
-    lifecycle === 'failed' &&
-    (failure?.hostReason === 'wsl' ||
-      (details !== undefined && 'wslOffline' in details && details.wslOffline !== undefined))
+    hostReason === 'wsl' ||
+    (details !== undefined && 'wslOffline' in details && details.wslOffline !== undefined)
   )
 }
 
