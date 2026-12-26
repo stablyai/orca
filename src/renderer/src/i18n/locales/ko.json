@@ -22663,6 +22663,8 @@
         "workedFor": "{{value0}} 작업 완료",
         "interruptedAfter": "{{value0}} 후 중단됨",
         "failedAfter": "{{value0}} 후 실패",
+        "sessionTokens": "세션 누적 {{session}} 토큰",
+        "turnTokens": "이번 턴 {{turn}} 토큰 · 세션 누적 {{session}}",
         "toggleDetails": "턴 세부 정보 전환",
         "compacting": "컨텍스트 압축 중…",
         "rateLimitedRetryingInAttempts": "요청 한도 초과 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",

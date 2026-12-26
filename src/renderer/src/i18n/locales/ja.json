@@ -22656,6 +22656,8 @@
         "workedFor": "{{value0}} で完了",
         "interruptedAfter": "{{value0}} 後に中断",
         "failedAfter": "{{value0}} 後に失敗",
+        "sessionTokens": "セッション累計 {{session}} トークン",
+        "turnTokens": "このターン {{turn}} トークン · セッション累計 {{session}}",
         "toggleDetails": "ターンの詳細を切り替えます",
         "compacting": "コンテキストを圧縮中…",
         "rateLimitedRetryingInAttempts": "レート制限中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",

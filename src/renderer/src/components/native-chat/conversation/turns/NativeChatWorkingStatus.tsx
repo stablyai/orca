@@ -3,9 +3,10 @@ import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
 import { useContext, type ReactNode } from 'react'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
+  type NativeChatTurnStatus,
   describeNativeChatTurnStatus,
   NATIVE_CHAT_TURN_STATUS_COPY
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -52,6 +53,7 @@ export function NativeChatWorkingStatus({
   startedAt,
   workedSeconds,
   verdict,
+  tokenUsage,
   expanded = false,
   onToggleExpanded,
   actions,
@@ -62,6 +64,7 @@ export function NativeChatWorkingStatus({
   startedAt: number | null
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
+  tokenUsage?: NativeChatTurnStatus['tokenUsage']
   expanded?: boolean
   onToggleExpanded?: () => void
   /** Controls at the line's end. */
@@ -72,6 +75,7 @@ export function NativeChatWorkingStatus({
 }): React.JSX.Element {
   const t = useTranslate()
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
+  const locale = useIntlLocale()
   const elapsedSeconds = useNativeChatElapsedSeconds(
     startedAt,
     workedSeconds == null && !pendingLabel
@@ -81,7 +85,23 @@ export function NativeChatWorkingStatus({
     { workedSeconds, elapsedSeconds, verdict },
     t
   )
-  const label = pendingLabel ?? turnStatusLabel(key, duration, t)
+  const status = pendingLabel ?? turnStatusLabel(key, duration, t)
+  const tokens =
+    tokenUsage && workedSeconds != null
+      ? tokenUsage.turn === undefined
+        ? t('components.native-chat.status.sessionTokens', '{{session}} session tokens', {
+            session: tokenUsage.session.toLocaleString(locale)
+          })
+        : t(
+            'components.native-chat.status.turnTokens',
+            '{{turn}} tokens this turn · {{session}} in session',
+            {
+              turn: tokenUsage.turn.toLocaleString(locale),
+              session: tokenUsage.session.toLocaleString(locale)
+            }
+          )
+      : null
+  const label = tokens ? `${status} · ${tokens}` : status
   const detailsLabel = t(
     'components.native-chat.status.toggleDetails',
     NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
@@ -144,7 +164,13 @@ export function NativeChatWorkingStatus({
           className,
           'group/timeline-row w-full text-left hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
         )}
-        aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
+        aria-label={
+          bot
+            ? `${bot.name}, ${label}, ${detailsLabel}`
+            : tokens
+              ? [label, detailsLabel].join(', ')
+              : detailsLabel
+        }
         aria-expanded={expanded}
         onClick={() => {
           if (!expanded) {

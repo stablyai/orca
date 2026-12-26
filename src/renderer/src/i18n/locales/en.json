@@ -23956,6 +23956,8 @@
         "workedFor": "Worked for {{value0}}",
         "interruptedAfter": "Interrupted after {{value0}}",
         "failedAfter": "Failed after {{value0}}",
+        "sessionTokens": "{{session}} session tokens",
+        "turnTokens": "{{turn}} tokens this turn · {{session}} in session",
         "toggleDetails": "Toggle turn details",
         "compacting": "Compacting context…",
         "rateLimitedRetryingInAttempts": "Rate limited · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",

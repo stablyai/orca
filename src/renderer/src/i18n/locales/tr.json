@@ -23811,6 +23811,8 @@
         "workedFor": "{{value0}} boyunca çalıştı",
         "interruptedAfter": "{{value0}} sonra kesildi",
         "failedAfter": "{{value0}} sonra başarısız oldu",
+        "sessionTokens": "Oturumda {{session}} token",
+        "turnTokens": "Bu turda {{turn}} token · oturumda {{session}}",
         "toggleDetails": "Tur ayrıntılarını aç/kapat",
         "compacting": "Bağlam sıkıştırılıyor…",
         "rateLimitedRetryingInAttempts": "İstek sınırı aşıldı · {{duration}} sonra yeniden deneniyor ({{attempt}}/{{maxAttempts}})",

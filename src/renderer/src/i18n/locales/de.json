@@ -23904,6 +23904,8 @@
         "workedFor": "{{value0}} lang gearbeitet",
         "interruptedAfter": "Nach {{value0}} unterbrochen",
         "failedAfter": "Nach {{value0}} fehlgeschlagen",
+        "sessionTokens": "{{session}} Tokens in der Sitzung",
+        "turnTokens": "{{turn}} Tokens in diesem Durchgang · {{session}} in der Sitzung",
         "toggleDetails": "Details zum Durchgang ein-/ausblenden",
         "compacting": "Kontext wird komprimiert…",
         "rateLimitedRetryingInAttempts": "Ratenlimit erreicht · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}})",
