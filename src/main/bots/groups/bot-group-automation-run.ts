@@ -2,16 +2,16 @@
 // automation's member answers, so the room's hand-offs, peer mail and Stop attach to it.
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { assertBotRunWanted, type BotRunFields } from '../runs/bot-run-message-body'
-import { deliverTurn } from '../bot-group-delivery'
+import { deliverTurn } from './bot-group-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
-import type { BotRunSend } from '../bot-run-turn-watch'
+import type { BotRunSend } from '../runs/bot-run-turn-watch'
 
 export function botLeftGroupRoom(botName: string): string {
   return `${botName} is no longer a member of that group room, so the automation can't run there. Edit it to run somewhere else.`

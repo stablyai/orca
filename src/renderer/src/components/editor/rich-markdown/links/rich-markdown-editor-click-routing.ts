@@ -12,7 +12,7 @@ import {
 } from '@/lib/editor/markdown/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
 import { openRemoteMarkdownFileWithSystemDefault } from '../../markdown/link-routing/markdown-remote-file-system-open'
-import { preferRepositoryRootHref } from '../../markdown/link-routing/markdown-repository-root-link'
+import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
 import { beginLinkOpenRequest, takeLinkOpenOrder } from '@/lib/links/link-open-request'
 import { scrollToAnchorInEditor } from '../../markdown/navigation/markdown-anchor-scroll'
 import { getRichMarkdownCommentAtPos } from '../review/rich-markdown-review-annotations'

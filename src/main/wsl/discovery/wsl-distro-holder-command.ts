@@ -8,6 +8,7 @@ import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-direct
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
 import { pinnedWslHostLinuxUser } from '../orcad/wsl-orcad-host-user'
 import type { WslDistroHolderChild } from './wsl-distro-holder-types'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 /** `$0` of the holder's shell; the token that identifies our holder in a process command line. */
 export const WSL_DISTRO_HOLDER_MARKER = 'orca-wsl-distro-holder'
@@ -102,16 +103,12 @@ export function buildWslDistroHolderArgs(distro: string, user?: string): string[
   )
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 /** Whether a Windows command line is our holder for `distro` (distro names are case-insensitive). */
 export function isWslDistroHolderCommandLine(commandLine: string, distro: string): boolean {
   if (!commandLine.includes(WSL_DISTRO_HOLDER_MARKER) || !/wsl(\.exe)?"?\s/i.test(commandLine)) {
     return false
   }
-  const distroArg = new RegExp(`(^|\\s)-d\\s+("?)${escapeRegExp(distro)}\\2(\\s|$)`, 'i')
+  const distroArg = new RegExp(`(^|\\s)-d\\s+("?)${escapeRegex(distro)}\\2(\\s|$)`, 'i')
   return distroArg.test(commandLine)
 }
 

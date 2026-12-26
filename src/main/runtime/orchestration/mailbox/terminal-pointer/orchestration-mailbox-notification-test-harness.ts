@@ -10,8 +10,7 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { SleptPaneResume } from '../routing/slept-pane-resume'
 import type {
   RestoredPane,
-  RestoredPaneTrigger,
-  StartedPty
+  RestoredPaneTrigger
 } from '../../../terminal/recovery/restored-pane-start'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
@@ -89,11 +88,11 @@ class MailboxRuntime extends OrcaRuntimeService {
     | null = null
 
   get idleEvidenceSource() {
-    return this.tuiIdleEvidenceSource
+    return this.parts.agents.tuiIdleEvidenceSource
   }
 
   get restartResume() {
-    return this.terminalWorkerRestartResume
+    return this.parts.recovery.terminalWorkerRestartResume
   }
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeService>) {
@@ -108,6 +107,12 @@ class MailboxRuntime extends OrcaRuntimeService {
       }
       return { ok: true, worktrees: [{ path: MAILBOX_REPO.path, ...checkout }] }
     }
+    const terminals = this.parts.restoredPanes['terminals']
+    const start = terminals.start.bind(terminals)
+    terminals.start = async (pane, startup, trigger) =>
+      this.startRestoredPane
+        ? { id: await this.startRestoredPane(pane, trigger) }
+        : start(pane, startup, trigger)
   }
 
   /** The one resume every slept-pane wake takes. */
@@ -116,14 +121,7 @@ class MailboxRuntime extends OrcaRuntimeService {
     paneKey: string,
     opts: SleptPaneResume
   ): Promise<boolean> {
-    return this.sleptPaneResumer.resume(worktreeId, paneKey, opts)
-  }
-
-  protected override async startRestoredPaneTerminal(
-    ...args: Parameters<OrcaRuntimeService['startRestoredPaneTerminal']>
-  ): Promise<StartedPty> {
-    const start = this.startRestoredPane
-    return start ? { id: await start(args[0], args[2]) } : super.startRestoredPaneTerminal(...args)
+    return this.parts.resume.sleptAgentWakes['host'].resumer.resume(worktreeId, paneKey, opts)
   }
 }
 
@@ -155,7 +153,7 @@ export async function createRuntime(
     restartOf?: MailboxRuntime
   } = {}
 ): Promise<MailboxNotificationHarness> {
-  const restartedStore: RuntimeStore | null = options.restartOf?.['store'] ?? null
+  const restartedStore: RuntimeStore | null = options.restartOf?.parts.host.store ?? null
   const runtime = new MailboxRuntime(restartedStore ?? mailboxLayoutStore(), undefined, {
     getAgentStatusSnapshot: options.getAgentStatusSnapshot,
     getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,

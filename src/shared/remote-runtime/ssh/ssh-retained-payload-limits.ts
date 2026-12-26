@@ -12,7 +12,3 @@ export function isSshRetainedIdentifier(value: unknown): value is string {
     }).exceededLimit
   )
 }
-
-export function isNonNegativeSafeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}

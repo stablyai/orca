@@ -40,38 +40,39 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
-function isIndentedCodeLine(line: string): boolean {
+const LIST_ITEM_PREFIX = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/
+
+function columnWidth(prefix: string): number {
   let col = 0
-  for (let i = 0; i < line.length; i += 1) {
-    const code = line.charCodeAt(i)
-    if (code === 32) {
-      col += 1
-    } else if (code === 9) {
-      col += 4 - (col % 4)
-    } else {
-      return false
-    }
-    if (col >= 4) {
-      return true
-    }
+  for (let i = 0; i < prefix.length; i += 1) {
+    col += prefix.charCodeAt(i) === 9 ? 4 - (col % 4) : 1
   }
-  return false
+  return col
 }
 
-// Indented code cannot interrupt a paragraph: require start of message or a blank line above the run.
+const indentWidth = (line: string): number => columnWidth(/^[ \t]*/.exec(line)![0])
+
+// Indented code needs a blank line (or the message's start) above it, and four columns past the
+// text of the list item it is in.
 function isIndentedCodeBlock(message: string, start: number, line: string): boolean {
-  if (!isIndentedCodeLine(line)) {
+  const indent = indentWidth(line)
+  if (indent < 4) {
     return false
   }
-  let pos = start
-  while (pos > 0) {
+  let sawBlank = false
+  for (let pos = start; pos > 0;) {
     const prevEnd = pos - 1
-    const prevStart = message.lastIndexOf('\n', prevEnd - 1) + 1
+    const prevStart = prevEnd > 0 ? message.lastIndexOf('\n', prevEnd - 1) + 1 : 0
     const prev = message.slice(prevStart, prevEnd).trimEnd()
     if (!prev) {
-      return true
-    }
-    if (!isIndentedCodeLine(prev)) {
+      sawBlank = true
+    } else if (sawBlank) {
+      const itemPrefix = LIST_ITEM_PREFIX.exec(prev)?.[0]
+      const itemColumn = itemPrefix ? columnWidth(itemPrefix) : 0
+      if (itemColumn <= indent && (itemPrefix || indentWidth(prev) === 0)) {
+        return indent >= itemColumn + 4
+      }
+    } else if (indentWidth(prev) < 4) {
       return false
     }
     pos = prevStart
@@ -79,54 +80,104 @@ function isIndentedCodeBlock(message: string, start: number, line: string): bool
   return true
 }
 
-function isLineInCodeBlock(message: string, start: number, line: string): boolean {
-  if (isIndentedCodeBlock(message, start, line)) {
-    return true
+// Return the end of the last code line in a run of potential markers. A marker inside code can
+// precede a real one outside it. Scan the prefix once, even for a long stack of indented markers.
+function lastCodeEnd(message: string, first: number, limit: number): number {
+  // Keep the existing last-line check, including the fast path for a single marker.
+  const last = message.lastIndexOf('\n', limit - 1) + 1
+  if (isIndentedCodeBlock(message, last, message.slice(last, limit))) {
+    return limit
   }
-  if (!message.includes('```') && !message.includes('~~~')) {
-    return false
+  if (first === last && !message.includes('```') && !message.includes('~~~')) {
+    return 0
   }
-  const fences = createMarkdownFenceTracker()
-  for (let pos = 0; pos < start;) {
-    const end = findMarkdownLineEnd(message, pos)
-    fences.consumeRange(message, pos, Math.min(end, start))
-    const next = skipMarkdownLineBreak(message, end)
-    if (next <= pos) {
-      break
+  let codeEnd = 0
+  let afterBlank = true
+  let indented = false
+  let fences = createMarkdownFenceTracker()
+  // Text columns of the open list items; a line left of one ends it, and a fence inside it.
+  const itemColumns: number[] = []
+  const endItemsRightOf = (indent: number): void => {
+    while (itemColumns.length > 0 && indent < itemColumns.at(-1)!) {
+      itemColumns.pop()
+      fences = createMarkdownFenceTracker()
     }
-    pos = next
   }
-  return fences.insideFence || fences.consume(line)
+  for (let pos = 0; pos < limit;) {
+    const end = findMarkdownLineEnd(message, pos)
+    const text = message.slice(pos, end)
+    if (text.trim()) {
+      let indent = indentWidth(text)
+      endItemsRightOf(indent)
+      let content = text.trimStart()
+      const itemPrefix =
+        !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
+          ? LIST_ITEM_PREFIX.exec(text)?.[0]
+          : undefined
+      if (itemPrefix) {
+        indent = columnWidth(itemPrefix)
+        itemColumns.push(indent)
+        content = text.slice(itemPrefix.length)
+      }
+      const codeIndent = indent >= (itemColumns.at(-1) ?? 0) + 4
+      // Four columns past the list text starts code only after a blank, never mid-paragraph.
+      indented = codeIndent && (afterBlank || indented)
+      if (pos >= first && (fences.insideFence || (pos < last && indented))) {
+        codeEnd = pos + text.trimEnd().length
+      }
+      if (!codeIndent) {
+        fences.consume(content)
+      }
+      afterBlank = false
+    } else {
+      afterBlank = true
+    }
+    pos = skipMarkdownLineBreak(message, end)
+  }
+  return codeEnd
 }
 
 function withoutTrailingMarker(message: string, streaming: boolean): string {
-  let end = message.trimEnd().length
+  const limit = message.trimEnd().length
+  let end = limit
   const streamLastLine = streaming && !message.includes('\n', end)
-  let skippedMarker = false
+  let markerStart = limit
+  let indentedMarker = false
   while (end > 0) {
     const start = message.lastIndexOf('\n', end - 1) + 1
     const line = message.slice(start, end).trimEnd()
     const words = line.trimStart()
     // A partial marker is only possible on the line the model is still writing.
+    const skippedMarker = markerStart < limit
     const streamingLine = !skippedMarker && streamLastLine
     const matchesMarker = streamingLine ? isGrowingMarker : isQuietBotResult
     if (matchesMarker(words) || (skippedMarker && !words)) {
-      skippedMarker = true
+      if (words) {
+        markerStart = start
+        indentedMarker ||= words !== line
+      }
       end = start - 1
       continue
+    }
+    // Plain, unindented stacks outside fences need no Markdown scan.
+    if (skippedMarker && (indentedMarker || message.includes('```') || message.includes('~~~'))) {
+      const codeEnd = lastCodeEnd(message, markerStart, limit)
+      if (codeEnd) {
+        return codeEnd === limit ? message : message.slice(0, codeEnd)
+      }
     }
     const cut = trailingInlineMarkerCut(line, {
       marker: BOT_QUIET_MARKER,
       streamingLine,
       matchesMarker,
-      isCodeLine: () => isLineInCodeBlock(message, start, line)
+      isCodeLine: () => lastCodeEnd(message, start, start + line.length) === start + line.length
     })
     if (cut !== -1) {
       return message.slice(0, start + cut)
     }
     return skippedMarker ? message.slice(0, start + line.length) : message
   }
-  return skippedMarker ? '' : message
+  return markerStart < limit ? '' : message
 }
 
 /** Clean mixed replies from older bot contexts after the original reply's silence is decided. */

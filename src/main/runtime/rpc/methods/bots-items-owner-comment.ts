@@ -4,7 +4,7 @@ import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/ite
 import { BotItemsOwnerComment } from '../../../../shared/rpc-contract/bots-items-params'
 import { admitBotItemCommentAttachments } from '../../../bots/items/bot-item-comment-attachments'
 import { rememberAdmittedCommentClaim } from '../../../bots/items/bot-item-comment-admitted-claims'
-import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
+import type { BotItemOwnerActor } from '../../../bots/items/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
 import { botMailSession } from '../../../bots/chats/bot-mail-chat'
@@ -21,6 +21,7 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   name: 'bots.items.owner.comment',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotItemsOwnerComment,
   handler: async (params, context) => {
     const actor = ownerActor(context)

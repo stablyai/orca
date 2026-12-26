@@ -1,6 +1,6 @@
 import React from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   useBotSettingsAccounts,
   useBotSettingsComputers
@@ -25,7 +25,7 @@ import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotHowToAsk } from '../connectors/BotHowToAsk'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'

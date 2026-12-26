@@ -5,7 +5,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import type { BotController } from '../bot-controller'
+import type { BotController } from '../core/bot-controller'
 import { isBotOwnChat } from './bot-own-chat'
 import { botOfSession } from './bot-session-tabs'
 
@@ -43,7 +43,7 @@ export function releaseHeldBotMail(
       isBotOwnChat(record, db, store)
     ) {
       runtime.structuredSessionMail.redrive(record.sessionId)
-      getStructuredAgentSessionHost()?.wakeQueuedMessages(record.sessionId)
+      getStructuredAgentSessionHost()?.queued.refresh(record.sessionId)
     }
   }
 }

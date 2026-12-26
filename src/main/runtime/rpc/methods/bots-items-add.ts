@@ -11,7 +11,7 @@ import {
   assertBotItemAddable,
   uniqueBotItemLinks,
   type BotItemLinkInput
-} from '../../../bots/bot-items-input'
+} from '../../../bots/items/bot-items-input'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../core'
