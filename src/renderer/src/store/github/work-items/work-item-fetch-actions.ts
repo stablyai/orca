@@ -4,6 +4,7 @@ import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { findCachedWorkItemSources } from './work-item-cache-sources'
 import type { WorkItemsCacheError } from '../cache/cache-model'
+import { isWorkItemPageIncomplete } from '../../../../../shared/github/work-items/work-item-page-errors'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../../shared/github/work-items/work-item-ssh-error'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
@@ -194,10 +195,11 @@ export const createWorkItemFetchActions = (
             binding
           )
         ]
-        if (options?.requireComplete && (envelope.errors?.issues || envelope.errors?.prs)) {
+        const partialWorkItems = isWorkItemPageIncomplete(envelope.errors)
+        if (options?.requireComplete && partialWorkItems) {
           throw new Error('GitHub work-item fetch returned a partial result.')
         }
-        // Why: only surface issues-side errors here; PR-side failures predate the issue-source split (#1076) and are out of scope for this banner (design doc §2).
+        // Why: only surface issues-side errors here; PR-side failures predate the issue-source split (#1076) and are out of scope for this banner.
         const issuesError = envelope.errors?.issues
         // Why: errors.issues without sources.issues has no slug for the banner, so it's dropped from the cache; log it so this rare case is visible in devtools.
         if (issuesError && !envelope.sources.issues) {
@@ -223,7 +225,6 @@ export const createWorkItemFetchActions = (
           const sourcesUnchanged = structuralValuesEqual(previousEntry?.sources, envelope.sources)
           const errorUnchanged = structuralValuesEqual(previousEntry?.error, errorForCache)
           const fellBackUnchanged = previousEntry?.issueSourceFellBack === nextFellBack
-          const partialWorkItems = Boolean(envelope.errors?.issues || envelope.errors?.prs)
           if (
             previousEntry &&
             reconciled === previousData &&

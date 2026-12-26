@@ -1,4 +1,8 @@
+import type { AxOrientation } from '../serve-sim-ax-normalization'
+import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type {
   EmulatorBackendKind,
   EmulatorSessionInfo,
@@ -6,7 +10,7 @@ import type {
 } from '../emulator-types'
 import type { EmulatorCodedMessage } from '../../../shared/emulator/emulator-failure-copy'
 
-export type { EmulatorBackendKind, EmulatorStreamCodec }
+export type { EmulatorBackendKind }
 
 // IDs are opaque selectors resolved by each backend (simulator UDID, adb serial, or AVD name).
 export type EmulatorDevice = {
@@ -21,6 +25,9 @@ export type EmulatorDevice = {
   osVersion?: string
   apiLevel?: string
 }
+
+/** `gpu` applies only to an Android AVD this start boots. */
+export type EmulatorStartOptions = { gpu?: AndroidGpuMode }
 
 export type EmulatorBackendCapabilities = {
   install: boolean
@@ -61,7 +68,7 @@ export type EmulatorBackend = {
   ownsDevice(id: string): Promise<boolean>
   resolveDeviceId(deviceOrName: string): Promise<string>
 
-  startSession(deviceId: string): Promise<EmulatorSessionInfo>
+  startSession(deviceId: string, options?: EmulatorStartOptions): Promise<EmulatorSessionInfo>
   // Stop the helper for a device without powering it off.
   stopHelperForDevice(
     deviceId: string,
@@ -72,11 +79,14 @@ export type EmulatorBackend = {
   shutdownDevicesBootedByOrca?(): Promise<void>
   isSessionReusable(info: EmulatorSessionInfo): Promise<boolean>
 
-  tap(deviceId: string, x: number, y: number): Promise<void>
+  /** iOS points are in the portrait device frame unless `axOrientation` is set; Android always follows the rotation. */
+  tap(deviceId: string, x: number, y: number, axOrientation?: AxOrientation): Promise<void>
   // Android ignores the iOS gesture URL and uses its own device control channel.
   gesture(deviceId: string, points: EmulatorGesturePoint[], wsUrl: string | null): Promise<void>
   // iOS pastes text a key press cannot make, or all of it with `paste`, through the helper's socket.
-  type(deviceId: string, text: string, paste?: boolean): Promise<void>
+  // `sensitive` fails rather than use a clipboard or a process argument.
+  type(deviceId: string, text: string, paste?: boolean, sensitive?: boolean): Promise<void>
+  key(deviceId: string, key: EmulatorKeyName): Promise<void>
   /** Points the device's hardware keyboard at the host's layout; true when physical keys now match it. */
   syncHardwareKeyboardLayout?(deviceId: string): Promise<boolean>
   restoreHardwareKeyboardLayout?(deviceId: string): Promise<void>
@@ -84,8 +94,11 @@ export type EmulatorBackend = {
   rotate(deviceId: string, orientation: string): Promise<void>
   exec(deviceId: string, command: string): Promise<unknown>
 
-  installApp?(deviceId: string, apkPath: string, options?: { reinstall?: boolean }): Promise<void>
-  launchApp?(deviceId: string, packageName: string, activity?: string): Promise<void>
+  /** Installs an app, or saves the file to the device's photo library or downloads. */
+  addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile>
+  installApp?(deviceId: string, appPath: string, options?: { reinstall?: boolean }): Promise<void>
+  /** `appId` is an Android package or an iOS bundle id. */
+  launchApp?(deviceId: string, appId: string, activity?: string): Promise<void>
   setPermission?(
     deviceId: string,
     op: 'grant' | 'revoke' | 'reset',

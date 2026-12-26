@@ -1,6 +1,6 @@
 /** Build, hash and install probe share this manifest; order determines the hash. Keep erasable-only TypeScript:
  * Node build scripts import via type stripping, which rejects enums, namespaces and parameter properties. */
-// Bun-era slots only: kept so a client can still launch one for rollback (design D7.1 R5).
+// Bun-era slots only: kept so a client can still launch one for rollback.
 export const ORCAD_BUN_RUNTIME_FILENAME = 'bun-runtime'
 export const ORCAD_WINDOWS_BUN_RUNTIME_FILENAME = 'bun-runtime.exe'
 export const ORCAD_BUILD_TARGET_FILENAME = '.build-target'
@@ -41,9 +41,9 @@ export const orcadBunRuntimeFilename = (target: string): string =>
 export const ORCAD_SERVER_TARGET_FILENAME = '.server-target'
 
 /** The pinned Node executableSha256 enters the version hash here. Never ship .build-target in Node slots:
- * Bun-era selectors exit 78 without bun-runtime (design D7.1 R5). */
+ * Bun-era selectors exit 78 without bun-runtime. */
 export const ORCAD_NODE_RUNTIME_MARKER_FILENAME = '.runtime-node'
-/** Beside the slot dirs and shared across Orca versions (design D2): `runtimes/node-<sha256>/bin/node`. */
+/** Beside the slot dirs and shared across Orca versions: `runtimes/node-<sha256>/bin/node`. */
 export const ORCAD_RUNTIMES_DIRNAME = 'runtimes'
 export const ORCAD_NODE_RUNTIME_DIR_PREFIX = 'node-'
 export const ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE = 'bin/node'
@@ -145,7 +145,7 @@ export const ORCAD_RIPGREP_ARTIFACTS = [
   'ripgrep/win32-arm64/rg.exe'
 ] as const
 
-/** Only the target's own ripgrep ships (design D2); both libcs share one static build. */
+/** Only the target's own ripgrep ships; both libcs share one static build. */
 export function orcadRipgrepArtifact(target: string): string {
   const [platform, arch] = target.split('-')
   const artifact = ORCAD_RIPGREP_ARTIFACTS.find((candidate) =>
@@ -187,6 +187,23 @@ export const ORCAD_RIPGREP_LICENSE_ARTIFACTS = [
   'ripgrep/licenses/SLJIT-LICENSE',
   'ripgrep/licenses/UNLICENSE'
 ] as const
+
+/** `orca plugin types|test|check` read these from the CLI's app root, at their checkout paths. */
+export const ORCAD_PLUGIN_AUTHORING_ARTIFACTS = [
+  'declarative/orca.d.ts',
+  'declarative/orca-components.d.ts',
+  'declarative/orca-components-layout.d.ts',
+  'declarative/orca-components-data.d.ts',
+  'declarative/orca-runtime.mjs',
+  'declarative/orca-testing.mjs',
+  'declarative/orca-test-hooks.mjs',
+  'declarative/orca-test-register.mjs',
+  'types/orca-host.d.ts',
+  'types/orca-frame.d.ts',
+  'types/orca-worker.d.ts',
+  'types/orca-services.d.ts',
+  'types/orca-testing.d.ts'
+].map((file) => `resources/plugins/${file}`)
 
 /** The skill plugin native-chat agents load by path; mirrors resources/native-chat-visuals. */
 export const ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
@@ -314,6 +331,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   ...ORCAD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
+  ...ORCAD_PLUGIN_AUTHORING_ARTIFACTS.map((filename) => ({ filename })),
   // Missing page suppresses mobileWeb.bundle.v1, leaving paired phones without a page.
   { filename: ORCAD_MOBILE_WEB_MANIFEST }
 ]
@@ -322,23 +340,6 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
 export const ORCAD_VERSION_FILENAME = '.version'
 export const ORCAD_TEMPLATE_MANIFEST_FILENAME = 'orcad-template.json'
 export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
-
-const PACKAGED_COMMON_ALLOWED_PREFIXES = [
-  'app.asar.unpacked/out/mobile-web/',
-  'app.asar.unpacked/out/cli/',
-  'node_modules/'
-] as const
-
-/** Validates a Resources/-relative path used by schemaVersion 5 `packagedCommonPaths`. */
-export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
-  if (typeof value !== 'string' || !value || /[\\\0:]/.test(value)) {
-    return false
-  }
-  return (
-    PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix)) &&
-    value.split('/').every((s) => s !== '' && !/[. ]$/.test(s))
-  )
-}
 
 /** Written last by the installer; its absence means a torn install. */
 export const ORCAD_INSTALL_COMPLETE_FILENAME = '.install-complete'

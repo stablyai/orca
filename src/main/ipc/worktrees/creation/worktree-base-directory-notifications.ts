@@ -32,11 +32,11 @@ import {
   notifyWatchedWorktreeHeadsPatched
 } from '../listing/watched-worktree-catalog-notification'
 import { patchWorktreeCatalogHeads } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { holdsWatchedWorktreeStructure } from '../listing/orca-worktree-mutation-echo'
+import { holdsWatchedWorktreeStructure } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import {
   invalidatedSinceWorktreeChange,
   nextWorktreeChangeSeq
-} from '../listing/worktree-change-invalidators'
+} from '../../../workspaces/catalog/worktree-change-invalidators'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
   mainWindow: BroadcastableWindow | null

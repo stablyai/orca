@@ -1,4 +1,4 @@
-/** Desktop-only WSL host IPC; never part of the wire protocol (C7). */
+/** Desktop-only WSL host IPC; never part of the wire protocol. */
 import type { WslHostCopyParams } from './wsl-host-failure-copy'
 import type { OrcadManagedPastLiveTerminals } from '../orcad-lifecycle/orcad-managed-runtime'
 
@@ -44,6 +44,8 @@ export type WslHostStatus = {
   environmentId: string
   distro: string
   state: WslHostConnectionState
+  /** A person's request is starting the stopped distro; absent when nobody asked, and from older mains. */
+  startingForUser?: true
   /** Why it failed or is unverifiable, in the main process's words. */
   detail: string | null
   /** `detail`'s WSL_HOST_STATUS_DETAIL_COPY code; absent when `detail` is verbatim diagnostic text. */
@@ -51,6 +53,8 @@ export type WslHostStatus = {
   detailParams?: WslHostCopyParams
   /** An app update the running server waits to take (e.g. live terminals); Update/Force retry it. */
   deferredUpdate?: WslHostDeferredUpdate | null
+  /** Failed because Orca couldn't tell whether an earlier server stopped: offer to set its files aside. */
+  leftoverServerFiles?: boolean
   /** A Remove that could not prove the server stopped; `detail` says why. Remove retries it. */
   removalPending?: boolean
 }
@@ -67,6 +71,20 @@ export type WslHostUpdateIntent = 'update' | 'force'
  * marker, and terminals keep it from restarting on its own. It cannot take moved projects.
  */
 export const ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE = 'orcad_not_started_as_wsl_host'
+
+/**
+ * A WSL host started the server without the distro's registry id (Windows did not answer in time),
+ * or with an earlier distro's, and terminals keep it from restarting. It refuses every move.
+ */
+export const ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE = 'orcad_distro_id_unproven'
+
+/** Deferrals whose host row offers Restart as WSL host; an update would not help. */
+export function isWslHostRestartDeferral(code: string | undefined): boolean {
+  return (
+    code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE ||
+    code === ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE
+  )
+}
 
 /** WSL and SSH use the same build pin and scope for an explicit update. */
 export type WslHostPastLiveTerminals = OrcadManagedPastLiveTerminals
@@ -106,7 +124,7 @@ export type WslHostCapability = {
 
 /**
  * What removing a host left behind in its distro, in the census vocabulary: `live` when something
- * is proven still running, `unverifiable` when Orca could not tell. `kept` (E11): the host stays
+ * is proven still running, `unverifiable` when Orca could not tell. `kept`: the host stays
  * listed with its stop pending, so Remove can retry; older mains removed it anyway.
  */
 export type WslHostServerStop =
@@ -145,6 +163,8 @@ export type WslHostAddResult =
       /** `message`'s WSL_HOST_ADD_REFUSAL_COPY code; absent when `message` is verbatim error text. */
       errorCode?: string
       errorParams?: WslHostCopyParams
+      /** As WslHostStatus's: adding again with `setAsideLeftovers` may get past it. */
+      leftoverServerFiles?: boolean
     }
 
 export function wslHostEnvironmentLabel(distro: string): string {

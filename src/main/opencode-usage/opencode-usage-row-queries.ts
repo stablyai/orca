@@ -60,7 +60,7 @@ export function sessionTokenTotal(row: OpenCodeSessionTokens): number {
 // Merge usage per column, not per row.
 const SESSION_USAGE_COLUMNS = ['cost', ...SESSION_TOKEN_COLUMNS] as const
 
-const SESSION_TOKEN_TOTAL = SESSION_TOKEN_COLUMNS.map((name) => `s.${name}`).join(' + ')
+const HAS_SESSION_USAGE = `(${SESSION_TOKEN_COLUMNS.map((name) => `s.${name}`).join(' + ')} > 0 OR s.cost > 0)`
 
 type SessionContributor = { table: string; alias: string }
 
@@ -191,7 +191,7 @@ function getSessionUsageRowCount(db: Database.Database, sessionSource: string): 
     .prepare(
       `SELECT COUNT(*) AS count
        FROM ${sessionSource} s
-       WHERE ${SESSION_TOKEN_TOTAL} > 0`
+       WHERE ${HAS_SESSION_USAGE}`
     )
     .get() as { count?: number } | undefined
   return row?.count ?? 0
@@ -283,7 +283,7 @@ function selectSessionUsageRows(db: Database.Database, sessionSource: string): O
               s.tokens_cache_write
        FROM ${sessionSource} s
        ${getProjectJoin(db)}
-       WHERE ${SESSION_TOKEN_TOTAL} > 0
+       WHERE ${HAS_SESSION_USAGE}
        ORDER BY s.time_created, s.id`
     )
     .all() as OpenCodeSessionUsageRow[]

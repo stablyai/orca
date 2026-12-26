@@ -1,4 +1,4 @@
-import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
+import type { BotChatIdentity } from '../../../bots/chats/use-bot-chat-identity'
 import { memo, useCallback, useContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { cn } from '@/lib/class-names'
