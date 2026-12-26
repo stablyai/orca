@@ -154,6 +154,10 @@ it('lets saved state follow the branch, hides the old folder and frees the proje
   const ran: string[] = []
   await nextStart((id, ids) => ran.push(`${id} ${ids.get(oldId)}`))
   expect(ran).toEqual(STORES.map((id) => `${id} ${newId}`))
+  // Else the user could not remove the new worktree later.
+  expect(branchMove.unlockTarget).toHaveBeenCalledWith(
+    expect.objectContaining({ targetPath: TARGET, migrationId: 'm1' })
+  )
   const { workspaceSession, worktreeMeta: meta, repos } = saved()
   expect(workspaceSession.tabsByWorktree[newId]).toMatchObject([
     { startupCwd: '/mnt/c/orca/app/feat/src' }
