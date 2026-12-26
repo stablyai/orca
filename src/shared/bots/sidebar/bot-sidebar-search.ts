@@ -18,8 +18,11 @@ const COMBINING_MARK = /\p{M}/u
 // An Indic or Thai vowel sign is \p{M} too, but it spells the word: मेल is mail, माल is goods.
 const OPTIONAL_MARKS =
   /(?=[\p{Diacritic}\p{Script=Inherited}\p{Script=Arabic}\p{Script=Hebrew}\u0901\u0902])\p{M}/gu
+// On kana the voicing marks spell the word: バス is bus, パス is pass.
+const STARTS_KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}]/u
+const KANA_VOICING_MARK = /[\u3099\u309a]/
 // Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
-const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ]`
+const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ\u3099\u309a]`
 const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
 const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{M}\p{N}])+`, 'gu')
 const ASCII_WORD = /[a-z0-9]+/g
@@ -31,7 +34,14 @@ export function startsUnspacedBotSearchWord(text: string): boolean {
 
 function foldCluster(cluster: string): string {
   // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
-  return cluster.normalize('NFD').replace(OPTIONAL_MARKS, '').toLowerCase().replace(/ς/g, 'σ')
+  const decomposed = cluster.normalize('NFD')
+  const kana = STARTS_KANA.test(decomposed)
+  const stripped = decomposed.replace(OPTIONAL_MARKS, (mark) =>
+    kana && KANA_VOICING_MARK.test(mark) ? mark : ''
+  )
+  // Kana is recomposed so ハ cannot match inside バ; Hangul stays decomposed.
+  const joined = kana ? stripped.normalize('NFC') : stripped
+  return joined.toLowerCase().replace(/ς/g, 'σ')
 }
 
 /** Folds case and accents one character (with its combining marks) at a time, keeping where each came from. */
@@ -73,6 +83,19 @@ function sourceRange(text: FoldedBotSearchText, start: number, end: number): Bot
   return { start: text.starts[start]!, end: text.ends[end - 1]! }
 }
 
+// A mark NFC could not compose (カ゚) still belongs to its kana, so a match cannot end before it.
+function endsBeforeKanaMark(folded: string, end: number): boolean {
+  return folded[end] === '\u3099' || folded[end] === '\u309a'
+}
+
+function indexOfWhole(folded: string, part: string): number {
+  let at = folded.indexOf(part)
+  while (at !== -1 && endsBeforeKanaMark(folded, at + part.length)) {
+    at = folded.indexOf(part, at + 1)
+  }
+  return at
+}
+
 /** A query folded once per keystroke: the whole phrase and its words. */
 export type BotSearchQuery = { phrase: string; tokens: { token: string; unspaced: boolean }[] }
 
@@ -105,7 +128,7 @@ export function indexText(text: string): IndexedText {
 }
 
 export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
-  const at = text.folded.indexOf(query.phrase)
+  const at = indexOfWhole(text.folded, query.phrase)
   if (at !== -1) {
     return [sourceRange(text, at, at + query.phrase.length)]
   }
@@ -116,8 +139,12 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
   const ranges: BotSearchRange[] = []
   for (const { token, unspaced } of query.tokens) {
     const start = unspaced
-      ? text.folded.indexOf(token)
-      : text.wordStarts.find((wordStart) => text.folded.startsWith(token, wordStart))
+      ? indexOfWhole(text.folded, token)
+      : text.wordStarts.find(
+          (wordStart) =>
+            text.folded.startsWith(token, wordStart) &&
+            !endsBeforeKanaMark(text.folded, wordStart + token.length)
+        )
     if (start === undefined || start < 0) {
       return null
     }
