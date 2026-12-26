@@ -122,7 +122,13 @@ export function useAiVaultPanelSessions(
         : groupAiVaultSessions(filteredSessions, group, { sessionProjectById, projectLabelByKey }),
     [mode, filteredSessions, group, projectLabelByKey, sessionProjectById]
   )
-  return { filteredSessions, groups }
+  // Folded the same way as the list, so count labels compare like with like: a room folded out
+  // of the list must not read as a session the filters hid.
+  const loadedSessions = useMemo(
+    () => roomRows.fold(roomRows.place(sessions)),
+    [roomRows, sessions]
+  )
+  return { filteredSessions, groups, loadedSessions }
 }
 
 // A hit and its history row share host, agent and session id; a redacted hit has no path.
