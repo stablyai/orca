@@ -13,7 +13,7 @@ export type AgentStatusRuntimeEnrichment = Pick<
   | 'getAgentStatusOrchestrationContextForPaneKey'
   | 'getTerminalProcessIncarnation'
 > &
-  Partial<Pick<OrcaRuntimeService, 'getConversationLaunchStatement'>>
+  Partial<Pick<OrcaRuntimeService, 'getLaunchStatementForPaneKey'>>
 
 const MAX_AGENT_STATUS_DROP_TAB_ID_LENGTH = 160
 
@@ -95,7 +95,7 @@ export function enrichAgentStatusIpcPayload(
   }
   const terminalHandle = runtime.getAgentStatusTerminalHandleForPaneKey(data.paneKey)
   const orchestration = runtime.getAgentStatusOrchestrationContextForPaneKey(data.paneKey)
-  const launchConfig = runtime.getConversationLaunchStatement?.(data)
+  const launchConfig = runtime.getLaunchStatementForPaneKey?.(data.paneKey, data, true)
   return {
     ...data,
     ...(terminalHandle ? { terminalHandle } : {}),

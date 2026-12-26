@@ -142,23 +142,27 @@ export function detectTerminalMarkdownFileLinks(text: string): {
   if (!text.includes('](')) {
     return { links, remainingText: text }
   }
-  const openings: number[] = []
-  const parts: string[] = []
-  let unclaimedStart = 0
+  const openings: { start: number; isImage: boolean }[] = []
+  const maskedRanges: [start: number, end: number][] = []
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index]
     if (char === '\\' && ESCAPABLE_PUNCTUATION.test(text[index + 1] ?? '')) {
       index += 1
       continue
     }
-    if (char === '[') {
-      openings.push(index)
+    if (char === '[' || (char === '!' && text[index + 1] === '[')) {
+      const isImage = char === '!'
+      if (isImage) {
+        index += 1
+      }
+      openings.push({ start: index, isImage })
+      continue
     }
     if (char !== ']') {
       continue
     }
     const opening = openings.pop()
-    if (opening === undefined || text[index + 1] !== '(' || /[\\/]/.test(text[opening - 1] ?? '')) {
+    if (!opening || text[index + 1] !== '(' || /[\\/]/.test(text[opening.start - 1] ?? '')) {
       continue
     }
     const destination = readDestination(text, index + 1)
@@ -169,14 +173,23 @@ export function detectTerminalMarkdownFileLinks(text: string): {
     if (link) {
       links.push(link)
     }
-    // Keep offsets while preventing path-like labels and syntax from becoming other file targets.
-    parts.push(
-      text.slice(unclaimedStart, opening),
-      ' '.repeat(destination.closingIndex + 1 - opening)
-    )
-    unclaimedStart = destination.closingIndex + 1
+    // An enclosing link already covers the image ranges it contains.
+    // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView has no Array#at
+    while (maskedRanges.length > 0 && maskedRanges[maskedRanges.length - 1][0] >= opening.start) {
+      maskedRanges.pop()
+    }
+    maskedRanges.push([opening.start, destination.closingIndex + 1])
     index = destination.closingIndex
-    openings.length = 0
+    if (!opening.isImage) {
+      openings.length = 0
+    }
+  }
+  // Keep offsets while preventing path-like labels and syntax from becoming other file targets.
+  const parts: string[] = []
+  let unclaimedStart = 0
+  for (const [start, end] of maskedRanges) {
+    parts.push(text.slice(unclaimedStart, start), ' '.repeat(end - start))
+    unclaimedStart = end
   }
   parts.push(text.slice(unclaimedStart))
   return { links, remainingText: parts.join('') }

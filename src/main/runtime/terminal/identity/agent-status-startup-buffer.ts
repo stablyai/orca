@@ -31,8 +31,6 @@ export function canCoalesceStatus(
   next: EnrichedAgentHookEventPayload
 ): boolean {
   if (
-    previous.launchToken !== next.launchToken ||
-    Boolean(previous.paneSleep) !== Boolean(next.paneSleep) ||
     previous.providerSessionOnly !== next.providerSessionOnly ||
     previous.structuredHost !== next.structuredHost ||
     previous.payload.agentType !== next.payload.agentType ||
@@ -156,7 +154,6 @@ function recordEvictedDurableEvent(
           (existing.length === 1 &&
             producesLiveRecord(existing[0]) &&
             sameSessionIdentity(existing[0], effective) &&
-            (!effective.paneSleep || Boolean(existing[0].paneSleep)) &&
             (existing[0].payload.state === 'done' || effective.payload.state !== 'done')))) ||
       (existing.length === 1 &&
         isPlainDone(existing[0]) &&
@@ -242,8 +239,7 @@ export function shiftOldestEvent(buffer: PendingPaneBuffer): void {
   }
   const effective: EnrichedAgentHookEventPayload = {
     ...removed.enriched,
-    providerSession: nextResume.providerSession,
-    launchToken: nextResume.launchToken,
+    ...(nextResume.providerSession ? { providerSession: nextResume.providerSession } : {}),
     ...(nextResume.executionHost === 'shared' ? { executionHost: 'shared' as const } : {})
   }
   recordEvictedDurableEvent(buffer, effective)

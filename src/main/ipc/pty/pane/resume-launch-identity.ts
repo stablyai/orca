@@ -10,7 +10,6 @@ export function seedResumeLaunchIdentityFromSpawn(args: {
   paneKey: string | null | undefined
   launchAgent: unknown
   resumeProviderSession: unknown
-  launchToken?: string
   connectionId: string | null | undefined
   worktreeId: unknown
   launchedAt: Date | undefined
@@ -40,7 +39,6 @@ export function seedResumeLaunchIdentity(args: {
   paneKey: string
   launchAgent: unknown
   resumeProviderSession: unknown
-  launchToken?: string
   worktreeId: unknown
   launchedAt: number
 }): void {
@@ -57,7 +55,6 @@ export function seedResumeLaunchIdentity(args: {
     paneKey: args.paneKey,
     ...(typeof args.worktreeId === 'string' ? { worktreeId: args.worktreeId } : {}),
     agentType: agent,
-    ...(args.launchToken ? { launchToken: args.launchToken } : {}),
     providerSession,
     launchedAt: args.launchedAt
   })

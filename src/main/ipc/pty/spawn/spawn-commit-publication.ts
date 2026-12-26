@@ -61,16 +61,14 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     target: state.codexSelectionTarget,
     settings
   })
-  const launchToken =
-    input.registration.rendererLaunchAuthority?.launchToken ??
-    result.launchNote?.launchToken ??
-    input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN
   publishSpawnAccount(
     state,
     input.paneKey,
     input.resumeArgvDropped,
     state.isDaemonHostSpawn ? peekCodexPaneAccount(result.id) : null,
-    launchToken
+    input.registration.rendererLaunchAuthority?.launchToken ??
+      result.launchNote?.launchToken ??
+      input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN
   )
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,
@@ -166,7 +164,6 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     paneKey: input.paneKey,
     launchAgent: args.launchAgent,
     resumeProviderSession: args.resumeProviderSession,
-    launchToken,
     connectionId: args.connectionId,
     worktreeId: args.worktreeId,
     launchedAt: state.codexHomeLaunchStartedAt,
@@ -207,7 +204,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     !args.connectionId &&
     state.codexSelectionTarget.runtime !== 'wsl'
   ) {
-    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
+    runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
 }

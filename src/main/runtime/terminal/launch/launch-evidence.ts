@@ -1,8 +1,11 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig,
+  SleepingAgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
-import { sameOpenCodeStatusAgent } from '#shared/agent-status/identity/agent-status-identity'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 
@@ -10,12 +13,7 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
   | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
-  | {
-      readonly kind: 'gone'
-      /** Only a launch held until PTY exit can still receive its own late reports. */
-      readonly ptyExited?: true
-      readonly incarnationId: PtyIncarnationId | null
-    }
+  | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
   | {
       readonly kind: 'held'
       readonly incarnationId: PtyIncarnationId | null
@@ -76,32 +74,28 @@ export function launchStatement(
   return unsure ? undefined : (heldLaunchConfig(pty, agent) ?? null)
 }
 
-/** Main's word on the launch behind a reported conversation. The report's own token names that launch,
- *  so a report from another launch, or a held launch it does not name, leaves main unable to tell;
- *  a sleep-settled row is Orca's own annotation rather than an agent report, so main can't tell. */
-export function conversationLaunchStatement(
+export type ReportedLaunch = {
+  agentType?: string
+  launchToken?: string
+  providerSession?: AgentProviderSessionMetadata
+}
+
+/** Main's word on the launch behind a report. One naming another launch than the held one keeps its
+ *  conversation's own saved settings. So does a row `atRest` that names none: a held launch saves its
+ *  settings with its first report, so other settings on that record are another launch's. */
+export function reportedLaunchStatement(
   pty: PtyLaunchFacts | null | undefined,
-  report: {
-    agentType?: string | null
-    launchToken?: string
-    paneSleep?: AgentStatusIpcPayload['paneSleep']
-  }
+  report: ReportedLaunch,
+  saved: SleepingAgentSessionRecord | undefined,
+  atRest = false
 ): SleepingAgentLaunchConfig | null | undefined {
+  const statement = launchStatement(pty, report.agentType)
   const evidence = pty?.launchEvidence
-  if (evidence?.kind !== 'held') {
-    return evidence?.kind === 'gone' && evidence.ptyExited
-      ? undefined
-      : launchStatement(pty, report.agentType)
+  const { launchToken } = report
+  if (evidence?.kind !== 'held' || launchToken === evidence.token || !(launchToken || atRest)) {
+    return statement
   }
-  if (report.paneSleep || report.launchToken?.trim() !== evidence.token) {
-    return undefined
-  }
-  return heldLaunchConfig(
-    pty,
-    report.agentType && sameOpenCodeStatusAgent(evidence.agent, report.agentType)
-      ? evidence.agent
-      : report.agentType
-  )
+  return recordLaunchConfigForStatus(saved, report) ?? (launchToken ? null : statement)
 }
 
 export function holdLaunch(
@@ -131,20 +125,9 @@ export function recordFreshLaunch(pty: PtyLaunchFacts, launch: Partial<HeldLaunc
 /** A finished command or confirmed exit; sticky for this process until a fresh launch. */
 export function retireLaunch(
   pty: PtyLaunchFacts,
-  incarnationId: PtyIncarnationId | null = pty.incarnationId,
-  ptyExited = false
+  incarnationId: PtyIncarnationId | null = pty.incarnationId
 ): void {
-  const ended = pty.launchEvidence
-  const exited =
-    ended &&
-    ended.kind !== 'unknown' &&
-    ended.incarnationId === incarnationId &&
-    (ended.kind === 'held' ? ptyExited : ended.ptyExited)
-  pty.launchEvidence = {
-    kind: 'gone',
-    incarnationId,
-    ...(exited ? { ptyExited: true } : {})
-  }
+  pty.launchEvidence = { kind: 'gone', incarnationId }
   pty.launchConfig = null
 }
 
@@ -169,7 +152,7 @@ export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId
     return
   }
   if (evidence.kind === 'unknown' || evidence.incarnationId !== next) {
-    retireLaunch(pty, previous, true)
+    retireLaunch(pty, previous)
   }
 }
 

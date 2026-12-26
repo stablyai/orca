@@ -9,7 +9,6 @@ import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { Late } from '../../parts/late'
-import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
 import type { PaneRestartCommands } from '../../session-lifecycle/projection/pane-restart-commands'
 import type { RestoredPanes } from '../../session-lifecycle/restored-panes-contract'
 import type { StructuredChatHost } from '../../session-tabs/chat/structured-chat-host-contract'
@@ -45,7 +44,7 @@ export type TerminalLaunches = {
   ) => AgentLaunchRuntime
   readonly mobileTerminalCommands: RuntimeMobileTerminalCommands
   /** Main's word on the Orca launch running in this pane now; the one check every saved note passes. */
-  readonly getConversationLaunchStatement: PaneLaunchConfigOf
+  readonly getLaunchStatementForPaneKey: PaneLaunchConfigOf
 
   expectAgentTab(worktreeId: string): void
   awaitsAgentTab(worktreeId: string): boolean
@@ -92,7 +91,6 @@ export type TerminalLaunchesDeps = {
   restoredPanes: RestoredPanes
   startupPrompts: StartupPrompts
 
-  restarts: Late<PaneRestarts, 'runningAgentPanes'>
   resume: Late<AgentResume, 'sleptAgents'>
   registry: Late<PtyRegistry, 'ensurePtyRecord' | 'recordPtyWorktree' | 'registerPty'>
 }
@@ -105,7 +103,7 @@ export const TERMINAL_LAUNCHES_API = [
   'createTerminal',
   'dedupeTerminalCreate',
   'ensureAgentSession',
-  'getConversationLaunchStatement',
+  'getLaunchStatementForPaneKey',
   'getLaunchStatementForPty',
   'getPtyExecutionHostMetadata',
   'getSetupTerminalTitle',

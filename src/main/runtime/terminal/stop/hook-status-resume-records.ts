@@ -22,6 +22,7 @@ import type {
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { ReportedLaunch } from '../launch/launch-evidence'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 /** The part of a pane's previous status the next one may inherit its provider session from. */
@@ -30,11 +31,8 @@ export type PreviousHookStatus = Pick<
   'agentType' | 'state' | 'providerSession' | 'executionHost'
 > & { launchToken?: string }
 
-/** A hook status with the token of the launch that reported its conversation. */
-export type HookResumeStatus = ResumeRecordStatus & {
-  launchToken?: string
-  paneSleep?: AgentStatusIpcPayload['paneSleep']
-}
+/** A hook status with the launch that reported its conversation. */
+export type HookResumeStatus = ResumeRecordStatus & { launchToken?: string }
 
 export type TrackedHookStatus = HookResumeStatus & { stateStartedAt?: number }
 
@@ -61,7 +59,9 @@ export function matchesHookStatusClear(
 
 /** Main's word on the launch behind a report: its note, null for none, undefined when main can't tell. */
 export type PaneLaunchConfigOf = (
-  report: Pick<HookResumeStatus, 'paneKey' | 'agentType' | 'launchToken' | 'paneSleep'>
+  paneKey: string,
+  report: ReportedLaunch,
+  atRest?: boolean
 ) => SleepingAgentLaunchConfig | null | undefined
 
 /** Main's word on the launch, else the pane's earlier record of this session when main can't tell. */
@@ -102,7 +102,6 @@ export function resumeStatusFromHookRow(
   const own = normalizeAgentProviderSession(row.providerSession)
   const reused = !own && canReuseStatusProviderSession(previous, row)
   const providerSession = own ?? (reused ? previous.providerSession : undefined)
-  // A borrowed conversation keeps the launch that reported it.
   const launchToken = reused ? previous.launchToken : row.launchToken
   return {
     paneKey: row.paneKey,
@@ -112,7 +111,6 @@ export function resumeStatusFromHookRow(
     updatedAt: row.receivedAt,
     ...(providerSession ? { providerSession } : {}),
     ...(launchToken ? { launchToken } : {}),
-    ...(row.paneSleep ? { paneSleep: row.paneSleep } : {}),
     // Why: the SSH host boundary keeps the id; a WSL relay tag is local transport.
     connectionId: isLocalHookConnectionId(row.connectionId) ? null : row.connectionId,
     lastAssistantMessage: row.lastAssistantMessage,
@@ -152,7 +150,7 @@ export function hookStatusResumeCommand(args: {
   }
   const existing = session.sleepingAgentSessionsByPaneKey?.[status.paneKey]
   const retainsResumableIdentity = statusRetainsResumableIdentity(status, status.providerSession)
-  const statement = args.launchConfigOf(status)
+  const statement = args.launchConfigOf(status.paneKey, status)
   if (keepsSleepSnapshot(statement, existing, status)) {
     return null
   }
@@ -190,7 +188,7 @@ export function quitResumeRecords(args: {
   const tabs = new Map<string, Map<string, ResumeRecordTab>>()
   return args.statuses.flatMap((status) => {
     const existing = args.session.sleepingAgentSessionsByPaneKey?.[status.paneKey]
-    const statement = args.launchConfigOf(status)
+    const statement = args.launchConfigOf(status.paneKey, status, true)
     if (keepsSleepSnapshot(statement, existing, status)) {
       return []
     }

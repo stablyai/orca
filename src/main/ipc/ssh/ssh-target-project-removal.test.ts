@@ -16,7 +16,7 @@ import {
   setSshTargetRegistryStore,
   setSshTargetMutations
 } from '../../ssh/targets/ssh-target-registry'
-import { setCurrentRuntime, setPersistedStore } from './ssh-ipc-context'
+import { setCurrentRuntime, setPersistedStore } from '../../ssh/application/ssh-application-context'
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SshOperation } from '../../ssh/application/ssh-application-requests'

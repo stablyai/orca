@@ -81,7 +81,6 @@ export function createLaunchParts(
     chatHost,
     restoredPanes,
     startupPrompts,
-    restarts: later.restarts,
     resume: later.resume,
     registry: later.registry
   })

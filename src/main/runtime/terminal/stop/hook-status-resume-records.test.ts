@@ -1,12 +1,11 @@
 import { expect, it } from 'vitest'
-import { SessionLaunchNote } from '../../../daemon/sessions/session-launch-note'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
 } from '../layout/orca-runtime-layout-owner-start-fixture'
-import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
+import { registerBoundPty, storeOf } from '../layout/bind-first-pane.test-fixture'
 import {
   hookStatusResumeCommand,
   resumeStatusFromHookRow,
@@ -75,7 +74,7 @@ function commandFor(
 }
 
 /** The options a status of the saved session keeps while the reattached launch is being checked. */
-function reattachedDuringCheck(handoverPgid?: number, shell = false) {
+function reattachedDuringCheck(handoverPgid?: number) {
   const { runtime } = setupLayoutOwnerRuntime()
   const retired = new Promise<unknown>((resolve) => {
     runtime.setPtyController({
@@ -83,7 +82,6 @@ function reattachedDuringCheck(handoverPgid?: number, shell = false) {
       kill: () => true,
       getForegroundProcess: async () => null,
       setLaunchNote: (_ptyId, change) => resolve(change),
-      confirmShellForeground: async () => shell,
       supportsForegroundObservation: () => true,
       inspectProcess: async (ptyId) => ({
         foregroundProcess: 'claude',
@@ -96,8 +94,8 @@ function reattachedDuringCheck(handoverPgid?: number, shell = false) {
           capturedAgeMs: 0,
           verdict: 'observed',
           source: 'pty-master',
-          foregroundKind: shell ? 'shell' : 'non-shell',
-          processName: shell ? 'bash' : 'claude',
+          foregroundKind: 'non-shell',
+          processName: 'claude',
           foregroundPgid: 33
         }
       })
@@ -111,46 +109,18 @@ function reattachedDuringCheck(handoverPgid?: number, shell = false) {
     providerReattachLaunchIdentity: { incarnationId, launchAgent: 'claude' },
     reattach: { launchNote: { launchToken: 'token', launchConfig: fullAccess, handoverPgid } }
   })
-  const report = () =>
-    commandFor(
-      {
-        launchToken: 'token',
-        state: 'working',
-        providerSession: { key: 'session_id', id: 'session-a' }
-      },
-      runtime.parts.launches.getConversationLaunchStatement
-    )
-  return { command: report(), retired, report }
+  const command = commandFor(
+    { state: 'working', providerSession: { key: 'session_id', id: 'session-a' } },
+    runtime.getLaunchStatementForPaneKey
+  )
+  return { command, retired }
 }
 
-it('drops saved options before a replaced job is detected after two transfers', async () => {
-  const first = new SessionLaunchNote()
-  first.change({ arm: { launchToken: 'token', launchConfig: fullAccess } })
-  first.observeStartupOutput(22, 2)
-  first.beforeInput()
-  const second = new SessionLaunchNote()
-  second.current = first.forHandover
-  second.observeStartupOutput(33, 2)
-  second.beforeInput()
-  const { command, retired } = reattachedDuringCheck(second.forHandover?.handoverPgid)
+it('drops full access from a status that beats a failed check after an update', async () => {
+  const { command, retired } = reattachedDuringCheck(22)
   expect(command).toMatchObject({ type: 'sleep', records: [{ paneKey }] })
   expect(command).not.toHaveProperty('records.0.launchConfig')
   expect(await retired).toEqual({ retire: 'token' })
-})
-
-it('drops saved options when the transferred job ID is invalid', async () => {
-  const { command, retired } = reattachedDuringCheck(0)
-  expect(command).toMatchObject({ records: [{ paneKey }] })
-  expect(command).not.toHaveProperty('records.0.launchConfig')
-  expect(await retired).toEqual({ retire: 'token' })
-})
-
-it('drops saved options on an inherited token after the shell returns', async () => {
-  const { report, retired } = reattachedDuringCheck(undefined, true)
-  expect(await retired).toEqual({ retire: 'token' })
-  const resumed = report()
-  expect(resumed).toMatchObject({ records: [{ paneKey }] })
-  expect(resumed).not.toHaveProperty('records.0.launchConfig')
 })
 
 it('keeps the saved options while an ordinary reattach is checked', () => {
@@ -163,4 +133,55 @@ it("keeps the pane's record through a sessionless done", () => {
 
 it("clears the pane's record at a sessionless session boundary", () => {
   expect(commandFor({ sessionBoundary: true })?.type).toBe('wake')
+})
+
+it('keeps a live report naming another launch off the held launch settings', () => {
+  const { runtime } = setupLayoutOwnerRuntime()
+  const savedSettings = { agentArgs: '--model sonnet', agentEnv: {} }
+  const heldSettings = { agentArgs: '--model opus', agentEnv: {} }
+  registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
+    tabId: 'tab-a',
+    leafId,
+    incarnationId: 'incarnation-b',
+    agentLaunchAuthority: {
+      launchToken: 'launch-b',
+      launchAgent: 'claude',
+      launchConfig: heldSettings
+    }
+  })
+  const store = storeOf(runtime)!
+  store.parts.sessionSnapshots.setWorkspaceSession(
+    {
+      ...store.getWorkspaceSession('local'),
+      sleepingAgentSessionsByPaneKey: {
+        [paneKey]: {
+          ...session.sleepingAgentSessionsByPaneKey[paneKey],
+          worktreeId: WORKTREE_ID,
+          launchConfig: savedSettings
+        }
+      }
+    },
+    'local'
+  )
+
+  const withSaved = commandFor(
+    {
+      state: 'working',
+      launchToken: 'launch-a',
+      providerSession: { key: 'session_id', id: 'session-a' }
+    },
+    runtime.getLaunchStatementForPaneKey
+  )
+  expect(withSaved).toMatchObject({ records: [{ launchConfig: savedSettings }] })
+
+  const withoutSaved = commandFor(
+    {
+      state: 'working',
+      launchToken: 'launch-a',
+      providerSession: { key: 'session_id', id: 'session-other' }
+    },
+    runtime.getLaunchStatementForPaneKey
+  )
+  expect(withoutSaved).toMatchObject({ type: 'sleep', records: [{ paneKey }] })
+  expect(withoutSaved).not.toHaveProperty('records.0.launchConfig')
 })

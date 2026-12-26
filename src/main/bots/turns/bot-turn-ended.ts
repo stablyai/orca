@@ -54,7 +54,7 @@ function botTurnReplied(
     return
   }
   const readSince = captureFolderWorkspaceReads()
-  const views = runtime.sidebarFacts?.workspaceViewers?.trackViews()
+  const views = runtime.parts.sidebar.sidebarFacts?.workspaceViewers?.trackViews()
   let verified = false
   const note: ReplyOwnerVerified = (groups, group, at, delayed) => {
     verified = true
@@ -65,11 +65,11 @@ function botTurnReplied(
       groups,
       async (retry) => {
         const store = delayed || retry ? runtime.requireStore?.() : undefined
-        const workspace = store?.getFolderWorkspace?.(id)
+        const workspace = store?.getFolderWorkspace(id)
         if (
           ((delayed || retry) && views?.seen(key)) ||
           (workspace && readSince(workspace)) ||
-          (store?.getFolderWorkspace && (!workspace || workspace.isArchived))
+          (store && (!workspace || workspace.isArchived))
         ) {
           return
         }
@@ -88,7 +88,7 @@ function botTurnReplied(
             return
           }
         }
-        const facts = runtime.sidebarFacts
+        const facts = runtime.parts.sidebar.sidebarFacts
         if (facts) {
           return facts.sortStamps.noteWorkspaceNews(key, at)
         }

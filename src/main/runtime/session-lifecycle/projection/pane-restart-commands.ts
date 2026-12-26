@@ -1,19 +1,19 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { localAgentHostPlatform } from '#shared/agent-launch/startup/agent-launch-runtime'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
-import { movedConversationLaunchConfig } from './manual-pane-recovery'
-import type { RunningAgentPanes } from './running-agent-panes'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 
 type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>>
 
 export type PaneRestartCommandsHost = {
-  getPanes(): Pick<RunningAgentPanes, 'paneKeyOf' | 'statusRowsOf' | 'savedSessionOf'>
   getStore(): RuntimeStore | null
+  getSavedRecord(pty: RuntimePtyWorktreeRecord): SleepingAgentSessionRecord | undefined
   resolveLaunchScope(
     ...scope: Parameters<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>
   ): Promise<LaunchScope>
@@ -54,18 +54,20 @@ export class PaneRestartCommands {
         if (exact && workspace.connectionId) {
           return null
         }
-        const panes = this.host.getPanes()
-        const paneKey = panes.paneKeyOf(pty) ?? ''
         return providerSession
           ? this.host.resolveResumeCommand(workspace, {
               ...session,
               providerSession,
-              launchConfig: movedConversationLaunchConfig(
-                pty,
-                { agent: session.agent, providerSession },
-                panes.statusRowsOf(paneKey),
-                panes.savedSessionOf(pty, paneKey)
-              )
+              // The pane may hold a later launch than the one that ran this conversation.
+              launchConfig:
+                (pty.launchConfig &&
+                  pty.launchEvidence?.kind === 'held' &&
+                  recordLaunchConfigForStatus(this.host.getSavedRecord(pty), {
+                    agentType: session.agent,
+                    providerSession
+                  })) ||
+                pty.launchConfig ||
+                undefined
             })
           : ((store &&
               resolveRecordedFreshAntigravityRestartCommand(

@@ -2,6 +2,7 @@ import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-
 import type { AgentUsageLimits } from '../../agent-session/agent-usage-limits-contract'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
+import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
 import type { Late } from '../../parts/late'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
@@ -85,6 +86,7 @@ export type AgentWorkersDeps = {
   mail: AgentMail
   tabs: SessionTabLists
   queries: TerminalQueries
+  launches: TerminalLaunches
 
   recovery: Late<
     WorkerRecovery,

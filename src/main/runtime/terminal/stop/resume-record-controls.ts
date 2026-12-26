@@ -24,7 +24,8 @@ export function createResumeRecordControls({
     getWorkspaceSessionHostIdForWorktree,
     getWorkspaceSessionHostIdsForTab: (worktreeId, tabId) =>
       sessions.sessionHostIdsOfTab(worktreeId, tabId),
-    getConversationLaunchStatement: (report) => launches.getConversationLaunchStatement(report)
+    getLaunchStatementForPaneKey: (paneKey, agent) =>
+      launches.getLaunchStatementForPaneKey(paneKey, agent)
   })
 
   const quitResumeCapture = new QuitResumeCapture(

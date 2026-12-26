@@ -1,6 +1,9 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-launch-runtime'
-import type { TerminalLaunchResult } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type {
+  SleepingAgentSessionRecord,
+  TerminalLaunchResult
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
@@ -23,7 +26,7 @@ import {
 } from './agent-launch-scope-runtime'
 import type { AgentTerminalLaunches } from './agent-terminal-launches'
 import type { FailedStartPanes } from './failed-start-panes'
-import { conversationLaunchStatement, launchStatement } from './launch-evidence'
+import { launchStatement, reportedLaunchStatement } from './launch-evidence'
 import type { MainPaneSplits } from './main-pane-splits'
 import { listMobileTerminalShellChoices } from './mobile-terminal-shell-refusal'
 import {
@@ -57,8 +60,8 @@ export class TerminalLaunchesPart implements TerminalLaunches {
   constructor(private readonly deps: TerminalLaunchesDeps) {
     const { host, records, catalog, ptyHost, agents, startupPrompts } = deps
     this.paneRestartCommands = new PaneRestartCommands({
-      getPanes: () => deps.restarts().runningAgentPanes,
       getStore: () => host.store,
+      getSavedRecord: (pty) => this.savedRecordOf(records.paneOfPty(pty).paneKey),
       resolveLaunchScope: (...scope) => catalog.resolveTerminalWorkspaceLaunchScope(...scope),
       resolveResumeCommand: (...resume) => this.resolveMobileSessionResumeCommand(...resume),
       resolveFreshCommand: (workspace, agent) =>
@@ -245,8 +248,21 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     return this.deps.host.inputs.getSetupTerminalTitle()
   }
 
-  readonly getConversationLaunchStatement: PaneLaunchConfigOf = (report) =>
-    conversationLaunchStatement(this.deps.records.getPtyRecordForPaneKey(report.paneKey), report)
+  readonly getLaunchStatementForPaneKey: PaneLaunchConfigOf = (paneKey, report, atRest) =>
+    reportedLaunchStatement(
+      this.deps.records.getPtyRecordForPaneKey(paneKey),
+      report,
+      this.savedRecordOf(paneKey),
+      atRest
+    )
+
+  private savedRecordOf(paneKey: string | null): SleepingAgentSessionRecord | undefined {
+    const worktreeId = paneKey && this.deps.records.getTerminalWorktreeIdForPaneKey(paneKey)
+    return worktreeId
+      ? this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
+          ?.sleepingAgentSessionsByPaneKey?.[paneKey]
+      : undefined
+  }
 
   /** The launch statement for a pane whose PTY the caller already resolved. */
   getLaunchStatementForPty(

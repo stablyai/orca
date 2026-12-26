@@ -83,6 +83,7 @@ export function createAgentStatusProviderSessionActions(
             terminalHandle: undefined,
             launchToken: metadata?.launchToken,
             providerSession,
+            existingProviderSession: existingRecord?.providerSession,
             providerSessionChanged: false
           })
           const existingRecordMatchesProviderSession =
@@ -96,12 +97,7 @@ export function createAgentStatusProviderSessionActions(
             existingRecordMatchesProviderSession && existingRecord?.origin === 'quit'
           const launchConfig = invocationLaunchConfig({
             statement: metadata?.launchConfig,
-            launchAttested: ownerLaunchAttested(
-              metadata?.launchConfig,
-              existingStatus,
-              agent,
-              providerSession
-            ),
+            launchAttested: ownerLaunchAttested(metadata?.launchConfig, existingStatus, agent),
             registry: registryMatches ? registryEntry?.launchConfig : undefined,
             record: existingRecord,
             agentType: agent,
