@@ -18337,7 +18337,9 @@
             "currentProjectLower": "aktuelles Projekt",
             "project": "Projekt",
             "hostScopeAriaLabel": "Host des Sitzungsverlaufs: {{value0}}",
-            "host": "Host"
+            "host": "Host",
+            "viewOptionsChangedAriaLabel": "Ansichtsoptionen für den Sitzungsverlauf (gegenüber dem Standard geändert: {{count}})",
+            "viewOptionsChanged": "Ansichtsoptionen (geändert: {{count}})"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Letzte Gesprächsbeiträge",

@@ -17205,7 +17205,9 @@
             "currentProjectLower": "現在のプロジェクト",
             "project": "プロジェクト",
             "hostScopeAriaLabel": "セッション履歴のホスト: {{value0}}",
-            "host": "ホスト"
+            "host": "ホスト",
+            "viewOptionsChangedAriaLabel": "セッション履歴の表示オプション（デフォルトから {{count}} 件変更）",
+            "viewOptionsChanged": "表示オプション（{{count}} 件変更済み）"
           },
           "AiVaultSessionDetails": {
             "resumeInWorktree": "ワークツリーで再開",

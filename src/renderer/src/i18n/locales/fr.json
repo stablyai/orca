@@ -18156,7 +18156,9 @@
             "currentProjectLower": "projet actuel",
             "project": "Projet",
             "hostScopeAriaLabel": "Hôte de l'historique des sessions : {{value0}}",
-            "host": "Hôte"
+            "host": "Hôte",
+            "viewOptionsChangedAriaLabel": "Options d'affichage de l'historique des sessions (modifiées par rapport à la valeur par défaut : {{count}})",
+            "viewOptionsChanged": "Options d'affichage (modifiées : {{count}})"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Derniers échanges",
