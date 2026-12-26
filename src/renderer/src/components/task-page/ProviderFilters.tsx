@@ -1,21 +1,22 @@
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
+import type { TaskPageGroups } from './task-page-groups'
 import { TaskPageLinearFilters } from './linear/Filters'
 import { TaskPageJiraFilters } from './jira/Filters'
 import { TaskPageGitLabFilters } from './gitlab/Filters'
 import { TaskPageListBands } from './ListBands'
 export function TaskPageProviderFilters({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: TaskPageGroups
 }): React.JSX.Element | null {
-  const { linearConnected, jiraConnected, taskSource } = model
+  const { linearConnected, jiraConnected } = groups.providerStatus
+  const { taskSource } = groups.sourceState
   return taskSource === 'linear' && linearConnected ? (
-    <TaskPageLinearFilters model={model} />
+    <TaskPageLinearFilters groups={groups} />
   ) : taskSource === 'jira' && jiraConnected ? (
-    <TaskPageJiraFilters model={model} />
+    <TaskPageJiraFilters groups={groups} />
   ) : taskSource === 'gitlab' ? (
-    <TaskPageGitLabFilters model={model} />
+    <TaskPageGitLabFilters groups={groups} />
   ) : (
-    <TaskPageListBands model={model} />
+    <TaskPageListBands groups={groups} />
   )
 }

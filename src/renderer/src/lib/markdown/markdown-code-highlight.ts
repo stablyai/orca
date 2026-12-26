@@ -175,7 +175,7 @@ function visitPreCode(node: Root | Element): void {
       if (codeEl) {
         const lang = extractLanguageFromCodeElement(codeEl)
         // Why: preview renders mermaid fences as diagrams from the code's raw text children.
-        if (lang === 'mermaid') {
+        if (lang?.toLowerCase() === 'mermaid') {
           continue
         }
         const text = collectText(codeEl.children)

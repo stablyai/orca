@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { OpenFile } from '../types/open-file'
 

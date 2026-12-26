@@ -2,7 +2,7 @@ import { forgetPendingBrowserMute } from '../../browser/audio/browser-audio-acti
 import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import type { AppState } from '../../../types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { chatTabsShowingConversation } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { forgetAgentHibernationTabOutput } from '@/lib/agent-session/hibernation/agent-hibernation-output-activity'
 import { forgetForegroundTerminalTabs } from '@/store/terminals/parking/foreground-terminal-tabs'
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'

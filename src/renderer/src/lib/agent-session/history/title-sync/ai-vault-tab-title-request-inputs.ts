@@ -5,7 +5,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
-/** Only what collectAiVaultTitleRequests reads, so a kept copy doesn't pin the rest of the store. */
+/** Only what the title requests read, so a kept copy doesn't pin the rest of the store. */
 export type AiVaultTitleRequestInputs = Pick<
   AppState,
   | 'agentStatusByPaneKey'

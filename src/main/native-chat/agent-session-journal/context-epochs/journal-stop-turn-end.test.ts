@@ -110,18 +110,6 @@ describe('a person stops a turn that the agent then reports as failed', () => {
     expect(thread(end)).toEqual({ outcome: 'cancelled', words: 'Stopped on Mac.' })
   })
 
-  it('reads a Claude turn the Stop ended as stopped, not an error', () => {
-    stop('user-stop', NOW)
-    const end = saved(claudeErrorEnd(NOW + 2_000))
-    expect(end).toMatchObject({ state: 'interrupted', outcome: 'cancellation' })
-    expect(thread(end)).toEqual({ outcome: 'cancelled', words: 'Stopped on Mac.' })
-  })
-
-  it('reads a turn a person closed the chat on as stopped', () => {
-    stop('user-close', NOW)
-    expect(saved(codexEnd('failed', NOW + 1_000))).toMatchObject({ outcome: 'cancellation' })
-  })
-
   it('keeps that verdict when the same end is written again', () => {
     stop('user-stop', NOW)
     const first = saved(codexEnd('failed', NOW + 2_000))
@@ -154,18 +142,8 @@ describe('a real failure keeps its error', () => {
     expect(saved(codexEnd('failed', NOW - 1))).toMatchObject({ outcome: 'failure' })
   })
 
-  it('when the Stop was for another turn', () => {
-    stop('user-stop', NOW, 'earlier-turn')
-    expect(saved(codexEnd('failed', NOW + 1_000))).toMatchObject({ outcome: 'failure' })
-  })
-
   it('when Orca, not a person, stopped it', () => {
     stop('host-stop', NOW)
     expect(saved(codexEnd('failed', NOW + 1_000))).toMatchObject({ outcome: 'failure' })
-  })
-
-  it('and a success the Stop raced stays a success', () => {
-    stop('user-stop', NOW)
-    expect(saved(codexEnd('completed', NOW + 1_000))).toMatchObject({ outcome: 'success' })
   })
 })

@@ -14,7 +14,7 @@ import {
   AutomationRunLaunchError
 } from '../launch/automation-launch'
 import { keptProviderRelayUnreachableWithin } from '../../provider-relay/provider-relay-kept-rebind'
-import { BotSessionRefusedError } from '../../bots/bot-session-refused-error'
+import { BotSessionRefusedError } from '../../bots/chats/bot-session-refused-error'
 import { wireRefusalIsTransientStartFailure } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 import {

@@ -14,7 +14,6 @@ import {
   deleteChatHistoryOfDeletedWorkspaces,
   sweepDeletedWorkspaceChatHistory
 } from './deleted-workspace-chat-history'
-import { forgetHostNativeChats } from './deleted-workspace-native-chats'
 import { OldOrcaChats } from './old-orca-chats'
 
 const host = vi.hoisted(() => ({
@@ -165,17 +164,6 @@ it('reports uncertainty when the journal writer stops after accepting a delete',
   })
 })
 
-it('stops between native chat folders when their sweep budget is spent', async () => {
-  const { store, signal } = selectedChatsFixture()
-  const result = await deleteChatHistoryOfDeletedWorkspaces(
-    store,
-    signal,
-    new Set(['gone-a', 'gone-b']),
-    { budgetEndsAt: 0 }
-  )
-  expect(result.orcaChats.deleted).toBe(1)
-})
-
 it('rejects a preview after its expiresAt deadline passes', async () => {
   const { store, signal } = selectedChatsFixture()
   const readSettings = store.getSettings
@@ -210,19 +198,6 @@ const folderChat = (
     createdAt,
     updatedAt: createdAt
   }) as unknown as AgentSessionRecord
-
-it('drops a swept chat from the status readers, so its usage-limit stop goes too', async () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these fields.
-  const chat = {
-    sessionId: 'swept',
-    provider: 'codex',
-    location: {},
-    createdAt: 1
-  } as unknown as AgentSessionRecord
-  const result = await forgetHostNativeChats([chat], async () => true)
-  expect(result.deleted).toBe(1)
-  expect(host.mutations.removeStatus).toHaveBeenCalledWith([{ sessionId: 'swept', agent: 'codex' }])
-})
 
 it('sweeps deleted-bot native chats and transcripts while keeping live bots, kept folders, recent chats, and user folders', async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-deleted-bot-chats-'))

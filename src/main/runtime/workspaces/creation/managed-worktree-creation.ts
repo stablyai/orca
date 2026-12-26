@@ -1,3 +1,4 @@
+import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import { withLineageProvenance } from '../lineage/runtime-worktree-lineage-resolution'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -14,7 +15,7 @@ import type { WorkspaceCreationHandle } from '../lifecycle/workspace-lifecycle-c
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
-import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
+import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 
 import type { ManagedWorktreeCreationHost } from './managed-worktree-creation-host'
@@ -196,8 +197,8 @@ export class ManagedWorktreeCreation {
         this.remoteFetches.hasRemoteTrackingRef(path, base, ...options),
       refreshRemoteTrackingBase: (path, base, ...options) =>
         this.remoteFetches.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
-      fetchRemote: (path, remote, ...options) =>
-        this.remoteFetches.fetchRemoteWithCache(path, remote, ...options),
+      fetchMissingBase: (base, options) =>
+        fetchMissingCreateBase(repo, base, this.remoteFetches, options),
       onWorktreeMetadataPersisted: (persistedWorktree) => {
         onWorkspaceCreated(persistedWorktree.id)
         return this.host.lineage.record(persistedWorktree, lineageResolution)

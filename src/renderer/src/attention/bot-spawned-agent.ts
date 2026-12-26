@@ -30,13 +30,13 @@ import {
   isHome,
   isTopLevelBotWorkspace,
   type BotHomeOwner
-} from '../../../shared/bots/bot-homes'
+} from '../../../shared/bots/workspaces/bot-homes'
 import {
   agreedBotWorkspacePlace,
   isCrossStoreParentBotOwned,
   type BotSpawnedAgentNews,
   type BotWorkspacePlace
-} from '../../../shared/bots/bot-spawned-agent-mute'
+} from '../../../shared/bots/work/bot-spawned-agent-mute'
 import { getFolderWorkspaceHostIdentity } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   composeWorktreeHostIdentity,

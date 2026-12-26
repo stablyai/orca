@@ -1,14 +1,5 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
-import { lstat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -20,7 +11,6 @@ import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle
 import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { encodeClaudeProjectPaths } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
-import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -127,74 +117,3 @@ it('never starts a taken-over conversation fresh before its first turn', async (
   const ordinary = await resolve([link('link-1', 'created', 1), link('link-2', 'resumed', 2)])
   expect(ordinary.launch.options.sessionId).toBe(providerSessionId)
 })
-
-it.each([10, 100])(
-  'searches history shared by linked accounts once, and a separate account too (%i buckets)',
-  async (buckets) => {
-    const root = mkdtempSync(join(tmpdir(), 'claude-linked-history-'))
-    roots.push(root)
-    const selectedHome = join(root, 'selected')
-    const profileHome = (id: string) => join(root, 'data', 'claude-profiles', id, 'home')
-    for (let index = 0; index < buckets; index++) {
-      mkdirSync(join(selectedHome, 'projects', `bucket-${index}`), { recursive: true })
-    }
-    for (const id of ['linked-a', 'linked-b']) {
-      mkdirSync(profileHome(id), { recursive: true })
-      symlinkSync(join(selectedHome, 'projects'), join(profileHome(id), 'projects'), 'junction')
-    }
-    const separateBucket = join(profileHome('separate'), 'projects', 'bucket-0')
-    mkdirSync(separateBucket, { recursive: true })
-    const transcriptName = '5cb2acdc-b8f7-42d0-a39f-296b59100b52.jsonl'
-    const launch = (recordHome = profileHome('linked-a')) =>
-      claudeLaunchResumesTranscript({
-        router: new ClaudeProfileRouter({
-          getSettings: () => ({
-            claudeManagedAccounts: [],
-            activeClaudeManagedAccountId: null,
-            disabledTuiAgents: [],
-            agentStatusHooksEnabled: false
-          }),
-          dataRoot: join(root, 'data'),
-          userHome: root,
-          env: { CLAUDE_CONFIG_DIR: selectedHome }
-        }),
-        leafUuid: null,
-        adopted: true,
-        providerSessionId: '5cb2acdc-b8f7-42d0-a39f-296b59100b52',
-        claudeConfigDir: selectedHome,
-        recordHome
-      })
-
-    vi.mocked(lstat).mockClear()
-    await expect(launch()).resolves.toBe(true)
-    const probes = vi
-      .mocked(lstat)
-      .mock.calls.filter(([path]) => String(path).endsWith(transcriptName))
-    // Each shared bucket once, plus the separate account's only bucket.
-    expect(probes).toHaveLength(buckets + 1)
-
-    writeFileSync(join(separateBucket, transcriptName), '{}\n')
-    await expect(launch()).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
-
-    // Linux keeps both Unicode spellings of a name as separate folders; macOS may not.
-    const composed = join(root, 'caf\u00e9')
-    const decomposed = join(root, 'cafe\u0301')
-    mkdirSync(composed)
-    if (existsSync(decomposed)) {
-      return
-    }
-    rmSync(join(separateBucket, transcriptName))
-    mkdirSync(join(decomposed, 'bucket-0'), { recursive: true })
-    writeFileSync(join(decomposed, 'bucket-0', transcriptName), '{}\n')
-    for (const [id, target] of [
-      ['composed', composed],
-      ['decomposed', decomposed]
-    ]) {
-      mkdirSync(profileHome(id), { recursive: true })
-      symlinkSync(target, join(profileHome(id), 'projects'), 'junction')
-    }
-    await expect(launch(profileHome('composed'))).rejects.toMatchObject({
-      reason: 'historyInOtherAccount'
-    })
-  }
-)

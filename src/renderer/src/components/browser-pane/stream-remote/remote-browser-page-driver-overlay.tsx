@@ -16,7 +16,7 @@ export function RemoteBrowserPageDriverOverlay({
   const takeBack = async (all?: true): Promise<void> => {
     const target = runtimeTarget()
     const result = target
-      ? await callRuntimeRpc<{ reclaimed: boolean }>(
+      ? await callRuntimeRpc(
           target,
           'browser.screencast.reclaimForDesktop',
           { browserPageId: pageDriver.browserPageId, all },

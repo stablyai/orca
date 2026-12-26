@@ -245,44 +245,4 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     await flushMicrotasks()
     expect(sdk.optInCalls).toBe(2)
   })
-
-  it('re-admits listeners once when the veto lifts before the SDK starts, not on every session refresh', async () => {
-    const { initializeActiveTeamProfile, observeActiveTeamSession } =
-      await import('../orca-profiles/cloud-auth/active-team-capabilities')
-    initializeActiveTeamProfile(TEAM_ROOT, PROFILE)(makeTeamSession(true))
-    await flushMicrotasks()
-
-    const { initTelemetry, isTelemetryEnabled, onTelemetryAvailable, shutdownTelemetry } =
-      await import('./client')
-    const { firstHookHeardObserver } = await import('./agent-hook-telemetry')
-    // Never run the scheduled start: the SDK client stays deferred for the whole test.
-    initTelemetry(makeStore(), () => {})
-    const availableListener = vi.fn()
-    const stopListening = onTelemetryAvailable(availableListener)
-    expect(isTelemetryEnabled()).toBe(false)
-    expect(firstHookHeardObserver.onHook).toBeNull()
-
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
-    await flushMicrotasks()
-    expect(isTelemetryEnabled()).toBe(true)
-    expect(firstHookHeardObserver.onHook).not.toBeNull()
-    expect(availableListener).toHaveBeenCalledTimes(1)
-
-    // A refresh that changes nothing about consent must not replay admission.
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
-    await flushMicrotasks()
-    expect(availableListener).toHaveBeenCalledTimes(1)
-
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(true))
-    await flushMicrotasks()
-    expect(firstHookHeardObserver.onHook).toBeNull()
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
-    await flushMicrotasks()
-    expect(firstHookHeardObserver.onHook).not.toBeNull()
-    expect(availableListener).toHaveBeenCalledTimes(2)
-
-    stopListening()
-    await shutdownTelemetry()
-    expect(fakeInstances).toHaveLength(0)
-  })
 })

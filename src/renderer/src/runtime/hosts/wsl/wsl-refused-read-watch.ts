@@ -21,6 +21,7 @@ export function watchRefusedWslRead<T>(args: {
   let cancelled = false
   let inFlight = false
   let refused: string | null = null
+  let awaitingBackendReady = false
   // Running signals that land while main is still answering would otherwise be missed.
   let ranDuringRead = new Set<string | null>()
   let repoll: ReturnType<typeof setInterval> | null = null
@@ -42,7 +43,10 @@ export function watchRefusedWslRead<T>(args: {
     }
   }
   const replayIfNeeded = (): void => {
-    if (refused && (ranDuringRead.has(refused) || ranDuringRead.has(null))) {
+    if (
+      (refused && ranDuringRead.has(refused)) ||
+      ((refused || awaitingBackendReady) && ranDuringRead.has(null))
+    ) {
       load()
     }
   }
@@ -55,6 +59,7 @@ export function watchRefusedWslRead<T>(args: {
         if (cancelled) {
           return
         }
+        awaitingBackendReady = false
         args.onResult(result)
         refused = args.refusedDistro(result)?.toLowerCase() ?? null
         syncRepoll()
@@ -65,9 +70,11 @@ export function watchRefusedWslRead<T>(args: {
         if (cancelled) {
           return
         }
-        if (refused && isBackendUnavailableError(error)) {
+        if ((refused || hearsHostSignal) && isBackendUnavailableError(error)) {
+          awaitingBackendReady = hearsHostSignal
           replayIfNeeded()
         } else {
+          awaitingBackendReady = false
           args.onError(error)
         }
       }
@@ -79,7 +86,7 @@ export function watchRefusedWslRead<T>(args: {
     ? subscribeWslDistroRunning((distro) => {
         if (inFlight) {
           ranDuringRead.add(distro)
-        } else if (refused && (distro === null || distro === refused)) {
+        } else if (distro === null ? refused || awaitingBackendReady : distro === refused) {
           load()
         }
       })
