@@ -219,7 +219,7 @@ async function refusedSend(
   targetSelection?: Parameters<QueuedMessageTestRig['workingSend']>[0]
 ): Promise<string> {
   const id = await rig!.workingSend(targetSelection)
-  await rig!.host.settleLateDispatch({
+  await rig!.host.mutations.settleLateDispatch({
     sessionId: SESSION,
     clientMessageId: id,
     state: 'rejected',
