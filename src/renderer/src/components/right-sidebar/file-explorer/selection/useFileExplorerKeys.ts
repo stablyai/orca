@@ -4,6 +4,9 @@ import type React from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import { isDoubleTapBinding } from '#shared/keybindings/normalization'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
@@ -37,6 +40,36 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
     (target instanceof Element &&
       target.closest('[data-ignore-file-explorer-keys="true"]') !== null)
   )
+}
+
+const REVEAL_ACTION = 'fileExplorer.revealInFileManager'
+
+function createRevealShortcut(keybindings: KeybindingOverrides) {
+  const reader = keybindings[REVEAL_ACTION]?.some(isDoubleTapBinding)
+    ? createKeyboardDoubleTapReader()
+    : null
+  if (reader) {
+    addAppKeyListener('keyup', reader.readKeyUp)
+    // A tap before focus left the row must not combine with one after it returns.
+    window.addEventListener('blur', reader.reset, true)
+  }
+  return {
+    matches(event: KeyboardEvent, platform: NodeJS.Platform) {
+      const detected = reader?.readKeyDown(event)
+      return keybindingMatchesAction(
+        REVEAL_ACTION,
+        detected ? { doubleTapModifier: detected.modifier } : event,
+        platform,
+        keybindings
+      )
+    },
+    dispose() {
+      if (reader) {
+        removeAppKeyListener('keyup', reader.readKeyUp)
+        window.removeEventListener('blur', reader.reset, true)
+      }
+    }
+  }
 }
 
 function revealSelection(
@@ -163,6 +196,7 @@ export function useFileExplorerKeys(opts: {
 
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
 
+    const revealShortcut = createRevealShortcut(keybindings)
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
         return
@@ -191,6 +225,7 @@ export function useFileExplorerKeys(opts: {
       if (!focusInExplorer()) {
         return
       }
+      const wantsReveal = revealShortcut.matches(e, platform)
       if (
         tryHandleFileExplorerDotfilesShortcut({
           event: e,
@@ -243,6 +278,14 @@ export function useFileExplorerKeys(opts: {
         (segmentPath ? rowProjectionRef.current.getRowByPath(segmentPath) : null) ??
         (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
         selectedNodeRef.current
+      if (!inToolbar && wantsReveal) {
+        // Reveal one item. Focus can stay on a row the user just deselected.
+        const target =
+          node && selectedPathsRef.current.has(node.path) ? node : (selectedNodeRef.current ?? node)
+        revealSelection(e, target, pathOwnerRef.current)
+        return
+      }
+
       if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
         e.preventDefault()
         activateNodeRef.current(node)
@@ -262,17 +305,6 @@ export function useFileExplorerKeys(opts: {
       ) {
         e.preventDefault()
         startRenameRef.current(node)
-        return
-      }
-
-      if (
-        !inToolbar &&
-        keybindingMatchesAction('fileExplorer.revealInFileManager', e, platform, keybindings)
-      ) {
-        // Reveal one item. Focus can stay on a row the user just deselected.
-        const target =
-          node && selectedPathsRef.current.has(node.path) ? node : (selectedNodeRef.current ?? node)
-        revealSelection(e, target, pathOwnerRef.current)
         return
       }
 
@@ -324,6 +356,7 @@ export function useFileExplorerKeys(opts: {
 
     addAppKeyListener('keydown', onKeyDown)
     return () => {
+      revealShortcut.dispose()
       rowFocus.cancel()
       removeAppKeyListener('keydown', onKeyDown)
     }
