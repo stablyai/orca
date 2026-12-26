@@ -1,7 +1,7 @@
 // #83368: two files of a project on the WSL host open, one with unsaved text; Orca ended and started again: does each file show its content, when, and what does the log say meanwhile. No agent involved
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
-import { hostProject } from './bridge-drop.mjs'
+import { hostProject, hostButton, ready } from './bridge-drop.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 900) => JSON.stringify(x)?.slice(0, n), WORD = 'UNSAVED-TEXT '
@@ -18,6 +18,10 @@ export async function run(starts) {
   app(); const id = Date.now().toString(36).slice(-4), tag = 'rf' + id, w = 'rf' + id, p = `/home/u/${w}/cw`, all = []
   try {
     const made = await hostProject(tag, w); log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cd ${p} && echo content of clean > clean.txt && echo content of dirty > dirty.txt && ls`)); await sleep(3000)
+    // The host was added by a direct call; one restart first, so that the window has read its host list the ordinary way
+    await sleep(8000); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); q.hold('qarun'); await step('start before the files are opened', () => q.startApp(tag, OFF)); if (!await ready(60)) { log(short(await hostButton())); if (!await ready(90)) throw new Error('SETUP: host not connected'); await q.leaveSettings() } await sleep(10000); await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id })
+    const shown = async (n) => { for (let k = 0; k < 6; k++) { const l = await look(); if (l.text?.includes(n === 'clean.txt' ? 'content of clean' : 'content of dirty')) return true; const c = await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.offsetParent&&/^Retry$/.test(b.innerText.trim()))`)); if (/clicked/.test(c)) { log(`${n}: Orca said ${short(await js(`return (document.body.innerText.match(/Unable to load file[^]*?Retry/)||[''])[0]`))}, Retry pressed`); await q.shot(`open-${n}-${k}`) } await sleep(5000) } return false }
+    for (const n of ['clean.txt', 'dirty.txt']) { log(`open ${n} ` + short(await openFile(p, n))); if (!await shown(n)) throw new Error(`SETUP: ${n} does not open before the first restart`) }
     log('open ' + short([await openFile(p, 'clean.txt'), await look(), await openFile(p, 'dirty.txt'), await look()])); const X = (await q.win('main')) ?? (await q.win('*')), at = await X.ev(q.rect(V)); if (!Array.isArray(at)) throw new Error('SETUP: no editor before the first restart'); await X.clickAt(at); await X.press('End', 35, 2); for (const c of WORD) await X.char(c); X.close(); await sleep(8000); log('typed ' + short(await look()) + ' drafts ' + short(await drafts())); if (!JSON.stringify(await drafts()).includes(WORD.trim())) throw new Error('SETUP: the text is not kept as unsaved'); await q.shot('before')
     for (let i = 1; i <= starts; i++) {
       const first = i % 2 ? 'dirty.txt' : 'clean.txt', second = i % 2 ? 'clean.txt' : 'dirty.txt'; log(`${first} on screen before the end: ` + short([await tab(first), await sleep(4000), await look()])); await sleep(4000)
