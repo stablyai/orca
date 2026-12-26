@@ -26,24 +26,23 @@ import type { TaskBotHost } from './task-bot-hosts'
 import { createKeyedUpdateListeners } from '../../host-screen/identity/updates/keyed-update-listeners'
 type Picker = ReturnType<typeof useTaskBotHosts>
 type Heading = Picker['heading']
+const rowKey = (host: string, id: string) => host + '\0' + id
 function createSelection(heading: Heading, clear: () => void) {
   const listeners = createKeyedUpdateListeners()
   let picked = heading.getSoleReady()
-  let cached: { bot: PhoneBot | null; ready: boolean } | undefined
   // A manual pick (null) stays in charge if React reconnects the layout effect.
   let stopAuto: (() => void) | undefined | null
+  const selected = () => picked && rowKey(picked.hostKey, picked.botId)
   function select(next: typeof picked) {
-    const keys = new Set([picked?.hostKey, next?.hostKey])
+    const before = selected()
     picked = next
-    listeners.notify([...keys].filter((k) => k !== undefined))
+    listeners.notify([before, selected()].filter((k) => k !== null))
   }
   const sync = () => select(heading.getSoleReady())
   return {
     ...listeners,
     read: () => picked,
-    ready: (bot: PhoneBot | null) =>
-      cached?.bot === bot ? cached.ready : (cached = { bot, ready: !!bot && !bot.paused }).ready,
-    forHost: (key: string) => (picked?.hostKey === key ? picked.botId : null),
+    selected,
     follow: () => {
       if (stopAuto !== null) {
         stopAuto = heading.subscribe(sync)
@@ -60,17 +59,15 @@ function createSelection(heading: Heading, clear: () => void) {
   }
 }
 type Selection = ReturnType<typeof createSelection>
-type SheetProps = {
+type SheetProps = Pick<Picker, 'heading' | 'hostKeys'> & {
   target: SendTaskTarget
-  picker: Picker
   busy: boolean
   setBusy: (busy: boolean) => void
   onSent: (host: TaskBotHost, bot: PhoneBot, sessionId: string) => void
   onClose: () => void
 }
-export function SendTaskToBotSheet(props: SheetProps) {
-  const { target, picker, busy, onClose } = props
-  const { hostSlots, heading } = picker
+export const SendTaskToBotSheet = memo(function SendTaskToBotSheet(props: SheetProps) {
+  const { target, hostKeys, heading, busy, onClose } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [note, setNote] = useState('')
@@ -87,8 +84,8 @@ export function SendTaskToBotSheet(props: SheetProps) {
         leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
       />
       <ScrollView style={styles.bots} keyboardShouldPersistTaps="handled">
-        {hostSlots.map((slot) => (
-          <HostSlot key={slot.hostKey} host={slot} {...slotProps} />
+        {hostKeys.map((key) => (
+          <HostSlot key={key} hostKey={key} {...slotProps} />
         ))}
       </ScrollView>
       <SectionHeader
@@ -112,20 +109,20 @@ export function SendTaskToBotSheet(props: SheetProps) {
       </View>
     </View>
   )
-}
+})
 type Submit = { note: string; selection: Selection; fail(s: string | null): void }
 function SendTaskSubmit(props: SheetProps & Submit) {
-  const { target, picker, busy, setBusy, onSent, note, selection, fail } = props
+  const { target, heading, busy, setBusy, onSent, note, selection, fail } = props
   const t = useMobileTranslation()
   const label = t('bots.sendTask.send', 'Send')
   const [sendTask] = useState(createTaskSend)
   const pick = useSyncExternalStore(selection.subscribe, selection.read, () => null)
-  const host = pick && picker.hostByKey.get(pick.hostKey)
+  const host = useHost(heading, pick?.hostKey ?? '')
   const key = host?.online ? host.hostKey : null
   const currentBot = () => (key && pick ? readHostBotById(key, pick.botId) : null)
-  const pickedReady = useSyncExternalStore(
+  const ready = useSyncExternalStore(
     useCallback((l: () => void) => (key ? subscribeHostBots(l, key) : () => {}), [key]),
-    () => selection.ready(currentBot()),
+    () => currentBot()?.paused === false,
     () => false
   )
   const send = async () => {
@@ -141,7 +138,7 @@ function SendTaskSubmit(props: SheetProps & Submit) {
       return outcome.ok ? onSent(host, outcome.bot, outcome.sessionId) : fail(outcome.failure)
     }
   }
-  return <SheetPrimaryButton label={label} busy={busy} disabled={!pickedReady} onPress={send} />
+  return <SheetPrimaryButton label={label} busy={busy} disabled={!ready} onPress={send} />
 }
 function PickedTask({ target: { task, title } }: { target: SendTaskTarget }) {
   const colors = useMobileColors()
@@ -166,29 +163,31 @@ function PickedTask({ target: { task, title } }: { target: SendTaskTarget }) {
     </View>
   )
 }
-type SlotProps = { host: TaskBotHost; selection: Selection; disabled: boolean }
-const HostSlot = memo(function HostSlot(props: SlotProps & { heading: Heading }) {
-  const { heading, host, selection } = props
-  const key = host.hostKey
-  const pickedId = useSlot(selection, key, () => selection.forHost(key))
+type SlotProps = { heading: Heading; selection: Selection; disabled: boolean }
+const HostSlot = memo(function HostSlot(props: SlotProps & { hostKey: string }) {
+  const { heading, hostKey: key } = props
+  const host = useHost(heading, key)
   const bots = useListedHostBots(key)
   const first = useSlot(heading, key, () => heading.firstFor(key))
-  const section = { first, pickedId, ...props }
-  return bots?.length ? <HostSectionBody {...section} bots={bots} /> : null
+  const section = { ...props, first }
+  return host && bots?.length ? <HostSectionBody {...section} host={host} bots={bots} /> : null
 })
-function useSlot<T>(source: Selection | Heading, key: string, read: () => T) {
+const useHost = ({ hostMeta }: Heading, key: string) =>
+  useSlot(hostMeta, key, () => hostMeta.get(key))
+type Listeners = ReturnType<typeof createKeyedUpdateListeners>
+function useSlot<T>(source: Listeners, key: string, read: () => T) {
   const sub = useCallback((l: () => void) => source.subscribeKey(key, l), [source, key])
   return useSyncExternalStore(sub, read, () => null)
 }
-type SectionProps = SlotProps & {
-  pickedId: string | null
-  first: boolean | null
-  bots: readonly PhoneBot[]
+type Section = SlotProps & { host: TaskBotHost; first: boolean | null; bots: readonly PhoneBot[] }
+type Row = { selection: Selection; id: string; children(picked: boolean): React.ReactElement }
+function BotRow({ selection, id, children }: Row) {
+  return children(!!useSlot(selection, id, () => selection.selected() === id))
 }
 const HostSectionBody = memo(
-  function HostSectionBody(props: SectionProps) {
+  function HostSectionBody(props: Section) {
     const t = useMobileTranslation()
-    const { host, pickedId, disabled, selection } = props
+    const { host, selection, disabled } = props
     const paused = t('bots.row.paused', 'Paused')
     const offline = t('bots.list.offline', 'Offline')
     const purposes = useBotPurposes(host.client, host.pairedHostId, host.hostId, host.online)
@@ -200,18 +199,21 @@ const HostSectionBody = memo(
             const off = bot.paused || !host.online
             const avatar = mobileBotAvatarSource(bot, host.hostKey)
             return (
-              <ListRow
-                key={bot.id}
-                title={bot.name}
-                subtitle={purposes.get(bot.id)}
-                subtitleLines={1}
-                leading={<MobileBotAvatar avatar={avatar} size={28} />}
-                value={off ? (bot.paused ? paused : offline) : undefined}
-                selected={off ? undefined : bot.id === pickedId}
-                accessibilityRole="radio"
-                disabled={off || disabled}
-                onPress={() => selection.pick(host.hostKey, bot.id)}
-              />
+              <BotRow key={bot.id} selection={selection} id={rowKey(host.hostKey, bot.id)}>
+                {(picked) => (
+                  <ListRow
+                    title={bot.name}
+                    subtitle={purposes.get(bot.id)}
+                    subtitleLines={1}
+                    leading={<MobileBotAvatar avatar={avatar} size={28} />}
+                    value={off ? (bot.paused ? paused : offline) : undefined}
+                    selected={off ? undefined : picked}
+                    accessibilityRole="radio"
+                    disabled={off || disabled}
+                    onPress={() => selection.pick(host.hostKey, bot.id)}
+                  />
+                )}
+              </BotRow>
             )
           })}
         </ListGroup>

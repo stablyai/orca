@@ -31,26 +31,28 @@ async function sendTaskToBot(
 ): Promise<SendTaskOutcome> {
   const names = { bot: picked.name }
   const fail = (failure: string): SendTaskOutcome => ({ ok: false, failure })
-  const retry = "Couldn't send this to {{bot}}. Try again."
-  const notSent = fail(translate('bots.sendTask.notSent', retry, names))
+  const notSent = fail(
+    translate('bots.sendTask.notSent', "Couldn't send this to {{bot}}. Try again.", names)
+  )
   const message = formatBotTaskHandoff(task, note)
   if (!message) {
     return notSent
   }
   // The pick can be minutes old: the bot may be deleted, paused or out of reach since.
-  const listed = await readHostBots(client, hostKey, {
-    timeoutMs: 10_000,
-    budgetSpansConnect: true,
-    failWhenDisconnected: true
-  })
+  const options = { failWhenDisconnected: true }
+  const read = { ...options, timeoutMs: 10_000, budgetSpansConnect: true }
+  const listed = await readHostBots(client, hostKey, read)
   const bot = listed.kind === 'bots' && listed.bots.find((entry) => entry.id === picked.id)
   if (!bot || bot.paused) {
-    const unavailable = "{{bot}} can't take this now. Pick another bot."
-    return fail(translate('bots.sendTask.unavailable', unavailable, names))
+    const reason = translate(
+      'bots.sendTask.unavailable',
+      "{{bot}} can't take this now. Pick another bot.",
+      names
+    )
+    return fail(reason)
   }
   let sessionId: string
   try {
-    const options = { failWhenDisconnected: true }
     const reply = await botSessionStart.request(client, { botId: bot.id }, options)
     sessionId = botSessionStart.interpret(reply).sessionId
   } catch (error) {

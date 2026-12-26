@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { KeyedBottomDrawer } from '../../components/bottom-drawer/keyed-bottom-drawer'
@@ -24,31 +24,35 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
   const eligible = projectRowItem !== null && canCreateWorkspaceFromProjectRow(projectRowItem)
   const presentHosts = target !== null
   const active = presentHosts || model.actionItem !== null || eligible
-  const picker = useTaskBotHosts(model, { hostLabel, active, presentHosts })
+  const { heading, hostKeys, offered } = useTaskBotHosts(model, { hostLabel, active, presentHosts })
   // A send that lands after Tasks was left must not take over the screen.
   const shown = useRef(false)
   useEffect(() => {
     shown.current = true
     return () => void (shown.current = false)
   }, [])
-  const openChat = (host: TaskBotHost, bot: PhoneBot, sessionId: string) => {
-    if (!shown.current) {
-      return
-    }
-    setTarget(null)
-    setProjectRowItem(null)
-    const route = mobileSessionRouteTarget({
-      hostId,
-      worktreeId: botHomeWorktreeId(bot),
-      name: bot.name,
-      paneKey: chatPaneKey(sessionId),
-      ...(host.hostId === LOCAL_EXECUTION_HOST_ID ? {} : { executionHost: host.hostId })
-    })
-    router.push(hostStackRouteHref(route))
-  }
-  const sheet = { picker, busy, setBusy, onSent: openChat, onClose: () => setTarget(null) }
+  const openChat = useCallback(
+    (host: TaskBotHost, bot: PhoneBot, sessionId: string) => {
+      if (!shown.current) {
+        return
+      }
+      setTarget(null)
+      setProjectRowItem(null)
+      const route = mobileSessionRouteTarget({
+        hostId,
+        worktreeId: botHomeWorktreeId(bot),
+        name: bot.name,
+        paneKey: chatPaneKey(sessionId),
+        ...(host.hostId === LOCAL_EXECUTION_HOST_ID ? {} : { executionHost: host.hostId })
+      })
+      router.push(hostStackRouteHref(route))
+    },
+    [hostId, router, setProjectRowItem]
+  )
+  const onClose = useCallback(() => setTarget(null), [])
+  const sheet = { heading, hostKeys, busy, setBusy, onSent: openChat, onClose }
   return {
-    offered: picker.offered,
+    offered,
     open: (next: SendTaskTarget) => setTarget(next),
     drawer: (
       <KeyedBottomDrawer

@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from '@tanstack/react-query'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
@@ -21,62 +22,59 @@ export function useTaskBotHosts(
   const [available, publish] = useState<boolean>()
   const reads = useRef<TaskReads>(new Map())
   const previous = useRef(new Map<string, TaskBotHost>())
-  const [indexes] = useState(() => ({
+  const [state] = useState(() => ({
+    keys: [] as readonly string[],
     ready: new Map<string, string | null>(),
     populated: new Set<string>(),
     tree: new Map<number, number>(),
-    ranks: new Map<string, number>()
-  }))
-  const summary = useRef({
+    ranks: new Map<string, number>(),
     open: false,
     first: null as string | null,
     sole: null as Picked,
     offered: undefined as boolean | undefined,
     update: (_key?: string | null) => {}
-  })
+  }))
   const [heading] = useState(() => ({
     ...createKeyedUpdateListeners(),
-    firstFor: (k: string) => (summary.current.first === null ? null : summary.current.first === k),
-    getSoleReady: () => summary.current.sole
+    hostMeta: { ...createKeyedUpdateListeners(), get: (k: string) => previous.current.get(k) },
+    firstFor: (k: string) => (state.first === null ? null : state.first === k),
+    getSoleReady: () => state.sole
   }))
   useLayoutEffect(() => void (servers && (last.current = servers)), [servers])
   const routes = servers ?? last.current
-  const hostByKey = useMemo(() => {
+  const { hostByKey, hostKeys } = useMemo(() => {
     const hosts = new Map<string, TaskBotHost>()
     const local = { hostId: 'local', label: hostLabel, relay: 'ready' } as const
-    if (!active || !client) {
-      return hosts
-    }
-    for (const { hostId, label, relay } of [local, ...(routes ?? [])]) {
+    const all = active && client ? [local, ...(routes ?? [])] : []
+    for (const { hostId, label, relay } of all) {
       const hostKey = hostBotsKey(pairedHostId, hostId)
       const old = previous.current.get(hostKey)
       const online = connected && relay === 'ready'
-      const rpc = hostId === 'local' ? client : scopeRpcClientToExecutionHost(client, hostId)
+      const rpc = hostId === 'local' ? client! : scopeRpcClientToExecutionHost(client!, hostId)
       const same = old?.client === rpc && old.online === online && old.label === label
       hosts.set(hostKey, same ? old : { hostId, hostKey, pairedHostId, label, online, client: rpc })
     }
-    return hosts
-  }, [active, client, routes, hostLabel, pairedHostId, connected])
-  const hostSlots = useMemo(() => Array.from(hostByKey.values()), [hostByKey])
+    return { hostByKey: hosts, hostKeys: replaceEqualDeep(state.keys, [...hosts.keys()]) }
+  }, [active, client, routes, hostLabel, pairedHostId, connected, state])
   useLayoutEffect(() => {
-    const off = active && client ? subscribeHostBots((key) => summary.current.update(key)) : null
+    const off = active && client ? subscribeHostBots((key) => state.update(key)) : null
     return () => {
       off?.()
+      previous.current = new Map()
       reads.current.forEach((read) => read.release())
     }
-  }, [active, client, pairedHostId])
+  }, [active, client, pairedHostId, state])
   useLayoutEffect(() => {
-    const state = summary.current
-    const { ready, populated, tree, ranks } = indexes
+    const { ready, populated, tree, ranks } = state
     const opening = presentHosts && !state.open
     state.open = presentHosts
     const prev = previous.current
     previous.current = hostByKey
     const stale = new Map(reads.current)
-    const sync = ({ hostKey, online }: TaskBotHost, rank: number, scan = true) => {
+    const sync = (hostKey: string, rank: number, scan = true) => {
       const bots = readListedHostBots(hostKey)
       if (scan) {
-        const index = online ? bots.findIndex((b) => !b.paused) : -1
+        const index = hostByKey.get(hostKey)?.online ? bots.findIndex((b) => !b.paused) : -1
         const single = presentHosts && index >= 0 && !bots.some((b, i) => i > index && !b.paused)
         const id = single ? bots[index].id : null
         void (index < 0 ? ready.delete(hostKey) : ready.set(hostKey, id))
@@ -97,9 +95,9 @@ export function useTaskBotHosts(
     state.update = (key?: string | null) => {
       const rank = key ? ranks.get(key) : undefined
       if (key === undefined) {
-        hostSlots.forEach((host, i) => sync(host, i))
+        hostKeys.forEach((key, i) => sync(key, i))
       } else if (rank !== undefined) {
-        sync(hostSlots[rank], rank)
+        sync(hostKeys[rank], rank)
       }
       if (state.offered !== !!ready.size) {
         publish((state.offered = !!ready.size))
@@ -108,7 +106,7 @@ export function useTaskBotHosts(
         return
       }
       const old = state.first
-      const first = populated.size > 1 ? hostSlots[tree.get(1)!].hostKey : null
+      const first = populated.size > 1 ? hostKeys[tree.get(1)!] : null
       const single = ready.size === 1 ? ready.entries().next().value : null
       const auto = single?.[1] ? { hostKey: single[0], botId: single[1] } : null
       if (old !== first) {
@@ -121,20 +119,26 @@ export function useTaskBotHosts(
         heading.notify([])
       }
     }
-    const moved = hostSlots.some((h, i) => ranks.get(h.hostKey) !== i)
-    const reorder = opening || moved || prev.size !== hostSlots.length
+    const reorder = opening || state.keys !== hostKeys
     if (reorder) {
       ready.forEach((_, key) => !hostByKey.has(key) && ready.delete(key))
+      heading.hostMeta.notify(state.keys.filter((key) => !hostByKey.has(key)))
+      state.keys = hostKeys
       ranks.clear()
-      hostSlots.forEach((h, i) => ranks.set(h.hostKey, i))
+      hostKeys.forEach((key, i) => ranks.set(key, i))
       tree.clear()
       populated.clear()
     }
-    hostSlots.forEach((host, i) => {
-      const { hostKey, online, hostId } = host
-      const scan = opening || prev.get(hostKey)?.online !== online
+    hostKeys.forEach((hostKey, i) => {
+      const host = hostByKey.get(hostKey)!
+      const { online, hostId } = host
+      const old = prev.get(hostKey)
+      if (old !== host) {
+        heading.hostMeta.notify([hostKey])
+      }
+      const scan = opening || old?.online !== online
       if (scan || reorder) {
-        sync(host, i, scan)
+        sync(hostKey, i, scan)
       }
       if (client && online && (hostId === 'local' ? localBots : servers !== null)) {
         stale.delete(hostKey)
@@ -143,7 +147,7 @@ export function useTaskBotHosts(
     })
     stale.forEach((read) => read.release())
     state.update(null)
-  }, [client, epoch, hostByKey, hostSlots, localBots, servers, presentHosts, heading, indexes])
-  return { heading, hostSlots, hostByKey, offered: active && !!client && !!available }
+  }, [client, epoch, hostByKey, hostKeys, localBots, servers, presentHosts, heading, state])
+  return { heading, hostKeys, offered: active && !!client && !!available }
 }
 type Picked = { hostKey: string; botId: string } | null
