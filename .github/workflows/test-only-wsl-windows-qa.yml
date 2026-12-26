@@ -74,6 +74,29 @@ jobs:
           name: junction-round1
           path: qa-out/r1
           retention-days: 3
+  lxss:
+    if: contains(github.event.head_commit.message, '[lxss]')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        run: ./qa/distros.ps1
+      - name: WSL versions in the registry
+        run: node qa/lxss.mjs
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: lxss-round1
+          path: qa-out/r1
+          retention-days: 3
   history:
     if: contains(github.event.head_commit.message, '[history]')
     runs-on: windows-2025
