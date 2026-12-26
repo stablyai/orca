@@ -1,7 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
-import { offersQueuedCommandStop } from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
+import {
+  offersQueuedCommandStop,
+  queuedTaskReview
+} from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
@@ -57,8 +60,18 @@ export function useQueuedCommandStop(
       latest.current = null
     }
   }, [consent])
+  const roster =
+    args.enabled && args.nextWhileMonitoring && !args.queuePause ? state?.backgroundTasks : null
   return useMemo(() => {
     if (consent === null) {
+      if (roster && cards.some((card) => card.waitsForBackgroundTasks)) {
+        const taskReview = queuedTaskReview(chatAgent, roster)
+        if (taskReview) {
+          return cards.map((card) =>
+            card.waitsForBackgroundTasks ? { ...card, taskReview } : card
+          )
+        }
+      }
       return cards
     }
     const request = async (): Promise<boolean> => {
@@ -81,5 +94,5 @@ export function useQueuedCommandStop(
     }
     const stopCommands = { consent, request }
     return cards.map((card) => (card.messageId === messageId ? { ...card, stopCommands } : card))
-  }, [cards, consent, fence, messageId, mutate, onSendError, stateRef])
+  }, [cards, chatAgent, consent, fence, messageId, mutate, onSendError, roster, stateRef])
 }

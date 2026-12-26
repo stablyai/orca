@@ -4177,7 +4177,13 @@
       "stopCommands": "Stop all commands to switch harness to {{agent}}",
       "stopCommandsTitle": "Stop all {{from}} background commands so this chat can switch harness to {{agent}}?",
       "stopCommandsWarning": "This includes every command running when Codex handles the request, even ones started after you confirm. Dev servers may stop and won't restart on their own. Your message stays queued.",
-      "stopCommandsConfirm": "Stop all commands"
+      "stopCommandsConfirm": "Stop all commands",
+      "stopTaskToSend": "Stop task to send with {{agent}}…",
+      "stopTasksToSend": "Stop tasks to send with {{agent}}…",
+      "finishTaskToSend": "Let the task finish to send with {{agent}}",
+      "finishTasksToSend": "Let tasks finish to send with {{agent}}",
+      "viewTask": "View task",
+      "viewTasks": "View tasks"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",

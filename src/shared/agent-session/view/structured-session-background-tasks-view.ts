@@ -4,6 +4,7 @@ import type {
   AgentSessionBackgroundTask,
   AgentSessionBackgroundTaskState
 } from '../background-tasks/agent-session-background-task-wire'
+import { agentChildWorkViewOffersStop } from '../../agent-status/child-work/agent-child-work-stop-targets'
 import { agentChildWorkLiveness } from '../../agent-status/child-work/agent-status-child-work-liveness'
 import { PRIMARY_COMMAND_PREFIX } from './structured-session-foreground-commands'
 import type { AgentChildWorkView } from '../../agent-status/child-work/agent-status-child-work-view'
@@ -39,6 +40,35 @@ export function offersQueuedCommandStop(
     !roster.workerDock &&
     isPrimaryCommandRoster(roster.children)
   )
+}
+
+export type QueuedTaskReview = { single: boolean; canStop: boolean; ids: ReadonlySet<string> }
+
+export function queuedTaskReview(
+  agent: string | undefined,
+  roster: AgentSessionBackgroundTaskState | null | undefined
+): QueuedTaskReview | undefined {
+  if (
+    (agent !== 'claude' && agent !== 'codex') ||
+    roster?.state !== 'monitoring' ||
+    (agent === 'codex' && offersQueuedCommandStop(roster))
+  ) {
+    return undefined
+  }
+  const ids = new Set<string>()
+  let canStop = roster.supportsTaskStop === true && !roster.incomplete
+  for (const child of roster.children ?? []) {
+    if (child.membership === 'settled') {
+      continue
+    }
+    ids.add(child.id)
+    canStop &&=
+      child.membership === 'live' && !!child.providerId && agentChildWorkViewOffersStop(child)
+  }
+  if (ids.size || roster.incomplete) {
+    return { single: ids.size === 1 && !roster.incomplete, canStop, ids }
+  }
+  return undefined
 }
 
 export function isPrimaryCommandRoster(views: readonly AgentChildWorkView[] | undefined): boolean {

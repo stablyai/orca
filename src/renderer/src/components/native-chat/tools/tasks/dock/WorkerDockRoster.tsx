@@ -1,3 +1,4 @@
+import { ReviewingTasks, useTaskReviewOpener } from './queued-task-dock'
 import { useTranslate } from '@/i18n/use-translate'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
@@ -91,14 +92,8 @@ export function WorkerDockRoster(props: {
   const stack = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const anchor = useRef<WorkerDockScrollAnchor | null>(null)
-  const {
-    sorted,
-    items,
-    holding,
-    setHeld,
-    isCommand,
-    counts: itemCounts
-  } = useWorkerDockGroupedOrder(props.identities, props.rows)
+  const order = useWorkerDockGroupedOrder(props.identities, props.rows)
+  const { sorted, items, holding, setHeld, isCommand, counts: itemCounts } = order
   const [focused, setFocused] = useState<string | null>(null)
   const { opened, openedByUser } = useWorkerDockOpenState()
   const clearing = props.identities.some(
@@ -152,13 +147,8 @@ export function WorkerDockRoster(props: {
   if (holding && !mounted) {
     setHeld(null)
   }
-  const close = useLatestHandler((refocus: boolean) => {
-    props.onExpandedChange(false)
-    if (refocus) {
-      pill.current?.focus()
-    }
-  })
-  useWorkerDockOutsidePress(root, props.expanded, () => close(false))
+  const close = useLatestHandler(() => props.onExpandedChange(false))
+  useWorkerDockOutsidePress(root, props.expanded, close)
   useWorkerDockJumpLift({ root, chip: chipBox, stack, shown, open: mounted, placement })
   const loadWindow = useWorkerDockDetailReads(props.identities, props.loadWindow)
   const { top, topRow } = useWorkerDockTop(props.identities, props.rows, loadWindow)
@@ -209,10 +199,11 @@ export function WorkerDockRoster(props: {
       setHeld(sorted)
       props.onExpandedChange(true)
     },
-    onClose: () => close(false),
+    onClose: close,
     onEnter: () => props.expanded && hold(),
     onLeave: release
   })
+  const taskReview = useTaskReviewOpener(props, hover, items, focusRow, pill)
   const onOpen = useLatestHandler(
     (row: WorkerDockRowView, opener: HTMLElement, agentId?: string) => {
       // An agent opens in this pane's sheet, and closing it returns to the list; a worker leaves the pane.
@@ -240,7 +231,7 @@ export function WorkerDockRoster(props: {
   const workers = named.workers + elsewhere.lines
   const listHeight = small ? 'auto' : rowWindow.totalSize
   const bulk = clearable >= 2 || Boolean(props.stopAll)
-  return (
+  const dock = (
     <div
       ref={root}
       data-native-chat-background-tasks="true"
@@ -252,7 +243,8 @@ export function WorkerDockRoster(props: {
         if (event.key === 'Escape' && props.expanded) {
           event.preventDefault()
           event.stopPropagation()
-          close(true)
+          close()
+          taskReview.restore()
         }
       }}
       onFocusCapture={(event) => {
@@ -421,4 +413,5 @@ export function WorkerDockRoster(props: {
       </span>
     </div>
   )
+  return <ReviewingTasks.Provider value={taskReview.reviewing}>{dock}</ReviewingTasks.Provider>
 }
