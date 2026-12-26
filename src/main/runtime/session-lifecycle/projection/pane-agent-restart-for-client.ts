@@ -1,4 +1,3 @@
-import { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   isResumableTuiAgent,
@@ -8,7 +7,10 @@ import {
 import { getAiVaultAgentProviderSession } from '../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { isAiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { pickPaneAgentRestartSession } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-session'
-import type { AgentPaneRestartRefusal } from './restart-agent-pane-in-place'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentPaneRestartRefusal } from './restart-agent-pane-types'
+import type { PaneRestarts } from '../pane-restarts-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type {
   PaneAgentRestartRefusal,
@@ -42,10 +44,25 @@ export const HOST_RESTART_REFUSALS: Record<AgentPaneRestartRefusal, PaneAgentRes
   create_failed: 'failed'
 }
 
+export type PaneAgentClientRestartsHost = {
+  getLivePty(handle: string): RuntimePtyWorktreeRecord | undefined
+  paneKeyOf(pty: RuntimePtyWorktreeRecord): string | null
+  statusRowsOf(paneKey: string): AgentStatusIpcPayload[]
+  savedSessionOf(worktreeId: string, paneKey: string): SleepingAgentSessionRecord | undefined
+  restart: PaneRestarts['restartAgentPaneInPlace']
+  /** Checked inside the stop's own guard, so an agent that returns or is suspended meanwhile is still refused. */
+  refusalCheck(
+    pty: RuntimePtyWorktreeRecord,
+    sessionId: string | null
+  ): Promise<() => PaneAgentRestartRefusal | null>
+}
+
 /** A paired client's Resume or Start new session, run by the host itself when no window of its own
  *  holds the pane: a serve host has none, and a desktop restarts only panes it has mounted. */
-export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRuntimeWithRestartAgentPaneInPlace {
-  async restartPaneAgentOnHost(
+export class PaneAgentClientRestarts {
+  constructor(private readonly host: PaneAgentClientRestartsHost) {}
+
+  async restartOnHost(
     handle: string,
     request: Omit<PaneAgentRestartRequest, 'paneKey'>
   ): Promise<PaneAgentRestartResult> {
@@ -53,24 +70,22 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
     if (!isTuiAgent(agent)) {
       return { ok: false, reason: 'no_launch_command' }
     }
-    const pty = this.getLivePtyForHandle(handle)?.pty
+    const pty = this.host.getLivePty(handle)
     if (!pty?.connected) {
       return { ok: false, reason: 'pane_unavailable' }
     }
     let providerSession: AgentProviderSessionMetadata | null = null
     if (request.mode === 'resume') {
-      providerSession = isResumableTuiAgent(agent)
-        ? this.paneAgentRestartSession(pty, agent, request)
-        : null
+      providerSession = isResumableTuiAgent(agent) ? this.restartSession(pty, agent, request) : null
       if (!providerSession) {
         return { ok: false, reason: 'no_resume' }
       }
     }
     // The recipe saved with the selected session wins over the pane's, which may be another session's launch.
     const launchConfig = request.mode === 'resume' ? request.launchConfig : undefined
-    const refusal = await this.hostPaneRestartRefusal(pty, providerSession?.id ?? null)
+    const refusal = await this.host.refusalCheck(pty, providerSession?.id ?? null)
     const stop: { refused: PaneAgentRestartRefusal | null } = { refused: null }
-    const result = await this.restartAgentPaneInPlace(
+    const result = await this.host.restart(
       pty.ptyId,
       { agent, providerSession, keepLaunchModel: true, ...(launchConfig ? { launchConfig } : {}) },
       undefined,
@@ -85,29 +100,17 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
     return { ok: false, reason: stop.refused ?? HOST_RESTART_REFUSALS[result.reason] }
   }
 
-  /** Checked inside the stop's own guard, so an agent that returns or is suspended meanwhile is still refused. */
-  protected async hostPaneRestartRefusal(
-    _pty: RuntimePtyWorktreeRecord,
-    _sessionId: string | null
-  ): Promise<() => PaneAgentRestartRefusal | null> {
-    return () => null
-  }
-
   /** The named conversation, keeping the transcript path the pane's own rows recorded for it. */
-  protected paneAgentRestartSession(
+  restartSession(
     pty: RuntimePtyWorktreeRecord,
     agent: string,
     request: Pick<PaneAgentRestartRequest, 'sessionId' | 'transcriptPath'>
   ): AgentProviderSessionMetadata | null {
-    const paneKey = this.paneOfPty(pty).paneKey
+    const paneKey = this.host.paneKeyOf(pty)
     const rows = paneKey
-      ? this.getAgentStatusRowsForPane(paneKey).filter((row) => row.agentType === agent)
+      ? this.host.statusRowsOf(paneKey).filter((row) => row.agentType === agent)
       : []
-    const saved = paneKey
-      ? this.getWorkspaceSessionForWorktree(pty.worktreeId)?.sleepingAgentSessionsByPaneKey?.[
-          paneKey
-        ]
-      : undefined
+    const saved = paneKey ? this.host.savedSessionOf(pty.worktreeId, paneKey) : undefined
     const candidates = [
       ...rows.map((row) => normalizeAgentProviderSession(row.providerSession)),
       saved?.agent === agent ? normalizeAgentProviderSession(saved.providerSession) : null

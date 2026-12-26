@@ -11,7 +11,7 @@ import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-l
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'

@@ -188,11 +188,13 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalAgentStatus,
-    handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.getTerminalAgentStatus(params.terminal, {
+    handler: async (params, { runtime }) => {
+      const agentStatus = await runtime.getTerminalAgentStatus(params.terminal, {
         retryForegroundWrappers: params.retryForegroundWrappers
       })
-    })
+      const chatAgent = await runtime.chatAgentStateForHandle(params.terminal)
+      return { agentStatus: chatAgent ? { ...agentStatus, chatAgent } : agentStatus }
+    }
   }),
   defineLayoutWriteMethod({
     name: 'terminal.rename',

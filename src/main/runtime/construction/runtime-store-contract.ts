@@ -263,6 +263,7 @@ export type RuntimeStore = {
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
     experimentalSlackQuestionCards?: GlobalSettings['experimentalSlackQuestionCards']
+    experimentalShallowCloneRepack?: GlobalSettings['experimentalShallowCloneRepack']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
