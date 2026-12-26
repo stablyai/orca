@@ -9,6 +9,10 @@ export type RpcMessageContext = {
   startKeepalive: () => void
   /** Stable id for this local socket connection, used to scope streaming subscriptions. */
   connectionId?: string
+  /** True when the local socket request opted into multi-frame NDJSON streaming. */
+  streaming?: boolean
+  /** Releases the local socket streaming dispatch once a terminal frame is emitted. */
+  endStream?: () => void
   /** Sends a binary frame over the local socket as an NDJSON base64 envelope. */
   sendBinary?: RpcBinarySender
 }

@@ -51,6 +51,29 @@ export class RemoteRuntimeCompatGate {
     private readonly mayAskWslReconnect = false
   ) {}
 
+  private async resolveLiveConnection(
+    method: string,
+    fallback: PairedRuntimeConnection
+  ): Promise<PairedRuntimeConnection> {
+    // A recipe VM's server is gone while the VM sleeps; only the desktop that owns it can wake it.
+    if (
+      this.environmentSelector &&
+      (await prepareRecipeVmEnvironmentCall(
+        this.userDataPath,
+        this.environmentSelector,
+        method
+      )) === 'reload'
+    ) {
+      // A resume re-pairs the VM's server: this and later requests use the saved pairing.
+      this.connectionAfterWake = await resolveRemoteConnection(
+        this.userDataPath,
+        null,
+        this.environmentSelector
+      )
+    }
+    return this.connectionAfterWake ?? fallback
+  }
+
   async send<TResult>(args: {
     transport: WebSocketTransport
     connection: PairedRuntimeConnection
@@ -64,23 +87,7 @@ export class RemoteRuntimeCompatGate {
     /** `orca status` on a WSL host: a probe that never wakes or reconnects it. */
     statusProbe?: boolean
   }): Promise<RuntimeRpcResponse<TResult>> {
-    // A recipe VM's server is gone while the VM sleeps; only the desktop that owns it can wake it.
-    if (
-      this.environmentSelector &&
-      (await prepareRecipeVmEnvironmentCall(
-        this.userDataPath,
-        this.environmentSelector,
-        args.method
-      )) === 'reload'
-    ) {
-      // A resume re-pairs the VM's server: this and later requests use the saved pairing.
-      this.connectionAfterWake = await resolveRemoteConnection(
-        this.userDataPath,
-        null,
-        this.environmentSelector
-      )
-    }
-    const connection = this.connectionAfterWake ?? args.connection
+    const connection = await this.resolveLiveConnection(args.method, args.connection)
     if (this.relayed) {
       return await this.sendRelayed(args, connection, this.relayed)
     }
@@ -292,6 +299,12 @@ export class RemoteRuntimeCompatGate {
     return (
       environments.find((saved) => saved.id === pairedEnvironmentId)?.name ?? pairedEnvironmentId
     )
+  }
+
+  async subscriptionTarget(method: string, fallback: PairedRuntimeConnection) {
+    const connection = await this.resolveLiveConnection(method, fallback)
+    const needsStatusPreflight = this.relayed ? !this.relayedHostStatus : !this.checked
+    return { connection, needsStatusPreflight, relayed: this.relayed }
   }
 
   noteVerifiedStatus(status: RuntimeStatus): void {
