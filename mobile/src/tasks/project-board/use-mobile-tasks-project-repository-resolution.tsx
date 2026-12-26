@@ -21,7 +21,8 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
     githubProjectSettings,
     githubProjectTable,
     githubProjectViews,
-    githubRepoSlugCache,
+    liveTaskRepos,
+    needsProjectSlug,
     hostedRepos,
     itemAssignableUsers,
     projectAssignableUsers,
@@ -43,10 +44,7 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
     ) {
       return
     }
-    const missing = hostedRepos.filter((repo) => {
-      const cached = githubRepoSlugCache[repo.id]
-      return !cached || cached.path !== repo.path
-    })
+    const missing = hostedRepos.filter(needsProjectSlug)
     if (missing.length === 0) {
       return
     }
@@ -62,8 +60,15 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
         const result = githubProjectRepoSlugRead.interpret(reply)
         return { repoId: repo.id, entry: { path: repo.path, repository: result } }
       } catch {
-        // Cached so readiness settles; `failed` marks it for retry on refresh.
-        return { repoId: repo.id, entry: { path: repo.path, repository: null, failed: true } }
+        return {
+          repoId: repo.id,
+          entry: {
+            path: repo.path,
+            repository: null,
+            failed: true,
+            retryWhenLive: !liveTaskRepos.has(repo)
+          }
+        }
       }
     }).then((entries) => {
       if (cancelled) {
@@ -85,7 +90,8 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
     client,
     connState,
     githubMode,
-    githubRepoSlugCache,
+    liveTaskRepos,
+    needsProjectSlug,
     hostedRepos,
     provider,
     taskStateHydrated,
