@@ -150,6 +150,11 @@ export function automationRunPrompt(
   ].join('\n')
 }
 
+/** Text added to a leading slash command would become its arguments. */
+export function isSlashCommandPrompt(prompt: string): boolean {
+  return /^\/[^\s/]+(?:\s|$)/.test(prompt)
+}
+
 /** A wait's run at its deadline or 7-day expiry: no event came, and the bot is told so in Orca's words. */
 export function automationDeadlinePrompt(
   prompt: string,
@@ -157,6 +162,10 @@ export function automationDeadlinePrompt(
   waitedForEvent: boolean,
   expired = false
 ): string {
+  // Missed events still need their notice.
+  if (!waitedForEvent && !expired && isSlashCommandPrompt(prompt)) {
+    return prompt
+  }
   const line = expired
     ? `[Orca: nothing you were waiting for came within 7 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
     : waitedForEvent

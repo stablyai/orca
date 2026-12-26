@@ -39,8 +39,6 @@ const extensionStateSchema = lazyZodSchema(() =>
     grantedPermissions: z.array(z.string()).default([]),
     grantedOrigins: z.array(z.string()).default([]),
     contextMenus: z.array(contextMenuItemSchema).default([]),
-    /** scripting.RegisteredContentScript records, kept as Chrome shaped them. */
-    contentScripts: z.array(z.record(z.string(), z.unknown())).default([]),
     privacy: z.record(z.string(), privacySettingSchema).default({}),
     /** Scripts this profile's worker registration was made from; a mismatch re-registers it. */
     workerSignature: z.string().optional(),
@@ -61,8 +59,8 @@ export function emptyBrowserExtensionProfileState(): BrowserExtensionProfileStat
 
 /**
  * What Chrome keeps per extension per profile across restarts: granted optional permissions,
- * context menu items, persistAcrossSessions content scripts and privacy overrides, plus which
- * worker scripts the profile registered and the versions runtime.onInstalled last saw.
+ * context menu items and privacy overrides, plus which worker scripts the profile registered and
+ * the versions runtime.onInstalled last saw.
  */
 export class BrowserExtensionProfileStateStore {
   private cache: StateFile | null = null

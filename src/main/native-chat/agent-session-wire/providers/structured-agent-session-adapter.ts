@@ -3,12 +3,10 @@ import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-s
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
-import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
-import type { StructuredAgentSessionConversationCopyInput } from './structured-agent-session-conversation-copy-input'
+import type { CopyStructuredAgentSessionConversation } from './structured-agent-session-conversation-copy-input'
 import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
 import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
-import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
 import type {
   AgentSessionRewindFork,
@@ -48,10 +46,8 @@ import type {
 } from '../startup/structured-agent-session-startup-attempt-contract'
 import type { AgentSessionCreatePhaseRecorder } from '../../../observability/agent-session-instrumentation'
 import type { AgentSessionStartFailure } from '../startup/structured-agent-session-start-failure'
-import type {
-  StructuredAgentSessionProviderOpen,
-  StructuredAgentSessionProviderOpenResult
-} from '../startup/structured-agent-session-provider-open-contract'
+import type * as ProviderOpen from '../startup/structured-agent-session-provider-open-contract'
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 
 import type {
   StructuredAgentSessionLiveOptions,
@@ -117,7 +113,7 @@ export type StructuredAgentSessionEndedEvent = {
 
 /** Readiness never waits for optional option reports. */
 export type StructuredAgentSessionOptionsReportedEvent =
-  StructuredAgentSessionProviderOpenResult & {
+  ProviderOpen.StructuredAgentSessionProviderOpenResult & {
     type: 'options-reported'
     sessionId: string
     fence: number
@@ -148,6 +144,7 @@ export type StructuredAgentSessionAcquireInput = Pick<
   'identity' | 'fence' | 'spawnToken'
 > &
   Partial<Omit<StructuredAgentSessionStartupAttempt, 'identity' | 'fence' | 'spawnToken'>> & {
+    targetAccount?: TargetAccount
     restartAccountCurrent?: RestartAccountCheck
     startedFor?: string | undefined
     passiveRelayRebind?: boolean | undefined
@@ -190,7 +187,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     threadId: string
     event: Record<string, unknown>
   }): Promise<boolean>
-  open: StructuredAgentSessionProviderOpen
+  open: ProviderOpen.StructuredAgentSessionProviderOpen
   supportsCreate?(location: AgentSessionExecutionLocation, agent: string): boolean
   /** Keep runtime/location support in adapter data for remote enablement. */
   supportsLocation?(location: AgentSessionExecutionLocation): boolean
@@ -247,7 +244,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
-  /** Settle provider child work whose bounded idle hold elapsed; true when new evidence was queued. */
+  /** Settle provider child work whose process exited or idle hold elapsed; true when new evidence was queued. */
   reconcileStaleChildWork?(sessionId: string): boolean
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
   liveTurnId?(sessionId: string): string | null | undefined
@@ -294,6 +291,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   retireStartup?(sessionId: string, acquisitionGeneration: string): void
   /** Undefined preserves the client catalog when the provider reports none. */
   readCommands?(sessionId: string): AgentSessionSlashCommand[] | undefined
+  commandsPending?(sessionId: string, includeRecovery?: boolean): boolean | undefined
   refreshCommands?(sessionId: string): Promise<void>
   atRestCommands?: StructuredAgentSessionAtRestCommands
   /** Claim the live callback, build reply, commit journal CAS, then answer; reject unbuildable replies before commit. */
@@ -336,12 +334,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     agent: string
     accountHome: AgentSessionAccountHome
     prompt: string
+    purpose?: 'conversation-name' | 'prompt-suggestion'
+    model?: string
+    signal?: AbortSignal
     shouldExecute?: () => boolean
   }): Promise<string | null>
   /** Copy the provider conversation without changing the chat’s ID; omit for CLI-based forks. */
-  copyConversation?(
-    input: StructuredAgentSessionConversationCopyInput
-  ): Promise<AiVaultConversationCopy & { resumeCursor?: string; coverage?: NativeCopyCoverage }>
+  copyConversation?: CopyStructuredAgentSessionConversation
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
   catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<'incomplete' | void>
   /** Read-only exact-turn usage-limit proof for a foreground root settled during a transient outage. */

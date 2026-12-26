@@ -10,9 +10,9 @@ type Entry = { environmentId: string; worktreeId: string; ids: Set<string> }
 
 /** By `environmentId\0worktreeId`; loaded on first use. */
 let records: Map<string, Entry> | undefined
+let byWorkspace: Map<string, Entry[]> | undefined
 
 function recordMap(): Map<string, Entry> {
-  // Only layout-owner builds consume these server-frame exceptions.
   if (records) {
     return records
   }
@@ -41,6 +41,8 @@ function recordMap(): Map<string, Entry> {
 }
 
 function save(map: Map<string, Entry>): void {
+  // Even if storage is unavailable, reads must see the in-memory edit.
+  byWorkspace = undefined
   for (const [key, entry] of map) {
     if (entry.ids.size === 0) {
       map.delete(key)
@@ -56,8 +58,10 @@ function save(map: Map<string, Entry>): void {
   } catch {}
 }
 
-const entriesOf = (workspace: string): Entry[] =>
-  [...recordMap().values()].filter((entry) => entry.worktreeId === workspace)
+function entriesOf(workspace: string): readonly Entry[] {
+  byWorkspace ??= Map.groupBy(recordMap().values(), (entry) => entry.worktreeId)
+  return byWorkspace.get(workspace) ?? []
+}
 
 export function noteDesktopCreatedServerTab(
   environmentId: string,
@@ -100,10 +104,31 @@ export function forgetDesktopCreatedServerTabsOf(workspace: string): void {
 }
 
 /** The server's frame now lists these ids: from here on its frames draw them. */
-export function forgetPublishedServerTabs(workspace: string, ids: Iterable<string>): void {
-  const entries = entriesOf(workspace)
-  if (entries.length > 0) {
-    forgetIn(entries, ids)
+export function forgetPublishedServerTabs(
+  listed: readonly string[],
+  tabsFor: (workspace: string) => readonly Pick<Tab, 'id' | 'entityId'>[] | undefined
+): void {
+  const map = recordMap()
+  if (!map.size) {
+    return
+  }
+  let changed = false
+  const entries = listed.length < map.size ? listed.flatMap(entriesOf) : map.values()
+  for (const entry of entries) {
+    const tabs = tabsFor(entry.worktreeId)
+    if (!tabs) {
+      continue
+    }
+    for (const tab of tabs) {
+      changed = entry.ids.delete(tab.id) || changed
+      changed = entry.ids.delete(tab.entityId) || changed
+      if (entry.ids.size === 0) {
+        break
+      }
+    }
+  }
+  if (changed) {
+    save(map)
   }
 }
 
@@ -112,19 +137,30 @@ export function pruneDesktopCreatedServerTabs(
   state: Pick<AppState, 'unifiedTabsByWorktree'>
 ): void {
   const map = recordMap()
+  if (!map.size) {
+    return
+  }
+  let changed = false
   for (const entry of map.values()) {
-    const rows = new Set(
-      (state.unifiedTabsByWorktree[entry.worktreeId] ?? []).flatMap((tab) => [tab.id, tab.entityId])
-    )
-    forgetIn(
-      [entry],
-      [...entry.ids].filter((id) => !rows.has(id))
-    )
+    const rows = new Set<string>()
+    for (const tab of state.unifiedTabsByWorktree[entry.worktreeId] ?? []) {
+      rows.add(tab.id)
+      rows.add(tab.entityId)
+    }
+    for (const id of entry.ids) {
+      if (!rows.has(id)) {
+        entry.ids.delete(id)
+        changed = true
+      }
+    }
+  }
+  if (changed) {
+    save(map)
   }
 }
 
 const isCreated = (workspace: string, id: string): boolean =>
-  entriesOf(workspace).some((entry) => entry.ids.has(id))
+  recordMap().size > 0 && entriesOf(workspace).some((entry) => entry.ids.has(id))
 
 export function desktopCreatedServerTabEnvironments(workspace: string, id: string): string[] {
   return entriesOf(workspace).flatMap((entry) => (entry.ids.has(id) ? [entry.environmentId] : []))

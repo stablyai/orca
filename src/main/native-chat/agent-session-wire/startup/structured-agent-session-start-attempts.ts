@@ -125,7 +125,7 @@ export function registerStructuredAgentSessionStart(
         // An allowance already spent ends the start before the attempt cap or a new key does.
         const refused =
           !fellBack && result.replayOnce !== undefined
-            ? replay.admission(result, number, children)
+            ? await replay.admission(result, number, children)
             : undefined
         if (refused || (!fellBack && result.replayOnce === undefined && number === 4)) {
           result = refused ?? result
