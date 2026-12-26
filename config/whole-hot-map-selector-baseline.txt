@@ -232,7 +232,7 @@
 1 src/renderer/src/components/right-sidebar/source-control/branches/WorkspaceBranchPicker.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/branches/use-workspace-copy-status.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/commit/use-commit-message-generation.ts:wildcard
-3 src/renderer/src/components/right-sidebar/source-control/listing/entry-context-menu.tsx:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/listing/entry-context-menu.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/listing/use-row-opening.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/listing/use-sequencer-recovery.ts:wildcard
 25 src/renderer/src/components/right-sidebar/source-control/listing/use-worktree-context.ts:wildcard
