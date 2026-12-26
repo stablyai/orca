@@ -12,6 +12,7 @@ import {
 import type { PrGateRow, PrGateTone } from './pr-tab-gates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { pullRequestFileTotal } from '../../../../../../src/shared/github/pull-requests/pull-request-file-total'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import type { PrSidebarData } from '../mobile-pr-sidebar-state'
@@ -33,12 +34,23 @@ export function prChangesSummary(data: PrSidebarData, t: Translate): PrChangesSu
   if (!files || files.length === 0) {
     return null
   }
+  const total = pullRequestFileTotal(files.length, details.item.changedFiles)
+  let additions = 0
+  let deletions = 0
+  for (const file of files) {
+    additions += file.additions
+    deletions += file.deletions
+  }
+  if (total > files.length) {
+    additions = details.item.additions ?? additions
+    deletions = details.item.deletions ?? deletions
+  }
   const viewed = files.filter((file) => file.viewerViewedState === 'VIEWED').length
   const inlineComments = details.comments.filter((comment) => comment.path).length
   const meta = [
     t('pullRequest.tab.viewedOf', '{{viewed}} of {{total}} viewed', {
       viewed,
-      total: files.length
+      total
     }),
     inlineComments === 0
       ? null
@@ -50,14 +62,12 @@ export function prChangesSummary(data: PrSidebarData, t: Translate): PrChangesSu
     .join(' · ')
   return {
     title:
-      files.length === 1
-        ? t('pullRequest.tab.filesChanged_one', '{{count}} file changed', { count: files.length })
-        : t('pullRequest.tab.filesChanged_other', '{{count}} files changed', {
-            count: files.length
-          }),
+      total === 1
+        ? t('pullRequest.tab.filesChanged_one', '{{count}} file changed', { count: total })
+        : t('pullRequest.tab.filesChanged_other', '{{count}} files changed', { count: total }),
     meta,
-    additions: files.reduce((sum, file) => sum + file.additions, 0),
-    deletions: files.reduce((sum, file) => sum + file.deletions, 0)
+    additions,
+    deletions
   }
 }
 

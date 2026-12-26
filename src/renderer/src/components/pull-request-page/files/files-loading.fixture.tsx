@@ -20,6 +20,7 @@ function Files({ loaded = false }: { loaded?: boolean }): React.JSX.Element {
       {loaded ? (
         <PRFilesCombinedDiffViewer
           files={files}
+          fileTotal={files.length}
           comments={[]}
           repoPath="/fixture/sample-repo"
           repoId="fixture-repo"

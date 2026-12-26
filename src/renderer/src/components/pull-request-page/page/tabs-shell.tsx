@@ -17,6 +17,7 @@ import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
 } from '../../../../../shared/github/work-items/work-item-types'
+import { pullRequestFileTotal } from '../../../../../shared/github/pull-requests/pull-request-file-total'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -106,6 +107,7 @@ export function PullRequestPageTabs({
   React.useEffect(() => PRFilesCombinedDiffViewer.preload(), [])
   const brokenChecksCount = getBrokenChecks(checks).length
   const hasFiles = files.length > 0
+  const fileTotal = pullRequestFileTotal(files.length, details?.item.changedFiles)
   const prRepo = React.useMemo(
     () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
     [hasFiles, workItem, projectOrigin]
@@ -159,7 +161,7 @@ export function PullRequestPageTabs({
             {t('auto.components.PullRequestPage.filesTab', 'Files')}
             {files.length > 0 && (
               <span className="ml-1 rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
-                {files.length > 999 ? '999+' : files.length}
+                {fileTotal > 999 ? '999+' : fileTotal}
               </span>
             )}
           </TabsTrigger>
@@ -266,6 +268,7 @@ export function PullRequestPageTabs({
             <PRFilesCombinedDiffViewer.WithFallback
               fallback={<PRFilesLoading />}
               files={files}
+              fileTotal={fileTotal}
               comments={comments}
               repoPath={repoPath ?? ''}
               repoId={effectiveRepoId ?? ''}

@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import { countLinesWithoutAllocation } from '@/components/editor/diff/sections/diff-line-stats'
 import type { DiffSectionItemProps } from '@/components/editor/diff/sections/diff-section-item-props'
 import { isPRFileViewed } from './pr-file-content-size'
+import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 import {
   MAX_RENDERED_DIFF_COMBINED_CHARACTERS,
   MAX_RENDERED_DIFF_LINES_PER_SIDE,
@@ -43,7 +44,7 @@ export function mapPRFileStatus(status: GitHubPRFile['status']): GitBranchChange
   }
 }
 
-export function getPRFileSectionKey(path: string): string {
+function getPRFileSectionKey(path: string): string {
   return `combined-commit:${path}`
 }
 
@@ -69,6 +70,28 @@ export function gitHubPRFileToBranchEntry(file: GitHubPRFile): GitBranchChangeEn
     status: mapPRFileStatus(file.status),
     added: file.additions,
     removed: file.deletions
+  }
+}
+
+export function unloadedPRFileSection(
+  entry: GitBranchChangeEntry,
+  collapsed: boolean
+): DiffSection {
+  return {
+    key: getPRFileSectionKey(entry.path),
+    path: entry.path,
+    oldPath: entry.oldPath,
+    status: entry.status,
+    added: entry.added,
+    removed: entry.removed,
+    originalContent: '',
+    modifiedContent: '',
+    collapsed,
+    loading: true,
+    error: undefined,
+    dirty: false,
+    diffResult: null,
+    largeDiffRenderLimit: null
   }
 }
 
@@ -172,6 +195,8 @@ export function usePRFileCommentableLines(
 
 export type PRFilesCombinedDiffViewerProps = {
   files: GitHubPRFile[]
+  /** Files the pull request changes; more than `files` when the listing is capped. */
+  fileTotal: number
   comments: PRComment[]
   repoPath: string
   repoId: string

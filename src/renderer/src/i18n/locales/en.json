@@ -5805,7 +5805,8 @@
         "dd94111c18": "Collapse all",
         "openFileOnGitHub": "Open file on GitHub",
         "review": "Review",
-        "reviewOnGitHub": "Review on GitHub"
+        "reviewOnGitHub": "Review on GitHub",
+        "filesListed": "Showing {{shown}} of {{total}} files."
       },
       "QuickOpen": {
         "1dbd3f59ff": "Move",
