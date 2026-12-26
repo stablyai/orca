@@ -56,6 +56,7 @@ type Limit = {
   repeatAccount?: () => boolean | undefined
   provider: string | undefined
   runtime: AutomaticAccountSwitchRuntime
+  late?: boolean
   reported?: boolean
   resetAt?: number
   external?: boolean
@@ -140,7 +141,7 @@ export class AutomaticSwitchLimitReachedDeduper {
         ? 'moved'
         : skipReason
           ? 'skipped'
-          : reason === 'person_or_newer_work' || reason === 'unnamed'
+          : reason === 'person_or_newer_work' || reason === 'unnamed' || reason === 'host_spent'
             ? 'superseded'
             : 'failed'
     if (
@@ -156,6 +157,9 @@ export class AutomaticSwitchLimitReachedDeduper {
     const common = {
       provider,
       surface: 'chat' as const,
+      ...(provider !== 'antigravity' && {
+        trigger: limit.late ? ('late' as const) : ('limit' as const)
+      }),
       runtime: limit.runtime,
       hop: clampAutomaticSwitchHop(hop),
       onward: Boolean(cut.signedOut || hop),
@@ -188,11 +192,15 @@ export class AutomaticSwitchLimitReachedDeduper {
     )
     return (c: AutomaticAccountSwitchCut, didMove: boolean, key: string) => {
       const skip = skips.get(c.id)
+      const limit = this.seen.get(`chat:${c.id}:${c.cut.turnItemId}`)
+      if (limit && c.hostSpent) {
+        limit.late = true
+      }
       if (didMove) {
         const hop = moved?.handledHops ? moved.handledHops.get(key) : moved?.hop
         this.attempt(c.id, c.cut, now(), 'moved', hop, undefined, false, result?.reread)
       } else if (skip && skip.reason !== 'stays-on-profile') {
-        const reason = skip.timedOut ? 'timeout' : skip.reason
+        const reason = skip.timedOut ? 'timeout' : limit?.late ? 'host_spent' : skip.reason
         this.attempt(c.id, c.cut, now(), reason, skip.hop, skip, false, result?.reread)
       } else if (typeof stopped === 'object') {
         const reason = stopped.external.has(c.id) ? 'external_login' : 'source_unknown'
@@ -202,7 +210,11 @@ export class AutomaticSwitchLimitReachedDeduper {
           c.id,
           c.cut,
           now(),
-          failed ? 'switch_failed' : (stopped ?? 'unnamed'),
+          failed
+            ? 'switch_failed'
+            : limit?.late && stopped === 'source_unknown'
+              ? 'host_spent'
+              : (stopped ?? 'unnamed'),
           0,
           undefined,
           failed

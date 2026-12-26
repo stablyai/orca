@@ -176,7 +176,14 @@ it.each([
     await t.sweep()
     await t.sweep()
     const attempts = tracked.filter((e) => e.event === 'automatic_account_switch_attempt')
-    const origin = { provider, surface: 'chat', runtime: 'local', onward: false, hop: 0 }
+    const origin = {
+      provider,
+      trigger: 'limit',
+      surface: 'chat',
+      runtime: 'local',
+      onward: false,
+      hop: 0
+    }
     const reason = 'all-cooling-down'
     const skip = {
       outcome: 'skipped',
@@ -490,7 +497,6 @@ describe('provider-dated marks after an early reset', () => {
     }
   })
 })
-
 it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count, unnamed) => {
   const batch = scenario === 'fresh chat joins'
   const hand = scenario === 'person picked'

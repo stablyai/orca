@@ -41,8 +41,13 @@ export const makeReading = (
 export const makeLimitFailure = (
   provider: 'claude' | 'codex',
   resetsAt: number | undefined,
-  weekly: boolean
+  weekly: boolean | '5h' | 'fableWeekly'
 ) => {
+  if (typeof weekly === 'string') {
+    return agentSessionFailureFact('usageLimitReached', {
+      usageLimit: { resetsAt, blockers: [{ provider: 'claude', scope: weekly, resetsAt }] }
+    })
+  }
   const blocker =
     provider === 'claude'
       ? { provider, scope: '7d' as const, resetsAt }

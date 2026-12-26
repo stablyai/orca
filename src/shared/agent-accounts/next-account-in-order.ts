@@ -8,8 +8,13 @@ import { isFiniteNumber } from '../validation/finite-number'
 /** Candidates after `currentId` in saved order, wrapping around to earlier accounts. */
 export function accountsAfterInOrder<T extends { id: string }>(
   ordered: readonly T[],
-  currentId: string | null | undefined
+  currentId: string | null | undefined,
+  skipIds?: ReadonlySet<string>
 ): T[] {
+  // A late limit starts from the top, omitting the accounts already tried by that chat.
+  if (skipIds) {
+    return ordered.filter((account) => !skipIds.has(account.id))
+  }
   const index = currentId ? ordered.findIndex((account) => account.id === currentId) : -1
   if (index < 0) {
     return ordered.filter((account) => account.id !== currentId)

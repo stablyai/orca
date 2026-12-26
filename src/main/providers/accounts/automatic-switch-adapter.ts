@@ -157,6 +157,7 @@ export type AutomaticAccountSwitchCut = {
   subject?: AutomaticAccountSwitchTerminalSubject
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
+  hostSpent?: boolean
   launchedAccountId?: string
   /** Explicit attribution proof; `legacy` and `unknown` may route by home but never mark cooldowns. */
   sourceProof?: AutomaticAccountSwitchSourceProof
@@ -183,6 +184,7 @@ export type HostAutomaticAccountSwitchRequest = {
   hostId: string
   cuts: readonly AutomaticAccountSwitchCut[]
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
+  targetHold?: AutomaticSwitchAdapter['targetHold']
   hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
@@ -273,6 +275,11 @@ export type AutomaticSwitchTerminalAdapter = {
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
+  liveAccount?(
+    id: string | null | undefined,
+    model: string | undefined,
+    now: number
+  ): 'spent' | 'healthy' | 'unknown' | undefined
   /** Undefined when available, null when spent with no known reset. */
   targetHold?(
     account: string | null | undefined,
