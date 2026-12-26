@@ -93,7 +93,8 @@ export async function launchFederatedWorkerAgent(args: {
         const setupLaunch = resolveUnattendedSetupLaunch(
           repoInfo,
           params.setup,
-          readUnattendedSetupTrustContext(runtime)
+          readUnattendedSetupTrustContext(runtime),
+          'check-at-creation'
         )
         const result = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {

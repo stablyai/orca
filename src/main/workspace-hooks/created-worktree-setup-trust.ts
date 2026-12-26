@@ -23,16 +23,19 @@ export function hashOrcaHookTrustContent(content: string): string {
 
 /**
  * Compare the created worktree's shared setup commands with what the client approved.
- * Undefined means run as decided: no approval was sent (older client), nothing shared would run, or it matches.
+ * Undefined means run as decided: no review was requested, nothing shared would run, or it matches.
  */
 export function checkCreatedWorktreeSetupTrust(
   repo: WorkspaceHookOwner,
   createdYamlHooks: OrcaHooks | null,
   decision: SetupDecision | undefined,
-  approved: ApprovedSetupHashes
+  approved: ApprovedSetupHashes,
+  lacksApproval = false
 ): SetupTrustMismatch | undefined {
   const { approvedSetupHash, approvedSetupHashes } = approved
-  if (approvedSetupHash === undefined && approvedSetupHashes === undefined) {
+  // A rejected inherited grant needs the same review UI as a stale explicit pin.
+  const reviewInherited = lacksApproval && repo.hookSettings?.setupTrustPolicy === 'per-version'
+  if (!reviewInherited && approvedSetupHash === undefined && approvedSetupHashes === undefined) {
     return undefined
   }
   const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
@@ -73,7 +76,10 @@ export function sharedSetupLacksApproval(
   }
   const trustedHooks = trust?.trustedOrcaHooks
   if (trustedHooks) {
-    if (canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id)) {
+    if (
+      repo.hookSettings?.setupTrustPolicy !== 'per-version' &&
+      canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id, { scriptKind: 'setup' })
+    ) {
       return false
     }
     const contentHash = hashOrcaHookTrustContent(scriptContent)

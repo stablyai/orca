@@ -75,19 +75,22 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   // One parse feeds both the trust check and the runner, so approved bytes are the bytes that run.
   const hooks = getEffectiveHooksFromConfig(repo, yamlHooks)
   const effectiveDecision = resolveRuntimeSetupDecision(request)
+  const trust = args.trust ?? (args.store ? storeSetupTrustContext(args.store) : undefined)
+  const lacksApproval = sharedSetupLacksApproval(repo, yamlHooks, effectiveDecision, request, trust)
   const setupTrustMismatch = checkCreatedWorktreeSetupTrust(
     repo,
     yamlHooks,
     effectiveDecision,
-    request
+    request,
+    lacksApproval
   )
-  const trust = args.trust ?? (args.store ? storeSetupTrustContext(args.store) : undefined)
-  const lacksApproval = sharedSetupLacksApproval(repo, yamlHooks, effectiveDecision, request, trust)
   // Only approved content may run; unapproved shared setup fails closed.
   const runDecision = setupTrustMismatch || lacksApproval ? 'skip' : effectiveDecision
   if (setupTrustMismatch) {
     // Automations have no prompt to re-ask; the host log is their record of the skip.
-    console.warn(`[hooks] setup skipped for ${worktreePath}: it differs from the approved content`)
+    console.warn(
+      `[hooks] setup skipped for ${worktreePath}: the current content has no matching approval`
+    )
   }
   if (lacksApproval) {
     const skipped = isFolderRepo(repo)

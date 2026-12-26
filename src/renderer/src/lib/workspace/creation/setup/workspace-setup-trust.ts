@@ -58,6 +58,18 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
   }
   const { decision: trustDecision, approvedContentHash, approvedContentHashes } = trust.value
   const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
+  const perVersion =
+    context === 'workspace' &&
+    state.repos.some(
+      (repo) =>
+        repo.id === repoId &&
+        getRepoExecutionHostId(repo) === (ownerHostId ?? 'local') &&
+        repo.hookSettings?.setupTrustPolicy === 'per-version'
+    )
+  // Saved grants stay revocable on paired hosts too. Only a fresh choice pins the inspected version.
+  if (perVersion && trust.value.projectSetupApproved && trustDecision === 'run') {
+    return { setupDecision: decision }
+  }
   if (
     (trust.value.projectSetupApproved || trust.value.skipReason === 'inspection-failed') &&
     context === 'workspace' &&
@@ -85,7 +97,7 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
     }
   }
   // The host runs shared setup only if the created branch's content hashes to one of these.
-  const approvedSetupHashes = (approvedContentHashes ?? []).filter(
+  const approvedSetupHashes = (perVersion ? [] : (approvedContentHashes ?? [])).filter(
     (hash) => hash !== approvedContentHash
   )
   return {

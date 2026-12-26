@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { reviewOrcaYamlApproval } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 import { showOrcaYamlReviewInspectionError } from '@/runtime/repo-hooks/hook-script-confirmation'
 import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { SetupTrustPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { appStoreActions } from '@/store/actions'
@@ -16,6 +18,11 @@ type OrcaYamlApprovalRowProps = {
   hostId: ExecutionHostId
   hasSharedScript?: boolean
   hasSharedSetup: boolean
+  hasSharedArchive?: boolean
+  currentSetupContentHash?: string | null
+  setupTrustPolicy?: SetupTrustPolicy
+  showSetupTrustPolicyToggle?: boolean
+  onSetupTrustPolicyChange?: (policy: SetupTrustPolicy) => void
   forceVisible?: boolean
 }
 
@@ -61,6 +68,11 @@ export function OrcaYamlApprovalRow({
   hostId,
   hasSharedScript = true,
   hasSharedSetup,
+  hasSharedArchive = false,
+  currentSetupContentHash = null,
+  setupTrustPolicy = 'always',
+  showSetupTrustPolicyToggle = false,
+  onSetupTrustPolicyChange,
   forceVisible = false
 }: OrcaYamlApprovalRowProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -78,13 +90,19 @@ export function OrcaYamlApprovalRow({
     pairedTrustLoading,
     pairedTrustError,
     retryPairedTrust,
+    approvalKind,
     isApproved,
     hasPartialApproval,
+    repoWideApproved,
     refreshDesktopResidue
-  } = useOrcaYamlApprovalState(repoId, hostId)
+  } = useOrcaYamlApprovalState(repoId, hostId, {
+    setupTrustPolicy,
+    hasSharedSetup,
+    currentSetupContentHash
+  })
   const clearOrcaHookTrustForRepo = appStoreActions.clearOrcaHookTrustForRepo
 
-  if (!hasSharedScript && !isApproved && !hasPartialApproval) {
+  if (!hasSharedScript && approvalKind === 'none' && setupTrustPolicy !== 'per-version') {
     return null
   }
 
@@ -96,7 +114,16 @@ export function OrcaYamlApprovalRow({
     'components.settings.RepositoryHooksSection.orcaYamlApprovalDescription',
     'Approve shared repository scripts to run without prompting.'
   )
+  const setupTrustPolicyTitle = t(
+    'components.settings.RepositoryHooksSection.setupTrustPolicyTitle',
+    'Ask again when orca.yaml setup changes'
+  )
+  const setupTrustPolicyDescription = t(
+    'components.settings.RepositoryHooksSection.setupTrustPolicyDescription',
+    'Trust only the exact setup script version you approved, and prompt again when a branch changes it.'
+  )
 
+  const needsArchive = hasSharedArchive && !repoWideApproved && isApproved
   const handleApprove = (): void => {
     abortRef.current?.abort()
     const controller = new AbortController()
@@ -104,7 +131,7 @@ export function OrcaYamlApprovalRow({
     setPending(true)
     void requestSettingsOrcaYamlApproval(
       repoId,
-      hasSharedSetup ? 'setup' : 'archive',
+      hasSharedSetup && !needsArchive ? 'setup' : 'archive',
       hostId,
       controller.signal,
       () => {
@@ -148,6 +175,7 @@ export function OrcaYamlApprovalRow({
           ['components.settings.RepositoryHooksSection.keywordApprove', 'approve'],
           ['components.settings.RepositoryHooksSection.keywordApproval', 'approval'],
           ['components.settings.RepositoryHooksSection.keywordTrust', 'trust'],
+          ['components.settings.RepositoryHooksSection.keywordVersion', 'version'],
           ['components.settings.RepositoryHooksSection.keywordRevoke', 'revoke'],
           [
             'auto.components.settings.repository.search.8655e3387b',
@@ -173,11 +201,21 @@ export function OrcaYamlApprovalRow({
                   'Server approval unavailable'
                 )}
               </Badge>
-            ) : isApproved ? (
+            ) : approvalKind === 'always' ? (
               <Badge variant="success">
-                {t('components.settings.RepositoryHooksSection.orcaYamlApproved', 'Approved')}
+                {t(
+                  'components.settings.RepositoryHooksSection.orcaYamlAlwaysTrusted',
+                  'Always trusted'
+                )}
               </Badge>
-            ) : hasPartialApproval ? (
+            ) : approvalKind === 'version' ? (
+              <Badge variant={setupTrustPolicy === 'per-version' ? 'success' : 'outline'}>
+                {t(
+                  'components.settings.RepositoryHooksSection.orcaYamlTrustedVersion',
+                  'Trusted version'
+                )}
+              </Badge>
+            ) : approvalKind === 'partial' ? (
               <Badge variant="warning">
                 {t(
                   'components.settings.RepositoryHooksSection.orcaYamlPartiallyApproved',
@@ -222,7 +260,7 @@ export function OrcaYamlApprovalRow({
               {t('common.retry', 'Retry')}
             </Button>
           )}
-          {!pairedTrustError && !isApproved && hasSharedScript && (
+          {!pairedTrustError && (!isApproved || needsArchive) && hasSharedScript && (
             <Button
               type="button"
               variant="outline"
@@ -239,6 +277,21 @@ export function OrcaYamlApprovalRow({
           )}
         </div>
       </div>
+      {showSetupTrustPolicyToggle && onSetupTrustPolicyChange ? (
+        <div className="mt-3 flex items-center justify-between gap-4 border-t border-border/50 pt-3">
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs font-medium text-foreground">{setupTrustPolicyTitle}</p>
+            <p className="text-xs text-muted-foreground">{setupTrustPolicyDescription}</p>
+          </div>
+          <Switch
+            checked={setupTrustPolicy === 'per-version'}
+            onCheckedChange={(checked) =>
+              onSetupTrustPolicyChange(checked ? 'per-version' : 'always')
+            }
+            aria-label={setupTrustPolicyTitle}
+          />
+        </div>
+      ) : null}
     </SearchableSetting>
   )
 }
