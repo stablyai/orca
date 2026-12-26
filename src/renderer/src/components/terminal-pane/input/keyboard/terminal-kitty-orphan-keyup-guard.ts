@@ -23,6 +23,9 @@ export function createTerminalKittyOrphanKeyupGuard(): TerminalKittyOrphanKeyupG
         return reachesXterm
       }
       const pressWasEncoded = encodedPressCodes.delete(event.code)
+      if (pressWasEncoded && (kittyKeyboardFlags & KITTY_REPORT_EVENT_TYPES) !== 0) {
+        return true
+      }
       // Only report-event-types turns a keyup into bytes; otherwise xterm keeps its keyup bookkeeping.
       if (!reachesXterm || pressWasEncoded) {
         return reachesXterm
