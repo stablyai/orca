@@ -108,6 +108,7 @@ export const BotChats = lazyZodSchema(() =>
     callerSessionId: OptionalString,
     /** The CLI lists conversations. Mention pickers also need reachable workers. */
     excludeWorkers: OptionalBoolean,
+    includeContextUsage: OptionalBoolean,
     /** Closed chats too. */
     all: OptionalBoolean
   })

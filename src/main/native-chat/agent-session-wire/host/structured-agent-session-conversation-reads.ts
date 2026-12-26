@@ -282,6 +282,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     startAttemptsEnded: (id: string) => context().runtimeState.startFlights.attemptsEnded(id),
     onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener),
     subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id),
+    liveContextUsage: (id: string) => context().clientDelivery.subscribers.contextUsage.current(id),
     readChildWork: (id: string) => context().clientDelivery.readChildWork(id),
     readBackgroundWork: (id: string) => context().clientDelivery.backgroundWork.read(id),
     subscribeBackgroundWork: (
