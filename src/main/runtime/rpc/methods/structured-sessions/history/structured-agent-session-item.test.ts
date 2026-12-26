@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claudeProviderHandle } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../../../../../native-chat/testing/agent-session-record-test-fixture'
 import { createClaudeAccountRouting } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
 import * as routes from '../../../../agent-session/launch/structured-agent-account-route'
