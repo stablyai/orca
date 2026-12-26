@@ -109,7 +109,7 @@ beforeEach(() => {
   setStructuredAgentSessionHost(
     Object.assign(hostStub(), {
       deps: { store: { getRecord: () => saved } },
-      sessionAgent: () => 'claude',
+      reads: { sessionAgent: () => 'claude' },
       historyItem: async (_session: string, itemId: string) => {
         const read = readJournalDomainEntity(scope, { kind: 'item-detail', itemId })
         return read.kind === 'item-detail' ? read.item : null
