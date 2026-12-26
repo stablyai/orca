@@ -284,7 +284,7 @@ export async function validateDiscoveredPluginFiles(
     if (isTransientReadError(error)) {
       return { ok: true }
     }
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 

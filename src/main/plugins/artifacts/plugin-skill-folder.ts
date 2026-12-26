@@ -22,6 +22,7 @@ import {
 } from './plugin-contained-artifact'
 import type { PluginArtifactValidationResult } from './plugin-artifact-validation'
 import { DEV_FOLDER_SKIPPED_DIRECTORIES } from './plugin-content-hash'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const SKILL_FILE = 'SKILL.md'
 const SKILL_FILE_MAX_BYTES = 256 * 1024
@@ -99,7 +100,7 @@ async function assertPackageableSkill(directory: string): Promise<void> {
       return false
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw new Error(SHAPE_ERRORS[message] ?? message, { cause: error })
   }
   await assertPackagePaths(directory, directory)
@@ -208,10 +209,7 @@ export async function resolvePluginSkills(
     try {
       skills.push(...(await entrySkills(rootDir, rootReal, contribution)))
     } catch (error) {
-      throw new Error(
-        `skill ${contribution.path}: ${error instanceof Error ? error.message : String(error)}`,
-        { cause: error }
-      )
+      throw new Error(`skill ${contribution.path}: ${errorMessage(error)}`, { cause: error })
     }
   }
   const names = new Set<string>()
@@ -238,6 +236,6 @@ export async function validatePluginSkillArtifacts(
     await resolvePluginSkills(rootDir, manifest.contributes.skills)
     return { ok: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
