@@ -11,6 +11,8 @@ type PendingRename = {
   notedAt: number
   /** Not yet sent to the host as an explicit rename. */
   unsent: boolean
+  /** Its push waits for the host to confirm the tab; the hold starts when it is sent. */
+  awaitingHost?: boolean
 }
 
 const pendingByLeafId = new Map<string, PendingRename>()
@@ -18,7 +20,7 @@ const pendingByLeafId = new Map<string, PendingRename>()
 // Why: a closed tab or a lost host never answers; expired holds go on any later call.
 function pruneExpiredPaneTitleRenames(now: number): void {
   for (const [leafId, pending] of pendingByLeafId) {
-    if (now - pending.notedAt >= PENDING_PANE_TITLE_HOLD_MS) {
+    if (!pending.awaitingHost && now - pending.notedAt >= PENDING_PANE_TITLE_HOLD_MS) {
       pendingByLeafId.delete(leafId)
     }
   }
@@ -50,15 +52,37 @@ export function notePendingPaneTitleRename(args: {
 }
 
 /** The renamed panes a layout push should name explicitly, each sent once. */
-export function takeUnsentPaneTitleRenames(leafIds: readonly string[]): string[] {
+export function takeUnsentPaneTitleRenames(
+  leafIds: readonly string[],
+  now: number = Date.now()
+): string[] {
   return leafIds.filter((leafId) => {
     const pending = pendingByLeafId.get(leafId)
     if (!pending?.unsent) {
       return false
     }
     pending.unsent = false
+    if (pending.awaitingHost) {
+      pending.awaitingHost = false
+      pending.notedAt = now
+    }
     return true
   })
+}
+
+/** Keeps these panes' renames past the hold while their push waits for the host; `false` lets them expire again. */
+export function holdPendingPaneTitleRenamesForHost(
+  leafIds: readonly string[],
+  awaitingHost: boolean,
+  now: number = Date.now()
+): void {
+  for (const leafId of leafIds) {
+    const pending = pendingByLeafId.get(leafId)
+    if (pending?.unsent) {
+      pending.awaitingHost = awaitingHost
+      pending.notedAt = now
+    }
+  }
 }
 
 /** A push that failed carried nothing; the next push names these panes again, within the hold. */
