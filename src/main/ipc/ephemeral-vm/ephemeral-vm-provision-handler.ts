@@ -27,7 +27,7 @@ import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
 import { resolveProvisionedRootSource } from '../../ephemeral-vm/provisioned-root-source'
 import { resolveProjectRuntimeContext } from '../../runtime/project-context/project-runtime-context-resolver'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   ephemeralVmFailure,
   pickEphemeralVmFailureCode,

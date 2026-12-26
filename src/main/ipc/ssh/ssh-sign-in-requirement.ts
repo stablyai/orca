@@ -1,7 +1,7 @@
 import { recordSshSignInAwaited } from '../../ssh/authentication/ssh-credential-decline'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import type { SshConnectionStore } from '../../ssh/targets/ssh-connection-store'
-import { credentialRequestedForTarget } from './ssh-connect-attempt-registry'
+import { credentialRequestedForTarget } from '../../ssh/connection/ssh-connect-attempt-registry'
 
 /** Persist credential need so background restore waits for explicit sign-in after the next launch. */
 export function recordSshSignInRequirement(

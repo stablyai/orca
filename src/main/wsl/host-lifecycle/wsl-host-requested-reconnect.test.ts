@@ -12,7 +12,7 @@ import { WslHostService } from './wsl-host-service'
 import {
   clearRuntimeEnvironmentManualDisconnect,
   markRuntimeEnvironmentManuallyDisconnected
-} from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../../runtime/rpc/methods/host-management/wsl-host-reconnect'
 
@@ -22,7 +22,7 @@ vi.mock('./wsl-host-connection-record', async (importOriginal) => ({
   saveWslHostConnection: async () => {},
   readWslHostRecordsQuietly: async () => store.records
 }))
-vi.mock('../../ipc/runtime-environments/status/runtime-environment-contact-loss', () => ({
+vi.mock('../../runtime/environments/status/runtime-environment-contact-loss', () => ({
   clearRuntimeEnvironmentContactLoss: () => {}
 }))
 let next = 0

@@ -5,11 +5,11 @@ const mocks = vi.hoisted(() => ({
   resolveEnvironment: vi.fn()
 }))
 
-vi.mock('../../ipc/runtime-environments/requests/runtime-environment-transport-routing', () => ({
+vi.mock('../../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: mocks.callRuntimeEnvironment
 }))
 
-vi.mock('../../ipc/runtime-environments/catalog/runtime-environment-registry-root', () => ({
+vi.mock('../../runtime/environments/catalog/runtime-environment-registry-root', () => ({
   getRuntimeEnvironmentRegistryRoot: () => '/user-data'
 }))
 

@@ -23,7 +23,7 @@ import {
   resolveLocalListRequestPath
 } from '../../../filesystem/access/local-file-access-resolution'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
-import { listMarkdownDocuments } from '../search/markdown-documents'
+import { listMarkdownDocuments } from '../../../filesystem/search/markdown-documents'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from './readdir-error-diagnostics'

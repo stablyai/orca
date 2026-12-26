@@ -5,7 +5,7 @@ import {
   type PairedSavedPortForwardSource,
   type PairedServerSavedPortForwards
 } from '../../../shared/remote-runtime/host-catalog/paired-server-saved-port-forwards'
-import { persistedStore } from '../../ipc/ssh/ssh-ipc-context'
+import { persistedStore } from '../../ssh/application/ssh-application-context'
 import { pairedPortForwardSession } from './paired-port-forward-sessions'
 import {
   forwardKey,

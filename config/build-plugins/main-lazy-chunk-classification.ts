@@ -78,7 +78,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
+      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|runtime\/environments|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,

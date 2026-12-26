@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'node:child_process'
 import type { FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
@@ -29,7 +28,6 @@ export type FilesystemHandlerContext = DownloadSessionContext & {
   /** Moves an authorized local path to the OS trash; Electron main uses `shell.trashItem`, backend uses `runtime-ipc.host`. */
   trashItem?: (path: string) => Promise<void>
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
-  activeTextSearches: Map<string, ChildProcess>
   listFilesCancellations: SenderScopedRequestCancellations
   gitStatusCancellations: SenderScopedRequestCancellations
 }
@@ -75,11 +73,9 @@ export function createFilesystemHandlerContext(
   listFilesCancellations: SenderScopedRequestCancellations,
   gitStatusCancellations: SenderScopedRequestCancellations
 ): FilesystemHandlerContext {
-  const activeTextSearches = new Map<string, ChildProcess>()
   return {
     store,
     commitMessageAgentEnv,
-    activeTextSearches,
     ...createDownloadSessionContext(),
     listFilesCancellations,
     gitStatusCancellations
