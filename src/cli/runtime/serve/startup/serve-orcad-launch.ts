@@ -25,6 +25,7 @@ import { findBundledWebClientRoot } from '../../../../shared/web-client/bundled-
 import { findAppSpeechRecognizerDir } from '../../app-launch/serve-speech-recognizer'
 import { appLaunchEnv } from '../../orca-app-executable'
 import { getMacAppBundlePath } from '../updates/mac-app-update-bundle'
+import { restartThisServeSupervisorIfReplaced } from '../updates/serve-replaced-app-restart'
 import { resolveAppImageBuildWatch } from '../updates/serve-appimage-update'
 import { appImageEphemeralRootOf } from '../../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { waitForRecipeJson } from './serve-recipe-json'
@@ -243,6 +244,16 @@ export async function serveSelectedOrcadRuntime(options: {
       : null
     if (refusal !== null) {
       return refusal
+    }
+    // macOS attributes orcad children to the same launchd supervisor as Electron serve.
+    if (
+      options.args.supervise &&
+      !options.args.recipeJson &&
+      options.executable === process.execPath &&
+      getMacAppBundlePath(options.executable) &&
+      !isSupervisedSpawnHeld()
+    ) {
+      restartThisServeSupervisorIfReplaced(options.appRoot)
     }
     process.stderr.write(`[serve] running on orcad ${selection.version}\n`)
     return serveWithOrcad(
