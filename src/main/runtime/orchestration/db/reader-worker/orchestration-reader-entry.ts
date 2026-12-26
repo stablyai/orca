@@ -28,6 +28,7 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
+import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -122,6 +123,8 @@ function runRead(
       }
     case 'inboxReply':
       return readInboxReply(connection, request.args)
+    case 'mailboxesHoldingMail':
+      return readMailboxesHoldingMail(connection, request.args)
   }
 }
 
