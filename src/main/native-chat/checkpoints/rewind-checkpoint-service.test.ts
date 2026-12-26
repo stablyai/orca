@@ -246,6 +246,38 @@ describe('RewindCheckpointService', () => {
     }
   )
 
+  it('keeps a renamed ignored file that equals a checkpoint file only after a clean filter', async () => {
+    isolateProcessGitConfig()
+    const repo = await createRepo()
+    await git(repo, ['config', 'filter.strip.clean', 'sed /^output/d'])
+    await mkdir(path.join(repo, 'runs'))
+    await writeFile(path.join(repo, 'runs', 'a.ipynb'), 'cell\noutput\n', 'utf8')
+    await writeFile(path.join(repo, 'a.ipynb'), 'cell\n', 'utf8')
+    await writeFile(path.join(repo, '.gitattributes'), '*.ipynb filter=strip\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), 'runs/\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'ignore runs'])
+    const { storage } = createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+    await service.captureTurnBaseline({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      cwd: repo,
+      wslDistro: null
+    })
+
+    await rename(path.join(repo, 'runs'), path.join(repo, 'old-runs'))
+
+    const restored = await service.restoreForRewind({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      operationId: 'op-1',
+      isWorkspaceBusy: notBusy
+    })
+    expect(restored.ok).toBe(true)
+    expect(await readFile(path.join(repo, 'old-runs', 'a.ipynb'), 'utf8')).toBe('cell\noutput\n')
+  })
+
   it.skipIf(process.platform === 'win32')(
     'rewinds past a file in a renamed ignored folder whose WSL name Windows cannot open',
     async () => {

@@ -294,10 +294,6 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     }
     for (const file of mixedFiles) {
       if (shouldValidate && !resolveContainedHostTarget(input.target.cwd, file, input.wslDistro)) {
-        if (input.findOlderFiles) {
-          // Its age is unknown, and a name the host cannot open must not fail the rewind.
-          continue
-        }
         throw new Error(`Could not move untracked path during restore: ${file}`)
       }
       targets.push(file)

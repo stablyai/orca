@@ -13,7 +13,8 @@ const STAT_CONCURRENCY = 32
 const HASH_MAX_BYTES = 512 * 1024 * 1024
 
 /**
- * Returns those of the untracked `files` that existed before the checkpoint without being in it.
+ * Returns those of the untracked `files` that existed before the checkpoint without being in it, and
+ * those whose age is unknown because the host cannot open their name.
  * A folder the checkpoint does not know that holds one is the user's, so its other older files count
  * too, even with the content of a checkpoint file. Only if the restore wrote that file back is its
  * older copy taken for the file itself, moved here by the agent.
@@ -66,7 +67,7 @@ export function createOlderFilesFinder(input: {
   pathPrefix: string
   /** When the checkpoint was taken; without it no file counts as older. */
   capturedAtMs: number | undefined
-  /** Config that makes Git hash files the way capture stored them. */
+  /** Config that makes Git write files the way the restore does. */
   gitArgs: readonly string[]
 }): FindOlderFiles | undefined {
   const { ctx, pathPrefix, capturedAtMs } = input
@@ -96,19 +97,19 @@ export function createOlderFilesFinder(input: {
     return stated.flat()
   }
 
-  /** Without a hash the file is kept: a leftover copy is better than a lost file. */
-  const hashFiles = async (
-    files: readonly StatedFile[],
-    raw: boolean
-  ): Promise<Map<StatedFile, string>> => {
+  /**
+   * Hashes the bytes on disk, since a clean filter can drop content that only this file has. Without
+   * a hash the file is kept: a leftover copy is better than a lost file.
+   */
+  const hashFiles = async (files: readonly StatedFile[]): Promise<Map<StatedFile, string>> => {
     const bytes = files.reduce((total, { stats }) => total + stats.size, 0)
     if (files.length === 0 || bytes > HASH_MAX_BYTES) {
       return new Map()
     }
-    const gitPaths = files.map(({ baseDir, relPath }) => (raw ? `${baseDir}/${relPath}` : relPath))
+    const gitPaths = files.map(({ baseDir, relPath }) => `${baseDir}/${relPath}`)
     const hashed = await runCheckpointGit(
       topTarget,
-      [...input.gitArgs, 'hash-object', ...(raw ? ['--no-filters'] : []), '--stdin-paths'],
+      [...input.gitArgs, 'hash-object', '--no-filters', '--stdin-paths'],
       {
         env: scratchEnv,
         stdin: `${gitPaths.map(quoteStdinPath).join('\n')}\n`,
@@ -152,7 +153,7 @@ export function createOlderFilesFinder(input: {
       return { copies, moved }
     }
     const regular = older.filter(({ stats }) => stats.isFile())
-    const oids = await hashFiles(regular, false)
+    const oids = await hashFiles(regular)
     const links = older.filter(({ stats }) => stats.isSymbolicLink())
     await mapWithConcurrency(links, STAT_CONCURRENCY, async (link) => {
       const oid = await hashDiskAsGitBlob({ ...link, wslDistro }, ctx.commitOid.length)
@@ -174,7 +175,7 @@ export function createOlderFilesFinder(input: {
         }
       }
     }
-    // Attributes set for the old path no longer apply here, so also compare the bytes on disk.
+    // A checkout can change the bytes, e.g. line endings, so also compare with the files on disk.
     const unmatched = regular.filter((file) => !copies.has(file))
     if (unmatched.length === 0) {
       return { copies, moved }
@@ -197,7 +198,7 @@ export function createOlderFilesFinder(input: {
     }
     const originalSizes = new Set(originals.map(({ stats }) => stats.size))
     const sameSize = unmatched.filter(({ stats }) => originalSizes.has(stats.size))
-    const rawOids = await hashFiles([...sameSize, ...originals], true)
+    const rawOids = await hashFiles([...sameSize, ...originals])
     const originalOids = new Set(originals.flatMap((file) => rawOids.get(file) ?? []))
     const restoredOids = new Set(restoredOriginals.flatMap((file) => rawOids.get(file) ?? []))
     for (const file of sameSize) {
@@ -214,6 +215,11 @@ export function createOlderFilesFinder(input: {
 
   return async (files) => {
     const unknown = files.filter((file) => !found.has(file))
+    for (const file of unknown) {
+      if (!resolveContainedHostTarget(topTarget.cwd, `${pathPrefix}${file}`, wslDistro)) {
+        found.add(file)
+      }
+    }
     const older = (
       await statFiles(
         topTarget.cwd,
