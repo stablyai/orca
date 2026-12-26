@@ -15,6 +15,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { JiraIssueMetadataBar, JiraIssueWorkspaceHeader } from './jira-issue-workspace-chrome'
 import { JiraIssueCommentComposer, JiraIssueWorkspaceContent } from './jira-issue-workspace-content'
 import { useJiraIssueWorkspaceActions } from './jira-issue-workspace-actions'
@@ -43,6 +44,8 @@ export default function JiraIssueWorkspace({
   sourceContext
 }: JiraIssueWorkspaceProps): React.JSX.Element {
   const t = useTranslate()
+  // Closed, the sheet stays mounted, and must not start the bot listing.
+  const hasReachableBot = useHasReachableBot(useBotsEnabled() && issue !== null)
   const settings = useAppStoreKey('settings')
   const owner = useMemo(
     () => (sourceContext ? taskSourceRuntimeTarget(sourceContext) : defaultScopeHost(settings)),
@@ -216,6 +219,7 @@ export default function JiraIssueWorkspace({
               displayed={displayed}
               issueLoading={issueLoading}
               onUse={onUse}
+              hasReachableBot={hasReachableBot}
               onClose={onClose}
             />
 
@@ -249,6 +253,7 @@ export default function JiraIssueWorkspace({
               commentsLoading={commentsLoading}
               retryComments={() => void loadComments(displayed, requestIdRef.current)}
               onUse={onUse}
+              hasReachableBot={hasReachableBot}
               actionItems={actionItems}
             />
 
