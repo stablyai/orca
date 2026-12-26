@@ -10,7 +10,11 @@ import {
   type GoogleSetupRun,
   type GoogleSetupStep
 } from '../../shared/google/google-setup-run'
-import { GOOGLE_SERVICE_CHOICES, type GoogleServiceChoice } from '../../shared/google/google-scopes'
+import {
+  GOOGLE_SERVICE_CHOICES,
+  googleChoices,
+  type GoogleServiceChoice
+} from '#shared/google/google-scopes'
 import type { GoogleSetupChange } from './google-setup-runs'
 
 const GOOGLE_SETUP_STEPS_SET: ReadonlySet<string> = new Set(GOOGLE_SETUP_STEPS)
@@ -187,7 +191,7 @@ export function recordAnswer(
       run.kind = first
       break
     case 'services':
-      run.services = values.filter(isService)
+      run.services = googleChoices(values.filter(isService))
       break
   }
   run.answers[card] = { values, at: now, ...(actor === 'bot' ? { typed: true as const } : {}) }

@@ -4,13 +4,19 @@ import { inCredentialFileOrder, credentialFileExists } from '../credentials/cred
 // a paired phone or an SSH target.
 import { mkdir, readFile, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   GoogleClientConfigSchema,
   type GoogleClientConfig
 } from '../../shared/google/google-client-config'
-import { GOOGLE_SERVICE_CHOICES, GOOGLE_SERVICES } from '../../shared/google/google-scopes'
+import {
+  GOOGLE_SERVICE_CHOICES,
+  GOOGLE_SERVICES,
+  googleChoices,
+  grantedGoogleChoices
+} from '#shared/google/google-scopes'
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
@@ -29,35 +35,49 @@ const ServiceReadinessSchema = lazyZodSchema(() =>
 )
 
 export const GoogleAccountRecordSchema = lazyZodSchema(() =>
-  z.object({
-    /** The account's key here (`--account`, and later a trigger rule's account). */
-    email: z.string().min(1),
-    /** Google's stable id for the account, which outlives an address change. */
-    sub: z.string().min(1).optional(),
-    /** The client this grant belongs to: a refresh must use it, whatever client is saved now. */
-    client: z.object({ clientId: z.string().min(1), clientSecret: z.string().min(1) }),
-    projectId: z.string().optional(),
-    /** Null once Google ended the grant; the account stays listed for Reconnect. */
-    refreshToken: z.string().min(1).nullable(),
-    accessToken: z.string().min(1).nullable(),
-    expiresAt: z.number(),
-    grantedScopes: z.array(z.string()),
-    /** What the person picked at Connect; a picked service Google didn't grant shows Needs permission. */
-    choices: z.array(z.enum(GOOGLE_SERVICE_CHOICES)).optional(),
-    status: z.enum(['connected', 'reconnect']),
-    reason: z.string().optional(),
-    /** Google's own words when it ended the grant. */
-    googleError: z
-      .object({
-        error: z.string(),
-        subtype: z.string().optional(),
-        description: z.string().optional()
-      })
-      .optional(),
-    services: z.array(ServiceReadinessSchema),
-    checkedAt: z.number().optional(),
-    connectedAt: z.number()
-  })
+  z
+    .object({
+      /** The account's key here (`--account`, and later a trigger rule's account). */
+      email: z.string().min(1),
+      /** Google's stable id for the account, which outlives an address change. */
+      sub: z.string().min(1).optional(),
+      /** The client this grant belongs to: a refresh must use it, whatever client is saved now. */
+      client: z.object({ clientId: z.string().min(1), clientSecret: z.string().min(1) }),
+      projectId: z.string().optional(),
+      /** Null once Google ended the grant; the account stays listed for Reconnect. */
+      refreshToken: z.string().min(1).nullable(),
+      accessToken: z.string().min(1).nullable(),
+      expiresAt: z.number(),
+      grantedScopes: z.array(z.string()),
+      /** What the person picked at Connect; a picked service Google didn't grant shows Needs permission. */
+      choices: z.array(z.enum(GOOGLE_SERVICE_CHOICES)).optional(),
+      status: z.enum(['connected', 'reconnect']),
+      reason: z.string().optional(),
+      /** Google's own words when it ended the grant. */
+      googleError: z
+        .object({
+          error: z.string(),
+          subtype: z.string().optional(),
+          description: z.string().optional()
+        })
+        .optional(),
+      services: z.array(ServiceReadinessSchema),
+      checkedAt: z.number().optional(),
+      connectedAt: z.number(),
+      gmailReadOnly: z.literal(true).optional()
+    })
+    .transform(({ gmailReadOnly, ...record }) => {
+      const choices = record.choices
+      const inferred = grantedGoogleChoices(record.grantedScopes)
+      if (
+        !choices?.includes('gmail') &&
+        !choices?.includes('gmail-readonly') &&
+        (gmailReadOnly || inferred.includes('gmail-readonly'))
+      ) {
+        return { ...record, choices: googleChoices(['gmail-readonly', ...(choices ?? inferred)]) }
+      }
+      return record
+    })
 )
 
 export type GoogleAccountRecord = z.infer<typeof GoogleAccountRecordSchema>
@@ -131,8 +151,32 @@ export async function saveGoogleAccount(
     ) {
       return
     }
-    await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
-    await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(record))
+    await writeGoogleAccount(record)
+  }).then(googleAccountWritten)
+}
+
+async function writeGoogleAccount(record: GoogleAccountRecord): Promise<void> {
+  await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
+  const stored = record.choices?.includes('gmail-readonly')
+    ? {
+        ...record,
+        choices: record.choices.filter((choice) => choice !== 'gmail-readonly'),
+        gmailReadOnly: true
+      }
+    : record
+  await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(stored))
+}
+
+export async function saveRecoveredGmailReadiness(
+  expected: GoogleAccountRecord,
+  gmail: GoogleAccountRecord['services'][number]
+): Promise<void> {
+  await inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+    const current = valueOf(await readJson(accountPath(expected.email), GoogleAccountRecordSchema))
+    if (!current || !isDeepStrictEqual(current, expected)) {
+      return
+    }
+    await writeGoogleAccount({ ...current, services: [...current.services, gmail] })
   }).then(googleAccountWritten)
 }
 

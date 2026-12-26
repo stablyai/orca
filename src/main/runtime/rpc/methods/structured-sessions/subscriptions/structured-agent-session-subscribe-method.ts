@@ -9,7 +9,10 @@ import {
   backgroundTaskSubscriberProjection,
   projectBackgroundTaskEvent
 } from '../history/structured-agent-session-background-task-capability'
-import { projectTurnItemEvent } from '../history/structured-agent-session-turn-item-capability'
+import {
+  prepareGooglePhoneProjection,
+  projectTurnItemEvent
+} from '../history/structured-agent-session-turn-item-capability'
 import { requireInstalledStructuredHost as requireInstalledHost } from '../creation/structured-agent-session-gate'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 import { structuredAgentSessionSubscriptionId as subscriptionIdFor } from './structured-agent-session-subscription-id'
@@ -46,6 +49,13 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
     })
     if (stream.isClosed()) {
       return
+    }
+    const readiness = prepareGooglePhoneProjection(ctx)
+    if (readiness) {
+      await readiness
+      if (stream.isClosed()) {
+        return
+      }
     }
     const projectBackgroundTasks = backgroundTaskSubscriberProjection(ctx)
     // Resolve once registered; the opening snapshot follows on the stream. A racing close disposes it.

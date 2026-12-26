@@ -42,15 +42,21 @@ async function botDefaultAccount(access: BotGoogleAccess): Promise<string | null
  *  sees them all. */
 export async function readGoogleStatus(
   connect: GoogleConnect,
-  { check }: { check?: boolean },
+  mode: 'stored' | 'recover' | 'check',
   runtime: OrcaRuntimeService,
   caller: ReturnType<typeof botOfToken>
 ): Promise<GoogleStatusView> {
   const access = caller.kind === 'bot' ? botGoogleAccess(caller.bot) : null
   const only = access ? botGoogleAccountFilter(access) : undefined
-  const [accounts, clientKey] = check
-    ? await Promise.all([connect.checkAccounts(only), connect.checkClient()])
-    : [await connect.accounts(), await connect.clientCheck()]
+  const [accounts, clientKey] =
+    mode === 'check'
+      ? await Promise.all([connect.checkAccounts(only), connect.checkClient()])
+      : [
+          await (mode === 'recover'
+            ? connect.accounts({ recoverMissingGmail: true, only })
+            : connect.accounts()),
+          await connect.clientCheck()
+        ]
   const defaultAccount =
     access && only ? await botDefaultAccount(access) : await connect.defaultAccount()
   return {

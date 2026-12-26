@@ -9,6 +9,8 @@ export const GOOGLE_CONNECT_RUNTIME_CAPABILITY = 'google.connect.v1' as const
 export const GOOGLE_TRIGGERS_RUNTIME_CAPABILITY = 'google.triggers.v1' as const
 /** The host starts a Google setup that makes a new app beside the one it has. */
 export const GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY = 'google.setupNewApp.v1' as const
+/** Both host and phone understand read-only Gmail in Google setup. */
+export const GOOGLE_GMAIL_READONLY_CAPABILITY = 'google.gmailReadOnly.v1' as const
 /** Host serves google.bot.connected: a Connect card's sign-in reaches the bot as a hidden card answer. */
 export const GOOGLE_CONNECTED_ANSWER_RUNTIME_CAPABILITY = 'google.connectedAnswer.v1' as const
 /** Host keeps a bot's chosen Google accounts; an older host drops the list and grants every account. */
@@ -47,6 +49,7 @@ export type GoogleAccountView = {
   /** Google's own words for why it ended the sign-in. */
   googleError?: string
   services: GoogleServiceReadiness[]
+  choices?: readonly GoogleServiceChoice[]
   checkedAt?: number
   connectedAt: number
   /** The app it signed in through (never its secret); absent from an older host. */

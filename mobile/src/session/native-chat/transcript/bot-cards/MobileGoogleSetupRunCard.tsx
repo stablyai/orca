@@ -81,7 +81,7 @@ export function MobileGoogleSetupRunCard({
     () => googleSetupAnsweredServices(run) ?? FIRST_PICKS
   )
   const sheet = useMobileNativeChatDetailsSheet()
-  const signIn = useMobileGoogleSetupSignIn(scope)
+  const { signIn, readOnlyAvailable } = useMobileGoogleSetupSignIn(scope)
   const face = mobileGoogleSetupFace(run, blocker, card, changing)
   const stuck = useMobileGoogleSetupBlocker(scope, 'blocker' in face ? face.blocker : null, signIn)
   const send = (which: GoogleSetupCard, values: string[]) => (): void =>
@@ -207,13 +207,14 @@ export function MobileGoogleSetupRunCard({
             bot: botName
           }),
           text: t(
-            'chat.botCards.google.services.changesToo',
-            'It can read and change what you pick.'
+            'chat.botCards.google.services.chooseAccess',
+            'Choose services and access levels.'
           ),
           actions: [
             {
               label: t('chat.botCards.google.continue', 'Continue'),
-              disabled: picked.length === 0,
+              disabled:
+                picked.length === 0 || (!readOnlyAvailable && picked.includes('gmail-readonly')),
               pending: busy,
               onPress: send('services', picked)
             }
@@ -223,6 +224,7 @@ export function MobileGoogleSetupRunCard({
               picked={picked}
               onChange={setPicked}
               disabled={busy}
+              readOnlyAvailable={readOnlyAvailable}
               fontScale={fontScale}
             />
           )

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { GoogleServiceChoice } from '../../../../../../src/shared/google/google-scopes'
+import { GOOGLE_GMAIL_READONLY_CAPABILITY } from '../../../../../../src/shared/google/google-connect-types'
 import { googleReadyChoices } from '../../../../../../src/shared/google/google-setup-card-view'
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
@@ -14,16 +15,17 @@ import { GOOGLE_LINE_MARK, type MobileGoogleSetupScope } from './MobileGoogleSet
 
 /** Opens this phone's Google sign-in for the setup, as Reconnect does in the bot's settings; null where
  *  the host signs in only on the computer. */
-export function useMobileGoogleSetupSignIn({
-  botId,
-  run
-}: MobileGoogleSetupScope): (() => void) | null {
+export function useMobileGoogleSetupSignIn({ botId, run }: MobileGoogleSetupScope): {
+  signIn: (() => void) | null
+  readOnlyAvailable: boolean
+} {
   const opener = useBotPanelOpener(botId)
   const takesPhone = useRouteCapability(BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY)
-  if (!opener || !takesPhone) {
-    return null
+  const readOnlyAvailable = useRouteCapability(GOOGLE_GMAIL_READONLY_CAPABILITY)
+  if (!opener || !takesPhone || (!readOnlyAvailable && run.services?.includes('gmail-readonly'))) {
+    return { signIn: null, readOnlyAvailable }
   }
-  return () =>
+  const signIn = () =>
     opener.open({
       settings: {
         kind: 'google-sign-in',
@@ -39,6 +41,7 @@ export function useMobileGoogleSetupSignIn({
         ...(run.kind === 'work' ? {} : { newApp: true })
       }
     })
+  return { signIn, readOnlyAvailable }
 }
 
 /** What the bot can now use, by the host's reading of the account; the chosen services until it reads. */

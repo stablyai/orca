@@ -15,6 +15,13 @@ export const GOOGLE_HOST_COPY = {
   googleSignInPortUnavailable: "Orca couldn't open a local port for Google to return to.",
   googleSignInFailed: 'The Google sign-in failed. Start again in Orca.',
   googleSignInNotStarted: 'The Google sign-in did not start.',
+  googleReadOnlyGrantUnconfirmed:
+    'Google did not report the granted permissions. Reconnect the account to confirm read-only Gmail access.',
+  googleReadOnlyGrantTooBroad:
+    'Google granted broader Gmail access than requested. Reconnect and allow only read-only access.',
+  googleExistingGrantAtRisk:
+    'This sign-in would change the account’s existing access. Reconnect that account to keep its current permissions.',
+  googleReadOnlyPhoneUpdateRequired: 'Update Orca on your phone to continue this Google setup.',
   // `{{page}}` is GOOGLE_CREDENTIALS_PAGE, which every reader fills from its own copy of the constant.
   desktopClientSteps:
     'In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the "OAuth client created" dialog.',

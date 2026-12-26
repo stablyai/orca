@@ -1,7 +1,6 @@
 // `orca google …`: the Google client and accounts kept by the Orca on this computer, and which bots
 // may use them. The host runs the sign-in; this command shows its link and relays a pasted address.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { createInterface } from 'node:readline'
 import type { GoogleClientView } from '../../shared/google/google-client-config'
 import { googleEmailKey } from '../../shared/google/google-bot-accounts'
 import { clientLine, formatGoogleAccount, formatGoogleStatus } from './google-status-format'
@@ -15,7 +14,6 @@ import {
   readInjectedAgentSessionId,
   readInjectedBotToken
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { errorMessage } from '../../shared/errors/error-message'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlagAllowingEmpty,
@@ -33,6 +31,7 @@ import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { relayGoogleSignInPastes } from './google-sign-in-pastes'
 
 export function prepare(ctx: HandlerContext, command: string): void {
   rejectRemoteSelectionFlags(
@@ -77,6 +76,12 @@ export function readServices(value: string | undefined): GoogleServiceChoice[] |
       `--services takes ${GOOGLE_SERVICE_CHOICES.join(', ')} (comma-separated)${unknown.length > 0 ? `, not ${unknown.join(', ')}` : ''}.`
     )
   }
+  if (names.includes('gmail') && names.includes('gmail-readonly')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--services accepts either gmail or gmail-readonly, not both.'
+    )
+  }
   return GOOGLE_SERVICE_CHOICES.filter((choice) => names.includes(choice))
 }
 
@@ -96,35 +101,6 @@ export function readAccounts(value: string | undefined): string[] | undefined {
   return emails
 }
 
-/** Relays each pasted line until one is taken; a refused paste prints why and keeps listening. */
-function relayPastes(
-  ctx: HandlerContext,
-  flowId: string,
-  input: NodeJS.ReadableStream
-): () => void {
-  if (!input.readable) {
-    return () => {}
-  }
-  const lines = createInterface({ input, terminal: false })
-  let sent = false
-  lines.on('line', (line) => {
-    const callbackUrl = line.trim()
-    if (sent || !callbackUrl) {
-      return
-    }
-    void ctx.client
-      .call<GoogleSignInStatus>('google.finishSignIn', { flowId, address: callbackUrl })
-      .then(() => {
-        sent = true
-        process.stderr.write('Got it. Finishing…\n')
-      })
-      .catch((error: unknown) => {
-        process.stderr.write(`${errorMessage(error)}\n`)
-      })
-  })
-  return () => lines.close()
-}
-
 export async function runGoogleConnect(
   ctx: HandlerContext,
   interrupts: AuthInterruptSource = processInterrupts,
@@ -133,41 +109,62 @@ export async function runGoogleConnect(
   prepare(ctx, 'orca google connect')
   const account = getPresentNonBlankStringFlag(ctx.flags, 'account')
   const services = readServices(getPresentNonBlankStringFlag(ctx.flags, 'services'))
-  const started = await ctx.client.call<GoogleSignInStatus>('google.signIn.start', {
-    ...caller(),
-    ...(account ? { account } : {}),
-    ...(services ? { services } : {})
-  })
   const cli = resolveInvokedCliCommand()
-  const done = await driveHostSignIn(ctx, {
-    flow: started.result,
-    methods: { wait: 'google.signIn.wait', cancel: 'google.signIn.cancel' },
-    interrupts,
-    accepts: (waiting) => waiting.prompt !== undefined,
-    onWaiting: async ({ prompt, flowId }) => {
-      if (!prompt) {
-        return
+  let nextAccount = account
+  let started: Awaited<ReturnType<typeof ctx.client.call<GoogleSignInStatus>>>
+  let done: GoogleSignInStatus
+  for (;;) {
+    started = await ctx.client.call<GoogleSignInStatus>('google.signIn.start', {
+      ...caller(),
+      ...(nextAccount ? { account: nextAccount } : {}),
+      ...(services ? { services } : {})
+    })
+    done = await driveHostSignIn(ctx, {
+      flow: started.result,
+      methods: { wait: 'google.signIn.wait', cancel: 'google.signIn.cancel' },
+      interrupts,
+      accepts: (waiting) => waiting.prompt !== undefined,
+      onWaiting: async ({ prompt, flowId }) => {
+        if (!prompt) {
+          return
+        }
+        process.stderr.write(
+          [
+            prompt.browserOpened
+              ? 'Finish connecting Google in your browser. If it did not open, use this link:'
+              : 'Open this link in a browser on any device and sign in to Google:',
+            '',
+            `  ${prompt.authorizeUrl}`,
+            '',
+            "If the browser then ends on a page that can't load, copy that page's address and paste it here.",
+            'Waiting… (Ctrl+C to cancel)',
+            ''
+          ].join('\n')
+        )
+        return relayGoogleSignInPastes(ctx, flowId, input)
+      },
+      interrupted: {
+        finished: `Interrupted, but Google had already connected. See it with \`${cli} google status\`; \`${cli} google disconnect\` undoes it.`,
+        unconfirmed: `Interrupted, and this computer didn't confirm the sign-in stopped. Run \`${cli} google status\` to check.`
       }
+    })
+    const retryAccount = done.errorParams?.retryAccount
+    if (
+      !account &&
+      !services &&
+      !nextAccount &&
+      done.phase === 'failed' &&
+      done.errorCode === 'googleExistingGrantAtRisk' &&
+      retryAccount
+    ) {
       process.stderr.write(
-        [
-          prompt.browserOpened
-            ? 'Finish connecting Google in your browser. If it did not open, use this link:'
-            : 'Open this link in a browser on any device and sign in to Google:',
-          '',
-          `  ${prompt.authorizeUrl}`,
-          '',
-          "If the browser then ends on a page that can't load, copy that page's address and paste it here.",
-          'Waiting… (Ctrl+C to cancel)',
-          ''
-        ].join('\n')
+        'The selected account has different Gmail access. Sign in again to keep its choice.\n'
       )
-      return relayPastes(ctx, flowId, input)
-    },
-    interrupted: {
-      finished: `Interrupted, but Google had already connected. See it with \`${cli} google status\`; \`${cli} google disconnect\` undoes it.`,
-      unconfirmed: `Interrupted, and this computer didn't confirm the sign-in stopped. Run \`${cli} google status\` to check.`
+      nextAccount = retryAccount
+      continue
     }
-  })
+    break
+  }
   if (done.phase !== 'signedIn' || !done.account) {
     throw new RuntimeClientError(
       'sign_in_failed',

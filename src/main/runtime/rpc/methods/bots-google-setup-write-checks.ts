@@ -7,12 +7,10 @@ import {
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../shared/google/google-setup-run'
-import type { GoogleStatusView } from '../../../../shared/google/google-connect-types'
-import {
-  googleSetupDoneRefusal,
-  googleSetupKeyBlocker
-} from '../../../../shared/google/google-setup-blocker'
+import { googleSetupAccount, googleSetupDoneRefusal } from '#shared/google/google-setup-blocker'
+import { botGoogleAccess, botMayUseGoogleAccount } from '#shared/google/google-bot-accounts'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
+import { hostGoogle, keyMissing } from './bots-google-setup-blocker'
 import { markGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
 import {
   GoogleSetupError,
@@ -79,31 +77,6 @@ export function applied(
   }
 }
 
-/** This host's saved key and accounts, or null when Google isn't available here. */
-export async function hostGoogle(): Promise<Pick<
-  GoogleStatusView,
-  'client' | 'accounts' | 'clientKey'
-> | null> {
-  const connect = await resolveGoogleConnect()
-  if (!connect) {
-    return null
-  }
-  const clientKey = await connect.clientCheck()
-  return {
-    client: await connect.client(),
-    accounts: await connect.accounts(),
-    ...(clientKey ? { clientKey } : {})
-  }
-}
-
-/** Whether the setup's key isn't in Orca; no Google here means no key. */
-export function keyMissing(
-  run: GoogleSetupRun,
-  google: Awaited<ReturnType<typeof hostGoogle>>
-): boolean {
-  return !google || googleSetupKeyBlocker(run, google) !== null
-}
-
 /** The bot marks client done only once the key reached Orca, so a missed download shows at once. */
 export async function refuseClientDoneWithoutKey(
   botId: string,
@@ -161,7 +134,11 @@ export function requireUnchangedRun(
 }
 
 /** A bot's `done` stands only once Google answers for every chosen service. */
-export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<void> {
+export async function refuseUnfinishedDone(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  run: GoogleSetupRun | null
+): Promise<void> {
   if (run?.state !== 'running') {
     return
   }
@@ -169,11 +146,22 @@ export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<
   if (!connect) {
     throw new InvalidArgumentError("Google isn't available on this computer.")
   }
+  const refreshSelectedAccount = async () => {
+    const saved = run.account ? null : await connect.accounts()
+    const account = run.account || googleSetupAccount(run, saved ?? [])?.email
+    const mayUse = (email: string) => {
+      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      return !!bot && botMayUseGoogleAccount(botGoogleAccess(bot), email)
+    }
+    if (!account || !mayUse(account)) {
+      return saved ?? connect.accounts()
+    }
+    return connect
+      .checkAccounts((email) => email.toLowerCase() === account.toLowerCase() && mayUse(email))
+      .catch(() => connect.accounts())
+  }
   // A fresh read, so a box ticked on a second sign-in counts; the saved one when Google can't be reached.
-  const [accounts, clientKey] = await Promise.all([
-    connect.checkAccounts().catch(() => connect.accounts()),
-    connect.checkClient()
-  ])
+  const [accounts, clientKey] = await Promise.all([refreshSelectedAccount(), connect.checkClient()])
   const google = { client: await connect.client(), accounts, ...(clientKey ? { clientKey } : {}) }
   const refusal = googleSetupDoneRefusal(markGoogleSetupFinishedOutside(run, google), google)
   if (refusal) {
@@ -198,7 +186,7 @@ export async function checkGoogleSetupWrite(
   if (actor === 'bot') {
     await ownerCardOnRefusal(context.runtime, botId, async () => {
       if (params.change.action === 'done') {
-        await refuseUnfinishedDone(checked)
+        await refuseUnfinishedDone(context.runtime, botId, checked)
       }
       await refuseClientDoneWithoutKey(botId, checked, params.change)
     })

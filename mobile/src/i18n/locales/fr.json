@@ -1500,7 +1500,6 @@
         "savedSoFar": "Tout ce qui a été fait est enregistré.",
         "services": {
           "canUse": "Que peut utiliser {{bot}} ?",
-          "changesToo": "Il peut lire et modifier ce que vous choisissez.",
           "findsNames": "Il recherche aussi des noms dans vos contacts."
         },
         "stopSetup": "Arrêter la configuration"

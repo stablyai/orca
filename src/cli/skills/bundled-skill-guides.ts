@@ -997,6 +997,8 @@ const ORCA_CLI_GOOGLE_REFERENCE_MARKDOWN = [
   "",
   "Google commands (Gmail, Calendar, Drive, Docs, Sheets, Contacts) act **as your owner**, like `ORCA linear`.",
   "",
+  "With read-only Gmail access, search and read mail. Drafting, sending, archiving and labeling require broader access.",
+  "",
   "## Commands",
   "",
   "<!-- oxfmt-ignore -->",

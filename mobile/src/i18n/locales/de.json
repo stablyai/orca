@@ -1495,7 +1495,6 @@
         "savedSoFar": "Alles Bisherige ist gespeichert.",
         "services": {
           "canUse": "Was darf {{bot}} verwenden?",
-          "changesToo": "Er kann lesen und ändern, was du auswählst.",
           "findsNames": "Er sucht auch Namen in deinen Kontakten."
         },
         "stopSetup": "Einrichtung stoppen"
