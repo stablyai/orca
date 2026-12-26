@@ -120,7 +120,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
       ...(budgetMinutes !== undefined ? { budgetMinutes } : {}),
       run: getPresentNonBlankStringFlag(flags, 'run'),
-      from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
+      from: await resolveCoordinatorTerminalHandle(flags, client),
       devMode: isDevCliInvocation()
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.

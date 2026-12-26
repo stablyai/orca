@@ -14,7 +14,7 @@ import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-l
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
 import { readOpenWorkerTimeBudgets } from '../worker-dispatch/open-worker-time-budgets'
-import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
 import {
@@ -30,6 +30,10 @@ import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
+import {
+  readAutomationRunsDailyOutcomes,
+  readOrchestrationDailyOutcomes
+} from '../telemetry/orchestration-outcomes-daily-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -47,10 +51,14 @@ const ACTIVE_READER_CACHE_SIZE_KIB = -16384
 let opened: { path: string; connection: OrchestrationDbConnection } | null = null
 const idleShrink = new SqliteIdleShrinkTimer()
 
+function openReadOnly(path: string) {
+  return new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
+}
+
 function connectionFor(path: string): OrchestrationDbConnection {
   if (opened?.path !== path) {
     closeOrchestrationReader()
-    const db = new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
+    const db = openReadOnly(path)
     db.pragma(`cache_size = ${ACTIVE_READER_CACHE_SIZE_KIB}`)
     opened = { path, connection: { db } }
   }
@@ -61,8 +69,13 @@ function connectionFor(path: string): OrchestrationDbConnection {
 export function handleOrchestrationRead(
   request: OrchestrationReaderRequest
 ): OrchestrationReaderResponse {
+  const transient = request.read === 'automationRunsDailyOutcomes'
+  let local: Database.Database | null = null
   try {
-    const connection = connectionFor(request.path)
+    if (transient) {
+      local = openReadOnly(request.path)
+    }
+    const connection = local ? { db: local } : connectionFor(request.path)
     // One snapshot per read, so its queries agree; it ends before the answer leaves.
     connection.db.exec('BEGIN')
     try {
@@ -71,12 +84,16 @@ export function handleOrchestrationRead(
       connection.db.exec('COMMIT')
     }
   } catch (error) {
-    // A connection left inside a transaction would refuse every later read; the next one reopens it.
-    closeOrchestrationReader()
-    return {
-      id: request.id,
-      ok: false,
-      error: errorMessage(error)
+    if (!transient) {
+      // A connection left inside a transaction would refuse every later read; the next one reopens it.
+      closeOrchestrationReader()
+    }
+    return { id: request.id, ok: false, error: errorMessage(error) }
+  } finally {
+    try {
+      local?.close()
+    } catch {
+      // Ignore close errors on transient readonly handles.
     }
   }
 }
@@ -128,6 +145,10 @@ function runRead(
       return readMailboxesHoldingMail(connection, request.args)
     case 'openWorkerTimeBudgets':
       return readOpenWorkerTimeBudgets(connection)
+    case 'orchestrationDailyOutcomes':
+      return readOrchestrationDailyOutcomes(connection, request.args)
+    case 'automationRunsDailyOutcomes':
+      return readAutomationRunsDailyOutcomes(connection.db, request.args)
   }
 }
 

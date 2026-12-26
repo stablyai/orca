@@ -20,7 +20,7 @@ import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-l
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
 import { readOpenWorkerTimeBudgets } from '../worker-dispatch/open-worker-time-budgets'
-import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
 import {
@@ -96,7 +96,13 @@ const IN_PLACE: {
   mailboxesHoldingMail: () => {
     throw new Error('mailboxesHoldingMail needs an orchestration database file')
   },
-  openWorkerTimeBudgets: readOpenWorkerTimeBudgets
+  openWorkerTimeBudgets: readOpenWorkerTimeBudgets,
+  orchestrationDailyOutcomes: () => {
+    throw new Error('orchestrationDailyOutcomes must run on the reader worker thread')
+  },
+  automationRunsDailyOutcomes: () => {
+    throw new Error('automationRunsDailyOutcomes must run on the reader worker thread')
+  }
 }
 
 /** The file a connection reads; empty for an in-memory database. */
@@ -152,6 +158,19 @@ export class OrchestrationReaderClient {
     }
     if (!path) {
       return IN_PLACE[read](connection, args)
+    }
+    return this.readFile(path, read, args, signal)
+  }
+
+  /** Dispatches a read-only query against an explicit database file path, never in-place. */
+  async readFile<K extends OrchestrationReadName>(
+    path: string,
+    read: K,
+    args: OrchestrationReads[K]['args'],
+    signal?: AbortSignal
+  ): Promise<OrchestrationReads[K]['value']> {
+    if (!path) {
+      throw new Error(`orchestration read failed: ${read} requires a database file path`)
     }
     const response = await this.queue.dispatch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.

@@ -33,17 +33,26 @@ export function getKnownRepoWorktreeIds(
   return [...ids]
 }
 
+type OpenTerminalTabs = {
+  tabsByWorktree: Readonly<Record<string, readonly { id: string }[] | undefined>>
+  ptyIdsByTabId: Readonly<Record<string, readonly string[] | undefined>>
+}
+
 /** Terminal tabs that removing this project's host row will close. */
 export function countOpenRepoTerminalTabs(
-  state: RepoWorktreeCatalog & {
-    tabsByWorktree: Readonly<Record<string, readonly { id: string }[] | undefined>>
-    ptyIdsByTabId: Readonly<Record<string, readonly string[] | undefined>>
-  },
+  state: RepoWorktreeCatalog & OpenTerminalTabs,
   projectId: string,
   hostId: string
 ): number {
+  return countOpenTerminalTabs(state, getKnownRepoWorktreeIds(state, projectId, hostId))
+}
+
+export function countOpenTerminalTabs(
+  state: OpenTerminalTabs,
+  workspaceIds: readonly string[]
+): number {
   let count = 0
-  for (const worktreeId of getKnownRepoWorktreeIds(state, projectId, hostId)) {
+  for (const worktreeId of workspaceIds) {
     for (const tab of state.tabsByWorktree[worktreeId] ?? []) {
       if ((state.ptyIdsByTabId[tab.id]?.length ?? 0) > 0) {
         count += 1

@@ -15,7 +15,7 @@ import type {
 } from '../dispatch-context/dispatch-worker-reads'
 import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
 import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
-import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import type {
   LinkedWorkerPrintEntry,
   PrintedRows
@@ -28,6 +28,10 @@ import type {
 } from '../peer-runs/peer-worker-report-queries'
 import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
 import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
+import type {
+  readAutomationRunsDailyOutcomes,
+  readOrchestrationDailyOutcomes
+} from '../telemetry/orchestration-outcomes-daily-read'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -108,6 +112,14 @@ export type OrchestrationReads = {
   openWorkerTimeBudgets: {
     args: Record<string, never>
     value: OpenWorkerTimeBudget[]
+  }
+  orchestrationDailyOutcomes: {
+    args: Parameters<typeof readOrchestrationDailyOutcomes>[1]
+    value: ReturnType<typeof readOrchestrationDailyOutcomes>
+  }
+  automationRunsDailyOutcomes: {
+    args: Parameters<typeof readAutomationRunsDailyOutcomes>[1]
+    value: ReturnType<typeof readAutomationRunsDailyOutcomes>
   }
 }
 
