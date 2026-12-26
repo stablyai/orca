@@ -5,10 +5,9 @@ import {
 import { localLogFileIdentity } from '../../ai-vault/transcripts/local-log-tail-reader'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import { MAX_NOTEBOOK_FILE_BYTES } from '../../../shared/editor/notebooks/notebook-size-limits'
-import {
-  decodeTextWithByteOrderMark,
-  hasUtf16ByteOrderMark
-} from '../../../shared/text/byte-order-mark'
+import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
+import { hasUtf16ByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { readUtf16Text } from './utf16-disk-signature'
 import {
   fileTooLargeError,
   openLocalRegularFile,
@@ -20,17 +19,6 @@ import {
 // Monaco degrades features on large files; a 5MB cap would reject ordinary logs and JSON.
 export const MAX_TEXT_FILE_SIZE = 50 * 1024 * 1024
 export const MAX_PREVIEWABLE_BINARY_SIZE = 50 * 1024 * 1024
-
-export type LocalFileContent = {
-  mediaUrl?: string
-  /** Bytes behind `mediaUrl`, for viewers that no longer see the content. */
-  size?: number
-  content: string
-  isBinary: boolean
-  isImage?: boolean
-  mimeType?: string
-  fileIdentity?: string
-}
 
 /** One open, one handle: the size check, binary probe and read all see the same regular file. */
 export async function readLocalFileContent(
@@ -76,12 +64,9 @@ export async function readLocalFileContent(
       }
     }
     const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
-    const utf16 =
-      options.decodeUtf16Bom && hasUtf16ByteOrderMark(buffer)
-        ? decodeTextWithByteOrderMark(buffer)
-        : undefined
-    if (utf16 !== undefined) {
-      return { content: utf16, isBinary: false }
+    const utf16 = options.decodeUtf16Bom ? await readUtf16Text(buffer) : undefined
+    if (utf16) {
+      return { ...utf16, isBinary: false }
     }
     if (isBinaryBuffer(buffer)) {
       return { content: '', isBinary: true }

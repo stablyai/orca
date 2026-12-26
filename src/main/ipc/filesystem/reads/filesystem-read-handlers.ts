@@ -41,9 +41,9 @@ import { parseRemoteFilePreviewAddress } from '../../../../shared/file-preview/r
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
   readLocalFileContent,
-  readLocalLogSnapshot,
-  type LocalFileContent
+  readLocalLogSnapshot
 } from '../../../filesystem/local-file-io/filesystem-file-content-inspection'
+import type { LocalFileContent } from '../../../../shared/file-content/local-file-content'
 
 export function registerFilesystemReadHandlers(
   context: FilesystemHandlerContext,

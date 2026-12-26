@@ -127,7 +127,7 @@ it('marks a BOM-marked UTF-16 side, whose editor baseline is its text', async ()
   await writeFile(path, Buffer.from(`\uFEFF${utf16Text}edited\n`, 'utf16le'))
   const diff = await getDiff(repo, 'utf16.c', false, false, {})
   expect(diff).toMatchObject({ modifiedHasUtf16Bom: true })
-  expect(await readLocalFileContent(path, { decodeUtf16Bom: true })).toEqual({
+  expect(await readLocalFileContent(path, { decodeUtf16Bom: true })).toMatchObject({
     content: diff.modifiedContent,
     isBinary: false
   })

@@ -31,7 +31,8 @@ it.each([
   await writeFile(path, stored)
   expect(await readLocalFileContent(path, { decodeUtf16Bom: true })).toEqual({
     content: text,
-    isBinary: false
+    isBinary: false,
+    diskSignature: getDiskBaselineSignature(text)
   })
   const baseline = { expectedSignature: getDiskBaselineSignature(text), decodeUtf16Bom: true }
 
