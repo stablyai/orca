@@ -15,7 +15,7 @@ import {
   isBackgroundRefreshSuspended,
   systemPowerGeneration
 } from '../power/system-power-lifecycle'
-import { isHostStoppingOrShuttingDown } from '../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../host/host-shutdown-state'
 import { track } from './client'
 import { HEALTH_SAMPLE_RATE } from './event-sampling'
 

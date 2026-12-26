@@ -53,7 +53,6 @@ export const MainOwnedUiUpdatesSchema = lazyZodSchema(() => {
     })
     .strict()
 })
-
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
     z.object({

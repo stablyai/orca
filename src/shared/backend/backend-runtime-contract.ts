@@ -19,6 +19,10 @@ import {
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
 import {
+  BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
+  BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS
+} from './backend-local-tools-ipc-channels'
+import {
   BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
 } from './backend-desktop-state-ipc-channels'
@@ -93,6 +97,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'agentStatus:getMigrationUnsupportedSnapshot',
   'agentStatus:hasRestartOffers',
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
+  ...BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   ...NOTEBOOK_IPC_CHANNELS,
@@ -143,6 +148,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:awakeLease',
   'preflight:wslDistroRunning',
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
+  ...BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS
 ] as const
