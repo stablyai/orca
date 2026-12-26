@@ -92,6 +92,8 @@ with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sand
 apostrophes, backslashes, $, % or backticks. On Windows, put values and paths in double quotes, not single quotes.
 For a longer report, write a file and add \`--report-path <path>\` to worker_done, with the key results in \`--body\`.
 Only if your coordinator is on another computer, where it cannot open that path, send the report with \`--body-file <path>\`.
+A task's \`--body\` format comes first: send it unchanged, never a summary. If it is one plain line as above, even a
+long one, use \`--body\`. Otherwise use \`--body-file <path>\`, even though that can stop to ask the user.
 
 `
 }
@@ -165,9 +167,10 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # you found, what is left. --outcome failed means only that you could not
   # finish (e.g. no access to the repo). Finished work is succeeded even when
   # results are bad (e.g. tests found bugs); list the problems in --body.
+  # If the task sets a format for this --body, send exactly that, not three sentences.
   # Add --files-modified or --report-path only with real values. You are
   # done when it confirms; if it fails, follow the recovery it prints.
-  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
+  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<text>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note '<status>'
 \`\`\`
