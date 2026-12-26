@@ -39,6 +39,7 @@ const LazyBrowserTabContextMenu = lazyWithRetry(
 
 import { formatBrowserTabUrlLabel, getBrowserTabLabel } from './browser-tab-label'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
+import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { appStoreActions } from '@/store/actions'
 import { TabCloseGlyph } from '../strip/TabCloseGlyph'
 
@@ -98,9 +99,13 @@ export default function BrowserTab({
     ? t('browserTab.controlledByHost', 'Controlled by {{host}}', { host: controllerHost })
     : t('browserTab.agentDriving', 'An agent is using this page')
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
+  const isHtmlFile = isHtmlFilePath(
+    tab.docLocation?.filePath ?? (tab.url.startsWith('file:') ? tab.url.split(/[?#]/, 1)[0] : '')
+  )
   const leadingIcon: TabLeadingIconSpec = {
     kind: 'browser',
     faviconUrl: tab.faviconUrl,
+    isHtmlFile,
     loading: tab.loading && !tab.loadError && !isBlankBrowserUrl(tab.url),
     agentDriving,
     agentDrivingLabel
@@ -239,7 +244,13 @@ export default function BrowserTab({
               title={tabLabel}
               showWhenUnclipped={agentDriving || controllerHost !== null || hasPendingPrompt}
               programNameIsProse={hasPendingPrompt || agentDriving}
-              icon={<BrowserFavicon faviconUrl={tab.faviconUrl} className="size-4" />}
+              icon={
+                <BrowserFavicon
+                  faviconUrl={tab.faviconUrl}
+                  isHtmlFile={isHtmlFile}
+                  className="size-4"
+                />
+              }
               programName={
                 hasPendingPrompt
                   ? pendingPromptLabel

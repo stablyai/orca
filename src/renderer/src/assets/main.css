@@ -201,6 +201,7 @@
   --color-terminal-pane-title-on-light-input-bg: var(--terminal-pane-title-on-light-input-bg);
   --color-terminal-pane-title-on-light-separator: var(--terminal-pane-title-on-light-separator);
   --color-ai-action-accent: var(--ai-action-accent);
+  --color-html-file-icon: var(--html-file-icon);
   --color-status-success: var(--status-success);
   --color-status-success-background: var(--status-success-background);
   --color-status-success-border: var(--status-success-border);
@@ -417,6 +418,8 @@
   --ring: #a1a1a1;
   --terminal-pane-locate: var(--color-blue-600);
   --ai-action-accent: var(--color-violet-500);
+  /* Violet at 87% chroma: a solid tile reads louder than the thin icons beside it. */
+  --html-file-icon: oklch(from var(--color-violet-600) l calc(c * 0.87) h);
   /* Use one question hue across surfaces, distinct from working-yellow. */
   --agent-question: var(--color-orange-600);
   /* The working-state yellow every agent working/monitoring glyph paints. */
@@ -616,6 +619,7 @@
   --ring: #737373;
   --terminal-pane-locate: var(--color-blue-400);
   --ai-action-accent: var(--color-violet-400);
+  --html-file-icon: oklch(from var(--color-violet-300) l calc(c * 0.87) h);
   --agent-question: var(--color-orange-500);
   --agent-working-text: var(--color-yellow-400);
   --agent-question-text: var(--color-orange-300);
