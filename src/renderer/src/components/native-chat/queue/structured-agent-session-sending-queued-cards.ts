@@ -14,11 +14,11 @@ import {
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { translate } from '@/i18n/i18n'
 import type { AgentSessionSendResult } from '../../../../../shared/agent-session/agent-session-wire'
-import { agentSessionWriteFailureText } from '../messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   findStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
-} from '../session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   pendingStructuredAgentSessionSendSettlement,
   stopStructuredAgentSessionPendingSend
@@ -82,10 +82,9 @@ export function pendingSendsOutsideQueuedCards<
 export function pendingQueueSendsOnTheirWay(
   pending: readonly StructuredAgentSessionPendingSend[],
   heldIds: readonly string[],
-  isWorking: boolean,
   submissions: readonly AgentJournalSubmission[]
 ): StructuredAgentSessionPendingSend[] {
-  if (!isWorking || pending.length === 0) {
+  if (pending.length === 0) {
     return []
   }
   const recorded = handedOffQueuedMessageIds(submissions)

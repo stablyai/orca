@@ -10,7 +10,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import {
   activeAgentNotesSendFailureMessage,
   type ActiveAgentNotesSendResult
@@ -173,7 +173,7 @@ export function ReviewNotesSendMenuContent({
     <>
       <DropdownMenuLabel>
         {mode === 'add-to-chat'
-          ? t('components.native-chat.addSelectionToChat', 'Add to chat')
+          ? t('components.native-chat.addSelectionToChat', 'Add to Chat')
           : t('auto.components.editor.ReviewNotesSendMenuContent.03378aea75', 'Send notes to')}
       </DropdownMenuLabel>
       {placement ? (

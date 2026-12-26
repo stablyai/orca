@@ -41,7 +41,9 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
-  'orca:browserViewModes'
+  'orca:browserViewModes',
+  /** Groups left on Everywhere from other pages, so an open page adds to the current list. */
+  'orca:botGroupItemsEverywhere'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -80,7 +82,9 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
   'orca:nativeChat:recentMentions',
   /** Task sources turned off in the Tasks filter. */
-  'orca:hiddenTaskSources'
+  'orca:hiddenTaskSources',
+  /** Bot groups whose Items list was left on Everywhere. */
+  'orca:botGroupItemsEverywhere'
 ] as const
 
 /**
@@ -102,6 +106,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:browserViewModes',
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',
+  'orca:botGroupItemsEverywhere',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

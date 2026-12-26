@@ -53,9 +53,9 @@ import type { Bot } from '../../../shared/bot-types'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { botShareUsable } from '../../../shared/bots/bot-team-shares'
-import { botHomeOfActsFor, type BotHomeOf } from '../../../shared/bots/bot-home-of'
-import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
+import { botHomeOfActsFor, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 
 // ── 1. Methods ──────────────────────────────────────────────────────────────────────────────────
 
@@ -114,7 +114,7 @@ export type HostWindowCondition = keyof typeof classes.hostWindow.conditional
 export type HostWindowCaller = {
   pairedDeviceId?: string
   pageDeviceOf: (browserPageId: string) => string | null | undefined
-  /** Whether a browser call lands in the caller's own list (`browserTabListOf`). */
+  /** Whether a browser call lands in the caller's own list (`CallerTabLists.browserListOf`). */
   inOwnList?: boolean
 }
 
@@ -179,7 +179,7 @@ const CONDITION_OF = new Map(
   )
 )
 
-/** The workspace a browser call names, whose list `inOwnList` is (`browserTabListOf`). */
+/** The workspace a browser call names, whose list `inOwnList` is (`CallerTabLists.browserListOf`). */
 export function browserTarget(rawParams: unknown): { worktree?: string } {
   const { worktree } = HostWindowParams.safeParse(rawParams).data ?? {}
   return worktree ? { worktree } : {}
@@ -275,11 +275,16 @@ export function selectsInList(
 /** Rule 3: a split focuses its new pane only in the caller's own list; in anyone else's (a teammate's
  *  in a worker workspace or a viewed list) it opens beside, focusing nothing. */
 export function splitFocuses(
-  runtime: { terminalHolderOfHandle(handle: string): TeammateTabListKey | undefined },
+  runtime: {
+    callerTabLists: { terminalHolderOf(handle: string): TeammateTabListKey | undefined }
+  },
   scope: RpcCallerScope | undefined,
   params: { terminal?: string }
 ): boolean {
-  return selectsInList(scope, runtime.terminalHolderOfHandle(params.terminal ?? '') ?? 'host')
+  return selectsInList(
+    scope,
+    runtime.callerTabLists.terminalHolderOf(params.terminal ?? '') ?? 'host'
+  )
 }
 
 export function callerTabPerson(scope: RpcCallerScope | undefined): TabPerson {

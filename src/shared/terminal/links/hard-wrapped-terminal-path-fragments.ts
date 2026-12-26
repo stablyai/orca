@@ -26,6 +26,23 @@ export function isHardWrappedPathContinuation(text: string): boolean {
   return isHardWrappedPathFragment(text) || isIncompleteHardWrappedPathStart(text)
 }
 
+const FILE_LISTING_ROWS = 8
+// One wrapped path can repeat a folder too: `node_modules` nests in itself, and other repeats end their rows in a separator.
+const LISTED_FILE_FOLDER_PATTERN =
+  /^(?:[A-Za-z]:)?[\\/]?(?!node_modules[\\/])[^\\/]+[\\/](?=.*[^\\/]$)/
+
+/** Joining the rows of a file listing costs rows² host checks and finds no file. */
+export function isFileListing(rows: { row: HardWrappedPathFragmentRow }[]): boolean {
+  if (rows.length !== FILE_LISTING_ROWS) {
+    return false
+  }
+  const firstFolder = LISTED_FILE_FOLDER_PATTERN.exec(rows[0].row.text)?.[0]
+  return (
+    firstFolder !== undefined &&
+    rows.every(({ row }) => LISTED_FILE_FOLDER_PATTERN.exec(row.text)?.[0] === firstFolder)
+  )
+}
+
 export function canStartHardWrappedPath(text: string): boolean {
   if (!hasPathSeparator(text)) {
     return false

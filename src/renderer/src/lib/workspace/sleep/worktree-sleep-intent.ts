@@ -3,6 +3,21 @@ const sleepingWorktreeIds = new Set<string>()
 const tearingDownWorktreeIds = new Set<string>()
 const wakeListenersByWorktreeId = new Map<string, Set<() => void>>()
 
+// A tab window keeps showing its slept workspace, so there each pane sleeps until its own resume.
+const paneKeysSleepingInView = new Set<string>()
+
+export function markPaneSleepingInView(paneKey: string): void {
+  paneKeysSleepingInView.add(paneKey)
+}
+
+export function clearPaneSleepingInView(paneKey: string): void {
+  paneKeysSleepingInView.delete(paneKey)
+}
+
+export function isPaneSleepingInView(paneKey: string): boolean {
+  return paneKeysSleepingInView.has(paneKey)
+}
+
 export function markWorktreeSleepIntent(worktreeId: string): void {
   sleepingWorktreeIds.add(worktreeId)
 }

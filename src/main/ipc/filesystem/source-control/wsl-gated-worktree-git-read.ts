@@ -18,7 +18,7 @@ import { findCompanionGitMember } from '../../../runtime/workspaces/task-folder/
 
 /**
  * Resolves a registered worktree and runs its Git read, refusing first when that would boot a
- * stopped WSL distro (E9). `wake` marks a user act (opening a diff, Refresh) that may start it.
+ * stopped WSL distro. `wake` marks a user act (opening a diff, Refresh) that may start it.
  * `taskFolderWorktreeId` also admits a Git member checkout recorded in that Task Folder workspace.
  */
 export async function readWorktreeGitUnlessWslStopped<T>(

@@ -47,7 +47,7 @@ import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 import { appStoreActions } from '@/store/actions'
@@ -285,10 +285,11 @@ function QuickTabBody({
     cardProps,
     parentBranchPrefill
   ])
-  const { createBlocked, handleCreate } = useCreateAfterEmojiShortcodes(
+  const { createBlocked, handleCreate, pendingEmojiShortcodes } = useCreateAfterEmojiShortcodes(
     cardProps,
     createDisabled,
-    createNow
+    createNow,
+    modalData.prefilledNameShortcodes
   )
   const addProject = useComposerHostedAddProject({
     nameInputRef,
@@ -356,6 +357,7 @@ function QuickTabBody({
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
+        pendingEmojiShortcodes={pendingEmojiShortcodes}
         projectLocked={modalData.lockProject === true}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}

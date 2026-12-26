@@ -206,7 +206,18 @@ export async function registerCoreHandlers(
     registerUIHandlers(store)
     registerLazyEmulatorHandlers(
       (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
-      () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false
+      (url) => runtime.getEmulatorBridge()?.getIosDeviceForStreamUrl(url),
+      () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false,
+      () => store.getSettings().mobileEmulatorIosClipboardSync === true,
+      (stop) =>
+        store.onSettingsChanged((updates) => {
+          if (
+            'mobileEmulatorIosClipboardSync' in updates &&
+            updates.mobileEmulatorIosClipboardSync !== true
+          ) {
+            stop()
+          }
+        })
     )
     registerLazyWorkspacePortHandlers(store)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
@@ -226,7 +237,7 @@ export async function registerCoreHandlers(
           import('../wsl/wsl-move-driver-wiring'),
           import('../wsl/lazy-wsl-drive-project-handlers')
         ])
-      registerWslMoveWiring(store, runtime)
+      registerWslMoveWiring(store, runtime, () => lifecycleOptions.getPairedDevices?.() ?? null)
       registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()

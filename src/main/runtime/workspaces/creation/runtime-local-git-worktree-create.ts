@@ -1,5 +1,5 @@
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
-import { normalizeSparseDirectories } from '../../../ipc/repos/sparse-checkout-directories'
+import { normalizeSparseDirectories } from '../../../workspaces/creation/sparse-checkout-directories'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type {

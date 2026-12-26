@@ -1,4 +1,4 @@
-import type { JournalForkInstall } from '../../agent-session-journal/journal-fork-stages'
+import type { JournalForkInstall } from '../../agent-session-journal/forks/journal-fork-stages'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import {
   agentSessionRefusalError,
@@ -108,7 +108,8 @@ export async function importAdoptedTranscript(
       fence: record.lease.runtimeFence,
       operationId: params.envelope.clientOperationId,
       fingerprint: params.envelope.payloadFingerprint,
-      historyOrigin: params.fork.historyOrigin
+      historyOrigin: params.fork.historyOrigin,
+      sourceKeepsSchedules: params.fork.sourceKeepsSchedules
     })
     if (options.uncommittedCreate) {
       return installation
