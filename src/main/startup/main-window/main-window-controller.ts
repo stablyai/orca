@@ -14,7 +14,7 @@ import {
   noteWindowsInstallDirAclProbePending,
   startWindowsInstallDirAclRepairIfPoisoned
 } from '../windows-install-permissions/windows-install-dir-acl-recovery'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import {
   notifyMainWindowBecameVisible,
   notifyMainWindowFocused,

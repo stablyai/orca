@@ -13,6 +13,8 @@ import { EXTRA_FULL_ACCESS_FORMS, type FullAccessForm } from './agent-full-acces
 import { isAgentFullAccessBlocked } from './agent-full-access-policy'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from './tui-agent-permissions'
 
+// OpenCode 2 reads all of these as true.
+const TRUE_SWITCH_VALUE = /^(?:true|yes|on|1|y)$/
 const CODEX_SANDBOX_CONFIG = /^sandbox_mode\s*=\s*["']?danger-full-access["']?$/
 
 function fullAccessForms(agent: TuiAgent): readonly FullAccessForm[] {
@@ -41,7 +43,10 @@ function fullAccessLength(
   const next = tokens[index + 1]
   for (const [flag, value] of forms) {
     if (value === undefined) {
-      if (token === flag || token === `${flag}=true`) {
+      if (
+        token === flag ||
+        (token.startsWith(`${flag}=`) && TRUE_SWITCH_VALUE.test(token.slice(flag.length + 1)))
+      ) {
         return 1
       }
     } else if (token === flag && next === value) {

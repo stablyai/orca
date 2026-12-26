@@ -1,0 +1,87 @@
+import type { AppState } from '@/store/types'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { defineFixture } from '../../component-fixtures/component-fixture'
+import { useWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
+import { WslBridgeOfflineWorkspaceStrip } from './WslBridgeOfflineWorkspaceStrip'
+
+const DISTRO = 'Ubuntu'
+const PATH = `\\\\wsl.localhost\\${DISTRO}\\home\\me\\billing-service`
+
+const strip = ({
+  width = 720,
+  wsl1 = false,
+  path = PATH,
+  worktreePath = path,
+  settingOn = true,
+  statuses = {},
+  distro = DISTRO,
+  open = false
+}: {
+  width?: number
+  wsl1?: boolean
+  path?: string
+  worktreePath?: string
+  settingOn?: boolean
+  statuses?: Record<string, WslHostStatus>
+  distro?: string
+  open?: boolean
+} = {}) => {
+  const store: Partial<AppState> = {
+    repos: [{ id: 'r', path, displayName: 'billing-service', badgeColor: '#6366f1', addedAt: 1 }],
+    wslBridgeOffline: true,
+    wslHostsAcceptNewWork: true,
+    wslHostStatuses: statuses,
+    settings: { ...getDefaultSettings('/home/me'), experimentalWslHosts: settingOn }
+  }
+  return defineFixture({
+    width,
+    store,
+    setup: () => {
+      Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
+      const key = distro.toLowerCase()
+      useWslBridgeDistroRegistry.setState({
+        checked: true,
+        registry: { registered: new Set([key]), wsl1: new Set(wsl1 ? [key] : []) }
+      })
+    },
+    interact: (frame) => {
+      if (open) {
+        const buttons = [...frame.querySelectorAll('button')]
+        buttons.at(-1)?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      }
+    },
+    render: () => (
+      <div className="flex flex-col bg-background">
+        <div className="h-24" />
+        <WslBridgeOfflineWorkspaceStrip worktreeId={`r::${worktreePath}`} />
+      </div>
+    )
+  })
+}
+
+export const move = strip()
+export const moveNarrow = strip({ width: 320 })
+export const wsl1 = strip({ wsl1: true })
+const LONG = 'Ubuntu 24.04 company development image'
+export const wsl1LongNarrow = strip({
+  wsl1: true,
+  width: 320,
+  distro: LONG,
+  path: `\\\\wsl.localhost\\${LONG}\\home\\me\\app`
+})
+export const hostsTurnedOff = strip({ settingOn: false })
+export const removalUnfinished = strip({
+  statuses: {
+    w: {
+      environmentId: 'w',
+      distro: DISTRO,
+      state: 'closed',
+      detail: null,
+      removalPending: true
+    }
+  }
+})
+export const windowsDrive = strip({ path: `\\\\wsl.localhost\\${DISTRO}\\mnt\\c\\src\\app` })
+export const driveProjectWorkspace = strip({ path: 'C:\\src\\app', worktreePath: PATH })
+export const menuOpen = strip({ open: true })

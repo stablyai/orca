@@ -2,7 +2,7 @@
 import { createContext, useContext } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { BotSettingsPage } from './bot-settings-place'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 
 /** True while the bot's host is unreachable: rows still open their subpage; their end controls are off. */
 export const SettingsControlsOffContext = createContext(false)

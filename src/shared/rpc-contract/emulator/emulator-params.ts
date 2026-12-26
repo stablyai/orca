@@ -150,11 +150,18 @@ export const PermissionsParams = lazyZodSchema(() =>
     })
 )
 
-export const AxParams = lazyZodSchema(() =>
+export const ScreenshotParams = lazyZodSchema(() =>
   z.object({
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
+  })
+)
+
+export const AxParams = lazyZodSchema(() =>
+  ScreenshotParams.extend({
+    /** Give up on a slow iOS read sooner than the host's own limit. */
+    readTimeoutMs: z.number().int().positive().max(20_000).optional()
   })
 )
 
@@ -168,8 +175,6 @@ export const OpenUrlParams = lazyZodSchema(() =>
     worktree: z.string().optional()
   })
 )
-
-export const ScreenshotParams = AxParams
 
 export const ReadCaptureParams = lazyZodSchema(() =>
   z.object({

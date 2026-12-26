@@ -9,9 +9,9 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
-import { botHomeRoots, botHomes, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botHomeRoots, botHomes, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ExternalConversationLink
@@ -33,11 +33,14 @@ import {
   readSessionParties,
   type SessionPartyReader
 } from '../../runtime/orchestration/addressing/session-party-reader'
-import { botChatRecordEmpty, botChatRecordRow } from '../../runtime/rpc/methods/bots-chats'
-import { automationRuns, type BotActivityHost } from '../bot-activity-host'
+import {
+  botChatRecordEmpty,
+  botChatRecordRow
+} from '../../runtime/rpc/methods/bots/chats/chat-list'
+import { automationRuns, type BotActivityHost } from '../work/bot-activity-host'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
-import { BotDispatchPlacement } from '../bot-chat-dispatches'
+import { BotDispatchPlacement } from '../work/bot-chat-dispatches'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
 import {

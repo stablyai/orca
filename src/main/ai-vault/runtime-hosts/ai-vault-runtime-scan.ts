@@ -96,6 +96,9 @@ function runtimeScanArgs(
   if (listArgs?.includeAntigravityIdeSessions === true) {
     scanArgs.includeAntigravityIdeSessions = true
   }
+  if (listArgs?.includeArchived === true) {
+    scanArgs.includeArchived = true
+  }
   return scanArgs
 }
 

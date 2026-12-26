@@ -42,6 +42,28 @@ it('rolls back a failed command while later commands see preceding successful wr
   expect(db.isTransaction).toBe(false)
 })
 
+it('persists queued chat messages once and in order after two busy timeouts', async () => {
+  const { db, batch } = fixture()
+  const busy = () => {
+    throw Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR', errcode: 5 })
+  }
+  vi.spyOn(db, 'exec').mockImplementationOnce(busy).mockImplementationOnce(busy)
+
+  await batch.run(
+    ['start', 'end'],
+    (text) => {
+      db.prepare('INSERT INTO writes (value) VALUES (?)').run(text)
+    },
+    'normal',
+    'retry'
+  )
+
+  expect(db.prepare('SELECT value FROM writes ORDER BY id').all()).toEqual([
+    { value: 'start' },
+    { value: 'end' }
+  ])
+})
+
 it('leaves newly admitted work for a new drain', async () => {
   const { db, batch } = fixture()
   const admitted = [1]

@@ -14,6 +14,7 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   requires: terminalCreateFeatureRequirement,
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: CreateTerminalTab,
   handler: async (params, context) => {
     const { runtime, signal, clientKind, clientCapabilities } = context
@@ -31,7 +32,7 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
             runtime.ensureStructuredAgentSessionHost()
           ))
     }
-    return runtime.createMobileSessionTerminal(params.worktree, {
+    return runtime.parts.mobileTerminals.createMobileSessionTerminal(params.worktree, {
       ...(params.sourceChatFork ? { sourceChatFork: params.sourceChatFork } : {}),
       terminalImageViewerSupported: terminalImageViewerSupported(context),
       afterTabId: params.afterTabId,

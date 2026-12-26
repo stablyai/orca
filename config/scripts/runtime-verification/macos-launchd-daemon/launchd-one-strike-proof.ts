@@ -2,15 +2,15 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/runtime/bun-aot-runtime-boot'
+import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/bun-runtime/bun-aot-runtime-boot'
 import {
   daemonJitSelection,
   prepareStagedBunAotHelpers
-} from '../../../../src/main/runtime/bun-aot-staged-rollout'
+} from '../../../../src/main/bun-runtime/bun-aot-staged-rollout'
 import {
   prestageDaemonJitRuntime,
   startDaemonJitDelivery
-} from '../../../../src/main/runtime/daemon-jit-delivery'
+} from '../../../../src/main/bun-runtime/daemon-jit-delivery'
 import {
   resolveDaemonJitRuntimePath,
   setInstalledBunAotRuntimePath
@@ -37,7 +37,7 @@ export async function startApp(version: string): Promise<void> {
   profile.version = version
   writeFileSync(
     join(profile.userData, 'bun-aot-staged-helpers-policy-stable.json'),
-    JSON.stringify({ revision: 1_000, helpers: { 'macos-daemon-v2': { rolloutPercent: 0 } } })
+    JSON.stringify({ revision: 1_000, helpers: { 'macos-daemon-v3': { rolloutPercent: 0 } } })
   )
   setInstalledBunAotRuntimePath(join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime'))
   await prepareStagedBunAotHelpers({
@@ -66,7 +66,7 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
   } else {
     await prestageDaemonJitRuntime(JIT_VERSION)
     check(
-      await hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, 'macos-daemon-v2'),
+      await hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, 'macos-daemon-v3'),
       `a helper that ${kind} in its self-check is refused before the update`
     )
   }

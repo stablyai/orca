@@ -3,7 +3,7 @@
 import { askedByLine, withAskedBy, type BotWriteTurn } from '../../bots/access/bot-owner-writes'
 import { readGoogleRefusal } from '../../bots/connectors/bot-google-access'
 import { botOfToken } from '../../bots/access/bot-of-caller'
-import { botOfSession } from '../../bots/bot-session-tabs'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { googleApi, type GoogleApi } from '../../google/google-api-client'
 import { listGoogleAccounts, readGoogleDefaultAccount } from '../../google/google-credential-store'
 import { gmailLinksAccount } from '../../google/google-gmail-ref'
@@ -15,7 +15,7 @@ import {
   googleAccountNotAllowed
 } from '../../../shared/google/google-bot-accounts'
 import { InvalidArgumentError, type RpcContext } from './core'
-import { readBotWriteTurn } from './methods/bot-write-turn'
+import { readBotWriteTurn } from './methods/bots/access/write-turn'
 
 type GoogleCaller = { botToken?: string; callerSessionId?: string }
 

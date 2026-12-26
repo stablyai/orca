@@ -3,10 +3,13 @@
 // non-needs-you open items, Closed pages, counts, item links, worker joins and `.git/HEAD` reads.
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChangeKind, BotChangeScope } from '../../../../../shared/bots/bot-change-scope'
+import type {
+  BotChangeKind,
+  BotChangeScope
+} from '../../../../../shared/bots/core/bot-change-scope'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import { mergeNamedBotItems } from '../../../../../shared/bots/items/bot-item-merge'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-notice-parts'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 import {
@@ -19,7 +22,7 @@ import {
   useBotHostReadPending,
   useBotHostReadState
 } from '@/components/bots/hosts/use-bot-host-read-state'
-import { KEPT_COMPACT_ITEM_LISTS } from '@/components/bots/items/bot-items-kept-cache'
+import { KEPT_COMPACT_ITEM_LISTS } from '@/components/bots/items/list/bot-items-kept-cache'
 
 export type BotNeedsYouItemsRead = BotItemsListRead
 

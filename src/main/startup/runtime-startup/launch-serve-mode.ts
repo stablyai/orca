@@ -19,7 +19,7 @@ import { scheduleAllPendingHistoryTreeRemovals } from '../../pty/history/termina
 import { startDesktopPushService } from '../cloud-startup/main-process-push-startup'
 import { connectMainProcessConnectorCloud } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { setupHeadlessServeAutoUpdater } from '../../updater/lifecycle/main-window-updater'
 import { preserveStateBeforeUpdateRestart } from '../../core-desktop/update-restart-preservation'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
@@ -63,10 +63,10 @@ export async function launchServeMode(
     prepareCodexSessionResumeForLaunch,
     { onCodexHomePtySpawned: handleCodexHomePtySpawned, onPtyExit: handlePtyExit }
   )
-  await runtime.refreshRestoredOrchestrationAuthority()
-  await runtime.reconcileLegacyWorkerTerminals()
+  await runtime.parts.recovery.refreshRestoredOrchestrationAuthority()
+  await runtime.parts.recovery.reconcileLegacyWorkerTerminals()
   runtime.startupWorkerAuthority.finish()
-  void runtime.reportWorkerStopsAcrossRestartOnce()
+  void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
   // Main places unshown live terminals before any client attaches.
 
   await placeUnshownLiveTerminalsBestEffort(runtime)
