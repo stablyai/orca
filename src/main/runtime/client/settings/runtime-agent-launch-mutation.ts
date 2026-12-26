@@ -1,12 +1,12 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { haveSameDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import {
   agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings,
   type AgentLaunchSettings,
   type AgentLaunchSettingsMutation
-} from '../../../../shared/agent-launch/choices/agent-launch-settings'
+} from '#shared/agent-launch/choices/agent-launch-settings'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
 
 type AgentLaunchMutationStore = Pick<
