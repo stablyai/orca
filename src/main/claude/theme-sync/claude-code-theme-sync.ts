@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   access,
   constants,
+  lstat,
   mkdir,
   readFile,
   realpath,
@@ -62,7 +63,11 @@ async function themeWritePath(path: string): Promise<string> {
   )
 }
 
-function isBrokenLink(path: string): Promise<boolean> {
+async function isBrokenLink(path: string): Promise<boolean> {
+  // Absent because the config folder itself is unavailable: not a link, so its restore stays pending.
+  if (!(await lstat(path).catch(() => null))?.isSymbolicLink()) {
+    return false
+  }
   return resolveLinkedWritePath(path).then(
     () => false,
     (error: unknown) => isDefinitiveAbsence(error) || hasErrorCode(error, 'ELOOP')
