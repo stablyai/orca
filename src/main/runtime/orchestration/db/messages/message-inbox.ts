@@ -1,7 +1,10 @@
 import { OrchestrationStore } from '../orchestration-store'
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
 import { noteQuestionEdge } from './question-edges'
-import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
+import {
+  resetRunMailboxAudienceCache,
+  schedulePruneReadMessagesFromAudienceCache
+} from './run-mailbox-audience-cache'
 import type { MessageType, MessageRow } from '../orchestration-records'
 import { exposeMessageTimestamps, exposeMessageListTimestamps } from '../utc-timestamp'
 import { addLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
@@ -137,6 +140,11 @@ export class MessageInboxStore extends OrchestrationStore {
        WHERE id = ?`
         )
         .run(`Rejected ${message.type}: ${message.subject}`, body, payload, messageId)
+      // Cached readers hold its old type and priority, or have scanned past its new place.
+      if (message.read === 0) {
+        resetRunMailboxAudienceCache(this.orchestration, message.to_handle)
+        resetRunMailboxAudienceCache(this.orchestration, `direct:${message.to_handle}`)
+      }
       return this.getMessageById(messageId)
     })
   }

@@ -312,6 +312,19 @@ describe('orchestration.check audience isolation on bound external conversations
     expect(third.messages.map((m) => m.id)).toEqual(older.slice(97))
   })
 
+  it('still shows a report rejected after the scan passed it', async () => {
+    const { db, ctx, run, addRunMessage, pointerOpenerFor } = setupBoundEnv()
+    const reports = Array.from({ length: 102 }, (_, index) => addRunMessage('connector', index).id)
+    const high = addRunMessage('connector', 102, { priority: 'high' })
+    activeOpener = pointerOpenerFor(high, 'item-card-connector')
+    const peek = { run: run.id, terminal: SESSION_HANDLE, peek: true }
+    const seen = async () => (await callCheck(peek, ctx)).messages.map((m) => m.id)
+    expect(await seen()).toEqual([...reports.slice(0, 99), high.id])
+
+    db.inbox.convertLifecycleMessageToRejection(reports[101]!, 'refused', 'late')
+    expect(await seen()).toEqual([...reports.slice(0, 98), reports[101], high.id])
+  })
+
   it('recovers when a cross-audience outstanding delivery sits ahead of matching mail', async () => {
     const { db, ctx, run, mailbox, addRunMessage, pointerOpenerFor } = setupBoundEnv()
     const orcaMsg = addRunMessage('orca', 0)
