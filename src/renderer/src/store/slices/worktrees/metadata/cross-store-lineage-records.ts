@@ -4,6 +4,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { readInlineFolderLineage } from '../../../../../../shared/worktree/lineage/folder-lineage-parents'
 import { getIndexedAllWorktrees } from '../listing/worktree-catalog-index'
 import type { AppState } from '../../../types'
+import type { WorkspaceLineage } from '../../../../../../shared/worktree/lineage-types'
 
 export type CrossStoreLineageInputs = Pick<
   AppState,
@@ -12,6 +13,8 @@ export type CrossStoreLineageInputs = Pick<
   | 'crossStoreLineageByStoreKey'
   | 'ownLineageInstallationId'
   | 'removedRuntimeEnvironmentIds'
+  // Required: a caller omitting it thrashes the shared parent cache mid-drop (React #185).
+  | 'pendingSidebarParents'
 > &
   Partial<Pick<AppState, 'workspaceLineageByChildKey' | 'folderWorkspaces'>>
 
@@ -49,7 +52,8 @@ export function hasFolderParentRecords(
   if ((folderWorkspaces?.length ?? 0) === 0) {
     return false
   }
-  const byChild = state.workspaceLineageByChildKey
+  const byChild: Readonly<Record<string, WorkspaceLineage>> | undefined =
+    state.workspaceLineageByChildKey
   if (byChild) {
     for (const key in byChild) {
       if (Object.hasOwn(byChild, key) && byChild[key].parentWorkspaceKey.startsWith('folder:')) {

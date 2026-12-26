@@ -3,6 +3,7 @@
 !include "${__FILEDIR__}\orca-process-check.nsh"
 !include "${__FILEDIR__}\orca-user-path-cleanup.nsh"
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
+!include "${__FILEDIR__}\orca-install-directory.nsh"
 
 !ifndef BUILD_UNINSTALLER
   Var /GLOBAL orcaPreviousDisplayVersion
@@ -10,6 +11,7 @@
   ; Capture the installed DisplayVersion before uninstallOldVersion removes the key so a bridge
   ; build can detect first launch right after updating from a pre-bridge release (< 1.4.307).
   !macro customInit
+    !insertmacro ORCA_INIT_INSTALL_DIRECTORY
     StrCpy $orcaPreviousDisplayVersion ""
     ReadRegStr $orcaPreviousDisplayVersion SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
     !ifdef UNINSTALL_REGISTRY_KEY_2
@@ -107,6 +109,9 @@
     StrCpy $R0 $R4 "" $R2
     ${if} $R0 == $R1
       !insertmacro ORCA_REWRITE_SHORTCUT $R5
+    ${elseIf} $orcaPreviousInstallDir != $INSTDIR
+    ${andIf} $R4 == "$orcaPreviousInstallDir\${APP_EXECUTABLE_FILENAME}"
+      !insertmacro ORCA_REWRITE_SHORTCUT $R5
     ${endIf}
   ${endIf}
   Pop $R5
@@ -131,6 +136,7 @@
   ; Why: Explorer caches the association list until told otherwise.
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
   !ifndef BUILD_UNINSTALLER
+    !insertmacro ORCA_FOLLOW_MOVED_INSTALL
     ; COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
     ; Sync filename with WINDOWS_UPDATE_ORIGIN_FILENAME in src/main/updater/windows-bridge-onehop/config.ts.
     Delete "$INSTDIR\resources\windows-update-origin.txt"

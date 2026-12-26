@@ -1,5 +1,5 @@
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
-import { canonicalizeFileExplorerWatchPath } from './file-explorer-watch-path'
+import { canonicalizeFileExplorerWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import type { BatchPathFate } from './file-explorer-watcher-reconcile'
 import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {

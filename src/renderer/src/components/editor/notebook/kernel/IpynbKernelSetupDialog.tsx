@@ -17,7 +17,7 @@ import { basename } from '@/lib/path'
 import { notebookVenvParent } from '../../../../../../shared/editor/notebooks/notebook-venv-location'
 import { cancelSetup, createVirtualEnvironment, installIpykernel } from './ipynb-kernel-session'
 import { ipykernelInstallCommand, venvSetupCommand } from './ipynb-kernel-setup-commands'
-import type { KernelSetup } from './ipynb-kernel-store'
+import type { KernelSetup } from '@/lib/editor/notebook/ipynb-kernel-store'
 
 type SetupMode = 'install' | 'venv' | 'installing' | 'creating-venv'
 

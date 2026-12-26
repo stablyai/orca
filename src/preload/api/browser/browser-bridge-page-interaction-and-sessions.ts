@@ -19,6 +19,8 @@ import {
   type BrowserAgentViewportEvent
 } from '../../../shared/browser/automation/browser-agent-activity-contract'
 import {
+  BROWSER_HOST_PIXEL_RATIO_CHANNEL,
+  BROWSER_SCREENCAST_FIT_SCALE_CHANNEL,
   BROWSER_SCREENCAST_VIEWPORT_CHANNEL,
   BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL,
   type BrowserScreencastHostViewportEvent
@@ -107,6 +109,12 @@ export const browserPageInteractionAndSessionsApi = {
     ) => callback(data)
     return subscribeToIpc(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
   },
+  reportHostDevicePixelRatio: (ratio: number): void => {
+    ipcRenderer.send(BROWSER_HOST_PIXEL_RATIO_CHANNEL, ratio)
+  },
+  reportScreencastFitScale: (guestId: number, scale: number): void => {
+    ipcRenderer.send(BROWSER_SCREENCAST_FIT_SCALE_CHANNEL, { guestId, scale })
+  },
   screencastViewportReady: (token: string): void => {
     ipcRenderer.send(BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL, { token })
   },
@@ -145,11 +153,16 @@ export const browserPageInteractionAndSessionsApi = {
     return subscribeToIpc('browser:pane-focus', listener)
   },
   onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
+    callback: (event: {
+      browserPageId: string
+      url: string
+      activate?: boolean
+      referrerToken?: string
+    }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; url: string; activate?: boolean }
+      data: { browserPageId: string; url: string; activate?: boolean; referrerToken?: string }
     ) => callback(data)
     return subscribeToIpc('browser:open-link-in-orca-tab', listener)
   },

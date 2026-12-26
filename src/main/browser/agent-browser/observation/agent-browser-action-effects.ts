@@ -2,7 +2,6 @@ import { redactKagiSessionToken } from '../../../../shared/browser/navigation/br
 import { setTimeout as delay } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import type { BrowserActionEffects } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { BrowserPageEvent } from '../../guest-lifecycle/page-activity/browser-page-events'
 import { readPageChange } from './agent-browser-snapshot-delta'
 import { isLoadingMainFrame } from '../commands/agent-browser-navigation-settle'
@@ -10,6 +9,7 @@ import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-request
 import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 import { applyActionAuthEffects, type BrowserAuthNoticeProfile } from './browser-auth-notice'
 import { waitForDomQuiet } from './agent-browser-dom-quiet'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Settle like ChatGPT's browser: wait for a started navigation, then for a short DOM-quiet window.
 const NAVIGATION_START_GRACE_MS = 50
@@ -30,7 +30,7 @@ export type ActionEffectsHost = {
   httpStatus: () => number | null
   authNoticeProfile: () => BrowserAuthNoticeProfile
   /** True while the page may show text the agent must never read; effects then carry no `page`. */
-  withholdsPageText: () => boolean
+  withholdsPageText: () => Promise<boolean>
   /** False until this helper session has a `snapshot --delta` baseline to diff against. */
   hasDeltaBaseline: () => boolean
   forgetDeltaBaseline: () => void
@@ -68,7 +68,7 @@ export async function runWithActionEffects<T>(
     }
     const result = await action()
     const effects = await settle(host, watch, events, start, startTabs)
-    return isRecord(result) ? { ...result, effects: withoutStated(effects, result) } : result
+    return isPlainRecord(result) ? { ...result, effects: withoutStated(effects, result) } : result
   } finally {
     watch.stop()
     unobserve()
@@ -141,13 +141,14 @@ async function settle(
   const effects: BrowserActionEffects = { settled: false }
   // The read can wait its turn behind other pages' reads, so the page is described only after it.
   let reply: unknown
-  const reading = liveGuest()
+  const navigations = watch.navigations()
   // A replacement guest was never admitted for this caller, so only the original is read.
-  if (reading && reading.id === start.guestId && !host.withholdsPageText()) {
-    host.admit(reading.id)
-    const navigations = watch.navigations()
-    // Unread: no `page`, so the agent snapshots.
-    reply = await host.snapshotDelta().catch(() => undefined)
+  if (liveGuest()?.id === start.guestId && !(await host.withholdsPageText())) {
+    if (liveGuest()?.id === start.guestId && watch.navigations() === navigations) {
+      host.admit(start.guestId)
+      // Unread: no `page`, so the agent snapshots.
+      reply = await host.snapshotDelta().catch(() => undefined)
+    }
     if (watch.navigations() !== navigations) {
       // A navigation began meanwhile: the reading may be of either document, and the quiet is the old one's.
       reply = undefined
@@ -171,7 +172,7 @@ async function settle(
     const stillLoading = loading || (replaced && isLoadingMainFrame(current))
     // An unfinished navigation would show the outgoing document; a guest replaced or a page
     // withheld since the read began is not the one read.
-    if (!replaced && !stillLoading && !host.withholdsPageText()) {
+    if (!replaced && !stillLoading && !(await host.withholdsPageText())) {
       effects.page = readPageChange(reply)
     }
     if (stillLoading) {
@@ -193,7 +194,7 @@ async function settle(
         httpStatus: host.httpStatus(),
         crossDocumentNavigated,
         urlChanged,
-        skipDomProbe: host.withholdsPageText(),
+        skipDomProbe: await host.withholdsPageText(),
         profile: host.authNoticeProfile(),
         isCurrentGuest: () => liveGuest()?.id === current.id,
         isStillLoading: () => {

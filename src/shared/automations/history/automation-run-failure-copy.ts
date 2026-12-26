@@ -36,6 +36,7 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   agentNeverStarted: 'Automation agent never started after the prompt was submitted.',
   agentNoCompletion: 'Automation agent did not report completion.',
   agentInterrupted: 'The agent was interrupted before it finished this run.',
+  agentStoppedOnError: '{{agent}} stopped on an error before it finished this run.',
   watchTimedOut: 'Orca stopped watching this run after 6h without a completion signal.',
   agentDidNotReceiveQueuedPrompt:
     '{{agent}} did not receive this queued prompt. Open the chat before running again.',
@@ -63,9 +64,11 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   wslDistroStopped:
     'The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.',
   wslBridgeOffline:
-    'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
+    'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}',
   wslBridgeOfflineDrive:
     'Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.',
+  wslBridgeOfflineDriveWorkspace:
+    'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.',
   botsOff: 'Bots are turned off in Settings, so Orca skipped this run.',
   botsOffByTeam: 'Bots are turned off by your team, so Orca skipped this run.',
   botMissing: 'The bot this automation runs as no longer exists.',
@@ -89,7 +92,7 @@ export type AutomationLaunchStepTimeoutCode =
   | 'chatDidNotTakeRun'
   | 'terminalDidNotStart'
 
-/** Chat-run outcomes that name the agent, e.g. "Claude". */
+/** Run outcomes that name the agent, e.g. "Claude". */
 export type AutomationAgentNamedFailureCode =
   | 'agentDidNotReceiveQueuedPrompt'
   | 'agentCouldNotConfirmPromptOpenChatRunningItAgain'
@@ -101,6 +104,7 @@ export type AutomationAgentNamedFailureCode =
   | 'agentResultNotRecorded'
   | 'agentNoResultWithin6h'
   | 'agentUnconfirmedAfterRestart'
+  | 'agentStoppedOnError'
   | 'agentStoppedReporting'
 
 /** Optional wire/persisted fields next to the English `error`; absent on older hosts and records. */
@@ -119,6 +123,7 @@ export function automationRunFailure(
     | 'wslDistroStopped'
     | 'wslBridgeOffline'
     | 'wslBridgeOfflineDrive'
+    | 'wslBridgeOfflineDriveWorkspace'
     | 'managedHostServer'
     | 'botPaused'
     | AutomationLaunchStepTimeoutCode
@@ -131,8 +136,12 @@ export function automationRunFailure(
   params: { setupState: string }
 ): AutomationRunFailure
 export function automationRunFailure(
-  errorCode: 'wslDistroStopped' | 'wslBridgeOffline' | 'wslBridgeOfflineDrive',
+  errorCode: 'wslDistroStopped' | 'wslBridgeOfflineDrive' | 'wslBridgeOfflineDriveWorkspace',
   params: { distro: string }
+): AutomationRunFailure
+export function automationRunFailure(
+  errorCode: 'wslBridgeOffline',
+  params: { distro: string; command: string }
 ): AutomationRunFailure
 export function automationRunFailure(
   errorCode: 'managedHostServer',
@@ -166,6 +175,14 @@ export function automationRunFailure(
         errorParams: params
       }
     : { error: template, errorCode }
+}
+
+// Main records a blocked agent as "Automation agent is blocked: <reason>." with no code.
+const BLOCKED_AGENT_ERROR = /^Automation agent is blocked: (?:agent-|codex-)?([a-z0-9-]+)\.?$/
+
+/** The prompt a blocked agent stopped at, such as `trust-workspace`; null for any other error. */
+export function automationRunBlockedPrompt(error: string): string | null {
+  return BLOCKED_AGENT_ERROR.exec(error)?.[1] ?? null
 }
 
 /** A run's provider detail, left out when a text already shown beside it contains it. */

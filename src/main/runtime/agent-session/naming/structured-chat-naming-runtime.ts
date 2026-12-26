@@ -1,6 +1,11 @@
+import { retitleOpenTab, type RetitleOpenTab } from './conversation-tab-title-batch'
 import type { Bot } from '../../../../shared/bot-types'
-import { botHomeOfSession } from '../../../../shared/bots/bot-home-of'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import {
+  BOT_HOME_NAME,
+  botHomeOfSession,
+  legacyTeammateHomeNames
+} from '../../../../shared/bots/chats/bot-home-of'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
@@ -9,6 +14,7 @@ import {
   renderConversationNamePrompt,
   sanitizeGeneratedConversationName
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
+import { chatAgentNamingPath } from '../../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -37,7 +43,7 @@ type StructuredChatNamingRuntime = {
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
   workerTaskTitle: StructuredChatNamingDeps['workerTaskTitle']
   isWorkerChat?: StructuredChatNamingDeps['isWorkerChat']
-  retitleOpenTab: StructuredChatNamingDeps['onNamed']
+  retitleOpenTab: RetitleOpenTab
 }
 
 export function structuredChatNamingDeps(
@@ -51,17 +57,30 @@ export function structuredChatNamingDeps(
   runtime: StructuredChatNamingRuntime,
   logger: StructuredAgentSessionLogger
 ): StructuredChatNamingDeps {
+  const project: RetitleOpenTab = (workspaceId, sessions) => {
+    try {
+      runtime.retitleOpenTab(workspaceId, sessions)
+    } catch (error) {
+      logger.warn('Chat tab title publication failed', {
+        scope: 'conversation-name',
+        workspaceId,
+        error
+      })
+    }
+  }
   return {
     getStore: () => getStructuredAgentSessionHost()?.deps.store ?? null,
     getSettings: () => getStore().getSettings(),
     readFirstPrompt: async (sessionId, hostStartedAt) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId, hostStartedAt) : ''
+      return host ? host.reads.namingPrompt(sessionId, hostStartedAt) : ''
     },
     readJournalFirstPrompt: async (sessionId) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId) : ''
+      return host ? host.reads.namingPrompt(sessionId) : ''
     },
+    readOwnTitle: async (sessionId) =>
+      (await getStructuredAgentSessionHost()?.deps.adapter.readOwnTitle?.(sessionId)) ?? null,
     workerTaskTitle: runtime.workerTaskTitle,
     isWorkerChat: runtime.isWorkerChat,
     isBotHomeChat: (record) => {
@@ -69,6 +88,17 @@ export function structuredChatNamingDeps(
       return bot
         ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
         : false
+    },
+    isBotHomeName: (record, name) => {
+      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      return (
+        bot !== null &&
+        (name === BOT_HOME_NAME ||
+          (bot.shares ?? []).some(
+            (share) =>
+              share.kind === 'account' && legacyTeammateHomeNames(bot, share).includes(name)
+          ))
+      )
     },
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
@@ -96,7 +126,7 @@ export function structuredChatNamingDeps(
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
-      if (useChatAgent && (record.provider === 'grok' || record.provider === 'antigravity')) {
+      if (useChatAgent && chatAgentNamingPath(record.provider) === 'native') {
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
           if (!generateText) {
@@ -202,7 +232,7 @@ export function structuredChatNamingDeps(
           error
         })
       }
-      runtime.retitleOpenTab(workspaceId, sessionId)
+      retitleOpenTab(project, workspaceId, sessionId)
     },
     logger
   }

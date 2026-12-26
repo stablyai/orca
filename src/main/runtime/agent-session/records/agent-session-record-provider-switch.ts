@@ -83,6 +83,7 @@ export function commitAgentSessionProviderSwitch(
     providerHandoff: previousHandoff,
     providerContextBoundary: _previousBoundary,
     launchedAccount: _launchedAccount,
+    pendingAccountMove: _pendingAccountMove,
     acquiredAccount: _acquiredAccount,
     launchArgs: _launchArgs,
     options: _previousOptions,

@@ -129,6 +129,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   const limits = await fetchActiveClaudeRateLimits({
     authPreparation,
     includeResetGrants: false,
+    explicit: true,
     networkProxySettings: settings,
     signal
   })

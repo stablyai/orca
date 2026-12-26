@@ -1,7 +1,7 @@
 import { hasStructuredAgentLaunchCancellationTombstonePersisted } from './structured-agent-session-launch-persistence'
 import { wasStructuredAgentLaunchClosedByLocalCancel } from './structured-agent-session-local-launch-cancel'
-import { getStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
-import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
+import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 
@@ -13,7 +13,7 @@ export function publishStructuredAgentSessionCreateHydration(
 ): void {
   if (
     hasStructuredAgentLaunchCancellationTombstonePersisted(intent.sessionId) ||
-    // Only a layout-owner build's local cancel closes the chat without a tombstone.
+    // A local cancel closes the chat without a tombstone.
     wasStructuredAgentLaunchClosedByLocalCancel(intent.sessionId)
   ) {
     return

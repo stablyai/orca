@@ -1,5 +1,6 @@
 import { detectAgentStatusFromTitle } from './agent-title-status'
 import { MAX_OSC_TITLE_CHARS as DECORATIVE_AGENT_TITLE_SIGNATURE_SOURCE_SCAN_LIMIT } from './osc-title-extraction'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
 export function getDecorativeAgentTitleSignature(title: string): string | null {
   // Bound synchronous normalization on renderer hot paths; oversized titles remain ordinary changes.
@@ -34,10 +35,7 @@ function normalizeDecorativeAgentTitleText(title: string): string {
   let leadingFrame = -1
   for (let index = 0; index < title.length; index += 1) {
     const code = title.charCodeAt(index)
-    if (
-      normalized.length === 0 &&
-      (isDecorativeTitleWhitespace(code) || isSpinnerFrameGlyph(code))
-    ) {
+    if (normalized.length === 0 && (isWhitespaceCode(code) || isSpinnerFrameGlyph(code))) {
       if (leadingFrame === -1 && isSpinnerFrameGlyph(code)) {
         leadingFrame = code
       }
@@ -45,10 +43,7 @@ function normalizeDecorativeAgentTitleText(title: string): string {
     }
     // Why: Codex repeats its leading frame as a word inside the title (`⠙ renaming... ⠙ |
     // scratch`), so that copy folds like whitespace too; other braille stays title text.
-    if (
-      isDecorativeTitleWhitespace(code) ||
-      (code === leadingFrame && isStandaloneGlyph(title, index))
-    ) {
+    if (isWhitespaceCode(code) || (code === leadingFrame && isStandaloneGlyph(title, index))) {
       pendingWhitespace = normalized.length > 0
       continue
     }
@@ -63,29 +58,10 @@ function normalizeDecorativeAgentTitleText(title: string): string {
 
 function isStandaloneGlyph(title: string, index: number): boolean {
   const next = index + 1 < title.length ? title.charCodeAt(index + 1) : null
-  return (
-    isDecorativeTitleWhitespace(title.charCodeAt(index - 1)) &&
-    (next === null || isDecorativeTitleWhitespace(next))
-  )
+  return isWhitespaceCode(title.charCodeAt(index - 1)) && (next === null || isWhitespaceCode(next))
 }
 
 // Why: braille (most agents) plus quarter circles (Claude Code 2.1.228+, #13889).
 function isSpinnerFrameGlyph(code: number): boolean {
   return (code >= 0x2800 && code <= 0x28ff) || (code >= 0x25d0 && code <= 0x25d3)
-}
-
-function isDecorativeTitleWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }

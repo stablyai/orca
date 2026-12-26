@@ -95,7 +95,7 @@ export function registerCrashReportingHandlers(
       const report = await getRequestedCrashReport(store, args)
       const baseText = report
         ? formatCrashReportText(report, args?.notes)
-        : buildUncapturedCrashReportText(args?.notes)
+        : buildUncapturedCrashReportText(args)
       try {
         await clipboard.writeText(
           assertClipboardTextWriteWithinLimit(

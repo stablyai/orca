@@ -1,3 +1,4 @@
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { useAppStore } from '../../store/index'
 import { timeRendererStartupSyncStep } from '../../startup/startup-diagnostics'
 import { collectFolderWorkspaceKeysFromSession } from '../../lib/workspace/persistence/workspace-session-hydration-keys'
@@ -36,16 +37,19 @@ export function hydrateStartupSessionStores(
     )
   }
   noteLaunchSessionPanes(sessionRead.session)
-  timeRendererStartupSyncStep('hydrate-session-stores', () => {
-    // The read's host-ownership fields are named as the hydration options it feeds.
-    actions.hydrateWorkspaceSession(sessionRead.session, {
-      ...sessionRead,
-      ...sessionHydrationOptions
+  runAsAutomaticWorkspaceOpen(() =>
+    timeRendererStartupSyncStep('hydrate-session-stores', () => {
+      // The read's host-ownership fields are named as the hydration options it feeds.
+      actions.hydrateWorkspaceSession(sessionRead.session, {
+        ...sessionRead,
+        ...sessionHydrationOptions
+      })
+      actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
+      actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
+      actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
+      seedHydratedMainOwnedSessionBaselines(sessionRead.hydratedMainOwnedSessionsByHost)
+      layoutStreams.startHydratedWorkspaceLayoutStreams()
     })
-    actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
-    actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
-    actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
-    seedHydratedMainOwnedSessionBaselines(sessionRead.hydratedMainOwnedSessionsByHost)
-    layoutStreams.startHydratedWorkspaceLayoutStreams()
-  })
+  )
+  useAppStore.setState({ startupSessionHydrated: true })
 }

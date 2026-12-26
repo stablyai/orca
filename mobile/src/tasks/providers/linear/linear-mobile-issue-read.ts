@@ -17,5 +17,7 @@ export type LinearMobileIssue = {
   assignee?: { id?: string; displayName: string }
   estimate?: number | null
   priority: number
+  /** Older hosts omit it. */
+  createdAt?: string
   updatedAt: string
 }

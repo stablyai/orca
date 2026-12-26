@@ -2,9 +2,10 @@ import {
   captureAgentCliPolicy,
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import type { AgentCliAutoUpdateState } from '../../shared/updater/agent-cli-update-mode'
+import type { LocalAgent } from './agent-cli-local-update'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { consentWrite } from './agent-cli-consent'
+import { localHint } from './agent-cli-installed-version'
 import { cachedTarget } from './agent-cli-auto-update-offer'
 
 type Fence = ReturnType<typeof captureAgentCliPolicy>
@@ -12,9 +13,9 @@ export function createAgentCliSchedule(
   store: Pick<RuntimeStore, 'onSettingsChanged'>,
   automatic: (fence: Fence) => boolean,
   busy: () => boolean,
-  evaluate: (fence: Fence) => Promise<unknown>,
+  evaluate: (fence: Fence, row?: undefined, agent?: LocalAgent) => Promise<unknown>,
   queued: () => AbortController | undefined,
-  notify: (state: AgentCliAutoUpdateState) => void,
+  idle: () => void,
   start: () => Promise<void>
 ) {
   let current = captureAgentCliPolicy()
@@ -29,7 +30,7 @@ export function createAgentCliSchedule(
     if (current !== captureAgentCliPolicy()) {
       current = captureAgentCliPolicy()
       cancel()
-      notify({ agent: 'claude', status: 'idle' })
+      idle()
     }
     schedule()
   })
@@ -62,6 +63,11 @@ export function createAgentCliSchedule(
             await evaluate(fence)
           }
         }
+        for (const agent of ['codex', 'opencode2'] as const) {
+          if (due === timer && automatic(fence) && localHint(agent).version) {
+            await evaluate(fence, undefined, agent)
+          }
+        }
       } catch (error) {
         console.warn('[agent-cli-update] Scheduled check failed', error)
       } finally {
@@ -81,7 +87,11 @@ export function createAgentCliSchedule(
       }
       stop =
         store.onSettingsChanged?.((updates) => {
-          if ('agentCliUpdateMode' in updates || 'checkAgentCliUpdates' in updates) {
+          if (
+            'agentCliUpdateMode' in updates ||
+            'checkAgentCliUpdates' in updates ||
+            'agentCliAutoUpdateDefault' in updates
+          ) {
             schedule()
           }
         }) ?? (() => {})

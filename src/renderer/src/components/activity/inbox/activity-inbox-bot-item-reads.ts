@@ -11,19 +11,19 @@ import {
 } from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
 import { isBotNeedsYouItemsReadCurrent } from './use-bot-needs-you-items'
-import { botHostTakes } from '@/components/bots/bot-host-capability'
+import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import {
   botItemEventId,
   isBotItemSnoozed,
   type BotItem
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import {
   botItemMarkKeysByBot,
   type BotItemActivityMark
-} from '../../../../../shared/bots/bot-item-activity-marks'
+} from '../../../../../shared/bots/items/bot-item-activity-marks'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 import {
@@ -42,33 +42,35 @@ import { isBotDroppedByLiveHost } from './activity-inbox'
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
 export type BotItemsByBot = ReadonlyMap<string, BotItemsNeedingYou>
 
-/** `previous` with one bot's reported items; the same map when nothing a reader uses changed. */
+/** Each frame has one final report per bot. Copy the previous map only on the first change. */
 export function withBotItemsNeedingYou(
   previous: BotItemsByBot,
-  key: string,
-  value: BotItemsNeedingYou | undefined
+  reports: ReadonlyMap<string, BotItemsNeedingYou | undefined>
 ): BotItemsByBot {
-  const current = previous.get(key)
-  if (
-    current === value ||
-    (current !== undefined &&
-      value !== undefined &&
-      current.items === value.items &&
-      current.open === value.open &&
-      current.seen === value.seen &&
-      current.landed === value.landed &&
-      current.current === value.current &&
-      current.source === value.source)
-  ) {
-    return previous
+  let next: Map<string, BotItemsNeedingYou> | undefined
+  for (const [key, value] of reports) {
+    const current = previous.get(key)
+    if (
+      current === value ||
+      (current !== undefined &&
+        value !== undefined &&
+        current.items === value.items &&
+        current.open === value.open &&
+        current.seen === value.seen &&
+        current.landed === value.landed &&
+        current.current === value.current &&
+        current.source === value.source)
+    ) {
+      continue
+    }
+    next ??= new Map(previous)
+    if (value) {
+      next.set(key, value)
+    } else {
+      next.delete(key)
+    }
   }
-  const next = new Map(previous)
-  if (value) {
-    next.set(key, value)
-  } else {
-    next.delete(key)
-  }
-  return next
+  return next ?? previous
 }
 
 /**

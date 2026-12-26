@@ -14,7 +14,7 @@ import { isWslMoveProjectSessionFrozen } from '../../moving-wsl-projects/quiesce
 import { REMOVE_PROJECT_NON_SESSION_DOMAINS } from '../../profile-save-domains'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { scheduleSave, type WriteSchedulingOperations } from '../profile-writing/write-scheduling'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 
 export function collectRemovedRepoWorktreeMetaIds(
   worktreeMeta: StoreRuntimeState['state']['worktreeMeta'],
@@ -51,7 +51,7 @@ function notifyRemovedRepoSession(
       : WORKSPACE_SESSION_DOMAINS[1]
   const cachedRefs = cachedSessionRefsForSession(prev, partitionId)
   if (!cachedRefs) {
-    scheduleSave(scheduling, [domain], partitionId)
+    scheduling.scheduleSave([domain], partitionId)
     return
   }
   const workspaces = new Set<string>()
@@ -65,7 +65,7 @@ function notifyRemovedRepoSession(
     }
   }
   noteSlicedSessionPatch(prev, next, [...workspaces], refs.size > 0 ? [...refs] : undefined)
-  scheduleSave(scheduling, [domain], partitionId, {
+  scheduling.scheduleSave([domain], partitionId, {
     workspaces,
     ...(refs.size > 0 ? { refs } : {})
   })
@@ -116,7 +116,7 @@ export function scheduleScopedRepoRemovalSaves(args: {
     }
   }
   let hasHeldForRepo = false
-  for (const held of runtime.heldLayouts.values()) {
+  for (const held of runtime.heldLayouts.partitions()) {
     for (const key of Object.keys(held)) {
       if (ownerKeyBelongsToRepo(key, repoId)) {
         hasHeldForRepo = true
@@ -127,7 +127,7 @@ export function scheduleScopedRepoRemovalSaves(args: {
       break
     }
   }
-  scheduleSave(scheduling, REMOVE_PROJECT_NON_SESSION_DOMAINS, undefined, undefined, {
+  scheduling.scheduleSave(REMOVE_PROJECT_NON_SESSION_DOMAINS, undefined, undefined, {
     removedWorktreeMetaIds,
     preservesRoutingCatalog:
       !wasTwinRepo &&

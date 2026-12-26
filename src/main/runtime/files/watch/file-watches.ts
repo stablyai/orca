@@ -21,7 +21,7 @@ import { isPathOutsideAllowedDirectoriesError } from '../../../../shared/file-ac
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
-import { resolveAuthorizedPath } from '../../../ipc/filesystem/access/filesystem-auth'
+import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
 import { resolveRuntimeAuthorizedPath } from '../chat-scratch-file-root'
 import { WindowsRuntimeWatchPool } from './windows-runtime-watch-pool'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
@@ -29,6 +29,7 @@ import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
+import { createRootPathRewriter } from '../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
 import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 type RuntimeFileWatchHost = Pick<
@@ -81,14 +82,26 @@ export class RuntimeFileWatches {
         if (await findWslHostWindowsDrivePath(rootPath)) {
           return { unsubscribe: async () => undefined, rootPaths: [target.path, rootPath] }
         }
+        // Clients drop events outside the workspace's own spelling of its path.
+        const toTargetPath = createRootPathRewriter(target.path, rootPath)
+        const onEvents =
+          rootPath === target.path
+            ? callback
+            : (events: FsChangeEvent[]): void =>
+                callback(
+                  events.map((event) => ({
+                    ...event,
+                    absolutePath: toTargetPath(event.absolutePath)
+                  }))
+                )
         if (process.platform === 'win32') {
-          const close = await this.windowsWatches.watch(rootPath, callback, onTerminalError, signal)
+          const close = await this.windowsWatches.watch(rootPath, onEvents, onTerminalError, signal)
           return { unsubscribe: close, rootPaths: [target.path, rootPath] }
         }
         // #5308/#8212: isolate native faults and blocking crawls from main/serve.
         const dispose = await watchFileExplorerInWatcherProcess(
           rootPath,
-          callback,
+          onEvents,
           onTerminalError,
           signal
         )

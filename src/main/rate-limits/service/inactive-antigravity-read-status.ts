@@ -1,4 +1,4 @@
-import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/native-account-inactive-usage'
+import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/accounts/native-account-inactive-usage'
 import { supportsInactiveAntigravityUsageOnPlatform } from '../providers/antigravity/antigravity-usage-command'
 import type {
   AntigravityAccountUsage,

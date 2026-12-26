@@ -12,38 +12,21 @@ import {
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import { pendingAcpResolution, type AcpRequestPresentation } from '../acp-dialects/acp-dialect'
 import { AcpRpcError } from '../transport/acp-errors'
+import {
+  OTHER_CHOICE,
+  choiceList,
+  fieldChoices,
+  listedChoiceCount,
+  propertySchema,
+  unsupportedForm,
+  type Choice,
+  type Property
+} from './acp-form-field-choices'
 
 export const ACP_FORM_ELICITATION_METHOD = 'elicitation/create'
 const OTHER_SUFFIXES = ['__other', '_custom', '_other'] as const
-// A choice field listing this value takes its text from `<key>_other` (Droid's AskUser).
-const OTHER_CHOICE = 'other'
 const NOT_SHOWN_ANSWER = `Not shown to the user: Orca shows at most ${MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS} questions at once. Ask again.`
 
-const choiceSchema = lazyZodSchema(() =>
-  z.looseObject({
-    const: z.string(),
-    title: z.string().optional(),
-    description: z.string().optional()
-  })
-)
-const propertySchema = lazyZodSchema(() =>
-  z.looseObject({
-    type: z.enum(['string', 'boolean', 'array', 'number', 'integer']),
-    title: z.string().optional(),
-    description: z.string().optional(),
-    format: z.string().optional(),
-    default: z.unknown().optional(),
-    minLength: z.number().optional(),
-    enum: z.array(z.string()).optional(),
-    oneOf: z.array(choiceSchema).optional(),
-    items: z
-      .looseObject({
-        enum: z.array(z.string()).optional(),
-        anyOf: z.array(choiceSchema).optional()
-      })
-      .optional()
-  })
-)
 const formSchema = lazyZodSchema(() =>
   z.object({
     mode: z.literal('form'),
@@ -55,43 +38,12 @@ const formSchema = lazyZodSchema(() =>
   })
 )
 
-type Choice = { value: string; label: string; description?: string }
-type Property = z.infer<typeof propertySchema>
 type Field = {
   key: string
   otherKey?: string
   choices?: Choice[]
   writeIn: boolean
   question: AgentJournalQuestion
-}
-
-const unsupportedForm = () => new AcpRpcError(-32602, 'Unsupported ACP elicitation form')
-
-// A form field with no choices becomes a text answer; enums and arrays become pickable options.
-function fieldChoices(
-  property: Property,
-  hasOther: boolean,
-  otherChoice: boolean
-): Choice[] | undefined {
-  if (property.type === 'boolean') {
-    return [
-      { value: 'true', label: 'Yes' },
-      { value: 'false', label: 'No' }
-    ]
-  }
-  const listed = choiceList(property)
-  const oneOf = otherChoice ? listed?.filter((choice) => choice.const !== OTHER_CHOICE) : listed
-  const values = property.type === 'array' ? property.items?.enum : property.enum
-  const choices =
-    oneOf?.map((choice) => ({
-      value: choice.const,
-      label: choice.title || choice.const,
-      ...(choice.description ? { description: choice.description } : {})
-    })) ?? values?.map((value) => ({ value, label: value }))
-  if ((choices?.length === 0 && !hasOther) || (property.type === 'array' && !choices)) {
-    throw unsupportedForm()
-  }
-  return choices
 }
 
 function isNumberField(property: Property): boolean {
@@ -126,10 +78,6 @@ function defaultText(property: Property): { multiline?: true; initialValue?: str
   return isNumberField(property) && typeof value === 'number' && fitsNumberField(property, value)
     ? { initialValue: String(value) }
     : {}
-}
-
-function choiceList(p: Property): z.infer<typeof choiceSchema>[] | undefined {
-  return p.type === 'boolean' ? undefined : p.type === 'array' ? p.items?.anyOf : p.oneOf
 }
 
 /** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
@@ -213,6 +161,14 @@ export function acpFormElicitationPresentation(
   const required = new Set(requestedSchema.required)
   const { keys, otherKeys, otherChoiceKeys } = pairFormFields(properties, required)
   if (keys.length === 0) {
+    throw unsupportedForm()
+  }
+  // A choice the card cuts off can't be picked, or typed without a text box. A hidden optional field is left out.
+  const cutsOffChoices = (key: string, index: number): boolean =>
+    (index < MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS || required.has(key)) &&
+    !otherKeys.has(key) &&
+    listedChoiceCount(properties[key]!) > MAX_JOURNAL_PROMPT_OPTIONS
+  if (!writeIns && keys.some(cutsOffChoices)) {
     throw unsupportedForm()
   }
   const fields: Field[] = keys.slice(0, MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS).map((key, index) => {

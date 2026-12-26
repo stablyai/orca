@@ -1,114 +1,21 @@
-import {
-  createServer as createHttpServer,
-  type IncomingMessage,
-  type ServerResponse
-} from 'node:http'
-import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
-import { connect as netConnect, type Socket } from 'node:net'
-import * as tls from 'node:tls'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../network/http-client'
 import type { ProxySession } from '../../network/electron-default-proxy-session'
 import { fetchWithNodeEnvProxy } from '../../network/node-env-proxy-fetch'
-import { createSelfSignedCertForHost } from '../../network/node-env-proxy-fetch.test-fixture'
-import { applyProxySettingsToSession } from '../../network/proxy-settings'
-import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
+import {
+  type Cleanups,
+  PROXY_ENV_KEYS,
+  startConnectProxy,
+  startHttpsServer
+} from '../../network/node-env-proxy-fetch.test-fixture'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
-
-type Cleanups = (() => Promise<void> | void)[]
-
-const PROXY_ENV_KEYS = [
-  'HTTPS_PROXY',
-  'https_proxy',
-  'HTTP_PROXY',
-  'http_proxy',
-  'ALL_PROXY',
-  'all_proxy',
-  'NO_PROXY',
-  'no_proxy'
-] as const
 
 const APP_HOST = 'app.example.test'
 const APP_ORIGIN = `https://${APP_HOST}`
 const APP_URL = `${APP_ORIGIN}/mcp`
 const INTERNAL_HOST = 'internal.example.test'
-
-function listen(
-  server: ReturnType<typeof createHttpServer> | HttpsServer,
-  cleanups: Cleanups
-): Promise<number> {
-  const sockets = new Set<Socket>()
-  server.on('connection', (socket) => {
-    sockets.add(socket)
-    socket.once('close', () => sockets.delete(socket))
-  })
-  return new Promise((resolve, reject) => {
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address()
-      if (!addr || typeof addr === 'string') {
-        reject(new Error('Expected TCP address'))
-        return
-      }
-      cleanups.push(() => {
-        sockets.forEach((socket) => socket.destroy())
-        return new Promise<void>((done) => server.close(() => done()))
-      })
-      resolve(addr.port)
-    })
-  })
-}
-
-async function startHttpsServer(
-  host: string,
-  handler: (req: IncomingMessage, res: ServerResponse) => void,
-  cleanups: Cleanups
-): Promise<number> {
-  const { key, cert } = createSelfSignedCertForHost(host)
-  const port = await listen(createHttpsServer({ key, cert }, handler), cleanups)
-  const defaultCas = tls.getCACertificates('default')
-  tls.setDefaultCACertificates([...defaultCas, cert])
-  cleanups.push(() => tls.setDefaultCACertificates(defaultCas))
-  return port
-}
-
-async function startConnectProxy(
-  routes: Readonly<Record<string, number>>,
-  cleanups: Cleanups,
-  onHttp?: (req: IncomingMessage, res: ServerResponse) => void
-): Promise<{ port: number; connects: string[]; httpUrls: string[] }> {
-  const connects: string[] = []
-  const httpUrls: string[] = []
-  const server = createHttpServer((req, res) => {
-    httpUrls.push(req.url ?? '')
-    if (onHttp) {
-      onHttp(req, res)
-    } else {
-      res.writeHead(405).end()
-    }
-  })
-  server.on('connect', (req, client: Socket, head) => {
-    const authority = req.url ?? ''
-    connects.push(authority)
-    const targetPort = routes[authority]
-    if (!targetPort) {
-      client.write('HTTP/1.1 502 Bad Gateway\r\n\r\n')
-      client.destroy()
-      return
-    }
-    const upstream = netConnect(targetPort, '127.0.0.1', () => {
-      client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
-      if (head.length > 0) {
-        upstream.write(head)
-      }
-      upstream.pipe(client)
-      client.pipe(upstream)
-    })
-    upstream.on('error', () => client.destroy())
-    client.on('error', () => upstream.destroy())
-  })
-  return { port: await listen(server, cleanups), connects, httpUrls }
-}
 
 function handleFakeOAuthApp(req: IncomingMessage, res: ServerResponse): void {
   const json = (status: number, body: unknown, headers: Record<string, string> = {}) => {
@@ -165,81 +72,6 @@ describe('secureOAuthFetch proxy routing', () => {
     while (cleanups.length > 0) {
       await cleanups.pop()!()
     }
-  })
-
-  it('completes sign-in discovery through an HTTP CONNECT proxy when local DNS fails', async () => {
-    const appPort = await startHttpsServer(APP_HOST, handleFakeOAuthApp, cleanups)
-    const proxy = await startConnectProxy({ [`${APP_HOST}:443`]: appPort }, cleanups)
-    vi.stubEnv('HTTPS_PROXY', `http://127.0.0.1:${proxy.port}`)
-
-    expect(await discoverBotToolAuth(APP_URL, { lookup: failingLookup })).toMatchObject({
-      kind: 'oauth',
-      issuer: APP_ORIGIN,
-      resource: APP_URL,
-      scope: 'read'
-    })
-    expect(proxy.connects).toContain(`${APP_HOST}:443`)
-  })
-
-  it('waits for proxy session readiness and follows Electron proxy rules for proxied vs direct URLs', async () => {
-    const appPort = await startHttpsServer(APP_HOST, handleFakeOAuthApp, cleanups)
-    const proxy = await startConnectProxy({ [`${APP_HOST}:443`]: appPort }, cleanups)
-    const setProxyEntered = Promise.withResolvers<void>()
-    const releaseSetProxy = Promise.withResolvers<void>()
-    let appliedRule = 'DIRECT'
-    const proxySessionImpl: ProxySession = {
-      setProxy: async (config) => {
-        setProxyEntered.resolve()
-        await releaseSetProxy.promise
-        appliedRule = config.proxyRules ? `PROXY 127.0.0.1:${proxy.port}` : 'DIRECT'
-      },
-      resolveProxy: async (targetUrl: string) =>
-        new URL(targetUrl).hostname === INTERNAL_HOST ? 'DIRECT' : appliedRule
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: proxy readiness and lookup helpers only touch ProxySession methods.
-    const proxySession = proxySessionImpl as unknown as Session
-
-    const applying = applyProxySettingsToSession(
-      proxySession,
-      { httpProxyUrl: `http://127.0.0.1:${proxy.port}` },
-      { env: {} }
-    )
-    setMainHttpClient({
-      fetch: (url, init) =>
-        fetchWithNodeEnvProxy(url, init, {
-          HTTPS_PROXY: `http://127.0.0.1:${proxy.port}`,
-          NO_PROXY: INTERNAL_HOST
-        }),
-      proxySession: () => proxySession
-    })
-
-    const gated = secureOAuthFetch({ resource: APP_URL, lookup: failingLookup })(
-      `${APP_ORIGIN}/.well-known/oauth-authorization-server`
-    )
-    // Wait until setProxy is mid-flight and drain microtasks so skipping the readiness wait reads stale DIRECT.
-    await setProxyEntered.promise
-    for (let i = 0; i < 6; i += 1) {
-      await Promise.resolve()
-    }
-    releaseSetProxy.resolve()
-    await applying
-
-    expect((await gated).status).toBe(200)
-    expect(await discoverBotToolAuth(APP_URL, { lookup: failingLookup })).toMatchObject({
-      kind: 'oauth',
-      issuer: APP_ORIGIN,
-      resource: APP_URL,
-      scope: 'read'
-    })
-
-    const secure = secureOAuthFetch({
-      resource: APP_URL,
-      lookup: async (host) => (host === INTERNAL_HOST ? ['10.0.0.5'] : failingLookup(host))
-    })
-    await expect(secure(`https://${INTERNAL_HOST}/token`)).rejects.toMatchObject({
-      code: 'private-endpoint',
-      origin: `https://${INTERNAL_HOST}`
-    })
   })
 
   it('treats a PAC rule with a DIRECT fallback as direct so local address checks still run', async () => {

@@ -23,6 +23,7 @@ export type WorkspaceCleanupKeepCause =
   | 'project-off'
   | 'rules-off'
   | 'pinned'
+  | 'locked-by-git'
   | 'no-rule-matched'
   | 'waiting'
   | 'recently-active'
@@ -39,6 +40,7 @@ export type WorkspaceCleanupKeepCause =
   | 'unpushed-commits'
   | 'ignored-files'
   | 'git-unknown'
+  | 'wsl-stopped'
   | 'archive-unavailable'
   | 'archive-script'
   | 'removing'
@@ -78,6 +80,7 @@ const BOT_HOLD_KEEP_CAUSES: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupK
 
 // Priority order: the first present blocker names the keep cause.
 const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
+  ['locked-by-git', 'locked-by-git'],
   ['active-workspace', 'active-workspace'],
   ['live-agent', 'agent-running'],
   ['bot-work-active', 'bot-work-active'],
@@ -92,7 +95,8 @@ const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause]
   ['ignored-files', 'ignored-files'],
   ['unknown-base', 'git-unknown'],
   ['git-status-error', 'git-unknown'],
-  ['ssh-disconnected', 'git-unknown']
+  ['ssh-disconnected', 'git-unknown'],
+  ['wsl-stopped', 'git-unknown']
 ]
 
 type RuleMatch = { reason: WorkspaceCleanupRuleReason } | { waiting: WorkspaceCleanupWaiting }
@@ -165,7 +169,7 @@ function protectionCause(
       continue
     }
     if (input.blockers.includes(blocker)) {
-      return cause
+      return blocker === 'wsl-stopped' && input.git.stoppedWslDistro ? 'wsl-stopped' : cause
     }
   }
   // Removal needs fresh proof that nothing is uncommitted; absent evidence is never clean.

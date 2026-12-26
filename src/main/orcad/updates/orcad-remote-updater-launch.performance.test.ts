@@ -92,12 +92,14 @@ describe('updater load at launch', () => {
     expect(counts.fileCalls).toBe(0)
   })
 
-  it('loads nothing for a Bun package and loads the updater once for a Node package', async () => {
-    const bun = installedPackage('runtime standalone-bun')
+  it('loads nothing for an unknown install and loads the updater once for a server package', async () => {
+    const unknown = installedPackage('runtime other')
     const node = installedPackage('node 24.1.0')
     counts.updaterLoads = 0
 
-    await expect(configureOrcadRemoteUpdaterForLaunch(SUPERVISED_LINUX, bun)).resolves.toBe(false)
+    await expect(configureOrcadRemoteUpdaterForLaunch(SUPERVISED_LINUX, unknown)).resolves.toBe(
+      false
+    )
     expect(counts.updaterLoads).toBe(0)
 
     await expect(configureOrcadRemoteUpdaterForLaunch(SUPERVISED_LINUX, node)).resolves.toBe(true)

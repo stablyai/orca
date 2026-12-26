@@ -1,13 +1,6 @@
 import { deleteProjectChatDrafts } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
-import type {
-  ProjectHostSetupCreateResult,
-  ProjectHostSetupDeleteResult,
-  ProjectHostSetupResult,
-  ProjectHostSetupUpdateResult
-} from '../../../../shared/project/project-types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { omitSparsePresetsForRepos } from '../slices/worktrees/create/sparse-presets'
 import { repoMatchesHostIdentity } from '../repos/repo-host-identity'
@@ -42,8 +35,8 @@ function upsertSetupRepo(repos: readonly Repo[], repo: Repo): Repo[] {
 }
 
 export function createProjectHostSetupActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   RepoSlice,
   | 'setupProjectExistingFolder'
@@ -71,12 +64,9 @@ export function createProjectHostSetupActions(
           target.kind === 'local'
             ? await window.api.projects.setupExistingFolder(setupArgs)
             : (
-                await callRuntimeRpc<{ result: ProjectHostSetupResult }>(
-                  target,
-                  'projectHostSetup.setupExistingFolder',
-                  setupArgs,
-                  { timeoutMs: 15_000 }
-                )
+                await callRuntimeRpc(target, 'projectHostSetup.setupExistingFolder', setupArgs, {
+                  timeoutMs: 15_000
+                })
               ).result
         const adoptedRepo = adoptFromEndpoint(target, {
           kind: 'repo',
@@ -125,14 +115,8 @@ export function createProjectHostSetupActions(
         const result =
           target.kind === 'local'
             ? await window.api.projects.createHostSetup(args)
-            : (
-                await callRuntimeRpc<{ result: ProjectHostSetupCreateResult }>(
-                  target,
-                  'projectHostSetup.create',
-                  args,
-                  { timeoutMs: 15_000 }
-                )
-              ).result
+            : (await callRuntimeRpc(target, 'projectHostSetup.create', args, { timeoutMs: 15_000 }))
+                .result
         const setup = adoptFromEndpoint(target, {
           kind: 'projectHostSetup',
           row: result.setup
@@ -161,12 +145,9 @@ export function createProjectHostSetupActions(
           target.kind === 'local'
             ? await window.api.projects.updateHostSetup(hostArgs)
             : (
-                await callRuntimeRpc<{ result: ProjectHostSetupUpdateResult }>(
-                  target,
-                  'projectHostSetup.update',
-                  hostArgs,
-                  { timeoutMs: 15_000 }
-                )
+                await callRuntimeRpc(target, 'projectHostSetup.update', hostArgs, {
+                  timeoutMs: 15_000
+                })
               ).result
         const setup = adoptFromEndpoint(target, {
           kind: 'projectHostSetup',
@@ -205,12 +186,9 @@ export function createProjectHostSetupActions(
           target.kind === 'local'
             ? await window.api.projects.deleteHostSetup(hostArgs)
             : (
-                await callRuntimeRpc<{ result: ProjectHostSetupDeleteResult }>(
-                  target,
-                  'projectHostSetup.delete',
-                  hostArgs,
-                  { timeoutMs: 15_000 }
-                )
+                await callRuntimeRpc(target, 'projectHostSetup.delete', hostArgs, {
+                  timeoutMs: 15_000
+                })
               ).result
         const repo = result.repo
           ? adoptFromEndpoint(target, { kind: 'repo', row: result.repo })
@@ -269,16 +247,18 @@ export function createProjectHostSetupActions(
             ? await window.api.repos.clone({
                 url: args.url,
                 destination: args.destination,
-                folderName: args.folderName
+                folderName: args.folderName,
+                displayName: args.displayName
               })
             : (
-                await callRuntimeRpc<{ repo: Repo }>(
+                await callRuntimeRpc(
                   target,
                   'repo.clone',
                   {
                     url: args.url,
                     destination: args.destination,
-                    folderName: args.folderName
+                    folderName: args.folderName,
+                    displayName: args.displayName
                   },
                   // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
                   { timeoutMs: 10 * 60_000, wake: true }

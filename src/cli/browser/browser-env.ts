@@ -2,7 +2,7 @@ import type {
   BrowserGeolocationResult,
   BrowserViewportResetResult,
   BrowserViewportResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {

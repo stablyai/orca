@@ -3,6 +3,7 @@
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   agentSessionAttentionKey,
+  agentSessionQuestionAttentionKey,
   agentSessionAttentionNews,
   structuredAttentionOrigin,
   type StructuredAttentionState,
@@ -15,7 +16,7 @@ import {
   botSpawnedChatNews,
   isBotSpawnedNewsMuted,
   type BotWorkspacePlace
-} from '../../../../shared/bots/bot-spawned-agent-mute'
+} from '../../../../shared/bots/work/bot-spawned-agent-mute'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
@@ -26,12 +27,12 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { botGroupRoomPaneKey } from '../../../../shared/bots/bot-notification-pane-keys'
-import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/bot-group'
+import { botGroupRoomPaneKey } from '../../../../shared/bots/chats/bot-notification-pane-keys'
+import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/groups/bot-group'
 import {
   buildNotificationOptions,
   notificationNeedsSlackReplyCheck
-} from '../../../ipc/notifications/notification-options'
+} from '../../../notifications/notification-options'
 import type { MobileNotificationDispatchEvent } from '../../push/notifications/runtime-mobile-notification-controller'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -40,6 +41,7 @@ import { isBotAttentionSilenced } from '../../../../shared/bot-notifications'
 import { isQuietBotResult } from '../../../../shared/bot-quiet-result'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { agentSessionPendingQuestionFields } from '../../../../shared/notifications/agent-turn-notification-fields'
+import { createStructuredQuestionAttention } from './structured-agent-session-question-attention'
 
 export type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
@@ -69,16 +71,24 @@ export type StructuredAttentionMobileDeliveryDeps = {
   isOwnerSession?: (sessionId: string) => boolean
   /** Whether the session answers a Slack thread; its replies are written in Slack's markup. */
   repliesInSlack?: (sessionId: string) => boolean
-  dispatch: (event: MobileNotificationDispatchEvent) => void
+  dispatch: (
+    event: MobileNotificationDispatchEvent,
+    retry?: (scope: AgentSessionExecutionLocation) => void
+  ) => void
   /** Withdraws a notification this host delivered; a no-op for one it never sent. */
   reconcile: (state: StructuredAttentionState) => void
+  reconcileQuestion?: (
+    scope: AgentSessionExecutionLocation,
+    sessionId: string,
+    questionId: string | null
+  ) => void
   now?: () => number
 }
 
 export type StructuredAttentionMobileDelivery = {
   deliver: (edge: AgentSessionAttentionEdge, summary: AgentSessionStatusSummary | undefined) => void
   reconcile: (state: StructuredAttentionState) => void
-}
+} & ReturnType<typeof createStructuredQuestionAttention>
 
 /** Read display labels from persisted host metadata without disk/Git lookups. */
 export function readStructuredAttentionWorkspaceLabels(
@@ -157,8 +167,12 @@ function tapDestination(
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
-  return {
-    deliver: (edge, summary) => {
+  const delivery = {
+    deliver: (
+      edge: AgentSessionAttentionEdge,
+      summary: AgentSessionStatusSummary | undefined,
+      questionId?: string
+    ): void => {
       const news = agentSessionAttentionNews(edge)
       if (!news) {
         return
@@ -203,7 +217,9 @@ export function createStructuredAttentionMobileDelivery(
         return
       }
       const settings = deps.readNotificationSettings()!
-      const attentionKey = agentSessionAttentionKey(edge)
+      const attentionKey = questionId
+        ? agentSessionQuestionAttentionKey(scope, sessionId, questionId)
+        : agentSessionAttentionKey(edge)
       const request: NotificationDispatchRequest = {
         source: 'agent-task-complete',
         surface: 'agent-session',
@@ -216,25 +232,30 @@ export function createStructuredAttentionMobileDelivery(
           : {}),
         ...(summary ? { agentType: summary.agent } : {}),
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
-        ...(news.agentState === 'blocked' ? agentSessionPendingQuestionFields(summary) : {}),
+        ...(!questionId && news.agentState === 'blocked'
+          ? agentSessionPendingQuestionFields(summary)
+          : {}),
         ...(summary?.lastAssistantMessage
           ? { agentLastAssistantMessage: summary.lastAssistantMessage }
           : {}),
         ...(isBotSession ? { agentBotSession: true as const } : {})
       }
-      const { title, body } = buildNotificationOptions(
-        notificationNeedsSlackReplyCheck(request) && deps.repliesInSlack?.(sessionId)
-          ? { ...request, agentRepliesInSlack: true }
-          : request,
-        getRuntimeDesktopSurface().translateNotification
-      )
+      const { title, body } = questionId
+        ? { title: 'Orca', body: 'An agent needs your attention. Open Orca to view.' }
+        : buildNotificationOptions(
+            notificationNeedsSlackReplyCheck(request) && deps.repliesInSlack?.(sessionId)
+              ? { ...request, agentRepliesInSlack: true }
+              : request,
+            getRuntimeDesktopSurface().translateNotification
+          )
       // Apply the desktop fan-out preferences to phone delivery too.
       const desktopAllowed = isNotificationSourceEnabled(
         settings,
         'agent-task-complete',
         news.agentState
       )
-      deps.dispatch({
+      const origin = questionId ? undefined : structuredAttentionOrigin(edge)
+      const event: MobileNotificationDispatchEvent = {
         type: 'notification',
         emittedAt: (deps.now ?? Date.now)(),
         source: 'agent-task-complete',
@@ -244,12 +265,30 @@ export function createStructuredAttentionMobileDelivery(
         ...tapDestination(groupRoom, scope, paneKey),
         notificationId: attentionKey,
         attentionKey,
-        ...(structuredAttentionOrigin(edge)
-          ? { structuredOrigin: structuredAttentionOrigin(edge) }
-          : {}),
+        ...(origin ? { structuredOrigin: origin } : {}),
         agentState: news.agentState
-      })
+      }
+      deps.dispatch(
+        event,
+        questionId && edge.type === 'prompt'
+          ? (scope) =>
+              delivery.deliver(
+                { type: 'prompt', prompt: { ...edge.prompt, scope } },
+                undefined,
+                questionId
+              )
+          : undefined
+      )
     },
     reconcile: deps.reconcile
+  }
+  return {
+    ...delivery,
+    ...createStructuredQuestionAttention({
+      deliver: delivery.deliver,
+      reconcile: (scope, sessionId, questionId) =>
+        deps.reconcileQuestion?.(scope, sessionId, questionId),
+      now: deps.now ?? Date.now
+    })
   }
 }

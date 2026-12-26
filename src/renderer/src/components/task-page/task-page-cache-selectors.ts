@@ -86,15 +86,6 @@ export function getTaskPageRepoCacheRows(
   })
 }
 
-export function selectTaskPageWorkItemsCacheEntries(
-  workItemsCache: WorkItemsCache,
-  repos: readonly TaskPageRepoCacheRowInput[],
-  limit: number,
-  query: string
-): (CacheEntry<readonly GitHubWorkItem[]> | undefined)[] {
-  return getTaskPageRepoCacheRows(repos, limit, query).map((row) => workItemsCache[row.cacheKey])
-}
-
 type TaskPageWorkItemsCacheSelection = {
   current: (CacheEntry<readonly GitHubWorkItem[]> | undefined)[]
   /** Source displays only: rows, notices, errors and Retry read `current`. */

@@ -16,7 +16,6 @@ import {
   type CodexChildToolCall
 } from './codex-child-work-translation'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   codexThreadWaitsOnUser,

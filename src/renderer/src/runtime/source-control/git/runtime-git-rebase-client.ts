@@ -25,7 +25,7 @@ export async function continueRuntimeGitRebase(
     })
   }
   try {
-    return await callRuntimeRpc<ContinueRebaseResult>(
+    return await callRuntimeRpc(
       target,
       'git.continueRebase',
       {
@@ -62,7 +62,7 @@ export async function readRuntimeGitRebaseAutoStash(
     })
   }
   try {
-    const result = await callRuntimeRpc<{ autoStash: boolean }>(
+    const result = await callRuntimeRpc(
       target,
       'git.rebaseAutoStash',
       { worktree: toRuntimeWorktreeSelector(context.worktreeId) },

@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import { assertParentContainedInRoot } from './git-checkpoint-file-identity'
 import { discoverCleanTargetsPreservingLfs } from './git-checkpoint-clean-discovery'
+import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { isCaseVariantGitAttributesPath } from './git-checkpoint-lfs-filters'
 import {
   isEffectiveGitAttributesPath,
@@ -82,8 +83,10 @@ export async function cleanByAtomicMove(input: {
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   backup: RawWorkspaceBackup
+  assertFolderHolds?: () => Promise<void>
+  findOlderFiles?: FindOlderFiles
 }): Promise<boolean> {
-  const { targets, attrPaths } = await discoverCleanTargetsPreservingLfs({
+  const { targets, keptFolderTargets, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
     liveAttrsEnv: input.getLiveAttrsEnv?.(),
     liveAttrsGitArgs: input.getLiveAttrsGitArgs?.(),
@@ -94,9 +97,15 @@ export async function cleanByAtomicMove(input: {
   }
   let movedAny = false
   for (const candidate of targets) {
+    // Per file: the search took a while, and a sibling worktree can hold the same names.
+    await input.assertFolderHolds?.()
     const outcome = await input.backup.moveOutPath(input.target.cwd, candidate, input.wslDistro)
     if (outcome === 'invalid') {
       throw new Error(`Could not move untracked path during restore: ${candidate}`)
+    }
+    // A program may still write to it, as in a renamed log folder, which must not fail the rewind.
+    if (outcome === 'changed' && !keptFolderTargets.has(candidate)) {
+      throw new Error(`Untracked file was modified after rewind started: ${candidate}`)
     }
     if (outcome === 'moved') {
       movedAny = true
@@ -116,8 +125,9 @@ export async function cleanWithoutBackup(input: {
   getLiveAttrsEnv?: () => NodeJS.ProcessEnv | undefined
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
+  findOlderFiles?: FindOlderFiles
 }): Promise<boolean> {
-  const { targets, skippedLfs, attrPaths } = await discoverCleanTargetsPreservingLfs({
+  const { targets, keptFiles, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
     liveAttrsEnv: input.getLiveAttrsEnv?.(),
     liveAttrsGitArgs: input.getLiveAttrsGitArgs?.(),
@@ -129,7 +139,7 @@ export async function cleanWithoutBackup(input: {
   if (attrPaths.length > 0) {
     await input.syncLiveAttributes?.(attrPaths)
   }
-  if (!skippedLfs && input.lfsFilters.length === 0) {
+  if (!keptFiles && input.lfsFilters.length === 0) {
     const cleaned = await runCheckpointGit(
       input.target,
       [...input.longPaths, 'clean', '-fd', '--', '.'],
@@ -164,7 +174,9 @@ export async function runRestoreCleanPasses(input: {
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   backup: RawWorkspaceBackup | undefined
+  assertFolderHolds?: () => Promise<void>
   recreateWorkspace: () => Promise<unknown>
+  findOlderFiles?: FindOlderFiles
 }): Promise<void> {
   await input.recreateWorkspace()
   if (input.backup) {

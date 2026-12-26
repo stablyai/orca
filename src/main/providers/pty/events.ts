@@ -34,4 +34,6 @@ export type PtyWriteUnavailableEvent = {
   id: string
   /** Order of the daemon connection whose drop caused this; absent when a live connection refused input. */
   lostConnection?: number
+  /** The program may still run, but its terminal takes no more input; remounting cannot reopen it. */
+  inputClosed?: true
 }

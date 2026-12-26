@@ -1,4 +1,7 @@
-import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import {
+  computeVisibleWorktrees,
+  type VisibleWorktreeOptions
+} from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
 
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -6,14 +9,13 @@ import {
   buildWorktreeComparator,
   sortWorktreesSmart
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
-import './visible-worktree-activity-inputs'
-import { buildVisibleWorktreeOptionsFromState } from './visible-worktree-options-from-state'
+import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import { isRestoringWorktreeAwake } from './use-sleeping-sweep-retention'
+import { isRestoringWorktreeAwake } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import {
   readHiddenVmCheckouts,
@@ -30,6 +32,7 @@ import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/fe
 import {
   filterRowsForProjectWindow,
   scopeWorktreesForProjectWindow,
+  shouldSkipBotHiddenFilter,
   type ProjectWindowScope
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
@@ -38,16 +41,18 @@ import {
   currentWindowBotClaims,
   currentWindowKey,
   currentWindowProjectScope,
-  isBotWindow
+  currentWindowWorkspaceClaims,
+  isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
-import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
+import { readRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
+import { computeBotWindowUnmountedRows } from '@/components/bots/hosts/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   getWindowSidebarFilters,
   selectSidebarFilterState,
   sidebarHasActiveFilters
-} from '../controls/sidebar-filter-actions'
+} from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
 import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 
@@ -55,7 +60,7 @@ export type VisibleWorktreeShortcutTarget = {
   id: string
   executionHostId?: Worktree['hostId']
   lineageGroupKey?: string
-  /** Present for collapsed popped-out project marker rows (W26); selecting focuses that window. */
+  /** Present for collapsed popped-out project marker rows; selecting focuses that window. */
   focusWindowKey?: string
 }
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
@@ -139,26 +144,24 @@ function computeUnmountedVisibleWorktrees(
   }).scopedWorktrees
 }
 
-export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): HostSectionRow[] {
-  const state = useAppStore.getState()
-  if (isBotWindow()) {
-    const botClaims = currentWindowBotClaims()
-    return botClaims.length > 0
-      ? computeBotWindowUnmountedRows(state, readRuntimeStatuses(), botClaims)
-      : []
-  }
+function computeUnmountedWorkspaceRows(
+  state: ReturnType<typeof useAppStore.getState>,
+  collapsedGroups?: Set<string>,
+  onlyHeldHere = false
+): HostSectionRow[] {
   const projectScope = currentWindowProjectScope()
   if (projectScope?.kind === 'pending') {
     return []
   }
   const thisWindowKey = projectScope?.windowKey ?? currentWindowKey()
   const actsAsMain = canHidePoppedOut({ effectiveWindowKey: thisWindowKey })
-  const hidePoppedOut = state.hidePoppedOutWorkspaces === true && actsAsMain
+  const hidePoppedOut = (onlyHeldHere || state.hidePoppedOutWorkspaces === true) && actsAsMain
   const ownership = getWindowOwnershipIndex()
   const statuses = readRuntimeStatuses()
   const repoMap = getIndexedRepoMap(state.repos)
   const isTab = projectScope?.kind === 'tab'
-  const botListedWorktreeIdentities = isTab
+  const skipBotHiddenFilter = shouldSkipBotHiddenFilter(projectScope)
+  const botListedWorktreeIdentities = skipBotHiddenFilter
     ? undefined
     : readBotHiddenWorktreeIdentities(state, statuses)
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
@@ -176,6 +179,7 @@ export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): Host
         : undefined,
     hidePoppedOutWorkspaces: !projectScope && hidePoppedOut,
     botListedWorktreeIdentities,
+    relayedWslCopies: projectScope ? undefined : readRelayedWslCopies(state, statuses),
     ...(isTab ? { hiddenProjects: NO_HIDDEN_PROJECTS } : {})
   }
   const visibleWorktrees = computeUnmountedVisibleWorktrees(state, options, projectScope)
@@ -204,6 +208,36 @@ export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): Host
   })
 }
 
+/** `onlyHeldHere` leaves out what main lists but other windows hold. */
+export function computeUnmountedSidebarRows(
+  collapsedGroups?: Set<string>,
+  onlyHeldHere?: boolean
+): HostSectionRow[] {
+  const state = useAppStore.getState()
+  if (isSecondarySidebarWindow()) {
+    const botClaims = currentWindowBotClaims()
+    const workspaceClaims = currentWindowWorkspaceClaims()
+    if (botClaims.length > 0 && workspaceClaims.length === 0) {
+      return computeBotWindowUnmountedRows(state, readRuntimeStatuses(), botClaims)
+    }
+    if (botClaims.length === 0 && workspaceClaims.length === 0) {
+      return []
+    }
+    const botRows =
+      botClaims.length > 0
+        ? computeBotWindowUnmountedRows(state, readRuntimeStatuses(), botClaims)
+        : []
+    const workspaceRows = computeUnmountedWorkspaceRows(state, collapsedGroups)
+    if (botRows.length === 0) {
+      return workspaceRows
+    }
+    return state.sidebarProjectsFirst
+      ? [...workspaceRows, ...botRows]
+      : [...botRows, ...workspaceRows]
+  }
+  return computeUnmountedWorkspaceRows(state, collapsedGroups, onlyHeldHere)
+}
+
 export function buildShortcutTargetsFromRenderedRows(
   rows: readonly HostSectionRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
@@ -225,7 +259,8 @@ export function buildShortcutTargetsFromRenderedRows(
       const worktree = getFolderWorkspaceWorktree(row.folderWorkspace)
       targets.push({
         id: worktree.id,
-        ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
+        ...(worktree.hostId ? { executionHostId: worktree.hostId } : {}),
+        ...(row.lineageGroupKey ? { lineageGroupKey: row.lineageGroupKey } : {})
       })
     },
     (row) => {

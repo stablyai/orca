@@ -10,6 +10,10 @@ import {
   handleRejectedWebRuntimeAuth,
   type WebRuntimeConnectionLifecycle
 } from './web-runtime-connection-auth'
+import {
+  createWebRuntimeTransportError,
+  type WebRuntimeClientError
+} from './web-runtime-client-error'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
 import { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
 import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
@@ -24,6 +28,7 @@ import {
 } from './web-runtime-connection-socket'
 import { WebRuntimeConnectionWaiters } from './web-runtime-connection-waiters'
 import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000]
 
@@ -49,7 +54,8 @@ export class WebRuntimeConnectionTransport {
   ) {
     this.auth = new WebRuntimeConnectionAuth(connection, {
       ...lifecycle,
-      retryLater: () => this.scheduleReconnect()
+      retryLater: () => this.scheduleReconnect(),
+      failAuth: (error) => this.failAuth(error)
     })
     this.connectionWaiters = new WebRuntimeConnectionWaiters({
       endpoint: connection.endpoint,
@@ -78,7 +84,8 @@ export class WebRuntimeConnectionTransport {
         this.sendEncrypted({
           id: `web-heartbeat-${this.nextId()}`,
           deviceToken: pairedRuntimeConnectionToken(this.connection),
-          method: 'status.get'
+          method: 'status.get',
+          params: { probe: true }
         }),
       handleDeadSocket: (socket) => this.handleSocketClosed(socket)
     })
@@ -149,13 +156,15 @@ export class WebRuntimeConnectionTransport {
       auth: this.auth,
       lifecycle: this.lifecycle,
       getSocket: () => this.ws,
-      failAuth: (error) => {
-        this.intentionallyClosed = true
-        this.setState('auth-failed')
-        this.requestRegistry.rejectAll(error)
-        this.subscriptionRegistry.notifyError('unauthorized', error.message)
-      }
+      failAuth: (error) => this.failAuth(error)
     })
+  }
+
+  private failAuth(error: WebRuntimeClientError): void {
+    this.intentionallyClosed = true
+    this.setState('auth-failed')
+    this.requestRegistry.rejectAll(error)
+    this.subscriptionRegistry.notifyError('unauthorized', error.message)
   }
 
   handleSocketClosed(closedWs: WebSocket, closeCode?: number): void {
@@ -168,7 +177,12 @@ export class WebRuntimeConnectionTransport {
     this.timers.clear('connect')
     this.timers.clear('handshake')
     this.heartbeat.clear()
-    this.requestRegistry.rejectAll('Remote Orca runtime connection interrupted.')
+    this.requestRegistry.rejectAll(
+      createWebRuntimeTransportError(
+        'remote_runtime_unavailable',
+        'Remote Orca runtime connection interrupted.'
+      )
+    )
     this.subscriptionRegistry.handleInterrupted()
     if (this.intentionallyClosed || this.state === 'auth-failed') {
       this.setState(this.state === 'auth-failed' ? 'auth-failed' : 'disconnected')
@@ -208,7 +222,7 @@ export class WebRuntimeConnectionTransport {
       this.lifecycle.assertCurrent?.()
       socket = new WebSocket(withWebClientUpgradeMarker(this.connection.endpoint))
     } catch (error) {
-      this.requestRegistry.rejectAll(error instanceof Error ? error.message : String(error))
+      this.requestRegistry.rejectAll(errorMessage(error))
       this.scheduleReconnect()
       return
     }

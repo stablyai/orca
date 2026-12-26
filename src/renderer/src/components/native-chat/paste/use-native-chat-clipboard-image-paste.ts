@@ -4,22 +4,23 @@ import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachme
 import {
   chipScopes,
   pendingClipboardImages
-} from '../attachments/chips/native-chat-pending-attachment-scopes'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import {
+  capturePaneAttachmentDestination,
   resolveNativeChatRuntimeSessionAttachmentOwner,
   resolveNativeChatStructuredDraftAttachmentOwner,
   type NativeChatAttachmentOwner
-} from '../attachments/uploads/native-chat-attachment-owner'
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { nativeChatAttachmentOwnerUnchanged } from '../attachments/uploads/native-chat-resolved-path-ownership'
 import {
   stageNativeChatDraftFile,
   startNativeChatStagedUploads
-} from '../drafts/native-chat-draft-attachment-staging'
-import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
   nativeChatDraftScopeSupportsStagedRemoteUploads,
   structuredAgentSessionIdOfDraftScope
-} from '../drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   nativeChatImagePasteFailedNotice,
   saveNativeChatPastedClipboardImage
@@ -132,6 +133,7 @@ export function useNativeChatClipboardImagePaste({
       /** The name a drawn image is saved under. */
       fileName?: string
     ): Promise<boolean> => {
+      const paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
       const stageLocally =
         acceptsImages &&
         owner.kind === 'runtime-session' &&
@@ -169,7 +171,9 @@ export function useNativeChatClipboardImagePaste({
         reason = 'removed'
       } else if (pendingId && scope !== undefined) {
         const scopedOwner = composerScope === scope ? composer.resolveAttachmentOwner : undefined
-        const currentOwner = resolveImagePasteDestinationOwner(scope, composer.mounted, scopedOwner)
+        const currentOwner = paneDestination
+          ? paneDestination(scope)
+          : resolveImagePasteDestinationOwner(scope, composer.mounted, scopedOwner)
         if (!imagePasteDestinationCanUsePath(scope, owner, currentOwner)) {
           reason = 'owner-changed'
         } else {

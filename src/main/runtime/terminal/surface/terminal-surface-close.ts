@@ -143,8 +143,8 @@ export type TerminalSurfaceCloseOptions = {
   allowMissing?: boolean
   force?: boolean
   reason?: RuntimeSessionTabCloseReason
-  /** The desktop renderer's own close: its layout owner already removed the tab. Goes away with
-   *  D1, once main owns the terminal layout. */
+  /** The desktop renderer's own close: its layout owner already removed the tab. Goes away
+   *  once main owns the terminal layout. */
   closedByLayoutOwner?: boolean
 }
 
@@ -251,11 +251,14 @@ export function terminalSurfaceCloseMutation(
         // An unroutable workspace (its folder record is gone) has nothing to close.
         return { value: undefined, persist: false }
       }
-      // Stamp missing tabs in the routed partition to reject late spawns; repeated close echoes need no second write.
+      const recorded = routed.session.closedTerminalTabTombstonesByTabId
+      // Stamp missing tabs in the routed partition to reject late spawns; repeated close echoes need no second write,
+      // unless this close is the first one asked for after an exit.
       if (
         commit.options.allowMissing &&
         target.kind === 'tab' &&
-        !hasClosedTerminalTabRecord(routed.session.closedTerminalTabTombstonesByTabId, target.tabId)
+        (!hasClosedTerminalTabRecord(recorded, target.tabId) ||
+          (recorded?.[target.tabId]?.reason === 'pty-exit' && commit.options.reason !== 'pty-exit'))
       ) {
         commit.setSession(routed.result.session, routed.hostId)
         return { value: undefined }

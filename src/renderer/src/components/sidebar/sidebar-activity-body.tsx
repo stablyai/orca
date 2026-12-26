@@ -23,7 +23,7 @@ export function SidebarActivityBody({
   countTarget?: HTMLElement | null
 }): React.JSX.Element | null {
   const hiddenByRailPage = useAppStoreFields(
-    ['activeView', 'settings'],
+    ['activeView', 'settings', 'appRailIntroStage'],
     selectRailPageHidesWorkspaceList
   )
   const visible = props.active && !hiddenByRailPage
@@ -63,6 +63,8 @@ const SidebarThreads = lazyWithPreload(() => import('./threads/SidebarThreads'))
 export function ThreadsSection(props: {
   onOpen: () => void
   visible: boolean
+  standalone: boolean
+  projectsCollapsed: boolean
   projectsFirst: boolean
 }) {
   const { visible } = props

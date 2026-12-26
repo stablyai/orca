@@ -99,6 +99,8 @@ export const PAIRED_SERVER_ASKS_METHODS = [
     name: 'pairedServerAsks.list',
     permission: 'workspace',
     share: 'not-shared',
+    // A paired server's prompt waits on this computer for its person, as on its phone.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: PairedServerAskListParams,
     handler: async (params, ctx) => {
       // One prompt per server, on the agent its oldest waiting ask names; read from the row alone,
@@ -143,6 +145,7 @@ export const PAIRED_SERVER_ASKS_METHODS = [
     name: 'pairedServerAsks.decide',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: PairedServerAskDecideParams,
     handler: async (params, ctx) => {
       requirePerson(ctx, 'answer a message from an agent on a paired server')
@@ -155,6 +158,8 @@ export const PAIRED_SERVER_ASKS_METHODS = [
     name: 'pairedServerAsks.servers',
     permission: 'workspace',
     share: 'not-shared',
+    // Released phones' per-agent server lists get method_not_found and hide; each server's switch is in Settings › Bots.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: PairedServerServersParams,
     handler: async (_params, ctx) => {
       const paired = await ctx.runtime.listOrchestrationWorkerServers().catch(() => [])
@@ -165,6 +170,7 @@ export const PAIRED_SERVER_ASKS_METHODS = [
     name: 'pairedServerAsks.setServerAccess',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PairedServerSetAccessParams,
     handler: async (params, ctx) => {
       requirePerson(ctx, "change whether a paired server's agents may message agents here")

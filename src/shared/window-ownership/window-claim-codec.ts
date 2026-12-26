@@ -8,20 +8,20 @@ import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
   cloneWindowClaim,
-  isBotWindowClaims,
+  isFloatingTerminalWindowClaim,
+  isNonFloatingWindowClaim,
+  isSidebarWindowClaims,
   isTabWindowClaims,
   type ClaimItemIdentity,
   type GroupClaimReturnTo,
+  type PersistedMixedWindowClaim,
   type WindowClaim,
   type WindowOwnershipPayload,
   type WindowOwnershipView,
   type WindowWorkspaceRef
 } from './window-claim-types'
 import { cloneSplitSelection, parseSplitSelection } from './window-split-selection'
-
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../validation/plain-record'
 
 export function parseExactHostId(value: unknown): ExecutionHostId | null {
   if (typeof value !== 'string') {
@@ -37,7 +37,7 @@ export function isNonEmptyString(value: unknown): value is string {
 
 function parseReturnTo(raw: unknown): GroupClaimReturnTo | null {
   if (
-    !isPlainObject(raw) ||
+    !isPlainRecord(raw) ||
     !isNonEmptyString(raw.groupId) ||
     (raw.beforeTabId !== null && !isNonEmptyString(raw.beforeTabId))
   ) {
@@ -48,7 +48,7 @@ function parseReturnTo(raw: unknown): GroupClaimReturnTo | null {
 
 /** Parse one persisted claim strictly across project, workspace, group, and bot kinds. */
 export function parseWindowClaim(raw: unknown): WindowClaim | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)
@@ -107,13 +107,13 @@ export function parseWindowClaim(raw: unknown): WindowClaim | null {
 }
 
 function parseWindowOwnershipView(raw: unknown): WindowOwnershipView | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   let activeWorkspace: WindowWorkspaceRef | null
   if (raw.activeWorkspace === null) {
     activeWorkspace = null
-  } else if (isPlainObject(raw.activeWorkspace)) {
+  } else if (isPlainRecord(raw.activeWorkspace)) {
     const hostId = parseExactHostId(raw.activeWorkspace.hostId)
     if (!hostId || !isNonEmptyString(raw.activeWorkspace.workspaceKey)) {
       return null
@@ -132,29 +132,139 @@ function parseWindowOwnershipView(raw: unknown): WindowOwnershipView | null {
   return split ? { activeWorkspace, activeRepoId: raw.activeRepoId, split } : null
 }
 
+function isMixedSidebarClaims(claims: readonly WindowClaim[]): boolean {
+  return (
+    isSidebarWindowClaims(claims) &&
+    claims.some((claim) => claim.kind === 'bot') &&
+    claims.some((claim) => claim.kind === 'workspace' && !isFloatingTerminalWindowClaim(claim))
+  )
+}
+
+function isProjectOnlyWindowClaims(claims: readonly WindowClaim[]): boolean {
+  return (
+    claims[0]?.kind === 'project' &&
+    claims.slice(1).every((claim) => isFloatingTerminalWindowClaim(claim))
+  )
+}
+
+function parseMixedClaimsEntries(
+  raw: unknown,
+  seenItems: Set<ClaimItemIdentity>
+): readonly PersistedMixedWindowClaim[] | null {
+  if (raw === undefined) {
+    return []
+  }
+  if (!Array.isArray(raw)) {
+    return null
+  }
+  const entries: PersistedMixedWindowClaim[] = []
+  for (const item of raw) {
+    if (
+      !isPlainRecord(item) ||
+      typeof item.index !== 'number' ||
+      !Number.isInteger(item.index) ||
+      item.index <= 0
+    ) {
+      return null
+    }
+    const index = item.index
+    const parsed = parseWindowClaim(item.claim)
+    if (
+      !parsed ||
+      (parsed.kind !== 'bot' &&
+        (parsed.kind !== 'workspace' || isFloatingTerminalWindowClaim(parsed)))
+    ) {
+      return null
+    }
+    const itemId = claimItemIdentity(parsed)
+    if (seenItems.has(itemId)) {
+      return null
+    }
+    seenItems.add(itemId)
+    entries.push({ index, claim: parsed })
+  }
+  return entries
+}
+
+function mergeEncodedClaims(
+  primaryClaims: readonly WindowClaim[],
+  mixedClaims: readonly PersistedMixedWindowClaim[]
+): WindowClaim[] | null {
+  if (mixedClaims.length === 0) {
+    return [...primaryClaims]
+  }
+  const total = primaryClaims.length + mixedClaims.length
+  const slots = Array.from<WindowClaim | undefined>({ length: total })
+  for (const entry of mixedClaims) {
+    if (entry.index >= total || slots[entry.index] !== undefined) {
+      return null
+    }
+    slots[entry.index] = entry.claim
+  }
+  let cursor = 0
+  for (const claim of primaryClaims) {
+    while (cursor < total && slots[cursor] !== undefined) {
+      cursor += 1
+    }
+    if (cursor >= total) {
+      return null
+    }
+    slots[cursor] = claim
+    cursor += 1
+  }
+  const merged: WindowClaim[] = []
+  for (const slot of slots) {
+    if (!slot) {
+      return null
+    }
+    merged.push(slot)
+  }
+  return merged
+}
+
 export function encodeWindowOwnershipPayload(
   payload: WindowOwnershipPayload
 ): WindowOwnershipPayload {
+  const { activeWorkspace, activeRepoId, split } = payload.view
+  const clonedView: WindowOwnershipView = {
+    activeWorkspace: activeWorkspace
+      ? { hostId: activeWorkspace.hostId, workspaceKey: activeWorkspace.workspaceKey }
+      : null,
+    activeRepoId,
+    ...(split ? { split: cloneSplitSelection(split) } : {})
+  }
+  const clonedClaims = payload.claims.map(cloneWindowClaim)
+  if (!isMixedSidebarClaims(clonedClaims)) {
+    return {
+      v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+      claims: clonedClaims,
+      view: clonedView
+    }
+  }
+  // Keep `claims` homogeneous on disk so an older release still restores the window with its primary-kind claims.
+  const primaryKind = clonedClaims[0].kind
+  const primaryClaims: WindowClaim[] = []
+  const mixedClaims: PersistedMixedWindowClaim[] = []
+  for (let index = 0; index < clonedClaims.length; index += 1) {
+    const claim = clonedClaims[index]
+    if (claim.kind === primaryKind || isFloatingTerminalWindowClaim(claim)) {
+      primaryClaims.push(claim)
+    } else if (claim.kind === 'bot' || claim.kind === 'workspace') {
+      mixedClaims.push({ index, claim })
+    }
+  }
   return {
     v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-    claims: payload.claims.map(cloneWindowClaim),
-    view: {
-      activeWorkspace: payload.view.activeWorkspace
-        ? {
-            hostId: payload.view.activeWorkspace.hostId,
-            workspaceKey: payload.view.activeWorkspace.workspaceKey
-          }
-        : null,
-      activeRepoId: payload.view.activeRepoId,
-      ...(payload.view.split ? { split: cloneSplitSelection(payload.view.split) } : {})
-    }
+    claims: primaryClaims,
+    ...(mixedClaims.length > 0 ? { mixedClaims } : {}),
+    view: clonedView
   }
 }
 
 /** Strict decoder: unknown version, malformed claim, empty claims, duplicate items, group claims mixed
- * with other kinds or spanning workspaces, or invalid bot claim shapes return null. */
+ * with other kinds or spanning workspaces, or project claims mixed with other non-floating kinds return null. */
 export function decodeWindowOwnershipPayload(raw: unknown): WindowOwnershipPayload | null {
-  if (!isPlainObject(raw) || raw.v !== WINDOW_OWNERSHIP_PAYLOAD_VERSION) {
+  if (!isPlainRecord(raw) || raw.v !== WINDOW_OWNERSHIP_PAYLOAD_VERSION) {
     return null
   }
   if (!Array.isArray(raw.claims) || raw.claims.length === 0) {
@@ -164,7 +274,7 @@ export function decodeWindowOwnershipPayload(raw: unknown): WindowOwnershipPaylo
   if (!view) {
     return null
   }
-  const claims: WindowClaim[] = []
+  const primaryClaims: WindowClaim[] = []
   const seenItems = new Set<ClaimItemIdentity>()
   for (const rawClaim of raw.claims) {
     const parsed = parseWindowClaim(rawClaim)
@@ -176,12 +286,23 @@ export function decodeWindowOwnershipPayload(raw: unknown): WindowOwnershipPaylo
       return null
     }
     seenItems.add(itemId)
-    claims.push(parsed)
+    primaryClaims.push(parsed)
+  }
+  const mixedEntries = parseMixedClaimsEntries(raw.mixedClaims, seenItems)
+  if (!mixedEntries) {
+    return null
+  }
+  const claims = mergeEncodedClaims(primaryClaims, mixedEntries)
+  if (!claims) {
+    return null
   }
   if (claims.some((claim) => claim.kind === 'group') && !isTabWindowClaims(claims)) {
     return null
   }
-  if (claims.some((claim) => claim.kind === 'bot') && !isBotWindowClaims(claims)) {
+  if (claims.some((claim) => claim.kind === 'project') && !isProjectOnlyWindowClaims(claims)) {
+    return null
+  }
+  if (!claims.some(isNonFloatingWindowClaim)) {
     return null
   }
   return { v: WINDOW_OWNERSHIP_PAYLOAD_VERSION, claims, view }

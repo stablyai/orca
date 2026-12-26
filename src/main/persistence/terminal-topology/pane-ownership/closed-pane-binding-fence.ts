@@ -1,4 +1,4 @@
-// Layout-owner builds fence removed panes against late spawns that would recreate missing membership.
+// Fence removed panes against late spawns that would recreate missing membership.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -128,7 +128,7 @@ export function layoutCommandFence(
   hostIds: readonly WorkspaceSessionPartitionId[],
   getSession: SessionsRead['getSession']
 ): Fence | null {
-  if (type === 'closePane' || type === 'closeTabs') {
+  if (type === 'closePane' || type === 'closeTabs' || type === 'movePaneToTab') {
     return partitionsFence(hostIds, getSession, true)
   }
   if (type === 'createTerminalTab' || type === 'splitPane') {

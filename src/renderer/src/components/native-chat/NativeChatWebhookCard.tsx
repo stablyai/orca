@@ -1,8 +1,8 @@
 // The ::orca-webhook{hook="…"} card: a hook's URL and key controls, read from the bot's execution host.
 import React, { useState } from 'react'
 import { Webhook } from 'lucide-react'
-import { ConnectorStatus } from '@/components/bots/BotConnectorRow'
-import { useBotForChat } from '@/components/bots/bot-workspace'
+import { ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useWebhookActions } from '@/components/bots/webhooks/use-webhook-actions'
 import { useWebhookSummary, WEBHOOK_AGO_TICK_MS } from '@/components/bots/webhooks/use-webhook-data'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -24,14 +24,14 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WebhookSummary } from '../../../../shared/rpc-contract/webhooks-params'
 import { NATIVE_CHAT_SECRET_PROPS } from '../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
-import type { NativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
+import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
 import {
   WEBHOOK_CARD_COPY as COPY,
   webhookCardBodyView,
   webhookCardShows,
   type WebhookCardSay
-} from '../../../../shared/bots/webhook-card-view'
+} from '../../../../shared/bots/connectors/webhook-card-view'
 
 const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValues) => string> = {
   title: (t) => t('bots.webhooks.card.title', COPY.title),

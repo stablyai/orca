@@ -20,9 +20,16 @@ function railTickOf(
   ticks: readonly NativeChatRailTick[],
   index: number
 ): string | null {
+  const loaded = ticks.findLast((tick) => tick.slotIndex !== null && tick.slotIndex <= index)
+  if (loaded) {
+    return loaded.id
+  }
+  // A page can start mid-reply, or with activity that has no prompt of its own.
+  const turnKey = slots[index]?.turnKey
   return (
-    ticks.findLast((tick) => tick.slotIndex !== null && tick.slotIndex <= index)?.id ??
-    slots[index]?.turnKey ??
+    ticks.find((tick) => tick.id === turnKey)?.id ??
+    ticks.findLast((tick) => tick.slotIndex === null)?.id ??
+    ticks[0]?.id ??
     null
   )
 }
@@ -37,7 +44,7 @@ export function findActiveNativeChatRailItem({
   previousActiveId
 }: {
   slots: readonly NativeChatRailSlot[]
-  /** The loaded rail items, in slot order. */
+  /** Older outline items followed by loaded prompts in slot order. */
   ticks: readonly NativeChatRailTick[]
   virtualItems: readonly NativeChatRailVirtualItem[]
   scrollTop: number

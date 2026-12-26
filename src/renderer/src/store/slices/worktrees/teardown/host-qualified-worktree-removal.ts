@@ -1,19 +1,21 @@
 /** Pin every removal step to confirmed host; same repoId::path on another machine may hold different uncommitted work (STA-4343). */
-import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   resolveWorktreeOperationRoute,
   resolveWorktreeOperationRouteForHost,
   type WorktreeOperationRoute
 } from '@/lib/workspace/ownership/worktree-operation-route'
+import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import { captureRuntimeEnvironmentMachine } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownership/worktree-operation-generation'
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
 import { resolveSameIdSurvivingHostId } from './host-qualified-worktree-row-removal'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
+import type { AppStoreGet } from '../../../types'
 
 /** Resolve confirmed host when given, otherwise use focus-free owner routing. */
 function resolveHostQualifiedRemovalRoute(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null
 ): WorktreeOperationRoute | null {
@@ -38,7 +40,7 @@ export type HostQualifiedRemovalStart =
  * row fails closed unless the route still lands on exactly that host.
  */
 export function beginHostQualifiedRemoval(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null,
   forgetLocalOnly: boolean,
@@ -61,6 +63,11 @@ export function beginHostQualifiedRemoval(
     get().clearWorktreeDeleteState(worktreeId)
     return { ok: false, error: getWorktreeRemovalHostChangedError() }
   }
+  // A replacement can reuse the same route and revision while archive hooks are checked.
+  const pairingId =
+    removalRoute?.runtimeEnvironmentId &&
+    runtimeEnvironmentPairingId(removalRoute.runtimeEnvironmentId)
+  const machine = pairingId ? captureRuntimeEnvironmentMachine(pairingId) : null
   const sameIdSurvivingHostId = resolveSameIdSurvivingHostId(
     get(),
     worktreeId,
@@ -83,7 +90,7 @@ export function beginHostQualifiedRemoval(
                 : ambiguousWorkspaceOwnerMessage(get(), worktreeId)
             ),
           // Recheck with the same confirmed/focus-free resolver or stable ownership can falsely appear changed.
-          resolveRemovalRoute
+          () => (machine && !machine.isCurrent() ? null : resolveRemovalRoute())
         )
       : null,
     sameIdSurvivesOnAnotherHost: sameIdSurvivingHostId !== null,

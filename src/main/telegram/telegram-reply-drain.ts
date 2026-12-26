@@ -2,7 +2,12 @@
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import {
+  leaveLineOutdated,
+  notifyLocalLeaveLineTaken
+} from '../external-conversations/external-conversation-leave-lines'
 import {
   isLocalDirectDeliveryId,
   localOwnedTurnReplyProse,
@@ -87,13 +92,16 @@ function isPermanentSendFailure(err: unknown): boolean {
 export type DrainTelegramOutboxParams = {
   journal: ConnectorReplyJournal
   telegramBotId: string
+  installationId?: string
+  getInstallationId?: (id: string) => string | undefined
+  getClient?: (id: string) => TelegramBotApiClient | null
+  isCurrent?: () => boolean
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   getBot: () => Bot | null
   finishSlot: (
     id: string,
-    count: number,
-    deliveryIds?: readonly string[]
+    deliveryIds: readonly string[]
   ) => Promise<TelegramFinishedSlot | undefined>
   clearAckReactions?: (deliveryIds: readonly string[]) => Promise<void>
   progress: TelegramAnswerProgress
@@ -141,16 +149,31 @@ export async function handleTelegramTurnEndReply(input: {
 /** Reads every page; false when a failure stopped it (a retry is then scheduled). */
 export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): Promise<boolean> {
   await p.stateStore.load().catch(() => undefined)
+  const installationId = p.installationId ?? p.getInstallationId?.(p.telegramBotId)
+  const isCurrent =
+    p.isCurrent ??
+    (p.getClient || p.getInstallationId
+      ? () =>
+          (!p.getClient || p.getClient(p.telegramBotId) === p.client) &&
+          (!p.getInstallationId || p.getInstallationId(p.telegramBotId) === installationId)
+      : undefined)
   let after: string | null = null
   for (;;) {
     let page: JournalConnectorReplyRow[]
+    let pageLength: number
     try {
       page = await p.journal.readOwed(telegramReplyAccount(p.telegramBotId), after, PAGE_ROWS)
+      pageLength = page.length
+      after = page.at(-1)?.deliveryId ?? after
+      const filtered = await dropStaleBindingReplies(p.journal, page, installationId, isCurrent)
+      if (!filtered) {
+        return false
+      }
+      page = filtered
     } catch {
       p.onRetryAfter?.(15_000)
       return false
     }
-    after = page.at(-1)?.deliveryId ?? after
     const groups = new Map<string, JournalConnectorReplyRow[]>()
     for (const row of page) {
       if (row.fill && parseTelegramConversationExternalId(row.conversation.externalId)) {
@@ -164,7 +187,7 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
         return false
       }
     }
-    if (page.length < PAGE_ROWS) {
+    if (pageLength < PAGE_ROWS) {
       return true
     }
   }
@@ -192,7 +215,6 @@ async function drainAnswer(
   if (fresh.length > 0) {
     const slot = await p.finishSlot(
       externalId,
-      fresh.length,
       fresh.map((r) => r.deliveryId)
     )
     progress.slot ??= slot
@@ -205,7 +227,10 @@ async function drainAnswer(
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
     const botName = p.getBot()?.name ?? 'Orca'
-    const sentence = progress.posted ? null : localReplyText(fill, botName, botName)
+    const sentence =
+      progress.posted || leaveLineOutdated({ source: 'telegram', externalId }, first)
+        ? null
+        : localReplyText(fill, botName, botName)
     if (sentence) {
       const durationSec =
         fill.tookMs !== undefined
@@ -254,6 +279,7 @@ async function drainAnswer(
     }
     await ack()
     clearAcks()
+    notifyLocalLeaveLineTaken('telegram', externalId, fill.turnStartedAt)
     return 'done'
   } catch (error) {
     console.warn('[telegram-bridge] reply delivery failed', error)

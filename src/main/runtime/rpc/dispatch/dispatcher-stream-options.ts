@@ -13,6 +13,7 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'signal'
   | 'clientId'
   | 'pairedDeviceId'
+  | 'pairedDeviceHeldByOneClient'
   | 'pairedDeviceParentId'
   | 'caller'
   | 'plugin'
@@ -24,6 +25,7 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'pairingDirectEndpoints'
   | 'pairingAdmin'
   | 'deviceSelf'
+  | 'renewPhonePass'
   | 'mobileRelayHosts'
   | 'peerDesktops'
   | 'delegatedMobileDevices'
@@ -72,6 +74,7 @@ export function rpcContextFromTransport(
         : undefined,
     clientId: options?.clientId,
     pairedDeviceId: options?.pairedDeviceId,
+    pairedDeviceHeldByOneClient: options?.pairedDeviceHeldByOneClient,
     pairedDeviceParentId: options?.pairedDeviceParentId,
     caller: resolveRpcCallerIdentity(options),
     plugin: options?.plugin,
@@ -85,6 +88,7 @@ export function rpcContextFromTransport(
     pairingDirectEndpoints: options?.pairingDirectEndpoints,
     pairingAdmin: options?.pairingAdmin,
     deviceSelf: options?.deviceSelf,
+    renewPhonePass: options?.renewPhonePass,
     mobileRelayHosts: options?.mobileRelayHosts,
     peerDesktops: options?.peerDesktops,
     delegatedMobileDevices: options?.delegatedMobileDevices,

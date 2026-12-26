@@ -1,11 +1,35 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { SetupDecision, SetupTrustMismatch } from '../../../../shared/worktree/create-types'
-import type { ApprovedSetupHashes } from '../../../../shared/worktree/creation/approved-setup-hashes'
+import type { CreateWorktreeArgs, SetupDecision } from '../../../../shared/worktree/create-types'
+import { isOrcaHookContentApproved } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
+import {
+  isShebangLine,
+  parseSetupScriptShebang,
+  scriptDeclaresPosixShell,
+  stripLeadingShebangLine
+} from '../../../../shared/workspace-setup/setup-script-shebang'
+import {
+  devcontainerSetup,
+  posixDevcontainerSetup,
+  windowsDevcontainerSetup
+} from '../../../workspace-hooks/devcontainer-setup'
+import { WINDOWS_SETUP_CHAIN_LABEL } from '../../../workspace-hooks/setup-runner-script-text'
+import type { SetupScriptRunner } from '../../../workspace-hooks/worktree-runner-script'
+import { getEffectiveSetupRunPolicy } from '../../../workspace-hooks/effective-hook-config'
+import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '../../../../shared/workspace-setup/orca-yaml-file-limit'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { getSetupPathEnv } from '../../../workspace-hooks/setup-hook-env-vars'
 import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
 
 export type CompanionSetupStep = {
@@ -18,7 +42,8 @@ export type CompanionSetupStep = {
 
 export type ResolveCompanionSetupResult = {
   steps: CompanionSetupStep[]
-  untrustedMismatch?: SetupTrustMismatch
+  unapprovedMembers?: string[]
+  skippedByPolicy?: string[]
 }
 
 function shellSingleQuote(value: string): string {
@@ -29,19 +54,23 @@ function sanitizeWindowsCmdEnvValue(value: string): string {
   return value.replaceAll(/["\r\n]/g, '').replaceAll('%', '%%')
 }
 
-function escapeWindowsCmdEchoText(value: string): string {
-  return value.replaceAll(/([&|<>^%!])/g, '^$1').replaceAll(/[\r\n]/g, ' ')
-}
-
 function windowsCmdQuote(value: string): string {
   return `"${value.replaceAll(/["\r\n]/g, '').replaceAll('%', '%%')}"`
 }
 
-async function readCompanionSetupScript(checkoutPath: string): Promise<string | null> {
+async function readCompanionHooks(checkoutPath: string) {
   try {
-    const raw = await fs.readFile(path.join(checkoutPath, 'orca.yaml'), 'utf8')
-    const script = parseOrcaYaml(raw)?.scripts?.setup?.trim()
-    return script || null
+    const file = path.join(checkoutPath, 'orca.yaml')
+    const entry = await fs.lstat(file)
+    if (!entry.isFile()) {
+      return null
+    }
+    const { buffer, stats } = await readNodeFileWithinLimit(file, MAX_ORCA_YAML_BYTES, {
+      regularFileOnly: true
+    })
+    return entry.dev === stats.dev && entry.ino === stats.ino
+      ? parseOrcaYaml(buffer.toString('utf8'))
+      : null
   } catch {
     return null
   }
@@ -53,8 +82,11 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   anchorCheckoutPath: string
   members: readonly TaskFolderMemberCheckout[]
   setupDecision: SetupDecision | undefined
-  approved: ApprovedSetupHashes
-  getRegisteredMemberRepo?: (repoId: string) => WorkspaceHookOwner | undefined
+  approvals?: CreateWorktreeArgs['companionSetupApprovals']
+  getCommittedTrust: () => {
+    repos: readonly WorkspaceHookOwner[]
+    trustedOrcaHooks: PersistedTrustedOrcaHooks
+  }
 }): Promise<ResolveCompanionSetupResult> {
   if (args.setupDecision === 'skip') {
     return { steps: [] }
@@ -68,16 +100,31 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   }
 
   const normalizedAnchor = path.resolve(args.anchorCheckoutPath)
-  const hasApprovalFilter =
-    args.approved.approvedSetupHash !== undefined ||
-    (args.approved.approvedSetupHashes?.length ?? 0) > 0
+  const unapprovedMembers: string[] = []
+  const skippedByPolicy: string[] = []
   const steps: CompanionSetupStep[] = []
 
+  const candidates: { member: TaskFolderMemberCheckout; script: string; hash: string }[] = []
   for (const member of args.members) {
     if (member.kind !== 'git' || path.resolve(member.checkoutPath) === normalizedAnchor) {
       continue
     }
-    const registeredRepo = member.repoId ? args.getRegisteredMemberRepo?.(member.repoId) : undefined
+    const hooks = await readCompanionHooks(member.checkoutPath)
+    const script = hooks?.scripts?.setup?.trim()
+    if (hooks && script) {
+      candidates.push({
+        member,
+        script,
+        hash: hashOrcaHookTrustContent(getSetupTrustContent(hooks))
+      })
+    }
+  }
+
+  // Grants may have been revoked while the checkout and its hooks were loading.
+  const { repos, trustedOrcaHooks } = args.getCommittedTrust()
+  for (const { member, script, hash } of candidates) {
+    const matches = repos.filter((repo) => repo.id === member.repoId)
+    const registeredRepo = matches.length === 1 ? matches[0] : undefined
     if (registeredRepo) {
       const memberPolicy = resolveHookCommandSourcePolicy(
         registeredRepo.hookSettings?.commandSourcePolicy,
@@ -88,21 +135,29 @@ export async function resolveTrustedCompanionSetupSteps(args: {
       }
     }
 
-    const script = await readCompanionSetupScript(member.checkoutPath)
-    if (!script) {
+    const approval = args.approvals?.find(
+      (entry) => entry.repoId === member.repoId && entry.sourcePath === member.sourcePath
+    )
+    if (
+      !approval ||
+      !registeredRepo ||
+      registeredRepo.id === args.anchorRepo.id ||
+      registeredRepo.path !== member.sourcePath ||
+      registeredRepo.kind === 'folder' ||
+      getRepoExecutionHostId(registeredRepo) !== LOCAL_EXECUTION_HOST_ID ||
+      (approval.hashes !== 'all' && !approval.hashes.includes(hash)) ||
+      (!trustedOrcaHooks[registeredRepo.id]?.all &&
+        !isOrcaHookContentApproved(trustedOrcaHooks, registeredRepo.id, 'setup', hash))
+    ) {
+      unapprovedMembers.push(member.displayName)
       continue
     }
 
-    const contentHash = hashOrcaHookTrustContent(script)
-    const approved =
-      hasApprovalFilter &&
-      (contentHash === args.approved.approvedSetupHash ||
-        args.approved.approvedSetupHashes?.includes(contentHash) === true)
-    if (!approved) {
-      // Always fail closed: companion orca.yaml scripts require explicit hash approval.
-      return { steps: [], untrustedMismatch: { contentHash, scriptContent: script } }
+    // Choosing Run for the initial repo does not override a companion's own setup policy.
+    if (getEffectiveSetupRunPolicy(registeredRepo) !== 'run-by-default') {
+      skippedByPolicy.push(member.displayName)
+      continue
     }
-
     steps.push({
       memberId: member.memberId,
       displayName: member.displayName,
@@ -112,53 +167,121 @@ export async function resolveTrustedCompanionSetupSteps(args: {
     })
   }
 
-  return { steps }
+  return { steps, unapprovedMembers, ...(skippedByPolicy.length ? { skippedByPolicy } : {}) }
 }
 
-/** Combine an optional anchor setup script with companion repo setup scripts in one runner script. */
+/** Chain the repos' setup scripts in one runner, each in its own scope so `exit 0` ends only its repo. */
 export function buildChainedTaskFolderSetupScript(args: {
+  anchorRepo?: WorkspaceHookOwner
   anchorScript: string | undefined
   companionSteps: readonly CompanionSetupStep[]
-  platform?: NodeJS.Platform
+  resolveRunner: (script: string) => SetupScriptRunner
 }): string | undefined {
-  const { anchorScript, companionSteps, platform = process.platform } = args
+  const { anchorScript, companionSteps } = args
   if (companionSteps.length === 0) {
     return anchorScript
   }
+  const anchor = anchorScript?.trim() ? anchorScript : undefined
+  const scripts = [...(anchor ? [anchor] : []), ...companionSteps.map((step) => step.script)]
+  // One runner serves every repo, so a script without a shell line keeps them all on the default shell.
+  const runner = args.resolveRunner(
+    scripts.find((script) => !scriptDeclaresPosixShell(script)) ?? scripts[0]
+  )
+  // Preserve imported step boundaries before wrapping the anchor in a per-repo scope.
+  const steps = anchor && args.anchorRepo ? devcontainerSetup(args.anchorRepo, anchor) : undefined
+  if (runner.family === 'posix') {
+    return chainPosixSteps(
+      anchor,
+      companionSteps,
+      runner.toShellPath,
+      steps && posixDevcontainerSetup(steps)
+    )
+  }
+  // A bare "#!" makes the cmd runner refuse with its explanation before any repo's setup starts.
+  if (scripts.some(isShebangLine)) {
+    return '#!'
+  }
+  // The Windows runner adds failure checks when it renders the entire chain.
+  return chainWindowsCmdSteps(steps ? windowsDevcontainerSetup(steps) : anchor, companionSteps)
+}
 
-  const blocks: string[] = []
-  if (anchorScript?.trim()) {
-    blocks.push(anchorScript)
+function chainWindowsCmdSteps(
+  anchorScript: string | undefined,
+  companionSteps: readonly CompanionSetupStep[]
+): string {
+  const calls = [WINDOWS_SETUP_CHAIN_LABEL]
+  const subroutines: string[] = []
+  const addSubroutine = (...lines: string[]): void => {
+    const label = `:orca_setup_repo_${randomUUID()}`
+    calls.push(`call ${label}`)
+    subroutines.push([label, 'setlocal', ...lines, 'goto :eof'].join('\r\n'))
   }
 
+  if (anchorScript) {
+    addSubroutine(anchorScript)
+  }
   for (const step of companionSteps) {
-    if (platform === 'win32') {
-      blocks.push(
-        [
-          `echo ==^> [${escapeWindowsCmdEchoText(step.displayName)}] Running setup script`,
-          'setlocal',
-          `pushd ${windowsCmdQuote(step.checkoutPath)} || exit /b 1`,
-          `set "ORCA_ROOT_PATH=${sanitizeWindowsCmdEnvValue(step.sourcePath)}"`,
-          `set "ORCA_WORKTREE_PATH=${sanitizeWindowsCmdEnvValue(step.checkoutPath)}"`,
-          step.script,
-          'popd',
-          'endlocal'
-        ].join('\r\n')
-      )
-    } else {
-      blocks.push(
-        [
-          `printf '\\n==> [%s] Running setup script\\n' ${shellSingleQuote(step.displayName)}`,
-          '(',
-          `  cd ${shellSingleQuote(step.checkoutPath)} || exit 1`,
-          `  export ORCA_ROOT_PATH=${shellSingleQuote(step.sourcePath)}`,
-          `  export ORCA_WORKTREE_PATH=${shellSingleQuote(step.checkoutPath)}`,
-          step.script,
-          ')'
-        ].join('\n')
-      )
+    calls.push(`echo ==^> [Repository ${subroutines.length + 1}] Running setup script`)
+    calls.push(`pushd ${windowsCmdQuote(step.checkoutPath)} || exit /b 1`)
+    const paths = Object.entries(getSetupPathEnv(step.sourcePath, step.checkoutPath))
+    addSubroutine(
+      ...paths.map(([key, value]) => `set "${key}=${sanitizeWindowsCmdEnvValue(value)}"`),
+      step.script
+    )
+    calls.push('popd')
+  }
+  return [...calls, 'goto :eof', ...subroutines].join('\r\n')
+}
+
+function chainPosixSteps(
+  anchorScript: string | undefined,
+  companionSteps: readonly CompanionSetupStep[],
+  toShellPath: SetupScriptRunner['toShellPath'],
+  anchorBody?: string
+): string {
+  // A shebang on the outer runner would apply the anchor's options to every repo.
+  const blocks = ['#!/usr/bin/env bash']
+  if (anchorScript) {
+    blocks.push(['(', ...posixStepBody(anchorScript, anchorBody), ')'].join('\n'))
+  }
+  for (const step of companionSteps) {
+    const checkoutPath = toShellPath(step.checkoutPath)
+    const paths = Object.entries(getSetupPathEnv(toShellPath(step.sourcePath), checkoutPath))
+    blocks.push(
+      [
+        `printf '\\n==> [%s] Running setup script\\n' ${shellSingleQuote(step.displayName)}`,
+        '(',
+        `  cd ${shellSingleQuote(checkoutPath)} || exit 1`,
+        ...paths.map(([key, value]) => `  export ${key}=${shellSingleQuote(value)}`),
+        ...posixStepBody(step.script),
+        ')'
+      ].join('\n')
+    )
+  }
+  return blocks.join('\n\n')
+}
+
+function posixStepBody(script: string, body = script): string[] {
+  const shebang = parseSetupScriptShebang(script)
+  const options = shebang?.shellOptions ?? []
+  const commands = shebang?.envAssignments.length
+    ? [`export ${shebang.envAssignments.join(' ')}`]
+    : []
+  if (shebang?.interpreter === 'bash' && options.length) {
+    commands.push(`set ${options.join(' ')}`)
+  } else {
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index] ?? ''
+      const flags = option.slice(1).replace(/[^abefhmnuvxC]/g, '')
+      if (flags) {
+        commands.push(`set ${option[0]}${flags}`)
+      }
+      // The parser pairs -o with a validated name. Bash may not know another shell's option.
+      if (option.endsWith('o')) {
+        commands.push(`set ${option[0]}o ${options[++index]} 2>/dev/null || :`)
+      }
     }
   }
-
-  return blocks.join(platform === 'win32' ? '\r\n' : '\n\n')
+  // Parse one command at a time so shopt -s extglob can affect later lines inside the subshell.
+  return [...commands, `builtin eval -- ${shellSingleQuote(stripLeadingShebangLine(body))}`]
 }

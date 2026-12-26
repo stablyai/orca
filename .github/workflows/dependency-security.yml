@@ -10,6 +10,7 @@ on:
       - '**/.npmrc'
       - 'native/**/Cargo.toml'
       - 'native/**/Cargo.lock'
+      - 'native/rust-toolchain.toml'
       - 'config/dependency-security-exceptions.json'
       - 'config/cargo-deny.toml'
       - 'config/scripts/dependency-security/**'
@@ -48,12 +49,27 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 15
+    env:
+      ORCA_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && inputs.ref == '' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && inputs.ref == '' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
       - uses: ./.github/actions/install-node-dependencies
+      - wait: full-source
       - uses: ./.github/actions/prepare-dependency-audit
         if: inputs.ref != ''
         with:
@@ -81,11 +97,19 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
+    env:
+      ORCA_RUST_PATHS: |
+        .cargo
+        .github/actions
+        config
+        native
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+          # Release calls also extract the candidate tag from this checkout.
+          sparse-checkout: ${{ github.event_name == 'pull_request' && inputs.ref == '' && env.ORCA_RUST_PATHS || '' }}
       - uses: actions/cache@v5
         id: scanner
         with:
@@ -106,6 +130,9 @@ jobs:
           set -euo pipefail
           report_dir="$GITHUB_WORKSPACE/tmp/dependency-security"
           mkdir -p "$report_dir"
+          # The candidate has no toolchain file, so use this checkout's pin.
+          RUSTUP_TOOLCHAIN="$(cd "$GITHUB_WORKSPACE/native" && rustup toolchain install 2>&1 | tee "$report_dir/toolchain.log" >&2 && rustup show active-toolchain | cut -d' ' -f1)"
+          export RUSTUP_TOOLCHAIN
           status=0
           for manifest in native/*/Cargo.toml; do
             name="$(basename "$(dirname "$manifest")")"

@@ -87,7 +87,12 @@ const CORPUS: readonly string[] = [
   'Run this:\n\n\t# install deps\n\t- not a list',
   '    a\n \t- literal\n  \t\tdeeper',
   '    a\n    \u2003',
-  '> a\n>\n    *b*'
+  '> a\n>\n    *b*',
+  // #74941: a checklist with plain items
+  '- [ ] Standup\n- [ ] Review PR\n- Lunch\n\n- [ ] a\n- b',
+  // #74949: a block after a nested list under a cleared or fence-like task
+  '- [ ]\n  - [x] flights\n\n  Renew passport first.\n- [ ] Groceries',
+  '- [ ] ```js\n  - [x] flights\n\n  Renew passport first.\n- [ ] Groceries'
 ]
 
 const reference = new MarkdownIt()
@@ -160,14 +165,29 @@ it.each(CORPUS.map((markdown) => [JSON.stringify(markdown), markdown]))(
   }
 )
 
-// CommonMark §5.2: a block indented to an item's content stays in it; GFM tasks may be numbered.
+// CommonMark §5.2: a block indented to an item's content stays in it, also after a nested list
+// (Example 325); GFM tasks may be numbered.
 it.each([
   '- one\n\n  two',
   '- one\n\n two',
   '1.  foo\n\n    - bar',
   '- one\n\n  two\nlazy',
   '1. [ ] a\n2. [x] b',
-  '3. [ ] a\n   - [x] b\n4. [ ] c'
+  '3. [ ] a\n   - [x] b\n4. [ ] c',
+  '* foo\n  * bar\n\n  baz',
+  '- [ ] Trip\n  - [x] flights\n\n  Renew passport first.\n  - hotel\n- [ ] Groceries',
+  '1. Trip\n   - flights\n     - aisle\n\n     Ask at the desk.\n\n   ```\n   check-in\n   ```\n2. Groceries',
+  '- Trip\n\n  Pack light.\n  - flights\n\n  Renew passport first.',
+  '- Trip\n  - flights\n\n  &#35; not a heading',
+  // §5.3: a blank line beside an item's code block keeps the list loose
+  '1. Install:\n\n   ```sh\n   pnpm install\n   ```\n2. Run:',
+  '- [ ] task\n  ~~~\n  x\n  ~~~\n\n  note\n- [ ] next',
+  '- a\n  ```\n  x\n  ```\n\n  ```\n  y\n  ```\n- b',
+  '> - a\n>\n>       code\n> - b',
+  // §2.2: a tab after the marker stops at column 4, so a tab-indented block below stays in the item
+  '-\tone\n\n\ttwo',
+  '1.\tone\n\n\ttwo\n2.\tthree',
+  '-\tone\n\n \t    code'
 ])('saves %j so CommonMark reads the same list items', (markdown) => {
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })
@@ -181,4 +201,50 @@ it.each([
   ['- a\n\n  <br>', '- a\n\n  <br />']
 ])('keeps the authored break in %j when saving', (markdown, saved) => {
   expect(currentMarkdown(load(markdown).scope)).toBe(saved)
+})
+
+it('preserves lazy quote paragraphs without pulling outside blocks into the quote on save', () => {
+  const cases = [
+    [
+      '> To be, or not to be,\nthat is the question.',
+      '> To be, or not to be,\n> that is the question.'
+    ],
+    [
+      '> [!WARNING]\n> Back up your data\nbefore you upgrade.',
+      '> [!WARNING]\n> Back up your data\n> before you upgrade.'
+    ],
+    ['> > Original message\nwrapped line', '> > Original message\n> > wrapped line'],
+    ['> > a\n> b', '> > a\n> > b'],
+    [
+      '> > para\n>\tcontinued\n\n> a `\n>\tfoo\n> # H\n> b `',
+      '> > para\n> >   continued\n\n> a `foo # H b`'
+    ],
+    ['> > a\n> b &amp; c \\# d\te', '> > a\n> > b & c \\# d\te'],
+    ['> \t> a', '> ```\n> > a\n> ```'],
+    ['> \t> a\n> b', '> ```\n> > a\n> ```\n>\n> b'],
+    ['> > > a\n> b\nc', '> > > a\n> > > b\n> > > c'],
+    ['> - item one\ncontinued', '> - item one\n> continued'],
+    ['> foo\nbar\n===', '> foo\n\nbar\n==='],
+    ['> foo\nbar\n--', '> foo\n\nbar\n--'],
+    ['> foo\n\t--', '> foo\n\n--'],
+    ['> foo\n\t===', '> foo\n\n==='],
+    ['> title\n> ===', '> title\n> ==='],
+    ['> title\n> --', '> title\n> --'],
+    ['> note\n| a | b |\n|---|---|\n| 1 | 2 |', '> note\n\n| a | b |\n| --- | --- |\n| 1 | 2 |'],
+    [
+      '> note\ncontinued\n| a | b |\n|---|---|\n| 1 | 2 |',
+      '> note\n> continued\n\n| a | b |\n| --- | --- |\n| 1 | 2 |'
+    ],
+    ['> ```\n> =======\n> ```', '> ```\n> =======\n> ```'],
+    ['> a\n2. b', '> a\n\n2. b'],
+    ['> a\n*', '> a\n\n*'],
+    ['> [foo]: /url\noutside', '> [foo]: /url\n\noutside'],
+    ['> - ```\n>   code\noutside', '> - ```\n>   code\n>   ```\n\noutside'],
+    ['> a\n#', '> a\n\n#'],
+    ['> a\n\noutside', '> a\n\noutside']
+  ] as const
+  for (const [markdown, saved] of cases) {
+    expect(currentMarkdown(load(markdown).scope), markdown).toBe(saved)
+    expect(currentMarkdown(load(saved).scope), saved).toBe(saved)
+  }
 })

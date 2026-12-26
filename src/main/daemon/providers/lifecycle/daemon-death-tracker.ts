@@ -1,6 +1,7 @@
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import * as exitRecord from '../../launch/daemon-exit-record'
 import type { DaemonProcessHandle, DaemonSpawner } from '../../launch/daemon-spawner'
+import { trackDaemonDeath } from '../../observability/daemon-runtime-health'
 import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import * as match from './daemon-incarnation-match'
@@ -296,7 +297,8 @@ export function emitPendingDeaths(
     }
     const exitMatch = match.exitMatchForIncarnation(pending)
     // Preserve exact watched-exit proof before log consumption so PID reuse never wedges missing-endpoint retries.
-    if (exitRecord.peekDaemonExitRecord(exitMatch) !== null) {
+    const exit = exitRecord.peekDaemonExitRecord(exitMatch)
+    if (exit !== null) {
       order.markIncarnationProvenStopped(tracker, pending)
     }
     try {
@@ -306,6 +308,7 @@ export function emitPendingDeaths(
     }
     try {
       trackDaemonRetired('died_respawn')
+      trackDaemonDeath(pending, exit)
     } catch {
       // Telemetry must never reject a completed recovery or drop its adoption lease.
     }

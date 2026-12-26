@@ -8,14 +8,13 @@ import {
   type ComposioConnections,
   type ComposioStatus
 } from '../../shared/composio/composio-apps'
-import type { BotToolsHome } from '../bots/bot-tools-host'
-import { removeBotTool } from '../bots/bot-tools-removal'
-import { readBotToolServers } from '../bots/bot-tools-file'
+import type { BotToolsHome } from '../bots/tools/bot-tools-host'
+import { removeBotTool } from '../bots/tools/bot-tools-removal'
+import { readBotToolServers } from '../bots/tools/bot-tools-file'
 import { ComposioApi } from './composio-api'
 import { ComposioCleanup, composioCleanupFile, composioProjectOf } from './composio-cleanup'
 import { ComposioConnectWaits, type ComposioConnectCard } from './composio-connect-waits'
 import { ComposioKeyAccess, type ComposioKeyStore } from './composio-key-access'
-export type { ComposioKeyStore } from './composio-key-access'
 import { composioServerOf, ensureComposioTool, sessionIdOf } from './composio-bot-tool'
 import { ComposioAppNames } from './composio-app-names'
 import {
@@ -24,9 +23,7 @@ import {
   linkWithOwnerSetUp
 } from './composio-owner-auth-configs'
 
-export { composioServerOf, sessionIdOf } from './composio-bot-tool'
-
-export type ComposioBotsDeps = {
+type ComposioBotsDeps = {
   keys: ComposioKeyStore
   /** The agent CLI the bot's tools are kept for; throws for a bot without tools. */
   cliOf: (botId: string) => Promise<BotToolsHome>
@@ -39,7 +36,7 @@ export type ComposioBotsDeps = {
   /** The bot's name, for an error that names it. */
   nameOf?: (botId: string) => string
   /** A regenerated key reached the same project: records under `from` are now `to`'s. */
-  onProjectRekeyed?: (from: string, to: string) => void
+  onProjectRekeyed?: (from: string, to: string) => Promise<void>
   /** The deleted bots still to clean up at Composio. */
   cleanup?: ComposioCleanup
   /** A Connect this host waited on ended; `card` when a chat setup card started it. */
@@ -102,8 +99,8 @@ export class ComposioBots extends ComposioKeyAccess {
     await this.deps.keys.save(trimmed)
     this.health.reset()
     if (previous && continued) {
-      this.cleanup.relabel(previous, composioProjectOf(trimmed))
-      this.deps.onProjectRekeyed?.(previous, composioProjectOf(trimmed))
+      await this.cleanup.relabel(previous, composioProjectOf(trimmed))
+      await this.deps.onProjectRekeyed?.(previous, composioProjectOf(trimmed))
     }
     await this.eachBotWithTool((botId) => this.ensureTool(botId))
     this.deps.onChange()
@@ -258,7 +255,7 @@ export class ComposioBots extends ComposioKeyAccess {
    *  mid-delete still cleans it up. Nothing is removed while the bot is still here. */
   async willDelete(botId: string): Promise<void> {
     const key = await this.deps.keys.read()
-    this.cleanup.add({ botId, project: key ? composioProjectOf(key) : null })
+    await this.cleanup.add({ botId, project: key ? composioProjectOf(key) : null })
   }
 
   /** After a delete: the bot's waits, and its sign-ins and triggers at Composio, now or once its
@@ -271,7 +268,7 @@ export class ComposioBots extends ComposioKeyAccess {
   /** Cleans up deleted bots still listed; at startup, after a key is saved, and on each sweep. */
   async drainCleanup(): Promise<void> {
     const key = await this.deps.keys.read()
-    if (key && (await this.keyState()) === 'ok' && this.cleanup.pending().length > 0) {
+    if (key && (await this.keyState()) === 'ok' && (await this.cleanup.pending()).length > 0) {
       const live = this.deps.botExists ?? ((botId) => this.deps.botIds().includes(botId))
       await this.withKey((api, credential) => this.cleanup.drain(api, credential.key, live)).catch(
         (error: unknown) => console.warn('[composio] cleaning up deleted bots failed', error)

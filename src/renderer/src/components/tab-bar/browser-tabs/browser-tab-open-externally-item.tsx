@@ -6,7 +6,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
 import { getBrowserPagesForWorkspace } from '../../browser-pane/assemble-chrome/browser-pane-page-selection'
-import { getLiveBrowserUrl } from '../../browser-pane/describe-page/live-browser-url-registry'
+import { getLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import {
   getOpenableExternalUrl,
   getRemoteRoutedOpenableExternalUrl,

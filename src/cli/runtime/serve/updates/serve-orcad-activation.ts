@@ -24,10 +24,8 @@ import {
 import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { orcadServeProcessSpec } from '../startup/serve-orcad-launch'
 import { supervisedStopSignal } from '../supervision/serve-supervised-stop'
-import {
-  launchForegroundCandidate,
-  type CandidateSupervisionHandoff
-} from './serve-orcad-candidate-launch'
+import { candidateFailureIsBuns } from './serve-orcad-bun-watch'
+import { launchForegroundCandidate } from './serve-orcad-candidate-launch'
 import {
   commitActivatedOrcadSlot,
   resolveCutoverIncumbent,
@@ -39,31 +37,16 @@ import {
   refusePendingOrcadActivationIntent,
   type ServeChildExit
 } from './serve-orcad-pending-intent'
+import type {
+  RunningOrcadCandidate,
+  SupervisedOrcadCutoverResult
+} from './serve-orcad-cutover-result'
 import { resolveOrcadSlotRuntime } from './serve-orcad-pinned-runtime'
 import {
   rememberSupervisorFenceTokens,
   reserveSupervisedProfileState,
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
-
-/** A committed candidate that is still running, for ordinary supervision to adopt. */
-export type RunningOrcadCandidate = {
-  spec: ProcessSpec
-  child: ChildProcess
-  handoff: CandidateSupervisionHandoff
-}
-
-export type SupervisedOrcadCutoverResult =
-  | { kind: 'none' }
-  /** `running` is null when the child ended during the commit: boot the committed slot. */
-  | { kind: 'activated'; running: RunningOrcadCandidate | null }
-  /** State is proven as the incumbent left it: start the incumbent again. */
-  | { kind: 'rolled-back' }
-  | { kind: 'interrupted' }
-  /** Fence, journal and snapshot are retained; nothing may be started against this profile. */
-  | { kind: 'fenced'; reason: string }
-  /** The journal decides at the next boot selection. */
-  | { kind: 'unresolved'; reason: string }
 
 export async function executeSupervisedOrcadCutover(options: {
   appRoot: string
@@ -117,7 +100,9 @@ export async function executeSupervisedOrcadCutover(options: {
         )
         const runtime = await resolveOrcadSlotRuntime(options, candidateDir)
         if (!runtime) {
-          return refuse(`candidate slot ${candidateVersion} is missing its runtime executable.`)
+          const reason = `candidate slot ${candidateVersion} is missing its runtime executable.`
+          await refuse(reason)
+          return { kind: 'rolled-back', rejected: { intent, reason } }
         }
         // Without a provable way back the incumbent is restarted rather than replaced.
         let resolved
@@ -218,7 +203,7 @@ export async function executeSupervisedOrcadCutover(options: {
             kind: 'orcad',
             runtime: runtime.runtime,
             // Node slots boot through the launcher (digest-verified); standalone Bun slots run their embedded server directly.
-            entry: runtime.launcherEntry,
+            entry: runtime.entry,
             version: candidateVersion
           },
           options.args,
@@ -232,6 +217,7 @@ export async function executeSupervisedOrcadCutover(options: {
         log(
           `[serve] Starting candidate server ${intent.candidateAppVersion} (${candidateVersion}).`
         )
+        const launchedAt = Date.now()
         let commit: Promise<void> | undefined
         const judged = await launchForegroundCandidate({
           spec,
@@ -269,7 +255,14 @@ export async function executeSupervisedOrcadCutover(options: {
             ))
         })
         if (judged.outcome === 'activated') {
-          running = { spec, child: judged.child, handoff: judged.handoff }
+          running = {
+            version: candidateVersion,
+            isBun: runtime.isStandalone,
+            startedAt: launchedAt,
+            spec,
+            child: judged.child,
+            handoff: judged.handoff
+          }
           log(`[serve] Activated server ${intent.candidateAppVersion} (${candidateVersion}).`)
           return activated()
         }
@@ -289,7 +282,13 @@ export async function executeSupervisedOrcadCutover(options: {
           }
         }
         return judged.outcome === 'rejected'
-          ? settle(judged.reason, true, rolledBack)
+          ? settle(
+              judged.reason,
+              true,
+              runtime.isStandalone && !judged.excused && candidateFailureIsBuns(judged.exit)
+                ? { kind: 'rolled-back', rejected: { intent, reason: judged.reason } }
+                : rolledBack
+            )
           : settle('the server was stopped during the cutover.', true, { kind: 'interrupted' })
       },
       () => ({ kind: 'unresolved', reason: 'Another run holds the activation fence.' })

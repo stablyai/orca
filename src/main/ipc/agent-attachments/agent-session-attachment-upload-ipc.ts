@@ -1,11 +1,11 @@
-import { app, ipcMain } from 'electron'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { translateMain } from '../../i18n/main-i18n'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   AgentSessionAttachmentPathUploadResult,
   AgentSessionAttachmentUploadProgressEvent,
   AgentSessionAttachmentUploadTarget
-} from '../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import {
   resolveAttachmentEnvironmentId,
   uploadExternalPathsToAgentSessionAttachments
@@ -15,9 +15,7 @@ import { createSenderScopedRequestCancellations } from '../renderer-requests/sen
 
 const UPLOAD_PROGRESS_THROTTLE_MS = 250
 
-export function registerAgentSessionAttachmentUploadHandlers(
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerAgentSessionAttachmentUploadHandlers(ipc: IpcHandleRegistrar): void {
   const cancellations = createSenderScopedRequestCancellations()
 
   ipc.handle(
@@ -26,7 +24,7 @@ export function registerAgentSessionAttachmentUploadHandlers(
       event,
       args: AgentSessionAttachmentUploadTarget & { paths: string[]; requestId?: string }
     ): Promise<AgentSessionAttachmentPathUploadResult> => {
-      const userDataPath = app.getPath('userData')
+      const userDataPath = getAppEnvironment().getPath('userData')
       // Abort on reload/close or explicit chip removal; the server sweeps abandoned part files.
       const requestController = cancellations.begin(event, args.requestId)
       const lifetime = requestController ? null : abortWhenRendererGone(event.sender)

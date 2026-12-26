@@ -1,7 +1,12 @@
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
+import { withoutResetWindows } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
+  type NativeChatUsageLimitCut
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { legacyBlockerWindow } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { UsageLimitHoldCut } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
@@ -30,22 +35,65 @@ export type UsageLimitAccountHold = {
 const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
 const UNKNOWN_RESET_ASK_MS = 10 * 60_000
+const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
+// A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
+const RECOVERED_MAX_USED_PERCENT = 50
+
+/** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
+const stoppingWindowRecovered = (
+  cut: UsageLimitHoldCut,
+  reading: ProviderRateLimits,
+  allowUnnamed: boolean
+) => {
+  // Codex lacks a limit name when its own numbers read low, so only Claude guesses from the date.
+  const windows = cut.window
+    ? [cut.window]
+    : !allowUnnamed
+      ? [undefined]
+      : cut.blockers?.length
+        ? cut.blockers.map(legacyBlockerWindow)
+        : reading.provider === 'claude' && cut.turnEndedAt !== undefined
+          ? [cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session']
+          : [undefined]
+  return windows.every(
+    (window) =>
+      (window === 'session' || window === 'weekly') &&
+      (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  )
+}
+
+/** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
+const deadlineOnlyStopRecovered = (
+  { window, blockers }: Pick<NativeChatUsageLimitCut, 'window' | 'blockers'>,
+  turnEndedAt: number,
+  reading: ProviderRateLimits,
+  redeemedAt: number | undefined
+) =>
+  !window &&
+  !blockers?.length &&
+  redeemedAt !== undefined &&
+  redeemedAt > turnEndedAt &&
+  reading.updatedAt >= redeemedAt &&
+  (reading.session?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT &&
+  (reading.weekly?.usedPercent ?? 100) < 100
 
 export function accountHoldVerdict({
   cut,
   movedCut,
   awaitingRoom,
   relaunched,
+  unnamedAfter = 0,
   scope,
   hold,
   demand,
   now,
   roomAt
 }: {
-  cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset
+  cut: UsageLimitHoldCut
   movedCut: boolean
   awaitingRoom: boolean
   relaunched: boolean
+  unnamedAfter?: number
   scope: UsageLimitAccountScope | undefined
   hold: UsageLimitAccountHold
   demand?: demandEval.AccountQuotaDemand
@@ -64,20 +112,27 @@ export function accountHoldVerdict({
   hold.demand = dk ?? hold.demand
   const account = scope?.account
   const reading = account?.read()
+  const currentReading = reading ? withoutResetWindows(reading, now) : reading
   const fresh = (since: number) =>
     reading?.status === 'ok' &&
     reading.usageMetadata?.source !== 'live-session' &&
     reading.updatedAt >= since
-  const spent = (at?: number) =>
-    account && reading && demandEval.demandReadingSpentUntil(reading, demand, at)
-  const covering = fresh(cut.resetsAt) && spent(cut.resetsAt)
+  const spent = (r: ProviderRateLimits | null | undefined, at?: number) =>
+    account && r && demandEval.demandReadingSpentUntil(r, demand, at)
+  const covering = fresh(cut.resetsAt) && spent(reading, cut.resetsAt)
   const anchor = Math.max(
     cut.resetsAt,
     hold.heldUntil ?? cut.resetsAt,
     (hold.unknownReset && hold.spentSeenAt) || cut.resetsAt,
     typeof covering === 'number' ? covering : cut.resetsAt
   )
-  const spentUntil = spent()
+  const spentUntil = spent(currentReading)
+  const resolvesUnknown =
+    hold.unknownReset === true &&
+    typeof spentUntil === 'number' &&
+    reading?.status === 'ok' &&
+    reading.usageMetadata?.source !== 'live-session' &&
+    reading.updatedAt > (hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
   // A spent reading always holds a still-recoverable moved or relaunched cut, even when the reading
   // itself is older than its turn. It cannot make an expired task eligible again. Only non-live room
   // clears an unknown reset, so a live-session reading without one can't latch it.
@@ -91,6 +146,7 @@ export function accountHoldVerdict({
     if (spentUntil === null) {
       hold.unknownReset = true
     } else {
+      hold.unknownReset &&= !resolvesUnknown
       hold.heldUntil = Math.max(hold.heldUntil ?? spentUntil, spentUntil)
     }
     hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
@@ -108,10 +164,13 @@ export function accountHoldVerdict({
       if (spentUntil === null) {
         hold.unknownReset = true
       } else {
+        hold.unknownReset &&= !resolvesUnknown
         hold.heldUntil = Math.max(hold.heldUntil ?? spentUntil, spentUntil)
       }
       hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
     } else if (
+      currentReading &&
+      !demandEval.hasOnlyElapsedDemandWindows(reading, currentReading, demand) &&
       fresh(cut.resetsAt) &&
       reading.updatedAt > (hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
     ) {
@@ -121,15 +180,28 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
+  // A plan upgrade frees the same account's window while its reset stays the same.
+  const sameAccountRoom =
+    !movedCut &&
+    cut.turnEndedAt !== undefined &&
+    currentReading &&
+    currentReading.updatedAt >
+      Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
+    (stoppingWindowRecovered(
+      cut,
+      currentReading,
+      cut.chain === 0 && cut.turnEndedAt > unnamedAfter
+    ) ||
+      deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
-    movedCut &&
-    reading &&
+    (movedCut || sameAccountRoom) &&
+    currentReading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
-    now - reading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
-    demandEval.demandReadingShowsRoom(reading, demand)
-      ? reading.updatedAt
+    now - currentReading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
+    demandEval.demandReadingShowsRoom(currentReading, demand, now)
+      ? currentReading.updatedAt
       : roomAt(account?.key, reading, demand)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.
   if (relaunched && room !== undefined) {
@@ -158,11 +230,14 @@ export function accountHoldVerdict({
       now >= waitFrom &&
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
-    releasedByRoom
+    releasedByRoom,
+    ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
+      ? { early: cut.window ? 'named' : 'unnamed' }
+      : {})
   }
 }
 
-export function isAccountHoldReady({
+export function accountHoldReadiness({
   hold,
   record,
   scope,
@@ -176,19 +251,19 @@ export function isAccountHoldReady({
   now: number
   notBefore: number
   movedFree: boolean
-}): boolean {
+}) {
   if (hold.awaitingRoom || hold.unknownReset) {
     if (hold.unknownReset) {
       scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
     }
-    return false
+    return 'reading_unknown_reset'
   }
   const waitUntil = hold.resetsAt + (hold.releasedByRoom || movedFree ? 0 : GRACE_MS)
-  if (now < Math.max(waitUntil, notBefore)) {
-    return false
+  if (now < waitUntil || now < notBefore) {
+    return now < waitUntil ? 'reading_spent' : 'send_refused'
   }
   if (movedFree) {
-    return true
+    return 'ready'
   }
   const refresh = scope?.account?.refresh ?? scope?.bootstrap
   if (
@@ -200,5 +275,5 @@ export function isAccountHoldReady({
   ) {
     record.refreshedFor = hold.resetsAt
   }
-  return !hold.awaitingReading
+  return hold.awaitingReading ? 'reading_stale' : 'ready'
 }

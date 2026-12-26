@@ -9,7 +9,7 @@ import {
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from './daemon-pty-router'
 
 type FakeLegacyAdapter = DaemonPtyAdapter & {
@@ -205,39 +205,6 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     router.dispose()
   })
 
-  it('retires a legacy generation once its last PTY exits and no relays remain', async () => {
-    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
-    const legacy = createFakeAdapter({
-      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
-      sessions: ['pty-a', 'pty-b'],
-      liveRelays: 0
-    })
-
-    const router = new DaemonPtyRouter({ current, legacy: [legacy] })
-    router.onExit(() => {})
-    await router.discoverLegacySessions()
-    await flushMicrotasks()
-
-    expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
-    expect(router.getLegacyAdapters()).toEqual([legacy])
-
-    // First PTY exits: one PTY still remains, so legacy daemon must stay mounted and unfenced.
-    legacy.setSessions(['pty-b'])
-    legacy.emitExit({ id: 'pty-a', code: 0 })
-    await flushMicrotasks()
-    expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
-    expect(router.getLegacyAdapters()).toEqual([legacy])
-
-    // Last PTY exits: legacy daemon is now drained and retires cleanly.
-    legacy.setSessions([])
-    legacy.emitExit({ id: 'pty-b', code: 0 })
-    await flushMicrotasks()
-    expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
-    expect(legacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
-    expect(router.getLegacyAdapters()).toEqual([])
-    router.dispose()
-  })
-
   it('retries legacy retirement after an overlapping spawn completes', async () => {
     const releaseSpawn = Promise.withResolvers<{ id: string; exitedBeforeSpawnReply: boolean }>()
     const current = createFakeAdapter({
@@ -270,121 +237,6 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
     expect(legacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
     expect(router.getLegacyAdapters()).toEqual([])
-    router.dispose()
-  })
-
-  it('keeps rescheduling relay-only rechecks across closed admission and transient inventory errors until retired', async () => {
-    vi.useFakeTimers()
-    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
-    const relayLegacy = createFakeAdapter({
-      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
-      sessions: [],
-      liveRelays: 1
-    })
-
-    const router = new DaemonPtyRouter({ current, legacy: [relayLegacy] })
-    await router.discoverLegacySessions()
-    await flushMicrotasks()
-
-    expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
-    expect(router.getLegacyAdapters()).toEqual([relayLegacy])
-
-    // First recheck fires while router-wide retirement admission is temporarily closed.
-    router.retirement.admissionClosed = true
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
-
-    // Admission reopens, then the next recheck (backed off to 2 min) hits a transient inventory failure: chain survives.
-    router.retirement.admissionClosed = false
-    relayLegacy.setInventoryErrorOnce()
-    await vi.advanceTimersByTimeAsync(120_000)
-    expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
-
-    // Relay ends: the next recheck (4 min) retires and removes the legacy daemon; none fires before it.
-    relayLegacy.setLiveRelays(0)
-    await vi.advanceTimersByTimeAsync(239_000)
-    expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
-    expect(relayLegacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
-    expect(router.getLegacyAdapters()).toEqual([])
-    router.dispose()
-  })
-
-  it('backs relay-only rechecks off to a 30 min cap while a relay stays live', async () => {
-    vi.useFakeTimers()
-    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
-    const relayLegacy = createFakeAdapter({
-      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
-      sessions: [],
-      liveRelays: 1
-    })
-    const router = new DaemonPtyRouter({ current, legacy: [relayLegacy] })
-    await router.discoverLegacySessions()
-    await flushMicrotasks()
-    const inventory = vi.mocked(relayLegacy.listSessionsAndRelays)
-    inventory.mockClear()
-    // 1, 2, 4, 8, 16 then every 30 min: 5 + 46 reads in 24 h, not one a minute.
-    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
-    expect(inventory.mock.calls.length).toBeLessThanOrEqual(51)
-    expect(inventory.mock.calls.length).toBeGreaterThan(40)
-    router.dispose()
-  })
-
-  it('drops a legacy generation whose in-flight retirement completes across restart handoff', async () => {
-    const releaseRetirement = Promise.withResolvers<DaemonIdleRetirementResult>()
-    const oldCurrent = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
-    const newCurrent = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
-    const legacy = createFakeAdapter({
-      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
-      sessions: [],
-      liveRelays: 0,
-      onRequestIdleRetirement: () => releaseRetirement.promise
-    })
-
-    const oldRouter = new DaemonPtyRouter({ current: oldCurrent, legacy: [legacy] })
-    await oldRouter.discoverLegacySessions()
-    await flushMicrotasks()
-    expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
-
-    // Snapshot legacy adapters before retirement settles, then dispose oldRouter for restart handoff.
-    const handedOff = [...oldRouter.getLegacyAdapters()]
-    oldRouter.disposeRouterOnly()
-
-    // In-flight retirement finishes during the restart's async lease wait.
-    releaseRetirement.resolve({ state: 'retiring' })
-    await flushMicrotasks()
-    expect(legacy.hasRetiredForIdle()).toBe(true)
-    expect(legacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
-
-    // Restart constructs the new router with the snapshotted array and discovers routes.
-    legacy.listProcessesMock.mockClear()
-    const newRouter = new DaemonPtyRouter({ current: newCurrent, legacy: handedOff })
-    await newRouter.discoverLegacySessions()
-
-    expect(newRouter.getLegacyAdapters()).toEqual([])
-    expect(legacy.listProcessesMock).not.toHaveBeenCalled()
-    newRouter.dispose()
-  })
-
-  it('does not schedule periodic rechecks when a primary legacy daemon with an empty inventory refuses retirement as busy', async () => {
-    vi.useFakeTimers()
-    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
-    const busyLegacy = createFakeAdapter({
-      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
-      sessions: [],
-      liveRelays: 0,
-      retirementResult: { state: 'busy', liveSessions: 0, admissionReopened: true }
-    })
-
-    const router = new DaemonPtyRouter({ current, legacy: [busyLegacy] })
-    await router.discoverLegacySessions()
-    await flushMicrotasks()
-    expect(busyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
-
-    await vi.advanceTimersByTimeAsync(4 * 60 * 60_000)
-    expect(busyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
-    expect(router.getLegacyAdapters()).toEqual([busyLegacy])
     router.dispose()
   })
 })

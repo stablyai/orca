@@ -107,6 +107,7 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
       ...args,
       // Only a verified key match permits updating an existing server identity.
       runtimeId: runtimeStatus.runtimeId,
+      hostPlatform: runtimeStatus.hostPlatform,
       ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
     })
   } catch (error) {
@@ -157,7 +158,8 @@ export async function verifyAndRepairRuntimeEnvironmentFromPairingCode(
     saved = await updateEnvironmentFromPairingCode(userDataPath, existing.id, {
       pairingCode: args.pairingCode,
       // The verified same host may have restarted with a new runtimeId.
-      runtimeId: verified.runtimeStatus.runtimeId
+      runtimeId: verified.runtimeStatus.runtimeId,
+      hostPlatform: verified.runtimeStatus.hostPlatform
     })
   } catch (error) {
     return pairingSaveFailure(error, 'repairSaveFailed')

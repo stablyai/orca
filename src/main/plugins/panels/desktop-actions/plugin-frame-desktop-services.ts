@@ -38,7 +38,7 @@ export function getPluginDesktopFrameServices(): PluginDesktopFrameServices | nu
   return services
 }
 
-/** The host window whose frame made the call; accepts registered full windows too (F6). */
+/** The host window whose frame made the call; accepts registered full windows too. */
 function callingWindow(scope: PluginHostCallScope): BrowserWindow {
   const sender =
     scope.callerWebContentsId === undefined

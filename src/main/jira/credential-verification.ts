@@ -1,4 +1,5 @@
 import type { JiraAuthType, JiraViewer } from '../../shared/jira/jira-types'
+import { connectionFailure } from '../network/connection-failure'
 import { JiraApiError, requestWithCredentials } from './authenticated-request'
 import { resolveJiraGatewayBaseUrl } from './cloud-gateway'
 import { toViewer } from './site-identity'
@@ -24,6 +25,10 @@ function describeFailure(error: unknown, endpoint: string): string {
       return `Jira returned an unexpected account response at ${endpoint}${status}. Check that the site URL includes the Jira installation's base path.`
     }
     return `Jira could not verify the credential at ${endpoint}${status}. Check the site URL and Jira availability.`
+  }
+  const failure = connectionFailure(error)
+  if (failure?.reason === 'tls_untrusted') {
+    return `Could not verify the TLS certificate at ${endpoint} (${failure.code}). Trust the issuing CA certificate in the OS trust store, or check the certificate and Jira site URL.`
   }
   return `Could not reach ${endpoint}. Check the connection, proxy, and Jira site URL.`
 }

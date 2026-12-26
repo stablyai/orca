@@ -10,7 +10,7 @@ import {
   readAuthorizedDocPreviewFileChunk
 } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameLocalPathSerializedByDestination } from '../../filesystem/destination-serialized-local-rename'
-import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
+import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   createLocalDir,
@@ -77,7 +77,12 @@ export function createLocalFilesystemProvider(
     windowsFsPath(
       await resolveAuthorizedPath(path, options.requireStore(), { preserveSymlink: true })
     )
-  const writeBase64 = async (filePath: string, contentBase64: string, append: boolean) => {
+  const writeBase64 = async (
+    filePath: string,
+    contentBase64: string,
+    append: boolean,
+    createMode?: number
+  ) => {
     const content = Buffer.from(contentBase64, 'base64')
     const authorizedPath = await authorize(filePath)
     await mkdir(dirname(authorizedPath), { recursive: true })
@@ -86,7 +91,8 @@ export function createLocalFilesystemProvider(
       return
     }
     // An exclusive-open failure leaves the existing file alone; only a partial this call created is removed.
-    const handle = await open(authorizedPath, 'wx')
+    const mode = createMode === undefined ? undefined : (createMode | 0o200) & 0o777
+    const handle = await open(authorizedPath, 'wx', mode)
     try {
       await handle.writeFile(content)
       await handle.close()
@@ -182,7 +188,7 @@ export function createLocalFilesystemProvider(
         import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
         import('../../ripgrep/bundled-ripgrep-wsl-routing'),
         import('../../ripgrep/bundled-ripgrep-text-search'),
-        import('../../ipc/worktrees/local-worktree-runtime-options')
+        import('../../workspaces/execution-host/local-worktree-runtime-options')
       ])
       await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath, store)
       const rootPath = await waitForPromiseWithSignal(
@@ -214,7 +220,7 @@ export function createLocalFilesystemProvider(
       ] = await Promise.all([
         import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
         import('../../ipc/filesystem/search/markdown-documents'),
-        import('../../ipc/worktrees/local-worktree-runtime-options')
+        import('../../workspaces/execution-host/local-worktree-runtime-options')
       ])
       await assertBundledRipgrepRootDistroRunning(rootPath, store)
       return listMarkdownDocuments(

@@ -17,7 +17,7 @@ import {
 import { buildCrossStoreLineageViewOfRows } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import { folderLineageEdgeOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
+import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -37,16 +37,18 @@ import {
   findCatalogWorkspaceRow,
   indexCatalogRowsByIdentity,
   lookupCatalogWorkspaceRow,
-  rowHostOf
+  rowHostOf,
+  type WindowMembershipScan
 } from './runtime-window-ownership-catalog-rows'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
+  readonly membershipScan?: WindowMembershipScan
   readonly getStore: () => RuntimeStore | null
   readonly getWorkspaceRows: () => WorkspaceRowsProducer | null
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
   readonly getRemoteServerLayouts?: () => RemoteServerCatalogLookup | null
   readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
-  readonly refreshResolvedWorktrees?: () => Promise<void>
+  readonly refreshResolvedWorktrees?: () => Promise<unknown>
   readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly getOwnInstallationId: () => string | undefined
   readonly areBotsEnabled?: () => boolean
@@ -67,8 +69,8 @@ export function createRuntimeWindowOwnershipCatalog(
 
   return {
     getMembershipInput() {
-      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity } =
-        collectUnfilteredCatalogRows(deps)
+      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees } =
+        collectUnfilteredCatalogRows(deps, deps.membershipScan)
       const lineageById = store?.getAllWorktreeLineage?.() ?? {}
       const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
       const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
@@ -86,6 +88,8 @@ export function createRuntimeWindowOwnershipCatalog(
       )
       return {
         rows,
+        unavailableWorktrees,
+        listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {
@@ -214,7 +218,7 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     getMainActiveWorkspace() {
-      const session = deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+      const session = deps.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
       const workspaceKey = getActiveSidebarWorkspaceId(
         session?.activeWorkspaceKey ?? null,
         session?.activeWorktreeId ?? null
@@ -225,7 +229,7 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     getMainActiveRepoId: () =>
-      deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null,
+      deps.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).activeRepoId ?? null,
     describeClaimTitle: (claim, options) =>
       describeWindowClaimTitle({ claim, ...titleContext(), options }),
     describeClaimTitles: (claims, options) =>

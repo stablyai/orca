@@ -68,6 +68,19 @@ export function workspaceIdentityForRenderer(
   return workspaceIdentityOf(ref.hostId, ref.workspaceKey)
 }
 
+// A project window can own thousands of workspaces. Check the immutable map once per snapshot.
+const hasOwnersBySnapshot = new WeakMap<WindowOwnershipSnapshot, boolean>()
+
+export function hasWorkspaceOwners(snapshot: WindowOwnershipSnapshot): boolean {
+  const cached = hasOwnersBySnapshot.get(snapshot)
+  if (cached !== undefined) {
+    return cached
+  }
+  const hasOwners = Object.keys(snapshot.ownerByWorkspace).length > 0
+  hasOwnersBySnapshot.set(snapshot, hasOwners)
+  return hasOwners
+}
+
 export function ownerWindowKeyOfWorkspace(
   workspaceKey: string,
   executionHostId: ExecutionHostId | null | undefined,

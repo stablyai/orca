@@ -110,7 +110,3 @@ function parsePowerShellValue(raw: string, userProfile: string): string {
     ? UNEVALUABLE_PROFILE_VALUE
     : text.replace(HOME_VARIABLES, () => userProfile)
 }
-
-export function __resetPowerShellProfileEnvCache(): void {
-  cache.clear()
-}

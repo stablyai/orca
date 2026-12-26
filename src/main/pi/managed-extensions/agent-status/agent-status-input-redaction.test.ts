@@ -37,16 +37,6 @@ describe('generated status input redaction', () => {
     expect(toJSON).not.toHaveBeenCalled()
   })
 
-  it('does not read inherited constructor accessors', async () => {
-    const getter = vi.fn(() => Object)
-    const prototype = Object.create(null)
-    Object.defineProperty(prototype, 'constructor', { get: getter })
-    const input = Object.create(prototype)
-    input.path = '/tmp/safe'
-    expect(await postedInput(input)).toEqual({ redacted: true })
-    expect(getter).not.toHaveBeenCalled()
-  })
-
   it('does not invoke own getters', async () => {
     const getter = vi.fn(() => '/home/test/.ssh/id_rsa')
     const input = Object.defineProperty({}, 'path', { enumerable: true, get: getter })

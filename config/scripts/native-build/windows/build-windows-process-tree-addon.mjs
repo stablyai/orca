@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compile patched N-API addon with Node headers for compiler-free relay hosts; arm64 cross-builds from Windows x64.
 // Published binaries predate the >1024-process fix, while remote npm rebuild needs Spectre libraries; ship patched output instead.
-// Usage: node config/scripts/build-windows-process-tree-addon.mjs --arch=arm64
+// Usage: node config/scripts/native-build/windows/build-windows-process-tree-addon.mjs --arch=arm64
 import { execFileSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -352,7 +352,7 @@ function applyWindowsProcessTreeBuildFixes() {
   }
   bindingGyp = bindingGyp.replace(
     '"include_dirs": []',
-    '"include_dirs": ["deps/node-addon-api"],\n          "defines": ["NAPI_CPP_EXCEPTIONS", "_HAS_EXCEPTIONS=1"]'
+    '"include_dirs": ["deps/node-addon-api"],\n          "defines": ["NAPI_CPP_EXCEPTIONS", "NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS", "_HAS_EXCEPTIONS=1"]'
   )
   if (!bindingGyp.includes('"ExceptionHandling": 1')) {
     bindingGyp = bindingGyp.replace(

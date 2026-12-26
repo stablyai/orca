@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, type Dirent } from 'node:fs'
+import type { Dirent } from 'node:fs'
 
-import { lstat, readlink, readdir, rename, rm, rmdir, symlink, unlink } from 'node:fs/promises'
+import {
+  lstat,
+  lutimes,
+  readlink,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  symlink,
+  unlink
+} from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import {
   APPIMAGE_SOURCE_RECORD_NAME,
@@ -10,11 +20,7 @@ import {
 
 import { resolveCachedAppImagePayloadRoot } from './appimage-cache-layout'
 import { inspectAppImageGenerationLeases } from './appimage-generation-lease'
-import {
-  residencyOfGeneration,
-  scanResidentExecutables,
-  type ResidentExecutableScan
-} from './appimage-generation-residency'
+import { residencyOfGeneration, scanResidentExecutables } from './appimage-generation-residency'
 
 import { removeExtractedAppImagePayload } from './appimage-payload-removal'
 import {
@@ -37,6 +43,19 @@ export function trackAppImageExtraction(stagingPath: string): () => void {
 
 export function getAppImageActiveExtractionPath(rootPath: string): string {
   return join(dirname(rootPath), `${ACTIVE_EXTRACTION_PREFIX}${basename(rootPath)}`)
+}
+
+// A desktop may exit after handing the daemon a path but before its wrapper starts.
+export async function keepAppImageForProviderSpawn(rootPath: string): Promise<void> {
+  const now = new Date()
+  try {
+    await lutimes(rootPath, now, now)
+  } catch (error) {
+    // A read-only mount also prevents pruning the verified copy.
+    if (!(error instanceof Error && 'code' in error && error.code === 'EROFS')) {
+      throw error
+    }
+  }
 }
 
 /** Prunes idle generations beside `keepRootPath`, and in `legacyNamespacePath` when given. */
@@ -138,7 +157,7 @@ async function pruneNamespace(
   } catch {
     return
   }
-  let residentScan: ResidentExecutableScan | null = null
+  const candidates: string[] = []
 
   for (const entry of entries) {
     const entryPath = join(namespacePath, entry.name)
@@ -153,13 +172,24 @@ async function pruneNamespace(
       continue
     } else if (
       protectedRoots.has(resolve(entryPath)) ||
-      (existsSync(getAppImageActiveExtractionPath(entryPath)) &&
-        !(await isOlderThanGrace(getAppImageActiveExtractionPath(entryPath))))
+      !(await isOlderThanGrace(getAppImageActiveExtractionPath(entryPath)))
     ) {
       continue
     }
-    residentScan ??= scanResidentExecutables()
-    if (await isGenerationInUse(cacheRootPath, entryPath, residentScan)) {
+    if (
+      (await inspectAppImageGenerationLeases(cacheRootPath, entryPath)).status === 'exited' &&
+      (!isAppImageCacheKey(entry.name) || (await isOlderThanGrace(entryPath)))
+    ) {
+      candidates.push(entryPath)
+    }
+  }
+  if (!candidates.length) {
+    return
+  }
+  // A window may hand off to a resident wrapper just before releasing its lease.
+  const residentScan = await scanResidentExecutables()
+  for (const entryPath of candidates) {
+    if ((await residencyOfGeneration(residentScan, entryPath)).status !== 'exited') {
       continue
     }
     // Best effort, but never silent: a swallowed failure here leaks a whole payload generation.
@@ -172,23 +202,10 @@ async function pruneNamespace(
   }
 }
 
-// Deletes only on positive proof of idleness: an unverifiable lease or process keeps the root.
-async function isGenerationInUse(
-  cacheRootPath: string,
-  rootPath: string,
-  residentScan: ResidentExecutableScan
-): Promise<boolean> {
-  const resident = residencyOfGeneration(residentScan, rootPath)
-  if (resident.status !== 'exited') {
-    return true
-  }
-  return (await inspectAppImageGenerationLeases(cacheRootPath, rootPath)).status !== 'exited'
-}
-
 async function isOlderThanGrace(candidatePath: string): Promise<boolean> {
   try {
     return Date.now() - (await lstat(candidatePath)).mtimeMs >= STALE_EXTRACTION_GRACE_MS
-  } catch {
-    return true
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
   }
 }

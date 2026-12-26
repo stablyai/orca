@@ -2,6 +2,7 @@ import type {
   AgentSessionAccountKind,
   AgentSessionUnavailable
 } from '../../../shared/agent-session/failures/agent-session-availability'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 
@@ -28,6 +29,9 @@ export function agentModelCatalogProbeUnavailability(
 
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
 export class AgentModelCatalogListingStoppedError extends Error {}
+
+/** The agent put this listing off, and would again if asked right away. */
+export class AgentModelCatalogListingDeferredError extends Error {}
 
 export type AgentModelCatalogFailure = {
   /** Hash keys omit the agent name; retain it for agent-wide expiration. */
@@ -188,7 +192,7 @@ export class AgentModelCatalogFailures {
     }
     this.failures.set(fingerprint, {
       agent,
-      detail: error instanceof Error ? error.message : String(error),
+      detail: errorMessage(error),
       failedAt: this.now(),
       ...(holdMs !== AGENT_MODEL_CATALOG_FAILURE_TTL_MS ? { holdMs } : {}),
       ...(unavailable ? { unavailable } : {})

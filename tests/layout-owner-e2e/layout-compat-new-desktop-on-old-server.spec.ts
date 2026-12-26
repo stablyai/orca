@@ -28,8 +28,8 @@ import { isFrameDrawn } from './helpers/paired-desktop-server-layout'
 import { readPairedPaneContent } from './helpers/paired-host-terminal'
 import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from './helpers/paired-server-new-path-probes'
 import { focusActiveTerminalInput } from './helpers/terminal'
-import { readTerminalAccessibilityText } from './helpers/terminal-accessibility-tree'
-import { setPaneTitleFromTerminalMenu } from './helpers/terminal-restart-persistence'
+import { readTerminalAccessibilityText } from '../e2e/terminal/input/terminal-accessibility-tree'
+import { setPaneTitleFromHeader } from './helpers/terminal-restart-persistence'
 
 const PANE = '.pane[data-leaf-id]:visible'
 const TAB = '[data-testid="sortable-tab"]'
@@ -224,7 +224,7 @@ test.describe('layout compat: current desktop on a released origin/main server',
             )
         )
 
-        await setPaneTitleFromTerminalMenu(page, 'renamed-pane')
+        await setPaneTitleFromHeader(page, 'renamed-pane')
         await record(
           'desktop renames a pane',
           (value) =>

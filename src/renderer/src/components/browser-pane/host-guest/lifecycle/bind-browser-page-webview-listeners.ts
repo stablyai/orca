@@ -2,20 +2,19 @@ import { useAppStore } from '@/store/index'
 import {
   browserGuestPreservesRequestedDocument,
   subscribeBrowserGuestMetadata
-} from '../metadata/browser-guest-metadata-cache'
+} from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
 import { publishNativeChatVisualGuestTheme } from '@/components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
 import { normalizeBrowserGuestSrc } from '../../../../../../shared/browser/extensions/browser-extension-url'
-import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
-import { parkBrowserPageViewport } from '../viewport/browser-page-viewport'
+import { parkBrowserPageViewport } from '@/lib/browser/guest/browser-page-viewport'
 import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {
   BROWSER_GUEST_DISCARDED,
   BROWSER_GUEST_LOST_DURING_DISCARD,
   isBrowserPageRendererRecoveryPending,
   moveFocusToRendererBeforeWebviewDetach
-} from '../webview-registry'
+} from '@/lib/browser/guest/webview-registry'
 import type { AttachBrowserPageWebviewArgs } from './attach-browser-page-webview'
 import { createBrowserPageWebviewGuestSession } from './browser-page-webview-guest-session'
 import {
@@ -23,7 +22,7 @@ import {
   failedBrowserPageAttachments,
   resumeMountedBrowserPageAttach,
   startBrowserPageDeferredAttach
-} from './browser-page-deferred-attach'
+} from '@/lib/browser/guest/browser-page-deferred-attach'
 import { createBrowserPageWebviewLoadingHandlers } from './browser-page-webview-loading-handlers'
 import { createBrowserPageWebviewNavigationHandlers } from './browser-page-webview-navigation-handlers'
 

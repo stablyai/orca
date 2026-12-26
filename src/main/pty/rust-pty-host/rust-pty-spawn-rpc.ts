@@ -6,10 +6,10 @@ import type { RustPtyRpcChannel } from './rust-pty-rpc-channel'
 import { attachPtySpawnRetirement } from './rust-pty-spawn-retirement'
 import {
   buildRustPtySpawnPayload,
-  isRecord,
   type BufferedPtyEvent,
   type RustPtySpawnOptions
 } from './rust-pty-wire'
+import { isRecord } from '#shared/validation/record'
 
 const DEFAULT_RPC_TIMEOUT_MS = 10_000
 const DISPOSE_RETIREMENT_TIMEOUT_MS = 15_000

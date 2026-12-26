@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { hostedReviewCreateErrorText } from '../../source-control/hosted-review-create-error-text'
 import { hostedReviewSshConnectionId } from '../../source-control/hosted-review-execution-host'
 import { readHostedReviewTemplate } from '../../source-control/pull-request-template'
 import type {
@@ -18,6 +19,7 @@ import { getProjectSlug } from '../projects/gitlab-project-slug'
 import { acquire, release } from '../requests/glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { glabHostEnvOptions, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabRepoFlag } from '../projects/ssh-aliased-glab-hosts'
 import { findOpenMRByHeadBase, parseMergeRequestPayload } from './merge-request-creation-lookup'
 
 function execErrorMessage(error: unknown): string {
@@ -31,12 +33,12 @@ function execErrorMessage(error: unknown): string {
   return String(error)
 }
 
-function classifyCreateMRError(error: unknown): CreateHostedReviewResult {
+export function classifyCreateMRError(error: unknown): CreateHostedReviewResult {
   const message = execErrorMessage(error)
   if (message) {
     console.warn('createGitLabMergeRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  const lower = hostedReviewCreateErrorText(message)
   if (
     lower.includes('not logged') ||
     lower.includes('not authenticated') ||
@@ -153,7 +155,7 @@ export async function createGitLabMergeRequest(
       'mr',
       'create',
       '-R',
-      projectRef.path,
+      glabRepoFlag(projectRef),
       '--target-branch',
       base,
       '--title',

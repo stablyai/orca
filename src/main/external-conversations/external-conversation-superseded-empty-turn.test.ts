@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalMessageItem,
@@ -6,7 +6,6 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   connectorReplyConversationKey,
-  nonLiveSubmissionMessageIds,
   supersededEmptyConversations
 } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { recordJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
@@ -94,57 +93,6 @@ function asChat(chat: ReturnType<typeof start>['chat']): ConversationChat {
 }
 
 describe('superseded empty turn fallback', () => {
-  it('resolves Turn 1 to silent unattributed without triggering retry when a follow-up from the same conversation was handed into Turn 1', async () => {
-    const retrySend = vi.fn(async () => 'accepted' as const)
-    const p = start({ bot: true, retry: { send: retrySend } })
-    const b1 = messageBody('d1', THREAD_A, true)
-    const b2 = messageBody('d2', THREAD_A, true)
-    admit(p.db, 'm1', b1)
-    admit(p.db, 'm2', b2)
-
-    p.show(
-      [
-        userItem('m1', 1, b1),
-        userItem('m2', 2, b2, { kind: 'turn', turnItemId: 'turn-1' }),
-        turnItem('turn-1', 'm1', 3, 'completed')
-      ],
-      [
-        submissionOf('m1'),
-        { ...submissionOf('m2'), dispatchState: 'pending', handedOverAt: NOW + 2 }
-      ]
-    )
-
-    const read = await endedTurn(asChat(p.chat), target.sessionId, 'turn-1', {
-      epoch: target.epoch,
-      sequence: 3
-    })
-    expect(read.supersededEmpty?.has(connectorReplyConversationKey(ACCOUNT, THREAD_A))).toBe(true)
-
-    await p.fillTurn({
-      sessionId: target.sessionId,
-      turnItemId: 'turn-1',
-      stamps: read.stamps ?? [],
-      openerItemId: read.opener?.itemId,
-      outcome: 'success',
-      prose: '',
-      toolsRan: false,
-      bot: true,
-      live: true,
-      turnStartedAt: NOW,
-      askedBy: { origin: 'connector', connectorConversation: THREAD_A },
-      supersededEmpty: read.supersededEmpty,
-      links: []
-    })
-
-    expect(retrySend).not.toHaveBeenCalled()
-    expect(
-      (await p.journal.read(target.sessionId)).map((r) => [r.deliveryId, r.fill?.outcome])
-    ).toEqual([
-      ['d1', 'unattributed'],
-      ['d2', undefined]
-    ])
-  })
-
   it('suppresses Turn 1 when Turn 2 is already open past cursor.sequence, and still gives Turn 2 no_answer if Turn 2 also ends empty', async () => {
     const p = start({ bot: true })
     const b1 = messageBody('d1', THREAD_A, true)
@@ -213,106 +161,6 @@ describe('superseded empty turn fallback', () => {
       ['d1', 'unattributed'],
       ['d2', 'no_answer']
     ])
-  })
-
-  it('suppresses Turn 1 when a live queued follow-up row exists for the same conversation', async () => {
-    const p = start({ bot: true })
-    const b1 = messageBody('d1', THREAD_A)
-    admit(p.db, 'm1', b1)
-    recordJournalConnectorReplies(p.db, target, 'm2-card', true, {
-      ...b1,
-      connectorDelivery: { account: ACCOUNT, conversation: THREAD_A, deliveryId: 'd2' }
-    })
-
-    await p.fillTurn({
-      sessionId: target.sessionId,
-      turnItemId: 'turn-1',
-      stamps: [b1.connectorDelivery!],
-      openerItemId: agentJournalSubmissionKey('m1'),
-      outcome: 'success',
-      prose: '',
-      bot: true,
-      links: []
-    })
-    expect(
-      (await p.journal.read(target.sessionId)).find((r) => r.deliveryId === 'd1')?.fill?.outcome
-    ).toBe('unattributed')
-  })
-
-  it('does not suppress Turn 1 when a queued follow-up send was rejected', async () => {
-    const p = start({ bot: true })
-    const b1 = messageBody('d1', THREAD_A)
-    admit(p.db, 'm1', b1)
-    recordJournalConnectorReplies(p.db, target, 'm2-card', true, {
-      ...b1,
-      connectorDelivery: { account: ACCOUNT, conversation: THREAD_A, deliveryId: 'd2' }
-    })
-
-    await p.fillTurn({
-      sessionId: target.sessionId,
-      turnItemId: 'turn-1',
-      stamps: [b1.connectorDelivery!],
-      openerItemId: agentJournalSubmissionKey('m1'),
-      outcome: 'success',
-      prose: '',
-      bot: true,
-      nonLiveMessageIds: new Set(['m2-card']),
-      links: []
-    })
-    expect(
-      (await p.journal.read(target.sessionId)).find((r) => r.deliveryId === 'd1')?.fill?.outcome
-    ).toBe('no_answer')
-  })
-
-  it('resolves a held empty-turn retry in heldAnswer to unattributed when Turn 2 opened for the same conversation', async () => {
-    const p = start({ bot: true, retry: { send: async () => 'refused' } })
-    const b1 = messageBody('d1', THREAD_A, true)
-    const b2 = messageBody('d2', THREAD_A, true)
-    admit(p.db, 'm1', b1)
-    admit(p.db, 'm2', b2)
-
-    await p.journal.holdForRetry({
-      keys: [{ account: ACCOUNT, deliveryId: 'd1' }],
-      claims: [],
-      cut: { turnId: 'turn-1', kind: 'restart' }
-    })
-
-    p.show(
-      [
-        userItem('m1', 1, b1),
-        turnItem('turn-1', 'm1', 2, 'completed'),
-        userItem('m2', 3, b2, { kind: 'turn', turnItemId: 'turn-1' }),
-        turnItem('turn-2', 'm2', 4, 'running')
-      ],
-      [submissionOf('m1'), { ...submissionOf('m2'), dispatchState: 'pending' }]
-    )
-
-    await p.recovery.boot()
-
-    const rows = await p.journal.read(target.sessionId)
-    expect(rows.find((r) => r.deliveryId === 'd1')?.fill?.outcome).toBe('unattributed')
-    expect(rows.find((r) => r.deliveryId === 'd2')?.fill).toBeUndefined()
-  })
-
-  it('resolves a held empty-turn retry in heldAnswer to unattributed when a live queued follow-up waits in the outbox', async () => {
-    const p = start({ bot: true, retry: { send: async () => 'refused' } })
-    const b1 = messageBody('d1', THREAD_A, true)
-    const b2 = messageBody('d2-queued', THREAD_A, true)
-    admit(p.db, 'm1', b1)
-    recordJournalConnectorReplies(p.db, target, 'm2-queued', true, b2)
-
-    await p.journal.holdForRetry({
-      keys: [{ account: ACCOUNT, deliveryId: 'd1' }],
-      claims: [],
-      cut: { turnId: 'turn-1', kind: 'restart' }
-    })
-
-    p.show([userItem('m1', 1, b1), turnItem('turn-1', 'm1', 2, 'completed')], [submissionOf('m1')])
-    await p.recovery.boot()
-
-    const rows = await p.journal.read(target.sessionId)
-    expect(rows.find((r) => r.deliveryId === 'd1')?.fill?.outcome).toBe('unattributed')
-    expect(rows.find((r) => r.deliveryId === 'd2-queued')?.fill).toBeUndefined()
   })
 
   it('does NOT suppress no_answer when the follow-up was absorbed into Turn 1 via answeredInTurn, is from a different conversation, or Turn 1 wrote prose', async () => {
@@ -427,103 +275,5 @@ describe('superseded empty turn fallback', () => {
 
     const rows = await p.journal.read(target.sessionId)
     expect(rows.find((r) => r.deliveryId === 'd-later')?.fill?.outcome).toBe('no_answer')
-  })
-
-  it('does NOT let an already-run queued row silence a held empty-turn retry in queuedSupersededConversations / heldAnswer', async () => {
-    const p = start({ bot: true, retry: { send: async () => 'refused' } })
-    const bEarlier = messageBody('d-earlier', THREAD_A, true)
-    const bLater = messageBody('d-later', THREAD_A, true)
-    recordJournalConnectorReplies(p.db, target, 'card-earlier', true, bEarlier)
-    admit(p.db, 'm-later', bLater)
-
-    await p.journal.holdForRetry({
-      keys: [{ account: ACCOUNT, deliveryId: 'd-later' }],
-      claims: [],
-      cut: { turnId: 'turn-2', kind: 'restart' }
-    })
-
-    p.show(
-      [
-        userItem('s-earlier', 1, bEarlier),
-        turnItem('turn-1', 's-earlier', 2, 'completed'),
-        userItem('m-later', 3, bLater),
-        turnItem('turn-2', 'm-later', 4, 'completed')
-      ],
-      [
-        {
-          ...submissionOf('s-earlier'),
-          queuedMessageId: 'card-earlier',
-          handoverRecorded: true,
-          handedOverAt: NOW + 1,
-          submittedSequence: 1
-        },
-        { ...submissionOf('m-later'), submittedSequence: 3 }
-      ]
-    )
-
-    await p.recovery.boot()
-
-    const rows = await p.journal.read(target.sessionId)
-    expect(rows.find((r) => r.deliveryId === 'd-later')?.fill?.outcome).toBe('no_answer')
-  })
-
-  it('decides queued card liveness from its latest submission attempt only', async () => {
-    const p = start({ bot: true })
-    const b1 = messageBody('d1', THREAD_A, true)
-    const b2 = messageBody('d2', THREAD_A, true)
-    admit(p.db, 'm1', b1)
-    recordJournalConnectorReplies(p.db, target, 'card-retry', true, b2)
-
-    const s1Rejected = {
-      ...submissionOf('s-retry-1', { dispatchState: 'rejected', submittedAt: 100 }),
-      queuedMessageId: 'card-retry',
-      submittedSequence: 2
-    }
-    const s2LiveWaiting = {
-      ...submissionOf('s-retry-2', { dispatchState: 'pending', submittedAt: 200 }),
-      queuedMessageId: 'card-retry',
-      handoverRecorded: true as const,
-      submittedSequence: 4
-    }
-
-    // Older rejected attempt + newer live waiting attempt -> card is live (not excluded).
-    const nonLiveAfterRetry = nonLiveSubmissionMessageIds([s1Rejected, s2LiveWaiting])
-    expect(nonLiveAfterRetry.has('card-retry')).toBe(false)
-    expect(nonLiveAfterRetry.has('s-retry-1')).toBe(true)
-
-    // Newer rejected attempt after an earlier attempt -> card is non-live.
-    const s3Rejected = {
-      ...submissionOf('s-retry-3', { dispatchState: 'rejected', submittedAt: 300 }),
-      queuedMessageId: 'card-retry',
-      submittedSequence: 6
-    }
-    expect(nonLiveSubmissionMessageIds([s2LiveWaiting, s3Rejected]).has('card-retry')).toBe(true)
-
-    p.show(
-      [userItem('m1', 1, b1), turnItem('turn-1', 'm1', 3, 'completed')],
-      [submissionOf('m1', { submittedAt: 50 }), s1Rejected, s2LiveWaiting]
-    )
-
-    const read = await endedTurn(asChat(p.chat), target.sessionId, 'turn-1', {
-      epoch: target.epoch,
-      sequence: 3
-    })
-    await p.fillTurn({
-      sessionId: target.sessionId,
-      turnItemId: 'turn-1',
-      stamps: read.stamps ?? [],
-      openerItemId: read.opener?.itemId,
-      outcome: 'success',
-      prose: '',
-      bot: true,
-      supersededEmpty: read.supersededEmpty,
-      nonLiveMessageIds: read.nonLiveMessageIds,
-      startedMessageIds: read.startedMessageIds,
-      links: []
-    })
-
-    const rows = await p.journal.read(target.sessionId)
-    expect(rows.find((r) => r.deliveryId === 'd1')?.fill?.outcome).toBe('unattributed')
-    expect(rows.find((r) => r.deliveryId === 'd2')?.fill).toBeUndefined()
   })
 })

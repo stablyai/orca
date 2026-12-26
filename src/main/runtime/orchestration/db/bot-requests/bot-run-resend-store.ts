@@ -1,7 +1,7 @@
 // A bot run that couldn't start is sent again at most once, ever: the first Send again claims the run
 // here in one write, before it sends, and every later one, from any client or after a restart, is
 // refused.
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
 
 export const BOT_RUN_RESEND_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_run_resends (
@@ -11,23 +11,15 @@ CREATE TABLE IF NOT EXISTS bot_run_resends (
 );
 `
 
-/** True for the run's first claim; false once it was ever claimed. */
-export function claimBotRunResend(
-  this: OrchestrationDb,
-  runId: string,
-  sessionId: string
-): boolean {
-  return (
-    this.db
-      .prepare('INSERT OR IGNORE INTO bot_run_resends (run_id, session_id) VALUES (?, ?)')
-      .run(runId, sessionId).changes === 1
-  )
-}
+export class BotRunResendStore {
+  constructor(private readonly db: Database.Database) {}
 
-export type BotRunResendMethods = {
-  claimBotRunResend: typeof claimBotRunResend
-}
-
-export function attachBotRunResendStore(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { claimBotRunResend })
+  /** True for the run's first claim; false once it was ever claimed. */
+  claimBotRunResend(runId: string, sessionId: string): boolean {
+    return (
+      this.db
+        .prepare('INSERT OR IGNORE INTO bot_run_resends (run_id, session_id) VALUES (?, ?)')
+        .run(runId, sessionId).changes === 1
+    )
+  }
 }

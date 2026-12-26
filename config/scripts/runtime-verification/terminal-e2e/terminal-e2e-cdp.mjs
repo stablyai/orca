@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Inject commands through PTY API and discover active ID with marker probes; probing sends Ctrl+C to candidate panes and interrupts their commands.
-// Run node config/scripts/terminal-e2e-helpers.mjs --port 9444 --command "echo hello", or import OrcaTerminal for CDP-driven checks.
+// Run node config/scripts/runtime-verification/terminal-e2e/terminal-e2e-cdp.mjs --port 9444 --pty <id> --command "echo hello", or import OrcaTerminal for CDP-driven checks.
 
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'

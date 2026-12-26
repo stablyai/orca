@@ -1,6 +1,9 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { basename, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { resolveSpawn } from '@orca/process-host/spawn-resolution'
+import { isCmdInterpretedProgram } from '@orca/process-host/windows-command-line'
 import {
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath
@@ -21,6 +24,7 @@ import {
   superviseForegroundServe
 } from './serve/updates/serve-update-supervisor'
 import { RuntimeClientError } from './connection/types'
+import { spawnOutsideWindowsJob } from './app-launch/windows-job-breakaway-spawn'
 import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
 import {
   getExecutableAppArgs,
@@ -72,7 +76,7 @@ const STARTUP_ABORT_MS = 30_000
 export function launchOrcaApp(): void {
   const overrideCommand = process.env.ORCA_OPEN_COMMAND
   if (typeof overrideCommand === 'string' && overrideCommand.trim().length > 0) {
-    spawnDetached(overrideCommand, [], { shell: true })
+    startDetached(overrideCommand, [], { detached: true, stdio: 'ignore', shell: true })
     return
   }
 
@@ -80,15 +84,18 @@ export function launchOrcaApp(): void {
   const userDataPath = resolveLaunchUserDataPath()
   const overrideExecutable = process.env.ORCA_APP_EXECUTABLE
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
+    // The app starts in another cwd, so pin a relative path here; bare names stay PATH lookups.
+    const executable =
+      basename(overrideExecutable) === overrideExecutable
+        ? overrideExecutable
+        : resolve(overrideExecutable)
     const pinned = pinLaunchUserDataPath(
-      [...getExecutableAppArgs(overrideExecutable), BACKGROUND_OPEN_ARG],
+      [...getExecutableAppArgs(executable), BACKGROUND_OPEN_ARG],
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(overrideExecutable, pinned.args, {
-      ...getExecutableSpawnOptions(overrideExecutable),
-      env: pinned.env
-    })
+    // Why: the app outlives the caller's terminal; a deleted worktree cwd breaks its codex/Node children.
+    spawnDetached(executable, pinned.args, pinned.env, resolveAppChildCwd(userDataPath))
     return
   }
 
@@ -97,9 +104,7 @@ export function launchOrcaApp(): void {
       const appBundlePath = getMacAppBundlePath(process.execPath)
       if (appBundlePath) {
         // Launch the macOS bundle through Launch Services to preserve its app lifecycle.
-        spawnDetached('open', getMacOpenArgs(appBundlePath, userDataPath), {
-          env: appLaunchEnv()
-        })
+        spawnDetached('open', getMacOpenArgs(appBundlePath, userDataPath), appLaunchEnv())
         return
       }
     }
@@ -109,7 +114,7 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(process.execPath, pinned.args, { env: pinned.env })
+    spawnDetached(process.execPath, pinned.args, pinned.env, resolveAppChildCwd(userDataPath))
     return
   }
 
@@ -134,12 +139,26 @@ export function getMacOpenArgs(appBundlePath: string, userDataPath: string): str
   ]
 }
 
-function spawnDetached(command: string, args: string[], options: SpawnOptions): void {
-  const child = spawn(command, args, {
-    detached: true,
-    stdio: 'ignore',
-    ...options
-  })
+function spawnDetached(
+  program: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  cwd?: string
+): void {
+  // .cmd/.bat shims need the cmd.exe line resolveSpawn quotes.
+  if (!isCmdInterpretedProgram(program) && spawnOutsideWindowsJob(program, args, { env, cwd })) {
+    return
+  }
+  const resolved = resolveSpawn(
+    { program, args, env, cwd, detached: true, stdio: 'ignore' },
+    process.platform
+  )
+  // windowsHide would keep the app's first window hidden.
+  startDetached(resolved.file, resolved.args, { ...resolved.options, windowsHide: false })
+}
+
+function startDetached(command: string, args: readonly string[], options: SpawnOptions): void {
+  const child = spawn(command, args, options)
   // Handle asynchronous spawn errors; openOrca reports startup failure via its timeout.
   child.once('error', () => {})
   child.unref()
@@ -307,8 +326,4 @@ function spawnElectronServe(
     }
     throw error
   })
-}
-
-function getExecutableSpawnOptions(executable: string): Pick<SpawnOptions, 'shell'> {
-  return process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(executable) ? { shell: true } : {}
 }

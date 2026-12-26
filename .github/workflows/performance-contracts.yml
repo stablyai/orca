@@ -71,8 +71,9 @@ jobs:
       - name: Run operation-count and retention contracts
         if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
         env:
-          # Reuse compiled dependencies between isolated workers only on Mac.
+          # Job-local reuse only. Each hosted OS benefited from a different layer.
           NODE_COMPILE_CACHE: ${{ runner.os == 'macOS' && format('{0}/orca-contracts', runner.temp) || '' }}
+          ORCA_UNIT_MODULE_CACHE_PATH: ${{ runner.os == 'Windows' && format('{0}/vitest-temp', runner.temp) || '' }}
         run: >-
           pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }}
           ${{ runner.os == 'macOS' && '--maxWorkers=3' || '' }}

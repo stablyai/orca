@@ -1,5 +1,9 @@
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
-import { record } from '../structured/launch/claude-structured-model-catalog'
+import {
+  claudeCustomHeadersCarryCredential,
+  claudeSendsCustomAuthHeader
+} from '../structured/startup/claude-structured-init-proof'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 /** A first-party CLI with no credential and no other provider or endpoint is signed out. */
 export function claudeCatalogSignedOut(
@@ -7,8 +11,8 @@ export function claudeCatalogSignedOut(
   settings: unknown,
   env: Readonly<Record<string, string>>
 ): boolean {
-  const account = record(record(initialization)?.account)
-  const effective = record(record(settings)?.effective)
+  const account = asPlainRecord(asPlainRecord(initialization)?.account)
+  const effective = asPlainRecord(asPlainRecord(settings)?.effective)
   if (
     !account ||
     !effective ||
@@ -16,11 +20,15 @@ export function claudeCatalogSignedOut(
     (account.apiProvider !== undefined && account.apiProvider !== 'firstParty') ||
     (account.apiKeySource && account.apiKeySource !== 'none') ||
     account.email ||
-    account.subscriptionType
+    account.subscriptionType ||
+    claudeSendsCustomAuthHeader(
+      settings,
+      claudeCustomHeadersCarryCredential(readEnvironmentVariable(env, 'ANTHROPIC_CUSTOM_HEADERS'))
+    )
   ) {
     return false
   }
-  const configuredEnv = record(effective.env)
+  const configuredEnv = asPlainRecord(effective.env)
   const endpoint =
     configuredEnv?.ANTHROPIC_BASE_URL ?? readEnvironmentVariable(env, 'ANTHROPIC_BASE_URL')
   if (typeof endpoint === 'string' && endpoint.trim()) {

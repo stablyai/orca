@@ -34,9 +34,10 @@ import {
   buildWindowMenuState,
   canMoveFocusedTabToNewWindow,
   canMoveFocusedWindowBackToMain,
+  focusedWindowMovesBackOnlyToMain,
   canMoveFocusedWorkspaceToNewWindow
 } from './main-window-menu-state'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 
 let windowMenuRegistryWired = false
@@ -58,7 +59,8 @@ function syncWindowMenuFocusInPlace(): void {
     allWindowKeys: keys,
     canMoveWorkspaceToNewWindow: canMoveFocusedWorkspaceToNewWindow(),
     canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
-    canMoveBackToMainWindow: canMoveFocusedWindowBackToMain()
+    canMoveBackToMainWindow: canMoveFocusedWindowBackToMain(),
+    moveBackLandsOnlyInMain: focusedWindowMovesBackOnlyToMain()
   })
 }
 
@@ -123,7 +125,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     onOpenWorktreePalette: (targetWindow) =>
       sendOpenWorktreePalette(targetWindow instanceof BrowserWindow ? targetWindow : null),
     toggleFocusedPageDevTools: (focused, window) =>
-      getLoadedBrowserHub()?.browserManager.toggleDevToolsOfFocusedPage(focused, window) ?? false,
+      getLoadedBrowserHub()?.browserManager.devTools.toggleForFocusedPage(focused, window) ?? false,
     onOpenSetupGuide: (targetWindow) => {
       recordCrashBreadcrumb('setup_guide_opened')
       sendOpenSetupGuide(targetWindow instanceof BrowserWindow ? targetWindow : null)

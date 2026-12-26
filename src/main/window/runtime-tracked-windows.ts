@@ -19,6 +19,8 @@ export type RuntimeTrackedWindowSet = {
   fallbackFullWindow: () => BrowserWindow | null
   sendToDeliveryWindow: (target: PtyRendererDelivery, channel: string, payload: unknown) => boolean
   removeMainWindow: (windowId: number) => void
+  /** Track open full windows with no main, e.g. a pop-out opened after every window closed. */
+  bindWithoutMainWindow: (callbacks: { isActive: () => boolean; onAllClosed: () => void }) => void
 }
 
 const trackedWindowSetsByRuntime = new WeakMap<OrcaRuntimeService, RuntimeTrackedWindowSet>()
@@ -57,7 +59,7 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
     const notifications = createRuntimeRendererNotificationSender({
       isWindowDestroyed: () => window.isDestroyed(),
       webContents: contents,
-      onFailure: (reason) => runtime.markGraphReloadFailed(window.id, reason)
+      onFailure: (reason) => runtime.graphLifecycle.markGraphReloadFailed(window.id, reason)
     })
     const tracked: TrackedRuntimeWindow = { window, notifications }
     trackedById.set(window.id, tracked)
@@ -66,9 +68,9 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
     if (!isMain) {
       registerRendererDocumentNavigation(contents, () => {
         notifications.onMainFrameReloadStarted()
-        const fence = runtime.markRendererReloading(window.id)
+        const fence = runtime.graphLifecycle.markRendererReloading(window.id)
         return () => {
-          if (fence && runtime.markRendererReloadCancelled(window.id, fence)) {
+          if (fence && runtime.graphLifecycle.markRendererReloadCancelled(window.id, fence)) {
             notifications.onMainFrameReloadCancelled()
           }
         }
@@ -78,35 +80,47 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
       window.on('closed', () => {
         trackedById.delete(window.id)
         notifications.close()
-        runtime.markGraphUnavailable(window.id)
+        runtime.graphLifecycle.markGraphUnavailable(window.id)
         notifyIfEmpty()
       })
     }
     return tracked
   }
 
+  const setCallbacks = (callbacks: { isActive: () => boolean; onAllClosed: () => void }): void => {
+    isActive = callbacks.isActive
+    onAllClosed = callbacks.onAllClosed
+  }
+
+  const trackOtherFullWindows = (mainWindowId: number | null): void => {
+    for (const entry of fullAppWindows()) {
+      if (entry.window.id !== mainWindowId) {
+        trackFullWindow(entry.window, false)
+      }
+    }
+    unsubscribeRegistry?.()
+    unsubscribeRegistry = onAppWindowsChanged((change) => {
+      if (!isActive()) {
+        unsubscribeRegistry?.()
+        unsubscribeRegistry = null
+        return
+      }
+      if (change.type === 'registered' && change.entry.trust === 'full') {
+        trackFullWindow(change.entry.window, false)
+      }
+    })
+  }
+
   const tracker: RuntimeTrackedWindowSet = {
     bindMainWindow: (mainWindow, callbacks) => {
-      isActive = callbacks.isActive
-      onAllClosed = callbacks.onAllClosed
+      setCallbacks(callbacks)
       const main = trackFullWindow(mainWindow, true)
-      for (const entry of fullAppWindows()) {
-        if (entry.window.id !== mainWindow.id) {
-          trackFullWindow(entry.window, false)
-        }
-      }
-      unsubscribeRegistry?.()
-      unsubscribeRegistry = onAppWindowsChanged((change) => {
-        if (!isActive()) {
-          unsubscribeRegistry?.()
-          unsubscribeRegistry = null
-          return
-        }
-        if (change.type === 'registered' && change.entry.trust === 'full') {
-          trackFullWindow(change.entry.window, false)
-        }
-      })
+      trackOtherFullWindows(mainWindow.id)
       return main
+    },
+    bindWithoutMainWindow: (callbacks) => {
+      setCallbacks(callbacks)
+      trackOtherFullWindows(null)
     },
     windowById: (id) => trackedById.get(id)?.window ?? null,
     fallbackFullWindow: () => {

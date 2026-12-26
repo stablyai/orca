@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   EMPTY_RELAY_ATTACH,
   fakeProviderRelayChannel
@@ -8,84 +8,36 @@ import { relayedManagedProcess } from './relayed-managed-process'
 
 const policy = () => ({ idleStopMs: null, markers: [] })
 
-async function attachedAgent(reattach?: () => Promise<unknown>) {
-  let closes = 0
-  const relay = fakeProviderRelayChannel({
-    attach: async () => EMPTY_RELAY_ATTACH,
-    ...(reattach ? { reattach } : {})
-  })
-  const channel = Object.assign(relay.channel, {
+/** An agent whose daemon answers each close from `replies` in turn; its clock is fake. */
+async function agentClosedWith(replies: unknown[]) {
+  vi.useFakeTimers()
+  const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+  const daemon = { daemonInstance: 'daemon-1' }
+  const channel = Object.assign(relay.channel, daemon, {
     close: async () => {
-      closes++
-      throw new Error('Disconnected')
+      const reply = replies.shift()
+      if (reply instanceof Error) {
+        throw reply
+      }
+      return reply
     }
   })
   const child = new RelayedProviderChild({ channel, relayId: 'r', pid: 42, policy })
   await child.start(0)
-  return { relay, managed: relayedManagedProcess(child), closes: () => closes }
+  const managed = relayedManagedProcess(child)
+  const closeAfterGrace = async () => {
+    const closing = managed.close()
+    await vi.advanceTimersByTimeAsync(15_000)
+    return closing
+  }
+  return { relay, channel, managed, closeAfterGrace }
 }
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('relayed managed process', () => {
-  // Restart daemon disconnects the relay client on purpose, so the child never reattaches; the
-  // restart then stops the daemon, and no relayExit can ever arrive.
-  it('an agent whose daemon the restart stopped after an explicit disconnect counts as exited', async () => {
-    const { relay, managed, closes } = await attachedAgent()
-
-    relay.sink().disconnected(true)
-    relay.sink().hostStopped()
-
-    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
-    expect(managed.rootVerdict).toBe('exited')
-    expect(managed.exitStatus).toMatchObject({ outcomeLost: true })
-    expect(closes()).toBe(0)
-  })
-
-  it('an agent whose reattach an explicit disconnect superseded ends once its daemon is stopped', async () => {
-    const reattaching = Promise.withResolvers<null>()
-    const { relay, managed, closes } = await attachedAgent(() => reattaching.promise)
-
-    relay.sink().disconnected(false)
-    relay.sink().disconnected(true)
-    reattaching.resolve(null)
-    relay.sink().hostStopped()
-
-    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
-    expect(managed.exitStatus).toMatchObject({ outcomeLost: true })
-    expect(closes()).toBe(0)
-  })
-
-  it('carries daemon stop reasons onto exitStatus and omits them for ordinary exits', async () => {
-    for (const [exit, expected] of [
-      [
-        { code: 0, signal: null, error: 'line-too-large' as const, closed: true as const },
-        'line-too-large'
-      ],
-      [
-        { code: 0, signal: null, idleStopped: true as const, closed: true as const },
-        'idle-stopped'
-      ],
-      [{ code: 0, signal: null, capStopped: true as const, closed: true as const }, 'cap-stopped'],
-      [
-        { code: 0, signal: null, capStopped: true as const, idleStopped: true as const },
-        'cap-stopped'
-      ],
-      [{ code: 0, signal: null, closed: true as const }, 'closed'],
-      [{ code: 0, signal: null }, undefined]
-    ] as const) {
-      const { relay, managed } = await attachedAgent()
-      relay.sink().exit(exit)
-      await managed.exitPromise
-      expect(managed.exitStatus?.relayStop).toBe(expected)
-    }
-
-    const { relay, managed } = await attachedAgent()
-    relay.sink().exit({ code: null, signal: null, ownerLost: true })
-    await managed.exitPromise
-    expect(managed.exitStatus).toMatchObject({ ownerLost: true })
-    expect(managed.exitStatus?.outcomeLost).toBeUndefined()
-    expect(managed.rootExitObserved).toBe(false)
-  })
-
   it('reports tree unverifiable when relayClose returns closed:false and retries until proven', async () => {
     const replies = [{ closed: false }, { closed: true }]
     let closeCalls = 0
@@ -110,30 +62,16 @@ describe('relayed managed process', () => {
     expect(closeCalls).toBe(2)
   })
 
-  it('does not leave tree unverifiable when a failed close is followed by a lost daemon', async () => {
-    let closeCalls = 0
-    const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
-    const closeReturned = Promise.withResolvers<void>()
-    const channel = Object.assign(relay.channel, {
-      close: async () => {
-        closeCalls++
-        queueMicrotask(() => closeReturned.resolve())
-        return { closed: false }
-      }
-    })
-    const child = new RelayedProviderChild({ channel, relayId: 'r-lost', pid: 43, policy })
-    await child.start(0)
-    const managed = relayedManagedProcess(child)
+  it.each([
+    ['closed:false', { closed: false }],
+    ['a reply without a verdict', {}],
+    ['a timeout', new Error('Request timed out')],
+    ['a transport error', new Error('Connection lost')]
+  ])('stays live after %s', async (_name, reply) => {
+    const { managed, closeAfterGrace } = await agentClosedWith([reply])
 
-    const pending = managed.close()
-    await closeReturned.promise
-    await Promise.resolve()
-    expect(closeCalls).toBe(1)
-    expect(child.closeState().isCloseUnproven).toBe(true)
-
-    relay.sink().hostStopped()
-    await expect(pending).resolves.toEqual({ root: 'exited', tree: 'exited' })
-    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
-    expect(closeCalls).toBe(1)
+    await expect(closeAfterGrace()).resolves.toEqual({ root: 'live', tree: null })
+    expect(managed.rootVerdict).toBe('live')
+    expect(managed.exitStatus).toBeNull()
   })
 })

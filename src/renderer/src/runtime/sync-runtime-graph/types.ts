@@ -36,10 +36,6 @@ export type OpenFileIndexes = {
   byWorktreeAndId: OpenFileByWorktreeAndId
   idsByWorktree: Map<string, string[]>
 }
-export type FallbackEditorTabTarget = {
-  tabId: string
-  groupId: string | null
-}
 export type BucketProjectionCacheEntry<TBucket> = {
   worktreeId: string
   bucket: TBucket

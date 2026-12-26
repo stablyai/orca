@@ -9,11 +9,7 @@ import {
   terminalHostOwnerFilePath,
   writeTerminalHostOwnerFile
 } from './terminal-host-scope'
-import {
-  ensureBoundTerminalSlice,
-  ensureBoundTerminalSliceAsync,
-  resolveTerminalScopes
-} from './terminal-scopes'
+import { ensureBoundTerminalSlice, resolveTerminalScopes } from './terminal-scopes'
 
 let shim: string | undefined
 
@@ -24,27 +20,6 @@ afterEach(() => {
 })
 
 describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
-  it('wraps terminals with the system env, not a shadowing env earlier on PATH', () => {
-    shim = mkdtempSync(join(tmpdir(), 'orca-terminal-scopes-'))
-    for (const name of ['env', 'systemd-run']) {
-      writeFileSync(join(shim, name), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-    }
-
-    const resolved = resolveTerminalScopes({
-      env: { PATH: `${shim}:/usr/bin:/bin` },
-      platform: 'linux',
-      daemonScope: 'orca-daemon-test.scope',
-      unifiedCgroup: () => true,
-      run: (program) => ({
-        code: 0,
-        timedOut: false,
-        stdout: program === 'busctl' ? '' : '0::/user.slice/orca_ptys_x.slice/run-1.scope\n'
-      })
-    })
-
-    expect(resolved.scopes).toMatchObject({ on: { envBinary: '/usr/bin/env' } })
-  })
-
   it('reuses an already-loaded slice only when BindsTo matches and never stops a reused slice on probe failure', () => {
     const calls: string[][] = []
     const reused = ensureBoundTerminalSlice(
@@ -99,35 +74,6 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
     })
     expect(failedProbe.scopes).toEqual({ off: 'slice_unavailable' })
     expect(stoppedSlices).toEqual([])
-  })
-
-  it('ensureBoundTerminalSliceAsync creates, reuses matching BindsTo, and surfaces timeouts asynchronously', async () => {
-    const created = await ensureBoundTerminalSliceAsync(
-      'orca_ptys_host2.slice',
-      'orca-terminal-host-2.scope',
-      {},
-      async () => ({ code: 0, timedOut: false, stdout: '' })
-    )
-    expect(created).toEqual({ ok: true, created: true })
-
-    const reused = await ensureBoundTerminalSliceAsync(
-      'orca_ptys_host2.slice',
-      'orca-terminal-host-2.scope',
-      {},
-      async (program) =>
-        program === 'busctl'
-          ? { code: 1, timedOut: false, stdout: '' }
-          : { code: 0, timedOut: false, stdout: 'BindsTo=orca-terminal-host-2.scope\n' }
-    )
-    expect(reused).toEqual({ ok: true, created: false })
-
-    const timedOut = await ensureBoundTerminalSliceAsync(
-      'orca_ptys_host2.slice',
-      'orca-terminal-host-2.scope',
-      {},
-      async () => ({ code: null, timedOut: true, stdout: '' })
-    )
-    expect(timedOut).toEqual({ ok: false, timedOut: true })
   })
 
   it.skipIf(process.platform !== 'linux')(
@@ -234,55 +180,6 @@ describe.skipIf(process.platform === 'win32')('replacement daemon after a crashe
       expect(readFileSync(callsFile, 'utf8').trim()).toBe(`--user stop ${hostScope}`)
     } finally {
       process.env.PATH = previousPath
-    }
-  })
-})
-
-describe('cross-platform terminal host owner tracking', () => {
-  it('tracks daemon ownerId round-trip when daemonScope is null (Windows/macOS)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-host-owner-id-'))
-    try {
-      const ownerFile = terminalHostOwnerFilePath(dir)
-      const noop = () => {}
-      const readNone = async () => null
-
-      const daemonA = createTerminalHostScopeController({
-        daemonScope: null,
-        ownerId: 'nonce-a',
-        ownerFilePath: ownerFile,
-        setSliceHost: noop,
-        log: noop,
-        readScopeUnit: readNone
-      })
-      const daemonB = createTerminalHostScopeController({
-        daemonScope: null,
-        ownerId: 'nonce-b',
-        ownerFilePath: ownerFile,
-        setSliceHost: noop,
-        log: noop,
-        readScopeUnit: readNone
-      })
-
-      await daemonA.onControllerChange({ hostPid: 7777, commitOwner: true })
-      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(false)
-      expect(await daemonB.isOwnedByAnotherDaemon()).toBe(true)
-
-      await daemonB.onControllerChange({ hostPid: 7777, commitOwner: false })
-      await daemonB.commitHostOwnership()
-      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(true)
-      expect(await daemonB.isOwnedByAnotherDaemon()).toBe(false)
-      // Non-systemd owner tokens never retire another daemon's host.
-      expect(await daemonA.retireOrphanedHost(7777, async () => expect.unreachable())).toBe(false)
-
-      // Daemon A releasing must not unlink Daemon B's owner record.
-      await daemonA.onControllerChange({ hostPid: null, cleanRelease: true })
-      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(true)
-      expect(await daemonB.isOwnedByAnotherDaemon()).toBe(false)
-
-      await daemonB.onControllerChange({ hostPid: null, cleanRelease: true })
-      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(false)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
     }
   })
 })

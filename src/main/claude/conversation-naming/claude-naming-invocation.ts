@@ -17,6 +17,7 @@ import {
 } from '../structured/launch/claude-config-dir-pin'
 import { buildClaudeChildProcessEnv } from '../child-process/claude-child-process-environment'
 import type { ClaudeStructuredLaunch } from '../structured/launch/claude-structured-launch-resolution'
+import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { resolve } from 'node:path'
 
 export type ClaudeNamingInputs = {
@@ -38,7 +39,11 @@ export function claudeNamingInvocation(
     const settings = configured ? structuredClone(configured) : undefined
     const overlay = { ...sources.resolveAgentLaunchEnv?.('claude') }
     const args = Promise.resolve(resolveArgs()).then((value) => claudeStructuredLaunchArgs(value))
-    const inherited = sources.resolveBaseEnvironment().then((value) => ({ ...value }))
+    const inherited = sources.resolveBaseEnvironment().then((value) => {
+      const copy = { ...value }
+      inheritWindowsDiscoveryPath(value, copy)
+      return copy
+    })
     const pinned = agentSessionPinnedLaunchDirectory(record)
     const directory = pinned
       ? Promise.resolve(pinned)

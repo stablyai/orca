@@ -34,7 +34,7 @@
     "expo-module": "expo-module"
   },
   "devDependencies": {
-    "@types/react": "~19.3.3",
+    "@types/react": "~19.3.4",
     "expo-module-scripts": "^56.0.3",
     "expo-modules-core": "~58.2.2"
   },

@@ -12,22 +12,29 @@ import {
   linearDisplayOptions,
   linearGroupOptions,
   linearOrderOptions,
-  linearViewOptions,
   sortOptions
 } from '../task-list/mobile-tasks-options'
 import {
   repositoryCount,
   getTaskRepoDetail
 } from '../repositories/mobile-tasks-repository-presentation'
-import { issueSourceSlug } from '../item-detail/mobile-tasks-reviewer-linear'
+import { gitHubOriginSource, issueSourceSlug } from '../item-detail/mobile-tasks-reviewer-linear'
 import {
   renderMobileTasksGitHubProjectPickerBody,
   selectMobileTasksGitHubProjectView
 } from '../project-board/mobile-tasks-github-project-pickers'
-import { selectMobileTasksLinearWorkspace } from './mobile-tasks-filter-selection'
+import {
+  openTaskBoard,
+  selectMobileTasksJiraSite,
+  selectMobileTasksLinearWorkspace
+} from './mobile-tasks-filter-selection'
+import { taskBoards } from './mobile-tasks-filter-sources'
+import { ConnectSourcePage } from './mobile-tasks-connect-source-page'
 import { GitLabInboxSourceChoices } from './mobile-tasks-filter-sections'
 
 export type MobileTasksFilterPageKey =
+  | 'connect'
+  | 'boards'
   | 'repos'
   | 'gitlabInbox'
   | 'sort'
@@ -37,7 +44,6 @@ export type MobileTasksFilterPageKey =
   | 'projectFields'
   | 'linearTeams'
   | 'linearWorkspace'
-  | 'linearLayout'
   | 'linearGroup'
   | 'linearOrder'
   | 'linearDisplay'
@@ -45,6 +51,10 @@ export type MobileTasksFilterPageKey =
 
 function pageTitle(page: MobileTasksFilterPageKey, t: Translate): string {
   switch (page) {
+    case 'connect':
+      return t('tasks.filterSheet.connect', 'Connect a source')
+    case 'boards':
+      return t('tasks.filterSheet.boards', 'Boards')
     case 'repos':
       return t('tasks.filterSheet.repositories', 'Repositories')
     case 'gitlabInbox':
@@ -63,8 +73,6 @@ function pageTitle(page: MobileTasksFilterPageKey, t: Translate): string {
       return t('tasks.filterSheet.teams', 'Teams')
     case 'linearWorkspace':
       return t('tasks.filterSheet.workspace', 'Workspace')
-    case 'linearLayout':
-      return t('tasks.filterSheet.layout', 'Layout')
     case 'linearGroup':
       return t('tasks.filterSheet.groupBy', 'Group by')
     case 'linearOrder':
@@ -170,7 +178,7 @@ function IssueSourcePage({ model }: { model: ConnectionPresentationModel }) {
               {
                 value: 'origin' as const,
                 label: t('tasks.providerPickers.originSource', 'Origin · {{slug}}', {
-                  slug: issueSourceSlug(t, sources.prs)
+                  slug: issueSourceSlug(t, gitHubOriginSource(sources))
                 })
               }
             ]}
@@ -277,6 +285,19 @@ function FilterPageBody({
 }) {
   const t = useMobileTranslation()
   switch (page) {
+    case 'connect':
+      return <ConnectSourcePage model={model} />
+    case 'boards':
+      return (
+        <ChoiceRows
+          options={taskBoards(model)}
+          selected={model.tasksView === 'board' ? model.provider : ''}
+          onSelect={(board) => {
+            openTaskBoard(model, board)
+            model.setShowFilterSheet(false)
+          }}
+        />
+      )
     case 'repos':
       return <ReposPage model={model} />
     case 'gitlabInbox':
@@ -322,14 +343,6 @@ function FilterPageBody({
           onSelect={(workspaceId) => selectMobileTasksLinearWorkspace(model, workspaceId)}
         />
       )
-    case 'linearLayout':
-      return (
-        <ChoiceRows
-          options={linearViewOptions(t)}
-          selected={model.linearViewMode}
-          onSelect={model.setLinearViewMode}
-        />
-      )
     case 'linearGroup':
       return (
         <ChoiceRows
@@ -362,10 +375,7 @@ function FilterPageBody({
         <ChoiceRows
           options={model.jiraSiteOptions}
           selected={model.jiraConnection.selection ?? ''}
-          onSelect={(siteId) => {
-            model.setJiraConnection((current) => ({ ...current, selection: siteId }))
-            model.setItems([])
-          }}
+          onSelect={(siteId) => selectMobileTasksJiraSite(model, siteId)}
         />
       )
   }

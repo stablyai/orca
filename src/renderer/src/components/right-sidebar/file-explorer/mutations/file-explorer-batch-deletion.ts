@@ -2,7 +2,7 @@ import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
 } from '../../../../../../shared/file-access/cross-platform-path'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 // Delete selected ancestors only; separate descendant requests would race missing paths and report spurious errors.
 export function selectDeletionRoots(nodes: TreeNode[]): TreeNode[] {

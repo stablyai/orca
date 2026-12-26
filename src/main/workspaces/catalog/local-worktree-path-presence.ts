@@ -47,14 +47,6 @@ async function probeLocalWorktreePath(
   })
 }
 
-/** A non-absence filesystem error cannot prove a native-local worktree disappeared. */
-export function localWorktreePathExistsOrIsUnverifiable(
-  pathValue: string,
-  options: { signal?: AbortSignal } = {}
-): Promise<boolean> {
-  return localWorktreePathPresence(pathValue, options).then((presence) => presence !== 'missing')
-}
-
 export function localWorktreePathPresence(
   pathValue: string,
   options: { signal?: AbortSignal } = {}

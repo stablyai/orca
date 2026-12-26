@@ -12,6 +12,8 @@ type NativeChatApprovalOptionProps = {
   ghost: boolean
   /** Shows that Enter answers with it. */
   enterHint?: boolean
+  /** The modifier Enter needs to answer with it, when it needs one. */
+  enterModifier?: string
   quiet: boolean
   disabled: boolean
   sending: boolean
@@ -24,6 +26,7 @@ export function NativeChatApprovalOption({
   describedBy,
   ghost,
   enterHint = false,
+  enterModifier,
   quiet,
   disabled,
   sending,
@@ -52,7 +55,7 @@ export function NativeChatApprovalOption({
         <span className="inline-flex max-w-full items-center gap-1.5">
           {sending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
           {label}
-          {enterHint ? <ButtonKeyHint /> : null}
+          {enterHint ? <ButtonKeyHint modifierLabel={enterModifier} /> : null}
         </span>
       ) : (
         label

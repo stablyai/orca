@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
@@ -12,53 +12,20 @@ export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
       'components.settings.terminal.clipboard.search.copyOnSelectDescription',
       'Automatically copy text selected in a terminal or chat.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.10d73e22d3',
-        'clipboard'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.a38508c419',
-        'copy'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.797fdfe4ca',
-        'select'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.c38c18be15',
-        'selection'
-      ),
-      ...translateSearchKeyword(
-        'components.settings.terminal.clipboard.search.highlight',
-        'highlight'
-      ),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.chat', 'chat'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.664789b73a',
-        'auto'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.e87c6d776d',
-        'automatic'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.737cef6de1',
-        'x11'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.cf83ac3dbd',
-        'linux'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.4043e294d2',
-        'gnome'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.5fb3512e8c',
-        'paste'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.clipboard.search.10d73e22d3', 'clipboard'],
+      ['auto.components.settings.terminal.clipboard.search.a38508c419', 'copy'],
+      ['auto.components.settings.terminal.clipboard.search.797fdfe4ca', 'select'],
+      ['auto.components.settings.terminal.clipboard.search.c38c18be15', 'selection'],
+      ['components.settings.terminal.clipboard.search.highlight', 'highlight'],
+      ['components.settings.terminal.clipboard.search.chat', 'chat'],
+      ['auto.components.settings.terminal.clipboard.search.664789b73a', 'auto'],
+      ['auto.components.settings.terminal.clipboard.search.e87c6d776d', 'automatic'],
+      ['auto.components.settings.terminal.clipboard.search.737cef6de1', 'x11'],
+      ['auto.components.settings.terminal.clipboard.search.cf83ac3dbd', 'linux'],
+      ['auto.components.settings.terminal.clipboard.search.4043e294d2', 'gnome'],
+      ['auto.components.settings.terminal.clipboard.search.5fb3512e8c', 'paste']
+    ])
   },
   {
     title: translate(
@@ -69,61 +36,26 @@ export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.terminal.clipboard.search.459fea094a',
       'Let terminal apps copy via OSC 52, including over SSH.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.62d1208b90',
-        'osc 52'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.9dfc125cd3',
-        'osc52'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.10d73e22d3',
-        'clipboard'
-      ),
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.clipboard.search.62d1208b90', 'osc 52'],
+      ['auto.components.settings.terminal.clipboard.search.9dfc125cd3', 'osc52'],
+      ['auto.components.settings.terminal.clipboard.search.10d73e22d3', 'clipboard'],
       // Keep the product name searchable without translation.
-      ...translateSearchKeyword(
+      [
         'auto.components.settings.terminal.clipboard.search.zellij',
         'zellij',
         { englishOnly: true }
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.clipboard.search.grok', 'grok', {
-        englishOnly: true
-      }),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.5ffcd13c90',
-        'tmux'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.2061d8db1a',
-        'neovim'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.64533e30cc',
-        'nvim'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.9fda309db9',
-        'fzf'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.043b32faa1',
-        'ssh'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.d106f44fb4',
-        'remote'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.a38508c419',
-        'copy'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.5fb3512e8c',
-        'paste'
-      )
-    ]
+      ],
+      ['auto.components.settings.terminal.clipboard.search.grok', 'grok', { englishOnly: true }],
+      ['auto.components.settings.terminal.clipboard.search.5ffcd13c90', 'tmux'],
+      ['auto.components.settings.terminal.clipboard.search.2061d8db1a', 'neovim'],
+      ['auto.components.settings.terminal.clipboard.search.64533e30cc', 'nvim'],
+      ['auto.components.settings.terminal.clipboard.search.9fda309db9', 'fzf'],
+      ['auto.components.settings.terminal.clipboard.search.043b32faa1', 'ssh'],
+      ['auto.components.settings.terminal.clipboard.search.d106f44fb4', 'remote'],
+      ['auto.components.settings.terminal.clipboard.search.a38508c419', 'copy'],
+      ['auto.components.settings.terminal.clipboard.search.5fb3512e8c', 'paste']
+    ])
   },
   {
     title: translate(
@@ -134,32 +66,17 @@ export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
       'components.settings.TerminalInteraction.copyTrimsGutterDescription',
       'Remove only the leading spaces shared by all selected lines.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.10d73e22d3',
-        'clipboard'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.a38508c419',
-        'copy'
-      ),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.gutter', 'gutter'),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.indent', 'indent'),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.margin', 'margin'),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.leading', 'leading'),
-      ...translateSearchKeyword(
-        'components.settings.terminal.clipboard.search.whitespace',
-        'whitespace'
-      ),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.spaces', 'spaces'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.c38c18be15',
-        'selection'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.5fb3512e8c',
-        'paste'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.clipboard.search.10d73e22d3', 'clipboard'],
+      ['auto.components.settings.terminal.clipboard.search.a38508c419', 'copy'],
+      ['components.settings.terminal.clipboard.search.gutter', 'gutter'],
+      ['components.settings.terminal.clipboard.search.indent', 'indent'],
+      ['components.settings.terminal.clipboard.search.margin', 'margin'],
+      ['components.settings.terminal.clipboard.search.leading', 'leading'],
+      ['components.settings.terminal.clipboard.search.whitespace', 'whitespace'],
+      ['components.settings.terminal.clipboard.search.spaces', 'spaces'],
+      ['auto.components.settings.terminal.clipboard.search.c38c18be15', 'selection'],
+      ['auto.components.settings.terminal.clipboard.search.5fb3512e8c', 'paste']
+    ])
   }
 ])

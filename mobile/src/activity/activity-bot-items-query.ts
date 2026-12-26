@@ -1,7 +1,10 @@
 // A bot's Needs you items for the Activity tab: only what waits on the owner, without counts, closed
 // items or linked work, so a phone on cellular reads a few rows rather than the bot's whole list.
-import { botChangeConcerns, readBotChangeScope } from '../../../src/shared/bots/bot-change-scope'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
+import {
+  botChangeConcerns,
+  readBotChangeScope
+} from '../../../src/shared/bots/core/bot-change-scope'
+import type { BotItem } from '../../../src/shared/bots/items/bot-items'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { readBotItems } from '../bots/items/bot-item-operations'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
@@ -11,6 +14,9 @@ import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execu
 
 // One botsChanged burst reads once.
 const ACTIVITY_ITEMS_FLOOR_MS = 3000
+// Keep answers warm across Feed <-> Bots switches while bounding idle memory; Activity revalidates on open.
+const ACTIVITY_ITEMS_STALE_MS = 60_000
+const ACTIVITY_ITEMS_GC_MS = 5 * 60_000
 
 /** `count` is the bot's Needs you item count from Home's bots read: a new count is a new read, so a
  *  relayed server whose notices don't reach this phone still refreshes when Home's count moves. */
@@ -33,9 +39,9 @@ export const activityBotItemsQuery = defineHostQuery<ActivityBotItemsInput, read
     }
     return read.value.items.filter((item) => item.status === 'needs_you')
   },
-  // A count can recur with different items, especially on a relay that missed a notice.
-  staleTime: 0,
-  gcTime: 0,
+  // Keep answers warm across Feed <-> Bots switches; Activity, Home refocus, botsChanged, count moves and pull-to-refresh revalidate.
+  staleTime: ACTIVITY_ITEMS_STALE_MS,
+  gcTime: ACTIVITY_ITEMS_GC_MS,
   refetchOnWindowFocus: true,
   signal: {
     events: ['botsChanged'],

@@ -42,6 +42,9 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     prepareDroppedPaths: async () => {
       throw new Error('Preparing dropped file paths is not supported in the web client')
     },
+    storeLocalChatImage: async () => {
+      throw new Error('Local image paths are not supported in the web client')
+    },
     // Browser files have no local path to convert; they attach as they are.
     saveConvertedImage: async () => {
       throw new Error('Converted images are not saved in the web client')
@@ -68,6 +71,7 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     readPreviewRange: async () => {
       throw new Error('Preview ranges are not available in the web client')
     },
+    forgetPreviewRevision: async () => {},
     readFile: async ({ filePath }) => {
       const file = await resolveRuntimeFilePath(filePath)
       return callRuntimeResult('files.readPreview', {
@@ -168,6 +172,7 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
             useRegex: args.useRegex,
             includePattern: args.includePattern,
             excludePattern: args.excludePattern,
+            includeSkipsIgnored: args.includeSkipsIgnored,
             maxResults: args.maxResults
           },
           15_000,

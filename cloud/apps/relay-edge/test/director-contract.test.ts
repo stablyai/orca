@@ -3,13 +3,27 @@
 // answers, end to end through the router and a real host object.
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { RelayCredentialStore, hashCredential } from '../../relay/src/credentials/credential-store'
-import { AssignmentResponseSchema, ResolveResponseSchema } from '../../../packages/relay-contract/src/director-messages'
-import { RelayHttpError, requestRelayAssignment } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-http-client'
+import {
+  AssignmentResponseSchema,
+  ResolveResponseSchema
+} from '../../../packages/relay-contract/src/director-messages'
+import { requestRelayAssignment } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-http-client'
 import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-assign-rate-gate'
-import { fetchRelayRegionCatalog } from '../../../../src/main/runtime/mobile-cloud-relay/region-selection/relay-region-catalog-fetch'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
-import { ALIAS_HOST, DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
+import {
+  DIRECTOR_URL,
+  DIRECTOR_VARS,
+  EDGE_URL,
+  FRONT_DOOR_URL,
+  baseEnv,
+  hostNamespace,
+  phoneSocketFactory,
+  relaySigner,
+  stubObjectGlobals,
+  stubUpgradeGlobals,
+  type RelaySigner
+} from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -41,19 +55,30 @@ function director(vars: Record<string, string> = {}) {
   const bodies: (string | null)[] = []
   const fetchFrom = (country?: string) => async (input: RequestInfo | URL, init?: RequestInit) => {
     bodies.push(typeof init?.body === 'string' ? init.body : null)
-    return worker.fetch(Object.assign(new Request(input, init), country ? { cf: { country } } : {}), env)
+    return worker.fetch(
+      Object.assign(new Request(input, init), country ? { cf: { country } } : {}),
+      env
+    )
   }
-  const store = () => hosts.namespace.get(HOST)['store']
+  const store = () => hosts.namespace.get(HOST)['database'].store
   const credentials = () => new RelayCredentialStore(store().database)
-  // The desktop's own pacing between asks, on a virtual clock so tests do not wait it out.
-  let clock = Date.now()
-  const gate = new RelayAssignRateGate({ now: () => clock, sleep: async (ms) => { clock += ms } })
-  return { hosts, fetch: fetchFrom(), fetchFrom, bodies, store, credentials, gate }
+  return { hosts, fetch: fetchFrom(), fetchFrom, bodies, store, credentials }
 }
 type Director = ReturnType<typeof director>
 
-const assign = async (d: Director, extra: Partial<Parameters<typeof requestRelayAssignment>[0]> = {}) =>
-  requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, fetch: d.fetch, assignRateGate: d.gate, ...extra })
+// A gate per ask: a shared one makes the next ask wait out the desktop's five seconds.
+const assign = async (
+  d: Director,
+  extra: Partial<Parameters<typeof requestRelayAssignment>[0]> = {}
+) =>
+  requestRelayAssignment({
+    directorUrl: DIRECTOR_URL,
+    relayToken: await signer.mint({ user: USER, host: HOST }),
+    relayHostId: HOST,
+    fetch: d.fetch,
+    assignRateGate: new RelayAssignRateGate(),
+    ...extra
+  })
 
 async function pairPhone(d: Director): Promise<void> {
   await d.store().database.query(
@@ -67,119 +92,60 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
   it('parses the answer with its strict schema: the contract keys only, no regionCorrection', async () => {
     const d = director()
     const assignment = await assign(d)
-    expect(assignment).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
+    expect(assignment).toEqual({
+      v: 1,
+      cellUrl: EDGE_URL,
+      assignmentEpoch: 1,
+      lease: expect.any(String)
+    })
     expect(assignment.lease.length).toBeLessThanOrEqual(8 * 1024)
     const token = await signer.mint({ user: USER, host: HOST })
-    const raw = await (await d.fetch(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ v: 1, relayHostId: HOST }) })).json()
+    const raw = await (
+      await d.fetch(`${DIRECTOR_URL}/v1/assign`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ v: 1, relayHostId: HOST })
+      })
+    ).json()
     expect(Object.keys(raw).sort()).toEqual(['assignmentEpoch', 'cellUrl', 'lease', 'v'])
     expect(AssignmentResponseSchema.parse(raw)).toEqual(raw)
   })
 
-  it('accepts and ignores a region correction report and takes the region preference as a location hint (one request)', async () => {
+  it('only a reconnect without a region correction may switch the URL of a connected host', async () => {
     const d = director()
-    const report = { v: 1, action: 'report', generation: 3, assignmentEpoch: 1, policyVersion: 1, outcome: 'conclusive', measurements: { 'us-central1': 200, 'asia-east2': 40 } } as const
-    const assignment = await assign(d, { preferredRegion: 'asia-east2', reconnect: true, regionCorrection: report })
-    expect(assignment).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
-    // Sent once: no 400, so no compatibility retry without the field.
-    expect(d.bodies.map((b) => JSON.parse(b ?? '{}'))).toEqual([{ v: 1, relayHostId: HOST, regionCorrection: report, preferredRegion: 'asia-east2', reconnect: true }])
-    expect(d.hosts.hints.get(HOST)).toBe('apac')
-  })
-
-  it('places a front-door host in apac whatever region its probes preferred', async () => {
-    const d = director()
-    expect(await assign(d, { fetch: d.fetchFrom('CN'), preferredRegion: 'us-central1' })).toMatchObject({ cellUrl: FRONT_DOOR_URL })
-    expect(d.hosts.hints.get(HOST)).toBe('apac')
-  })
-
-  it('places a front-door host in apac when its probes were inconclusive', async () => {
-    const d = director()
-    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toMatchObject({ cellUrl: FRONT_DOOR_URL })
-    expect(d.hosts.hints.get(HOST)).toBe('apac')
-  })
-
-  it('keeps the epoch across asks and bumps it when the caller country moves the host to the front door', async () => {
-    const d = director()
-    expect((await assign(d)).assignmentEpoch).toBe(1)
-    expect((await assign(d)).assignmentEpoch).toBe(1)
-    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
-    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
-    expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 3 })
-  })
-
-  it('refusals carry the statuses and Retry-After the client acts on', async () => {
-    const d = director()
-    const status = async (relayToken: string) => (await requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken, relayHostId: HOST, fetch: d.fetch, assignRateGate: d.gate }).catch((e: unknown) => e))
-    expect(await status('not-a-jwt')).toMatchObject({ statusCode: 401 })
-    expect(await status(await signer.mint({ user: USER, host: 'ZZZZZZZZZZZZZZZZ' }))).toMatchObject({ statusCode: 403 })
-    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
-    const elsewhere = await assign(d).catch((e: unknown) => e)
-    expect(elsewhere).toBeInstanceOf(RelayHttpError)
-    expect(elsewhere).toMatchObject({ statusCode: 503, retryAfterMs: 30_000 })
-  })
-})
-
-// Parity with the legacy director's edgeAuthOrigin (cloud/apps/relay/src/edge-relay-route.ts).
-describe('desktop: POST /v1/assign authOrigin', () => {
-  const AUTH_ON = { DIRECTOR_FRONT_DOOR_AUTH: 'on' }
-  const rawAssign = async (d: Director, country: string, capabilities?: string) => {
-    const token = await signer.mint({ user: USER, host: HOST })
-    const headers: Record<string, string> = { authorization: `Bearer ${token}`, ...(capabilities ? { 'x-orca-host-capabilities': capabilities } : {}) }
-    const response = await d.fetchFrom(country)(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers, body: JSON.stringify({ v: 1, relayHostId: HOST }) })
-    expect(response.status).toBe(200)
-    return response.json()
-  }
-
-  it('a front-door-auth-v1 desktop handed the front door gets it as authOrigin, through the shipped client', async () => {
-    const d = director(AUTH_ON)
-    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toEqual({ v: 1, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1, lease: expect.any(String), authOrigin: FRONT_DOOR_URL })
-    expect(Object.keys(await rawAssign(d, 'CN', 'origin-alternates-v1, front-door-auth-v1')).sort()).toEqual(['assignmentEpoch', 'authOrigin', 'cellUrl', 'lease', 'v'])
-  })
-
-  it('no authOrigin key without the capability, off the front door, or with the flag off, unset or invalid', async () => {
-    const d = director(AUTH_ON)
-    expect(await rawAssign(d, 'CN')).not.toHaveProperty('authOrigin')
-    expect(await rawAssign(d, 'CN', 'origin-alternates-v1')).not.toHaveProperty('authOrigin')
-    expect(await rawAssign(d, 'US', 'front-door-auth-v1')).not.toHaveProperty('authOrigin')
-    // Invalid: reported, treated as off, and assign still answers.
-    for (const vars of [{}, { DIRECTOR_FRONT_DOOR_AUTH: 'off' }, { DIRECTOR_FRONT_DOOR_AUTH: 'yes' }]) {
-      const off = director(vars)
-      const raw = await rawAssign(off, 'CN', 'front-door-auth-v1')
-      expect(raw).toMatchObject({ cellUrl: FRONT_DOOR_URL })
-      expect(raw).not.toHaveProperty('authOrigin')
-    }
-  })
-})
-
-describe('desktop: GET /v1/regions through the shipped catalog fetch', () => {
-  it('accepts the catalog, including its probe-origin ownership check', async () => {
-    const catalog = await fetchRelayRegionCatalog(DIRECTOR_URL, director().fetch, 1_000)
-    expect(catalog.regions.map((r) => r.region)).toEqual(['us-central1', 'asia-east2'])
-  })
-
-  it('accepts the catalog dialled on a director alias: its probe origins are under the alias', async () => {
-    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
-    const catalog = await fetchRelayRegionCatalog(`https://${ALIAS_HOST}`, d.fetch, 1_000)
-    expect(catalog.regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${ALIAS_HOST}`, `https://asia.probe.${ALIAS_HOST}`])
-    // The primary's catalog is unchanged, and still accepted on the primary.
-    expect((await fetchRelayRegionCatalog(DIRECTOR_URL, d.fetch, 1_000)).regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${new URL(DIRECTOR_URL).hostname}`, `https://asia.probe.${new URL(DIRECTOR_URL).hostname}`])
-  })
-
-  it('assigns through a director alias with the same answer the primary gives', async () => {
-    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
-    expect(await assign(d, { directorUrl: `https://${ALIAS_HOST}` })).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
-    expect(await assign(d)).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
+    await assign(d)
+    const asks = vi.spyOn(d.hosts.namespace.get(HOST), 'directorAssign')
+    const issue = { v: 1, action: 'issue-window' } as const
+    await assign(d, { reconnect: true, regionCorrection: issue })
+    await assign(d, { reconnect: true })
+    await assign(d)
+    expect(asks.mock.calls.map(([ask]) => ask.switchable)).toEqual([false, true, false])
   })
 })
 
 describe('phone: POST /v1/resolve through the shipped client', () => {
-  const endpoint = { v: 1, directorUrl: DIRECTOR_URL, cellUrl: 'https://old.cell.example', assignmentEpoch: 0, relayHostId: HOST, e2eeFraming: 2 } as const
+  const endpoint = {
+    v: 1,
+    directorUrl: DIRECTOR_URL,
+    cellUrl: 'https://old.cell.example',
+    assignmentEpoch: 0,
+    relayHostId: HOST,
+    e2eeFraming: 2
+  } as const
 
   it('resolves a paired phone to the URL its host was handed, contract keys only', async () => {
     const d = director()
     await assign(d, { fetch: d.fetchFrom('CN') })
     await pairPhone(d)
-    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch })).toEqual({ ...endpoint, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1 })
-    const raw = await (await d.fetch(`${DIRECTOR_URL}/v1/resolve`, { method: 'POST', body: JSON.stringify({ v: 1, relayHostId: HOST, resumeToken: RESUME_TOKEN }) })).json()
+    expect(
+      await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch })
+    ).toEqual({ ...endpoint, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1 })
+    const raw = await (
+      await d.fetch(`${DIRECTOR_URL}/v1/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({ v: 1, relayHostId: HOST, resumeToken: RESUME_TOKEN })
+      })
+    ).json()
     expect(Object.keys(raw).sort()).toEqual(['assignmentEpoch', 'cellUrl', 'leaseExpiresAt', 'v'])
     expect(ResolveResponseSchema.parse(raw)).toEqual(raw)
   })
@@ -188,12 +154,20 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     const d = director()
     const ask = { relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch }
     // Phones and desktops latch a refused credential only on a director 401.
-    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 503, retryAfterMs: 15_000 })
-    const raw = await d.fetch(`${DIRECTOR_URL}/v1/resolve`, { method: 'POST', body: JSON.stringify({ v: 1, relayHostId: HOST, resumeToken: RESUME_TOKEN }) })
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({
+      status: 503,
+      retryAfterMs: 15_000
+    })
+    const raw = await d.fetch(`${DIRECTOR_URL}/v1/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ v: 1, relayHostId: HOST, resumeToken: RESUME_TOKEN })
+    })
     expect(await raw.json()).toEqual({ error: 'host_unassigned' })
     await assign(d)
     await pairPhone(d)
-    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
+    await d
+      .store()
+      .applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
     await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 503 })
   })
 
@@ -213,7 +187,7 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     // The erasure job's re-run, and the sweep's wipe once something re-arms the alarm, keep it.
     expect(await relay.adminErase(USER)).toEqual({ outcome: 'erased' })
     await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
-    expect(await relay['sweep'](Date.now())).toBe('wiped')
+    expect(await relay['erasure'].sweep(Date.now())).toBe('wiped')
     expect([...state.kv.keys()]).toEqual(['erased'])
     await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
     // Placed again: the marker is inert, the old token is unknown to the new placement.
@@ -225,9 +199,14 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     const moved = director()
     await assign(moved)
     await pairPhone(moved)
-    await moved.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
+    await moved
+      .store()
+      .applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
     expect(await moved.hosts.namespace.get(HOST).adminErase(USER)).toEqual({ outcome: 'erased' })
-    await expect(resolveRelayEndpoint({ ...ask, fetchImpl: moved.fetch })).rejects.toMatchObject({ status: 503, retryAfterMs: 15_000 })
+    await expect(resolveRelayEndpoint({ ...ask, fetchImpl: moved.fetch })).rejects.toMatchObject({
+      status: 503,
+      retryAfterMs: 15_000
+    })
 
     // Erased mid-move (frozen for export): its devices may already be on the next cell.
     const frozen = director()
@@ -235,38 +214,46 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     await pairPhone(frozen)
     frozen.store().freezeForExport()
     expect(await frozen.hosts.namespace.get(HOST).adminErase(USER)).toEqual({ outcome: 'erased' })
-    await expect(resolveRelayEndpoint({ ...ask, fetchImpl: frozen.fetch })).rejects.toMatchObject({ status: 503, retryAfterMs: 15_000 })
-  })
-
-  it('an unknown token for a host held here is a 401', async () => {
-    const d = director()
-    await assign(d)
-    await expect(resolveRelayEndpoint({ relay: endpoint, resumeToken: 'B'.repeat(43), fetchImpl: d.fetch })).rejects.toMatchObject({ status: 401 })
+    await expect(resolveRelayEndpoint({ ...ask, fetchImpl: frozen.fetch })).rejects.toMatchObject({
+      status: 503,
+      retryAfterMs: 15_000
+    })
   })
 })
 
 describe('phone: invite move over WS /v1/connect/<host> through the shipped client', () => {
-  const pairing = (inviteToken: string, assignmentEpoch = 0) => ({
-    v: 1,
-    directorUrl: DIRECTOR_URL,
-    cellUrl: 'https://old.cell.example',
-    assignmentEpoch,
-    relayHostId: HOST,
-    inviteToken,
-    inviteExpiresAt: Date.now() + 60_000
-  }) as const
+  const pairing = (inviteToken: string, assignmentEpoch = 0) =>
+    ({
+      v: 1,
+      directorUrl: DIRECTOR_URL,
+      cellUrl: 'https://old.cell.example',
+      assignmentEpoch,
+      relayHostId: HOST,
+      inviteToken,
+      inviteExpiresAt: Date.now() + 60_000
+    }) as const
 
   it('a valid invite is answered relay-moved with the host cell and a newer epoch', async () => {
     const d = director()
     await assign(d)
-    const invite = await d.credentials().createInvite({ userId: USER, relayHostId: HOST }, 'phone-1')
-    const moved = await resolvePairingInviteThroughDirector({ relay: pairing(invite.inviteToken), createSocket: phoneSocketFactory(d.fetch) })
+    const invite = await d
+      .credentials()
+      .createInvite({ userId: USER, relayHostId: HOST }, 'phone-1')
+    const moved = await resolvePairingInviteThroughDirector({
+      relay: pairing(invite.inviteToken),
+      createSocket: phoneSocketFactory(d.fetch)
+    })
     expect(moved).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 1 })
   })
 
   it('an invalid invite is refused, as the legacy director refuses it', async () => {
     const d = director()
     await assign(d)
-    await expect(resolvePairingInviteThroughDirector({ relay: pairing('I'.repeat(43)), createSocket: phoneSocketFactory(d.fetch) })).rejects.toThrow('invalid relay director move')
+    await expect(
+      resolvePairingInviteThroughDirector({
+        relay: pairing('I'.repeat(43)),
+        createSocket: phoneSocketFactory(d.fetch)
+      })
+    ).rejects.toThrow('invalid relay director move')
   })
 })

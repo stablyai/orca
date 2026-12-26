@@ -3,8 +3,8 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -31,8 +31,6 @@ export type OrcaChatDeleteTarget = {
   /** The pairing that listed the chat (Session History's row); else the current one when asked. */
   pairingRevision?: number
 }
-
-const SETTINGS_SECTION_ID = 'general-skip-delete-chat-confirm'
 
 function runtimeEnvironmentOf(hostId: ExecutionHostId): string | null {
   const host = parseRoutableExecutionHostId(hostId)
@@ -107,15 +105,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
           confirmLabel: translate('chats.delete.action', 'Delete'),
           confirmVariant: 'destructive',
           dontAskAgain: {
-            onConfirmed: () =>
-              persistConfirmationSkipPreference({
-                updates: { skipDeleteChatConfirm: true },
-                settingsSectionId: SETTINGS_SECTION_ID,
-                // The throwing write, so a failed save says so instead of claiming it.
-                updateSettings: state.updateSettingsOrThrow,
-                openSettingsPage: state.openSettingsPage,
-                openSettingsTarget: state.openSettingsTarget
-              })
+            onConfirmed: () => persistConfirmationSkipPreference('skipDeleteChatConfirm')
           }
         })
         if (!confirmed) {

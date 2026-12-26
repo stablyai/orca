@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { resolveAutomationCreateDestination } from './automation-create-destination'
 import { createAutomationSaveAction } from './automation-save-action'
@@ -12,6 +12,11 @@ export function useAutomationMigrateAction(
   editorActions: AutomationEditorActions
 ) {
   const [migration, setMigration] = useState<{ rowKey: string; opened: boolean } | null>(null)
+  const { createOpen, editorOpensRef } = context.local
+  const editorOpenRef = useRef(createOpen)
+  useEffect(() => {
+    editorOpenRef.current = createOpen
+  }, [createOpen])
 
   // Runs on the render that holds the headless edit session, so Save reads it like the dialog would.
   const saveMigration = useEffectEvent(async () => {
@@ -42,6 +47,7 @@ export function useAutomationMigrateAction(
 
   const migrateAutomation = async (row: AutomationListRow): Promise<void> => {
     setMigration({ rowKey: row.key, opened: false })
+    const editorOpensBefore = editorOpensRef.current
     let opened = false
     try {
       const servedBy = context.destination.rowRecoveryHost(row.key)?.servedBy
@@ -51,6 +57,10 @@ export function useAutomationMigrateAction(
       // Save checks the project against the server's repo table, which may not be loaded yet.
       if (server.status === 'ready' && server.authority.kind === 'runtime') {
         await context.store.fetchRuntimeEnvironmentRepos(server.authority.environmentId)
+      }
+      // An editor opened on screen during the lookup still holds the user's draft.
+      if (editorOpensRef.current !== editorOpensBefore && editorOpenRef.current) {
+        return
       }
       opened = await editorActions.openEditDialog(row, { headless: true })
     } finally {

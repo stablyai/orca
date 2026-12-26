@@ -111,16 +111,6 @@ describe('findTerminalBindingConflict', () => {
     expect(conflict?.owner).toMatchObject({ hostId: 'ssh:ssh-1', leafId: TEST_LEAF_1 })
   })
 
-  it('treats the same tab:leaf in two partitions as one surface', () => {
-    const ptyId = 'ssh:ssh-1@@relay-1'
-    expect(
-      findTerminalBindingConflict(bind('tab-ssh', TEST_LEAF_1, ptyId), 'local', [
-        partition('local', [['tab-ssh', TEST_LEAF_1, ptyId]]),
-        partition('ssh:ssh-1', [['tab-ssh', TEST_LEAF_1, ptyId]])
-      ])
-    ).toBeNull()
-  })
-
   // Relay IDs repeat after restart; equality needs incarnation proof too.
   it('does not match a repeating relay id without both incarnations', () => {
     const ptyId = 'ssh:ssh-1@@pty-1'

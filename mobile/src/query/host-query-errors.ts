@@ -1,5 +1,5 @@
 import { BridgeReplyRefusedError } from '../mobile-web-shell/bridge/client-state/bridge-client-errors'
-import { isLogicalClientSuspendedError } from '../transport/connection/logical-client-suspended-error'
+import { isHostNotConnectedError } from '../transport/connection/logical-client-suspended-error'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import { GITHUB_CONNECTION_CHANGED } from '../source-control/review/github-operations/github-target-invocation'
@@ -13,13 +13,7 @@ export class ReadCrossedReconnectError extends Error {
   }
 }
 
-// failWhenDisconnected rejects with a plain Error that the page bridge rebuilds, so match the message.
-export function isHostNotConnectedError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.message.startsWith('Not connected:') || isLogicalClientSuspendedError(error))
-  )
-}
+export { isHostNotConnectedError }
 
 // A path switch or a lost reply may succeed on a second try; a disconnect waits for the connected edge instead.
 // A lost read retries at once: if the host went away, failWhenDisconnected ends it without waiting.

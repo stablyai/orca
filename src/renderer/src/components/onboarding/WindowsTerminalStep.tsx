@@ -15,6 +15,11 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  useWslHostServerFilesMissing,
+  useWslHostsAcceptNewWork
+} from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { OnboardingWslHostRow } from './OnboardingWslHostRow'
 
 type WindowsTerminalStepProps = {
   settings: GlobalSettings | null
@@ -48,6 +53,12 @@ function normalizeWindowsShell(value: string | null | undefined): BuiltInWindows
   return 'powershell.exe'
 }
 
+function useDistrosBecomeWslHosts(): boolean {
+  const acceptsNewWork = useWslHostsAcceptNewWork()
+  const serverFilesMissing = useWslHostServerFilesMissing()
+  return acceptsNewWork && !serverFilesMissing
+}
+
 export function WindowsTerminalStep({
   settings,
   updateSettings
@@ -63,7 +74,14 @@ export function WindowsTerminalStep({
       ? [selectedWslDistroName, ...capabilities.wslDistros]
       : capabilities.wslDistros
   const showGitBashOption = capabilities.gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
-  const showWslOption = capabilities.wslAvailable || windowsShell === 'wsl.exe'
+  const addableAsHost = useDistrosBecomeWslHosts() && capabilities.wslDistros.length > 0
+  // Kept while the step is open, so clicking another shell can be undone.
+  const [wslWasDefault, setWslWasDefault] = useState(windowsShell === 'wsl.exe')
+  if (windowsShell === 'wsl.exe' && !wslWasDefault) {
+    setWslWasDefault(true)
+  }
+  const showWslOption =
+    windowsShell === 'wsl.exe' || (capabilities.wslAvailable && (!addableAsHost || wslWasDefault))
 
   const setSelectPortalHost = useCallback((node: HTMLDivElement | null) => {
     // Portal inside onboarding so its overlay cannot block the distro menu.
@@ -173,6 +191,13 @@ export function WindowsTerminalStep({
 
   return (
     <div ref={setSelectPortalHost} className="space-y-6" data-windows-terminal-step>
+      {/* First, so it is in view without scrolling at any window size. */}
+      {addableAsHost ? (
+        <OnboardingWslHostRow
+          distros={capabilities.wslDistros}
+          dialogContainer={selectPortalRoot}
+        />
+      ) : null}
       <section className="space-y-3">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold text-foreground">

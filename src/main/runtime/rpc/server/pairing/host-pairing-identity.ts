@@ -1,0 +1,171 @@
+import type { RuntimeHostDescriptor } from '../../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
+import { botSharedWithAccount } from '../../../../bots/team-share/bot-share-access'
+import { teamSharingOn } from '../../../../bots/team-share/team-sharing-switch'
+import {
+  ensureHostInstanceIdentity,
+  type HostIdentityOutcome
+} from '../../../host-instance-identity'
+import { publishHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import {
+  DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
+  E2EE_KEY_UNAVAILABLE_GUIDANCE,
+  pairingUnavailable,
+  type PairingIdentityInitialization,
+  type PairingOfferUnavailable
+} from '../runtime-rpc-pairing-types'
+import { BotShareDeviceStore } from './bot-share-device-store'
+import { isPairedRemoteClientDevice } from './device-entry'
+import { DeviceRegistry } from './device-registry'
+import { hasPersistedPairedRemoteClients } from './device-registry-file-read'
+import type { PairedDevicesChange } from './device-registry-store'
+import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './e2ee-keypair'
+
+type HostPairingIdentityDeps = {
+  userDataPath: string
+  enableWebSocket: boolean
+  runtime: Pick<
+    OrcaRuntimeService,
+    'bots' | 'phoneAccess' | 'getRuntimeId' | 'republishClientHostedBrowserRows'
+  >
+  pairedDevicesChanged: (change: PairedDevicesChange) => void
+}
+
+/** Who this host is to paired clients: its key, the devices it admits, and what it calls itself. */
+export class HostPairingIdentity {
+  private registry: DeviceRegistry | null = null
+  private shareDevices: BotShareDeviceStore | null = null
+  private keypair: E2EEKeypair | null = null
+  private failure: PairingOfferUnavailable | null = null
+  private descriptor: RuntimeHostDescriptor | null = null
+
+  constructor(private readonly deps: HostPairingIdentityDeps) {}
+
+  get deviceRegistry(): DeviceRegistry | null {
+    return this.registry
+  }
+
+  get botShareDevices(): BotShareDeviceStore | null {
+    return this.shareDevices
+  }
+
+  get e2eeKeypair(): E2EEKeypair | null {
+    return this.keypair
+  }
+
+  get publicKeyB64(): string | null {
+    return this.keypair?.publicKeyB64 ?? null
+  }
+
+  get initializationFailure(): PairingOfferUnavailable | null {
+    return this.failure
+  }
+
+  get hostDescriptor(): RuntimeHostDescriptor | null {
+    return this.descriptor
+  }
+
+  readonly hasPairedRemoteClients = (): boolean | Promise<boolean> =>
+    this.registry
+      ? this.registry.listDevices({ fresh: true }).some(isPairedRemoteClientDevice)
+      : this.deps.enableWebSocket && !this.failure
+        ? hasPersistedPairedRemoteClients(this.deps.userDataPath)
+        : false
+
+  publishDescriptor(descriptor: RuntimeHostDescriptor | null): void {
+    this.descriptor = descriptor
+    publishHostDescriptor(this.deps.runtime.getRuntimeId(), descriptor)
+  }
+
+  withdrawDescriptor(): void {
+    if (this.descriptor) {
+      publishHostDescriptor(this.deps.runtime.getRuntimeId(), null)
+    }
+  }
+
+  /** Reads the pairing identity and serves it (or its failure) from here on. */
+  load(): PairingIdentityInitialization {
+    const identity = this.initialize()
+    this.registry = identity.ok ? identity.deviceRegistry : null
+    this.shareDevices = identity.ok ? identity.botShareDevices : null
+    this.keypair = identity.ok ? identity.e2eeKeypair : null
+    this.failure = identity.ok ? null : identity.failure
+    this.registry?.setOnPairedDevicesChanged((change) => {
+      if (!change.labelOnly) {
+        this.deps.runtime.republishClientHostedBrowserRows()
+      }
+      this.deps.pairedDevicesChanged(change)
+    })
+    this.deps.runtime.republishClientHostedBrowserRows()
+    return identity
+  }
+
+  private initialize(): PairingIdentityInitialization {
+    const { userDataPath, runtime } = this.deps
+    try {
+      logHostIdentityOutcome(ensureHostInstanceIdentity(userDataPath))
+    } catch (error) {
+      // A rotation that started but could not finish must not be served; the next start finishes it.
+      console.error('[runtime] Failed to finish rotating the pairing identity:', error)
+      return {
+        ok: false,
+        failure: pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
+      }
+    }
+    let deviceRegistry: DeviceRegistry
+    try {
+      deviceRegistry = new DeviceRegistry(userDataPath)
+    } catch (error) {
+      console.error('[runtime] Failed to initialize pairing registry:', error)
+      return {
+        ok: false,
+        failure: pairingUnavailable(
+          'device_registry_unavailable',
+          DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE
+        )
+      }
+    }
+    let e2eeKeypair: E2EEKeypair
+    try {
+      e2eeKeypair = loadOrCreateE2EEKeypair(userDataPath)
+    } catch (error) {
+      console.error('[runtime] Failed to initialize E2EE identity:', error)
+      return {
+        ok: false,
+        failure: pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
+      }
+    }
+    // Read beside the registry, so an identity reset that wipes one wipes both.
+    return {
+      ok: true,
+      deviceRegistry,
+      botShareDevices: new BotShareDeviceStore(
+        userDataPath,
+        // Off, no teammate's device signs in or acts; its row stays stored.
+        (device) =>
+          teamSharingOn() &&
+          botSharedWithAccount(runtime.bots.list(), device) &&
+          !runtime.phoneAccess?.teammates.hasEnded(device.accountPhone?.sessionId ?? '')
+      ),
+      e2eeKeypair
+    }
+  }
+}
+
+function logHostIdentityOutcome(outcome: HostIdentityOutcome): void {
+  if (outcome.kind === 'kept') {
+    console.error(
+      '[runtime] Could not apply ORCA_INSTANCE_ID; serving the existing pairing identity unchanged. Orca retries on the next start.',
+      outcome.error
+    )
+  } else if (outcome.kind === 'rotated' && outcome.reason === 'instance_changed') {
+    // Loud on purpose: a value that changes on every start would un-pair clients each time.
+    console.error(
+      '[runtime] ORCA_INSTANCE_ID differs from the value recorded with this pairing identity, so Orca created a new identity and removed all paired devices. Clients must pair with this host again. If this host was not copied, set ORCA_INSTANCE_ID to a value that stays the same across restarts.'
+    )
+  } else if (outcome.kind === 'rotated') {
+    console.error(
+      '[runtime] Finished an interrupted pairing identity rotation. Clients must pair with this host again.'
+    )
+  }
+}

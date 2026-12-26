@@ -1,7 +1,7 @@
 // Sharing a bot by link: the candidate the owner reviews, publishing it, moving or stopping the link.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BotShareOutsidePickSchema } from '../bots/bot-share-skill-picks'
+import { BotShareOutsidePickSchema } from '../bots/sharing/bot-share-skill-picks'
 import { requiredString } from './rpc-param-primitives'
 
 /** The most names one part's pick may carry; the picker never sends more. */

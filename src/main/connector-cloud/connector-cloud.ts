@@ -3,7 +3,7 @@ import { connectorOutboundBody } from './connector-item-links'
 import { previewTriggerOmissions } from './connector-trigger-preview'
 import { connectorAccountName } from './connector-token-mint'
 import type { z } from 'zod'
-import type { ConnectorCloudStatus } from '../../shared/bots/connector-cloud-status'
+import type { ConnectorCloudStatus } from '../../shared/bots/connectors/connector-cloud-status'
 import {
   connectorStopNeedsSignIn,
   SIGNED_OUT,
@@ -61,9 +61,7 @@ export class ConnectorCloud {
   }
 
   /** The signed-in Orca account the connector acts as, or null. */
-  signedInAccount(): string | null {
-    return this.activeAccount()
-  }
+  readonly signedInAccount = (): string | null => this.activeAccount()
 
   // The account the last sign-in hook saw (null signing out or fenced for quit), from memory: no profile read.
   readonly knownAccount = (): string | null => (this.options.isFenced() ? null : this.lastAccount)
@@ -284,6 +282,7 @@ export class ConnectorCloud {
         seam,
         machine: this.options.machine,
         onSharesChanged: () => this.invites.sharesChanged(),
+        onRefillItemAsks: this.options.onRefillItemAsks,
         wakeSocketFactory: this.options.wakeSocketFactory,
         onHalt: (reason) => {
           if (this.client === client) {
@@ -332,6 +331,9 @@ export class ConnectorCloud {
 
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
   readonly cloudFeatures = (): ReadonlySet<string> | null => this.client?.cloudFeatures ?? null
+
+  /** Whether this host currently holds an active connector hello. */
+  readonly hasActiveHello = (): boolean => this.client?.hasActiveHello() === true
 
   /** The signed-in Orca account's name, as a mirrored Slack post names its author. */
   readonly orcaAccountName = (): string => connectorAccountName(this.options.userDataPath)

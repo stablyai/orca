@@ -4,11 +4,12 @@ import { sessionFileExecutionNamespace } from '../../../../shared/ai-vault/scann
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { sessionSortTime } from '../../parsing/session-scanner-accumulator'
+import { isArchivedCodexRolloutPath } from '../../../codex/history/resume/codex-rollout-layout'
+import { CODEX_ROLLOUT_FILE_NAME_PATTERN } from '../../../codex/history/rollouts/codex-rollout-compressed-twin'
 
 // Bridging and backfill expose one rollout through multiple roots; list only its canonical alias (#7521).
 
 // Legacy names require content proof; canonical names encode immutable rollout identity.
-export const CODEX_ROLLOUT_FILE_NAME_PATTERN = /^rollout-.+\.jsonl(?:\.zst)?$/
 
 // Hosts can scan foreign-platform paths, so handle both separators independently of node:path.
 export function lastPathSegment(filePath: string): string {
@@ -117,6 +118,11 @@ export function codexSessionRootRank(codexHome: string | null): number {
   return isSharedRuntimeHome || isPerAccountManagedHome ? 1 : 2
 }
 
+/** Prefer any live copy, since an archived one can be stale, then the preferred home. */
+export function codexRolloutCopyRank(codexHome: string | null, filePath: string): number {
+  return codexSessionRootRank(codexHome) + (isArchivedCodexRolloutPath(filePath) ? 3 : 0)
+}
+
 /**
  * Proven hardlink aliases must not consume parse budget; same-name copies still need session-ID proof.
  * Returns `candidates` itself when none is an alias.
@@ -141,7 +147,7 @@ export function dedupeCodexRolloutFileAliases<T>(
       continue
     }
     const aliasKey = `${sessionFileExecutionNamespace(filePath)}\0${fileName}\0${hardlinkIdentity}`
-    const rank = codexSessionRootRank(accessors.getCodexHome(candidate))
+    const rank = codexRolloutCopyRank(accessors.getCodexHome(candidate), filePath)
     bestByAlias ??= new Map()
     const best = bestByAlias.get(aliasKey)
     aliased ||= best !== undefined
@@ -255,7 +261,7 @@ export async function groupCodexRolloutCopyAliases<T>(
         continue
       }
       const filePath = accessors.getFilePath(candidate)
-      const rank = codexSessionRootRank(accessors.getCodexHome(candidate))
+      const rank = codexRolloutCopyRank(accessors.getCodexHome(candidate), filePath)
       const best = bestById.get(id)
       if (
         !best ||

@@ -47,7 +47,7 @@ export function collectLocalSavedStructuredAgentSessionIds(
 ): readonly string[] {
   return Object.freeze(
     collectSavedStructuredAgentSessionIds(
-      store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID) ?? null
+      store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID) ?? null
     )
   )
 }

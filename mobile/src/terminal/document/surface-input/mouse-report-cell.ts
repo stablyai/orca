@@ -60,5 +60,5 @@ export function viewportToMouseReportCell(
   if (row > scope.term.rows - 1) {
     row = scope.term.rows - 1
   }
-  return { col: col, row: row, x: Math.floor(sx), y: Math.floor(sy) }
+  return { col, row, x: Math.floor(sx), y: Math.floor(sy) }
 }

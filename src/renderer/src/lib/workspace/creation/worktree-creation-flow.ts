@@ -1,12 +1,14 @@
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import {
+  canSwitchCreationToChat,
   findPendingLinkedWorkItemCreationId,
   pendingCreationChatDraftScopeKey,
   type WorktreeCreationPhase,
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
-import { updateNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { promptTextContent } from '@/components/native-chat/composer/editor/native-chat-prompt-document-text'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   isInstantFolderWorktreeCreation,
@@ -82,6 +84,23 @@ function seedPendingChatDraft(
     { text: draft, document: promptTextContent(draft) },
     'immediate'
   )
+}
+
+export function switchCreationToChat(creationId: string): void {
+  const entry = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!entry || !canSwitchCreationToChat(entry)) {
+    return
+  }
+  const request: WorktreeCreationRequest = {
+    ...entry.request,
+    agentLaunchRoute: 'structured-native-chat',
+    requestedSurface: undefined,
+    canSwitchToChat: false,
+    startup: undefined,
+    suppressTerminalFocusOnCompletion: false
+  }
+  seedPendingChatDraft(creationId, request)
+  appStoreActions.updatePendingWorktreeCreation(creationId, { request })
 }
 
 function revealPendingCreation(

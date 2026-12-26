@@ -8,10 +8,12 @@ import React, {
 } from 'react'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { joinPath } from '@/lib/path'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import { useFileExplorerIgnoredPaths } from '../tree/use-file-explorer-ignored-paths'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { unescapeRegex } from '../../../../../../shared/text/regex-escaping'
 import {
   buildIgnoredSet,
   isPathIgnored
@@ -31,6 +33,7 @@ import type { OpenExplorerSearchOptions } from '../selection/file-explorer-searc
 export type FileExplorerSearchControl = {
   clear: () => void
   open: (options?: OpenExplorerSearchOptions) => void
+  refresh: () => void
 }
 
 /** Show all can list thousands of names; only the first screenful is checked against .gitignore. */
@@ -83,18 +86,25 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
 }): React.JSX.Element {
   const [initial] = useState(() => getInitialSearchDraft(activeWorktreeId))
   const [query, setQuery] = useState(initial.text)
+  const [refreshNonce, setRefreshNonce] = useState(0)
   const hasQuery = query.trim().length > 0
+  const useRegex = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
+    activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId]?.useRegex : undefined
+  )
+  // Why: names ignore the search options, so an escaped selection (`cart\.ts`) still names its file.
+  const nameQuery = useRegex ? unescapeRegex(query) : query
 
   const { nameFilterFiles, nameMatches, nameQuerySkipped, showingAllNames, showAllNameMatches } =
     useFileExplorerNameFilter({
-      query,
+      query: nameQuery,
       activeWorktreeId,
       worktreePath,
       displayRootPath,
       showDotfiles,
       // Why: legacy hosts still return ignored files; rank deeper so hiding them leaves five rows.
       remotePreviewLimit:
-        !showGitIgnoredFiles && activeRepoSupportsGit ? IGNORE_CHECK_WINDOW : undefined
+        !showGitIgnoredFiles && activeRepoSupportsGit ? IGNORE_CHECK_WINDOW : undefined,
+      refreshNonce
     })
   const operationOwner = nameFilterFiles.operationOwner
 
@@ -169,7 +179,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     onDismiss: dismissSearch,
     initial
   })
-  const { clearQuery, retireLatch, inputRef, field } = search
+  const { clearQuery, retireLatch, refreshTextSearch, inputRef, field } = search
   const { onQueryChange } = field
   const pendingFocusRef = useRef<'focus' | 'select' | 'caret-end' | null>(null)
   const focusSearchInput = useCallback(
@@ -216,18 +226,27 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     },
     [focusSearchInput, onQueryChange, searchOpen]
   )
-  // The row menu keeps focus where it was (the tree relies on that), so hand it back to the field.
+  // A row menu or press leaves focus on the page or the explorer shell, so hand it back to the field.
   const restoreFieldFocus = useCallback(() => {
     requestAnimationFrame(() => {
-      if (document.activeElement === document.body || document.activeElement === null) {
+      const focused = document.activeElement
+      if (focused === null || focused.contains(inputRef.current)) {
         inputRef.current?.focus()
       }
     })
   }, [inputRef])
-  useImperativeHandle(controlRef, () => ({ clear: clearQuery, open: openSearch }), [
-    clearQuery,
-    openSearch
-  ])
+  const refreshSearch = useCallback(() => {
+    if (!hasQuery) {
+      return
+    }
+    setRefreshNonce((nonce) => nonce + 1)
+    refreshTextSearch()
+  }, [hasQuery, refreshTextSearch])
+  useImperativeHandle(
+    controlRef,
+    () => ({ clear: clearQuery, open: openSearch, refresh: refreshSearch }),
+    [clearQuery, openSearch, refreshSearch]
+  )
   const clearAndCloseForReveal = useCallback(() => {
     clearQuery()
     onCloseSearch(false)
@@ -265,10 +284,11 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
               {...search.results}
               scopeLabel={scopeLabel}
               query={query}
+              nameQuery={nameQuery}
               rowActions={rowActions}
               toNode={toNode}
               workspaceId={activeWorktreeId}
-              onMenuClosed={restoreFieldFocus}
+              onFocusLost={restoreFieldFocus}
             />
           </div>
         ) : null}

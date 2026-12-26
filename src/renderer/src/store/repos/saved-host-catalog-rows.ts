@@ -1,10 +1,10 @@
-// Rows seeded from a WSL host's saved project list, and the hosts whose live list already applied.
+// What each runtime host's project list, saved or live, has told this store.
 import type { AppState } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 
 const savedRows = new WeakSet<Repo>()
 const liveListHostsByStore = new WeakMap<() => AppState, Set<string>>()
-const savedListHostsByStore = new WeakMap<() => AppState, Set<string>>()
+const savedRepoIdsByStore = new WeakMap<() => AppState, Map<string, ReadonlySet<string>>>()
 
 export function markSavedHostCatalogRow(repo: Repo): void {
   savedRows.add(repo)
@@ -30,19 +30,24 @@ export function hasLiveRepoCatalogApplied(get: () => AppState, hostId: string): 
 }
 
 /** The host's saved project list was seeded, even an empty one. */
-export function noteSavedRepoCatalogSeeded(get: () => AppState, hostId: string): void {
-  let hosts = savedListHostsByStore.get(get)
+export function noteSavedRepoCatalogSeeded(
+  get: () => AppState,
+  hostId: string,
+  repoIds: readonly string[]
+): void {
+  let hosts = savedRepoIdsByStore.get(get)
   if (!hosts) {
-    hosts = new Set()
-    savedListHostsByStore.set(get, hosts)
+    hosts = new Map()
+    savedRepoIdsByStore.set(get, hosts)
   }
-  hosts.add(hostId)
+  hosts.set(hostId, new Set(repoIds))
 }
 
-/** Where the store's whole project list for the host came from; null while none has landed. */
-export function repoCatalogSource(get: () => AppState, hostId: string): 'live' | 'saved' | null {
+/** The host's project list, live or else saved, lacks this project the store has no row for. */
+export function isRepoUnlistedByHost(get: () => AppState, hostId: string, repoId: string): boolean {
   if (hasLiveRepoCatalogApplied(get, hostId)) {
-    return 'live'
+    return true
   }
-  return savedListHostsByStore.get(get)?.has(hostId) === true ? 'saved' : null
+  const savedRepoIds = savedRepoIdsByStore.get(get)?.get(hostId)
+  return savedRepoIds !== undefined && !savedRepoIds.has(repoId)
 }

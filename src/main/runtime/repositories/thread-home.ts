@@ -4,7 +4,7 @@ import { mkdir, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { profileStateRoot } from '../../bots/profile-state-root'
+import { profileStateRoot } from '../../bots/core/profile-state-root'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { FolderWorkspaceCreateResult } from '../../../shared/folder-workspaces/folder-workspace-create'
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
@@ -66,11 +66,8 @@ async function allocate(
     throw new Error('Thread home must be a directory')
   }
   const group =
-    store.getProjectGroups?.().find((group) => isThreadHomeGroup(group, path)) ??
-    store.createProjectGroup?.({ name: 'Home', parentPath: path, createdFrom: 'thread-home' })
-  if (!group) {
-    throw new Error('Could not create thread home')
-  }
+    store.getProjectGroups().find((group) => isThreadHomeGroup(group, path)) ??
+    store.createProjectGroup({ name: 'Home', parentPath: path, createdFrom: 'thread-home' })
   const workspace = store
     .getFolderWorkspaces?.()
     .find(

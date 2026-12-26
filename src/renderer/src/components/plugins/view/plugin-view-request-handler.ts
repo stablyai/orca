@@ -8,13 +8,16 @@ import {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { useAppStore } from '@/store/index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import {
   collectActivePluginCustomEditors,
@@ -66,7 +69,10 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
   const shown = useAppStore.getState()
   const pick =
     canShowRightSidebarForView(shown.activeView) && !shown.activeWorktreeId
-      ? pickWorkspaceToShow(selectWorktreesByRepo(shown), selectFolderWorkspaces(shown))
+      ? pickWorkspaceToShow(
+          withWorkspaceActivityStamps(getIndexedAllWorktrees(selectWorktreesByRepo(shown)), shown),
+          selectFolderWorkspaces(shown)
+        )
       : null
   if (pick) {
     // Renderer state only: the hidden window stays hidden, and no terminal is started.
@@ -257,10 +263,6 @@ export async function handlePluginViewRequest(
       }
     }
   } catch (error) {
-    return fail(
-      request.requestId,
-      'renderer_error',
-      error instanceof Error ? error.message : String(error)
-    )
+    return fail(request.requestId, 'renderer_error', errorMessage(error))
   }
 }

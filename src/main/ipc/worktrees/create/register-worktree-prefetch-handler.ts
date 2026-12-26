@@ -20,14 +20,14 @@ export function registerWorktreePrefetchHandler(
       }
       try {
         const gitOptions = getWorktreeCreatePrefetchGitOptions(store, repo)
-        // Speculative: a composer opening is no act on the repo's WSL distro (E9).
+        // Speculative: a composer opening is no act on the repo's WSL distro.
         if (await blockedWslDistroForPath(repo.path, gitOptions.wslDistro)) {
           return
         }
         await prefetchWorktreeCreateBase({
           repo,
           baseBranch: args.baseBranch,
-          runtime,
+          runtime: runtime.remoteFetches,
           gitOptions,
           prepareCheckout: (base, beforeMaterialization) =>
             prepareWorktreeCreateForRepo(store, repo, base, beforeMaterialization)

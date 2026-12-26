@@ -33,10 +33,14 @@ function httpSpans(value: string): HttpLinkSpan[] {
   for (const [pieceIndex, piece] of splitAtProseUrlTerminators(value).entries()) {
     if (pieceIndex % 2 === 0) {
       for (const match of piece.matchAll(BARE_HTTP)) {
-        const start = offset + match.index
-        const span = httpCandidateNormalizer.normalize(value, start, start + match[0].length)
+        // Piece starts are confirmed boundaries; predecessor checks still apply inside each piece.
+        const span = httpCandidateNormalizer.normalize(
+          piece,
+          match.index,
+          match.index + match[0].length
+        )
         if (span) {
-          spans.push(span)
+          spans.push({ ...span, start: offset + span.start, end: offset + span.end })
         }
       }
     }

@@ -9,14 +9,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
-import { AttentionDot } from '../AttentionDot'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { formatQrCountdown } from '../connector-qr-countdown'
-import { ConnectorQrStep } from '../ConnectorQrStep'
+import { AttentionDot } from '../needs-you/AttentionDot'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { formatQrCountdown } from '../connectors/connector-qr-countdown'
+import { ConnectorQrStep } from '../connectors/ConnectorQrStep'
 import {
   LARK_SETUP_ERR,
   larkAdminApprovalUrl,
   larkAppDisplayName,
+  larkEndpointSettingReason,
   larkRegionSupportsQr,
   type LarkSetupError,
   type LarkSetupStep
@@ -34,6 +35,7 @@ export function LarkErrorAlert(p: {
   id?: string
   error: LarkSetupError | null
   service: string
+  hostLabel: string
   manual?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -46,8 +48,14 @@ export function LarkErrorAlert(p: {
       : typeof p.error === 'object' && p.error.code === LARK_SETUP_ERR.appAlreadyLinked
         ? p.error.where
         : null
-  const message =
-    duplicateWhere === 'local'
+  const settingReason = larkEndpointSettingReason(p.error)
+  const message = settingReason
+    ? t(
+        'bots.lark.error.invalidEndpointSetting',
+        '{{reason}} Correct or remove this environment variable on {{host}}, then restart Orca.',
+        { reason: settingReason, host: p.hostLabel }
+      )
+    : duplicateWhere === 'local'
       ? t(
           'bots.lark.error.appAlreadyLinkedLocal',
           'This {{service}} app is already connected on this computer. Disconnect it first, or use a separate app.',
@@ -257,7 +265,7 @@ export function LarkRegionAndQrSteps(
         </p>
         <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
       </div>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
       <DialogFooter className="items-center">
         {canQr && (
           <Button variant="link-muted" size="inlineText" className="mr-auto" onClick={p.onManual}>
@@ -323,7 +331,7 @@ export function LarkPendingAdminStep(
           label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
         />
       </div>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
       <DialogFooter>
         <Button variant="ghost" disabled={p.busy} onClick={p.onCheckAgain}>
           {p.busy && <Loader2 className="size-3.5 animate-spin" />}
@@ -372,7 +380,7 @@ export function LarkPendingEnableStep(
         text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
         label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
       />
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
       <DialogFooter>
         <Button variant="ghost" onClick={p.onClose}>
           {t('bots.discord.setup.close', 'Close')}

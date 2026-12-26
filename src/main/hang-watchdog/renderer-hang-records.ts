@@ -23,6 +23,12 @@ export type RendererHangRecord = HangStacks & {
   windowId: number
   detectedAt: number
   completedAt?: number
+  visible?: boolean
+  focused?: boolean
+  resumeAgeMs?: number
+  requestDelayMs?: number
+  processCpuMs?: number
+  sampleElapsedMs?: number
   status:
     | 'collecting'
     | 'captured'
@@ -75,7 +81,20 @@ function parseRecord(value: unknown): RendererHangRecord | null {
       return null
     }
   }
+  const context: Partial<RendererHangRecord> = {}
+  for (const key of ['resumeAgeMs', 'requestDelayMs', 'processCpuMs', 'sampleElapsedMs'] as const) {
+    const value = data[key]
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+      context[key] = value
+    }
+  }
+  for (const key of ['visible', 'focused'] as const) {
+    if (typeof data[key] === 'boolean') {
+      context[key] = data[key]
+    }
+  }
   return {
+    ...context,
     ...stacks,
     id: data.id,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preceding numeric-field loop validates these finite nonnegative integer fields.
@@ -204,6 +223,16 @@ async function persist(owner: RendererHangWriter): Promise<void> {
     // Keep the admitted snapshot for a later incident publication to retry.
   } finally {
     owner.running = undefined
+  }
+}
+export function recordLateStack(record: RendererHangRecord, lateReplyMs: number): void {
+  try {
+    recordDurableCrashBreadcrumb('renderer_hang_late_stack', {
+      rendererJs_lateReplyMs: lateReplyMs,
+      ...hangCaptureDetails('rendererJs', admit(record))
+    })
+  } catch {
+    // Late evidence is best effort once the original record is complete.
   }
 }
 function recordCapture(record: RendererHangRecord): void {

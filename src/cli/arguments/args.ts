@@ -187,7 +187,7 @@ export function normalizeCommandPositionals(specs: CommandSpec[], parsed: Parsed
   for (const spec of specs) {
     const positionalArgs = spec.positionalArgs ?? []
     // Alias-only paths still need canonicalization without positional arguments.
-    if (positionalArgs.length === 0 && !spec.aliases) {
+    if (positionalArgs.length === 0 && !spec.aliases && !spec.retiredPaths) {
       continue
     }
     for (const base of specPaths(spec)) {
@@ -271,7 +271,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
       throw new RuntimeClientError(
         'invalid_argument',
         `Unknown flag --${flag} for command: ${spec.path.join(' ')}`,
-        unknownFlagData(flag, effectiveAllowedFlags(spec))
+        unknownFlagData(flag, effectiveAllowedFlags(spec), spec.path.join(' '))
       )
     }
     // Why: handlers read `--enter=true` as absent and `--all=false` as present.

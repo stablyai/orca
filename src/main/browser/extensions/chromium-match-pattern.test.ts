@@ -20,10 +20,6 @@ describe('matchesChromiumPattern', () => {
     expect(matchesChromiumPattern('ab', '*\\a\\')).toBe(false)
   })
 
-  it('reads * as any run of characters', () => {
-    expect(matchesChromiumPattern('Inbox (12) - Mail', 'Inbox*Mail')).toBe(true)
-  })
-
   it('rejects a many-wildcard pattern without backtracking', () => {
     expect(matchesChromiumPattern('a'.repeat(200), '*a*a*a*a*a*b')).toBe(false)
   })

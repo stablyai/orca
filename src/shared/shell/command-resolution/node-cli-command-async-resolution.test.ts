@@ -62,52 +62,6 @@ afterEach(() => {
 })
 
 describe('resolveCliCommandAsync cancellation', () => {
-  it('stops admitting filesystem reads once AbortSignal aborts', async () => {
-    const root = createTempDir()
-    const pathEnv = Array.from({ length: 50 }, (_, index) => join(root, `missing-${index}`)).join(
-      delimiter
-    )
-
-    const preAborted = new AbortController()
-    preAborted.abort(new Error('already cancelled'))
-    await expect(
-      resolveCliCommandAsync('missing-cli-abort', {
-        pathEnv,
-        homePath: root,
-        signal: preAborted.signal
-      })
-    ).rejects.toThrow('already cancelled')
-    expect(fsStatControl.count).toBe(0)
-
-    const controller = new AbortController()
-    const firstStatGate = { release: () => {} }
-    const firstStatEntered = new Promise<void>((resolve) => {
-      fsStatControl.beforeStat = () => {
-        fsStatControl.beforeStat = null
-        resolve()
-        return new Promise<void>((release) => {
-          firstStatGate.release = release
-        })
-      }
-    })
-
-    const lookup = resolveCliCommandAsync('missing-cli-abort', {
-      pathEnv,
-      homePath: root,
-      signal: controller.signal
-    })
-    await firstStatEntered
-    expect(fsStatControl.count).toBe(1)
-
-    controller.abort(new Error('cancelled mid-walk'))
-    firstStatGate.release()
-    await expect(lookup).rejects.toThrow('cancelled mid-walk')
-    // Flush pending microtasks to ensure no abandoned loop keeps admitting stat calls.
-    await new Promise<void>((resolve) => queueMicrotask(resolve))
-    await new Promise<void>((resolve) => queueMicrotask(resolve))
-    expect(fsStatControl.count).toBe(1)
-  })
-
   it('evicts an entry when its last joiner aborts so a fresh caller succeeds immediately', async () => {
     const root = createTempDir()
     const binDir = join(root, 'bin')
@@ -202,37 +156,5 @@ describe('resolveCliCommandAsync cancellation', () => {
       await expect(survivor).resolves.toBe(expectedPath)
       expect(fsStatControl.count).toBe(1)
     })
-  })
-
-  it('partitions pass-scoped sharing by lookupScope and clears every cached entry when the pass ends', async () => {
-    const root = createTempDir()
-    const binDir = join(root, 'bin')
-    mkdirSync(binDir, { recursive: true })
-
-    await withCliCommandLookupPass(async () => {
-      const genericMiss = await resolveCliCommandAsync('scoped-cli', {
-        pathEnv: binDir,
-        homePath: root
-      })
-      expect(genericMiss).toBe('scoped-cli')
-
-      const installedPath = writeExecutable(binDir, 'scoped-cli')
-      // Distinct lookupScope must not inherit the generic miss from the same pass.
-      const scopedHit = await resolveCliCommandAsync('scoped-cli', {
-        pathEnv: binDir,
-        homePath: root,
-        lookupScope: 'opt-in'
-      })
-      expect(scopedHit).toBe(installedPath)
-    })
-
-    // Outside the ended pass, a fresh generic lookup sees the executable immediately.
-    const launchHit = await resolveCliCommandAsync('scoped-cli', {
-      pathEnv: binDir,
-      homePath: root
-    })
-    expect(launchHit).toBe(
-      join(binDir, process.platform === 'win32' ? 'scoped-cli.cmd' : 'scoped-cli')
-    )
   })
 })

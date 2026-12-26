@@ -72,7 +72,10 @@ export function isPendingBotsReveal(request: PendingSidebarWorktreeReveal): bool
 
 export function handPendingRevealToBots(request: PendingSidebarWorktreeReveal): void {
   if (useAppStore.getState().pendingRevealWorktree === request && isPendingBotsReveal(request)) {
-    requestScrollToCurrentWorkspaceReveal({ highlight: request.highlight === true })
+    requestScrollToCurrentWorkspaceReveal({
+      highlight: request.highlight === true,
+      keepFolds: request.keepFolds
+    })
     appStoreActions.clearPendingRevealWorktreeId(request)
   }
 }

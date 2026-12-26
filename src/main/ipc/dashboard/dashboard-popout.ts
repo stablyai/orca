@@ -50,8 +50,10 @@ export function registerDashboardPopoutHandlers(
   })
   store.onSettingsChanged((updates, settings) => {
     if (
-      'experimentalAgentDashboardPopout' in updates &&
-      settings.experimentalAgentDashboardPopout !== true
+      ('experimentalAgentDashboardPopout' in updates &&
+        settings.experimentalAgentDashboardPopout !== true) ||
+      ('experimentalAgentDashboardMode' in updates &&
+        settings.experimentalAgentDashboardMode !== 'popout')
     ) {
       lastSnapshot = null
       closeDashboardPopout()
@@ -67,7 +69,7 @@ export function registerDashboardPopoutHandlers(
     })
   })
 
-  // Only the main renderer publishes dashboard snapshots until O1 picks a single publisher.
+  // Only the main renderer publishes dashboard snapshots.
   ipc.handle('dashboard:publishSnapshot', (event, snapshot: unknown): void => {
     if (mainWindowWebContents() !== event.sender || !isDashboardEnabled(store)) {
       return

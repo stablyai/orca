@@ -1,4 +1,4 @@
-import { isPlainObject } from './hooks-json-read'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** Treat malformed user-edited nodes as absent events when reporting installation status. */
 export function readManagedHookEventsFromJson(
@@ -6,11 +6,11 @@ export function readManagedHookEventsFromJson(
   events: readonly string[],
   isManagedCommand: (command: string | undefined) => boolean
 ): Set<string> {
-  const hooks = isPlainObject(parsed) && isPlainObject(parsed.hooks) ? parsed.hooks : {}
+  const hooks = isPlainRecord(parsed) && isPlainRecord(parsed.hooks) ? parsed.hooks : {}
   return new Set(
     events.filter((event) =>
       asArray(hooks[event]).some((definition) =>
-        asArray(isPlainObject(definition) ? definition.hooks : null).some((hook) =>
+        asArray(isPlainRecord(definition) ? definition.hooks : null).some((hook) =>
           isManagedCommand(readCommand(hook))
         )
       )
@@ -23,6 +23,6 @@ function asArray(value: unknown): readonly unknown[] {
 }
 
 function readCommand(hook: unknown): string | undefined {
-  const command = isPlainObject(hook) ? hook.command : undefined
+  const command = isPlainRecord(hook) ? hook.command : undefined
   return typeof command === 'string' ? command : undefined
 }

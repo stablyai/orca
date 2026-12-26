@@ -13,8 +13,6 @@ import {
   terminateRustPtyOwnedTree
 } from './rust-pty-handle-inspection'
 
-export type { RustPtyInspectResult }
-
 export type RustPtyBridgeTransport = {
   isClosed: () => boolean
   writePty: (ptyId: number, data: string) => void

@@ -7,6 +7,7 @@ import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/na
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
+import { nativeChatDecodedMessages, type NativeChatDecodedLine } from './transcript-decoded-line'
 import { decodeClaudeTurnLifecycle, decodeCodexTurnLifecycle } from './transcript-turn-lifecycle'
 import {
   claudeMessageWithoutSyntheticText,
@@ -32,7 +33,8 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
   let proved = false
   let invalid = false
   return {
-    observe(line: string, fallbackId: string, offset: number, message: NativeChatMessage | null) {
+    observe(line: string, fallbackId: string, offset: number, decoded: NativeChatDecodedLine) {
+      const message = nativeChatDecodedMessages(decoded).at(-1) ?? null
       if (proved || invalid || (newest && newest.state !== 'completed')) {
         return
       }
