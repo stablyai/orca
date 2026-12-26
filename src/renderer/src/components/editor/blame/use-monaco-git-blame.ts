@@ -1,45 +1,42 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
-import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
-import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
-import { mapBufferLinesToHead, splitBlameLines, UNCOMMITTED_LINE } from './blame-line-mapping'
 import {
+  commitIndexForHeadLine,
+  mapBufferLinesToHead,
+  NEW_FILE_BLAME,
+  splitBlameLines,
+  UNCOMMITTED_LINE,
+  type ReadyBlame
+} from './blame-line-mapping'
+import {
+  claimBlameFocus,
+  onBlameFocusLost,
   releaseFocusedLineBlame,
   getFocusedLineBlame,
   publishFocusedLineBlame,
   type LineBlame
 } from './git-blame-line-store'
-import { blameHoverMarkdown, formatLineBlameSummary } from './git-blame-presentation'
+import { inlineBlameDecoration } from './inline-blame-decoration'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
-import { resolveGitBlameTarget, type GitBlameTarget } from './git-blame-target'
+import {
+  resolveGitBlameSubject,
+  resolveGitBlameTarget,
+  type GitBlameSection,
+  type GitBlameSubject,
+  type GitBlameTarget
+} from './git-blame-target'
 
-type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
-type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTarget }
-
-// The gap is part of the injected text, not a CSS margin, so the caret at the start of it stays
-// flush with the code. Non-breaking spaces never render as `renderWhitespace` dots.
-const INLINE_BLAME_GAP = '\u00a0'.repeat(5)
-
-function commitIndexForHeadLine(ranges: number[], headLine: number): number {
-  const line = headLine + 1
-  let low = 0
-  let high = ranges.length / 3 - 1
-  while (low <= high) {
-    const mid = (low + high) >> 1
-    const start = ranges[mid * 3]
-    if (line < start) {
-      high = mid - 1
-    } else if (line >= start + ranges[mid * 3 + 1]) {
-      low = mid + 1
-    } else {
-      return ranges[mid * 3 + 2]
-    }
-  }
-  return -1
+type LoadedBlame = {
+  blame: ReadyBlame
+  headLines: string[]
+  target: GitBlameTarget
+  section: GitBlameSection | undefined
+  hasUncommittedText: boolean
 }
 
 /**
@@ -47,15 +44,28 @@ function commitIndexForHeadLine(ranges: number[], headLine: number): number {
  * status bar reads. Blame reuses verified baseline inputs; edits remap onto the HEAD text instead.
  */
 export function useMonacoGitBlame(params: {
-  mountedEditor: editor.IStandaloneCodeEditor | null
+  mountedEditor: editor.ICodeEditor | null
   fileId: string
-  passiveMirror: boolean | undefined
-  inlineEnabled: boolean
+  passiveMirror?: boolean
+  /** Set when the editor is a diff's new side. Changes mode shows one in an `edit` tab. */
+  isDiff?: boolean
+  /** Set when the editor shows one file of the combined diff tab `fileId`. */
+  section?: GitBlameSection
 }): void {
-  const { mountedEditor, fileId, passiveMirror, inlineEnabled } = params
+  const { mountedEditor, fileId, passiveMirror, isDiff = false, section } = params
+  const inlineEnabled = useAppStoreKey('settings', (s) => s?.editorInlineBlame === true)
+  const isSection = section !== undefined
+  const sectionPath = section?.path ?? ''
+  const sectionOldPath = section?.oldPath
+  const sectionArea = section?.area
+  const blameSection = useMemo<GitBlameSection | undefined>(
+    () =>
+      isSection ? { path: sectionPath, oldPath: sectionOldPath, area: sectionArea } : undefined,
+    [isSection, sectionPath, sectionOldPath, sectionArea]
+  )
   const eligible = useAppStoreKey('openFiles', (openFiles) => {
     const file = openFileIndex(openFiles).get(fileId)
-    return !!file && canUseChangesModeForFile(file)
+    return !!file && resolveGitBlameSubject(file, blameSection) !== null
   })
   const statusBarEnabled = useAppStoreFields(
     ['statusBarVisible', 'statusBarItems'],
@@ -72,6 +82,10 @@ export function useMonacoGitBlame(params: {
       loadedRef.current = null
       return
     }
+    // Git status can change a mounted section's rename source, which changes the path to blame.
+    if (loadedRef.current?.section !== blameSection) {
+      loadedRef.current = null
+    }
     const ownerId = ed.getId()
     const decorations = ed.createDecorationsCollection()
     let mapping: { versionId: number; lines: Int32Array | null } | null = null
@@ -79,6 +93,7 @@ export function useMonacoGitBlame(params: {
     let loading = true
     let disposed = false
     let headKey: string | null = null
+    let blamedPath: string | undefined
     // Blame owed while inactive; the pane loads it once it becomes active.
     let loadOwed = false
 
@@ -101,7 +116,7 @@ export function useMonacoGitBlame(params: {
         return null
       }
       if (headLine === UNCOMMITTED_LINE) {
-        return { kind: 'uncommitted' }
+        return loaded.hasUncommittedText ? { kind: 'uncommitted' } : null
       }
       const commit = loaded.blame.commits[commitIndexForHeadLine(loaded.blame.ranges, headLine)]
       return commit ? { kind: 'commit', commit } : null
@@ -113,13 +128,15 @@ export function useMonacoGitBlame(params: {
       state.activeTabType === 'editor' && state.activeFileId === fileId
 
     // The focused pane is active; the active file also takes over from another file or a closed
-    // tab, but never from a live split pane of itself.
+    // tab, but never from a live split pane of itself. A combined diff's files share one tab, so
+    // only focus picks among them.
     const isActivePane = (): boolean => {
       const current = getFocusedLineBlame()
       return (
         ed.hasTextFocus() ||
         current?.ownerId === ownerId ||
-        (useAppStore.getState().activeFileId === fileId &&
+        (!blameSection &&
+          useAppStore.getState().activeFileId === fileId &&
           (!current || current.fileId !== fileId || current.released))
       )
     }
@@ -149,43 +166,32 @@ export function useMonacoGitBlame(params: {
         decorations.clear()
       } else {
         const column = ed.getModel()?.getLineMaxColumn(position.lineNumber) ?? 1
-        decorations.set([
-          {
-            range: {
-              startLineNumber: position.lineNumber,
-              startColumn: column,
-              endLineNumber: position.lineNumber,
-              endColumn: column
-            },
-            options: {
-              showIfCollapsed: true,
-              after: {
-                content: INLINE_BLAME_GAP + formatLineBlameSummary(line),
-                inlineClassName: 'orca-git-blame-inline',
-                // End and clicks past the line end would otherwise put the caret after the blame.
-                cursorStops: monaco.editor.InjectedTextCursorStops.Left
-              },
-              ...(line.kind === 'commit' ? { hoverMessage: blameHoverMarkdown(line.commit) } : {})
-            }
-          }
-        ])
+        decorations.set([inlineBlameDecoration(line, position.lineNumber, column)])
       }
       publish(line)
+    }
+
+    const subjectIn = (state: AppState): GitBlameSubject | null => {
+      const file = openFileIndex(state.openFiles).get(fileId)
+      const statusEntries = isDiff && file ? state.gitStatusByWorktree[file.worktreeId] : undefined
+      return file ? resolveGitBlameSubject(file, blameSection, statusEntries) : null
     }
 
     // Main revalidates the committed baseline and ignore inputs before reusing cached attribution.
     const loads = { generation: 0 }
     // `focus`: HEAD probably unchanged, so a failed reply keeps blame. `status`: the HEAD entry
-    // appeared or vanished, so HEAD may have moved. `headMoved`: it did; hide the old baseline now.
+    // appeared or vanished, so HEAD may have moved. `headMoved`: it did, or the path to blame changed;
+    // hide the old baseline now.
     const load = (reason: 'focus' | 'status' | 'headMoved'): void => {
       // Invalidate any pending reply first, including when no target resolves below.
       loads.generation += 1
       const generation = loads.generation
       const state = useAppStore.getState()
-      const file = openFileIndex(state.openFiles).get(fileId)
-      const target = file ? resolveGitBlameTarget(state, file) : null
+      const subject = subjectIn(state)
+      const target = subject ? resolveGitBlameTarget(state, subject.file) : null
+      blamedPath = subject?.file.filePath
       headKey = target?.git.worktreeId ?? null
-      if (!target) {
+      if (!subject || !target) {
         loading = false
         loadedRef.current = null
         update()
@@ -213,10 +219,13 @@ export function useMonacoGitBlame(params: {
         known.target.relativePath === target.relativePath
       // A verified baseline token lets a focus reload avoid resending unchanged attribution.
       const knownHeadOid = sameFile ? known.blame.headOid : undefined
-      void getRuntimeGitBlame(target.git, target.relativePath, knownHeadOid).then((result) => {
+      void getRuntimeGitBlame(target.git, target.relativePath, knownHeadOid).then((reply) => {
         if (disposed || generation !== loads.generation) {
           return
         }
+        // A file editor can hold an ignored file, so only a diff calls a file HEAD lacks uncommitted.
+        const isNewFile = reply.kind === 'untracked' && isDiff && subject.hasUncommittedText
+        const result = isNewFile ? NEW_FILE_BLAME : reply
         loading = false
         const previous = loadedRef.current
         const keep =
@@ -234,7 +243,14 @@ export function useMonacoGitBlame(params: {
         }
         loadedRef.current =
           result.kind === 'ready'
-            ? { blame: result, headLines: splitBlameLines(result.headText), target }
+            ? {
+                blame: result,
+                // Splitting '' gives one empty line, which a new file's blank line would match.
+                headLines: isNewFile ? [] : splitBlameLines(result.headText),
+                target,
+                section: blameSection,
+                hasUncommittedText: subject.hasUncommittedText
+              }
             : null
         mapping = null
         update()
@@ -242,6 +258,14 @@ export function useMonacoGitBlame(params: {
     }
 
     const disposables = [
+      // A diff swaps models when its content reloads; version ids don't compare across models.
+      ed.onDidChangeModel(() => {
+        mapping = null
+        typing = false
+        if (ed.getModel()) {
+          update()
+        }
+      }),
       ed.onDidChangeModelContent((event) => {
         // Only the user's own typing hides blame; agent writes and format-on-save don't. Undo and
         // redo restore known text and move the cursor with no explicit reason, so show it at once.
@@ -263,6 +287,7 @@ export function useMonacoGitBlame(params: {
       }),
       // Commits made in a terminal or in a child repo surface when the user returns to the editor.
       ed.onDidFocusEditorText(() => {
+        claimBlameFocus({ ownerId, fileId })
         update()
         load(loadOwed ? 'status' : 'focus')
       })
@@ -276,6 +301,15 @@ export function useMonacoGitBlame(params: {
         // Back to an already-loaded split: show its blame without waiting for a cursor move.
         update()
       }
+      // Staging or unstaging a rename changes the path to blame without moving HEAD.
+      const mayHaveMovedPath =
+        isDiff &&
+        (state.gitStatusByWorktree !== previous.gitStatusByWorktree ||
+          state.openFiles !== previous.openFiles)
+      if (mayHaveMovedPath && subjectIn(state)?.file.filePath !== blamedPath) {
+        load('headMoved')
+        return
+      }
       const before = headKey ? previous.gitStatusHeadByWorktree[headKey] : undefined
       const after = headKey ? state.gitStatusHeadByWorktree[headKey] : undefined
       if (before === after) {
@@ -284,6 +318,12 @@ export function useMonacoGitBlame(params: {
       // The first status after launch, or a failed status read, isn't HEAD moving: no flicker.
       load(before !== undefined && after !== undefined ? 'headMoved' : 'status')
     })
+    // Only one editor of a tab shows blame: the others keep a cursor line but clear theirs.
+    const unsubscribeFocusLost = onBlameFocusLost({ ownerId, fileId }, () => decorations.clear())
+    // The editor can take focus before this effect listens for it.
+    if (ed.hasTextFocus()) {
+      claimBlameFocus({ ownerId, fileId })
+    }
     update()
     load('status')
     return () => {
@@ -292,9 +332,10 @@ export function useMonacoGitBlame(params: {
         disposable.dispose()
       }
       unsubscribeHead()
+      unsubscribeFocusLost()
       decorations.clear()
       // Dimmed, not cleared: the next active editor takes it over without the status bar shifting.
       releaseFocusedLineBlame(ownerId)
     }
-  }, [mountedEditor, enabled, fileId, inlineEnabled])
+  }, [mountedEditor, enabled, fileId, inlineEnabled, isDiff, blameSection])
 }
