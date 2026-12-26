@@ -1,4 +1,5 @@
 // Sends a turn's final answer: a card, text when Lark refuses the card, or a preview plus reply.md.
+import { fitsLarkPlainMessage } from '#shared/connectors/lark-message-size'
 import { botLarkServiceName } from '../../shared/bot-types'
 import { larkActionUuid } from './lark-action-refs'
 import { withoutInlineCode } from './lark-answer-markdown'
@@ -87,14 +88,19 @@ export async function deliverLarkAnswer(
     }
     return null
   }
-  let sent = await sendWords(answer).catch(orRefused)
+  // A queued reply can grow when mentions are expanded. Deliver the notice through the
+  // same outbox send so losing the notice does not silently retire the original reply.
+  const cannotSendPlain = options.plain && !fitsLarkPlainMessage(answer.message)
+  let sent = cannotSendPlain ? null : await sendWords(answer).catch(orRefused)
   const quoted = sent || options.plain ? null : await withoutInlineCode(answer)
   if (quoted) {
     sent = await sendWords({ ...answer, ...quoted }).catch(orRefused)
   }
   if (!sent) {
     const app = botLarkServiceName(client)
-    const line = larkCardText((words) => fillLarkWords(words.refusedAnswer, { app }))
+    const line = larkCardText((words) =>
+      cannotSendPlain ? words.plainAnswerUnavailable : fillLarkWords(words.refusedAnswer, { app })
+    )
     const lineOptions = { ...textOptions, updateStatusCard: undefined }
     await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
   } else if (sent.fileKey) {

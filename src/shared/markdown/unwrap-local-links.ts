@@ -10,6 +10,7 @@ const WEB_LINK_PROTOCOL_RE = /^(?:https?:\/\/|mailto:)/i
 const FILE_SCHEME_RE = /^(?:file:(?:\/\/(?:localhost)?)?|sandbox:(?:\/\/)?(?=\/(?!\/)))/i
 const WINDOWS_DRIVE_PREFIX_RE = /^\/([A-Za-z]:(?:\/|$))/
 const FILE_AUTOLINK_RE = /<((?:file:\/\/|sandbox:(?:\/\/)?\/(?!\/))[^\s<>]+)>/gi
+const LITERAL_FILE_AUTOLINK_RE = /<((?:file:|sandbox:(?:\/\/)?\/(?!\/))[^\s<>]+)>/gi
 const LOCAL_URI_LABEL_RE = /^(\s*)((?:file:|sandbox:(?:\/\/)?\/(?!\/))[^\s<>\uE000]+)/i
 const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
 
@@ -106,8 +107,9 @@ function keepLiteralDestination(url: string): boolean {
   return !FILE_SCHEME_RE.test(decoded) && !/[/\\]|^[a-z]:|^sandbox:/i.test(decoded)
 }
 
-function unwrapFileAutolinks(text: string): string {
-  return text.replace(FILE_AUTOLINK_RE, (_match, url: string) => fileNameFromTarget(url))
+function unwrapFileAutolinks(text: string, literal: boolean): string {
+  const pattern = literal ? LITERAL_FILE_AUTOLINK_RE : FILE_AUTOLINK_RE
+  return text.replace(pattern, (_match, url: string) => fileNameFromTarget(url))
 }
 
 function maskLocalLabel(label: string): string {
@@ -118,14 +120,11 @@ function maskLocalLabel(label: string): string {
 }
 
 // The depth fallback only sees destinations. Mask paired URI prefixes before
-// dropping those destinations, without touching web links or stashed code.
+// dropping those destinations, without touching web destinations or stashed code.
 function maskOuterLabels(text: string): string {
   const ends = new Map<number, number>()
   for (const { index, destStart } of balancedOpenings(text)) {
-    const scheme = text.slice(destStart, destStart + 9).replace(/^</, '')
-    if (!WEB_LINK_PROTOCOL_RE.test(scheme)) {
-      ends.set(index, destStart - 2)
-    }
+    ends.set(index, destStart - 2)
   }
   return text.replace(/\[\s*(?:file:|sandbox:)[^\s<>\uE000]*/gi, (raw, index: number) => {
     const end = ends.get(index)
@@ -160,10 +159,10 @@ function unwrapOutsideFences(segment: string, literal: boolean): string {
           const destination = angle ? `<${rawUrl}>` : rawUrl
           // Only the label is a local URI here. Keep the copyable destination
           // and leave code spans (still masked) and ordinary web labels intact.
-          const visible = literal && !WEB_LINK_PROTOCOL_RE.test(url) ? maskLocalLabel(label) : label
+          const visible = literal ? maskLocalLabel(label) : label
           const raw = `${isImage ? '!' : ''}[${visible}](${destination})`
           if (literal) {
-            return stash(restore(unwrapFileAutolinks(raw)))
+            return stash(restore(unwrapFileAutolinks(raw, literal)))
           }
           return isImage ? stash(restore(raw)) : raw
         }
@@ -173,7 +172,7 @@ function unwrapOutsideFences(segment: string, literal: boolean): string {
       { includeImages: true, allowEmptyLabel: true, scan: literal ? 'balanced' : undefined }
     )
     if (next === text) {
-      return restore(unwrapFileAutolinks(text))
+      return restore(unwrapFileAutolinks(text, literal))
     }
     text = next
   }
@@ -187,7 +186,7 @@ function unwrapOutsideFences(segment: string, literal: boolean): string {
       { scan: 'destinationsOnly' }
     )
   }
-  return restore(unwrapFileAutolinks(text))
+  return restore(unwrapFileAutolinks(text, literal))
 }
 
 /** Unwraps non-web Markdown links and `<file://...>` / `<sandbox:/...>` autolinks outside fenced code blocks and code spans. */
@@ -196,7 +195,7 @@ export function unwrapLocalLinks(
   mode: 'markdown' | 'literal' = 'markdown'
 ): string {
   const literal = mode === 'literal'
-  if (!markdown.includes('](') && !/file:\/\/|sandbox:\//i.test(markdown)) {
+  if (!markdown.includes('](') && !/file:|sandbox:\//i.test(markdown)) {
     return markdown
   }
   const ranges = getMarkdownFenceRanges(markdown)

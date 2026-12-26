@@ -2,7 +2,6 @@
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { fitsLarkPlainMessage, LARK_PLAIN_LIMIT } from '#shared/connectors/lark-message-size'
 import { deliverLarkAnswer } from './lark-answer-delivery'
 import {
   deliverLarkCard,
@@ -15,11 +14,7 @@ import { larkConversationExternalId, parseLarkConversationExternalId } from './l
 import { larkMentionText } from './lark-mentions'
 import { sendOwnLarkAnswer } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
-import {
-  isLarkSendPermissionError,
-  LarkPlainMessageRefusal,
-  type LarkSendOutcome
-} from './lark-send-permission'
+import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 import {
   acquireStatusCardUpdate,
@@ -126,9 +121,6 @@ export async function deliverLarkTurnReply(params: {
       ...legacyInPlace
     })
     return
-  }
-  if (fill.larkPlain && !fitsLarkPlainMessage(answer.message)) {
-    throw new LarkPlainMessageRefusal(LARK_PLAIN_LIMIT)
   }
   const { botName } = target
   // The folded card above already shows the time.

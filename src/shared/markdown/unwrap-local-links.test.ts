@@ -142,14 +142,36 @@ describe('unwrapLocalLinks', () => {
     const copy = '[tracking](001234) `[literal](/tmp/example)`'
     const result = unwrapLocalLinks(`${outer} ${copy}`, 'literal')
     expect(result).not.toContain('/private/')
-    expect(result).toContain('order')
-    expect(result.endsWith(copy)).toBe(true)
+    const remaining = result.split('order')[0]!.split('[').length - 1
+    expect(remaining).toBeGreaterThan(0)
+    expect(result.endsWith(`order${']'.repeat(remaining)} ${copy}`)).toBe(true)
   })
 
   it('masks relative file URI labels but keeps the literal ID and adjacent code', () => {
     expect(
       unwrapLocalLinks('[file:private/r.pdf](001234) [File:dir%2Fx.pdf#L2 `ID`](42)', 'literal')
     ).toBe('[r.pdf](001234) [x.pdf `ID`](42)')
+  })
+
+  it('masks a local label even when the destination is a web link', () => {
+    const target = 'https://example.com/path?ref=42'
+    const nested = `${'[ref '.repeat(400)}order${'](/tmp/x)'.repeat(400)}`
+    const msg = `[file:private/r.pdf](${target}) [sandbox:/tmp/a.pdf](mailto:a@example.com)`
+    expect(unwrapLocalLinks(msg, 'literal')).toBe(
+      `[r.pdf](${target}) [a.pdf](mailto:a@example.com)`
+    )
+    const deep = unwrapLocalLinks(`[file:private/r.pdf ${nested}](${target})`, 'literal')
+    expect(deep.startsWith('[r.pdf ')).toBe(true)
+    expect(deep.endsWith(`](${target})`)).toBe(true)
+  })
+
+  it('masks single-slash and relative file autolinks in literal labels outside code', () => {
+    const msg =
+      '[<file:/Users/alice/r.pdf> <file:private/x.pdf> `<file:keep/y>`](https://example.com)'
+    expect(unwrapLocalLinks(msg, 'literal')).toBe(
+      '[r.pdf x.pdf `<file:keep/y>`](https://example.com)'
+    )
+    expect(unwrapLocalLinks(msg)).toBe(msg)
   })
 
   it('preserves ordinary File labels for web links and literal numbers', () => {

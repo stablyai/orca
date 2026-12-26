@@ -12,6 +12,7 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import {
+  isLarkCardContentRefusal,
   isLarkTextRefusal,
   resolveLarkDeliveryTarget,
   type ActiveLarkTurnUi
@@ -137,6 +138,10 @@ export class LarkReplyDrainer {
             runLarkOutboxSend({
               appId,
               send: () => this.sendGroup(client, appId, first, ids),
+              // A plain reply already handled refused words. Its notice still has to arrive.
+              keepOwed: first.fill.larkPlain
+                ? (error) => isLarkTextRefusal(error) || isLarkCardContentRefusal(error)
+                : undefined,
               onSendOutcome: this.deps.onSendOutcome,
               cleanup: () =>
                 this.deps
