@@ -6,9 +6,11 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import {
+  cleanupUnusedWorktreePushTargetRemoteWithExec,
   listRepoPushTargets,
   hasBranchConfigUsingRemote,
   referencesPushTargetRemote,
@@ -177,4 +179,34 @@ export async function reconcileOrphanedPrRemotes(
     lastReconciledAtByRepoId.delete(repoId)
     console.warn(`[worktrees] Failed to reconcile orphaned PR remotes for ${repoPath}`, error)
   }
+}
+
+export async function cleanupUnusedWorktreePushTargetRemote(
+  repoPath: string,
+  removedWorktreeId: string,
+  removed: Pick<WorktreeMeta, 'instanceId' | 'pushTarget'> | undefined,
+  store: WorktreePushTargetStore,
+  gitOptions: { wslDistro?: string } = {},
+  preservedBranchHostId?: ExecutionHostId
+): Promise<void> {
+  try {
+    await cleanupUnusedWorktreePushTargetRemoteWithExec(
+      repoPath,
+      removedWorktreeId,
+      removed,
+      store,
+      cleanupRemoteExec(gitOptions),
+      preservedBranchHostId
+    )
+  } catch (error) {
+    console.warn(`[worktrees] Failed to clean up fork PR remote for ${removedWorktreeId}`, error)
+  }
+  // Reclaim legacy/external-removal leaks asynchronously; per-repo rate limits bound subprocess cost.
+  void reconcileOrphanedPrRemotes(
+    repoPath,
+    getRepoIdFromWorktreeId(removedWorktreeId),
+    store,
+    gitOptions,
+    preservedBranchHostId
+  )
 }
