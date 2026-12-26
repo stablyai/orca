@@ -10,7 +10,7 @@ import {
   findWslDistroHoldInText,
   wslDistroHoldUserMessage
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
-import { wslBridgeOfflineRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
