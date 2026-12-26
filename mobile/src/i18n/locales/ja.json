@@ -1,4 +1,9 @@
 {
+  "account": {
+    "delete": {
+      "unsureMessage": "インターネット接続を確認してもう一度お試しいただくか、help@stably.ai にメールをお送りください。"
+    }
+  },
   "accounts": {
     "screen": {
       "agentLogin": "Agent 自体のログイン情報を使用",
@@ -403,7 +408,8 @@
     "card": {
       "savedForLater": "{{what}} を後で確認できるように保存しました",
       "moreOptions": "その他のオプション",
-      "notNow": "後で"
+      "notNow": "後で",
+      "copyLink": "リンクをコピー"
     },
     "botContext": {
       "soulUpdated": "ソウルを更新しました",
@@ -497,7 +503,7 @@
       "historyRepaired": "このチャットの履歴の一部を読み込めませんでした。"
     },
     "message": {
-      "copyMessage": "メッセージをコピーする",
+      "copyMessage": "メッセージをコピー",
       "forkFromResponse": "この応答から分岐",
       "moreActions": "その他の操作"
     },
@@ -505,7 +511,7 @@
       "copyAndStartNewChat": "コピーして新規チャット",
       "clipboardRejected": "クリップボードがテキストを受け付けませんでした。",
       "copyFailed": "コピーに失敗しました",
-      "copyMessage": "メッセージをコピーする",
+      "copyMessage": "メッセージをコピー",
       "selectText": "テキストを選択",
       "rewind": "ここに巻き戻す",
       "title": "メッセージ"
@@ -1139,6 +1145,8 @@
       "outcomeUnknownReturned": "Orca は会話がこのメッセージに戻ったかどうかを確認できませんでした。メッセージは入力欄に戻っており、次のメッセージが送信される前に Orca が会話を確認します。",
       "timeout": "このメッセージに戻った後、チャットが更新されませんでした。最新の内容を確認するには、開き直してください。",
       "pending": "会話が以前のメッセージに戻るまでお待ちください。",
+      "folderUnverified": "Orca はこのドライブの参照先を確認できませんでした。何も変更されていません。もう一度お試しください。繰り返し発生する場合は、Orca を再起動するか更新してください。",
+      "folderChanged": "このドライブ文字がスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。何も変更されていません。",
       "checkpointUnavailable": "このメッセージのファイルスナップショットは利用できなくなっています。変更は行われていません。",
       "workspaceBusy": "このワークスペースで別のチャットが実行中です。ファイルを巻き戻すには先に停止してください。停止しない場合は、ファイル変更を保持してください。",
       "gitIndexLocked": "このワークスペースで Git が使用中です（.git/index.lock がロックされています）。他の Git 操作が完了してから、もう一度お試しください。",
@@ -1147,6 +1155,8 @@
       "unavailableWorkspaceBusy": "このワークスペースで別のチャットが実行中です。ファイルを巻き戻すには先に停止してください。",
       "unavailableCaptureFailed": "このメッセージのファイルスナップショットを保存できませんでした。",
       "unavailableNoCheckpoint": "このメッセージのファイルスナップショットは保存されていません。",
+      "unavailableFolderUnverified": "Orca はこのドライブの参照先を確認できませんでした。もう一度お試しください。繰り返し発生する場合は、Orca を再起動するか更新してください。",
+      "unavailableFolderChanged": "このドライブ文字がスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。",
       "unavailableExpired": "このメッセージのファイルスナップショットは利用できなくなっています。",
       "confirmationBase": "このメッセージとそれ以降のやり取りを破棄します。メッセージは入力欄に戻るため、編集して再送信できます。",
       "confirmWithFiles": "チャットとファイルを巻き戻す",
@@ -1154,6 +1164,7 @@
       "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
       "checkingSnapshot": "ファイルスナップショットを確認中…",
       "filesRestoreFailedAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルを復元できませんでした。ディスク上のファイル変更は保持されています。",
+      "filesPartlyRestored": "チャットは巻き戻されましたが、{{folder}} のファイルは一部しか復元されていない可能性があります。以前のファイルのバックアップは {{backupDir}} に保持されています。",
       "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。"
     },
     "urlRequest": {
@@ -1259,7 +1270,15 @@
         "noCalls": "まだ呼び出しはありません",
         "lastCall": "最後の呼び出し {{ago}}",
         "copied": "コピーしました",
-        "copyFailed": "コピーを再試行"
+        "copyFailed": "コピーを再試行",
+        "named": "Webhook「{{name}}」",
+        "urlInSettings": "{{bot}} の設定の Webhooks にあります",
+        "urlOnComputer": "URL はコンピュータ上の Orca からコピーしてください",
+        "ready": "{{name}} の準備ができました",
+        "gettingLink": "リンクを取得中…",
+        "pasteLink": "この Webhook を呼び出すサービスに、リンクを貼り付けてください。",
+        "linkTitle": "Webhook のリンク",
+        "keyHidden": "キーはここでは表示されません。「リンクをコピー」でコピーしたリンクには含まれます。"
       },
       "memory": {
         "added": "追加",
@@ -1439,14 +1458,46 @@
         "readyAs": "{{label}} として接続しました。アプリのサインイン情報は Composio が保管しています。",
         "custody": "アプリのサインイン情報は Composio が保管しています。",
         "browseOnComputer": "その他のアプリは、コンピュータの Orca でボットのツールから探してください。",
-        "browse": "その他のアプリを見る"
+        "browse": "その他のアプリを見る",
+        "setUpFirst": "Composio で {{app}} を設定",
+        "notSetUpYet": "まだ設定されていません",
+        "setUpOnce": "この設定は 1 回だけです",
+        "setUpMakeApp": "{{app}} の開発者アプリを作成してください。手順は Composio の <b>{{app}} のページ</b>に記載されています",
+        "setUpAddConfig": "Composio の <b>Auth Configs</b> で、そのアプリのキーを使って {{app}} 用の設定を追加してください",
+        "appGuideDoes": "開発者アプリの作成方法",
+        "finishInBrowser": "ブラウザで完了してください",
+        "capsule": {
+          "connected": "{{app}} 接続済み",
+          "eventsDone": "{{trigger}} のときに Composio が {{bot}} を呼び出します",
+          "keyAdded": "Composio のキーを追加しました",
+          "keyAddedChange": "Composio のキーを追加しました、変更"
+        },
+        "eventsStart": "「{{trigger}}」のときに {{bot}} を開始",
+        "eventsWhy": "そのたびに Composio が {{bot}} に知らせます。",
+        "eventsTakesOver": "Composio は現在、別のアドレスにイベントを送信しています。そのアドレスにはイベントが届かなくなります。",
+        "replaceShort": "置き換え",
+        "setUpShort": "設定",
+        "byHandCopyLink": "<b>リンクをコピー</b>をタップしてください",
+        "byHandPasteUrl": "Composio の設定で、<b>Webhooks</b> に貼り付けてください",
+        "byHandFinish": "戻って<b>完了</b>をタップしてください",
+        "eventsUseButtons": "Orca に設定してもらう",
+        "setUpByHand": "手動で設定",
+        "yourComputer": "お使いのコンピュータ",
+        "keyStopped": "以前のキーは使えなくなりました",
+        "fallbackTitle": "Composio のセットアップ",
+        "connectKept": "サインイン情報は Orca ではなく Composio が保管します。",
+        "keyForAll": "すべてのボットで使います。{{host}} に保存されます。",
+        "stopWaiting": "待機をやめる"
       },
       "webhookSetup": {
         "headerKey": "ヘッダーキー",
         "copy": "コピー",
         "signingSecret": "署名シークレット",
         "sampleCall": "サンプル呼び出し",
-        "send": "送信"
+        "send": "送信",
+        "keysShort": "キーとシークレット",
+        "notSet": "なし",
+        "startsRealRun": "実際の実行が始まります"
       },
       "finishOnComputer": "コンピュータの Orca で完了してください",
       "importPlan": {
@@ -2323,7 +2374,7 @@
         "didNotFinish": "未完了 {{count}} 件",
         "messages": "メッセージ {{count}} 件",
         "count": "{{count}} 件の更新",
-        "memoryUpdated": "メモリを更新しました",
+        "memoryUpdated": "メモリーを更新しました",
         "toolAdded": "ツールを追加しました",
         "importDone": "インポートが完了しました",
         "ran": "実行済み",
@@ -2515,7 +2566,7 @@
         "summaryRemoved_one": "{{count}} 件削除",
         "summaryRemoved_other": "{{count}} 件削除",
         "summarySeparator": "、",
-        "title": "メモリを更新しました"
+        "title": "メモリーを更新しました"
       },
       "subagents": {
         "role": {
@@ -7606,7 +7657,7 @@
         "filterShow": "表示する項目の範囲",
         "filterEverywhere": "すべての場所",
         "allClearInGroup": "{{group}} に対応が必要な項目はありません",
-        "showEverywhere": "すべての場所を表示",
+        "showEverywhere": "すべての場所から表示",
         "sourceBotSettings": "ボット設定"
       },
       "closeThread": "スレッドを閉じる",
@@ -8584,7 +8635,7 @@
         "sender": "送信元",
         "modeGenerate": "Orca が作成",
         "modePaste": "送信元のものを貼り付け",
-        "generateNote": "このシークレットは Orca が作成します。次に {{sender}} にコピーします。",
+        "generateNote": "このシークレットは Orca が作成します。次に {{sender}} にコピーしてください。",
         "paste": "{{sender}} のシークレット",
         "save": "保存",
         "saved": "署名シークレットを保存しました",
@@ -8625,7 +8676,7 @@
       "addInChat": "チャットで追加",
       "setUpDraft": "次のような Webhook を設定してください: ",
       "resumed": "Webhook を再開しました",
-      "paused": "Webhook は一時停止中",
+      "paused": "Webhook を一時停止しました",
       "resultsToChat": "結果をチャットへ",
       "resultsToThread": "結果をイベントのスレッドへ",
       "resultsNowhere": "結果は送信されません",
@@ -8636,14 +8687,14 @@
         "pasted": "{{sender}} の署名（あなたの {{sender}} シークレットを使用）"
       },
       "where": {
-        "is": "が {{values}}",
+        "is": "が {{values}} である",
         "isNot": "が {{values}} ではない",
-        "contains": "{{values}} を含む",
+        "contains": "が {{values}} を含む",
         "exists": "がある",
         "missing": "がない",
         "text": "本文に「{{text}}」を含む",
         "subject": "{{subject}} に関するもの",
-        "and": "、"
+        "and": "、かつ、"
       },
       "everyCall": "すべての呼び出し",
       "hostOffline": "{{bot}} のコンピュータはオフラインです",
@@ -8671,19 +8722,19 @@
         "paused": "一時停止中",
         "pausedDetail": "何も開始されませんでした",
         "cancelled": "キャンセル済み",
-        "cancelledDetail": "先に一時停止、更新、または削除されました",
+        "cancelledDetail": "先に一時停止、キー更新、または削除されました",
         "waiting": "待機中",
         "waitingDetail": "1 時間あたりの実行上限のため",
         "started": "開始済み",
         "folded": "まとめ済み",
-        "foldedDetail": "カウント済み、実行には表示されません",
+        "foldedDetail": "件数には含まれますが、実行には渡されません",
         "refusedOne": "拒否",
         "missed": "スキップ済み",
         "missedDetail": "オートメーションの実行漏れの猶予時間を過ぎています",
         "unavailable": "利用不可",
         "completed": "完了",
         "failed": "失敗",
-        "unverifiable": "検証できません",
+        "unverifiable": "検証不可",
         "unverifiableDetail": "{{bot}} のコンピュータに接続できません"
       },
       "copiedKey": "キーをコピーしました",
@@ -8704,7 +8755,7 @@
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "reading": "環境を把握しています…",
-      "read": "環境を把握しています",
+      "read": "環境の把握",
       "namesMore": "{{names}} ほか {{count}} 件",
       "projectsReading": "プロジェクト: Orca にあるものを確認中…",
       "projectsDone": "プロジェクトを確認しました",
@@ -8778,14 +8829,14 @@
       "homeChatContinuesOn": "ホームチャットは {{agent}} で続行されます",
       "newChatsUse": "新しいチャットと自動化は {{agent}} を使用します",
       "staysSameHeading": "変わらない内容",
-      "keptItems": "ホームチャットの履歴、メモリ、スキル、ツール",
+      "keptItems": "ホームチャットの履歴、メモリー、スキル、ツール",
       "otherChatsKeep": "他のチャットは現在の Agent のまま維持されます"
     },
     "tools": {
       "add": "ツールを追加",
       "addButton": "追加",
       "sourceLabel": "サーバーの URL または起動コマンド",
-      "sourcePlaceholder": "https://… or npx …",
+      "sourcePlaceholder": "https://… または npx …",
       "details": "詳細",
       "serverType": "サーバーの種類",
       "urlMode": "URL に接続",
@@ -8800,16 +8851,16 @@
       "keyMissing": "保存されたキーがありません",
       "unconfirmed": "未確認",
       "checkAgain": "再確認",
-      "uses": "使用",
+      "uses": "用途",
       "address": "アドレス",
       "runs": "起動コマンド",
       "people": "ユーザー",
       "peopleNote": "{{bot}} に質問できる人は誰でも使えます",
       "signInLabel": "サインイン",
       "face": {
-        "signInAgain": "再度サインインしてください",
+        "signInAgain": "もう一度サインイン",
         "signedIn": "サインイン済み",
-        "needsSignIn": "サインインが必要です",
+        "needsSignIn": "サインインが必要",
         "finishInBrowser": "ブラウザで完了",
         "finishing": "サインインを完了しています…",
         "updateHost": "{{host}} の Orca を更新",
@@ -8927,7 +8978,7 @@
       "otherApp": "別のアプリ…",
       "noneFoundNote": "OpenClaw（~/.openclaw）、Hermes（~/.hermes）、OpenBot にボットが見つかりませんでした。",
       "sendStep": "古いボットにこのメッセージを送ってください",
-      "copyMessage": "メッセージをコピーする",
+      "copyMessage": "メッセージをコピー",
       "seeMessage": "メッセージを見る",
       "addStep": "作成したフォルダーを追加",
       "removePath": "{{name}} を削除",
@@ -9081,7 +9132,7 @@
       "tidyUpUnreadChats": "前回の整理はチャットを読み取れなかったため、実行されませんでした。",
       "tidyUpNoDraft": "前回の整理は新しい MEMORY.md を返しませんでした。",
       "tidyUpNoOps": "前回の整理の返答は、Orca が読み取れる変更の一覧ではありませんでした。",
-      "tidyUpAllSkipped": "前回の整理が求めた変更をすべてスキップしたため、何も変更されていません。({{detail}})",
+      "tidyUpAllSkipped": "前回の整理が求めた変更を Orca がすべてスキップしたため、何も変更されていません。({{detail}})",
       "tidyUpNotListLines": "前回の整理は実行されませんでした: MEMORY.md にリスト形式でない行がいくつもあり、整理はリスト形式の行しか読みません。",
       "tidyUpMovedOnly": "前回の整理でステータス行を memory/journal/ に移動しましたが、残りの返答は Orca が使用できませんでした。({{detail}})",
       "tidyUpBadTopic": "前回の整理が Orca の書き込めないトピックファイルを指定したため、何も変更されていません。",
@@ -9112,8 +9163,8 @@
       "toolNameTakenByCodexStdio": "Codex にはすでに {{name}} という名前のツールがあります。このボットの {{name}} ツールの名前を変更してください。",
       "toolNotUpdated": "ツールは更新されませんでした。",
       "toolSignInAddressIncomplete": "サインインページが最後に表示したアドレスを丸ごと貼り付けてください。",
-      "toolSignInAddressWrong": "このサインインが終わるアドレスではありません。接続からやり直してサインインし、ブラウザーに表示されたアドレスを貼り付けてください。",
-      "toolSignInEnded": "サインインはすでに終了したか、タイムアウトしました。接続からやり直してください。",
+      "toolSignInAddressWrong": "サインイン完了後に表示されるアドレスではありません。サインインを最初からやり直し、完了後にブラウザに表示されたアドレスを貼り付けてください。",
+      "toolSignInEnded": "サインインはすでに終了したか、タイムアウトしました。サインインを最初からやり直してください。",
       "toolNotFound": "このボットには {{name}} という名前のツールがありません。",
       "toolNeedsNoSignIn": "{{name}} は保存済みの値を使うため、サインインは不要です。",
       "toolSignInAgentUnsupported": "Orca が {{name}} にサインインできるのは Claude Code と Codex の場合だけです。代わりにサインイン用の値を指定して追加してください。",
@@ -9130,7 +9181,7 @@
       "groupBotGone": "選択したボットは利用できなくなりました。",
       "groupLocalOnly": "グループは現在、このローカルホスト上のボットにのみ対応しています。",
       "groupChanged": "グループが変更されました。このダイアログを開き直してもう一度お試しください。",
-      "groupReplierGone": "ルームの返信で現在のメンバーを選択してください。",
+      "groupReplierGone": "「返信:」で現在のメンバーを選択してください。",
       "groupEmptyBeforeThread": "すべてのボットがこのグループを退出しました。スレッドを開始する前にボットを追加してください。",
       "groupNeedsLocalBot": "このグループには、このコンピューター上のボットが少なくとも 1 つ必要です。",
       "groupNameTaken": "{{name}} はすでにこのグループにいます。メンションを区別できるよう、メンバーには別々の名前が必要です。",
@@ -9993,7 +10044,7 @@
         "promotes": "{{email}} がデフォルトになります。",
         "confirm": "切断",
         "removeFromHost": "{{host}} から削除",
-        "revoke": "削除して Google で取り消す"
+        "revoke": "削除し、Google でアクセス権を取り消し"
       },
       "accounts": "アカウント",
       "row": {

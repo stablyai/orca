@@ -221,7 +221,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             }
             addressedDispatchId = delivered.dispatchId
             to = delivered.to
-            messageRunId = delivered.runId ?? messageRunId
+            messageRunId = delivered.runId
             sendWarnings.push(...delivered.warnings)
           }
         }
