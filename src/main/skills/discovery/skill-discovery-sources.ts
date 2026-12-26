@@ -16,6 +16,11 @@ import {
   type SkillInstallProviderId
 } from '../../../shared/skills/installation/skill-install-providers'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
+import {
+  HOME_SKILL_FOLDERS,
+  PROJECT_SKILL_FOLDERS,
+  polytokenHomeSkillRoot
+} from './additional-skill-folders'
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
 import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
@@ -109,32 +114,6 @@ function providerRepoSources(
   })
 }
 
-// Home folders these agents also read; they install into the canonical `~/.agents/skills` root.
-const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string[]])[] = [
-  ['gemini', 'Gemini CLI home', ['.gemini', 'skills']],
-  ['droid', 'Droid home', ['.factory', 'skills']],
-  ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
-  ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
-  ['qoder', 'Qoder home', ['.qoder', 'skills']],
-  ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
-  ['copilot', 'Copilot home', ['.copilot', 'skills']],
-  ['dsh', 'DSH home', ['.dsh', 'skills']]
-]
-
-// Project folders these agents also read; they install into the canonical `.agents/skills` root.
-const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvider[]])[] = [
-  ['codex', '.codex', ['codex']],
-  ['cursor', '.cursor', ['agent-skills']],
-  ['droid', '.factory', ['agent-skills']],
-  ['copilot', '.github', ['agent-skills']],
-  ['qoder', '.qoder', ['agent-skills']],
-  ['opencode', '.opencode', ['agent-skills']],
-  ['prime-agent', '.prime/agent', ['agent-skills']],
-  ['omp', '.omp', ['agent-skills']],
-  ['dsh', '.dsh', ['agent-skills']],
-  ['qwen-code', '.qwen', ['agent-skills']]
-]
-
 export function buildSkillDiscoverySources(
   args: {
     homeDir?: string
@@ -153,6 +132,7 @@ export function buildSkillDiscoverySources(
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
   // Read host env overrides only on this process's host; a custom path adapter describes another host with POSIX defaults.
+  const polytoken = polytokenHomeSkillRoot(home, providerRootOverrides, args.pathApi)
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
     : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
@@ -215,6 +195,18 @@ export function buildSkillDiscoverySources(
         owner
       )
     ),
+    ...(polytoken
+      ? [
+          source(
+            'home-polytoken',
+            'Polytoken home',
+            polytoken,
+            'home',
+            ['agent-skills'],
+            'polytoken'
+          )
+        ]
+      : []),
     source(
       'home-qwen-code',
       'Qwen Code home',

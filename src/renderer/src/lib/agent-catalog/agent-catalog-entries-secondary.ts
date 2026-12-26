@@ -155,6 +155,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/1jehuang/jcode'
     },
     {
+      id: 'polytoken',
+      label: translate('auto.lib.agent.catalog.polytoken_label', 'Polytoken'),
+      cmd: 'polytoken',
+      homepageUrl: 'https://docs.polytoken.dev/installation/'
+    },
+    {
       id: 'reasonix',
       label: translate('auto.lib.agent.catalog.reasonix_label', 'Reasonix'),
       cmd: 'reasonix',

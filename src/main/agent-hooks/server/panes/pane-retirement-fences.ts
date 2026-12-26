@@ -1,5 +1,6 @@
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { paneCacheKeyMatchesTab } from './pane-cache-keys'
 import type { PaneKeyAliasEntry, PaneKeyAliases } from './pane-key-aliases'
 
 export type RetiredPaneAlias = { physicalPaneKey: string; entry: PaneKeyAliasEntry }
@@ -19,8 +20,19 @@ export const CLOSED_AGENT_STATUS_PANE_KEYS_MAX = 1024
 
 export const RETIRED_PANE_FENCES_MAX = 1024
 
+export type RelayLaunchHandle = {
+  signal: AbortSignal
+  release: () => void
+}
+
+type RelayLaunchEntry = {
+  controller: AbortController
+  ptyId?: string
+}
+
 /** Which tabs and panes were closed or retired, so their old agents stay out until a return lifts it. */
 export class PaneRetirementFences {
+  private readonly relayLaunches = new Map<string, Set<RelayLaunchEntry>>()
   private readonly closedTabIds = new Set<string>()
   private readonly closedPaneKeys = new Set<string>()
   // Index every retired alias so reattachment finds the full fence; eviction falls back to single-key lifting.
@@ -30,6 +42,82 @@ export class PaneRetirementFences {
     private readonly rows: HookListenerState['lastStatusByPaneKey'],
     private readonly aliases: PaneKeyAliases
   ) {}
+
+  // Keep any incumbent alive until a fresh spawn commits, pane retires, or the old PTY exits.
+  beginRelayLaunch(paneKey: string, ptyId?: string): RelayLaunchHandle {
+    if (this.isShut(this.aliases.resolve(paneKey))) {
+      return { signal: AbortSignal.abort(), release: () => {} }
+    }
+    const controller = new AbortController()
+    const entry: RelayLaunchEntry = { controller, ptyId }
+    let entries = this.relayLaunches.get(paneKey)
+    if (!entries) {
+      entries = new Set()
+      this.relayLaunches.set(paneKey, entries)
+    }
+    entries.add(entry)
+    return {
+      signal: controller.signal,
+      release: () => {
+        if (entries.delete(entry)) {
+          if (entries.size === 0 && this.relayLaunches.get(paneKey) === entries) {
+            this.relayLaunches.delete(paneKey)
+          }
+          controller.abort()
+        }
+      }
+    }
+  }
+
+  /** A fresh PTY owns the pane: revoke superseded launches on this key and its aliases. */
+  commitRelayLaunch(paneKey: string, ptyId: string): void {
+    for (const key of this.aliases.withAliases(paneKey)) {
+      const entries = this.relayLaunches.get(key)
+      if (!entries) {
+        continue
+      }
+      for (const entry of entries) {
+        if (entry.ptyId !== ptyId) {
+          entries.delete(entry)
+          entry.controller.abort()
+        }
+      }
+      if (entries.size === 0) {
+        this.relayLaunches.delete(key)
+      }
+    }
+  }
+
+  endRelayLaunch(paneKey: string, options?: { onlyUnowned?: true }): void {
+    const entries = this.relayLaunches.get(paneKey)
+    if (!entries) {
+      return
+    }
+    for (const entry of entries) {
+      if (options?.onlyUnowned && entry.ptyId !== undefined) {
+        continue
+      }
+      entries.delete(entry)
+      entry.controller.abort()
+    }
+    if (entries.size === 0) {
+      this.relayLaunches.delete(paneKey)
+    }
+  }
+
+  endRelayLaunchForPty(ptyId: string): void {
+    for (const [key, entries] of this.relayLaunches) {
+      for (const entry of entries) {
+        if (entry.ptyId === ptyId) {
+          entries.delete(entry)
+          entry.controller.abort()
+        }
+      }
+      if (entries.size === 0) {
+        this.relayLaunches.delete(key)
+      }
+    }
+  }
 
   /** Fences `paneKey` with every key that reaches it, and drops those aliases. */
   retire(paneKey: string, retirementId?: string): { paneKeys: Set<string>; aliasChanged: boolean } {
@@ -92,6 +180,11 @@ export class PaneRetirementFences {
     // Refresh insertion order so only the oldest closed tabs are evicted.
     this.closedTabIds.delete(tabId)
     this.closedTabIds.add(tabId)
+    for (const key of this.relayLaunches.keys()) {
+      if (paneCacheKeyMatchesTab(this.aliases.resolve(key), tabId)) {
+        this.endRelayLaunch(key)
+      }
+    }
     for (const key of this.rows.keys()) {
       if (
         (parsePaneKey(key)?.tabId ?? parseLegacyNumericPaneKey(key)?.tabId) === tabId &&
@@ -168,6 +261,7 @@ export class PaneRetirementFences {
   }
 
   closePane(paneKey: string): void {
+    this.endRelayLaunch(paneKey)
     this.closedPaneKeys.delete(paneKey)
     this.closedPaneKeys.add(paneKey)
     while (this.closedPaneKeys.size > CLOSED_AGENT_STATUS_PANE_KEYS_MAX) {
@@ -230,6 +324,9 @@ export class PaneRetirementFences {
   }
 
   clear(): void {
+    for (const key of this.relayLaunches.keys()) {
+      this.endRelayLaunch(key)
+    }
     this.closedTabIds.clear()
     this.closedPaneKeys.clear()
     this.fencesByPaneKey.clear()

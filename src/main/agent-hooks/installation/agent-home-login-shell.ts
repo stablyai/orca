@@ -1,4 +1,6 @@
 import { basename } from 'node:path'
+import { polytokenConfigDirectory } from '#shared/agent-launch/environment/xdg-app-config-directory'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { userInfo } from 'node:os'
 import { runProcess } from '@orca/process-host'
 
@@ -14,11 +16,11 @@ function hasControlCharacter(value: string): boolean {
   })
 }
 
-function normalizeAgentHome(candidate: string): string | null {
+function normalizeAgentHome(candidate: string, literal = false): string | null {
   if (
     candidate.length === 0 ||
     candidate.length > AGENT_HOME_MAX_LENGTH ||
-    candidate !== candidate.trim() ||
+    (!literal && candidate !== candidate.trim()) ||
     !candidate.startsWith('/') ||
     candidate.includes('\\') ||
     hasControlCharacter(candidate)
@@ -61,6 +63,69 @@ async function readLoginShellAgentHome(
     signal?.throwIfAborted()
     return null
   }
+}
+
+// Resolve both variables in one shell without adopting a guest XDG root for unrelated agents.
+export async function readPolytokenProfile(
+  shell: string,
+  mode = ['bash', 'zsh', 'fish'].includes(basename(shell)) ? '-ilc' : '-lc'
+): Promise<NodeJS.ProcessEnv | null> {
+  const result = await runProcess({
+    program: shell,
+    args: [mode, `/bin/sh -c 'printf "\\0%s\\0%s\\0" "$POLYTOKEN_CONFIG_PATH" "$XDG_CONFIG_HOME"'`],
+    timeoutMs: AGENT_HOME_PROBE_TIMEOUT_MS,
+    maxOutputBytes: AGENT_HOME_MAX_LENGTH * 3
+  }).catch(() => null)
+  if (!result || result.timedOut || result.code !== 0) {
+    return null
+  }
+  const [, override, xdg, end] = result.stdout.split('\0')
+  if (end === undefined) {
+    return null
+  }
+  return { POLYTOKEN_CONFIG_PATH: override, XDG_CONFIG_HOME: xdg }
+}
+
+let polytokenProfile: NodeJS.ProcessEnv | null | undefined
+
+let pendingProfile: Promise<void> | undefined
+
+// Share a probe only while it is running: a long-lived host can outlive its shell profile.
+export async function refreshPolytokenProfile(): Promise<void> {
+  if (process.platform === 'win32') {
+    return
+  }
+  pendingProfile ??= readPolytokenProfile(resolveLoginShell())
+    .then((profile) => {
+      polytokenProfile = profile
+    })
+    .finally(() => {
+      pendingProfile = undefined
+    })
+  await pendingProfile
+}
+
+export function polytokenHostProfile(): NodeJS.ProcessEnv | null {
+  return polytokenProfile === undefined ? process.env : polytokenProfile
+}
+
+export function resolvePolytokenHookDirectory(
+  profile: NodeJS.ProcessEnv | null,
+  launch: unknown,
+  home: string
+): string | null {
+  if (!profile || launch === null) {
+    return null
+  }
+  const value = (key: string) =>
+    isPlainRecord(launch) && typeof launch[key] === 'string' ? launch[key] : profile[key]
+  const override = value('POLYTOKEN_CONFIG_PATH')
+  const xdg = value('XDG_CONFIG_HOME')
+  const root = override || xdg
+  if (root && !normalizeAgentHome(root, true)) {
+    return null
+  }
+  return polytokenConfigDirectory({ POLYTOKEN_CONFIG_PATH: override, XDG_CONFIG_HOME: xdg }, home)
 }
 
 /** SSH hosts may lack profile-only agent homes; adopt them before installers choose paths. */

@@ -1,4 +1,12 @@
 import { homedir } from 'node:os'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { skillScanSourceKinds } from '../../../skills/discovery/skill-discovery-source-filter'
+import type { SkillDiscoveryTarget } from '#shared/skills/discovery/skills'
+import {
+  refreshPolytokenProfile,
+  polytokenHostProfile
+} from '../../../agent-hooks/installation/agent-home-login-shell'
+import { polytokenLaunchRoots } from '../../../agent-hooks/polytoken/polytoken-launch-roots'
 import { getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import {
@@ -14,6 +22,7 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import type { SkillInstallDestinationAuthority } from '../../../skills/install/skill-install-destinations'
 import {
   resolveEnvironmentSkillProviderRoots,
+  polytokenSkillRoot,
   resolveWslSkillProviderRoots,
   withClaudeSkillProviderRoot
 } from '../../../skills/providers/skill-provider-runtime-roots'
@@ -71,6 +80,8 @@ export async function isSkillSshDestination(
   return Boolean(folders[0]) && parseExecutionHostId([...folderHosts][0])?.kind === 'ssh'
 }
 
+const PASSIVE_PROFILE_WAIT_MS = 350
+
 export async function resolveSkillProviderRoots(
   host: RuntimeSkillCommandHost,
   destination: {
@@ -78,14 +89,36 @@ export async function resolveSkillProviderRoots(
     homeDirectory: string
     workspaceDirectory?: string
     wslDistro?: string
-  }
+  } & Pick<SkillDiscoveryTarget, 'sourceKinds' | 'refresh'>,
+  purpose: 'install' | 'discovery' = 'install'
 ): Promise<SkillProviderRootOverrides> {
   if (destination.scope !== 'global') {
     return {}
   }
+  const discovery =
+    purpose === 'discovery' &&
+    skillScanSourceKinds(destination.sourceKinds)?.includes('home') !== false
+  const launch = discovery ? polytokenLaunchRoots(host.getSettings()) : undefined
   const roots = destination.wslDistro
-    ? await resolveWslSkillProviderRoots(destination.wslDistro)
+    ? await resolveWslSkillProviderRoots(destination.wslDistro, purpose, undefined, launch)
     : resolveEnvironmentSkillProviderRoots()
+  if (discovery && !destination.wslDistro && process.platform !== 'win32') {
+    // A literal config path needs no shell. Passive scans must not wait on a stalled login.
+    const explicit =
+      launch?.POLYTOKEN_CONFIG_PATH ||
+      (launch?.POLYTOKEN_CONFIG_PATH === '' && launch.XDG_CONFIG_HOME !== undefined)
+    const profile =
+      !launch || explicit
+        ? {}
+        : await waitForPromiseWithSignal(
+            refreshPolytokenProfile().then(polytokenHostProfile),
+            destination.refresh ? undefined : AbortSignal.timeout(PASSIVE_PROFILE_WAIT_MS)
+          ).catch(() => null)
+    roots.polytoken = polytokenSkillRoot(profile, launch, destination.homeDirectory)
+  }
+  if (discovery && 'polytoken' in roots && !roots.polytoken) {
+    console.warn('[skills] Cannot resolve Polytoken configuration; skipping its home skills.')
+  }
   const config = host.getClaudeConfigDirectory?.(
     destination.wslDistro
       ? { runtime: 'wsl', wslDistro: destination.wslDistro }
@@ -99,16 +132,22 @@ export async function resolveSkillDiscoveryProviderRoots(
   target: {
     kind: 'native-host' | 'wsl'
     distro?: string
-  }
+  } & Pick<SkillDiscoveryTarget, 'sourceKinds' | 'refresh'>
 ) {
-  const roots = await resolveSkillProviderRoots(host, {
-    scope: 'global',
-    homeDirectory: homedir(),
-    ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
-  })
+  const roots = await resolveSkillProviderRoots(
+    host,
+    {
+      scope: 'global',
+      homeDirectory: homedir(),
+      refresh: target.refresh,
+      sourceKinds: target.sourceKinds,
+      ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
+    },
+    'discovery'
+  )
   return target.kind === 'wsl'
     ? Object.fromEntries(
-        Object.entries(roots).map(([provider, root]) => [provider, toLinuxPath(root)])
+        Object.entries(roots).map(([provider, root]) => [provider, root && toLinuxPath(root)])
       )
     : roots
 }

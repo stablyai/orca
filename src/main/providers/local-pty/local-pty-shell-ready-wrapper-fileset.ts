@@ -38,6 +38,7 @@ export function getLocalZshWrapperSpec(): ZshStartupHookSpec {
       "# Why: ~/.zshrc can export the user's default OpenCode config after spawn.",
     restores: {
       managedWslCli: true,
+      wslPolytokenProfile: true,
       agentTeamsPath: true,
       remoteCliBinDir: false,
       codexHome: true

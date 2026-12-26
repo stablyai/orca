@@ -32,8 +32,25 @@ import {
 } from '../../../pty/host-env/codex-resume'
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
+import { withPolytokenWslRelayLaunch } from '../../../pty/host-env/polytoken-relay-launch'
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
+
+async function isLiveReattachCandidate(args: PtySpawnHostEnvArgs): Promise<boolean> {
+  if (!args.reattachCandidate || !args.sessionId) {
+    return false
+  }
+  if (args.provider.hasPty?.(args.sessionId) === true) {
+    return true
+  }
+  const probe = args.provider.probePtyLiveness?.(args.sessionId)
+  return probe
+    ? await probe.then(
+        (live) => live === true,
+        () => false
+      )
+    : false
+}
 
 /**
  * Every spawn but a passive restore is a launch someone asked for, so its prep may start the WSL
@@ -41,18 +58,34 @@ import { clearProviderPtyState } from '../provider/state-cleanup'
  */
 export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const target = args.codexSelectionTarget
+  const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   return runAsWslLaunchUserAct(
     {
       isWsl: target.runtime === 'wsl',
       passiveRestore: args.wslPassiveRestore === true,
       distro: args.expectedWslDistro || target.wslDistro?.trim() || null
     },
-    () => resolvePtySpawnHostEnvForAct(args)
+    () =>
+      withPolytokenWslRelayLaunch(
+        {
+          enabled: isWsl && args.isDaemonHostSpawn && !args.preAdopted && !args.attachOnlyView,
+          ptyId: args.sessionId,
+          launchAgent: args.launchAgent,
+          env: args.env,
+          isValidPtyId: (id) => isSafePtySessionId(id, getAppEnvironment().getPath('userData')),
+          isLiveReattach: () => isLiveReattachCandidate(args)
+        },
+        (launchSignal) => resolvePtySpawnHostEnvForAct(args, launchSignal)
+      )
   )
 }
 
-async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
+async function resolvePtySpawnHostEnvForAct(
+  args: PtySpawnHostEnvArgs,
+  launchSignal?: AbortSignal
+): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
+  const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
   const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
   const codexResumePreparation = skipResumePrep
@@ -122,7 +155,6 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     await ensureCodexStateDbBackfillRecoveryStarted(selectedCodexHomePath)
   }
   args.mark?.('codex_home')
-  const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
   const hooks = ptyHookSettings(args.isDaemonHostSpawn ? deps.getSettings : undefined, isWsl)
   const ptySettings = hooks.settings
@@ -172,6 +204,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       isWsl,
       distro: wslDistro,
       codexHomePath: selectedCodexHomePath,
+      launchEnv: baseEnv,
+      launchSignal,
       launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
       launchCommand
     })

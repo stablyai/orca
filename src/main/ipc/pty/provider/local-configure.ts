@@ -2,6 +2,7 @@ import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-ho
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
+import { withPolytokenWslRelayLaunch } from '../../../pty/host-env/polytoken-relay-launch'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -51,11 +52,12 @@ export function configureLocalPtyProvider(args: {
     return
   }
   const { runtime, getSettings, getSelectedCodexHomePath, trustedTerminalHandleEnv } = args
-  const buildLocalSpawnEnv: NonNullable<LocalPtyProviderOptions['buildSpawnEnv']> = async (
-    id,
-    baseEnv,
-    ctx
-  ) => {
+  const buildLocalSpawnEnv = async (
+    id: Parameters<NonNullable<LocalPtyProviderOptions['buildSpawnEnv']>>[0],
+    baseEnv: Parameters<NonNullable<LocalPtyProviderOptions['buildSpawnEnv']>>[1],
+    ctx: Parameters<NonNullable<LocalPtyProviderOptions['buildSpawnEnv']>>[2],
+    launchSignal?: AbortSignal
+  ): Promise<Record<string, string>> => {
     if (!ctx?.antigravityAccountPrepared) {
       await prepareAntigravityAccountForTerminalLaunch({
         launchAgent: ctx?.launchAgent,
@@ -91,6 +93,8 @@ export function configureLocalPtyProvider(args: {
       isWsl: ctx?.isWsl === true,
       distro: ctx?.wslDistro,
       codexHomePath: selectedCodexHomePath,
+      launchEnv: ctx?.explicitEnv,
+      launchSignal,
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command
     })
@@ -192,7 +196,16 @@ export function configureLocalPtyProvider(args: {
           passiveRestore: ctx?.wslPassiveRestore === true,
           distro: ctx?.wslDistro
         },
-        async () => buildLocalSpawnEnv(id, baseEnv, ctx)
+        () =>
+          withPolytokenWslRelayLaunch(
+            {
+              enabled: ctx?.isWsl === true,
+              ptyId: id,
+              launchAgent: ctx?.launchAgent,
+              env: ctx?.explicitEnv
+            },
+            (launchSignal) => buildLocalSpawnEnv(id, baseEnv, ctx, launchSignal)
+          )
       ),
     onSpawned: (id, incarnationId) => {
       const worktreeId = ptyWorktreeId.get(id)

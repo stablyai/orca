@@ -21,6 +21,7 @@ import { grokHookService } from '../../grok/hook-service'
 import { hermesHookService } from '../../hermes/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
 import { kimiHookService } from '../../kimi/hook-service'
+import { polytokenHookService } from '../polytoken/hook-service'
 import { kiroHookService } from '../../kiro/hook-service'
 import { dshHookService } from '../../dsh/hook-service'
 import { museHookService } from '../../muse/hook-service'
@@ -35,6 +36,8 @@ type RemoteManagedHookInstallOptions = {
   grokHomeDir?: string
   /** Login-shell KIRO_HOME on the execution host; it replaces ~/.kiro outright. */
   kiroHomeDir?: string
+  polytokenConfigDir?: string
+  canInstallPolytoken?: () => boolean
   claudeVersion?: string
   /** Enabled only for WSL guest installs whose relay hands spooled tool events over on attach. */
   spoolClaudeToolEvents?: boolean
@@ -90,6 +93,16 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
   ['hermes', (sftp, remoteHome) => hermesHookService.installRemote(sftp, remoteHome)],
   ['devin', (sftp, remoteHome) => devinHookService.installRemote(sftp, remoteHome)],
   ['kimi', (sftp, remoteHome) => kimiHookService.installRemote(sftp, remoteHome)],
+  [
+    'polytoken',
+    (sftp, remoteHome, options) =>
+      polytokenHookService.installRemote(
+        sftp,
+        remoteHome,
+        options?.polytokenConfigDir,
+        options?.canInstallPolytoken
+      )
+  ],
   ['muse', (sftp, remoteHome) => museHookService.installRemote(sftp, remoteHome)],
   ['zcode', (sftp, remoteHome) => zcodeHookService.installRemote(sftp, remoteHome)],
   ['dsh', (sftp, remoteHome) => dshHookService.installRemote(sftp, remoteHome)],

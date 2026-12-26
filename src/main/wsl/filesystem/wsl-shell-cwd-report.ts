@@ -1,3 +1,4 @@
+import { WSL_POLYTOKEN_POSIX_RESTORE } from '#shared/shell/wsl/wsl-polytoken-profile'
 import { POSIX_WSL_SHELL_EXIT_FUNCTION } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
 /**
  * A WSL bridge sh/dash/ash pane's ENV file (read once, by interactive shells only, after the login
@@ -25,6 +26,7 @@ else
   unset ENV ORCA_WSL_USER_ENV
 fi
 if [ -n "\${WSL_DISTRO_NAME:-}" ]; then
+${WSL_POLYTOKEN_POSIX_RESTORE}
   __orca_wsl_cwd_report() {
     LC_ALL=C
     __orca_p=$PWD

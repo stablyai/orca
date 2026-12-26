@@ -21,6 +21,7 @@ import { isWslHookRelayConnectionId } from '#shared/agent-hook-listener/transpor
 import { getAgentResumeArgv } from '#shared/agent-launch/startup/agent-resume-argv'
 import {
   type AgentProviderSessionMetadata,
+  isResumableTuiAgent,
   normalizeAgentProviderSession
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
@@ -278,10 +279,15 @@ export function observeLiveWslHook(
   }
 }
 
-// Remote identity-only rows are a Pi contract; dismissed rows use a separate retained marker.
-export function isValidPiProviderSessionOnly(
+// Only accept idle identities with a usable resume locator.
+export function isValidProviderSessionOnly(
   providerSession: AgentProviderSessionMetadata | undefined,
   agentType: AgentType | undefined
 ): boolean {
-  return Boolean(providerSession && agentType === 'pi' && getAgentResumeArgv('pi', providerSession))
+  return Boolean(
+    providerSession &&
+    isResumableTuiAgent(agentType) &&
+    (agentType === 'pi' || agentType === 'polytoken') &&
+    getAgentResumeArgv(agentType, providerSession)
+  )
 }

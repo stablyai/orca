@@ -21,6 +21,14 @@ export function taskPolicyRecipeArgs(
       options.binary
     )
   }
+  if (agent === 'polytoken') {
+    // A wrapper's -- starts the CLI invocation; a recipe's -- ends option parsing.
+    const start = options.isPrefix ? args.indexOf('--') + 1 : 0
+    return [
+      ...args.slice(0, start),
+      ...compactRecipeOptions(args.slice(start), ['--facet', '--facets-dir', '--working-dir'])
+    ]
+  }
   if (agent === 'jcode') {
     return compactRecipeOptions(args, ['--tool-profile', '--tools'])
   }

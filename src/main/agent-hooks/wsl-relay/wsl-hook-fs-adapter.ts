@@ -1,6 +1,8 @@
 // Adapt the guest fs bridge to SFTP so WSL can reuse SSH hook installers over the existing relay.
 import type { SFTPWrapper, Stats } from 'ssh2'
 
+import { polytokenLaunchRoots } from '../polytoken/polytoken-launch-roots'
+import { createWslPolytokenInstallGuard } from './wsl-polytoken-install-guard'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {
   buildManagedHookDetectionCommands,
@@ -29,6 +31,10 @@ export async function installWslGuestHooks(options: {
   distro: string
   installHooks: typeof installRemoteManagedAgentHooks
   settings: ManagedHookDetectionSettings
+  getSettings?: () => ManagedHookDetectionSettings
+  onPolytokenCancelled?: () => void
+  polytokenProfiles?: Set<string>
+  onLaunchProfile?: (profile: string) => void
   warn: (message: string) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
@@ -36,21 +42,22 @@ export async function installWslGuestHooks(options: {
 }): Promise<void> {
   const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
     options
+  const polytoken = createWslPolytokenInstallGuard(options)
   const emit = (outcome: WslHookInstallProps) => {
     try {
       options.onOutcome?.(outcome)
     } catch {}
   }
-  let agents
-  let claudeVersion: string | null = null
+  let detected
   try {
-    const detected = readManagedHookDetectionResult(
+    detected = readManagedHookDetectionResult(
       await mux.request('preflight.detectAgents', {
-        commands: buildManagedHookDetectionCommands(settings, 'linux')
+        commands: buildManagedHookDetectionCommands(settings, 'linux').filter(({ id }) =>
+          id === 'polytoken' ? polytoken.allowed : !options.onLaunchProfile
+        ),
+        ...(polytoken.allowed ? { polytokenConfigEnv: polytokenLaunchRoots(settings) } : {})
       })
     )
-    agents = detected.agents
-    claudeVersion = detected.claudeVersion
   } catch (error) {
     warn(`[agent-hooks] WSL agent detection for '${distro}' failed: ${errorMessage(error)}`)
     emit({
@@ -61,6 +68,10 @@ export async function installWslGuestHooks(options: {
     })
     return
   }
+  const { claudeVersion, polytokenConfigDir } = detected
+  const agents = options.onLaunchProfile
+    ? detected.agents.filter((id) => id === 'polytoken')
+    : detected.agents
   if (agents.length === 0) {
     return
   }
@@ -114,7 +125,9 @@ export async function installWslGuestHooks(options: {
     }
   }
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
-  const remoteAgents = agents.filter((agent) => agent !== 'codex')
+  const remoteAgents = agents.filter(
+    (agent) => agent !== 'codex' && (agent !== 'polytoken' || polytoken.canInstall())
+  )
   const noteMissingRemoteAgents = (seen?: Set<string>) => {
     for (const a of remoteAgents) {
       if (!seen?.has(a)) {
@@ -126,6 +139,9 @@ export async function installWslGuestHooks(options: {
   try {
     results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
       agents: remoteAgents,
+      ...(remoteAgents.includes('polytoken')
+        ? { polytokenConfigDir, canInstallPolytoken: polytoken.canInstall }
+        : {}),
       ...(claudeVersion ? { claudeVersion } : {}),
       spoolClaudeToolEvents: true
     })
@@ -134,6 +150,7 @@ export async function installWslGuestHooks(options: {
     emit(finalize('installer_threw'))
     throw error
   }
+  polytoken.finish(results)
   let failed = 0
   const seen = new Set<string>()
   for (const s of results) {
@@ -217,6 +234,16 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
   }
 
   const adapter = {
+    async publishGuarded(src: string, dst: string, expected: string | null): Promise<boolean> {
+      return new Promise((resolve, reject) => {
+        call<{ published: boolean }, boolean>(
+          WSL_HOOK_FS_METHODS.publishGuarded,
+          { src, dst, expected },
+          (error, published) => (error ? reject(error) : resolve(published === true)),
+          (result) => result.published
+        )
+      })
+    },
     readFile(path: string, _encoding: unknown, callback: SftpCallback<string>): void {
       call<{ content: string }, string>(
         WSL_HOOK_FS_METHODS.readFile,

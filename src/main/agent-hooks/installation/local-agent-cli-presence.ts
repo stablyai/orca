@@ -1,8 +1,8 @@
 import { homedir } from 'node:os'
 import path from 'node:path'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { managedHookOverrideToken } from './managed-hook-detection-commands'
 import {
-  extractExecutableToken,
   hasPathSeparatorToken,
   isSafeExecutableBasename
 } from '../../../shared/agent-launch/installation/managed-agent-command-token'
@@ -106,14 +106,6 @@ function candidateFileNames(
     return [candidate]
   }
   return windowsPathExts(pathExt).map((suffix) => `${candidate}${suffix}`)
-}
-
-function overrideTokenForAgent(
-  settings: CommandOverrideSettings,
-  target: Pick<ManagedAgentHookTarget, 'tuiAgent'>,
-  platform: NodeJS.Platform
-): string | null {
-  return extractExecutableToken(settings?.agentCmdOverrides?.[target.tuiAgent], { platform })
 }
 
 function expandHomePathToken(token: string, platform: NodeJS.Platform, homeDir: string): string {
@@ -241,7 +233,7 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
         candidates.add(candidate)
       }
     }
-    const override = overrideTokenForAgent(settings, target, platform)
+    const override = managedHookOverrideToken(settings, target.tuiAgent, platform)
     if (override && !hasPathSeparatorToken(override)) {
       candidates.add(override)
     }
@@ -259,7 +251,7 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   }
   const result: LocalCliPresenceByAgent<K> = {}
   for (const target of targets) {
-    const override = overrideTokenForAgent(settings, target, platform)
+    const override = managedHookOverrideToken(settings, target.tuiAgent, platform)
     if (override && hasPathSeparatorToken(override)) {
       const expanded = expandHomePathToken(override, platform, homeDir)
       if (!isPlatformAbsolutePath(expanded, platform)) {

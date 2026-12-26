@@ -51,7 +51,8 @@ export class RuntimeAgentLaunchPreparation {
       await reconcileManagedAgentHooksForLaunch(
         () => store.getSettings(),
         resolvedLaunch.launchAgent,
-        () => Boolean(resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl)
+        () => Boolean(resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl),
+        resolvedLaunch.launchConfig
       )
     }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.host.getAccounts())

@@ -9,6 +9,7 @@ import { ensureOpenCodeStartupPromptForLaunch } from '../../opencode/startup-pro
 import { mimoCodeHookService } from '../../mimo/hook-service'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getLoadedWslHookRelayManager } from '../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
+import { forwardWslPolytokenProfile } from '../shell-startup/wsl-orca-env'
 import { wslInteropHealthMonitor } from '../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar-extension-service'
 import {
@@ -285,6 +286,9 @@ export function buildPtyHostEnv(
   delete baseEnv.ORCA_WSL_CLI_DIR
   // WSL wrapper state and development CLI routing require the owning instance's userData root.
   if (opts.isWsl) {
+    if (opts.launchAgent === 'polytoken') {
+      forwardWslPolytokenProfile(baseEnv, opts.explicitEnv)
+    }
     wslInteropHealthMonitor.noteActivity(opts.wslDistro ?? null)
     baseEnv.ORCA_USER_DATA_PATH = opts.userDataPath
     // Advertise the managed WSL CLI name for agent guidance.
@@ -299,11 +303,7 @@ export function buildPtyHostEnv(
     }
     delete baseEnv.ORCA_CLI_COMMAND
   }
-  const cliLauncher = prependOrcaCliDirToChildPath(baseEnv, {
-    isPackaged: opts.isPackaged,
-    userDataPath: opts.userDataPath,
-    resourcesPath: opts.resourcesPath
-  })
+  const cliLauncher = prependOrcaCliDirToChildPath(baseEnv, opts)
   recordWindowsPtyCliPathPrefix(baseEnv, opts.isWsl ? null : cliLauncher)
   appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
     includeCodexAppFallback: !opts.isWsl

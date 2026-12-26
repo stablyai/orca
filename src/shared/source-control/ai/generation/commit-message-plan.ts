@@ -36,6 +36,7 @@ import {
   openCodeGenerationLauncherBoundary,
   mergeOpenCodeGenerationArgs
 } from '../../../text-generation/launch/opencode-generation-command'
+import { polytokenTextFacet } from './polytoken-text-facet'
 import { buildAntigravityGenerationInput } from '../../../text-generation/output/antigravity-generation-stream'
 
 // Share pure request/prompt-to-spawn validation and argv planning between local main and SSH JSON-RPC generators.
@@ -61,7 +62,13 @@ export type CommitMessagePlan<Argument = string> = {
   /** Execution-host-owned prompt attachment, materialized only when starting the process. */
   promptFile?: { content: string; argIndex: number }
   /** Task-owned UTF-8 policy artifacts, materialized on the execution host. */
-  taskFiles?: { name: string; content: string; argIndex?: number; interpolateDirectory?: boolean }[]
+  taskFiles?: {
+    name: string
+    content: string
+    argIndex?: number
+    interpolateDirectory?: boolean
+    directoryArgIndices?: number[]
+  }[]
   policyProbeArgs?: string[]
   /** True when the run carries zero workspace/tool authority (e.g. dictation cleanup). */
   toolFree?: boolean
@@ -254,6 +261,9 @@ export function planCommitMessageGeneration(
               argIndex: merged.prefixArgs.length + merged.generatedArgs.length - 1
             }
           }
+        : {}),
+      ...(input.agentId === 'polytoken'
+        ? { taskFiles: [polytokenTextFacet(merged.generatedArgs, merged.prefixArgs.length)] }
         : {}),
       ...(systemPromptArgIndex !== -1 && input.systemPrompt
         ? {

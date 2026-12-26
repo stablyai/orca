@@ -1,3 +1,5 @@
+import { polytokenOverrideExecutable } from '#shared/agent-launch/startup/polytoken-launch-command'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   extractExecutableToken,
@@ -13,11 +15,25 @@ export type ManagedHookDetectionSettings = Partial<
   Pick<
     GlobalSettings,
     | 'agentCmdOverrides'
+    | 'agentDefaultEnv'
     | 'disabledTuiAgents'
     | 'agentStatusHooksEnabled'
+    | 'agentHookAdmission'
     | 'claudeSubagentNavigationEnabled'
   >
 > | null
+
+export function managedHookOverrideToken(
+  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> | null | undefined,
+  agent: TuiAgent,
+  platform: NodeJS.Platform
+): string | null {
+  const command = settings?.agentCmdOverrides?.[agent]
+  if (agent === 'polytoken' && command && platform !== 'win32') {
+    return polytokenOverrideExecutable(command)
+  }
+  return extractExecutableToken(command, { platform })
+}
 
 export function buildManagedHookDetectionCommands(
   settings: ManagedHookDetectionSettings,
@@ -27,9 +43,7 @@ export function buildManagedHookDetectionCommands(
   return MANAGED_AGENT_HOOK_TARGETS.filter((target) => !disabled.has(target.tuiAgent)).flatMap(
     (target) => {
       const commands = new Set(target.executableCandidates)
-      const override = extractExecutableToken(settings?.agentCmdOverrides?.[target.tuiAgent], {
-        platform
-      })
+      const override = managedHookOverrideToken(settings, target.tuiAgent, platform)
       if (override && isSafeOverrideExecutableToken(override)) {
         commands.add(override)
       }
@@ -55,6 +69,7 @@ export function detectedManagedHookAgents(values: unknown): AgentHookTarget[] {
 export function readManagedHookDetectionResult(value: unknown): {
   agents: AgentHookTarget[]
   claudeVersion: string | null
+  polytokenConfigDir?: string
 } {
   if (value === null || typeof value !== 'object') {
     return { agents: [], claudeVersion: null }
@@ -67,6 +82,9 @@ export function readManagedHookDetectionResult(value: unknown): {
       : null
   return {
     agents,
+    ...('polytokenConfigDir' in value && typeof value.polytokenConfigDir === 'string'
+      ? { polytokenConfigDir: value.polytokenConfigDir }
+      : {}),
     claudeVersion: parseClaudeCliVersionOutput(
       typeof rawClaudeVersion === 'string' ? rawClaudeVersion : null
     )

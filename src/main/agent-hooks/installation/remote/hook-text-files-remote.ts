@@ -21,6 +21,18 @@ import {
   stat
 } from './hook-sftp-operations'
 
+export type GuardedHookPublisher = (
+  src: string,
+  dst: string,
+  expected: string | null
+) => Promise<boolean>
+
+type RemoteWriteOptions = {
+  computedFrom: string | null
+  publish?: GuardedHookPublisher
+  shouldContinue?: () => boolean
+}
+
 export async function readTextFileRemote(
   sftp: SFTPWrapper,
   remotePath: string
@@ -90,7 +102,7 @@ export async function writeTextFileRemoteAtomic(
   sftp: SFTPWrapper,
   remotePath: string,
   content: string,
-  options?: { computedFrom: string | null }
+  options?: RemoteWriteOptions
 ): Promise<boolean> {
   await mkdirpRemote(sftp, dirnamePosix(remotePath))
   try {
@@ -124,7 +136,7 @@ async function replaceTextFile(
   target: string,
   content: string,
   mode: number,
-  options?: { computedFrom: string | null }
+  options?: RemoteWriteOptions
 ): Promise<boolean> {
   const tmp = `${dirnamePosix(target)}/.${Date.now()}-${randomUUID()}.tmp`
   try {
@@ -137,6 +149,12 @@ async function replaceTextFile(
     // Last check before publish; only this round trip is left for a save to slip through.
     if (options && (await readTextFileRemote(sftp, remotePath)) !== options.computedFrom) {
       return false
+    }
+    if (options?.shouldContinue?.() === false) {
+      return false
+    }
+    if (options?.publish) {
+      return await options.publish(tmp, target, options.computedFrom)
     }
     if (options?.computedFrom === null) {
       try {

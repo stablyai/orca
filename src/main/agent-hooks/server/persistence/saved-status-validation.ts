@@ -24,7 +24,7 @@ import {
   fromSavedAgentPresence,
   withoutUncheckablePresenceProcess
 } from '../exits/windows-hook-agent-process'
-import { isValidPiProviderSessionOnly } from '../ingest/remote-envelope-normalization'
+import { isValidProviderSessionOnly } from '../ingest/remote-envelope-normalization'
 import type { AgentHookAuthorityEvidence } from '../panes/launch-authority'
 import { isValidPaneKey } from '../panes/pane-cache-keys'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
@@ -141,7 +141,7 @@ export function sanitizeHydratedEntry(
   )
   if (
     providerSessionOnly &&
-    !isValidPiProviderSessionOnly(providerSession, payload.agentType) &&
+    !isValidProviderSessionOnly(providerSession, payload.agentType) &&
     !validRetainedIdentity
   ) {
     return null

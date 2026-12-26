@@ -111,7 +111,7 @@ export class HookRequestHandler {
         return
       }
       const source = resolveHookSource(pathname)
-      if (!source) {
+      if (!source || (source === 'polytoken' && process.platform === 'win32')) {
         respond(res, 404)
         return
       }

@@ -280,6 +280,8 @@ export class AgentHookServer {
 
   // Pane authority.
 
+  beginRelayLaunch = this.parts.paneFences.beginRelayLaunch.bind(this.parts.paneFences)
+  commitRelayLaunch = this.parts.paneFences.commitRelayLaunch.bind(this.parts.paneFences)
   resolvePaneAuthorityOwner = (paneKey: string) => this.parts.aliases.resolve(paneKey)
   getHydratedLaunchTokenHashForPaneKey = (paneKey: string) =>
     this.parts.launchAuthority.tokenHashes.get(this.parts.aliases.resolve(paneKey))

@@ -29,7 +29,7 @@ import { trackEmptyPaneKeyHook } from './empty-pane-key-telemetry'
 import type { IncomingAgentHookEvent } from './incoming-hook-event'
 import { settleRelayedClaudeCompact } from './relayed-claude-compact'
 import {
-  isValidPiProviderSessionOnly,
+  isValidProviderSessionOnly,
   normalizeRemoteEnvelopeFields,
   observeLiveWslHook,
   type RemoteAgentStatusEnvelope,
@@ -180,9 +180,15 @@ export class RelayedHookIngest {
       shownRow?.payload
     )
     if (
+      (source === 'polytoken' || normalizedPayload.agentType === 'polytoken') &&
+      (envelope.source !== 'polytoken' || normalizedPayload.agentType !== 'polytoken')
+    ) {
+      return
+    }
+    if (
       envelope.providerSessionOnly === true &&
       !agentPresence?.ended &&
-      !isValidPiProviderSessionOnly(providerSession, normalizedPayload.agentType)
+      !isValidProviderSessionOnly(providerSession, normalizedPayload.agentType)
     ) {
       return
     }

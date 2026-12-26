@@ -20,6 +20,7 @@ import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-def
 import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { insertBeforeAgentArgTerminator } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import { polytokenLaunchCommand } from './polytoken-launch-command'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
   quoteStartupArg,
@@ -99,7 +100,9 @@ export function resolveAgentLaunchCommand(
 ): ResolvedAgentLaunchCommand {
   const override = args.cmdOverrides[args.agent]
   const command =
-    override ||
+    (args.agent === 'polytoken' && override
+      ? polytokenLaunchCommand(override, args.shell)
+      : override) ||
     getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[args.agent], args.platform, {
       isRemote: args.isRemote
     })

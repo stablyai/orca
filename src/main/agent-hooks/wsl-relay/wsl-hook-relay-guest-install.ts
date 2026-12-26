@@ -1,3 +1,5 @@
+import { bindWslPolytokenAdmission } from './wsl-polytoken-launch'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   WSL_HOOK_FS_METHODS,
   wslHookRelayEndpointFilePath
@@ -8,6 +10,7 @@ import type { ManagedHookDetectionSettings } from '../installation/managed-hook-
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
 import { installWslGuestHooks } from './wsl-hook-fs-adapter'
+import { wslPolytokenSettingsKey } from './wsl-polytoken-install-guard'
 import { REINSTALL_MIN_INTERVAL_MS, type WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
@@ -15,7 +18,7 @@ import { openCodePluginSettingsKey } from '../installation/opencode-plugin-setti
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
 
-type GuestInstallDeps = {
+export type GuestInstallDeps = {
   installHooks: typeof installRemoteManagedAgentHooks
   installCodex: WslHookRelayManagerDeps['installCodex']
   managedHookSettings: () => ManagedHookDetectionSettings
@@ -36,6 +39,8 @@ type GuestInstallState = {
   ompStatusExtension?: string
   lastInstallAt?: number
   lastOpenCodeSettings?: string
+  lastPolytokenRoots?: string | null
+  polytokenProfiles?: Set<string>
   // Failed attempts throttle retries without claiming the guest accepted those settings.
   lastAttemptOpenCodeSettings?: string
   lastInstallMux?: SshChannelMultiplexer
@@ -91,7 +96,9 @@ async function installGuestHooksAndPlugins(
   }
   state.lastInstallMux = mux
   state.lastInstallAt = Date.now()
-  state.lastAttemptOpenCodeSettings = openCodePluginSettingsKey(deps.managedHookSettings())
+  const hookSettings = deps.managedHookSettings()
+  state.lastPolytokenRoots = wslPolytokenSettingsKey(hookSettings)
+  state.lastAttemptOpenCodeSettings = openCodePluginSettingsKey(hookSettings)
   await installWslGuestHooks({
     mux,
     guestHome,
@@ -99,7 +106,12 @@ async function installGuestHooksAndPlugins(
     distro: state.distro,
     installHooks: deps.installHooks,
     installCodex: deps.installCodex,
-    settings: deps.managedHookSettings(),
+    settings: hookSettings,
+    getSettings: () => (state.mux === mux && !mux.isDisposed() ? deps.managedHookSettings() : null),
+    polytokenProfiles: state.polytokenProfiles,
+    onPolytokenCancelled: () => {
+      state.lastPolytokenRoots = undefined
+    },
     warn: deps.warn,
     onOutcome
   })
@@ -156,12 +168,14 @@ export async function maybeRerunWslRelayGuestInstall(
       }
       const mux = state.mux
       const guestHome = state.guestHome
-      const settingsKey = openCodePluginSettingsKey(deps.managedHookSettings())
+      const settings = deps.managedHookSettings()
+      const settingsKey = openCodePluginSettingsKey(settings)
       if (
         !mux ||
         !guestHome ||
         mux.isDisposed() ||
         (state.lastInstallMux === mux &&
+          state.lastPolytokenRoots === wslPolytokenSettingsKey(settings) &&
           (waited || Date.now() - (state.lastInstallAt ?? 0) < REINSTALL_MIN_INTERVAL_MS) &&
           (state.lastOpenCodeSettings === settingsKey ||
             state.lastAttemptOpenCodeSettings === settingsKey))
@@ -177,6 +191,19 @@ export async function maybeRerunWslRelayGuestInstall(
   }
 }
 
+export async function finishJoinedWslRelay(
+  deps: GuestInstallDeps,
+  state: WslRelayDistroState,
+  isCurrent: boolean,
+  onOutcome?: (outcome: WslHookInstallProps) => void
+): Promise<WslRelayDistroState | undefined> {
+  if (!isCurrent || !state.connectedAt || !state.mux) {
+    return undefined
+  }
+  await maybeRerunWslRelayGuestInstall(deps, state, onOutcome)
+  return state
+}
+
 export async function installWslRelayGuestFromHome(
   deps: GuestInstallDeps,
   state: WslRelayDistroState,
@@ -184,20 +211,17 @@ export async function installWslRelayGuestFromHome(
   instanceKey: string,
   onOutcome?: (outcome: WslHookInstallProps) => void
 ): Promise<void> {
-  const homeResult = (await mux.request(WSL_HOOK_FS_METHODS.home)) as {
-    ok?: boolean
-    home?: string
-    portFallback?: boolean
-    boundPort?: number
-  }
-  if (homeResult?.ok !== true || typeof homeResult.home !== 'string') {
+  const homeResult = await mux.request(WSL_HOOK_FS_METHODS.home)
+  if (!isPlainRecord(homeResult) || homeResult.ok !== true || typeof homeResult.home !== 'string') {
     throw new Error(`relay for '${state.distro}' returned no home dir`)
   }
   if (homeResult.portFallback === true) {
+    const port = typeof homeResult.boundPort === 'number' ? homeResult.boundPort : 'unknown'
     deps.warn(
-      `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${homeResult.boundPort ?? 'unknown'} (endpoint-file re-coordination)`
+      `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${port} (endpoint-file re-coordination)`
     )
   }
+  bindWslPolytokenAdmission(deps, state, mux, homeResult.polytokenAdmission === 2)
   state.guestHome = homeResult.home
   state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
   await runWslRelayGuestInstall(deps, state, mux, homeResult.home, onOutcome)

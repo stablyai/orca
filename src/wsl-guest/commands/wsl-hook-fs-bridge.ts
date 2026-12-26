@@ -2,6 +2,7 @@
 import { promises as fs } from 'node:fs'
 import { posix } from 'node:path'
 
+import { publishGuardedHookFile } from './wsl-guarded-hook-file'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import {
   WSL_HOOK_FS_METHODS,
@@ -108,6 +109,25 @@ export function registerWslHookFsHandlers(
     async (params): Promise<WslFsResult<{ path: string }>> => {
       try {
         return { ok: true, path: await fs.realpath(scoped(params.path)) }
+      } catch (err) {
+        return failure(err)
+      }
+    }
+  )
+
+  dispatcher.onRequest(
+    WSL_HOOK_FS_METHODS.publishGuarded,
+    async (params): Promise<WslFsResult<{ published: boolean }>> => {
+      try {
+        if (params.expected !== null && typeof params.expected !== 'string') {
+          throw new Error('Missing hook file snapshot')
+        }
+        const published = await publishGuardedHookFile(
+          scoped(params.src),
+          scoped(params.dst),
+          params.expected
+        )
+        return { ok: true, published }
       } catch (err) {
         return failure(err)
       }

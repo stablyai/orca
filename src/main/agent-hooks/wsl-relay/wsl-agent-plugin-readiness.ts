@@ -19,6 +19,8 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   codexHomePath?: string | null
   launchAgent?: TuiAgent
   launchCommand?: string
+  launchEnv?: Record<string, string>
+  launchSignal?: AbortSignal
   settings?: AgentStatusHooksSettings & ClaudeAgentViewSettings
   timeoutMs?: number
   manager?: Pick<
@@ -38,7 +40,11 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     isAgentStatusHooksEnabledForAgent(args.settings, 'claude') &&
     (args.launchAgent === 'claude' ||
       (!args.launchAgent && getAgentLaunchExecutableName(args.launchCommand) === 'claude'))
-  if (kind !== 'pi' && kind !== 'omp' && !claude) {
+  const polytoken =
+    args.launchAgent === 'polytoken' &&
+    Boolean(args.launchSignal) &&
+    isAgentStatusHooksEnabledForAgent(args.settings, 'polytoken')
+  if (kind !== 'pi' && kind !== 'omp' && !claude && !polytoken) {
     return true
   }
   const distro = args.distro ?? null
@@ -47,23 +53,44 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     return false
   }
   const manager = args.manager ?? wslHookRelayManager
+  let enrolled = false
+  const launch =
+    polytoken && args.launchSignal
+      ? {
+          signal: args.launchSignal,
+          command: args.launchCommand,
+          env: args.launchEnv,
+          onEnrolled: () => {
+            enrolled = true
+          }
+        }
+      : kind === 'pi' || kind === 'omp'
+        ? kind
+        : undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
-      manager
-        .ensureForDistro(
-          distro,
-          args.codexHomePath,
-          kind === 'pi' || kind === 'omp' ? kind : undefined
+      manager.ensureForDistro(distro, args.codexHomePath, launch).then(() => {
+        if (!manager.getGuestEndpointFilePath(distro)) {
+          return false
+        }
+        if (polytoken) {
+          if (args.launchSignal?.aborted) {
+            return false
+          }
+          if (!enrolled) {
+            console.warn(
+              '[agent-hooks] WSL relay connected but Polytoken status and resume are unavailable for this launch. Check hook setup and relaunch.'
+            )
+          }
+          return enrolled
+        }
+        return Boolean(
+          claude
+            ? manager.getClaudeAgentView?.(distro)
+            : (kind === 'pi' || kind === 'omp') && manager.getGuestAgentPath(distro, kind)
         )
-        .then(() =>
-          Boolean(
-            manager.getGuestEndpointFilePath(distro) &&
-            (claude
-              ? manager.getClaudeAgentView?.(distro)
-              : (kind === 'pi' || kind === 'omp') && manager.getGuestAgentPath(distro, kind))
-          )
-        ),
+      }),
       new Promise<boolean>((resolve) => {
         timer = setTimeout(() => resolve(false), args.timeoutMs ?? 10_000)
       })

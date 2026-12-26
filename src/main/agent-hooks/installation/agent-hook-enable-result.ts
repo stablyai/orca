@@ -22,7 +22,7 @@ const targets = (names: unknown) =>
 
 export async function readAgentHookRows(store: HookStore, args: unknown) {
   const agents = readAgentHookAdmission(store.getSettings()) ? targets(args) : []
-  const live = agents.length ? await getManagedAgentHookStatuses(agents) : []
+  const live = agents.length ? await getManagedAgentHookStatuses(agents, store.getSettings()) : []
   const settings = store.getSettings()
   return agents.map((agent) => {
     const status =

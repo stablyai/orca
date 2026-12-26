@@ -1,0 +1,4 @@
+#!/bin/sh
+[ "$1" = new ] || exit 2
+printf '\033]0;Polytoken Override\007POLYTOKEN_OVERRIDE_NEW\n[GOLDEN_STUB_AGENT_READY]\n'
+read -r line

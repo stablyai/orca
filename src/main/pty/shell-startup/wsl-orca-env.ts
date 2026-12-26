@@ -13,6 +13,7 @@ import {
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
   SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
 } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { WSL_POLYTOKEN_KEYS } from '#shared/shell/wsl/wsl-polytoken-profile'
 import { SETUP_RUNNER_PATH_ENV_KEYS } from '../../workspace-hooks/setup-hook-env-vars'
 import { getShellReadyWrapperRoot } from '../../providers/local-pty/local-pty-shell-ready-wrapper-root'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
@@ -55,6 +56,28 @@ function applyWslenvPassthrough(
     }
   }
   env.WSLENV = entries.join(WSLENV_ENTRY_SEPARATOR)
+}
+
+export function forwardWslPolytokenProfile(
+  env: Record<string, string>,
+  explicitEnv?: Readonly<Record<string, string>>
+): void {
+  const entries = parseWslenvEntries(env.WSLENV ?? process.env.WSLENV)
+  const saved: string[] = []
+  for (const key of WSL_POLYTOKEN_KEYS) {
+    const value = explicitEnv?.[key]
+    if (value === '' || value?.startsWith('/')) {
+      env[key] = value
+      // Saved paths already name guest directories; /p would translate them a second time.
+      upsertWslenvEntry(entries, `${key}/u`)
+      saved.push(key)
+    }
+  }
+  if (saved.length) {
+    env.ORCA_WSL_POLYTOKEN_KEYS = saved.join(':')
+    upsertWslenvEntry(entries, 'ORCA_WSL_POLYTOKEN_KEYS/u')
+    env.WSLENV = entries.join(WSLENV_ENTRY_SEPARATOR)
+  }
 }
 
 function worktreeSetupWslenvEntries(env: Record<string, string | undefined>): string[] {

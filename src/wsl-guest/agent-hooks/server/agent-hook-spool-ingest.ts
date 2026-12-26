@@ -148,6 +148,7 @@ export class RelaySpoolBacklog {
   }
 
   replayAll(options: {
+    livePolytokenOnly?: boolean
     state: HookListenerState
     metaByPaneKey: Map<string, CachedPaneEnvelopeMeta>
     isPaneSurfaceRetired: (paneKey: string) => boolean
@@ -162,15 +163,21 @@ export class RelaySpoolBacklog {
       isPaneSurfaceRetired: options.isPaneSurfaceRetired,
       dropPane: options.dropPane
     })
+    let count = replayed
     for (const { event, meta } of replayable) {
+      if (options.livePolytokenOnly && meta.source === 'polytoken') {
+        continue
+      }
+      count++
       void options.checkAgentPresence(event.paneKey)
       options.forward(buildCachedPaneReplayEnvelope({ event, meta }))
     }
-    return replayed + replayable.length
+    return count
   }
 }
 
 type RelayHookSpoolHost = {
+  livePolytokenOnly?: boolean
   isCurrent?: () => boolean
   providerNormalization?: RelayProviderHookNormalization
   checkAgentPresence?: (paneKey: string) => Promise<void>
@@ -196,7 +203,10 @@ export function ingestRelayHookSpoolRecord(
   env: string,
   host: RelayHookSpoolHost
 ): Promise<void> | void {
-  if (!isAgentHookSource(record.source)) {
+  if (
+    !isAgentHookSource(record.source) ||
+    (host.livePolytokenOnly && record.source === 'polytoken')
+  ) {
     return
   }
   const body = buildSpoolHookBody(record)

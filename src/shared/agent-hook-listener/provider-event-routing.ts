@@ -20,6 +20,7 @@ import { extractCommandCodeToolFields } from './providers/command-code/command-c
 import { isGrokEvent } from './provider-event-names'
 import { extractGrokToolFields } from './providers/grok/grok-tool-fields'
 import { extractHermesToolFields } from './providers/hermes/hermes-tool-fields'
+import { extractPolytokenToolFields } from './providers/polytoken/polytoken-events'
 import { extractJcodeToolFields } from './providers/jcode/jcode-tool-fields'
 import { extractKiroToolFields } from './providers/kiro/kiro-tool-fields'
 
@@ -80,6 +81,8 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
     case 'devin':
       // Devin handles SessionStart early; UserPromptSubmit is its turn boundary.
       return eventName === 'UserPromptSubmit'
+    case 'polytoken':
+      return eventName === 'pre_user_prompt'
     case 'jcode':
       // jcode turn_start precedes generation; session_start clears caches on its separate early path.
       return eventName === 'turn_start'
@@ -130,6 +133,8 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
       return normalizeCopilotEventName(eventName) === 'Stop'
     case 'hermes':
       return eventName === 'post_llm_call'
+    case 'polytoken':
+      return eventName === 'stop'
     case 'jcode':
       return eventName === 'turn_end'
     case 'opencode':
@@ -261,6 +266,8 @@ export function extractToolFields(
       return extractHermesToolFields(eventName, hookPayload)
     case 'devin':
       return extractClaudeToolFields(eventName, hookPayload)
+    case 'polytoken':
+      return extractPolytokenToolFields(eventName, hookPayload)
     case 'jcode':
       return extractJcodeToolFields(eventName, hookPayload)
     case 'kiro':

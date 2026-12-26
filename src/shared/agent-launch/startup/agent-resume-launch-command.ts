@@ -1,3 +1,4 @@
+import { polytokenResumeCommand } from './polytoken-launch-command'
 import type { ResumableTuiAgent } from '../../agent-session/lifecycle/agent-session-resume'
 import { agentRequiredValueOptions } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
@@ -36,9 +37,13 @@ export function buildAgentResumeLaunchCommand(
   baseCommand: string,
   resumeArgv: readonly string[],
   shell: AgentStartupShell,
-  keepForkArg = false
-): string {
+  keepForkArg = false,
+  configuredCommand?: string
+): string | undefined {
   const argv = resumeArgv.slice(1)
+  if (agent === 'polytoken') {
+    return polytokenResumeCommand(baseCommand, argv, shell, configuredCommand)
+  }
   if (agent === 'claude') {
     return buildClaudeResumeLaunchCommand(baseCommand, argv, shell, keepForkArg)
   }

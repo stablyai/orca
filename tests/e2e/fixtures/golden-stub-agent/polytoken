@@ -1,0 +1,4 @@
+#!/bin/sh
+[ "$1" = new ] || exit 2
+shift
+exec "$(dirname "$0")/golden-stub-agent" "$@"

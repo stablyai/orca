@@ -1,3 +1,5 @@
+import { POLYTOKEN_TASK_DIRECTORY } from './polytoken-text-facet'
+import { parsePolytokenModelList } from './polytoken-model-list'
 import type { GenerationArgument } from './generation-argument'
 import {
   OMP_MODEL_LIST_ARGS,
@@ -126,6 +128,34 @@ export type CommitMessageAgentCapability = {
 }
 
 export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageAgentSpec>> = {
+  polytoken: {
+    id: 'polytoken',
+    label: 'Polytoken',
+    binary: 'polytoken',
+    promptDelivery: 'stdin',
+    modelFlag: [{ aliases: ['--model'] }],
+    effortFlag: [{ aliases: ['--model'], modelVariant: true }],
+    buildArgs: ({ model, thinkingLevel }) => [
+      '--working-dir',
+      POLYTOKEN_TASK_DIRECTORY,
+      'exec',
+      '--facet',
+      'orca-text',
+      '--facets-dir',
+      POLYTOKEN_TASK_DIRECTORY,
+      ...(model && model !== 'default'
+        ? ['--model', thinkingLevel ? `${model}(${thinkingLevel})` : model]
+        : [])
+    ],
+    modelSource: 'dynamic',
+    modelDiscovery: {
+      binary: 'polytoken',
+      args: ['models', '--format', 'json'],
+      parse: parsePolytokenModelList
+    },
+    models: [{ id: 'default', label: 'Config default' }],
+    defaultModelId: 'default'
+  },
   omp: {
     id: 'omp',
     label: 'OMP',
@@ -198,6 +228,7 @@ export function resolveWorkspaceTextAgent(
   disabledTuiAgents?: Iterable<unknown> | null
 ): TuiAgent | null {
   return isTuiAgent(agent) &&
+    agent !== 'polytoken' &&
     isTuiAgentEnabled(agent, disabledTuiAgents) &&
     getCommitMessageAgentSpec(agent) &&
     !isNamingOnlyTextAgent(agent)
@@ -212,6 +243,10 @@ export function resolveCommitMessageAgentChoice(
 ): CommitMessageAgentChoice | null {
   if (configuredAgentId) {
     return configuredAgentId
+  }
+  // Choosing a terminal default isn't consent to send text or staged changes to Polytoken.
+  if (defaultTuiAgent === 'polytoken') {
+    return null
   }
   if (
     defaultTuiAgent &&
@@ -237,7 +272,7 @@ export function getCommitMessageModel(
   return {
     id: modelId,
     label: labelFromModelId(modelId),
-    ...withOpenAiThinking(modelId)
+    ...(agentId === 'polytoken' ? {} : withOpenAiThinking(modelId))
   }
 }
 

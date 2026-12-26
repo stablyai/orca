@@ -40,7 +40,9 @@ export function readSourceControlAiModelChoiceForHost(
 /** The workspace's agent, unless an agent is chosen or arguments, a model or an effort were saved for the default one. */
 export function resolveUnchosenWorkspaceAgent(args: {
   workspaceAgent?: string
-  settings: Partial<Pick<GlobalSettings, 'commitMessageAi' | 'disabledTuiAgents'>>
+  settings: Partial<
+    Pick<GlobalSettings, 'commitMessageAi' | 'defaultTuiAgent' | 'disabledTuiAgents'>
+  >
   source: SourceControlAiSettings
   repoOverrides: RepoSourceControlAiOverrides | null | undefined
   operation: AiTextOperation
@@ -55,7 +57,8 @@ export function resolveUnchosenWorkspaceAgent(args: {
     recipe.agentId ||
     source.agentId ||
     source.actions?.[operation]?.agentId ||
-    recipe.agentArgs?.trim()
+    recipe.agentArgs?.trim() ||
+    settings.defaultTuiAgent === 'polytoken'
   ) {
     return null
   }

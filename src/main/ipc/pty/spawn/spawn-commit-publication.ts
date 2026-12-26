@@ -137,6 +137,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     !result.isReattach &&
     result.agentSessionEnsure?.disposition !== 'adopted'
   ) {
+    agentHookServer.commitRelayLaunch(rememberedPaneKey, result.id)
     const providerSession =
       !input.resumeArgvDropped && normalizeAgentProviderSession(args.resumeProviderSession)
     agentHookServer.retireSleepingPaneOnSpawn(
