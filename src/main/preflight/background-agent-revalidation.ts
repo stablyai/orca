@@ -1,6 +1,6 @@
 import { refreshAtRestCommandContext } from '../native-chat/agent-session-wire/options/at-rest-command-context'
 import { captureHostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
-import type { PreflightRuntimeContext } from '../ipc/preflight/preflight-runtime-target'
+import type { PreflightRuntimeContext } from './preflight-runtime-target'
 import {
   cachedPersistedWindowsPathSegments,
   hasCachedPersistedWindowsPath
@@ -144,7 +144,7 @@ export function recordExplicitNativeAgentRefresh(
   }
 }
 
-/** Coalesced passive revalidation on the native host using cached PATH (0 login shells / 0 registry refreshes). */
+/** Coalesced passive revalidation on the native host using cached PATH: 0 registry refreshes, and one login-shell retry after a failed read. */
 export async function revalidateNativeAgentsInBackground(
   context: PreflightRuntimeContext | undefined,
   options: InstalledAgentDetectionOptions | undefined,
@@ -184,8 +184,8 @@ export async function revalidateNativeAgentsInBackground(
               pathFailureReason: hydrated ? 'none' : 'empty_path'
             }
           })()
-        : // hydrateShellPath({ force: false }) caches both ok and failed results, avoiding repeated login-shell spawns.
-          await refreshShellPathAndDetectAgents(context, scanOptions, false)
+        : // Retry a failed login-shell read once; it would otherwise hide its agents until an explicit refresh.
+          await refreshShellPathAndDetectAgents(context, scanOptions, 'if-failed')
     if (isHydrationIncomplete(result, previousAgents)) {
       return result
     }

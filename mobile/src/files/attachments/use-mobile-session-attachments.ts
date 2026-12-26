@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { useCallback, useEffect } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
 import {
@@ -17,42 +18,47 @@ import {
 } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useMobileAttachmentInputLeaseGate } from './use-mobile-attachment-input-lease-gate'
 import { useMobileTerminalPaste } from '../../terminal/session/input-controls/use-mobile-terminal-paste'
-import type { MobileSessionAccessorySelectionModel } from '../../terminal/session/accessory-keys/use-mobile-session-accessory-selection'
 
-export function useMobileSessionAttachments(scope: MobileSessionAccessorySelectionModel) {
+export function useMobileSessionAttachments(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'terminalState'
+    | 'diffNotes'
+    | 'sheets'
+    | 'connectionRefs'
+    | 'streams'
+    | 'selection'
+    | 'liveInput'
+    | 'hostFeatures'
+    | 'feedback'
+    | 'nativeChat'
+    | 'terminalWebview'
+    | 'accessorySelection'
+  >
+) {
+  const { worktreeId, hostId } = scope.route
+  const { client, connState, hostCapabilities } = scope.connection
+  const { activeHandle, activeSessionTabIdRef } = scope.tabState
+  const { pendingDiffNotesDelivery } = scope.diffNotes
+  const { showCreateTabDrawer } = scope.sheets
+  const { selectModeActive, setCanPaste, terminalsLoaded } = scope.terminalState
+  const { ptyModesRef, terminalRefs } = scope.streams
+  const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
+  const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
+  const { flushPendingLiveInputBeforeExternalSend, canSend } = scope.liveInput
+  const { showToast } = scope.feedback
   const {
-    worktreeId,
-    client,
-    connState,
-    hostCapabilities,
-    activeHandle,
-    pendingDiffNotesDelivery,
-    showCreateTabDrawer,
-    selectModeActive,
-    setCanPaste,
-    ptyModesRef,
-    deviceTokenRef,
-    clientRef,
-    connStateRef,
-    terminalRefs,
-    activeHandleRef,
-    activeSessionTabTypeRef,
-    flushPendingLiveInputBeforeExternalSend,
-    canSend,
-    showToast,
     nativeChatScopeKey,
     nativeChatSendError,
     nativeChatInputLeaseReadyRef,
     nativeChatInputLeaseReady,
-    nativeChatController,
-    getActiveWorktreeConnectionId,
-    refreshCanPaste,
-    activeSessionTab,
-    activeSessionTabIdRef,
-    agentSessionHostSupport,
-    hostId,
-    terminalsLoaded
-  } = scope
+    nativeChatController
+  } = scope.nativeChat
+  const { getActiveWorktreeConnectionId, refreshCanPaste } = scope.accessorySelection
+  const { agentSessionHostSupport } = scope.hostFeatures
   const clipboardContents = useClipboardReader().contents
   const agent = resolveMobileImageAttachmentAgent(
     activeSessionTab,
@@ -65,8 +71,8 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     [terminalRefs]
   )
   const handlePaste = useMobileTerminalPaste({
-    sendTerminalUserInput: scope.sendTerminalUserInput,
-    sendTerminalUserInputChunks: scope.sendTerminalUserInputChunks,
+    sendTerminalUserInput: scope.terminalWebview.sendTerminalUserInput,
+    sendTerminalUserInputChunks: scope.terminalWebview.sendTerminalUserInputChunks,
     client,
     agent,
     activeHandle,
@@ -207,6 +213,3 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     nativeChatStructuredComposer
   }
 }
-
-export type MobileSessionAttachmentsModel = MobileSessionAccessorySelectionModel &
-  ReturnType<typeof useMobileSessionAttachments>

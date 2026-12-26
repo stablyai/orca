@@ -10,13 +10,6 @@ import {
 import { manifestSchemas, type ManifestSchemas } from './json-manifest-schema'
 import { readJsonSchemaFile } from './json-schema-file-reader'
 
-export {
-  matchCatalogSchemaUrl,
-  matchesSchemaStorePattern,
-  parseJsonSchemaCatalog,
-  toJsonSchemaFileMatch
-} from './json-schema-catalog'
-
 const CATALOG_URI = 'https://www.schemastore.org/api/json/catalog.json'
 const LOCAL_SCHEMA_RESET_DEBOUNCE_MS = 400
 

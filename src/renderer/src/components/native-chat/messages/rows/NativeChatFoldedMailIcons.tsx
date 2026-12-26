@@ -1,13 +1,13 @@
 import { senderBotMark } from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar, CarriedBotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { overlapCutoutMask } from '@/lib/overlap-cutout-mask'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { isSelfNamedScriptSender } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
 import { mailSenderKey } from '../../../../../../shared/agent-session/view/messages/mail-message-sender'
-import { useAgentMessageSenderBot } from '../agent-senders/native-chat-agent-message-sender-label'
+import { useAgentMessageSenderBot } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 
 const STACK_SIZE = 18

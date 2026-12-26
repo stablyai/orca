@@ -1,6 +1,5 @@
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
 import { CodexOpenTextItems } from './codex-open-text-items'
-import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { codexJournalItem } from '../items/codex-structured-item-translation'
 import {
@@ -39,10 +38,13 @@ import {
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readCodexDispatchEcho } from '../turns/codex-dispatch-receipt-correlation'
-import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
+import {
+  codexCompletedItem,
+  interruptedCodexItemBody,
+  withCodexItemLifecycle
+} from '../items/codex-unfinished-item-body'
 import {
   endedJournalReasoning,
-  withJournalReasoningLifecycle,
   type JournalReasoningLifecycle
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
@@ -110,6 +112,9 @@ export class CodexJournalItems {
     const turnId = readCodexTurnId(event.params) ?? this.activeTurn(event.threadId)
     // A running tool keeps the row it streams to (a seeded one's own, even once out of the cache).
     const tracked = this.activeItems.get(codexStructuredItemKey(event.threadId, item.id))?.identity
+    if (typeof event.helperSnapshot === 'string' && tracked) {
+      return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
+    }
     const identity =
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
     // Count echoes for stable resume ordinals, but user bubbles come from submissions.
@@ -121,7 +126,7 @@ export class CodexJournalItems {
         ...(echo ? { dispatchEcho: echo } : {})
       }
     }
-    if (item.type === 'contextCompaction' && event.method === 'item/started') {
+    if (event.method === 'item/started' && ['contextCompaction', 'imageView'].includes(item.type)) {
       return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
     }
     const itemKey = codexStructuredItemKey(event.threadId, item.id)
@@ -134,7 +139,7 @@ export class CodexJournalItems {
           ? // Without a recorded start, completion cannot establish a duration.
             endedJournalReasoning(active?.startedAt === undefined ? undefined : receivedAt)
           : { state: 'running' }
-    const translated = withItemLifecycle(
+    const translated = withCodexItemLifecycle(
       codexCompletedItem(
         codexJournalItem(item, this.helperName, active?.item),
         active,
@@ -168,27 +173,19 @@ export class CodexJournalItems {
     const startedAt = event.method === 'item/completed' ? active?.startedAt : receivedAt
     const admission = appendCodexTranslatedItem(
       this.deps.sink,
-      event.method,
+      event,
       identity,
-      translated,
+      translated.body,
       {
         ...this.deps.attributionFor(event.threadId, turnId),
         ...(startedAt === undefined ? {} : { observedAt: startedAt })
-      }
+      },
+      turnId,
+      item,
+      source === 'live' ? this.deps : undefined
     )
-    if (!admission.accepted) {
+    if (!admission.accepted || typeof event.helperSnapshot === 'string') {
       return { handled: true, admission }
-    }
-    const body = translated.body
-    // Live non-message rows are keyed by item id alone: each write claims the row from an earlier
-    // turn's call whose app is still being captured.
-    if (source === 'live' && identity.provider === 'orca') {
-      this.deps.mcpApps?.observe(event.threadId, turnId, item, (mcpApp) => {
-        if (body?.kind === 'tool-call') {
-          const options = this.deps.attributionFor(event.threadId, turnId)
-          writeMcpAppRow(this.deps.sink, identity, { ...body, mcpApp }, options)
-        }
-      })
     }
     if (event.method === 'item/completed') {
       this.streams.forget(event.threadId, item.id)
@@ -215,6 +212,11 @@ export class CodexJournalItems {
   /** A kept agent's running command: later output streams onto its row with its saved fields. */
   seedRunning(thread: string, turn: string, item: CodexThreadItem, id?: AgentJournalItemIdentity) {
     return this.track(thread, turn, item, id ?? this.identityFor(thread, turn, item))
+  }
+
+  /** Tracks a start again under a newly assigned identity. */
+  retrack({ threadId, turnId, item, startedAt }: CodexActiveJournalItem): void {
+    this.track(threadId, turnId, item, this.identityFor(threadId, turnId, item), startedAt)
   }
 
   private track(
@@ -312,11 +314,4 @@ export class CodexJournalItems {
     }
     return CODEX_JOURNAL_ADMITTED
   }
-}
-
-function withItemLifecycle(
-  item: ReturnType<typeof codexJournalItem>,
-  state: JournalReasoningLifecycle
-): ReturnType<typeof codexJournalItem> {
-  return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }

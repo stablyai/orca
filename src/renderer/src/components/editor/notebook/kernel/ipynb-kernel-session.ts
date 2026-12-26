@@ -9,17 +9,22 @@ import type {
   KernelStartResult,
   PythonEnvironment
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { applyKernelOutput } from './ipynb-kernel-outputs'
-import { fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
 import {
+  applyNotebookOutput,
+  resetNotebookDisplays
+} from '@/lib/editor/notebook/ipynb-display-updates'
+import { fenced, noticeOutput, startRun, stopRuns } from '@/lib/editor/notebook/ipynb-kernel-runs'
+import {
+  forEachReadySession,
   getSession,
+  queueCells,
   runningCellKey,
   setEnvironment,
   store,
   updateSession,
   type KernelSetup,
   type QueuedCell
-} from './ipynb-kernel-store'
+} from '@/lib/editor/notebook/ipynb-kernel-store'
 
 const INTERRUPT_STALL_MS = 10_000
 const currentStarts = new Map<string, symbol>()
@@ -53,13 +58,15 @@ function pump(filePath: string): void {
   if (session.status !== 'ready' || !next || runningCellKey(session) !== null) {
     return
   }
-  updateSession(filePath, ({ runs }) => ({ queue, runs: { ...runs, [next.key]: startRun() } }))
+  updateSession(filePath, ({ runs }) => ({
+    queue,
+    runs: { ...runs, [next.key]: startRun(next.code) }
+  }))
   void window.api.notebook.execute({ filePath, code: next.code })
 }
 
-function isOpen(filePath: string): boolean {
-  return filePath in store.getState().sessions
-}
+const isOpen = (filePath: string): boolean => filePath in store.getState().sessions
+const errorDetail = (error: unknown): string => readIpcErrorDetail(error) ?? String(error)
 
 const isCurrentStart = (filePath: string, startToken: symbol): boolean =>
   isOpen(filePath) && currentStarts.get(filePath) === startToken
@@ -90,7 +97,7 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
   const startToken = Symbol()
   currentStarts.set(filePath, startToken)
   // Set starting before awaiting discovery so concurrent runs queue instead of launching duplicate kernels.
-  updateSession(filePath, () => ({ status: 'starting' }))
+  updateSession(filePath, ({ runs }) => ({ status: 'starting', runs: resetNotebookDisplays(runs) }))
   let result: KernelStartResult | null
   try {
     const environment =
@@ -149,13 +156,7 @@ export async function runCells(
   cells: QueuedCell[],
   rootPath: string | null
 ): Promise<void> {
-  updateSession(filePath, (session) => {
-    const running = runningCellKey(session)
-    const fresh = cells.filter(
-      (cell) => cell.key !== running && !session.queue.some((queued) => queued.key === cell.key)
-    )
-    return { queue: [...session.queue, ...fresh] }
-  })
+  updateSession(filePath, (session) => ({ queue: queueCells(session, cells) }))
   const { status, setup } = getSession(filePath)
   if (status === 'ready') {
     pump(filePath)
@@ -221,10 +222,6 @@ function failSetup(filePath: string, detail: string): void {
   updateSession(filePath, ({ setup }) => ({
     setup: setup && { ...setup, phase: 'idle', error: detail }
   }))
-}
-
-function errorDetail(error: unknown): string {
-  return readIpcErrorDetail(error) ?? String(error)
 }
 
 export async function installIpykernel(filePath: string): Promise<void> {
@@ -308,14 +305,17 @@ function handleFrame({ filePath, frame }: KernelFrameEvent): void {
     pump(filePath)
     return
   }
-  const next = applyKernelOutput(session.runs[key], frame.type, frame.content)
-  if (next !== session.runs[key]) {
-    updateSession(filePath, ({ runs }) => ({ runs: { ...runs, [key]: next } }))
+  const runs = applyNotebookOutput(session.runs, key, frame.type, frame.content)
+  if (runs !== session.runs) {
+    updateSession(filePath, () => ({ runs }))
   }
 }
 
 // Subscribe lazily with the notebook viewer, which owns kernel sessions.
 window.api.notebook.onKernelFrame(handleFrame)
+window.api?.notebook?.onBackendDisconnected?.(() =>
+  forEachReadySession((p) => handleFrame({ filePath: p, frame: { type: 'exit', detail: '' } }))
+)
 // A kernel shuts down once its notebook's tab closes, however it closed.
 useAppStore.subscribe((state, previous) => {
   if (state.openFiles === previous.openFiles) {

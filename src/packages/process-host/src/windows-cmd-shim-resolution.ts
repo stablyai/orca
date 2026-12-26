@@ -101,10 +101,12 @@ function firstEnvKey(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const lower = name.toLowerCase()
   let winner: string | undefined
   for (const key of Object.keys(env)) {
-    if (key.toLowerCase() === lower && env[key] !== undefined) {
-      if (winner === undefined || key < winner) {
-        winner = key
-      }
+    if (
+      key.toLowerCase() === lower &&
+      env[key] !== undefined &&
+      (winner === undefined || key < winner)
+    ) {
+      winner = key
     }
   }
   return winner
