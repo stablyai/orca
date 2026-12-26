@@ -3,6 +3,11 @@
 // as its live stop, so a rest already reported is not reported again, and a chat as the restart left it.
 // Other chats are not opened.
 
+import type { StructuredAgentSessionLaunchContinuation } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
+import type { AgentSessionJournal } from '../../../../native-chat/agent-session-journal/store/journal-store'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { crashCutResumeMarker } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
+import { restartCutOfMarker } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-witnesses'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
@@ -97,7 +102,84 @@ async function reportCutChat(
   if (!worker) {
     return
   }
-  const lastOutput = chats.lastOutput(sessionId)
+  reportWorkerCut(deps, worker, sessionId, cut, chats.lastOutput(sessionId))
+}
+
+/** A daemon can confirm an exit after the startup scan, even on a later retry with no offer. */
+export async function reportKeptWorkerExit(
+  reportDeps: WorkerTurnStopReportDeps,
+  launch: Promise<StructuredAgentSessionLaunchContinuation>,
+  sessionId: string,
+  fence: number,
+  journal: AgentSessionJournal
+): Promise<void> {
+  const host = getStructuredAgentSessionHost()
+  const db = reportDeps.getDb()
+  if (!host || !db || host.reads.agentRunning(sessionId)) {
+    return
+  }
+  const { store } = host.deps
+  const record = store.getRecord(sessionId)
+  const crashedRuntime = store.replacedRuntime(sessionId)?.runtime
+  if (!record || !crashedRuntime || record.lease.runtimeFence !== fence) {
+    return
+  }
+  const seen = new Map(
+    chatWorkerDispatches(sessionId, db).map(({ dispatch }) => [
+      dispatch.id,
+      readWorkerPresence(db, dispatch.id)
+    ])
+  )
+  if (!seen.size || !(await launch).automatic || journal.isClosed) {
+    return
+  }
+  const marker = crashCutResumeMarker({
+    sessionId,
+    record,
+    crashedRuntime,
+    settledSince: Math.trunc(performance.timeOrigin),
+    cut: await journal.reads.restartCut()
+  })
+  if (
+    !marker ||
+    marker.exitUnproven ||
+    marker.activity?.state === 'done' ||
+    journal.isClosed ||
+    getStructuredAgentSessionHost() !== host ||
+    reportDeps.getDb() !== db ||
+    store.isSessionExplicitlyClosed(sessionId) ||
+    host.reads.agentRunning(sessionId) ||
+    store.getRecord(sessionId)?.lease.runtimeFence !== fence
+  ) {
+    return
+  }
+  for (const worker of chatWorkerDispatches(sessionId, db)) {
+    const id = worker.dispatch.id
+    const before = seen.get(id)
+    if (
+      before?.presence !== 'working' ||
+      readWorkerPresence(db, id)?.generation !== before.generation ||
+      isWorkerStartOrStopUndecided(db.workerDispatches.getWorkerDispatch(id)?.state)
+    ) {
+      continue
+    }
+    reportWorkerCut(
+      { db, reportDeps },
+      worker,
+      sessionId,
+      restartCutOfMarker(marker),
+      host.readStatusSummary(sessionId)?.lastAssistantMessage
+    )
+  }
+}
+
+function reportWorkerCut(
+  deps: Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'>,
+  worker: ReturnType<typeof chatWorkerDispatches>[number],
+  sessionId: string,
+  cut: StructuredAgentSessionRestartCut,
+  lastOutput: string | undefined
+): void {
   const target = { kind: 'local' as const, dispatch: worker.dispatch }
   if (cut.waitingOnPerson) {
     // A rest of its own: the restart cancelled the prompt its live report said to wait on.

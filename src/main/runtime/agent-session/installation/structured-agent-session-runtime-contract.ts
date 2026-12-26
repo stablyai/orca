@@ -203,6 +203,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
 } & Pick<
     StructuredAgentSessionHostDeps,
     | 'onRequestFailure'
+    | 'onKeptAgentGone'
     | 'onIdleProviderDeath'
     | 'onUserClosedProvider'
     | 'onProviderSwitched'
