@@ -7,6 +7,7 @@ import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { useAppStore } from '@/store/index'
 import { resolvePaneAgentSessionId } from '../../../lib/agent-session/identity/pane-agent-session-id'
 import { NativeChatPaneCover } from './NativeChatPaneCover'
+import { NativeChatRunPaneContext } from '../../native-chat/messages/disclosure/native-chat-run-pane-context'
 
 const NativeChatView = lazy(() => import('../../native-chat/NativeChatView'))
 
@@ -68,23 +69,26 @@ export function TerminalPaneNativeChatPortal({
     onClosePane: () => contextMenu.runForPane(chatPane.id, contextMenu.onClosePane)
   }
 
+  const paneKey = makePaneKey(tabId, chatPane.leafId)
   return createPortal(
     <NativeChatPaneCover pane={chatPane}>
-      <Suspense fallback={null}>
-        <NativeChatView
-          terminalTabId={tabId}
-          isVisible={isRendererVisible}
-          isFocusedGroup={isActive && activePaneIsChatLeaf}
-          paneKey={makePaneKey(tabId, chatPane.leafId)}
-          targetPtyId={chatPanePtyId}
-          launchAgent={chatPaneLaunchAgent}
-          resolvedAgent={chatPaneResolvedAgent}
-          ownsTabWideLaunchDraft={chatPaneOwnsTabWideLaunchDraft}
-          onSwitchToTerminal={switchNativeChatToTerminal}
-          readTerminalDraft={readNativeChatTerminalDraft}
-          contextMenuActions={contextMenuActions}
-        />
-      </Suspense>
+      <NativeChatRunPaneContext value={paneKey}>
+        <Suspense fallback={null}>
+          <NativeChatView
+            terminalTabId={tabId}
+            isVisible={isRendererVisible}
+            isFocusedGroup={isActive && activePaneIsChatLeaf}
+            paneKey={paneKey}
+            targetPtyId={chatPanePtyId}
+            launchAgent={chatPaneLaunchAgent}
+            resolvedAgent={chatPaneResolvedAgent}
+            ownsTabWideLaunchDraft={chatPaneOwnsTabWideLaunchDraft}
+            onSwitchToTerminal={switchNativeChatToTerminal}
+            readTerminalDraft={readNativeChatTerminalDraft}
+            contextMenuActions={contextMenuActions}
+          />
+        </Suspense>
+      </NativeChatRunPaneContext>
     </NativeChatPaneCover>,
     chatPane.container,
     `native-chat-${tabId}-${chatPane.leafId}`
