@@ -208,15 +208,20 @@ describe('explicit branch reuse with real Git', () => {
 })
 
 describe('missing base with real Git', () => {
-  it("starts from origin's unfetched branch, not a same-named tag on the recorded remote", async () => {
+  it('takes a base from the recorded remote only when origin has no branch or tag of that name', async () => {
     const { root, repoPath } = await fixture()
     const upstream = join(root, 'upstream')
     await git(root, 'clone', '--quiet', repoPath, upstream)
-    await git(upstream, 'tag', 'v2')
+    for (const tag of ['v2', 'v3', 'v4']) {
+      await git(upstream, 'tag', tag)
+    }
     await git(repoPath, 'branch', 'v2')
     const clone = join(root, 'clone')
     await git(root, 'clone', '--quiet', '--single-branch', '--branch', 'main', repoPath, clone)
     await git(clone, 'remote', 'add', 'upstream', upstream)
+    await git(repoPath, 'checkout', '--quiet', '--detach')
+    await git(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'origin release')
+    await git(repoPath, 'tag', 'v3')
     const repo = {
       path: clone,
       gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: upstream }
@@ -235,7 +240,12 @@ describe('missing base with real Git', () => {
       timing: createWorktreeCreateTimingRecorder()
     })
     expect(base.baseBranch).toBe('origin/v2')
+    for (const originTag of ['v3', 'refs/tags/v3', 'v3^0']) {
+      await fetchMissingCreateBase(repo, originTag, fetches)
+    }
     expect(await git(clone, 'tag', '--list')).toBe('')
+    await fetchMissingCreateBase(repo, 'v4', fetches)
+    expect(await git(clone, 'tag', '--list')).toBe('v4')
   })
 })
 

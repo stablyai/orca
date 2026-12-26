@@ -1,19 +1,27 @@
 import type { Repo } from '../../../shared/repository/repo-types'
+import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import { listCachedRemoteNames } from '../../git/remotes/remote-name-listing'
 import { hasWorktreeBaseCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
+import { canNameRemoteBranch } from '../../runtime/repositories/remote-tracking-base-resolution'
 import {
-  canNameRemoteBranch,
-  trackingBaseOn
-} from '../../runtime/repositories/remote-tracking-base-resolution'
-import type { RuntimeRemoteFetchController } from '../../runtime/repositories/runtime-remote-fetch-controller'
+  REMOTE_FETCH_TIMEOUT_MS,
+  type RuntimeRemoteFetchController
+} from '../../runtime/repositories/runtime-remote-fetch-controller'
 
-export type MissingCreateBaseFetches = Pick<
-  RuntimeRemoteFetchController,
-  'getOrStartRemoteFetch' | 'getOrStartRemoteTrackingBaseRefresh'
->
+export type MissingCreateBaseFetches = Pick<RuntimeRemoteFetchController, 'getOrStartRemoteFetch'>
 
-/** Fetches origin, then the repo's recorded remote only when origin does not have the base. */
+/** The exact tag a base can mean; null for revision expressions and other full refs. */
+function tagRefForBase(base: string): string | null {
+  if (canNameRemoteBranch(base)) {
+    return `refs/tags/${base}`
+  }
+  return base.startsWith('refs/tags/') && isSafeGitRefName(base) ? base : null
+}
+
+/** Fetches origin, then a commit id or tag from the repo's recorded remote only when origin is known not to have the base. */
 export async function fetchMissingCreateBase(
   repo: Pick<Repo, 'path' | 'gitRemoteIdentity'>,
   baseBranch: string,
@@ -30,26 +38,45 @@ export async function fetchMissingCreateBase(
       return
     }
   }
-  if (canNameRemoteBranch(baseBranch)) {
-    // A narrow refspec or a cached fetch can miss origin's branch; a same-named tag must not replace it.
-    const refresh =
-      originFetch.ok || originFetch.errorKind === 'missing_remote_ref'
-        ? await fetches.getOrStartRemoteTrackingBaseRefresh(
-            repo.path,
-            trackingBaseOn('origin', baseBranch),
-            options
-          )
-        : originFetch
-    if (refresh.ok) {
-      return
-    }
-    if (refresh.errorKind !== 'missing_remote_ref') {
-      // An unreachable origin may still have the branch; a repo whose only remote is the recorded one has no origin.
-      const remotes = await listCachedRemoteNames(repo.path, null, options)
-      if (remotes?.length !== 1 || remotes[0] !== recorded) {
+  if (isFullGitObjectId(baseBranch)) {
+    await fetches.getOrStartRemoteFetch(repo.path, recorded, options)
+    return
+  }
+  const tagRef = tagRefForBase(baseBranch)
+  if (!tagRef) {
+    return
+  }
+  const runNetworkGit = (args: string[]) =>
+    gitExecFileAsync(args, {
+      cwd: repo.path,
+      ...options,
+      useConfiguredSshCommandForNetwork: true,
+      timeout: REMOTE_FETCH_TIMEOUT_MS,
+      admissionSignal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS)
+    })
+  const remotes = await listCachedRemoteNames(repo.path, null, options)
+  try {
+    if (remotes?.length !== 1 || remotes[0] !== recorded) {
+      if (!originFetch.ok && originFetch.errorKind !== 'missing_remote_ref') {
+        return
+      }
+      // A narrow refspec or a cached fetch can miss origin's branch or tag of this name.
+      const originRefs = tagRef === baseBranch ? [tagRef] : [`refs/heads/${baseBranch}`, tagRef]
+      const { stdout } = await runNetworkGit(['ls-remote', '--', 'origin', ...originRefs])
+      if (stdout.trim()) {
         return
       }
     }
+    // Other tags here may differ from origin's, so take only this one.
+    await runNetworkGit([
+      'fetch',
+      '--no-tags',
+      '--no-recurse-submodules',
+      '--',
+      recorded,
+      `${tagRef}:${tagRef}`
+    ])
+  } catch (error) {
+    console.warn(`[fetchMissingCreateBase] ${recorded} tag fetch failed for ${repo.path}:`, error)
   }
-  await fetches.getOrStartRemoteFetch(repo.path, recorded, options)
 }

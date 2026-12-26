@@ -7,6 +7,7 @@ import {
   resolveExactLocalBranchRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { getDefaultBaseRefAsync as getBaseRefDefault } from '../../git/refs/resolution/repo-default-base-ref'
+import type { RuntimeRemoteFetchController } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import { fetchMissingCreateBase, type MissingCreateBaseFetches } from './missing-create-base-fetch'
 import {
   resolveLocalWorktreeCreateBase,
@@ -17,7 +18,9 @@ type WorktreeCreateBaseGitOptions = {
   wslDistro?: string
 }
 
-type WorktreeCreateBasePrefetchRuntime = RemoteTrackingBaseProbes & MissingCreateBaseFetches
+type WorktreeCreateBasePrefetchRuntime = RemoteTrackingBaseProbes &
+  MissingCreateBaseFetches &
+  Pick<RuntimeRemoteFetchController, 'getOrStartRemoteTrackingBaseRefresh'>
 
 async function prefetchLocalWorktreeCreateBase(
   repo: Repo,

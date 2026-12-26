@@ -15,7 +15,7 @@ import {
 import { probeLocalExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
-export function trackingBaseOn(remote: string, branch: string): RemoteTrackingBase {
+function trackingBaseOn(remote: string, branch: string): RemoteTrackingBase {
   return { remote, branch, ref: `refs/remotes/${remote}/${branch}`, base: `${remote}/${branch}` }
 }
 

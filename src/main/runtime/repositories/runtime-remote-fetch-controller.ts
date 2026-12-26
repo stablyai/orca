@@ -31,16 +31,9 @@ export type RemoteTrackingBase = {
 // Why: reuse recent fetches across create and drift probes without hiding remote changes for long.
 const FETCH_FRESHNESS_MS = 30_000
 // Why: a credential-manager prompt must not wedge worktree creation indefinitely.
-const REMOTE_FETCH_TIMEOUT_MS = 60_000
+export const REMOTE_FETCH_TIMEOUT_MS = 60_000
 const PREVIEW_FETCH_BUDGET_MS = 10_000
 const REMOTE_FETCH_CACHE_MAX = 512
-
-function failedRemoteFetch(error: unknown): RemoteFetchResult {
-  return {
-    ok: false,
-    errorKind: isMissingRemoteRefGitError(error) ? 'missing_remote_ref' : 'git_error'
-  }
-}
 
 export class RuntimeRemoteFetchController {
   private readonly fetchInflight = new Map<string, Promise<RemoteFetchResult>>()
@@ -151,7 +144,10 @@ export class RuntimeRemoteFetchController {
         })
         .catch((err): RemoteFetchResult => {
           console.warn(`[fetchRemoteWithCache] ${remote} fetch failed for ${repoPath}:`, err)
-          return failedRemoteFetch(err)
+          return {
+            ok: false,
+            errorKind: isMissingRemoteRefGitError(err) ? 'missing_remote_ref' : 'git_error'
+          }
         })
     ).finally(() => {
       this.fetchInflight.delete(key)
@@ -263,7 +259,7 @@ export class RuntimeRemoteFetchController {
           `[refreshRemoteTrackingBase] ${base.base} refresh failed for ${repoPath}:`,
           err
         )
-        return failedRemoteFetch(err)
+        return { ok: false, errorKind: 'git_error' }
       })
   }
 
