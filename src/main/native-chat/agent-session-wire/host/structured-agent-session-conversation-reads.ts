@@ -238,6 +238,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     /** The saved account a running child launched on, when its agent names one. */
     childAccountKey: (id: string): string | undefined =>
       context().sessions.get(id)?.child?.accountKey,
+    /** Includes unreadable chat records. */
     holdsSessions: () => context().deps.store.holdsRecords(),
     openConversationCount: () => context().sessions.size,
     /** Its agent is still starting: acquiring its process, or attached but not yet answering. */

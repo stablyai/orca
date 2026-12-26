@@ -214,7 +214,7 @@ export function botHomeLifecycle(
       !nextRecord ||
       host.deps.store.isSessionUnreadable?.(nextSessionId) ||
       host.deps.store.isSessionInBackground?.(nextSessionId) ||
-      !host.isSessionTabVisible(nextSessionId) ||
+      !host.tabs.isSessionTabVisible(nextSessionId) ||
       !botOfHomeWorkspace([bot], nextRecord.location.workspaceId)
     ) {
       return null
@@ -224,8 +224,8 @@ export function botHomeLifecycle(
     }
     const oldSessionId =
       currentHome !== replacedSessionId &&
-      !host.isSessionTabVisible(replacedSessionId) &&
-      host.isSessionTabVisible(currentHome)
+      !host.tabs.isSessionTabVisible(replacedSessionId) &&
+      host.tabs.isSessionTabVisible(currentHome)
         ? currentHome
         : host.deps.store.getConversation(replacedSessionId)
           ? replacedSessionId
