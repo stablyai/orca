@@ -3,8 +3,8 @@ import type {
   BrowserPasswordAgentFillOutcome,
   BrowserPasswordAgentLoginEntry,
   BrowserPasswordAgentLoginResult
-} from '../../shared/browser/passwords/browser-password-agent-login'
-import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-password-agent-login'
+import type { BrowserPasswordEntrySummary } from '#shared/browser/passwords/browser-passwords-types'
 import type { BrowserPasswordLoginOutcome } from './browser-password-login-tracker'
 
 export function toBrowserPasswordAgentLoginEntry(

@@ -16,7 +16,7 @@ import type {
   BrowserPasswordAgentAccess,
   BrowserPasswordAgentAccessResult,
   BrowserPasswordAgentAuditRecord
-} from '../../../shared/browser/passwords/browser-password-agent-access'
+} from '#shared/browser/passwords/browser-password-agent-access'
 
 type ProfileArgs = { browserProfileId: string }
 type EntryArgs = ProfileArgs & { entryId: string }

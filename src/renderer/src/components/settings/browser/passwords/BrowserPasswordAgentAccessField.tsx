@@ -3,7 +3,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import type { BrowserPasswordAgentAccess } from '../../../../../../shared/browser/passwords/browser-password-agent-access'
+import type { BrowserPasswordAgentAccess } from '#shared/browser/passwords/browser-password-agent-access'
 
 type Mode = BrowserPasswordAgentAccess['mode']
 

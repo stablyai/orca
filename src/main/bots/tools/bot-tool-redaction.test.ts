@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   forgetKnownSecretValuesForTest,
   rememberKnownSecretValue
-} from '../../../shared/observability/known-secret-values'
-import type { BotToolServer } from '../../../shared/bot-tools'
+} from '#shared/observability/known-secret-values'
+import type { BotToolServer } from '#shared/bot-tools'
 import { redactBotToolText } from './bot-tool-redaction'
 
 afterEach(() => forgetKnownSecretValuesForTest())

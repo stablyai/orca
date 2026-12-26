@@ -3,9 +3,9 @@
  * be tested: read `/<token>/<host>/<path>`, drop whatever sits in the key's own header or query
  * parameter (the placeholder, or anything else) so only main fills it, and drop hop-by-hop headers.
  */
-import type { ApiKeyAttach } from '../../shared/api-keys/api-keys-types'
-import type { ApiKeyCallFailureStatus } from '../../shared/api-keys/api-key-call-types'
-import { isReservedApiKeyHeader } from '../../shared/api-keys/api-key-validation'
+import type { ApiKeyAttach } from '#shared/api-keys/api-keys-types'
+import type { ApiKeyCallFailureStatus } from '#shared/api-keys/api-key-call-types'
+import { isReservedApiKeyHeader } from '#shared/api-keys/api-key-validation'
 import { API_KEY_GRANT_TOKEN } from './api-key-grants'
 
 export type ApiKeyGatewayTarget = { token: string; host: string; pathAndQuery: string }

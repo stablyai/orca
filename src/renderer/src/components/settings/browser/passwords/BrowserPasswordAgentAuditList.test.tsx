@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   BrowserPasswordAgentAuditCaller,
   BrowserPasswordAgentAuditRecord
-} from '../../../../../../shared/browser/passwords/browser-password-agent-access'
+} from '#shared/browser/passwords/browser-password-agent-access'
 import { BrowserPasswordAgentAuditList } from './BrowserPasswordAgentAuditList'
 
 const bots = vi.hoisted((): { enabled: boolean; list: { id: string; name: string }[] } => ({

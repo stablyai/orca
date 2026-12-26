@@ -4,7 +4,7 @@
  * Replies count only from the tab the request went to, from its top frame, and only once.
  */
 import { ipcMain, type WebContents, type WebFrameMain } from 'electron'
-import { BROWSER_PASSWORDS_GUEST_CHANNELS } from '../../shared/browser/passwords/browser-passwords-types'
+import { BROWSER_PASSWORDS_GUEST_CHANNELS } from '#shared/browser/passwords/browser-passwords-types'
 import { readBrowserPasswordToken } from './browser-password-guest-payloads'
 import type { BrowserPasswordLoginTracker } from './browser-password-login-tracker'
 
