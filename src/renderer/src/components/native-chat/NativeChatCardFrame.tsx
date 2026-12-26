@@ -29,9 +29,8 @@ export function NativeChatCardFrame({
     <div
       role="group"
       aria-label={label ?? (typeof title === 'string' ? title : undefined)}
-      // Same fill as the user's own messages, so cards read as one family on every chat palette.
       // Scope --card and --muted to this fill so ring-card matches the card and bg-muted steps off it.
-      className="@container/card w-full min-w-0 rounded-xl border border-border [--card:color-mix(in_srgb,var(--chat-source-foreground)_var(--chat-user-mix),var(--chat-canvas))] [--muted:color-mix(in_srgb,var(--chat-source-foreground)_7%,var(--card))] bg-card text-sm text-card-foreground shadow-xs"
+      className="@container/card w-full min-w-0 rounded-xl border border-border [--card:color-mix(in_srgb,var(--chat-source-foreground)_var(--chat-card-mix),var(--chat-canvas))] [--muted:color-mix(in_srgb,var(--chat-source-foreground)_7%,var(--card))] bg-card text-sm text-card-foreground shadow-xs"
     >
       <div className="flex gap-3 p-3">
         {avatar}
