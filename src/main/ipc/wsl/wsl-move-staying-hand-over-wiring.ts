@@ -63,7 +63,8 @@ export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntim
     setHostName: async (environmentId: string, worktreeId: string, displayName: string) => {
       const response = await callHost(environmentId, 'worktree.set', {
         worktree: `id:${worktreeId}`,
-        displayName
+        displayName,
+        onlyIfNameAutomatic: true
       })
       if (!response.ok) {
         throw new Error(response.error.message)
