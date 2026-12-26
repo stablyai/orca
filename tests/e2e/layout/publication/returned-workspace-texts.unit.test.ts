@@ -47,7 +47,7 @@ const FILE = '/away/a.txt'
 const FOLDER = 'folder:notes'
 const SECOND = 'second'
 const mocks = vi.hoisted(() => ({
-  recoveredCopies: [] as string[],
+  recoveredCopies: new Array<string>(),
   refuse: (): void => {},
   subscribe: (
     _onFrame: (frame: WorkspaceLayoutChangeFrame) => void
