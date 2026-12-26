@@ -39,6 +39,7 @@ export type SettingsStore = Pick<
   | 'isWritesFrozen'
 >
 export { loadAgentHookEdit } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+export { trackAgentHookMasterSettingUpdate as trackHookSetting } from '../../../telemetry/agent-hook-controls-telemetry'
 
 export function isModeOnlyHookEdit(updates: RuntimeClientSettingsUpdate): boolean {
   return (

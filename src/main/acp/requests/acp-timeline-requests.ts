@@ -4,12 +4,17 @@ import {
   formatToolInput,
   truncateToolDetail
 } from '../../../shared/native-chat/tools/native-chat-tool-summary'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { fileChangeApprovalDetail } from '../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
+import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
   type AcpDialect,
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpToolTimeline } from '../timeline/acp-tool-timeline'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -43,14 +48,16 @@ export function acpPermissionPresentation(
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
   const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
+  const about =
+    description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {
     body: {
       kind: 'approval',
       title: title || 'Permission requested',
       ...(toolName ? { toolName } : {}),
-      ...(description ? { description } : {}),
+      ...(about ? { description: about } : {}),
       ...(plan ? { subject: plan } : {}),
-      detail: toolInputDetail(input),
+      detail: toolInputDetail(input) ?? proposedEdits(toolCall),
       options: options.map((option) => ({
         id: option.optionId,
         label: dialect?.permissionOptionLabel?.(option) ?? option.name,
@@ -119,9 +126,55 @@ export function acpSteerReadRequest(
     : null
 }
 
+const REASON_MAX_CHARS = 512
+
+/** The request's text blocks, less any that repeat its title or arguments (a plan, the command). */
+function permissionReason({ title, rawInput, content }: ToolCallUpdate): string {
+  const shown = [title, ...(isPlainRecord(rawInput) ? Object.values(rawInput) : [rawInput])]
+  const reason = (content ?? [])
+    .map((block) =>
+      block.type === 'content' && block.content.type === 'text' ? block.content.text.trim() : ''
+    )
+    .filter(
+      (text) => text && !shown.some((said) => typeof said === 'string' && said.includes(text))
+    )
+    .join('\n')
+  return reason.length > REASON_MAX_CHARS
+    ? `${sliceAtCodeUnitLimit(reason, REASON_MAX_CHARS)}…`
+    : reason
+}
+
 function toolInputDetail(input: unknown): string | null {
   const detail = truncateToolDetail(formatToolInput(input))
   return detail === '' || detail === '{}' || detail === '[]' ? null : detail
+}
+
+const EDIT_DETAIL_LIMITS = { inlineHeadBytes: 64 * 1024 }
+// One request can name many files and is presented on the main process.
+const REQUEST_DIFF_BUDGET_MS = 4
+
+/** The request's diffs, which its title leaves out. OpenCode's title is the file's path. */
+function proposedEdits({ title, content }: ToolCallUpdate): string | null {
+  const deadline = performance.now() + REQUEST_DIFF_BUDGET_MS
+  let diffLength = 0
+  const edits = (content ?? []).flatMap((block) => {
+    if (block.type !== 'diff') {
+      return []
+    }
+    const label = block.path === title ? '' : block.path
+    if (diffLength >= EDIT_DETAIL_LIMITS.inlineHeadBytes) {
+      return [{ path: block.path, label, diff: '' }]
+    }
+    const patch = boundedPatch(block.path, block.oldText ?? null, block.newText, {
+      fullDiffTextLimit: 0,
+      timeoutMs: deadline - performance.now()
+    })
+    const hunks = patch.search(/^@@ /m)
+    const diff = hunks === -1 ? '' : patch.slice(hunks).replace(/\n$/, '')
+    diffLength += diff.length
+    return [{ path: block.path, label, diff }]
+  })
+  return fileChangeApprovalDetail(edits, EDIT_DETAIL_LIMITS)
 }
 
 /** The running call a request names, with its whole input; undefined once it settled or its turn ended. */

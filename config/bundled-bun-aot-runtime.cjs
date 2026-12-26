@@ -138,31 +138,6 @@ function stageBundledBunAotRuntime({ resourcesDir, platform, arch, env = process
   return destPath
 }
 
-/**
- * Copies the JIT terminal daemon beside `orca-runtime`. No release sets its source yet, so apps ship
- * without it and their daemon stays on Node.
- */
-function stageBundledDaemonJitRuntime({ resourcesDir, platform, arch, env = process.env }) {
-  const configured = env.ORCA_BUNDLED_DAEMON_JIT_RUNTIME?.trim()
-  if (!configured) {
-    return null
-  }
-  const sourcePath = resolve(configured)
-  verifyNativeBinaryFormat(sourcePath, platform, arch, binaryFormatOptions(platform))
-  const destPath = join(
-    resourcesDir,
-    ...BUNDLED_BUN_AOT_RESOURCE_SEGMENTS,
-    platform === 'win32' ? 'orca-daemon-runtime.exe' : 'orca-daemon-runtime'
-  )
-  mkdirSync(dirname(destPath), { recursive: true })
-  rmSync(destPath, { force: true })
-  copyFileSync(sourcePath, destPath)
-  if (platform !== 'win32') {
-    chmodSync(destPath, 0o755)
-  }
-  return destPath
-}
-
 function buildSmokeEnv(env) {
   const next = { ...env }
   delete next.BUN_BE_BUN
@@ -256,6 +231,5 @@ module.exports = {
   resolveBundledBunAotCliVersion,
   resolveConfiguredBundledBunAotSourcePath,
   stageBundledBunAotRuntime,
-  stageBundledDaemonJitRuntime,
   verifyBundledBunAotRuntimeSmoke
 }

@@ -11,6 +11,7 @@ export const TERMINAL_DAEMON_METHODS = [
     name: 'terminalDaemon.limit',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => runtime.terminalLimit()
   }),
@@ -18,6 +19,7 @@ export const TERMINAL_DAEMON_METHODS = [
     name: 'terminalDaemon.setLimit',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TerminalLimitUpdateParams,
     handler: async (params, { runtime }) => runtime.terminalLimit(params)
   }),
@@ -25,6 +27,7 @@ export const TERMINAL_DAEMON_METHODS = [
     name: 'terminalDaemon.severedStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     // Why `daemon` is additive: older CLIs read only `severed`.
     handler: async () => ({
@@ -39,6 +42,7 @@ export const TERMINAL_DAEMON_METHODS = [
     name: 'terminalDaemon.restartSevered',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TerminalDaemonRestartSeveredParams,
     handler: async (params) => restartSeveredDaemon(params)
   })

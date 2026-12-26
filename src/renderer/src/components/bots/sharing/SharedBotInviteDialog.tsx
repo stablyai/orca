@@ -13,15 +13,18 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { SharedBotRequestView } from '../../../../../shared/bots/shared-bot-hosts'
-import type { AgentCardService } from '../../../../../shared/bots/agent-card-contract'
-import { agentCardAvatar, agentCardServices } from '../../../../../shared/bots/shared-agent-card'
+import type { SharedBotRequestView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
+import type { AgentCardService } from '../../../../../shared/bots/sharing/agent-card-contract'
+import {
+  agentCardAvatar,
+  agentCardServices
+} from '../../../../../shared/bots/shared-with-me/shared-agent-card'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { GoogleIcon } from '../../icons/GoogleIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { ownerShortName } from '../../../../../shared/bots/shared-bot-owner-name'
+import { ownerShortName } from '../../../../../shared/bots/shared-with-me/shared-bot-owner-name'
 import { useSharedBotRequestAnswer } from './use-shared-bot-request-answer'
 
 const SERVICES: Record<AgentCardService, { name: string; Icon: typeof GitHubIcon }> = {

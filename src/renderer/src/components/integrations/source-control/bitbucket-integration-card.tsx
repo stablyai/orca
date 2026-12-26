@@ -33,7 +33,7 @@ import {
 } from '@/runtime/source-control/bitbucket/runtime-bitbucket-credentials-client'
 import { usePreflightHostScope } from './preflight-host-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useHostIntegrationConnection } from '../task-trackers/use-host-integration-connection'
 import { BITBUCKET_ADAPTER } from './source-control-host-adapters'
 

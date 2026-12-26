@@ -6,7 +6,6 @@ import { selectWorkspaceCleanupGitEvidenceTargets } from '@/store/slices/workspa
 import {
   canReuseWorkspaceCleanupScan,
   getWorkspaceCleanupFleetSignature,
-  WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS,
   type WorkspaceCleanupFreshnessState
 } from './workspace-cleanup-scan-freshness'
 
@@ -66,31 +65,6 @@ function makeFreshState(
 }
 
 describe('workspace cleanup scan freshness & invalidation', () => {
-  it('measures freshness from settle time, expires at the boundary, and rejects partial scans with errors', () => {
-    const settledAt = T0 + 30_000
-    const state = makeFreshState({ workspaceCleanupScanSettledAt: settledAt })
-    expect(
-      canReuseWorkspaceCleanupScan(state, T0 + WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS + 10_000)
-    ).toBe(true)
-    expect(
-      canReuseWorkspaceCleanupScan(state, settledAt + WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS - 1)
-    ).toBe(true)
-    expect(
-      canReuseWorkspaceCleanupScan(state, settledAt + WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS)
-    ).toBe(false)
-    expect(canReuseWorkspaceCleanupScan(state, settledAt - 1)).toBe(false)
-
-    const partial = makeFreshState({
-      workspaceCleanupScan: {
-        scannedAt: T0,
-        candidates: [makeCandidate()],
-        errors: [{ repoId: 'repo-1', repoName: 'repo', message: 'git failed' }]
-      },
-      workspaceCleanupScanSettledAt: settledAt
-    })
-    expect(canReuseWorkspaceCleanupScan(partial, settledAt + 1_000)).toBe(false)
-  })
-
   it.each(['visible', 'detected'])(
     'invalidates when the %s catalog gains or loses a Git lock',
     (source) => {

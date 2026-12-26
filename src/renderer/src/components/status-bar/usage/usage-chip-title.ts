@@ -17,8 +17,8 @@ import {
   usageLimitName
 } from './usage-percentage-label'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
-import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
+import { isGroupedUsagePool } from '#shared/agent-usage/display/grouped-usage-pool'
+import { getEarlierReadingLabel } from '#shared/agent-usage/status-copy/earlier-reading-copy'
 import {
   getHeadlineLimits,
   getUsageHeadlineSection,

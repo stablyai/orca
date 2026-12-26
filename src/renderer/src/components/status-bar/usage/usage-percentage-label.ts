@@ -4,7 +4,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { formatCursorUsageBucketLabel } from '#shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
   getFlaggedScopedSection,
   getTopScopedSection,
@@ -12,7 +12,7 @@ import {
   usedSections,
   type UsageSection
 } from './usage-headline-sections'
-import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { isUsageSpent } from './usage-health-tone'

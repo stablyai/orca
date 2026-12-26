@@ -11,15 +11,15 @@ import type {
   SharedBotHostsState,
   SharedBotHostView,
   SharedBotRequestView
-} from '../../../../../shared/bots/shared-bot-hosts'
+} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { SidebarBotsSection } from '../SidebarBotsSection'
+import { SidebarBotsSection } from '../sidebar/SidebarBotsSection'
 import { SharedBotPendingPage } from './SharedBotPendingPage'
-import { BotChatsTab } from '../BotChatsPanel'
+import { BotChatsTab } from '../chats/BotChatsPanel'
 
 function ownBot(id: string, name: string, mascot: BotMascotId, createdAt: number): Bot {
   return {

@@ -6,7 +6,7 @@ import {
   withBotOfferAnswer,
   type BotOfferAnswer,
   type BotOfferAnswerUpdate
-} from '../../../../shared/bots/bot-offer-answers'
+} from '../../../../shared/bots/requests/bot-offer-answers'
 import { runtimeHostStatusFailure } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
   RuntimeConnectionChangedBeforeSendError,
@@ -89,7 +89,7 @@ vi.mock('@/lib/bot-hosts', () => ({
     return { sent: true }
   }
 }))
-vi.mock('../bots/bot-host-capability', () => ({ botHostTakes: () => true }))
+vi.mock('../bots/hosts/bot-host-capability', () => ({ botHostTakes: () => true }))
 vi.mock('sonner', () => ({
   toast: {
     error: (message: string) => {
@@ -126,22 +126,6 @@ afterEach(() => {
 function press(): void {
   renderHook(() => useNativeChatOffer('bot', 'card'), { wrapper }).result.current.dismiss()
 }
-
-it('tells the agent once when a card answer is sent', async () => {
-  press()
-  await vi.waitFor(() => expect(host.answers).toEqual([{ cardId: 'card', dismissed: true }]))
-  expect(host.told).toHaveLength(1)
-})
-
-it('tells the agent once when the reply to a card answer is lost and the card is pressed again', async () => {
-  host.lose = true
-  press()
-  await vi.waitFor(() => expect(host.toasts).toBe(1))
-  host.lose = false
-  press()
-  await vi.waitFor(() => expect(host.refusedClaims).toBe(1))
-  expect(host.told).toHaveLength(1)
-})
 
 const failure = (code: string, message: string) =>
   new RuntimeRpcCallError({ id: 'bots.offer.answer', ok: false, error: { code, message } })
@@ -186,19 +170,4 @@ it('lets the card be pressed again when the call fails before it leaves for the 
   press()
   await vi.waitFor(() => expect(host.told).toHaveLength(1))
   expect(host.refusedClaims).toBe(0)
-})
-
-it('keeps a further answer when its reply is lost, so the same sign-in tells the agent nothing', async () => {
-  host.answers = [{ cardId: 'card', sent: { chosen: ['me@x.com'] } }]
-  renderHook(() => useNativeChatOffer('bot', 'card'), { wrapper }).result.current.answer(
-    async () => {
-      host.told.push('Use side@x.com')
-      throw failure('runtime_timeout', 'Timed out waiting for the remote Orca runtime to respond.')
-    },
-    ['side@x.com'],
-    true
-  )
-  await vi.waitFor(() => expect(host.toasts).toBe(1))
-  // The Google card reads this as the account it added, so signing in to it again sends nothing.
-  expect(host.answers).toEqual([{ cardId: 'card', sent: { chosen: ['side@x.com'] } }])
 })

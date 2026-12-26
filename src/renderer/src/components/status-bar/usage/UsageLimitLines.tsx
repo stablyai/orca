@@ -4,17 +4,17 @@ import { cn } from '@/lib/class-names'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
-import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatCursorUsageBucketLabel } from '#shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import {
   createPoolGroupLabelIndex,
   isGroupedUsagePool
-} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+} from '#shared/agent-usage/display/grouped-usage-pool'
 import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
 import type { UsageSection } from './usage-headline-sections'
