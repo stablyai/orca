@@ -2,10 +2,21 @@
 export type CloudChatTurnInput = {
   /** The cloud conversation to continue; null starts one. */
   threadId: string | null
+  /** How far that conversation was already shown, for a vendor that is asked for news. */
+  readTo: string | null
   text: string
   /** The cloud conversation exists from here on, even if this turn fails later. */
   onThread(threadId: string): void
+  onRead(readTo: string): void
   onMessage(message: { id: string; text: string }): void
+  onTool(tool: CloudChatTool & { id: string }): void
+}
+
+/** Something the agent did in the cloud, already done when it is shown. */
+export type CloudChatTool = {
+  title: string
+  kind: 'read' | 'edit' | 'search' | 'execute' | 'fetch' | 'other'
+  input: Record<string, unknown>
 }
 
 export type CloudChatTurnEnd = 'completed' | 'stopped'

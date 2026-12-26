@@ -60,11 +60,18 @@ export function NativeChatRunLocationPicker({
       agent: cloudAgent,
       icon: Cloud,
       label: cloud,
-      description: t(
-        'components.native-chat.runLocation.cloudReadOnlyDescription',
-        "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It reads and answers, but can't change files.",
-        { agent: structuredAgentLabel(localAgent) }
-      )
+      description:
+        cloudAgent === 'claude-cloud'
+          ? t(
+              'components.native-chat.runLocation.cloudDescription',
+              "Runs in {{agent}}'s cloud on a copy of your GitHub repo. Replies arrive in batches.",
+              { agent: structuredAgentLabel(localAgent) }
+            )
+          : t(
+              'components.native-chat.runLocation.cloudReadOnlyDescription',
+              "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It reads and answers, but can't change files.",
+              { agent: structuredAgentLabel(localAgent) }
+            )
     }
   ]
   return (

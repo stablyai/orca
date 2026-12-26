@@ -6,6 +6,7 @@ import {
   type CloudChatTurnErrorKind,
   type StartCloudChatTurn
 } from '../bridge/cloud-chat-turn'
+import { jsonField, parseCliJson } from '../bridge/cloud-cli-json'
 
 const STDERR_TAIL_CHARS = 2_000
 
@@ -16,23 +17,12 @@ export type CodexCloudEvent =
   | { kind: 'turn-completed' }
   | { kind: 'failed'; message: string }
 
-function field(value: unknown, key: string): unknown {
-  return typeof value === 'object' && value !== null && key in value
-    ? Object.getOwnPropertyDescriptor(value, key)?.value
-    : undefined
-}
-
 /** Reads one `codex exec --json` line; null for progress text and events Orca doesn't show. */
 export function readCodexCloudEvent(line: string): CodexCloudEvent | null {
-  let event: unknown
-  try {
-    event = JSON.parse(line)
-  } catch {
-    return null
-  }
-  const type = field(event, 'type')
+  const event = parseCliJson(line)
+  const type = jsonField(event, 'type')
   if (type === 'thread.started') {
-    const threadId = field(event, 'thread_id')
+    const threadId = jsonField(event, 'thread_id')
     return typeof threadId === 'string' ? { kind: 'thread', threadId } : null
   }
   if (type === 'turn.started') {
@@ -42,13 +32,13 @@ export function readCodexCloudEvent(line: string): CodexCloudEvent | null {
     return { kind: 'turn-completed' }
   }
   if (type === 'turn.failed' || type === 'error') {
-    const message = field(event, 'message') ?? field(field(event, 'error'), 'message')
+    const message = jsonField(event, 'message') ?? jsonField(jsonField(event, 'error'), 'message')
     return { kind: 'failed', message: typeof message === 'string' ? message : '' }
   }
-  const item = type === 'item.completed' ? field(event, 'item') : undefined
-  const id = field(item, 'id')
-  const text = field(item, 'text')
-  return field(item, 'type') === 'agent_message' &&
+  const item = type === 'item.completed' ? jsonField(event, 'item') : undefined
+  const id = jsonField(item, 'id')
+  const text = jsonField(item, 'text')
+  return jsonField(item, 'type') === 'agent_message' &&
     typeof id === 'string' &&
     typeof text === 'string'
     ? { kind: 'message', id, text }

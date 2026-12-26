@@ -7,6 +7,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   qodercli: 'Qoder CLI',
   qoderclicn: 'Qoder CLI China',
   dsb: 'DeepSeek Build',
+  'claude-cloud': 'Claude Cloud',
   'codex-cloud': 'Codex Cloud'
 }
 

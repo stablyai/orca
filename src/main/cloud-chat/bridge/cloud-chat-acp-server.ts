@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { CloudChatThreadStore } from './cloud-chat-thread-store'
+import type { CloudChatThread, CloudChatThreadStore } from './cloud-chat-thread-store'
 import { CLOUD_CHAT_BUSY_ERROR_NAME } from './cloud-chat-busy-error'
 import { CloudChatTurnError, type CloudChatTurn, type StartCloudChatTurn } from './cloud-chat-turn'
 
@@ -112,7 +112,7 @@ export class CloudChatAcpServer {
         }
       case 'session/new':
         this.sessionId = randomUUID()
-        this.deps.threads.write(this.sessionId, null)
+        this.deps.threads.write(this.sessionId, { threadId: null, readTo: null })
         return { sessionId: this.sessionId }
       case 'session/resume':
         return this.resume(params.sessionId)
@@ -144,23 +144,37 @@ export class CloudChatAcpServer {
       throw new RequestError(INVALID_PARAMS, 'The message has no text')
     }
     const turnId = randomUUID()
+    const update = (value: JsonObject): void =>
+      this.deps.send({
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: { sessionId, update: value }
+      })
+    const thread = this.deps.threads.read(sessionId) ?? { threadId: null, readTo: null }
+    const save = (change: Partial<CloudChatThread>): void => {
+      Object.assign(thread, change)
+      this.deps.threads.write(sessionId, thread)
+    }
     const turn = this.deps.startTurn({
-      threadId: this.deps.threads.read(sessionId)?.threadId ?? null,
+      ...thread,
       text,
-      onThread: (threadId) => this.deps.threads.write(sessionId, threadId),
+      onThread: (threadId) => save({ threadId }),
+      onRead: (readTo) => save({ readTo }),
+      // The vendor numbers messages and tools per turn.
       onMessage: (message) =>
-        this.deps.send({
-          jsonrpc: '2.0',
-          method: 'session/update',
-          params: {
-            sessionId,
-            update: {
-              sessionUpdate: 'agent_message_chunk',
-              // The vendor numbers messages per turn.
-              messageId: `${turnId}:${message.id}`,
-              content: { type: 'text', text: message.text }
-            }
-          }
+        update({
+          sessionUpdate: 'agent_message_chunk',
+          messageId: `${turnId}:${message.id}`,
+          content: { type: 'text', text: message.text }
+        }),
+      onTool: ({ id, title, kind, input }) =>
+        update({
+          sessionUpdate: 'tool_call',
+          toolCallId: `${turnId}:${id}`,
+          title,
+          kind,
+          status: 'completed',
+          rawInput: input
         })
     })
     this.turn = turn

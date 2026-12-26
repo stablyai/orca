@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { CloudChatAgent } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import type { AcpStructuredLaunch } from '../../acp/launch/acp-structured-launch-resolution'
+import { ensureNodePtySpawnHelperExecutable } from '../../providers/local-pty/local-pty-executable-spawn'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { getForkedChildEntryPath } from '../../worker-threads/forked-child-entry-path'
 import { cloudChatBridgeArgs } from '../bridge/cloud-chat-bridge-args'
@@ -22,11 +24,16 @@ export function supportsCloudChatLocation(location: AgentSessionExecutionLocatio
 /** Starts Orca's bridge in place of the vendor's CLI, which has no chat server for its cloud. */
 export function withCloudChatBridge(
   part: StructuredAgentLaunchPartResolver<AcpStructuredLaunch>,
+  agent: CloudChatAgent,
   stateDirectory: string
 ): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
   return async (basis, identity) => {
     const resolved = await part(basis, identity)
     const { command, prefixArgs } = resolved.launch
+    if (agent === 'claude-cloud') {
+      // The bridge starts Claude's cloud sessions in a terminal of its own.
+      ensureNodePtySpawnHelperExecutable()
+    }
     return {
       ...resolved,
       launch: {
@@ -39,6 +46,7 @@ export function withCloudChatBridge(
           process.execPath,
           getForkedChildEntryPath(BRIDGE_ENTRY_FILE),
           ...cloudChatBridgeArgs.write({
+            agent,
             stateDirectory: join(stateDirectory, 'cloud-chats'),
             command,
             prefixArgs

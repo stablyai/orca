@@ -217,7 +217,7 @@ function createAcpAdapter(
       spec.agent === 'cursor'
         ? withCursorAcpWorkspaceTrust(rawPart, deps.workspaceTrust)
         : isCloudChatAgent(spec.agent)
-          ? withCloudChatBridge(rawPart, deps.stateDirectory)
+          ? withCloudChatBridge(rawPart, spec.agent, deps.stateDirectory)
           : rawPart
     return new AcpStructuredSessionAdapter({
       spec,

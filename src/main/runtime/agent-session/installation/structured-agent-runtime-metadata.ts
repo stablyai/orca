@@ -5,7 +5,10 @@ import {
   hasReplayAccountIdentity,
   replayLaunchDirectoryMatches
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
-import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
@@ -27,6 +30,7 @@ import {
   hostRunsCloudChats,
   supportsCloudChatLocation
 } from '../../../cloud-chat/launch/cloud-chat-bridge-launch'
+import { resolveClaudeCloudAccountHome } from '../../../cloud-chat/launch/claude-cloud-account-home'
 import { isCloudChatAgent } from '../../../../shared/agent-launch/cloud/cloud-chat-agent'
 import { supportsAcpStructuredLocation } from '../../../acp/session/acp-structured-location-support'
 import { PI_RPC_RUNTIME_METADATA } from '../../../pi/rpc-runtime-metadata'
@@ -173,10 +177,10 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
   }
 }
 
-async function resolveCodexAccountHomePath(
+async function resolveCodexAccountHome(
   request: StructuredAgentAccountHomeRequest,
   services: StructuredAgentAccountHomeServices
-): Promise<string> {
+): Promise<AgentSessionAccountHome> {
   const { launchEnv, purpose, workspacePath, location } = request
   const codexHome = await resolveStructuredCodexAccountHomePath({
     launchEnv,
@@ -197,20 +201,16 @@ async function resolveCodexAccountHomePath(
       repoDecision: services.workspaceTrustRepoDecision(location)
     })
   }
-  return codexHome
+  return agentSessionAccountHome(CODEX_STRUCTURED_AGENT, codexHome)
 }
 
-/** A cloud thread belongs to the account that started it: the one its agent's local chats would use. */
+/** A cloud chat belongs to the account that started it: the one its agent's local chats would use. */
 function cloudChatMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
-  const metadata = acpMetadata(spec)
   return {
-    ...metadata,
+    ...acpMetadata(spec),
     supportsLocation: supportsCloudChatLocation,
-    resolveAccountHome: async (request, services) =>
-      agentSessionAccountHome(
-        CODEX_STRUCTURED_AGENT,
-        await resolveCodexAccountHomePath(request, services)
-      )
+    resolveAccountHome:
+      spec.agent === 'claude-cloud' ? resolveClaudeCloudAccountHome : resolveCodexAccountHome
   }
 }
 
@@ -226,11 +226,7 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
       ...CODEX_CLI_CONVERSATIONS,
       supportsLocation: (location) => supportsCodexStructuredLocation(location),
       launchFollowsSelection: () => true,
-      resolveAccountHome: async (request, services) =>
-        agentSessionAccountHome(
-          CODEX_STRUCTURED_AGENT,
-          await resolveCodexAccountHomePath(request, services)
-        )
+      resolveAccountHome: resolveCodexAccountHome
     }
   },
   {
