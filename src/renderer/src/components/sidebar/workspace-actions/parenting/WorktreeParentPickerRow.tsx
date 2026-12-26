@@ -1,5 +1,5 @@
 import React from 'react'
-import { GitBranch, Server } from 'lucide-react'
+import { Folder, GitBranch, Server } from 'lucide-react'
 import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -10,6 +10,8 @@ import StatusIndicator from '../../workspace-card/surface/StatusIndicator'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { ParentMachineBadge } from './ParentMachineBadge'
 
 // The picker batches status reads once; memoized rows keep no store subscriptions.
@@ -21,7 +23,7 @@ export const WorktreeParentPickerRow = React.memo(function WorktreeParentPickerR
   machineHostId
 }: {
   candidate: Worktree
-  repo: Pick<Repo, 'badgeColor' | 'connectionId' | 'displayName'> | undefined
+  repo: Pick<Repo, 'badgeColor' | 'connectionId' | 'displayName' | 'kind'> | undefined
   status: WorktreeStatus
   isCurrent: boolean
   /** Set for a parent on another machine. */
@@ -30,6 +32,11 @@ export const WorktreeParentPickerRow = React.memo(function WorktreeParentPickerR
   const t = useTranslate()
   useUiLanguageRevision()
   const branch = branchDisplayName(candidate.branch)
+  const location = branch || candidate.path
+  // Folder workspaces can arrive without a repoMap entry; their synthetic repoId still carries the kind.
+  const showsFolderIcon = repo
+    ? isFolderRepo(repo)
+    : projectGroupIdFromRepoId(candidate.repoId) !== null
 
   return (
     <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -53,8 +60,12 @@ export const WorktreeParentPickerRow = React.memo(function WorktreeParentPickerR
           ) : null}
           {machineHostId ? <ParentMachineBadge hostId={machineHostId} /> : null}
           {repo?.connectionId ? <Server className="size-3 shrink-0" /> : null}
-          <GitBranch className="size-3 shrink-0" />
-          <span className="truncate">{branch}</span>
+          {showsFolderIcon ? (
+            <Folder className="size-3 shrink-0" />
+          ) : (
+            <GitBranch className="size-3 shrink-0" />
+          )}
+          <span className="truncate">{location}</span>
         </div>
       </div>
     </div>

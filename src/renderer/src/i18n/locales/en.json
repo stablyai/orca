@@ -166,6 +166,11 @@
     },
     "loadingActivity": "Loading activity…",
     "loadingBots": "Loading bots…",
+    "pinnedPicker": {
+      "title": "Pinned workspaces",
+      "searchPlaceholder": "Search pinned workspaces...",
+      "empty": "No pinned workspaces."
+    },
     "startupWorktreeRefresh": {
       "loading": "Loading workspaces…"
     },

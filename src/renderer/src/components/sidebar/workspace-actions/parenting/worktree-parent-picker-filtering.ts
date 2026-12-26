@@ -11,7 +11,8 @@ export function getWorktreeParentPickerItemValue(candidate: Worktree, repoName =
 export function filterWorktreeParentCandidates(
   candidates: readonly Worktree[],
   search: string,
-  repoMap?: ReadonlyMap<string, Pick<Repo, 'displayName'>>
+  repoMap?: ReadonlyMap<string, Pick<Repo, 'displayName'>>,
+  repoNameOf?: (candidate: Worktree) => string | undefined
 ): Worktree[] {
   const query = search.trim()
   if (!query) {
@@ -21,7 +22,10 @@ export function filterWorktreeParentCandidates(
     .map((candidate) => ({
       candidate,
       score: composedCommandFilter(
-        getWorktreeParentPickerItemValue(candidate, repoMap?.get(candidate.repoId)?.displayName),
+        getWorktreeParentPickerItemValue(
+          candidate,
+          repoNameOf?.(candidate) ?? repoMap?.get(candidate.repoId)?.displayName
+        ),
         query,
         []
       )

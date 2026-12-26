@@ -1,5 +1,5 @@
 import { useRuntimeProjectViewport } from '@/hooks/ipc-events/workspace-catalog/runtime-project-viewport'
-import React, { useImperativeHandle, useLayoutEffect, useMemo, useState } from 'react'
+import React, { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
@@ -8,6 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useWorktreeListScrollToTop } from './use-scroll-to-top'
 import { WorktreeListScrollToTopButton } from './WorktreeListScrollToTopButton'
+import { PinnedWorkspacePickerPopover } from '../rows/PinnedWorkspacePickerPopover'
 import { renderWorktreeSidebarDropIndicators } from './drop-indicators'
 import { getActiveDescendantOptionId } from '../navigation/active-descendant-option'
 import { useDraggedSubtreeRanges, useLineageRowProjection } from '../listing/lineage-row-projection'
@@ -175,6 +176,15 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     scrollElement,
     onUserScrollIntent: markDirectScrollInput
   })
+  const [pinnedPickerOpen, setPinnedPickerOpen] = useState(false)
+  const [pinnedPickerAnchor, setPinnedPickerAnchor] = useState<HTMLElement | null>(null)
+  const openPinnedPicker = useCallback((anchorElement: HTMLElement) => {
+    setPinnedPickerAnchor(anchorElement)
+    setPinnedPickerOpen(true)
+  }, [])
+  const handlePinnedPickerOpenChange = useCallback((open: boolean) => {
+    setPinnedPickerOpen(open)
+  }, [])
 
   const { virtualItems, measureVirtualRowElement } = useVirtualRowMeasurementSync({
     renderRows,
@@ -329,6 +339,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     getCachedFolderWorkspacePathStatus,
     getLineageToggleHandler,
     toggleGroupWithScrollAnchor,
+    onOpenPinnedPicker: openPinnedPicker,
     onRowClickCapture: handleWorktreeRowClickCapture,
     onRowPointerDown: handleWorktreeRowPointerDown
   })
@@ -348,6 +359,14 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
         })}
         {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
       </div>
+      <PinnedWorkspacePickerPopover
+        open={pinnedPickerOpen}
+        anchorElement={pinnedPickerAnchor}
+        onOpenChange={handlePinnedPickerOpenChange}
+        occurrencePlan={props.occurrencePlan}
+        repoMap={props.repoMap}
+        defaultHostId={props.defaultHostId}
+      />
       {showScrollToTop && scrollElement.parentElement
         ? createPortal(
             <WorktreeListScrollToTopButton onClick={scrollToTop} />,
