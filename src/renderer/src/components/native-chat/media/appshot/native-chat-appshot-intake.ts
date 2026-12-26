@@ -5,8 +5,8 @@ import { errorMessage } from '#shared/errors/error-message'
 import {
   lastUsedNativeChatComposer,
   observeNativeChatComposerUse
-} from '../../composer/focus/native-chat-composer-destination'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+} from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 
 type AppshotIntakeDeps = {
   /** The chat message box the person used last, if one is shown. */
