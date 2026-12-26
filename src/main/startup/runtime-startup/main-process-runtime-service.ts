@@ -176,6 +176,8 @@ export function initializeMainProcessRuntime(
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
     listSavedSessionHostIds: () => store.getWorkspaceSessionHostIds(),
+    flushStoredSessions: () =>
+      store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true }),
     onHandBackToStore: (hostId, session) => {
       store.parts.sessions.handBackDowngradedRuntimeSession(hostId, session)
     },
