@@ -63,7 +63,7 @@ export const ORCHESTRATION_FEDERATION_WORKER_USAGE_METHOD = defineOrchestrationM
         startedAt: params.startedAt,
         completedAt: params.completedAt
       },
-      runtime.agentUsageClients() ?? { claudeUsage: null, codexUsage: null }
+      runtime.parts.orchestration.agentUsageClients() ?? { claudeUsage: null, codexUsage: null }
     )
   }
 })
