@@ -32,6 +32,14 @@ const UTF8_CODE_PAGE_ENTRY =
   'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
   'if defined orca_code_page chcp 65001 >nul\r\n'
 
+// call doubles a quoted ^ and drops one level of %%. It doubles before it expands %, so a ^ read from
+// a variable stays single. In a for body its two % must not match a loop variable: cmd refuses `,` as one,
+// and replacing the x with the text after the ^ leaves only ", % or ^ behind the closing %.
+const CARET_VARIABLE = '%%,orca_caret:x='
+// A variable, not %%%%: a piped ( ) block is read again by a child cmd, which keeps %% as two.
+const PERCENT_VARIABLE = '%%,orca_percent%%'
+const ESCAPE_VARIABLES_ENTRY = 'set ",orca_caret=^x"\r\nset ",orca_percent=%%"\r\n'
+
 // Hooks stop at the first failing line; a precheck runs every line and reports the last one's code, as sh does.
 export function buildWindowsRunnerScript(
   script: string,
@@ -43,14 +51,16 @@ export function buildWindowsRunnerScript(
   if (isShebangLine(script.split('\n', 1)[0] ?? '')) {
     return header + WINDOWS_RUNNER_SHEBANG_REFUSAL
   }
+  const body = (text: string): string => windowsScriptBody(text, failFast)
+  const runnerBody = steps
+    ? windowsDevcontainerSetup(steps, body, NONZERO_ERRORLEVEL_CHECK)
+    : body(script)
+  const entry = runnerBody.includes('%%,orca_') ? header + ESCAPE_VARIABLES_ENTRY : header
   // A top-level exit /b propagates a failure from inside a ( ) block to cmd /c.
   const start = NON_ASCII_PATTERN.test(script)
-    ? `${header}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
-    : `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
-  const body = (text: string): string => windowsScriptBody(text, failFast)
-  return (
-    start + (steps ? windowsDevcontainerSetup(steps, body, NONZERO_ERRORLEVEL_CHECK) : body(script))
-  )
+    ? `${entry}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
+    : `${entry}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
+  return start + runnerBody
 }
 
 function windowsScriptBody(script: string, failFast: boolean): string {
@@ -58,7 +68,10 @@ function windowsScriptBody(script: string, failFast: boolean): string {
   let state: CmdParseState = {
     blockDepth: 0,
     inForSet: false,
-    scopedExit: script.startsWith(`${WINDOWS_SETUP_CHAIN_LABEL}\r\n`)
+    forBodies: [],
+    mayHideFor: false,
+    scopedExit: script.startsWith(`${WINDOWS_SETUP_CHAIN_LABEL}\r\n`),
+    delayedExpansion: /enabledelayedexpansion/i.test(script)
   }
   let continuedCommand = ''
 
@@ -93,7 +106,16 @@ function windowsScriptBody(script: string, failFast: boolean): string {
     : runnerScript
 }
 
-type CmdParseState = { blockDepth: number; inForSet: boolean; scopedExit: boolean }
+type CmdParseState = {
+  blockDepth: number
+  inForSet: boolean
+  /** Open for bodies: the block depth each starts at and its loop variable, or '' if unknown. */
+  forBodies: { depth: number; variable: string }[]
+  /** Syntax this parser cannot read came earlier, so a for body or block may be open unseen. */
+  mayHideFor: boolean
+  scopedExit: boolean
+  delayedExpansion: boolean
+}
 
 // if errorlevel N means ERRORLEVEL >= N, so a crash code such as -1073741819 needs its own test.
 const NONZERO_ERRORLEVEL_CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
@@ -121,6 +143,10 @@ const IF_ARGUMENT_SEPARATORS = ' \t,;='
 const IF_OPERATOR_SEPARATORS = ' \t,;'
 const CMD_WORD_TERMINATORS = ' \t&|<>()"^:/'
 const COMMAND_PREFIX_CHARS = ' \t@('
+// Forms cmd reads but this parser does not: , ; or = as a blank, and a redirect before a for or an else.
+const FOR_HEADER = /%%[^ \t,;=][ \t,;=]+in[ \t,;=(]/i
+const UNREAD_COMMAND = /^(?:[,;=]|if(?:[,;=]|$))/
+const UNREAD_ELSE = /^(?:[^&|)]|>&)*else/i
 const NOT_CALLED_WORDS = new Set(['call', 'goto', 'if'])
 // CALL re-expands paths. Require a blank since even cd/d can be a batch file (cd\d.cmd).
 const PATH_AND_ENV_BUILTIN = /^(?:cd|chdir|pushd|set)[ \t]/i
@@ -136,7 +162,8 @@ function callEachCommand(
   isComment: boolean
   opensBlock: boolean
 } {
-  let { blockDepth, inForSet } = state
+  let { blockDepth, inForSet, forBodies, mayHideFor } = state
+  const escapable = isEscapableForCall(line, state.delayedExpansion)
   let text = ''
   let copied = 0
   let index = 0
@@ -155,7 +182,8 @@ function callEachCommand(
       inForSet = false
       const doEnd = forDoEnd(line, setEnd)
       if (doEnd === -1) {
-        // cmd rejects a for it cannot parse; leave the rest as written so each line is scanned once.
+        mayHideFor = true
+        // Leave the rest as written so each line is scanned once.
         break
       }
       index = doEnd
@@ -170,8 +198,10 @@ function callEachCommand(
       }
       if (line[index] === ')') {
         blockDepth--
+        forBodies = forBodies.filter(({ depth }) => depth <= blockDepth)
         const elseEnd = keywordEnd(line, skipBlanks(line, index + 1), 'else')
         atCommandStart = elseEnd !== -1
+        mayHideFor ||= !atCommandStart && UNREAD_ELSE.test(line.slice(index + 1))
         index = atCommandStart ? elseEnd : index + 1
       } else {
         const separatorEnd = commandSeparatorEnd(line, index)
@@ -203,6 +233,8 @@ function callEachCommand(
         break
       }
       inForSet = true
+      const variable = /%%([\w#])\s+in\s*$/i.exec(line.slice(wordEnd, setStart))?.[1] ?? ''
+      forBodies = [...forBodies, { depth: blockDepth, variable }]
       index = setStart + 1
       continue
     }
@@ -211,6 +243,7 @@ function callEachCommand(
       index = conditionEnd
       continue
     }
+    mayHideFor ||= UNREAD_COMMAND.test(word)
     atCommandStart = false
     const builtin = PATH_AND_ENV_BUILTIN.test(line.slice(index))
     if (char !== ')' && !builtin && !NOT_CALLED_WORDS.has(word)) {
@@ -221,15 +254,85 @@ function callEachCommand(
         text += 'exit /b'
         copied = wordEnd
       }
+      // blockDepth may miss a ( after unread syntax, so any ) ends the command then.
+      const end = commandEnd(line, index, mayHideFor || blockDepth > 0)
+      mayHideFor ||= FOR_HEADER.test(line.slice(index, end))
+      // cmd re-parses a piped command in a child shell, where these escapes would not survive.
+      if (escapable && (line[end] !== '|' || line[end + 1] === '|')) {
+        text += escapeForCall(line.slice(copied, end), forBodies, mayHideFor)
+        copied = end
+      }
     }
   }
 
   return {
     text: text + line.slice(copied),
-    state: { blockDepth, inForSet, scopedExit: state.scopedExit },
+    state: {
+      blockDepth,
+      inForSet,
+      // A body with no open block ends with its line.
+      forBodies: inForSet ? forBodies : forBodies.filter(({ depth }) => depth < blockDepth),
+      mayHideFor,
+      scopedExit: state.scopedExit,
+      delayedExpansion: state.delayedExpansion
+    },
     isComment,
     opensBlock
   }
+}
+
+// Index of the &, | or, inside a block, ) that ends the command, or line.length.
+function commandEnd(line: string, from: number, inBlock: boolean): number {
+  const terminators = inBlock ? ')&|' : '&|'
+  let end = scanUntil(line, from, terminators)
+  while (line[end] === '&' && commandSeparatorEnd(line, end) === -1) {
+    end = scanUntil(line, end + 1, terminators)
+  }
+  return end
+}
+
+// A % that cmd may pair differently would swallow the escapes, and delayed expansion reads ^ next to !.
+function isEscapableForCall(line: string, delayedExpansion: boolean): boolean {
+  const unpaired = line.replace(/%%|%(?![\d*~])[^%:"^&|<>]+%/g, '')
+  return !unpaired.includes('%') && !(delayedExpansion && line.includes('!'))
+}
+
+// Makes a command's arguments reach it through call as a batch file would pass them without call.
+function escapeForCall(
+  command: string,
+  forBodies: CmdParseState['forBodies'],
+  mayHideFor: boolean
+): string {
+  if (forBodies.length > 0 || mayHideFor) {
+    // call would pair a literal % in a for body with the % of an escape.
+    const variables = forBodies.map(({ variable }) => variable).join('')
+    const loopVariables = new RegExp(`%[^%]+%|%%(?:~[a-zA-Z]*)?[${variables}]`, 'g')
+    if (command.replace(loopVariables, '').includes('%')) {
+      return command
+    }
+  }
+  const percent = forBodies.length > 0 ? '%%' : PERCENT_VARIABLE
+  // cmd takes a redirect and its target out of the line before call reads it again.
+  return command.replace(
+    /[<>][ \t,;=]*(?:"[^"]*"?|\^.?|%[^%]*%|[^ \t,;="^<>&|%])*|\^[^%]?|"[^"]*"?|%%|%[^%]+%/g,
+    (part) => {
+      if (part === '%%') {
+        return percent
+      }
+      if (part[0] !== '"') {
+        return part
+      }
+      return part.replace(
+        /%%|%[^%]+%|\^((?:[^"%^]|%[^%]+%)*)/g,
+        (inner, afterCaret: string | undefined) => {
+          if (inner === '%%') {
+            return percent
+          }
+          return inner[0] === '^' ? `${CARET_VARIABLE}${afterCaret}%%` : inner
+        }
+      )
+    }
+  )
 }
 
 // A ^ continuation escapes the first character; cmd still reads the keyword after it.

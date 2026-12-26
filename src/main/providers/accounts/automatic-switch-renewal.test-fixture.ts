@@ -1,9 +1,11 @@
+import { managedSwitchHistory } from './account-refusals'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { ClaudeAccountSelection } from '../../claude-accounts/selection/claude-account-selection'
@@ -153,7 +155,7 @@ export async function createRenewalRig(
     label: provider,
     idle: () => true,
     stateKey: active,
-    after: () => automaticAccountSwitchAfter(state, provider),
+    ...managedSwitchHistory(provider, getSettings, () => rateLimits),
     targetHold,
     ...onwardAdapterMethods(provider, getSettings),
     switch: (request) =>
@@ -221,6 +223,7 @@ export async function createRenewalRig(
       rig.host.usageLimitContinue.dispose()
       await rig.restartHostProcess()
     },
+    adapter,
     rateLimits,
     targetHold,
     lookup,
@@ -239,12 +242,18 @@ export async function createRenewalRig(
     enable: () => void (enabled = true),
     refuse: (refuse = true) => void (refusing = refuse),
     setClock: (at: number) => void (clock = at),
-    /** A usage reading of another account. */
-    readInactive: (id: string, usedPercent: number, resetsAt: number) =>
-      void cache.set(
+    readWindows: (id: string, session?: number, weekly?: number) =>
+      cache.set(
         id,
-        makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt: NOW })
+        makeReading(provider, id, {
+          session: session === undefined ? undefined : [session, NOW + 3 * HOUR],
+          weekly: weekly === undefined ? undefined : [weekly, NOW + 60 * HOUR],
+          updatedAt: clock
+        })
       ),
+    /** A usage reading of another account. */
+    readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = clock) =>
+      void cache.set(id, makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt })),
     /** A usage reading of the selected account. */
     readLive: (usedPercent: number, resetsAt: number) =>
       readings.set(
@@ -286,14 +295,22 @@ export async function createRenewalRig(
       }),
     stop: async (
       id: string,
-      resetsAt: number,
+      resetsAt: number | 'signed-out' | undefined,
       at: number,
       weekly: boolean | '5h' | 'fableWeekly' = false,
-      name = 'usage-limited'
+      name = 'usage-limited',
+      continued = false
     ) => {
       const { journal } = await rig.host.conversation(id)
-      const turn = { fence: record(id).lease.runtimeFence, at, name }
-      await appendFailedTurn(journal, turn, makeLimitFailure(provider, resetsAt, weekly))
+      const userItemId = continued
+        ? agentJournalSubmissionKey(sent(id).at(-1)![0].clientMessageId)
+        : undefined
+      const turn = { fence: record(id).lease.runtimeFence, at, name, userItemId }
+      const failure =
+        resetsAt === 'signed-out'
+          ? agentSessionFailureFact('notSignedIn')
+          : makeLimitFailure(provider, resetsAt, weekly)
+      await appendFailedTurn(journal, turn, failure)
     },
     dispose: async () => {
       await rig.dispose()

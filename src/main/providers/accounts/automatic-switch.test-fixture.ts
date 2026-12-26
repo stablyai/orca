@@ -1,4 +1,4 @@
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
@@ -40,7 +40,7 @@ export const makeReading = (
 
 export const makeLimitFailure = (
   provider: 'claude' | 'codex',
-  resetsAt: number,
+  resetsAt: number | undefined,
   weekly: boolean | '5h' | 'fableWeekly'
 ) => {
   if (typeof weekly === 'string') {
@@ -56,3 +56,34 @@ export const makeLimitFailure = (
     usageLimit: { resetsAt, ...(weekly && { window: 'weekly', blockers: [blocker] }) }
   })
 }
+
+const mixedReadings = [
+  [10, 99, true],
+  [99, 10, true],
+  [10, 40, false],
+  [10, undefined, true],
+  [undefined, 10, true]
+] as const
+
+export const retryCases = [
+  ['claude', 'both refuse', 99, 2, undefined],
+  ['codex', 'b signs out', 99, 2, undefined],
+  ['codex', 'new period', 99, 2, undefined],
+  ['claude', 'new period', 8, 2, undefined],
+  ['codex', 'person picked', 99, 2, undefined],
+  ['codex', 'host moved', 99, 3, undefined],
+  ['codex', 'fresh chat joins', 99, 2, undefined],
+  ['codex', 'upgrade', 50, 2, undefined],
+  ...[undefined, 3, 60].flatMap((hours) =>
+    mixedReadings.map(
+      ([session, weekly, blocked]) =>
+        [
+          'claude',
+          `unnamed limit (${hours ? `${hours}h` : 'no end'}, ${session ?? '-'}/${weekly ?? '-'})`,
+          99,
+          2,
+          { session, weekly, blocked, hours }
+        ] as const
+    )
+  )
+] as const

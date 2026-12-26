@@ -99,6 +99,7 @@ describe('browser tab listing unifiedTabId and alias resolution', () => {
       name: 'browser.tabClose',
       permission: 'workspace',
       share: 'not-shared',
+      callers: { phone: 'refused', teammate: 'refused' },
       params: z.looseObject({ page: z.string(), worktree: z.string() }),
       handler: async () => ({ closed: true })
     }

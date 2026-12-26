@@ -1,11 +1,13 @@
+import { standingRefusals } from './account-refusals'
+import { recoverySubject } from './automatic-switch-adapter'
 import { isFableModel, resolveNextHostAccountLogged } from './next-account-resolution'
 import type { AutomaticAccountSwitchRequest } from './automatic-account-switch'
 import { filterManagedSwitchCuts } from './automatic-switch-onward-cuts'
-import { effectiveCutCooldownResetAt } from '../../../shared/agent-accounts/account-cooldown-codec'
+import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import {
   formatHandledSwitchWalkEntry,
   readHandledSwitchRoot
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import { automaticHostPick } from './host-account-mutation-queue'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
 import type {
@@ -58,15 +60,26 @@ export function lateManagedSwitch(
       : [cuts]
     const reasons: AutomaticAccountSwitchSkip[] = []
     for (const batch of batches) {
-      const next = await resolveNextHostAccountLogged({
-        ...input,
-        affectedChats: batch.map((c) =>
-          c.record
-            ? { record: c.record }
-            : { accountHome: c.home, ...(c.subject?.model ? { model: c.subject.model } : {}) }
-        ),
-        skipIds: batch[0].hostSpent ? new Set(tried(batch[0])) : undefined
-      })
+      const lists = batch.map((c) =>
+        standingRefusals(
+          c.onward ? undefined : c.cut.refused,
+          input.now,
+          provider,
+          settings(),
+          input.observations
+        )
+      )
+      const pick = (mode: 'some' | 'every') =>
+        resolveNextHostAccountLogged({
+          ...input,
+          affectedChats: batch.map(recoverySubject),
+          skipIds: batch[0].hostSpent ? new Set(tried(batch[0])) : undefined,
+          refused: (account) => lists[mode]((list) => list.has(account))
+        })
+      let next = await pick('some')
+      if ('reason' in next && lists.length > 1 && lists.some((list) => list.size)) {
+        next = await pick('every')
+      }
       if ('candidate' in next || batches.length === 1) {
         return { next, batch }
       }

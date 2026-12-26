@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type {
   GitLabAssignableUser,
@@ -6,7 +7,7 @@ import type {
 } from '../../../../shared/gitlab/gitlab-types'
 import type { JobTraceState } from './gitlab-item-dialog-parts'
 
-export function useGitLabItemDialogState(itemId: string | null, detailsOwner: string | null) {
+export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [details, setDetails] = useState<GitLabWorkItemDetails | null>(null)
   const [shownOwner, setShownOwner] = useState(detailsOwner)
   if (shownOwner !== detailsOwner) {
@@ -22,16 +23,8 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refreshNonce, setRefreshNonce] = useState(0)
-  const [commentDraftState, setCommentDraftState] = useState<{
-    itemId: string | null
-    value: string
-  }>(() => ({ itemId, value: '' }))
-  const commentDraft = commentDraftState.itemId === itemId ? commentDraftState.value : ''
-  if (commentDraftState.itemId !== itemId) {
-    // Reset before paint so switching items cannot post the prior item’s draft to the new target.
-    setCommentDraftState({ itemId, value: '' })
-  }
-  const [commentSubmitting, setCommentSubmitting] = useState(false)
+  const comment = useUnsentReviewText(`gitlab\0${detailsOwner}\0comment`)
+  const inlineComment = useUnsentReviewText(`gitlab\0${detailsOwner}\0inline`)
   const [resolvingThreadId, setResolvingThreadId] = useState<string | null>(null)
   const [editingDetails, setEditingDetails] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
@@ -46,8 +39,6 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
   const [reviewerDraftId, setReviewerDraftId] = useState('')
   const [inlineCommentFilePath, setInlineCommentFilePath] = useState('')
   const [inlineCommentLine, setInlineCommentLine] = useState('')
-  const [inlineCommentBody, setInlineCommentBody] = useState('')
-  const [inlineCommentSubmitting, setInlineCommentSubmitting] = useState(false)
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
   const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
   const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
@@ -58,28 +49,22 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
     const owner = detailsOwnerRef.current
     return () => mountedRef.current && detailsOwnerRef.current === owner
   }, [mountedRef])
-  const updateCommentDraft = useCallback(
-    (value: string): void => {
-      setCommentDraftState({ itemId, value })
-    },
-    [itemId]
-  )
 
   return {
     actionInFlight,
     bodyDraft,
     claimDetailsOwner,
-    commentDraft,
-    commentSubmitting,
+    commentDraft: comment.body,
+    commentSubmitting: comment.sending,
     details,
     detailsSaving,
     editingDetails,
     error,
     expandedJobId,
-    inlineCommentBody,
+    inlineCommentBody: inlineComment.body,
     inlineCommentFilePath,
     inlineCommentLine,
-    inlineCommentSubmitting,
+    inlineCommentSubmitting: inlineComment.sending,
     jobTraceById,
     labelDraft,
     labelOptions,
@@ -93,19 +78,18 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
     reviewerOptions,
     reviewerOptionsLoading,
     reviewerUpdating,
+    sendComment: comment.send,
+    sendInlineComment: inlineComment.send,
     setActionInFlight,
     setBodyDraft,
-    setCommentDraftState,
-    setCommentSubmitting,
     setDetails,
     setDetailsSaving,
     setEditingDetails,
     setError,
     setExpandedJobId,
-    setInlineCommentBody,
+    setInlineCommentBody: inlineComment.setBody,
     setInlineCommentFilePath,
     setInlineCommentLine,
-    setInlineCommentSubmitting,
     setJobTraceById,
     setLabelDraft,
     setLabelOptions,
@@ -120,7 +104,7 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
     setReviewerUpdating,
     setTitleDraft,
     titleDraft,
-    updateCommentDraft
+    updateCommentDraft: comment.setBody
   }
 }
 

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Main's last report, kept by one relay listener for the window's lifetime: a view shown again reads
 // it at once, with no wait for an answer in which it would count as inactive. Null until main answers.
@@ -61,7 +62,6 @@ export function onWindowActiveChange(onChange: () => void): () => void {
   return hasRelay() ? subscribe(onChange) : () => {}
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
 const readActive = (): boolean => active === true
 const inactive = (): boolean => false
 

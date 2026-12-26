@@ -504,4 +504,77 @@ describe('window list persistence and sequenced restore', () => {
     expect(persisted.map((entry) => entry.windowKey)).toEqual(['main', 'proj-update'])
     expect(persisted[1]?.payload).toEqual({ project: 'repo-update' })
   })
+
+  it('keeps the last closed main record when closing with X before quit without bringing back closed secondaries', async () => {
+    const file = windowListFilePath(profileDir)
+    coordinator = new AppWindowListCoordinator({
+      saveDebounceMs: 10,
+      yieldAfterPaint: () => Promise.resolve(),
+      platform: 'darwin'
+    })
+    await coordinator.initialize(profileDir)
+
+    const mainWin = registerFakeWindow({
+      kind: 'main',
+      restore: 'window-list',
+      bounds: { x: 90, y: 70, width: 1320, height: 840 },
+      maximized: true
+    })
+    const secondaryWin = registerFakeWindow({
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'ws-closed',
+      bounds: { x: 160, y: 120, width: 900, height: 650 }
+    })
+
+    // User closes secondary and main with X; teardown emits unmaximize/shrink/leave-full-screen before closed.
+    secondaryWin.close()
+    mainWin.emit('close')
+    mainWin.maximized = false
+    mainWin.bounds = { x: 0, y: 0, width: 600, height: 400 }
+    mainWin.emit('unmaximize')
+    mainWin.close()
+    coordinator.freezeAndFlushForQuit()
+
+    const persisted = await new WindowListPersistence(file).read()
+    expect(persisted).toEqual([
+      {
+        windowKey: 'main',
+        kind: 'main',
+        bounds: { x: 90, y: 70, width: 1320, height: 840 },
+        display: { id: 1, bounds: DISPLAY_PRIMARY.bounds, scaleFactor: 2 },
+        maximized: true
+      }
+    ])
+
+    // Same guard for full-screen teardown (leave-full-screen emitted between close and closed).
+    coordinator.dispose()
+    coordinator = new AppWindowListCoordinator({
+      saveDebounceMs: 10,
+      yieldAfterPaint: () => Promise.resolve(),
+      platform: 'darwin'
+    })
+    await coordinator.initialize(profileDir)
+    const fsMain = registerFakeWindow({
+      kind: 'main',
+      restore: 'window-list',
+      bounds: { x: 110, y: 80, width: 1280, height: 820 },
+      fullScreen: true
+    })
+    fsMain.emit('close')
+    fsMain.fullScreen = false
+    fsMain.emit('leave-full-screen')
+    fsMain.close()
+    coordinator.freezeAndFlushForQuit()
+
+    expect(await new WindowListPersistence(file).read()).toEqual([
+      {
+        windowKey: 'main',
+        kind: 'main',
+        bounds: { x: 110, y: 80, width: 1280, height: 820 },
+        display: { id: 1, bounds: DISPLAY_PRIMARY.bounds, scaleFactor: 2 },
+        fullScreen: true
+      }
+    ])
+  })
 })
