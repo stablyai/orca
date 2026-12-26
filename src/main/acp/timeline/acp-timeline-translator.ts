@@ -183,10 +183,11 @@ export class AcpTimelineTranslator {
     this.backgroundWait.withSync(this.children.reconcile(id, state, at), this.activeTurn)
 
   /** Provisionally settle missing tasks; later provider endings may revise the outcome. */
-  reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] => {
-    const events = this.backgroundTasks.reconcile(taskId, this.options.sessionId)
-    return this.backgroundWait.withSync(events, this.activeTurn)
-  }
+  reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] =>
+    this.backgroundWait.withSync(
+      this.backgroundTasks.reconcile(taskId, this.options.sessionId),
+      this.activeTurn
+    )
 
   syncBackgroundWait = (): ProviderTimelineEvent[] => this.backgroundWait.sync(this.activeTurn)
   isRetryActivityActive = (): boolean => this.backgroundWait.isRetryActive()
@@ -212,23 +213,22 @@ export class AcpTimelineTranslator {
     if (extension?.disposition === 'ignore' || (method !== 'session/update' && !extension)) {
       return []
     }
-    const decoded = decodeAcpRootNotification(
-      method,
-      params,
-      extension,
-      this.dialect,
-      loading,
-      this.ownership.messages
-    )
-    if (decoded.isHistory) {
-      return this.context.history(decoded.historyUpdate, extension?.usage, at, {
-        thread: this.options.sessionId
-      })
+    const d = decodeAcpRootNotification(method, params, extension, this.updateContext, loading)
+    if (d.isHistory) {
+      const thread = this.options.sessionId
+      return this.context.history(d.historyUpdate, extension?.usage, at, { thread })
     }
-    const { standard, update, newOutput, opens, wakes } = decoded
+    const { standard, update, newOutput, opens, wakes } = d
     this.beforeUpdate?.(newOutput)
     const offered = extension?.turn ?? open() ?? this.agentTurns.mint(wakes, at, update)
-    const resolved = resolveAcpTurnOwnership(this.options, this.ownership, this.prompts, offered, update, extension)
+    const resolved = resolveAcpTurnOwnership(
+      this.options,
+      this.ownership,
+      this.prompts,
+      offered,
+      update,
+      extension
+    )
     if (!resolved) {
       return []
     }

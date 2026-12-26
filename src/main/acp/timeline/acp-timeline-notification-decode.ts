@@ -31,10 +31,10 @@ export function decodeAcpRootNotification(
   method: string,
   params: unknown,
   extension: Extract<AcpDialectNotification, { disposition: 'map' }> | undefined,
-  dialect: AcpDialect,
-  loading: boolean,
-  messages: AcpTimelineOwnership['messages']
+  context: { dialect: AcpDialect; ownership: AcpTimelineOwnership },
+  loading: boolean
 ): DecodedAcpRootNotification {
+  const { dialect, ownership } = context
   const envelope = acpNotificationEnvelopeSchema.safeParse(params)
   const reported = method === 'session/update' ? acpRowNotification(params, dialect) : undefined
   const markedReplay =
@@ -42,7 +42,7 @@ export function decodeAcpRootNotification(
   if (markedReplay || (extension?.replay === undefined && loading)) {
     return { isHistory: true, historyUpdate: reported?.update }
   }
-  const standard = reported && messages.continued(reported)
+  const standard = reported && ownership.messages.continued(reported)
   const update = standard?.update
   const opens =
     (update !== undefined && isAcpSubstantiveUpdate(update, dialect)) ||
@@ -52,7 +52,7 @@ export function decodeAcpRootNotification(
     isHistory: false,
     standard,
     update,
-    newOutput: messages.newOutput(reported, standard),
+    newOutput: ownership.messages.newOutput(reported, standard),
     opens,
     wakes: opens && extension?.opensWakeTurn !== false
   }
