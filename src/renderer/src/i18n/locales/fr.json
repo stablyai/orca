@@ -24121,10 +24121,6 @@
         "imageCount_many": "{{count}} images",
         "queued": "En file d'attente",
         "clearAll": "Tout effacer",
-        "autoResumes": "reprise automatique",
-        "waitsForLimit": "attend la réinitialisation de la limite",
-        "pausedStopped": "arrêté",
-        "pausedFailed": "échec",
         "editReturned": "Votre modification se trouve dans le champ de discussion.",
         "commandsUnsupported": "Les commandes ne peuvent pas être enregistrées dans un message en file d’attente.",
         "moveChanged": "La file d'attente a changé avant ce déplacement. Essayez de faire glisser le message à nouveau.",
@@ -27218,8 +27214,8 @@
         "days": "{{count}} j"
       },
       "review": {
-        "open": "Review ouverte",
-        "draft": "Review en brouillon",
+        "open": "Ouvrir la review",
+        "draft": "Revue de brouillon",
         "merged": "Review fusionnée",
         "closed": "Review fermée"
       },
