@@ -514,6 +514,7 @@
     "accounts.antigravityChatSignInComplete",
     "accounts.antigravityChatSignInStart",
     "accounts.antigravityChatSignInSubscribe",
+    "accounts.antigravityChatSignInWait",
     "accounts.antigravityList",
     "accounts.antigravityLoginSubscribe",
     "accounts.antigravityLoginUnsubscribe",

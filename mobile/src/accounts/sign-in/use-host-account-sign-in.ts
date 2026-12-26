@@ -1,20 +1,20 @@
-// One Claude/Codex sign-in the phone runs on its paired computer: the computer's login prints a page
-// the phone opens, and a pasted code (Claude) or the page itself (Codex) finishes it there. The
-// desktop's runtime-host-account-sign-in-client, on the same shared run, which keeps asking while the
-// phone is away on that page.
+// One Claude, Codex or Antigravity sign-in the phone runs on its paired computer: the computer's login
+// prints a page the phone opens, and a pasted code (Claude, Antigravity) or the page itself (Codex)
+// finishes it there. The desktop's runtime-host-account-sign-in-client, on the same shared run, which
+// keeps asking while the phone is away on that page.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HostAccountSignInRun } from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
-import type { HostAccountSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
+import type { RelayedSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   HOST_ACCOUNT_SIGN_IN_CANCELLED,
-  phoneHostAccountSignInTransport,
+  phoneAccountSignInTransport,
   type PhoneHostAccountSignInStatus
 } from './host-account-sign-in-operations'
 
 export type HostAccountSignInTarget = {
-  provider: HostAccountSignInProvider
+  provider: RelayedSignInProvider
   /** The saved account to sign in again; absent adds one. */
   accountId?: string
   /** The accounts already saved, so the one an Add made can be named. */
@@ -25,17 +25,21 @@ export type HostAccountSignInTarget = {
 
 export type HostAccountSignInView =
   | { kind: 'running'; status: PhoneHostAccountSignInStatus | null }
-  | { kind: 'failed'; error: string }
+  | { kind: 'failed'; error: string; verificationUrl?: string }
 
 export type SignedInAccount = { email: string; displayName?: string }
 
-type Run = HostAccountSignInRun<PhoneHostAccountSignInStatus>
+type Run = HostAccountSignInRun<PhoneHostAccountSignInStatus, RelayedSignInProvider>
 
 /** The account the finished sign-in saved: the one asked for, else the one an Add made. */
 function signedInAccount(
   target: HostAccountSignInTarget,
   status: PhoneHostAccountSignInStatus
 ): SignedInAccount | null {
+  // agy's flow names no account, and the computer's active one may be another client's pick by now.
+  if (target.provider === 'antigravity') {
+    return null
+  }
   const accounts = status[target.provider]?.accounts ?? []
   const known = new Set(target.knownAccountIds ?? [])
   return (
@@ -78,7 +82,7 @@ export function useHostAccountSignIn(
       const run: Run = new HostAccountSignInRun(
         next.provider,
         next.accountId,
-        phoneHostAccountSignInTransport(client, next.provider),
+        phoneAccountSignInTransport(client, next.provider),
         () => {
           if (runRef.current === run) {
             setView({ kind: 'running', status: run.status })
@@ -91,7 +95,7 @@ export function useHostAccountSignIn(
       setView({ kind: 'running', status: null })
       run.run().then(
         (status) => {
-          // A sign-in the host finished after Cancel still saved the account, so it is still named.
+          // A sign-in the host finished after Cancel still saved the account, so it still reports.
           if (runRef.current === run) {
             runRef.current = null
             setOpen(false)
@@ -101,7 +105,11 @@ export function useHostAccountSignIn(
         (error: unknown) => {
           const message = errorMessage(error)
           if (runRef.current === run && message !== HOST_ACCOUNT_SIGN_IN_CANCELLED[next.provider]) {
-            setView({ kind: 'failed', error: message })
+            setView({
+              kind: 'failed',
+              error: message,
+              verificationUrl: run.status?.verificationUrl
+            })
           }
         }
       )

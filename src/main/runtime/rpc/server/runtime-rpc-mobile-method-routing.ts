@@ -2,6 +2,7 @@ import { DECLARED_RPC_CALLERS } from '../callers/declared-rpc-callers.generated'
 import type { RpcMethodListedByHand } from '../callers/rpc-method-callers'
 import { STAGED_FILE_SAVE_METHODS } from '../../../../shared/file-write/staged-file-save'
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
+import { MOBILE_ANTIGRAVITY_ACCOUNT_RPC_METHODS } from './runtime-rpc-mobile-antigravity-account-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
 import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
@@ -51,9 +52,7 @@ export const EXECUTION_HOST_METHODS = [
   'ui.setJiraQuickFilters',
   'ui.getJiraSavedFilters',
   'ui.mutateJiraSavedFilters',
-  // Saved agy accounts belong to the host whose chats run agy.
-  'accounts.antigravityList',
-  'accounts.antigravitySelect',
+  ...MOBILE_ANTIGRAVITY_ACCOUNT_RPC_METHODS,
   'agent.launch',
   'agent.launchReplay',
   // Agent ids, chat records and transcripts live on the host that runs the agent.

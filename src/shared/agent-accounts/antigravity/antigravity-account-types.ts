@@ -97,6 +97,9 @@ export type AntigravityChatSignInState = {
   verificationRequired?: true
   /** Short-lived Google verification challenge URL; only sent to the client that started the flow. */
   verificationUrl?: string
+  /** Epoch ms when the host ends the flow `expired`; only sent to the client that started it. Absent
+   *  from older hosts. */
+  expiresAt?: number
 }
 
 /** The server's latest answer on this host: a chat session started, or it asked to sign in.

@@ -3,12 +3,14 @@
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import type { AuthInterruptSource } from './auth-interrupts'
 
 const SETTLED = new Set<HostAccountSignInPhase>(['signedIn', 'failed', 'cancelled'])
 // The host waits up to 10 s for the sign-in to stop; allow for the round trip.
 const CANCEL_TIMEOUT_MS = 15_000
+// A wait for a sign-in still saving its account is held up to 20 s; allow for the round trip.
+const ENDED_WAIT_TIMEOUT_MS = 25_000
 
 export type HostSignInFlow = {
   flowId: string
@@ -56,9 +58,10 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
   args: DriveHostSignIn<T> & { read: (answer: A) => T }
 ): Promise<T> {
   const { flow, methods, read } = args
+  const interrupt = new AbortController()
   const waitFor = async (from: T, done: (status: T) => boolean): Promise<T> => {
     let status = from
-    while (!done(status)) {
+    while (!done(status) && !interrupt.signal.aborted) {
       status = read(
         (
           await ctx.client.call<A>(
@@ -72,7 +75,6 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
     return status
   }
   let finished = false
-  const interrupt = new AbortController()
   const interrupted = new Promise<never>((_, reject) => {
     interrupt.signal.addEventListener('abort', () => reject(new Interrupted()))
   })
@@ -85,11 +87,13 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
     const waiting = await step(
       waitFor(flow, (status) => status.phase !== 'starting' || SETTLED.has(status.phase))
     )
-    if (waiting.phase !== 'waiting' || args.accepts?.(waiting) === false) {
+    // A rejoined sign-in already past its prompt (verifying) is only waited out.
+    if (waiting.phase === 'waiting' && args.accepts?.(waiting) !== false) {
+      stop = (await step(args.onWaiting(waiting))) ?? stop
+    } else if (waiting.phase !== 'verifying') {
       finished = true
       return waiting
     }
-    stop = (await step(args.onWaiting(waiting))) ?? stop
     const done = await step(waitFor(waiting, (status) => SETTLED.has(status.phase)))
     finished = true
     return done
@@ -99,7 +103,7 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
     }
     finished = true
     stopListening()
-    throw await cancelAfterInterrupt(ctx, methods.cancel, flow.flowId, args.interrupted, read)
+    throw await cancelAfterInterrupt(ctx, methods, flow.flowId, args.interrupted, read)
   } finally {
     stop()
     stopListening()
@@ -113,20 +117,30 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
 /** Stops the host's sign-in and says plainly whether it had already finished. */
 async function cancelAfterInterrupt<A>(
   ctx: HandlerContext,
-  method: string,
+  methods: { wait: string; cancel: string },
   flowId: string,
   copy: { finished: string; unconfirmed: string },
   read: (answer: A) => HostSignInFlow
 ): Promise<RuntimeClientError> {
   process.stderr.write('\nStopping the sign-in on the host…\n')
-  const outcome = await ctx.client
-    .call<A>(method, { flowId }, { timeoutMs: CANCEL_TIMEOUT_MS })
-    .then((response) => read(response.result).phase)
+  const flowFrom = (method: string, params: object, timeoutMs: number) =>
+    ctx.client.call<A>(method, params, { timeoutMs }).then((response) => read(response.result))
+  const outcome = await flowFrom(methods.cancel, { flowId }, CANCEL_TIMEOUT_MS)
+    .catch((error: unknown) => {
+      // A host may refuse to cancel a sign-in that already ended; its wait still says how it ended.
+      if (!(error instanceof RuntimeRpcFailureError)) {
+        throw error
+      }
+      return flowFrom(methods.wait, { flowId, afterRevision: 0 }, ENDED_WAIT_TIMEOUT_MS)
+    })
     .catch(() => null)
-  if (outcome === 'signedIn') {
+  if (outcome?.phase === 'signedIn') {
     return new RuntimeClientError('sign_in_interrupted', copy.finished)
   }
-  if (outcome === 'cancelled' || outcome === 'failed') {
+  if (outcome?.phase === 'failed' && outcome.error) {
+    return new RuntimeClientError('sign_in_interrupted', outcome.error)
+  }
+  if (outcome?.phase === 'cancelled' || outcome?.phase === 'failed') {
     return new RuntimeClientError('sign_in_interrupted', 'Sign-in cancelled.')
   }
   return new RuntimeClientError('sign_in_interrupted', copy.unconfirmed)

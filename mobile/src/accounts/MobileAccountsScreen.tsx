@@ -379,6 +379,7 @@ export function MobileAccountsScreen() {
               onSwitched={refresh}
               onNotice={setNotice}
               onToast={showToast}
+              addAccountRow={signIn.addRow}
             />
             {signIn.supported ? null : <ManageOnDesktopHint />}
           </>

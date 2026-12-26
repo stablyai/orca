@@ -22,6 +22,10 @@ export const TESTS_OUTSIDE_PROGRAM = new Map([
   [
     'src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts',
     'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
+  ],
+  [
+    'src/accounts/sign-in/antigravity-account-add-host.test.ts',
+    'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
   ]
 ])
 

@@ -41,7 +41,8 @@
     "src/worktree/workspace-list/workspace-view-settings.ts",
     "src/session/native-chat/transcript/projection/mobile-native-chat-projection.ts",
     "src/session/native-chat/input/session-options/mobile-native-chat-session-option-persistence.ts",
-    "src/session/native-chat/input/session-options/use-mobile-structured-selection-controller.ts"
+    "src/session/native-chat/input/session-options/use-mobile-structured-selection-controller.ts",
+    "src/accounts/sign-in/host-account-sign-in-operations.ts"
   ],
   "include": ["**/*.d.ts"],
   "exclude": ["node_modules"]

@@ -118,7 +118,7 @@ export function sharedAgyLaunchHome(
 }
 
 /** agy in the terminal and on agy's own home starts with the shell's AGY_ADC_AUTH. */
-async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
+export async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
   const settings = runtime.requireStore().getSettings()
   return envSelectsAgyAdcAuth(
     await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)

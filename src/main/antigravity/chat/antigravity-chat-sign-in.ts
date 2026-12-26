@@ -11,6 +11,8 @@ import { agyOpensHostBrowser } from './antigravity-chat-credential'
 import {
   antigravityChatSignIn,
   readAntigravityChatSignInStatus,
+  runSignedInWork,
+  settled,
   type AntigravityChatSignInHost,
   type AgyInvocation
 } from './antigravity-chat-account'
@@ -30,7 +32,6 @@ const FLOW_DEADLINE_MS = 300_000
 const OUTPUT_TAIL_CHARS = 4_000
 const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
 
-type Phase = accountTypes.AntigravityChatSignInState['phase']
 type Flow = {
   committing?: boolean
   target: string
@@ -64,8 +65,6 @@ export const antigravitySignInHoldsNativeLogin = (): boolean => active !== null
 /** Settles once the running sign-in lets go of agy's login, after its `signedIn` work. */
 export const antigravitySignInReleased = (): Promise<void> | null => active?.done ?? null
 
-const settled = (phase: Phase): boolean =>
-  phase !== 'starting' && phase !== 'waiting' && phase !== 'verifying'
 const running = (current: Flow | null): current is Flow => {
   const shown = antigravityChatSignIn.get().value.flow
   return current !== null && shown?.flowId === current.id && !settled(shown.phase)
@@ -83,7 +82,8 @@ function publish(
   }
   const shown = value.flow
   if (shown?.flowId === current.id && !settled(shown.phase)) {
-    const flow = { ...next, flowId: current.id, owner: current.owner, intent: current.intent }
+    const { flowId, owner, intent, expiresAt } = shown
+    const flow = { ...next, flowId, owner, intent, expiresAt }
     antigravityChatSignIn.set({ ...value, auth: auth ?? value.auth, flow })
   }
   if (settled(next.phase)) {
@@ -125,11 +125,10 @@ export function startAntigravityChatSignIn(
     attempt: signInTelemetry.createSignInAttempt('antigravity', kind, 'pasted_code', 'local')
   }
   active = current
+  const expiresAt = Date.now() + FLOW_DEADLINE_MS
   const { value } = antigravityChatSignIn.get()
-  antigravityChatSignIn.set({
-    ...value,
-    flow: { flowId: current.id, owner, intent, phase: 'starting' }
-  })
+  const flow = { flowId: current.id, owner, intent, phase: 'starting' as const, expiresAt }
+  antigravityChatSignIn.set({ ...value, flow })
   current.done = runFlow(current, host)
   return { flowId: current.id, status: readAntigravityChatSignInStatus(owner) }
 }
@@ -147,7 +146,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
         signedIn = true
         publish(current, { phase: 'signedIn' }, host.profile ? undefined : 'signedIn')
         clearTimeout(deadline)
-        await host.signedIn(current.intent)
+        await runSignedInWork(host, current.id, current.intent)
         current.attempt.finish('ok')
       }
     } else if (!current.ended.signal.aborted) {

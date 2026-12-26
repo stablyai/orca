@@ -12,6 +12,7 @@ import { readyAntigravityHostAcpVersion } from '../../../../antigravity/acp/anti
 import { antigravityChatSignIn } from '../../../../antigravity/chat/antigravity-chat-account'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import * as chatSignIn from '../../../../antigravity/chat/antigravity-chat-sign-in'
+import { waitAntigravityChatSignIn } from '../../../../antigravity/chat/antigravity-chat-sign-in-wait'
 import * as loginChange from './agy-login-change'
 import { selectAntigravityAccount } from './antigravity-account-select'
 import { prunePausedAccountsOnStore } from '../../../../../shared/settings/paused-accounts'
@@ -25,6 +26,7 @@ import { detectAntigravityChatAuth } from '../../../../antigravity/chat/antigrav
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
 import { withStrictMacOSProbeRunner } from '../../../../antigravity/credentials/native-macos-credentials'
 import { createAgySignInHost } from './agy-sign-in-host'
+import { ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 
 const releaseIdleAuthChats = () => chatBackend.releaseIdleAntigravityChats('auth settings')
 const restartIdleKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
@@ -65,19 +67,16 @@ const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
 // The selected account the accepted sign-in replaces in agy's login, which the new login takes over
 // so launches don't restore the one signed in over.
 let selectionSignedInOver: { flowId: string; replacing: string | null } | null = null
+// The last Start, which the next one waits out.
+let signInStarts: Promise<unknown> = Promise.resolve()
+// What clients wait for a Start, less time for its answer to reach them.
+const START_ANSWER_MS = ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS - 10_000
 
-/** Keeps agy's current login among the saved accounts, so adding another can't lose it; a host
- *  signed out has nothing to save. */
-async function saveCurrentAgyLogin(): Promise<boolean> {
+/** Keeps agy's current login among the saved accounts, so adding another can't lose it. */
+async function saveCurrentAgyLogin(): Promise<void> {
   const replacing = selectionSignedInOver?.replacing ?? undefined
   selectionSignedInOver = null
-  try {
-    await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount({ replacing })
-    return true
-  } catch (error) {
-    console.warn("[antigravity] agy's current login wasn't saved:", error)
-    return false
-  }
+  await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount({ replacing })
 }
 
 /** The caller a sign-in belongs to, as its transport proved it; one it can't name gets none. */
@@ -190,30 +189,60 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     params: paramsSchema.AntigravityChatSignInStartParams,
     handler: async ({ intent, signInAgain }, ctx) => {
       const owner = signInOwner(ctx)
-      // Adding an account replaces agy's login, so the one it has is saved first, without an email
-      // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
-      const host = agySignInHost(ctx.runtime, intent)
-      if (intent !== 'changeAccount') {
-        return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
+      // A client that left (Ctrl+C) or stopped waiting gets no save, and no flow it could never
+      // finish or cancel.
+      const answerBy = Date.now() + START_ANSWER_MS
+      const stillAsked = (): void => {
+        ctx.signal?.throwIfAborted()
+        if (Date.now() >= answerBy) {
+          throw new Error('Antigravity sign-in took too long to start. Try again.')
+        }
       }
-      const accounts = await getAntigravityAccountService({ runtime: 'host' })
-      let held = await accounts.listAccounts()
-      const cur = held.currentAccount
-      const expired = Boolean(cur && antigravityLoginIsDead(cur))
-      if (cur && !expired) {
-        held = await accounts.addCurrentAccount({ keepUnidentified: true })
+      // A plain sign-in replaces agy's login without saving it; a phone offers only Add account.
+      if (ctx.clientKind === 'mobile' && intent !== 'changeAccount') {
+        throw new Error('A phone can only add Antigravity accounts.')
       }
-      const replacing =
-        cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
-          ? held.activeAccountId
-          : null
-      const repeat = Boolean(signInAgain || expired)
-      const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent, repeat)
-      // A refused request throws above, and one that rejoins the running flow keeps its record.
-      if (selectionSignedInOver?.flowId !== started.flowId) {
-        selectionSignedInOver = { flowId: started.flowId, replacing }
-      }
-      return started
+      // One Start at a time: the next asks whether a flow holds agy's login only once the one
+      // saving that login has started its flow or failed, so a Start that's refused saves nothing.
+      const start = signInStarts.then(async () => {
+        // agy on gcloud ignores its Google login, so an added account would go unused. Settings
+        // hides Add there, but shows it when its list couldn't read the mode in time. Read at this
+        // Start's turn, since the mode can change while it waits.
+        if (intent === 'changeAccount' && (await chatBackend.agyLaunchUsesAdc(ctx.runtime))) {
+          throw new Error('This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.')
+        }
+        stillAsked()
+        // Adding an account replaces agy's login, so the one it has is saved first, without an
+        // email when Google won't name it; a failed save refuses the sign-in rather than lose that
+        // login. A running flow already saved that login, and agy's may now be the one that flow
+        // signs in to, so Start only rejoins or refuses that flow.
+        const host = agySignInHost(ctx.runtime, intent)
+        if (intent !== 'changeAccount' || chatSignIn.antigravitySignInHoldsNativeLogin()) {
+          return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
+        }
+        const accounts = await getAntigravityAccountService({ runtime: 'host' })
+        let held = await accounts.listAccounts()
+        const cur = held.currentAccount
+        const expired = Boolean(cur && antigravityLoginIsDead(cur))
+        if (cur && !expired) {
+          stillAsked()
+          held = await accounts.addCurrentAccount({ keepUnidentified: true })
+        }
+        const replacing =
+          cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
+            ? held.activeAccountId
+            : null
+        stillAsked()
+        const repeat = Boolean(signInAgain || expired)
+        const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent, repeat)
+        // A refused request throws above, and one that rejoins the running flow keeps its record.
+        if (selectionSignedInOver?.flowId !== started.flowId) {
+          selectionSignedInOver = { flowId: started.flowId, replacing }
+        }
+        return started
+      })
+      signInStarts = start.catch(() => {})
+      return start
     }
   }),
   defineStreamingMethod({
@@ -238,6 +267,14 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     }
   }),
   ...ANTIGRAVITY_LOGIN_METHODS,
+  defineMethod({
+    // The Subscribe stream as a long poll, for clients that cannot read streams (the CLI).
+    name: 'accounts.antigravityChatSignInWait',
+    ...notShared('accounts-admin'),
+    params: paramsSchema.AntigravityChatSignInWaitParams,
+    handler: async ({ flowId, afterRevision }, ctx) =>
+      waitAntigravityChatSignIn(signInOwner(ctx), flowId, afterRevision, ctx.signal)
+  }),
   defineMethod({
     name: 'accounts.antigravityChatSignInCancel',
     ...notShared('accounts-admin'),

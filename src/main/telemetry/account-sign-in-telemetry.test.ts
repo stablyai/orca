@@ -420,7 +420,7 @@ describe('account_sign_in_result telemetry', () => {
     )
     vi.useRealTimers()
 
-    // 2. failed save (throws) -> screen stays signedIn, telemetry emits error
+    // 2. failed save (throws) -> screen says failed, telemetry emits error
     await runAgy(
       {
         agy: async () => ({ command: 'agy', env: {} }),
@@ -435,7 +435,7 @@ describe('account_sign_in_result telemetry', () => {
         child.emit('close', 0, null)
       }
     )
-    expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('signedIn')
+    expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('failed')
 
     // 3. beforeSignedIn returns false (launch settings changed) -> screen cancelled, telemetry error
     await runAgy(

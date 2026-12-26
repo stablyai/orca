@@ -10,6 +10,9 @@ export const ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY =
   'accounts.antigravity-chat-sign-in.v1' as const
 export const ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY =
   'accounts.antigravity-chat-sign-in-intent.v1' as const
+// Why separate: `orca account add --agent antigravity` long-polls the sign-in that older hosts only stream.
+export const ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY =
+  'accounts.antigravity-chat-sign-in-wait.v1' as const
 export const ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY =
   'accounts.antigravity-chat-auth-config.v1' as const
 // Why separate: older hosts reject the Gemini API key and Agent Platform account types.
@@ -37,6 +40,9 @@ export const HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY = 'accounts.host-sign-in-rea
 // Why separate: the two above shipped before phones could call the sign-in; Windows hosts never advertise it.
 export const MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY =
   'accounts.mobile-host-sign-in.v1' as const
+// Why separate: hosts with the Antigravity sign-in's long poll may still refuse it to a phone.
+export const MOBILE_ANTIGRAVITY_SIGN_IN_RUNTIME_CAPABILITY =
+  'accounts.mobile-antigravity-sign-in.v1' as const
 
 export const ACCOUNT_RUNTIME_CAPABILITIES = [
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
@@ -46,6 +52,7 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_DETECT_RUNTIME_CAPABILITY,
   ANTIGRAVITY_LOGIN_CHANGES_RUNTIME_CAPABILITY,
@@ -57,7 +64,8 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   USAGE_CREDENTIALS_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
-  MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+  MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
+  MOBILE_ANTIGRAVITY_SIGN_IN_RUNTIME_CAPABILITY
 ] as const
 
 export const USAGE_POLLER_REQUIRED_CAPABILITIES: ReadonlySet<string> = new Set([

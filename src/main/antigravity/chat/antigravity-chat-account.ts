@@ -17,6 +17,7 @@ import { RevisionedState } from '../../runtime/events/revisioned-state'
 import { AcpLaunchGate } from '../../acp/launch/acp-launch-gate'
 import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
 import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { resolveAgentPlatformProject } from './antigravity-agent-platform-project'
 
 export const ANTIGRAVITY_LAUNCH_GATE = new AcpLaunchGate('Antigravity', AGY_HOST_SELECTION.started)
@@ -36,6 +37,9 @@ export const antigravityChatSignIn = new RevisionedState<{
   flow: AntigravityOwnedSignIn | null
   invalidation?: number
 }>({ auth: 'unknown', flow: null })
+
+export const settled = (phase: AntigravityChatSignInState['phase']): boolean =>
+  phase !== 'starting' && phase !== 'waiting' && phase !== 'verifying'
 
 async function gcpProjection(
   auth: AntigravityChatAuthConfig,
@@ -118,8 +122,28 @@ export type AntigravityChatSignInHost = {
   /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
   beforeSignedIn?: (invocation?: AgyInvocation) => boolean | void
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
-   *  added account is saved before the flow ends. */
+   *  added account is saved before the flow ends; a rejection (that save failed) ends it failed. */
   signedIn(intent: AntigravityChatSignInIntent): Promise<void> | void
   /** Runs before the sign-in hold releases when `agy` was spawned and exited without completing. */
   afterFailedSignIn?: () => Promise<void> | void
+}
+
+/** Runs the host's `signedIn` work; when the account it adds isn't saved, the flow ends failed. */
+export async function runSignedInWork(
+  host: AntigravityChatSignInHost,
+  flowId: string,
+  intent: AntigravityChatSignInIntent
+): Promise<void> {
+  try {
+    await host.signedIn(intent)
+  } catch (cause) {
+    const reason = errorMessage(cause)
+    console.warn('[antigravity] agy signed in, but the account was not saved:', reason)
+    const { value } = antigravityChatSignIn.get()
+    if (value.flow?.flowId === flowId) {
+      const error = `Antigravity signed in, but Orca couldn't save the account: ${reason}`
+      antigravityChatSignIn.set({ ...value, flow: { ...value.flow, phase: 'failed', error } })
+    }
+    throw cause
+  }
 }
