@@ -116,12 +116,12 @@ export class ClaudeUsageCycle {
       const nextClaude = this.deps.claude.resolveFetched(fresh, previousState.claude)
       const identical = isIdenticalClaudeObservation(readings.current.claude, nextClaude)
       backoff.trackWatched('claude', fresh)
+      this.deps.claude.rememberReadingSource(
+        claudeTarget,
+        claudeAuthPreparation?.configDir,
+        claudeProvenance
+      )
       if (!identical) {
-        this.deps.claude.rememberReadingSource(
-          claudeTarget,
-          claudeAuthPreparation?.configDir,
-          claudeProvenance
-        )
         readings.set('claude', nextClaude)
       }
     }

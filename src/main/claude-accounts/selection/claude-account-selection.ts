@@ -17,7 +17,6 @@ import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import {
-  findSelectedClaudeAccount,
   getClaudeSelectionTargetForAccount,
   getClaudeWslSelectionKey,
   getSelectedClaudeAccountIdForTarget,
@@ -254,19 +253,19 @@ export class ClaudeAccountSelection {
       beforeCommit ? 'automatic' : 'person'
     )
     const incoming =
-      beforeCommit && accountId ? this.rateLimits.inactiveReading?.('claude', accountId) : undefined
+      beforeCommit && accountId
+        ? this.rateLimits.inactiveReading?.('claude', this.requireAccount(accountId))
+        : null
     await this.applySelection(previous, effectiveTarget, {
       activeClaudeManagedAccountId:
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
     this.selectionApplied('moved')
-    const login =
-      incoming && findSelectedClaudeAccount(this.store.getSettings(), effectiveTarget ?? {})
     this.refreshUsage(
       outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
       effectiveTarget,
-      beforeCommit ? { skipFetch: true, incoming, login } : undefined
+      beforeCommit ? { skipFetch: true, incoming } : undefined
     )
     return this.list()
   }

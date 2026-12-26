@@ -23,23 +23,13 @@ import type { InactiveClaudeUsage } from './inactive-claude-usage'
 import type { InactiveCodexUsage } from './inactive-codex-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import type { InactiveClaudeCoordinatorState } from './service-inactive-claude-coordination'
-import { withoutResetWindows, withFetchingStatus } from './service-result-policy'
+import { withFetchingStatus } from './service-result-policy'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import { isSameUsageTarget } from './usage-reading-source'
 
 export type AccountChangeOptions = {
   skipFetch?: boolean
-  incoming?: ProviderRateLimits
-  login?: { id: string; lastAuthenticatedAt: number } | null
-}
-
-function selectedReading({ incoming, login }: AccountChangeOptions) {
-  if (!login || incoming?.usageMetadata?.readingAccount?.accountId !== login.id) {
-    return null
-  }
-  return incoming.status === 'ok' && incoming.updatedAt >= login.lastAuthenticatedAt
-    ? withoutResetWindows(incoming, Date.now())
-    : null
+  incoming?: ProviderRateLimits | null
 }
 
 /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
@@ -219,7 +209,7 @@ export class SelectedAccountRefresh {
     this.deps[p].forgetObservations()
     gate.clearSuspendedReading(p)
     const on = gate.isEnabled(p)
-    const next = options.skipFetch ? selectedReading(options) : withFetchingStatus(null, p)
+    const next = options.skipFetch ? (options.incoming ?? null) : withFetchingStatus(null, p)
     readings.set(p, on ? next : providerDisabledUsageSnapshot(p))
     if (on && options.skipFetch) {
       queue.dropQueued(p)

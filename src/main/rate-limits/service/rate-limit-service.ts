@@ -19,6 +19,7 @@ import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settin
 import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import { createRateLimitServiceParts } from './rate-limit-service-parts'
+import { withoutResetWindows } from './service-result-policy'
 import type * as config from './service-types'
 import type { AccountStreamUsage } from './usage-state-publisher'
 
@@ -218,12 +219,20 @@ export class RateLimitService {
     return this.parts.accountRequests.readingSource(provider)
   }
 
-  /** Publishing selection can prune this row before the account change finishes. */
-  inactiveReading(provider: 'claude' | 'codex', id: string) {
+  /** This login's kept reading. Take it before saving the selection, which can prune the row. */
+  inactiveReading(
+    provider: 'claude' | 'codex',
+    login: { id: string; lastAuthenticatedAt: number }
+  ): ProviderRateLimits | null {
     const { inactiveClaude, inactiveCodex } = this.parts
-    const reading = (provider === 'claude' ? inactiveClaude : inactiveCodex).cache.get(id)
+    const reading = (provider === 'claude' ? inactiveClaude : inactiveCodex).cache.get(login.id)
     const slot = reading?.usageMetadata?.readingAccount
-    return slot?.runtime === 'host' && slot.accountId === id ? reading : undefined
+    return reading?.status === 'ok' &&
+      slot?.runtime === 'host' &&
+      slot.accountId === login.id &&
+      reading.updatedAt >= login.lastAuthenticatedAt
+      ? withoutResetWindows(reading, Date.now())
+      : null
   }
 
   cachedAccountUsage(provider: 'claude' | 'codex', forSwitch = false) {
