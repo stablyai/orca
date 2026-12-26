@@ -1,7 +1,4 @@
 import {
-  Children,
-  cloneElement,
-  isValidElement,
   useContext,
   useEffect,
   useMemo,
@@ -29,10 +26,9 @@ import {
   useNativeChatFileLinkWindowsHost,
   useNativeChatFileLinkRootName
 } from '../links/actions/use-native-chat-file-link-existence'
-import {
-  NativeChatMarkdownImageLinkContext,
-  NativeChatMarkdownImage
-} from '../media/images/NativeChatMarkdownImage'
+import { NativeChatMarkdownImage } from '../media/images/NativeChatMarkdownImage'
+import { NativeChatMarkdownImageLinkContext } from '../media/images/native-chat-markdown-image-link-context'
+import { renderNativeChatLinkedImages } from '../media/images/NativeChatLinkedImage'
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
 import {
   CommentMarkdownCarouselImageContext,
@@ -94,8 +90,13 @@ type NativeChatMarkdownProps = Omit<
   slackMentions?: boolean
   /** False keeps the fade's word elements (a held selection's) but animates nothing. */
   fadeAnimates?: boolean
-  /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
-  renderImages?: boolean
+  /** False keeps images as links. A component takes over Markdown images for a scoped surface. */
+  renderImages?:
+    | boolean
+    | {
+        component: NonNullable<CommentMarkdownExtension['components']['img']>
+        isInteractive?: (src: string | undefined) => boolean
+      }
 }
 
 const NO_NAMES: readonly string[] = []
@@ -147,16 +148,6 @@ function withFileDestinations(
     },
     components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
   }
-}
-
-type MarkdownElementProps = { node?: { tagName: string }; children?: ReactNode }
-
-function containsImage(children: ReactNode): boolean {
-  return Children.toArray(children).some(
-    (child) =>
-      isValidElement<MarkdownElementProps>(child) &&
-      (child.props.node?.tagName === 'img' || containsImage(child.props.children))
-  )
 }
 
 // A heading gets twice the 10px block gap above it and just the block gap under it, so it reads as
@@ -257,10 +248,14 @@ function createNativeChatImageExtension(
   everyone: boolean,
   slackMentions: boolean,
   slackPeople: SlackPeople | null,
-  renderImages: boolean,
+  renderImages: NonNullable<NativeChatMarkdownProps['renderImages']>,
   documentVariant: boolean
 ): CommentMarkdownExtension {
-  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
+  const autoLoad = renderImages === true
+  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, !!renderImages).a
+  const Image = autoLoad ? NativeChatDeferredMarkdownImage : renderImages && renderImages.component
+  const isInteractive =
+    typeof renderImages === 'object' ? renderImages.isInteractive : () => autoLoad
   const chat = withFileDestinations(
     visualExtension,
     mentionNames,
@@ -280,12 +275,9 @@ function createNativeChatImageExtension(
     components: {
       ...(documentVariant ? NATIVE_CHAT_TEXT_BLOCK_COMPONENTS : {}),
       ...base.components,
-      img: ({ src, alt }) =>
-        renderImages ? (
-          <NativeChatDeferredMarkdownImage src={src} alt={alt} />
-        ) : (
-          <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
-        ),
+      img:
+        Image ||
+        (({ src, alt }) => <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />),
       a: (props) => {
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =
@@ -298,7 +290,7 @@ function createNativeChatImageExtension(
             <NativeChatLinkPeek
               href={props.href}
               markdownLink={props.node}
-              imageShown={renderImages && 'data-native-chat-image-previewed' in props}
+              imageShown={autoLoad && 'data-native-chat-image-previewed' in props}
             >
               {anchor}
             </NativeChatLinkPeek>
@@ -313,22 +305,13 @@ function createNativeChatImageExtension(
             </NativeChatMarkdownImageLinkContext.Provider>
           )
         }
-        const renderChild = (child: ReactNode): ReactNode => {
-          if (!isValidElement<MarkdownElementProps>(child) || !containsImage(child)) {
-            return renderAnchor(child)
-          }
-          if (child.props.node?.tagName === 'img') {
-            return (
-              <NativeChatMarkdownImageLinkContext.Provider value={props.href}>
-                <span data-native-chat-link-href={props.href}>{child}</span>
-              </NativeChatMarkdownImageLinkContext.Provider>
-            )
-          }
-          return cloneElement(child, {}, Children.map(child.props.children, renderChild))
-        }
-        return containsImage(props.children)
-          ? Children.map(props.children, renderChild)
-          : renderAnchor(props.children)
+        return renderNativeChatLinkedImages(
+          props.children,
+          props.href,
+          !autoLoad,
+          isInteractive,
+          renderAnchor
+        )
       }
     }
   }
@@ -403,7 +386,7 @@ export function NativeChatMarkdown({
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdownCarouselImageContext.Provider
-        value={!renderImages ? false : renderNativeChatCarouselImage}
+        value={renderImages === true && renderNativeChatCarouselImage}
       >
         <CommentMarkdown
           {...props}

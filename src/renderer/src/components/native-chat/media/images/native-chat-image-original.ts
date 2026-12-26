@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import type { NativeChatMediaViewerProps } from '../notes/native-chat-media-viewer-props'
 import type { NativeChatMediaLoaded } from '../notes/native-chat-notes-handoff'
@@ -120,20 +120,34 @@ export type TilePreview = {
 }
 
 type ImageTile = { key: string; block: ImageRef; eligible: boolean }
+type PreviewRegistration = { key: string; src: string | null }
 
 /** Capture eligible identities in order. Only the selected original needs a viewer lease. */
 export function useNativeChatImagePreviews(tiles: readonly ImageTile[]) {
-  const [previews, setPreviews] = useState<ReadonlyMap<string, string | null>>(() => new Map())
+  const [registrations, setRegistrations] = useState<ReadonlySet<PreviewRegistration>>(
+    () => new Set()
+  )
   const register = useCallback((key: string, src: string | null) => {
-    setPreviews((current) => new Map(current).set(key, src))
+    const registration = { key, src }
+    setRegistrations((current) => new Set(current).add(registration))
     return () => {
-      setPreviews((current) => {
-        const next = new Map(current)
-        next.delete(key)
+      setRegistrations((current) => {
+        const next = new Set(current)
+        next.delete(registration)
         return next
       })
     }
   }, [])
+  const previews = useMemo(() => {
+    const byKey = new Map<string, string | null>()
+    for (const { key, src } of registrations) {
+      // A repeated image stays usable as long as one mounted tile has validated it.
+      if (src !== null || !byKey.has(key)) {
+        byKey.set(key, src)
+      }
+    }
+    return byKey
+  }, [registrations])
   const [viewing, setViewing] = useNativeChatFollowedImage(tiles.map(({ block }) => block))
   const selected = viewing === null ? undefined : tiles[viewing]
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set())

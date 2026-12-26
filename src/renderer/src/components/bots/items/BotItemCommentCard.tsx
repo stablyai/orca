@@ -5,7 +5,7 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -94,7 +94,7 @@ export function BotItemCommentCard({
   const { event, replyTo } = entry
   const waiting = entry.waiting === true
   const [unfolded, setUnfolded] = useState(false)
-  const images = botItemCommentImages(event.data)
+  const images = useMemo(() => botItemCommentImages(event.data), [event.data])
   const shape = botItemQuestionShape(event.data)
   const total = shape.decisions.length
   const sent = quickReplies?.sent?.get(event.id)
@@ -139,7 +139,7 @@ export function BotItemCommentCard({
   }, [folded])
   // The open ask with reply rows: its context reads muted over them.
   const rows = waiting && quickReplies !== undefined && !done && (total === 1 || steps !== null)
-  // Its images show after the words, so the [Image #N] its send wrote go, as in chat's sent messages.
+  // The [Image #N] markers its send wrote go, as in chat's sent messages.
   // Its files show as links after them, so their `@path`s go from the words.
   const { words } = botItemCommentFiles(
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
@@ -234,26 +234,36 @@ export function BotItemCommentCard({
         </button>
       ) : null}
       <div ref={body} className={folded ? 'hidden' : undefined}>
-        {words.trim() ? (
-          total === 0 && !waiting && !latest ? (
-            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
-          ) : (
-            <BotItemMarkdown
-              text={words}
-              // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
-              // lists widen their own start padding.
-              className={
-                rows
-                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
-                  : undefined
-              }
-            />
-          )
+        {!folded ? (
+          <BotItemCommentImages
+            images={images}
+            inlineText={notice ? undefined : words}
+            stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
+            renderBody={(hasInlineImages) =>
+              words.trim() ? (
+                total === 0 && !waiting && !latest ? (
+                  <BotItemClampedText
+                    text={words}
+                    clampClassName="max-h-[57px]"
+                    variant="underlined"
+                    inlineImages={hasInlineImages}
+                  />
+                ) : (
+                  <BotItemMarkdown
+                    text={words}
+                    commentImages="inline"
+                    // On the card's edge: list markers stay inside it. Long ordered lists widen their own padding.
+                    className={
+                      rows
+                        ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
+                        : undefined
+                    }
+                  />
+                )
+              ) : null
+            }
+          />
         ) : null}
-        <BotItemCommentImages
-          images={images}
-          stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
-        />
         {notice ? (
           <NativeChatTextAttachmentScope
             enabled
