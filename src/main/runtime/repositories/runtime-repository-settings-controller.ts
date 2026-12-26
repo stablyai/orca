@@ -134,6 +134,9 @@ export class RuntimeRepositorySettingsController {
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {
       sanitizedUpdates.worktreeBasePath = undefined
     }
+    if ('worktreeBaseRef' in updates && updates.worktreeBaseRef === undefined) {
+      sanitizedUpdates.worktreeBaseRef = undefined
+    }
     if (
       'externalWorktreeDiscoverySuppressedAt' in updates &&
       updates.externalWorktreeDiscoverySuppressedAt === null

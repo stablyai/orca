@@ -7970,7 +7970,7 @@
           "hostUpdateRequired": "Actualice Orca en la máquina seleccionada para eliminar habilidades.",
           "nothingOne": "Esa habilidad no se puede eliminar desde aquí.",
           "placementSummaryParts": "Elimina {{parts}} a través de {{roots}}.",
-          "placementJoin": "y",
+          "placementJoin": " y ",
           "retainedSource": "La habilidad en sí permanece en {{path}}.",
           "nothing_other": "No se puede eliminar desde aquí ninguna de las {{count}} skills seleccionadas.",
           "nothing_many": "No se puede eliminar desde aquí ninguna de las {{count}} skills seleccionadas.",
@@ -10441,7 +10441,7 @@
           "aefa1ecb59": "No hay ningún usuario de Git configurado",
           "3d172725cc": "Ninguno",
           "1f32ba27a6": "Personalizado",
-          "sourceControlGroupOrderDescription": "Elige si Cambios, Cambios preparados o Archivos sin seguimiento aparecen primero en Control de código fuente.",
+          "sourceControlGroupOrderDescription": "Elige si Cambios preparados o Cambios aparecen primero en Control de código fuente.",
           "changesFirst": "Cambios primero",
           "stagedFirst": "Cambios preparados primero",
           "compareAgainstUpstreamDescription": "Compara confirmaciones con la rama predeterminada del repositorio o el upstream de la rama. Si no hay upstream, usa la predeterminada del repositorio. Cámbialo por worktree en Git. Los destinos de PR y rebase no cambian.",
@@ -12679,7 +12679,7 @@
             "1d2fae1fa2": "nombre de usuario git",
             "f83c8937c4": "nombres de ramas",
             "5ecd91c5ef": "Prefijo agregado a los nombres de ramas al crear worktrees.",
-            "sourceControlGroupOrderDescription": "Elige si Cambios, Cambios preparados o Archivos sin seguimiento aparecen primero en Control de código fuente.",
+            "sourceControlGroupOrderDescription": "Elige si Cambios preparados o Cambios aparecen primero en Control de código fuente.",
             "groupOrder": "orden de grupos",
             "changesFirst": "cambios primero",
             "stagedFirst": "cambios preparados primero",
@@ -21475,7 +21475,7 @@
           "signout": {
             "confirm": {
               "title": "¿Cerrar sesión en Orca?",
-              "description": "Se cerrará tu sesión de Orca en este dispositivo. Tus proyectos y worktrees locales no se verán afectados.",
+              "description": "Los artefactos y Orca Relay no estarán disponibles hasta que vuelvas a iniciar sesión. Tus proyectos y worktrees locales no se verán afectados.",
               "cancel": "Cancelar",
               "action": "Cerrar sesión"
             }
