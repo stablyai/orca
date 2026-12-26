@@ -12,7 +12,7 @@ import type { TerminalKittyKeyboardModeTracker } from '../../../../../shared/ter
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import type { SearchState } from '../input/keyboard/terminal-keyboard-shortcut-matching'
-import type { CloseTerminalDialogCopyKind } from '../layout/close/CloseTerminalDialog'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 
 import type { TerminalLinkActionRequest } from '../links/terminal-link-action-request'
 import { closeLinkActionRequest as closeTerminalLinkActionRequest } from '@/components/link-actions/link-action-request'
