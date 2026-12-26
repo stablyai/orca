@@ -315,8 +315,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sendFollowUp: nativeChatSendFollowUp((alt) => structuredAgentSessionSendQueues(queue, alt)),
     cancel: (turnId: string | undefined, prompt?: { itemId: string; expectedRevision: number }) =>
       cancelStructuredAgentSessionPrompt(admit(), turnId, prompt),
-    stopBackgroundTask: (taskId?: string) =>
-      stopStructuredAgentSessionBackgroundTask(mutate, taskId),
+    stopBackgroundTask: (id?: string) => stopStructuredAgentSessionBackgroundTask(mutate, id),
     respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) =>
       respondToStructuredAgentSessionPrompt({ item, response, action: admit() }),
     optionSnapshot: options.optionSnapshot,
@@ -328,6 +327,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     unavailable: options.unavailable,
     threadGoal,
     contextUsage: usage,
+    contextDetails: options.contextUsage?.details === true,
     /** Whether this session takes images, by its options report; undefined until it answers. */
     ...options.sessionSupport
   }

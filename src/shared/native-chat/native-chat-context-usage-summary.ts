@@ -41,7 +41,8 @@ export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
   }
 }
 
-function rowPercentage(tokens: number, windowTokens: number | null): number {
+/** Percent of the window, to one decimal. */
+export function contextUsageShare(tokens: number, windowTokens: number | null): number {
   return windowTokens !== null && windowTokens > 0
     ? Math.round((tokens / windowTokens) * 1000) / 10
     : 0
@@ -61,7 +62,7 @@ export function summarizeContextUsage(
         ...(row.id ? { id: row.id } : {}),
         name: row.name,
         tokens: row.tokens,
-        percentage: rowPercentage(row.tokens, usage.windowTokens),
+        percentage: contextUsageShare(row.tokens, usage.windowTokens),
         ...(row.deferred === true ? { deferred: true as const } : {})
       }))
       .sort((left, right) => right.tokens - left.tokens)
@@ -69,9 +70,9 @@ export function summarizeContextUsage(
 }
 
 /** The CLI can repeat a category name, so a row's key counts which repeat it is. */
-export function keyContextUsageRows(
-  rows: NativeChatContextUsageSummary['rows']
-): { key: string; row: NativeChatContextUsageSummary['rows'][number] }[] {
+export function keyContextUsageRows<Row extends { name: string }>(
+  rows: readonly Row[]
+): { key: string; row: Row }[] {
   const seen = new Map<string, number>()
   return rows.map((row) => {
     const repeat = seen.get(row.name) ?? 0

@@ -3,6 +3,7 @@
 
 import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../host/structured-agent-session-idle-child-history-refresh'
+import type { StructuredAgentSessionAdapterContextReport } from './structured-agent-session-adapter-context-report'
 import type { StructuredAgentSessionAdapterPermission } from './structured-agent-session-adapter-permission'
 import type { StructuredAgentSessionAdapterStop } from './structured-agent-session-adapter-stop'
 
@@ -26,7 +27,9 @@ export type StructuredAgentSessionAdapterAccount = {
   readOwnTitle?(sessionId: string): Promise<string | null>
 }
 
-/** How a provider stops, changes the permission mode of, and names the account of its children. */
+/** How a provider stops, changes the permission mode of, names the account of, and reads the context
+ *  report of its children. */
 export type StructuredAgentSessionAdapterControls = StructuredAgentSessionAdapterStop &
   StructuredAgentSessionAdapterPermission &
-  StructuredAgentSessionAdapterAccount
+  StructuredAgentSessionAdapterAccount &
+  StructuredAgentSessionAdapterContextReport

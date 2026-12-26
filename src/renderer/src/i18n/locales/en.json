@@ -24404,6 +24404,7 @@
         "title": "Context",
         "estimated": "Estimated from the last response.",
         "deferredNote": "Loaded on demand. Not counted in the used total.",
+        "viewReport": "View full report",
         "categories": {
           "systemPrompt": "System prompt",
           "systemTools": "System tools",
@@ -25736,6 +25737,32 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "contextReport": {
+        "title": "Context report",
+        "autoCompact": "Compacts on its own at {{tokens}}",
+        "loading": "Loading details…",
+        "failed": "Details couldn’t be loaded.",
+        "retry": "Retry",
+        "notRunning": "{{agent}} isn’t running, so these are the last totals it reported. Send a message, then open this again for details.",
+        "unsupported": "Details aren’t available for this chat.",
+        "more": "{{count}} more not shown",
+        "source": {
+          "user": "User",
+          "project": "Project",
+          "local": "Local",
+          "managed": "Managed",
+          "plugin": "Plugin",
+          "builtIn": "Built-in",
+          "synced": "Synced"
+        },
+        "label": {
+          "toolResults": "Tool results",
+          "toolCalls": "Tool calls",
+          "assistantMessages": "Assistant messages",
+          "userMessages": "User messages"
+        },
+        "estimated": "Estimates, so they may not add up to the total."
       },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
