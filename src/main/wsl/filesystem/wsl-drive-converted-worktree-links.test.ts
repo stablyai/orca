@@ -81,6 +81,20 @@ describe('Repair on a project already on Git for Windows', () => {
     expect(files.get(B_RECORD)).toBe('C:/src/b/.git\n')
   })
 
+  // Git's own repair would make A's relative link absolute, and WSL Git would lose it.
+  it('does the same once the project runs on Windows', async () => {
+    const files = drive()
+    const project = { id: 'p', sourceRepoIds: ['r'] }
+    await expect(
+      repairWslDriveProjectWorktreesForRuntime(
+        { ...deps(files), getProjects: () => [project], isOnWindows: true },
+        { projectId: 'p', repoId: 'r' }
+      )
+    ).resolves.toEqual({ outcome: 'repaired', repaired: 1 })
+    expect(files.get(A_GIT)).toBe('gitdir: ../app/.git/worktrees/a\n')
+    expect(files.get(B_GIT)).toBe('gitdir: ../app/.git/worktrees/b\n')
+  })
+
   it('repairs a pair on a drive and never touches the link of one inside the distro', async () => {
     const files = drive()
     files.set(A_RECORD, '/home/me/a/.git\n')

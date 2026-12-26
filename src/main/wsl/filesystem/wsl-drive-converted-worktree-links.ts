@@ -32,6 +32,8 @@ export type ConvertedWorktreeLinkDeps = Omit<WslDriveProjectRepairDeps, 'getProj
   >[]
   /** Whether a drive-letter path's drive was last known mapped to a distro share; never reads it. */
   driveMapsIntoWsl?: (path: string) => boolean
+  /** The project has left WSL, whatever its saved preference says. */
+  isOnWindows?: boolean
   worktreeLinkIo?: WorktreeLinkIo
 }
 
@@ -63,7 +65,7 @@ export async function convertedWslAuthoredWorktreePaths(
   ]
 }
 
-/** Repair on the user's click: the pair rewrite for a project on Git for Windows, else Git's own. */
+/** Repair on the user's click: the pair rewrite where Orca runs Git for Windows, else Git's own. */
 export async function repairWslDriveProjectWorktreesForRuntime(
   deps: ConvertedWorktreeLinkDeps,
   request: WslDriveProjectWorktreeRepairRequest
@@ -83,7 +85,7 @@ async function repairWorktreesForRuntime(
   request: WslDriveProjectWorktreeRepairRequest
 ): Promise<WslWorktreeRepairResult> {
   const project = deps.getProjects().find((entry) => entry.id === request.projectId)
-  if (!project || !projectRunsWindowsGit(project)) {
+  if (!project || !(deps.isOnWindows || projectRunsWindowsGit(project))) {
     return repairWslDriveProjectWorktrees(deps, request)
   }
   const repo = deps.getRepos().find((entry) => entry.id === request.repoId)
