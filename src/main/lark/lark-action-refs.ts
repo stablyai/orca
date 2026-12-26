@@ -82,7 +82,7 @@ export function larkActionUuid(postId: string | undefined, suffix = ''): string 
 
 // Code comes first, so a tag inside it stays as written; Lark mentions nobody there.
 const LARK_CODE_OR_AT_TAG_RE =
-  /```[^]*?```|(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|<at\s+(?:user_id|id)=["']?([^"'\s<>]+)["']?[^<>]*>([^<]*)<\/at>/gi
+  /```[^]*?```|(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|<at\s+(?:user_id|ids?)=["']?([^"'\s<>]+)["']?[^<>]*>([^<]*)<\/at>/gi
 
 /**
  * Resolves a card's `<at id=ou_...></at>` tags to `@Name`. The ids are the sending app's own, so a tag
@@ -94,12 +94,32 @@ export function resolveLarkCardMentions(
   names?: ReadonlyMap<string, string>
 ): string {
   const isAll = (id: string) => id.toLowerCase() === 'all'
-  const ids = [...text.matchAll(LARK_CODE_OR_AT_TAG_RE)].flatMap(([, , id]) =>
-    id && !isAll(id) ? [id] : []
-  )
+  // A single ids tag occupies one place per person in Lark's mention list.
+  const groups: string[][] = []
+  for (const [tag, , id] of text.matchAll(LARK_CODE_OR_AT_TAG_RE)) {
+    if (id && !isAll(id)) {
+      groups.push(/^<at\s+ids=/i.test(tag) ? id.split(',') : [id])
+    }
+  }
+  const ids = groups.flat()
+  const seen = new Map<string, string | undefined>()
   const aligned =
     ids.length === mentions.length &&
-    ids.every((id, index) => mentions[ids.indexOf(id)]?.openId === mentions[index]?.openId)
+    ids.every((id, index) => {
+      const openId = mentions[index]?.openId
+      if (!id || (seen.has(id) && seen.get(id) !== openId)) {
+        return false
+      }
+      seen.set(id, openId)
+      return true
+    })
+  if (aligned && groups.length !== ids.length) {
+    let person = 0
+    mentions = groups.map((group) => {
+      const labels = group.map((id) => (mentions[person++]?.name || names?.get(id))?.trim())
+      return { name: labels.every(Boolean) ? labels.join(' @') : undefined }
+    })
+  }
   let place = 0
   return text.replace(LARK_CODE_OR_AT_TAG_RE, (match, _ticks, id: string | undefined, inner) => {
     if (!id) {

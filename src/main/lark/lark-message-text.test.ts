@@ -104,6 +104,22 @@ describe('extractLarkMessageText post mentions', () => {
 describe('formatLarkListedMessage interactive card mentions and Card 2.0 payloads', () => {
   const names = new Map([['ou_maya', 'Maya']])
 
+  it('counts each person in a grouped mention before resolving the next card tag', () => {
+    const content = 'Review: <at ids=ou_a,ou_b></at> Lead: <at id=ou_c></at>'
+    const bodyContent = JSON.stringify({
+      schema: '2.0',
+      body: { elements: [{ tag: 'markdown', content }] }
+    })
+    const mentions = ['Lin', 'Rui', 'Alex'].map((name, i) => ({
+      key: `@_user_${i + 1}`,
+      openId: `ou_reader_${i}`,
+      name
+    }))
+    const message = { msgType: 'interactive', bodyContent, mentions }
+    expect(formatLarkListedMessage(message)).toBe('Review: @Lin @Rui Lead: @Alex')
+    expect(formatLarkListedMessage({ ...message, mentions: mentions.slice(0, 1) })).toBe(content)
+  })
+
   it('resolves <at id=ou_...> mentions to names in local cached and raw Card 2.0 markdown', () => {
     expect(
       formatLarkListedMessage(
