@@ -1,19 +1,19 @@
 // Which Claude account a chat runs on and which holds its history, read before the first message.
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionClaudeAccount,
   AgentSessionClaudeAccountName,
   AgentSessionClaudeAccountRef,
   AgentSessionClaudePin
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-claude-account'
-import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-claude-account'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { dirname } from 'node:path'
-import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { claudeProviderHandleLeafUuid } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import { pendingAgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { claudeProviderHandleLeafUuid } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import {
   claudeLastLaunchedHome,
   claudeTranscriptExists,

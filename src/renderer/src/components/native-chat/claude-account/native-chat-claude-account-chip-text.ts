@@ -1,4 +1,4 @@
-import type { AgentSessionClaudeAccountName } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-claude-account'
+import type { AgentSessionClaudeAccountName } from '#shared/agent-session/lifecycle/accounts/agent-session-claude-account'
 
 /** The chip's visible text: `lead` gives way first when space runs out, `tail` keeps its place. */
 export type ClaudeAccountChipText = { lead: string; tail: string }

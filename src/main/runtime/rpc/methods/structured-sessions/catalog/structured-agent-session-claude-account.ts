@@ -1,11 +1,11 @@
 import {
   supportsSessionClaudeAccount,
   type AgentSessionClaudeAccount
-} from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-claude-account'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-claude-account'
 import {
   agentSessionAccountHomePath,
   requireLegacyAgentSessionAccountHome
-} from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeAccountPinFor } from '../../../../../claude-accounts/profiles/routing/claude-account-pins'
 import { getSelectedClaudeAccountIdForTarget } from '../../../../../claude-accounts/selection/runtime-selection'
@@ -17,7 +17,7 @@ import { keptClaudeAgentAccountHome } from '../../../../../claude/relay/claude-k
 import { defineMethod } from '../../../core'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
-import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { OptionsParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 
 export const STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS = [
   defineMethod({

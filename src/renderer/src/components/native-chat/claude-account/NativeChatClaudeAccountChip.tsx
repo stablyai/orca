@@ -4,12 +4,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useOpenClaudeAccountSettings } from '@/components/status-bar/accounts/claude-account-card-sign-in'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AgentSessionClaudeAccount,
   AgentSessionClaudeAccountRef
-} from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-claude-account'
-import { getManagedAccountInlineLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-claude-account'
+import { getManagedAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
 import {
   claudeAccountChipName,
   claudeSystemDefaultChipName,

@@ -1,11 +1,7 @@
 import { useMemo } from 'react'
 import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
-import type {
-  NativeChatClaudeAccountChipProps
-} from '../../claude-account/NativeChatClaudeAccountChip'
-import type {
-  NativeChatClaudePin
-} from '@/components/native-chat/claude-account/use-native-chat-claude-account'
+import type { NativeChatClaudeAccountChipProps } from '../../claude-account/NativeChatClaudeAccountChip'
+import type { NativeChatClaudePin } from '@/components/native-chat/claude-account/use-native-chat-claude-account'
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import type { CaptureStructuredAgentSessionPresentation } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
