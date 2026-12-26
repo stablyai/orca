@@ -52,16 +52,15 @@ type RecoveryRequest = {
   startRetryable?: () => boolean
 }
 
+type ActiveRecoveryInstance = {
+  tabId: string
+  paneKey: string
+  cappedRequest: RecoveryRequest | null
+  hostReconnectBlocked?: () => boolean
+}
+
 /** Mounted xterms; a pane at the cap keeps its latest declined request, set before its liveness probe, for the banner's Reconnect. */
-const activeRecoveryInstances = new Map<
-  number,
-  {
-    tabId: string
-    paneKey: string
-    cappedRequest: RecoveryRequest | null
-    hostReconnectBlocked?: () => boolean
-  }
->()
+const activeRecoveryInstances = new Map<number, ActiveRecoveryInstance>()
 const pendingRetryByTabId = new Map<
   string,
   {
@@ -119,12 +118,7 @@ export function registerTerminalPaneRecoveryInstance(
 } {
   const id = ++nextTerminalRecoveryInstanceId
   const paneKey = makePaneKey(tabId, leafId)
-  const entry: {
-    tabId: string
-    paneKey: string
-    cappedRequest: RecoveryRequest | null
-    hostReconnectBlocked?: () => boolean
-  } = { tabId, paneKey, cappedRequest: null }
+  const entry: ActiveRecoveryInstance = { tabId, paneKey, cappedRequest: null }
   activeRecoveryInstances.set(id, entry)
   return {
     id,
@@ -416,16 +410,13 @@ export function recoverMountedTerminalTabsAfterHostReconnect(
     terminalLayoutsByTabId = {}
   } = useAppStore.getState()
   const now = Date.now()
-  const byTab = new Map<string, { id: number; blocked: boolean }[]>()
-  for (const [id, entry] of activeRecoveryInstances) {
-    const list = byTab.get(entry.tabId) ?? []
-    list.push({ id, blocked: entry.hostReconnectBlocked?.() === true })
-    byTab.set(entry.tabId, list)
-  }
-  for (const [tabId, instances] of byTab) {
-    if (instances.some((i) => i.blocked)) {
+  const seen = new Set<string>()
+  for (const [instanceId, entry] of activeRecoveryInstances) {
+    if (entry.hostReconnectBlocked?.() === true || seen.has(entry.tabId)) {
       continue
     }
+    const { tabId } = entry
+    seen.add(tabId)
     const tab = locateTerminalTab(tabsByWorktree, tabId)?.tab
     if (!tab) {
       continue
@@ -437,14 +428,15 @@ export function recoverMountedTerminalTabsAfterHostReconnect(
       )
     )
     const localIds = [...allIds].filter((id) => !isRemoteExecutionHostPtyId(id))
-    if (allIds.size > 0 && localIds.length === 0) {
+    const outcome = allIds.size === 0 ? readTerminalRecoveryOutcome(tab, now) : null
+    if (
+      (allIds.size > 0 && localIds.length === 0) ||
+      (allIds.size === 0 &&
+        outcome !== 'pending' &&
+        outcome !== 'failed' &&
+        outcome !== 'timed-out')
+    ) {
       continue
-    }
-    if (allIds.size === 0) {
-      const outcome = readTerminalRecoveryOutcome(tab, now)
-      if (outcome !== 'pending' && outcome !== 'failed' && outcome !== 'timed-out') {
-        continue
-      }
     }
     void requestTerminalPaneRecovery({
       tabId,
@@ -453,7 +445,7 @@ export function recoverMountedTerminalTabsAfterHostReconnect(
       reason: localIds.length > 0 ? 'input-undeliverable' : 'spawn-left-pane-unbound',
       trigger: 'host-evidence',
       terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(tabId),
-      terminalRecoveryInstanceId: instances[0].id,
+      terminalRecoveryInstanceId: instanceId,
       endpointReplaced: true
     })
   }

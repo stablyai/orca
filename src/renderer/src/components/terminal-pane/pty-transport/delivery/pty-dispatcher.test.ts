@@ -110,9 +110,12 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     registerTerminalPaneRecoveryInstance('tab-ssh', '33333333-3333-4333-8333-333333333333'),
     registerTerminalPaneRecoveryInstance('tab-ended', '44444444-4444-4444-8444-444444444444'),
     registerTerminalPaneRecoveryInstance('tab-starting', '55555555-5555-4555-8555-555555555555'),
-    registerTerminalPaneRecoveryInstance('tab-split', '66666666-6666-4666-8666-666666666666')
+    registerTerminalPaneRecoveryInstance('tab-split', '66666666-6666-4666-8666-666666666666'),
+    registerTerminalPaneRecoveryInstance('tab-split', '88888888-8888-4888-8888-888888888888')
   ]
   instances[5].setHostReconnectGuard(() => true)
+  // First split pane is still connecting; the settled sibling still recovers the split tab.
+  instances[6].setHostReconnectGuard(() => true)
   const probed: string[] = []
   vi.stubGlobal('window', {
     api: {

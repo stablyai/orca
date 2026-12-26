@@ -31,7 +31,7 @@ function awaitBounded(promise: Promise<void>, timeoutMs: number): Promise<void> 
 }
 
 /** Recompute restored project/bot membership ownership once initial worktree rows arrive, serialized with moves. */
-export async function refreshRestoreMembershipToState(
+async function refreshRestoreMembershipToState(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts
 ): Promise<void> {

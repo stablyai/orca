@@ -310,8 +310,9 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
         getMainActiveRepoId: () => null
       }
     })
+    // 1. Late project rows (missed beginRestore's 5s wait): never settles, nothing recorded, main refused even after rows arrive.
     vi.useFakeTimers()
-    const restorePromise = runtime.windowOwnership.beginRestore(
+    const makeProjectRestore = (): Parameters<typeof runtime.windowOwnership.beginRestore>[0] =>
       Promise.resolve([
         {
           windowKey: secondWindowKey,
@@ -323,12 +324,11 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
           }
         }
       ])
-    )
+    const lateRestore = runtime.windowOwnership.beginRestore(makeProjectRestore())
     await vi.advanceTimersByTimeAsync(5_000)
-    await restorePromise
+    await lateRestore
     vi.useRealTimers()
     await runtime.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
-    // Late rows not loaded yet: main still looks like the owner, so adoption must wait.
     expect(
       runtime.windowOwnership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))
     ).toBe('main')
@@ -351,26 +351,28 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
     host.desktopTerminal.onRuntimePtyAttached('pty-replaced', 'shell-new', provider)
     runtime.windowOwnership.settleOwners()
 
-    // Before late project rows arrive: main holds the default slot, yet must still be refused.
     await expect(writeFrom(main, 'pty-second', 'before-rows')).resolves.toBe(false)
-
-    // Quit freeze during row wait pauses settling; lifting the freeze resumes and settles.
-    runtime.windowOwnership.freezeForQuit()
     rowsLoaded = true
     rowsReady.resolve()
     await Promise.resolve()
     await Promise.resolve()
-    await expect(writeFrom(main, 'pty-second', 'while-frozen')).resolves.toBe(false)
+    expect(ptyOwnership.has('pty-second')).toBe(false)
+    await expect(writeFrom(main, 'pty-second', 'after-late-rows')).resolves.toBe(false)
 
-    runtime.windowOwnership.resumeAfterQuitAborted()
-    await Promise.resolve()
-    await runtime.windowOwnership.waitForOwnershipSettled()
-    await Promise.resolve()
+    // 2. Rows present during restore + cancelled quit + holder gate + direct saved-shell comparison.
+    await runtime.windowOwnership.beginRestore(makeProjectRestore())
+    await runtime.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
     expect(
       runtime.windowOwnership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))
     ).toBe(secondWindowKey)
 
-    // Settled, before second window is admitted: main is still refused.
+    runtime.windowOwnership.freezeForQuit()
+    runtime.windowOwnership.settleOwners()
+    expect(ptyOwnership.has('pty-second')).toBe(false)
+
+    runtime.windowOwnership.resumeAfterQuitAborted()
+    // Settled, before second window is admitted: nothing recorded, main still refused.
+    expect(ptyOwnership.has('pty-second')).toBe(false)
     await expect(writeFrom(main, 'pty-second', 'before-second')).resolves.toBe(false)
 
     // Once second window is admitted: main is refused, only second window may write.

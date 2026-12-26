@@ -58,7 +58,7 @@ import {
   runFocusWindowOrReopenMain,
   runReleaseDeadSecondaryWindow
 } from './window-ownership-reopen'
-import { refreshRestoreMembershipToState, runBeginRestore } from './window-ownership-restore'
+import { runBeginRestore } from './window-ownership-restore'
 import { WindowOwnershipState } from './window-ownership-state'
 import { WorkspaceTransferLocks } from './workspace-transfer-locks'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
@@ -97,8 +97,8 @@ export class WindowOwnershipService {
   private claimsReadyPromise: Promise<void> = Promise.resolve()
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
-  private settleGeneration = 0
   private restoreSettlingRequested = false
+  private rowsArrivedForRestore = true
 
   constructor(
     ports: Partial<WindowOwnershipPorts> = {},
@@ -193,7 +193,18 @@ export class WindowOwnershipService {
       resolveClaimsReady,
       (task) => this.enqueueMutation(task)
     )
-    this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
+    const wait = this.ports.catalog.waitForInitialRows
+    this.rowsArrivedForRestore = !wait
+    if (wait) {
+      let arrived = false
+      void wait().then(() => (arrived = true), noop)
+      this.readyPromise = run.then(() => {
+        this.rowsArrivedForRestore = arrived
+        resolveClaimsReady()
+      }, resolveClaimsReady)
+    } else {
+      this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
+    }
     return run
   }
 
@@ -210,26 +221,11 @@ export class WindowOwnershipService {
     if (this.state.frozenForQuit) {
       return
     }
-    const wait = this.state.hasMembershipClaims()
-      ? this.ports.catalog.waitForInitialRows
-      : undefined
-    if (!wait) {
-      return this.ports.ptys.onOwnersSettled?.()
+    if (this.state.hasMembershipClaims() && !this.rowsArrivedForRestore) {
+      console.info('[window-ownership] initial rows pending after restore; skipping adoption')
+      return
     }
-    const gen = ++this.settleGeneration
-    void wait().then(async () => {
-      if (gen === this.settleGeneration && !this.state.frozenForQuit) {
-        await this.enqueueMutation(() => refreshRestoreMembershipToState(this.state, this.ports))
-        for (const key of this.ports.windows.listRegisteredWindowKeys()) {
-          if (key !== MAIN_WINDOW_KEY) {
-            this.syncWindowPtyHolders(key)
-          }
-        }
-        if (gen === this.settleGeneration && !this.state.frozenForQuit) {
-          this.ports.ptys.onOwnersSettled?.()
-        }
-      }
-    }, noop)
+    this.ports.ptys.onOwnersSettled?.()
   }
 
   claim = (item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> =>
