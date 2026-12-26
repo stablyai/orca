@@ -3,9 +3,9 @@ import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceScanProgress
-} from '../../../shared/workspace-disk-space/workspace-space-types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceSpaceChange } from '../../../shared/workspace-disk-space/workspace-space-change'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSpaceChange } from '#shared/workspace-disk-space/workspace-space-change'
 import type { PreloadApi } from '../../api-types'
 
 export const workspaceSpaceApi = {

@@ -8,6 +8,7 @@ import type {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import type { CommandOverrideSettings } from '../agent-hooks/installation/local-agent-cli-presence'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -207,9 +208,12 @@ export class DshHookService {
     )
   }
 
-  async install(options?: { shouldContinue?: () => boolean }): Promise<AgentHookInstallStatus> {
+  async install(options?: {
+    shouldContinue?: () => boolean
+    launchSettings?: CommandOverrideSettings
+  }): Promise<AgentHookInstallStatus> {
     // Finish awaiting before reading the patch, so a user's save cannot land between read and write.
-    const packages = await checkDshHookPackages(getDshHome())
+    const packages = await checkDshHookPackages(getDshHome(), options?.launchSettings)
     if (options?.shouldContinue?.() === false) {
       return await this.getStatus(async () => packages)
     }
