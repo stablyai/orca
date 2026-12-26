@@ -10,6 +10,7 @@ import {
   RUNTIME_IDLE_STOPPED_MESSAGE
 } from '../orcad-lifecycle/orcad-idle-stop-signal'
 import type { RemoteRuntimeSharedControlConnectionOptions } from './remote-runtime-shared-control-types'
+import { logSharedControlReconnectCircuitOpen } from './remote-runtime-shared-control-diagnostics-log'
 
 type HoldOptions = Pick<
   RemoteRuntimeSharedControlConnectionOptions,
@@ -63,7 +64,15 @@ export function schedulePreparedControlRetry(
     publish: () => void
   }
 ): void {
+  if (args.reconnect.countFailure()) {
+    logSharedControlReconnectCircuitOpen(options.environmentId)
+  }
+  // A subscriber's synchronous recovery dial owns this close's recovery.
+  if (!args.current()) {
+    return
+  }
   args.reconnect.prepare()
+  args.reconnect.startBackoff(args.subscriptionCount())
   void prepareRetryHold(options)
     .then((held) => {
       if (!args.current()) {

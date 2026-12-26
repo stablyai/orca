@@ -2,7 +2,11 @@ import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { channelRefusalEndsRetry } from './remote-runtime-authenticated-channel'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import type { SharedControlSocketGeneration } from './remote-runtime-shared-control-socket-generation'
-import type { SharedControlLogicalSubscription } from './remote-runtime-shared-control-types'
+import type {
+  SharedControlLogicalSubscription,
+  SharedControlReadyWaiter
+} from './remote-runtime-shared-control-types'
+import { rejectSharedControlReadyWaiters } from './remote-runtime-shared-control-state'
 
 /** After token refusal, a pairing-capable owner takes recovery; waiting callers see a reconnecting connection. */
 export function closeSharedControlAfterError(args: {
@@ -15,7 +19,8 @@ export function closeSharedControlAfterError(args: {
   closeSocket: (error: RemoteRuntimeClientError) => void
   markError: (message: string) => void
   isClosed: () => boolean
-  retry: () => void
+  readyWaiters: SharedControlReadyWaiter[]
+  retry: (terminal?: boolean) => void
   publishDiagnostics: () => void
 }): void {
   // Why current only: a racing close of a retired socket must not start a second recovery.
@@ -26,20 +31,34 @@ export function closeSharedControlAfterError(args: {
   const error = recovery
     ? remoteRuntimeUnavailableError('Remote Orca runtime refused this pairing; pairing again.')
     : args.refused
+  const terminal =
+    !recovery &&
+    channelRefusalEndsRetry(args.refused) &&
+    args.generation.isCurrent(args.socketGeneration)
+  const closedGeneration = args.socketGeneration + 1
   if (
     !args.generation.acceptClose({
       generation: args.socketGeneration,
       error,
       everReady: args.everReady,
       subscriptions: args.subscriptions,
-      closeSocket: () => args.closeSocket(error)
+      closeSocket: () => args.closeSocket(error),
+      // Keep close diagnostics' attempt, then settle early callbacks and reset subscriber demand.
+      beforeSubscriberNotification: terminal
+        ? () => {
+            if (args.generation.isCurrent(closedGeneration)) {
+              args.retry(true)
+              rejectSharedControlReadyWaiters(args.readyWaiters, args.refused)
+            }
+          }
+        : undefined
     })
   ) {
     return
   }
   args.markError(error.message)
   if (!recovery) {
-    if (!channelRefusalEndsRetry(args.refused)) {
+    if (!terminal) {
       args.retry()
     }
     args.publishDiagnostics()
@@ -49,7 +68,19 @@ export function closeSharedControlAfterError(args: {
   void recovery
     .catch(() => 'retry' as const)
     .then((next) => {
-      if ((next === 'retry' || next === null) && args.isClosed()) {
+      if (next === 'stop') {
+        if (args.generation.isCurrent(closedGeneration)) {
+          args.retry(true)
+          rejectSharedControlReadyWaiters(args.readyWaiters, args.refused)
+        }
+        args.publishDiagnostics()
+        return
+      }
+      if (
+        (next === 'retry' || next === null) &&
+        args.isClosed() &&
+        args.generation.isCurrent(closedGeneration)
+      ) {
         args.retry()
         args.publishDiagnostics()
       }
