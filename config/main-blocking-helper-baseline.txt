@@ -57,11 +57,11 @@
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
-6 src/main/antigravity/hook-service.ts
-1 src/main/antigravity/native-account-host.ts
-2 src/main/antigravity/native-credential-backend.ts
-1 src/main/antigravity/native-file-credentials.ts
-1 src/main/antigravity/native-wsl-credentials.ts
+1 src/main/antigravity/accounts/native-account-host.ts
+2 src/main/antigravity/credentials/native-credential-backend.ts
+1 src/main/antigravity/credentials/native-file-credentials.ts
+1 src/main/antigravity/credentials/native-wsl-credentials.ts
+6 src/main/antigravity/hooks/hook-service.ts
 6 src/main/artifacts/artifact-cloud-auth-context.ts
 7 src/main/artifacts/artifact-cloud-service.ts
 2 src/main/artifacts/artifact-create-intent-store.ts # sign-out clear (bestEffortFsyncDirectorySync) plus writeArtifactFileWhileCurrent, whose only sync step is the fenced renameSync; was 8
@@ -82,23 +82,20 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
-2 src/main/bots/bot-chat-session.ts
-2 src/main/bots/bot-group-peer-requests.ts
-1 src/main/bots/bot-recent-chats.ts
-1 src/main/bots/bot-subsystems.ts # one-shot installConnectorHost, moved from orcad-connector.ts and main-process-connector-startup.ts (1 each); net -1
-5 src/main/bots/bot-tool-details.ts # +1 botToolDetailsOf: readBotToolDetails split so the host MCP list masks one id-keyed read; +2 withSavedBotToolHeaders moved from bot-tool-credentials.ts (its row went 16 to 14), read per edit
-6 src/main/bots/bot-tools-host.ts # +1 botOwnTools and botToolCredentialsReader: one credential store read per tools list and check instead of one per row
-1 src/main/bots/bot-turn-ended.ts
 2 src/main/bots/chat-tree/bot-chat-tree-host.ts
 1 src/main/bots/chats/bot-chat-close-request.ts
 4 src/main/bots/chats/bot-chat-replacement.ts
 2 src/main/bots/chats/bot-chat-search-host.ts
+2 src/main/bots/chats/bot-chat-session.ts
 4 src/main/bots/chats/bot-finished-chat-close.ts
 4 src/main/bots/chats/bot-finished-chat-sweeps.ts
 1 src/main/bots/chats/bot-launch-sync.ts
 1 src/main/bots/chats/bot-mail-chat.ts
 1 src/main/bots/chats/bot-own-chat-panes.ts
+1 src/main/bots/chats/bot-recent-chats.ts
+1 src/main/bots/core/bot-subsystems.ts # one-shot installConnectorHost, moved from orcad-connector.ts and main-process-connector-startup.ts (1 each); net -1
 1 src/main/bots/groups/bot-group-mail-root.ts
+2 src/main/bots/groups/bot-group-peer-requests.ts
 1 src/main/bots/items/bot-items-linked-worker-print-reads.ts
 1 src/main/bots/items/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
@@ -125,11 +122,14 @@
 7 src/main/bots/tool-oauth/bot-tool-sign-in-flows.ts
 2 src/main/bots/tool-relay/bot-tool-relay.ts
 13 src/main/bots/tools/bot-tool-credentials.ts # +1 botToolCredentialFingerprints: botToolCredentialsFingerprint split so one store read serves every credential; +1 botToolCredentialsReader: one store read serves every sign-in and saved-value lookup of a list, check or write
+5 src/main/bots/tools/bot-tool-details.ts # +1 botToolDetailsOf: readBotToolDetails split so the host MCP list masks one id-keyed read; +2 withSavedBotToolHeaders moved from bot-tool-credentials.ts (its row went 16 to 14), read per edit
 2 src/main/bots/tools/bot-tool-secret-scrub.ts
 21 src/main/bots/tools/bot-tools-file.ts # +1 changeBotToolEntries: the same tools-file write changeBotToolServers now wraps, adding per-server extra keys; +1 botOwnTools and changeSnapshot: one credential store read per list and write instead of one per row
+6 src/main/bots/tools/bot-tools-host.ts # +1 botOwnTools and botToolCredentialsReader: one credential store read per tools list and check instead of one per row
 4 src/main/bots/tools/bot-tools-removal.ts
 4 src/main/bots/tools/bot-tools-sign-in.ts
 1 src/main/bots/tools/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
+1 src/main/bots/turns/bot-turn-ended.ts
 1 src/main/bots/turns/bot-turn-for.ts
 1 src/main/bots/work/bot-work-runtime.ts
 4 src/main/browser-passwords/browser-password-chromium-import.ts
@@ -314,7 +314,7 @@
 3 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
 2 src/main/codex/history/shared-store/wsl-codex-account-history.ts
 3 src/main/codex/hooks/definitions/codex-hook-definition.ts
-9 src/main/codex/hooks/installation/codex-hook-launch-preparation.ts # unchanged from main: Off now routes its strip through the worker (strip runs on main only when the worker is down)
+8 src/main/codex/hooks/installation/codex-hook-launch-preparation.ts # unchanged from main: Off now routes its strip through the worker (strip runs on main only when the worker is down)
 2 src/main/codex/hooks/installation/codex-hook-local-install.ts # was 14 on main; the pass now runs on the trust worker, main keeps legacy cleanup and status
 8 src/main/codex/hooks/installation/codex-hook-local-maintenance.ts
 4 src/main/codex/hooks/installation/codex-hook-managed-strip.ts # moved from codex-hook-local-maintenance (the managed-hook strip, shared by the trust worker and Off removal)
@@ -640,7 +640,7 @@
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 8 src/main/ipc/wsl/wsl-host-handlers.ts
 1 src/main/ipc/wsl/wsl-legacy-auth-look-wiring.ts # calls the look above once per distro and launch, 30 s after its host connects
-6 src/main/ipc/wsl/wsl-move-driver-wiring.ts
+5 src/main/ipc/wsl/wsl-move-driver-wiring.ts
 1 src/main/ipc/wsl/wsl-move-new-host-folders.ts # per user Move to a replaced distro's host: one wsl.exe transport as the host's account; its only sync step is the cached wsl.exe existsSync
 2 src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts
 1 src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts # runWslProcess for git worktree repair, once per user click on Repair (wsl.exe path lookup is cached)
@@ -1459,7 +1459,7 @@
 4 src/main/runtime/rpc/methods/orchestration/worker/worker-control.ts
 7 src/main/runtime/rpc/methods/orchestration/worker/worker-keep-open.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/worker-list-method.ts
-10 src/main/runtime/rpc/methods/orchestration/worker/worker-release.ts
+8 src/main/runtime/rpc/methods/orchestration/worker/worker-release.ts
 6 src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-stop.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-transcript.ts
@@ -1500,7 +1500,7 @@
 1 src/main/runtime/terminal/lifecycle/coordinator-pane-retirement.ts
 1 src/main/runtime/terminal/lifecycle/floating-session-liveness.ts
 1 src/main/runtime/terminal/lifecycle/pane-restart-worker.ts
-5 src/main/runtime/terminal/lifecycle/pty-exit-worker-observation.ts
+4 src/main/runtime/terminal/lifecycle/pty-exit-worker-observation.ts
 1 src/main/runtime/terminal/lifecycle/terminal-worker-model-wait.ts
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
@@ -1631,11 +1631,13 @@
 1 src/main/text-generation/policies/source-control-read-only-policy.ts
 1 src/main/text-generation/requests/jira-issue-summary-requests.ts
 1 src/main/tray/system-tray.ts
+1 src/main/updater/checks/update-check-run.ts # call moved unchanged from lifecycle/updater-check-state.ts
+1 src/main/updater/install/install-handoff.ts # call moved unchanged from lifecycle/updater-install-execution.ts
+1 src/main/updater/install/install-requests.ts # call moved unchanged from lifecycle/updater-remote-status.ts
+4 src/main/updater/install/update-installer.ts
 2 src/main/updater/lifecycle/main-window-updater.ts
-1 src/main/updater/lifecycle/updater-check-state.ts
-1 src/main/updater/lifecycle/updater-download-install.ts
-5 src/main/updater/lifecycle/updater-install-execution.ts
-2 src/main/updater/lifecycle/updater-remote-status.ts
+1 src/main/updater/lifecycle/update-downloads.ts # call moved unchanged from lifecycle/updater-download-install.ts
+1 src/main/updater/lifecycle/updater-settings.ts # call moved unchanged from lifecycle/updater-remote-status.ts
 4 src/main/updater/lifecycle/updater-setup.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
 14 src/main/updater/linux-package/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor helpers split out of appimage-runtime-identity.ts (#17321)

@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { updateIssue } from './issue-update'
+import { updateIssueBySlug } from '../project-view/mutations'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
@@ -86,3 +87,35 @@ it.each([
     )
   }
 )
+
+it('updates the close reason through closeIssue when project-view closes an already-closed issue', async () => {
+  let storedReason = 'COMPLETED'
+  vi.mocked(ghExecFileAsync)
+    .mockReset()
+    .mockImplementation(async (args) => {
+      if (args[0] === 'issue' && args[1] === 'close') {
+        return { stdout: '', stderr: '! Issue acme/project#7 (Bug) is already closed\n' }
+      }
+      if (args.includes('issueId=I_7')) {
+        const reasonArg = args.find((arg) => arg.startsWith('stateReason='))
+        if (reasonArg) {
+          storedReason = reasonArg.slice('stateReason='.length)
+        }
+        return { stdout: '', stderr: '' }
+      }
+      return {
+        stdout: JSON.stringify({ data: { repository: { issue: { id: 'I_7' } } } }),
+        stderr: ''
+      }
+    })
+
+  const result = await updateIssueBySlug({
+    owner: 'acme',
+    repo: 'project',
+    number: 7,
+    updates: { state: 'closed', stateReason: 'not_planned' }
+  })
+
+  expect(result).toEqual({ ok: true })
+  expect(storedReason).toBe('NOT_PLANNED')
+})
