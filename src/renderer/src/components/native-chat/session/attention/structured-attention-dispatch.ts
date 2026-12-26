@@ -33,6 +33,14 @@ import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/b
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
+import { isAgentNeedsInputAlert } from '../../../../../../shared/notifications/mobile-push-alert'
+import { shouldDeferTabCompletionNotification } from '@/attention/tab-all-done-notification-gate'
+import {
+  clearDeferredTabCompletionForPane,
+  hasDeferredPaneStartedNewTurn,
+  retainDeferredTabCompletion
+} from '@/attention/tab-deferred-completion-queue'
+import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
 import {
@@ -94,24 +102,25 @@ function dispatchStructuredAttention(
   edge: AgentSessionAttentionEdge,
   subscriptionTarget: RuntimeClientTarget | undefined,
   readFrontiers?: () => StructuredPromptReads,
-  options?: { standIn?: boolean }
-): void {
+  options?: { standIn?: boolean },
+  isDeferredRetry = false
+): boolean {
   // Host outcomes outrank stale row state; absent outcomes from older hosts remain unknown and quiet.
   const news = agentSessionAttentionNews(edge)
   if (!news) {
-    return
+    return false
   }
   const sessionId = edge.type === 'prompt' ? edge.prompt.sessionId : edge.completion.sessionId
   // Recheck session ownership where the pane key is minted so old news cannot mark a rebound tab.
   if (sessionId !== tab.entityId) {
-    return
+    return false
   }
   const origin = structuredAttentionOrigin(edge)
   const state = useAppStore.getState()
   const alertsWhileViewed = alertsOnViewedPrompts(state.settings?.notifications)
   const readPrompt = () => readStructuredPrompt(edge, origin, readFrontiers?.(), alertsWhileViewed)
   if (readPrompt().read) {
-    return
+    return false
   }
   const bots = readBots()
   const botHome = botHomeOfSession(sessionId)
@@ -127,11 +136,11 @@ function dispatchStructuredAttention(
     (!botHostId || !isSharedBotHost(botHostId)) &&
     isBotAttentionSilenced(bots, botHome ?? tab.worktreeId, news)
   ) {
-    return
+    return false
   }
+  const paneKey = chatPaneKey(tab.entityId)
   const attentionKey = agentSessionAttentionKey(edge)
   const surface = createStructuredAttentionSurface(state, options?.standIn ? tab : undefined)
-  const paneKey = chatPaneKey(tab.entityId)
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const row = state.agentStatusByPaneKey.get(paneKey)
   const statusSummary = subscriptionTarget
@@ -147,7 +156,31 @@ function dispatchStructuredAttention(
     rawLastAssistantMessage &&
     isQuietBotResult(rawLastAssistantMessage)
   ) {
-    return
+    return false
+  }
+  if (
+    isDeferredRetry &&
+    edge.type === 'completion' &&
+    hasDeferredPaneStartedNewTurn(state, paneKey)
+  ) {
+    return false
+  }
+  if (
+    shouldDeferTabCompletionNotification(state, {
+      worktreeId: tab.worktreeId,
+      paneKey,
+      source: 'agent-task-complete',
+      agentState: news.agentState
+    })
+  ) {
+    retainDeferredTabCompletion({
+      worktreeId: tab.worktreeId,
+      paneKey,
+      retry: () =>
+        dispatchStructuredAttention(tab, edge, subscriptionTarget, readFrontiers, options, true)
+    })
+    recordAgentFinishDropped('tab-agents-still-working', { workspaceId: tab.worktreeId, paneKey })
+    return false
   }
   const decision = resolveAgentAttention(
     {
@@ -185,7 +218,13 @@ function dispatchStructuredAttention(
     ) {
       noteWorktreeAgentActivity(state, tab.worktreeId)
     }
-    return
+    return false
+  }
+  if (
+    edge.type === 'completion' &&
+    !isAgentNeedsInputAlert('agent-task-complete', news.agentState)
+  ) {
+    clearDeferredTabCompletionForPane(paneKey)
   }
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
   const tabLabel = isOwnBotHome(
@@ -272,4 +311,5 @@ function dispatchStructuredAttention(
       )
     }
   })
+  return true
 }
