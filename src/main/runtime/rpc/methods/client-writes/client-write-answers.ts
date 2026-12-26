@@ -11,9 +11,9 @@ export const toldClientWriteRefusals = new WeakSet<Error>()
 type AnswersByRuntime = WeakMap<object, Map<string, Answer>>
 const shared: AnswersByRuntime = new WeakMap()
 // Bursts of terminal and automation activity must not displace one another or a lost commit receipt.
-const dedicated = new Map<string, AnswersByRuntime>([
-  ['terminal.send', new WeakMap()],
-  ['automation.runNow', new WeakMap()]
+const dedicated = new Map<string, { writes: AnswersByRuntime; refusals: AnswersByRuntime }>([
+  ['terminal.send', { writes: new WeakMap(), refusals: new WeakMap() }],
+  ['automation.runNow', { writes: new WeakMap(), refusals: new WeakMap() }]
 ])
 
 function answersOf(
@@ -50,14 +50,24 @@ export function rememberClientWrite<T>(
     return write()
   }
   const pool = dedicated.get(method)
-  const answers = answersOf(caller, pool, pool ? MAX_ANSWERS - 1 : MAX_ANSWERS)
+  const key = answerKey(method, id, caller)
+  const answers = answersOf(caller, pool?.writes, pool ? MAX_ANSWERS - 1 : MAX_ANSWERS)
+  pool?.refusals.get(caller.runtime)?.delete(key)
   // Only unresolved writes remain. Refuse before executing instead of forgetting an in-flight result.
   if (pool && answers.size >= MAX_ANSWERS) {
-    return Promise.reject(new Error('Too many pending requests. Try again shortly.'))
+    // A phone can lose this refusal too. Keep it separately so no pending answer is evicted.
+    const result = Promise.reject<T>(new Error('Too many pending requests. Try again shortly.'))
+    if (!answers.has(key)) {
+      answersOf(caller, pool.refusals, MAX_ANSWERS - 1).set(key, {
+        result,
+        settledAt: performance.now()
+      })
+    }
+    return result
   }
   const result = write()
   const answer: Answer = { result, settledAt: null }
-  answers.set(answerKey(method, id, caller), answer)
+  answers.set(key, answer)
   const settle = () => {
     answer.settledAt = performance.now()
   }
@@ -71,5 +81,11 @@ export function readClientWriteAnswer(
   id: string,
   caller: Caller
 ): Promise<unknown> | undefined {
-  return answersOf(caller, dedicated.get(method)).get(answerKey(method, id, caller))?.result
+  const pool = dedicated.get(method)
+  const key = answerKey(method, id, caller)
+  const answer = answersOf(caller, pool?.writes).get(key)
+  if (answer || !pool?.refusals.has(caller.runtime)) {
+    return answer?.result
+  }
+  return answersOf(caller, pool.refusals).get(key)?.result
 }
