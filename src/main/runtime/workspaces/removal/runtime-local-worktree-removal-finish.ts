@@ -29,7 +29,10 @@ import {
 } from '../../../workspaces/paths/worktree-logic'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../../../workspaces/removal/local-orphaned-worktree-cleanup'
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
+import {
+  recordWorktreeDetachedBranch,
+  recordWorktreeTrashPath
+} from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -121,6 +124,10 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           ...(!args.deleteBranch ? { deleteBranch: args.deleteBranch } : {}),
           ...(args.verifiedMergedBranch ? { verifiedMergedBranch: args.verifiedMergedBranch } : {}),
           knownRemovedWorktree: refreshed,
+          onDetachedCleanupError: async (result) => {
+            removalResult = result
+            await recordWorktreeDetachedBranch(args.target.id, result.preservedBranch)
+          },
           ...localOptions,
           ...markerOptions,
           ...(checkoutDeleteSignal ? { checkoutDeleteSignal } : {}),
@@ -163,7 +170,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           : {})
       })
       if (recovered) {
-        removalResult = recovered
+        removalResult ??= recovered
         registration = await checkReplacedAfterTrash()
         completed = true
       } else if (isOrphanedWorktreeError(error)) {
@@ -181,7 +188,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           () => {}
         )
         registration = await checkReplacedAfterTrash()
-        if (registration === 'absent') {
+        if (registration === 'absent' && !removalResult) {
           await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
             discardSubmoduleWork: args.allowUnverifiedPtyStop,
             force: args.force,
@@ -190,9 +197,9 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           })
           await cleanupRemovedWorktreePushTarget(args)
           await args.finishRemoval(undefined, false, refreshed.head)
+          completed = true
+          return worktreeRemovalOutcome(undefined, registration)
         }
-        completed = true
-        return worktreeRemovalOutcome(undefined, registration)
       } else {
         throw new Error(formatWorktreeRemovalError(error, canonicalPath, args.force))
       }

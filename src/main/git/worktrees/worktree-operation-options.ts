@@ -1,3 +1,4 @@
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { GIT_READ_TIMEOUT_MS } from '../../../shared/git/commands/git-command-timeout'
 import type {
   LocalBaseRefRefreshResult,
@@ -79,6 +80,8 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   knownRemovedWorktree?: Pick<GitWorktreeInfo, 'branch' | 'head' | 'locked' | 'lockReason'> | null
   /** Stops only `git worktree remove`; a killed branch cleanup could strand a ref lock. */
   checkoutDeleteSignal?: AbortSignal
+  savedDetachedBranch?: RemoveWorktreeResult['preservedBranch']
+  onDetachedCleanupError?: (result: RemoveWorktreeResult) => Promise<void>
   /** Runs inside the acquired deletion slot, immediately before the checkout is deleted. */
   beforeCheckoutDelete?: () => Promise<void>
   expectedMarker?: string

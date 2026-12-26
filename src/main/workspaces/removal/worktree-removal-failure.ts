@@ -25,7 +25,10 @@ export async function failureLeftByGit(
     ),
     failedAt: Date.now()
   }
-  if (record.trashPath || error instanceof FinderCleanupIdentityRefusal) {
+  if (error instanceof FinderCleanupIdentityRefusal) {
+    return { ...failure, finderIdentityRefused: true }
+  }
+  if (record.trashPath) {
     return failure
   }
   if (error instanceof CheckoutIdentityRefusal) {
@@ -34,13 +37,11 @@ export async function failureLeftByGit(
   if (!(await worktreeCheckoutExists(record.worktreePath))) {
     return failure
   }
-  let unregistered = false
   try {
     const registered = await registeredRemovalCheckout(record)
     if (registered) {
       return isRecordedCheckout(registered, record) ? { ...failure, message } : undefined
     }
-    unregistered = true
     const root = await readCheckoutRootState(record.worktreePath)
     if (root.kind === 'absent') {
       return failure
@@ -66,6 +67,6 @@ export async function failureLeftByGit(
       `[worktrees] could not inspect failed removal of ${record.worktreePath}`,
       inspectError
     )
-    return unregistered && isFinderInspectionFailure(record, inspectError) ? failure : undefined
+    return isFinderInspectionFailure(record, inspectError) ? failure : undefined
   }
 }

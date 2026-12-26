@@ -157,6 +157,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   const branch = record.branch ? { name: record.branch, head: record.head } : null
   const branchCleanupOptions = {
     ...localOptions,
+    savedDetachedBranch: record.preservedBranch,
     deleteBranch: record.deleteBranch,
     backgroundBranchProof
   }
@@ -235,8 +236,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
   }
   const leftover =
-    !deletable &&
-    (await assertUnregisteredLeftoverRemovable(repo.path, record.worktreePath, worktrees))
+    !deletable && (await assertUnregisteredLeftoverRemovable(repo.path, record, worktrees))
   if (leftover && !record.force) {
     throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
   }
