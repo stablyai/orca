@@ -19859,6 +19859,8 @@
           "94756f08ba": "Satır içi diff'e geç",
           "c98ce191da": "Bu diff'in açılacak değiştirilmiş taraf dosyası yok",
           "9b80bbe1de": "Dosya sekmesini aç",
+          "executableAdded": "Çalıştırma biti eklendi",
+          "executableRemoved": "Çalıştırma biti kaldırıldı",
           "f0fd4174b5": "Zengin markdown düzenlemeyi kullanmak için dosya sekmesini açın",
           "a10d9b8337": "Dosyayı aç",
           "2076ecfc9c": "Önceki değişiklik",
