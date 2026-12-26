@@ -3,7 +3,8 @@ import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared
 import {
   workerDockKindLabel,
   workerDockSpokenTitle,
-  workerDockStateLabel
+  workerDockStateLabel,
+  workerDockSubagentModel
 } from './worker-dock-labels'
 import { memo, useId, useState } from 'react'
 import { cn } from '@/lib/class-names'
@@ -28,6 +29,7 @@ import {
   type NativeChatEventBadge
 } from '../../../messages/events/NativeChatEventRow'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { MiddleEllipsisLabel } from '@/components/new-workspace/run-target/MiddleEllipsisLabel'
 import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -65,6 +67,10 @@ export type WorkerDockOpenState = {
 /** What a row and the pill call the worker: its question while it waits on you, else its title. */
 export function workerDockRowTitle(row: WorkerDockRowView): string {
   return (row.state === 'needs-you' && row.question?.trim()) || row.title || row.name
+}
+
+export function workerDockRowSpokenTitle(row: WorkerDockRowView): string {
+  return workerDockSpokenTitle(row.kind, workerDockRowTitle(row), row.model)
 }
 
 function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBadge | null {
@@ -184,9 +190,11 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
   const liveTool = useWorkerDockLiveTool(row)
   const doing = row?.activity ?? liveTool
-  const facts =
-    row?.facts ??
-    (row?.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
+  const subagentModel = workerDockSubagentModel(row?.kind, row?.model)
+  const facts = subagentModel
+    ? [subagentModel, row?.facts].filter(Boolean).join(' · ')
+    : row?.facts ||
+      (row?.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
   const failure =
     !workflow && !expandedDetail && (row?.state === 'failed' || row?.state === 'unexpected')
@@ -220,6 +228,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           note: progress,
           failure: failure || (workflow && row.reason) || '',
           facts,
+          hasSubagentModel: Boolean(subagentModel),
           run: treeOpen ? undefined : workflow
         }
       : null
@@ -317,7 +326,18 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                     detail
                   )
                 }
-                end={workflow ? <WorkerDockWorkflowProgress run={workflow} /> : null}
+                end={
+                  workflow ? (
+                    <WorkerDockWorkflowProgress run={workflow} />
+                  ) : subagentModel ? (
+                    <span
+                      data-worker-dock-subagent-model=""
+                      className="flex max-w-36 text-right text-2xs font-normal text-muted-foreground @max-[22rem]/dock-row:max-w-28"
+                    >
+                      <MiddleEllipsisLabel text={subagentModel} />
+                    </span>
+                  ) : null
+                }
               />
             }
             meta={
@@ -325,7 +345,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                 <span
                   className={cn(
                     'flex items-center gap-1',
-                    workflow && 'justify-end @min-[24rem]/dock-row:min-w-24'
+                    workflow && 'justify-end @min-[24rem]/dock-row:min-w-24',
+                    !workflow && subagentModel && 'min-w-6 justify-end'
                   )}
                 >
                   <WorkerDockRowTime row={row} visible={visible} />
