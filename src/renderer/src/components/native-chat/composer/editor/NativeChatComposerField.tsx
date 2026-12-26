@@ -1,7 +1,7 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
@@ -19,7 +19,10 @@ import type { NativeChatComposerFieldProps } from '../../native-chat-composer-fi
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
 import {
   acceptNativeChatPromptSuggestion,
-  insertNativeChatPromptSuggestion
+  insertNativeChatPromptSuggestion,
+  type PromptSuggestionPreview,
+  currentPromptSuggestionPreview,
+  promptSuggestionPreviewKey
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
@@ -126,23 +129,22 @@ export function NativeChatComposerField({
   })
   const editorSelect = useLatestHandler(onTextareaSelect)
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
-  const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
-  const placeholderSuggestion =
-    !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
+  const allowsHint =
+    !disabled && !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null
+  const eligible = allowsHint && autocomplete.mode === 'none' ? promptSuggestion : null
+  const placeholderSuggestion = draft === '' ? eligible?.text : undefined
+  const preview = usePromptSuggestionPreview(
+    draftScopeKey,
+    draft,
+    eligible,
+    imeEnterGesture.isComposing
+  )
   // A disabled box already dims to half, so its hint keeps the faint tone.
-  const showsIdleHint =
-    idleHint != null &&
-    !disabled &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    suggestion == null
+  const showsIdleHint = allowsHint && idleHint != null && placeholderSuggestion == null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
     if (
+      !preview.handleKey(event) &&
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
         event,
@@ -162,6 +164,7 @@ export function NativeChatComposerField({
     )
   })
   const editorBlur = useLatestHandler(() => {
+    preview.dismiss()
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.reset()
     if (compositionWasActive) {
@@ -170,6 +173,7 @@ export function NativeChatComposerField({
     notifyNativeChatComposerState()
   })
   const editorCompositionStart = useLatestHandler(() => {
+    preview.dismiss()
     if (imeEnterGesture.isComposing()) {
       imeEnterGesture.setComposing(false)
       // Settle the interrupted composition before the new one takes browser ownership.
@@ -278,6 +282,15 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
+            {preview.text && (
+              <p
+                role="status"
+                dir="auto"
+                className="max-h-[4lh] overflow-y-auto scrollbar-sleek break-words px-2 py-1 text-sm text-chat-foreground-faint"
+              >
+                {preview.text}
+              </p>
+            )}
             {placeholderHint && draft && placeholderHint !== sendBlockedReason ? (
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
@@ -336,7 +349,7 @@ export function NativeChatComposerField({
                             'Describe your goal, define measurable outcomes for best results'
                           )
                         : (placeholderHint ??
-                          suggestion ??
+                          placeholderSuggestion ??
                           idleHint ??
                           nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
                 }
@@ -421,4 +434,40 @@ export function NativeChatComposerField({
       </div>
     </div>
   )
+}
+
+function usePromptSuggestionPreview(
+  scope: string,
+  draft: string,
+  suggestion: NativeChatComposerFieldProps['promptSuggestion'],
+  isComposing: () => boolean
+): {
+  text: string | undefined
+  dismiss: () => void
+  handleKey: (event: React.KeyboardEvent<HTMLElement>) => boolean
+} {
+  const [preview, setPreview] = useState<PromptSuggestionPreview | null>(null)
+  const text = currentPromptSuggestionPreview(preview, scope, draft, suggestion)
+  if (preview && !text) {
+    setPreview(null)
+  }
+  return {
+    text,
+    dismiss: () => setPreview(null),
+    handleKey(event) {
+      if (
+        !suggestion ||
+        !draft ||
+        !promptSuggestionPreviewKey(event.nativeEvent, !!text, isComposing)
+      ) {
+        return false
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) {
+        setPreview(text ? null : { scope, id: suggestion.id, draft })
+      }
+      return true
+    }
+  }
 }
