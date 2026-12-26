@@ -19,6 +19,7 @@ import { getProjectSlug } from '../projects/gitlab-project-slug'
 import { acquire, release } from '../requests/glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { glabHostEnvOptions, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabRepoFlag } from '../projects/ssh-aliased-glab-hosts'
 import { findOpenMRByHeadBase, parseMergeRequestPayload } from './merge-request-creation-lookup'
 
 function execErrorMessage(error: unknown): string {
@@ -154,7 +155,7 @@ export async function createGitLabMergeRequest(
       'mr',
       'create',
       '-R',
-      projectRef.path,
+      glabRepoFlag(projectRef),
       '--target-branch',
       base,
       '--title',
