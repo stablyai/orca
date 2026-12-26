@@ -5,11 +5,11 @@ description: Track live AI rate limits, reset timers, and credit balances across
 
 Orca tracks usage for Claude Code, Codex, Muse Code, Gemini, Antigravity, OpenCode / OpenCode Go, Kimi Code, MiniMax, Grok, Cursor, DeepSeek, GitHub Copilot CLI, ZCode, and GLM Coding Plans and surfaces it in the status bar, so you know how close you are to a rate limit before an agent stalls.
 
-By default, the status bar shows quota for the active Antigravity CLI account. Orca runs `agy usage` on version 1.5.22 or later and `agy -p /usage` on versions 1.1.11 through 1.5.21. Unified sign-in requires `agy` 1.5.30 or later for quota checks.
+The Antigravity meter appears by default whenever `agy` is installed and shows quota for the active CLI account. Orca runs `agy usage` on version 1.5.22 or later and `agy -p /usage` on versions 1.1.11 through 1.5.21. Unified sign-in requires `agy` 1.5.30 or later for quota checks.
 
 To stop background usage checks, hide Antigravity from the status bar menu (**Settings → Appearance → Status bar**) or disable the agent. The choice applies to the host running Antigravity.
 
-In a Claude or Antigravity structured chat, type `/usage` to check which account the chat uses and how much quota remains. [Antigravity chats can use a different account](/docs/agents/antigravity-accounts#antigravity-chats) from the CLI. If Orca has no matching Antigravity usage reading, the chat shows the quota as unavailable.
+In a Claude or Antigravity structured chat, type `/usage` to check which account the chat uses and how much quota remains. With Google sign-in, Antigravity chats use [the same `agy` account](/docs/agents/antigravity-accounts#antigravity-chats) as the CLI. Chats set to a Gemini API key, Google Agent Platform, or an Enterprise account show the quota as unavailable, as do chats for which Orca has no matching usage reading.
 
 ## What's shown
 
