@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearTaskPageGitHubAuthorityAbsentFromLoadedItems } from '@/components/task-page/github/refresh/task-page-github-work-item-authority-refresh'
 import { adoptQuietSearchFieldsForItem } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-adopt'
 import { useAppStore } from '@/store/index'
 import {
@@ -11,7 +12,9 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import { usePullRequestStateActions } from './pull-request-state-actions'
 
 const mockRunPullRequestStateUpdate = vi.hoisted(() => vi.fn(async () => undefined))
-const mockMergePR = vi.hoisted(() => vi.fn(async () => ({ ok: true })))
+const mockMergePR = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ ok: true; queued?: boolean }> => ({ ok: true }))
+)
 
 vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => true
@@ -132,13 +135,30 @@ describe('pull request page state writes', () => {
     expect(rowStates()).toEqual(['open', 'closed'])
   })
 
-  it('drops the hold and restores the row when GitHub rejects the close', async () => {
-    mockRunPullRequestStateUpdate.mockRejectedValueOnce(new Error('rejected'))
+  it('restores the row when GitHub rejects the close of a PR outside the loaded pages', async () => {
+    mockRunPullRequestStateUpdate.mockImplementationOnce(async () => {
+      clearTaskPageGitHubAuthorityAbsentFromLoadedItems(new Set())
+      throw new Error('rejected')
+    })
     seedRows([makePR('fork')])
     const { actions, onMutated } = renderActions(makePR('fork'))
 
     act(() => actions.changeState('closed'))
     await waitFor(() => expect(onMutated).toHaveBeenCalledTimes(1))
+
+    expect(rowStates()).toEqual(['open'])
+    expect(heldState('fork')).toBeUndefined()
+  })
+
+  it('follows search to open after a merge is only queued', async () => {
+    mockMergePR.mockResolvedValueOnce({ ok: true, queued: true })
+    const pr = makePR('fork')
+    seedRows([pr])
+    const { actions, onMutated } = renderActions(pr)
+
+    act(() => actions.merge('merge', false))
+    await waitFor(() => expect(onMutated).toHaveBeenCalledTimes(1))
+    adoptSearchState(pr, 'open')
 
     expect(rowStates()).toEqual(['open'])
     expect(heldState('fork')).toBeUndefined()

@@ -23,12 +23,12 @@ import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import { appStoreActions } from '@/store/actions'
 
-/** Keeps a search-lagged Tasks refetch from undoing this write. */
+/** Keeps a search-lagged Tasks refetch from undoing a confirmed write. */
 function holdPullRequestState(
   { item, sourceContext }: { item: GitHubWorkItem; sourceContext?: TaskSourceContext | null },
   state: GitHubWorkItem['state']
-): ReturnType<typeof assertTaskPageGitHubDialogStateAuthority> {
-  return assertTaskPageGitHubDialogStateAuthority({
+): void {
+  assertTaskPageGitHubDialogStateAuthority({
     repoId: item.repoId,
     itemId: item.id,
     state,
@@ -86,7 +86,6 @@ export async function changePullRequestState(args: {
   }
   const previousState = args.localState
   args.setStatePending(true)
-  const authority = holdPullRequestState(args, args.nextState)
   args.applyStatePatch(args.nextState)
   try {
     await runPullRequestStateUpdate({
@@ -98,6 +97,9 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
+    holdPullRequestState(args, args.nextState)
+    // A search that landed during the write may have restored the old state.
+    args.applyStatePatch(args.nextState)
     appStoreActions.recordFeatureInteraction('github-tasks')
     args.announce(
       args.nextState === 'closed'
@@ -105,9 +107,7 @@ export async function changePullRequestState(args: {
         : translate('auto.components.PullRequestPage.710e47aa06', 'Pull request reopened')
     )
   } catch (err) {
-    if (authority.revert()) {
-      args.applyStatePatch(previousState)
-    }
+    args.applyStatePatch(previousState)
     // Why: full sentences per state — interpolating the localized verb into a template mangles other locales.
     toast.error(
       readIpcErrorDetail(err) ??
@@ -193,8 +193,11 @@ export async function mergePullRequest(args: {
       toast.error(codeHostErrorText(result))
       return
     }
-    holdPullRequestState(args, 'merged')
-    args.applyStatePatch('merged')
+    // A queued merge leaves the PR open.
+    if (!result.queued) {
+      holdPullRequestState(args, 'merged')
+      args.applyStatePatch('merged')
+    }
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(
         {
