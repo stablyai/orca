@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../orchestration-db'
 import { dispatchReportMailbox } from '../../workers/reports/dispatch-report-mailbox'
+import { createRootDispatch } from '../root-dispatch-test-fixture'
+import { getRemoteOwnedQuestion } from '../remote-owned/remote-dispatch-records'
 import { currentRunCoordinatorOrcaSessionId } from './run-coordinator-orca-session'
 import { handOverCoordinatorChatRuns } from './run-coordinator-handover'
 
@@ -61,5 +63,86 @@ describe('handing a closed chat’s Runs over', () => {
     expect(dispatchReportMailbox(db, dispatch)).toBe(`run:${room.id}`)
     expect(db.inbox.getMessageById(pointed.id)).toMatchObject({ read: 0, delivered_at: null })
     expect(handOverCoordinatorChatRuns(db, CLOSED, HOME)).toBe(false)
+  })
+
+  it('reopens open local and remote worker questions from moved Runs for the new coordinator', () => {
+    db = new OrchestrationDb(':memory:')
+    const room = db.runs.createRun({
+      objective: 'room work',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: CLOSED
+    })
+    const task = db.tasks.createTask({ runId: room.id, spec: 'work' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker')
+    const local = db.questions.createQuestion({
+      runId: room.id,
+      dispatchId: dispatch.id,
+      askerHandle: 'term_worker',
+      question: 'Local question?'
+    })
+    const localState = () =>
+      db.db
+        .prepare(
+          `SELECT taken_by, awaiting, status, told FROM question_threads WHERE message_id = ?`
+        )
+        .get(local.question.message_id)
+    const remoteMessage = db.messages.insertMessage({
+      runId: room.id,
+      from: 'term_remote',
+      to: `run:${room.id}`,
+      subject: 'Question',
+      type: 'question'
+    })
+    db.db
+      .prepare(
+        `INSERT INTO remote_owned_questions
+           (message_id, conversation_id, run_id, environment_id, dispatch_id)
+         VALUES (?, 'peerconv_test', ?, 'env_test', 'ctx_remote')`
+      )
+      .run(remoteMessage.id, room.id)
+
+    db.inbox.markAsReadAndDelivered([local.message.id, remoteMessage.id], {
+      kind: 'session',
+      sessionId: CLOSED
+    })
+    expect(localState()).toMatchObject({
+      taken_by: `session:${CLOSED}`,
+      awaiting: 1
+    })
+    expect(getRemoteOwnedQuestion(db, remoteMessage.id)).toMatchObject({
+      taken_by: `session:${CLOSED}`,
+      awaiting: 1
+    })
+
+    expect(handOverCoordinatorChatRuns(db, CLOSED, HOME, true)).toBe(true)
+
+    for (const id of [local.message.id, remoteMessage.id]) {
+      expect(db.inbox.getMessageById(id)).toMatchObject({ read: 0, delivered_at: null })
+    }
+    expect(localState()).toMatchObject({
+      status: 'pending',
+      taken_by: null,
+      awaiting: null,
+      told: null
+    })
+    expect(getRemoteOwnedQuestion(db, remoteMessage.id)).toMatchObject({
+      ended: null,
+      taken_by: null,
+      awaiting: null
+    })
+
+    db.inbox.markAsReadAndDelivered([local.message.id, remoteMessage.id], {
+      kind: 'session',
+      sessionId: HOME
+    })
+    expect(localState()).toMatchObject({
+      taken_by: `session:${HOME}`,
+      awaiting: 1
+    })
+    expect(getRemoteOwnedQuestion(db, remoteMessage.id)).toMatchObject({
+      taken_by: `session:${HOME}`,
+      awaiting: 1
+    })
   })
 })

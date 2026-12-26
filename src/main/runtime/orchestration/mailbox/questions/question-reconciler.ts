@@ -22,6 +22,7 @@ import {
   readQuestionPartyFacts,
   type QuestionPartyReads
 } from './question-party-facts'
+import { QuestionDecisionQueue } from './question-decision-queue'
 
 export type QuestionReconcilerDeps = {
   reads: QuestionPartyReads
@@ -49,7 +50,7 @@ export class QuestionReconciler {
   private readonly seenSinceUnverified = new Set<string>()
   /** What changed while each running decision read its facts (`party:`, `mailbox:`, `dispatch:`). */
   private readonly changing = new Set<Set<string>>()
-  private readonly chains = new Map<string, Promise<void>>()
+  private readonly schedule = new QuestionDecisionQueue((taker) => this.decide(taker))
 
   constructor(
     private readonly db: OrchestrationDb,
@@ -84,6 +85,11 @@ export class QuestionReconciler {
     }
   }
 
+  /** Holds decisions for a chat while its Home replacement transfers open questions. */
+  holdChat(sessionId: string): () => void {
+    return this.schedule.hold(this.deps.sessionParty(sessionId))
+  }
+
   terminalChanged(party: string | null, working: boolean): void {
     if (party && this.watching()) {
       if (working) {
@@ -107,31 +113,12 @@ export class QuestionReconciler {
 
   /** Decides this taker's questions, after any decision already running for it. */
   request(taker: string): void {
-    if (this.queued.has(taker)) {
-      return
-    }
-    this.queued.add(taker)
-    const next = (this.chains.get(taker) ?? Promise.resolve())
-      .then(() => {
-        this.queued.delete(taker)
-        return this.decide(taker)
-      })
-      .catch((error: unknown) => {
-        console.warn('[agent-questions] a question decision failed', error)
-      })
-    this.chains.set(taker, next)
-    void next.then(() => {
-      if (this.chains.get(taker) === next) {
-        this.chains.delete(taker)
-      }
-    })
+    this.schedule.request(taker)
   }
 
   /** Resolves once every queued decision has run; tests and shutdown only. */
-  async settled(): Promise<void> {
-    while (this.chains.size > 0) {
-      await Promise.all(this.chains.values())
-    }
+  settled(): Promise<void> {
+    return this.schedule.settled()
   }
 
   /** Whether any question waits on an edge; false skips every lookup. */
@@ -249,6 +236,9 @@ export class QuestionReconciler {
   }
 
   private async decide(taker: string): Promise<void> {
+    if (this.schedule.isHeld(taker)) {
+      return
+    }
     const awaiting = awaitingQuestions(this.db, taker)
     const questions = awaiting.map((question) => question.messageId)
     if (questions.length === 0) {
@@ -274,6 +264,9 @@ export class QuestionReconciler {
       facts = await readQuestionPartyFacts(this.db, this.deps.reads, parties)
     } finally {
       this.changing.delete(changes)
+    }
+    if (this.schedule.isHeld(taker)) {
+      return
     }
     // A party, mailbox or Dispatch it read changed while it read: tell nothing on those facts. A
     // party that started running holds the questions until its stop; anything else decides again.

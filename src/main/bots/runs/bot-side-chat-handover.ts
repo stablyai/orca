@@ -156,7 +156,8 @@ export async function handOverBotChatToHome(
       }
       const activeDb = db
       return (
-        fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to)).length > 0
+        fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to, isRep))
+          .length > 0
       )
     }
     const autosOf = () => sideChatBoundAutomations(rt.listAutomations?.() ?? [], bot.id, matchIds)

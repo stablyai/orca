@@ -51,7 +51,6 @@ import {
   type BotSessionTabHost
 } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
-
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
   QueuedCarryHost &
@@ -328,6 +327,8 @@ export async function startBotSession(
 }
 
 export function runtimeBotChats(runtime: OrcaRuntimeService) {
+  const isTabActive = (bot: Bot, sessionId: string) =>
+    runtime.isActiveStructuredAgentSessionTab(folderWorkspaceKey(bot.folderWorkspaceId), sessionId)
   return botChatSessions({
     bots: runtime.bots,
     host: () => requireStructuredHost(runtime),
@@ -339,11 +340,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
       })
     },
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
-    isTabActive: (bot, sessionId) =>
-      runtime.isActiveStructuredAgentSessionTab(
-        folderWorkspaceKey(bot.folderWorkspaceId),
-        sessionId
-      ),
+    isTabActive,
     activateTab: async (bot, sessionId) => {
       await showBotSessionTab(runtime, bot, sessionId, { activate: true })
       runtime.focusLaunchedChatInHostWindow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId, {
@@ -354,6 +351,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
+    holdQuestions: (sessionId) => runtime.questionReconciler?.holdChat(sessionId) ?? (() => {}),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),

@@ -42,6 +42,8 @@ function continuedFollow(
 
 /** What a replaced Home Chat's place and Runs need to follow it to the new one. */
 export type BotHomeHandover = BotHomePlaceHost & {
+  /** Holds question decisions for a Home Chat while its replacement is handing them over. */
+  holdQuestions?: (sessionId: string) => () => void
   /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
   handOverRuns?: (
     bot: Bot,
@@ -87,58 +89,64 @@ export function botHomeLifecycle(
       hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
     // The Home's own turn asked (`orca bot new-chat`), so the close cuts that turn as it asked.
     const ownTurn = hadOld && replaced !== null && replaced === requestedBy
-    if (hadOld && replaced) {
-      place?.hold(replaced)
-      const unmark = ownTurn ? markChatClosingOnItsOwnTurn(replaced) : () => {}
-      const closed = await deps.closeChat(replaced).catch((error: unknown) => {
-        unmark()
-        throw error
-      })
-      if (!closed.stopped) {
-        unmark()
-        throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
-      }
-    }
-    const sessionId = randomUUID()
-    let saved: Bot
+    const releaseQuestions =
+      hadOld && replaced ? (deps.holdQuestions?.(replaced) ?? (() => {})) : () => {}
     try {
-      await deps.createChat(bot, sessionId, of)
-      // Saved before anything else can fail, so the agent never loses a Home it made.
-      saved = await deps.bots.setHome(bot.id, of, {
-        sessionId,
-        agent: bot.agent,
-        followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
-      })
-    } catch (error) {
-      if (hadOld && replaced && of === 'owner') {
-        const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
-        await restore(bot, replaced).catch(() => undefined)
-        await place?.show(bot, replaced).catch(() => undefined)
+      if (hadOld && replaced) {
+        place?.hold(replaced)
+        const unmark = ownTurn ? markChatClosingOnItsOwnTurn(replaced) : () => {}
+        const closed = await deps.closeChat(replaced).catch((error: unknown) => {
+          unmark()
+          throw error
+        })
+        if (!closed.stopped) {
+          unmark()
+          throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
+        }
       }
-      throw error
-    }
-    if (ownTurn) {
-      await writeInChatThrough(
-        host,
-        replaced,
-        agentSessionHostStatusBody('continued-in-new-home'),
-        CONTINUED_IN_NEW_HOME_ROW_PREFIX
-      )
-    }
-    if (wasActive) {
-      await deps
-        .activateTab?.(saved, sessionId)
-        .catch((error: unknown) =>
-          console.warn('[bots] the new Home tab was not brought to the front:', error)
+      const sessionId = randomUUID()
+      let saved: Bot
+      try {
+        await deps.createChat(bot, sessionId, of)
+        // Saved before anything else can fail, so the agent never loses a Home it made.
+        saved = await deps.bots.setHome(bot.id, of, {
+          sessionId,
+          agent: bot.agent,
+          followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
+        })
+      } catch (error) {
+        if (hadOld && replaced && of === 'owner') {
+          const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
+          await restore(bot, replaced).catch(() => undefined)
+          await place?.show(bot, replaced).catch(() => undefined)
+        }
+        throw error
+      }
+      if (ownTurn) {
+        await writeInChatThrough(
+          host,
+          replaced,
+          agentSessionHostStatusBody('continued-in-new-home'),
+          CONTINUED_IN_NEW_HOME_ROW_PREFIX
         )
+      }
+      if (wasActive) {
+        await deps
+          .activateTab?.(saved, sessionId)
+          .catch((error: unknown) =>
+            console.warn('[bots] the new Home tab was not brought to the front:', error)
+          )
+      }
+      // Before the handover, which can take a while; the caller shows it again if this fails.
+      await place?.show(saved, sessionId).catch(() => undefined)
+      await deps.handOverRuns?.(saved, of, replaced, sessionId)
+      await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
+      await deps.dropUnreadMail(bot, replaced)
+      await nameNewHome(host, saved, of, sessionId, replaced)
+      return sessionId
+    } finally {
+      releaseQuestions()
     }
-    // Before the handover, which can take a while; the caller shows it again if this fails.
-    await place?.show(saved, sessionId).catch(() => undefined)
-    await deps.handOverRuns?.(saved, of, replaced, sessionId)
-    await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
-    await deps.dropUnreadMail(bot, replaced)
-    await nameNewHome(host, saved, of, sessionId, replaced)
-    return sessionId
   }
 
   // Tracks post-commit finalization so a retry can finish naming/handoff if it failed after setHome.

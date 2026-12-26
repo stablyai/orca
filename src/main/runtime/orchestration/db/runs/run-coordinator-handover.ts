@@ -11,6 +11,8 @@ import {
   type OrchestrationCoordinatorKey
 } from '../../addressing/orchestration-caller-identity'
 import { noteRunQuestionTakers } from '../questions/run-question-takers'
+import { reopenHandedOverWorkerQuestions } from '../questions/reopen-handover-worker-questions'
+import { mailTakerKey, sessionMailTaker } from '../messages/mail-taker'
 
 /** Unread Run mail an earlier coordinator was pointed at is pointed at again, for whoever reads the
  *  Run now. Cards still in a chat move by their own custody. */
@@ -30,13 +32,24 @@ export function repointUnreadRunMail(db: OrchestrationDb, runId: string): void {
 export function handOverCoordinatorRuns(
   db: OrchestrationDb,
   from: OrchestrationCoordinatorKey,
-  to: OrcaSessionId
+  to: OrcaSessionId,
+  reopenWorkerQuestions = false
 ): boolean {
   const runs = db.runs.runsBoundToCoordinator(from)
   if (runs.length === 0 || from.orcaSessionId === to) {
     return false
   }
   const changed = new Set<string>([formatOrcaSessionAddress(to)])
+  const fromTakers = new Set<string>()
+  if (reopenWorkerQuestions) {
+    if (from.orcaSessionId !== null) {
+      fromTakers.add(mailTakerKey(sessionMailTaker(from.orcaSessionId)))
+      fromTakers.add(`session:${from.orcaSessionId}`)
+    }
+    if (from.terminalHandle !== null) {
+      fromTakers.add(`terminal:${from.terminalHandle}`)
+    }
+  }
   db.db.exec('BEGIN IMMEDIATE')
   try {
     for (const run of runs) {
@@ -47,6 +60,9 @@ export function handOverCoordinatorRuns(
         db.runCoordinatorMail.routeAllUnreadDirectMessagesToRunMailbox(run.id, address) > 0
       ) {
         changed.add(address)
+      }
+      if (fromTakers.size > 0) {
+        reopenHandedOverWorkerQuestions(db, run.id, [...fromTakers])
       }
       db.db
         .prepare(
@@ -85,11 +101,13 @@ export function handOverCoordinatorRuns(
 export function handOverCoordinatorChatRuns(
   db: OrchestrationDb,
   from: OrcaSessionId,
-  to: OrcaSessionId
+  to: OrcaSessionId,
+  reopenWorkerQuestions = false
 ): boolean {
   return handOverCoordinatorRuns(
     db,
     { orcaSessionId: from, paneKey: null, terminalHandle: null },
-    to
+    to,
+    reopenWorkerQuestions
   )
 }

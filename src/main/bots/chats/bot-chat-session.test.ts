@@ -139,6 +139,7 @@ describe('a Home Chat for each person', () => {
     const activateTab = vi.fn(async (_bot: Bot, sessionId: string) => {
       activeTab = sessionId
     })
+    const questionHolds: { sessionId: string; released: boolean }[] = []
     let createFails = false
     let homeSavesFail = false
     if (botsRoot) {
@@ -197,6 +198,13 @@ describe('a Home Chat for each person', () => {
         }
         return { stopped: true }
       },
+      holdQuestions: (sessionId) => {
+        const hold = { sessionId, released: false }
+        questionHolds.push(hold)
+        return () => {
+          hold.released = true
+        }
+      },
       moveRunChat: async () => {},
       dropUnreadMail: async () => {}
     })
@@ -209,6 +217,7 @@ describe('a Home Chat for each person', () => {
       showTab,
       places,
       activateTab,
+      questionHolds,
       makeActive: (sessionId: string) => {
         activeTab = sessionId
       },
@@ -262,6 +271,15 @@ describe('a Home Chat for each person', () => {
     expect(raw(next)?.conversationName).toBeUndefined()
     expect(rig!.store.getConversation(next)?.conversationName).toBe('Alice’s Home')
     expect(rig!.store.getConversation(ALICE_HOME)?.conversationName).not.toBe('Alice’s Home')
+  })
+
+  it('holds replaced Home questions and releases them when the replacement fails', async () => {
+    const { chats, failHomeSaves, questionHolds } = await setup()
+    failHomeSaves()
+
+    await expect(chats.reset('bot-1', ALICE)).rejects.toThrow('bot_store_write_failed')
+
+    expect(questionHolds).toEqual([{ sessionId: ALICE_HOME, released: true }])
   })
 
   // The record as stored, not as reads title it.
