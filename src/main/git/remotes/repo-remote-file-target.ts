@@ -92,29 +92,31 @@ export async function getRemoteFileTarget(
         hostedRemotes.set(remote, hosted)
       }
     }
-    const resolveRemote = async (remote: string, lookup: typeof resolveSshAliasRemote) => {
-      const hosted = await waitForPromiseWithSignal(
-        lookup(repoPath, urls.get(remote) ?? '', options),
+    const resolveAliases = (remotes: string[]) =>
+      waitForPromiseWithSignal(
+        Promise.all(
+          remotes.map(async (remote) => {
+            const hosted = await resolveSshAliasRemote(repoPath, urls.get(remote) ?? '', options)
+            if (hosted) {
+              hostedRemotes.set(remote, hosted)
+            }
+          })
+        ),
         controller.signal
       )
-      if (hosted) {
-        hostedRemotes.set(remote, hosted)
-      }
-    }
-    // One at a time, so every host shares the first gh sign-in read.
-    const resolveEnterprises = async (remotes: Iterable<string>) => {
+    // Public forges never pay for the gh sign-in probe.
+    if (hostedRemotes.size === 0) {
       const authBatch: GitHubHostAuthBatch = new Map()
-      for (const remote of remotes) {
+      for (const [remote, url] of urls) {
         checkpoint()
-        await resolveRemote(remote, (path, url, gitOptions) =>
-          resolveEnterpriseGitHubRemote(path, url, gitOptions, authBatch)
+        const enterprise = await waitForPromiseWithSignal(
+          resolveEnterpriseGitHubRemote(repoPath, url, options, authBatch),
+          controller.signal
         )
+        if (enterprise) {
+          hostedRemotes.set(remote, enterprise)
+        }
       }
-    }
-    // Beside a public forge, gh is asked only once an unresolved remote could change the link.
-    const hasPublicRemote = hostedRemotes.size > 0
-    if (!hasPublicRemote) {
-      await resolveEnterprises(urls.keys())
     }
     const mappings = new Map<string, string[]>()
     for (const record of (
@@ -286,27 +288,21 @@ export async function getRemoteFileTarget(
       return remote ? target(remote, sha) : prepareFallback()
     }
     fallback = select()
-    // A stalled lookup must not cost a link that needs none, so ask only where the answer could change it.
-    const undecidedRemotes = () => {
-      const known = publishedRemote()
-      return preference
-        .slice(0, known ? preference.indexOf(known) : undefined)
-        .filter(
-          (name) =>
-            urls.has(name) &&
-            !hostedRemotes.has(name) &&
-            (published.has(name) ||
-              (!known &&
-                (commit
-                  ? name === onlyRemote
-                  : !fallback || name === upstreamRemote || name === 'origin')))
-        )
-    }
-    await Promise.all(undecidedRemotes().map((name) => resolveRemote(name, resolveSshAliasRemote)))
-    fallback = select()
-    if (hasPublicRemote) {
-      await resolveEnterprises(undecidedRemotes())
-    }
+    const known = publishedRemote()
+    // A stalled ssh lookup must not cost a link that needs no alias, so ask only where the answer could change it.
+    const aliases = preference
+      .slice(0, known ? preference.indexOf(known) : undefined)
+      .filter(
+        (name) =>
+          urls.has(name) &&
+          !hostedRemotes.has(name) &&
+          (published.has(name) ||
+            (!known &&
+              (commit
+                ? name === onlyRemote
+                : !fallback || name === upstreamRemote || name === 'origin')))
+      )
+    await resolveAliases(aliases)
     return select()
   } catch {
     return fallback
