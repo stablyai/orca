@@ -19,7 +19,8 @@ import {
 import {
   holdsTextsTypedSince,
   newOlderSessionDrafts,
-  oldSessionTextIds
+  foundTextIds,
+  movedTextIds
 } from './remote-server-older-session-drafts'
 import { UnreadMovedDrafts } from './remote-server-unread-moved-drafts'
 
@@ -55,7 +56,7 @@ export class MovedDraftHandOver {
     const { file, hooks } = this.overlay
     const entry = file.entries.get(environmentId) ?? newOverlayEntry()
     const added = addCommittedMoveDrafts(entry, {
-      textIds: oldSessionTextIds(moved),
+      textIds: movedTextIds(moved),
       ...moved
     })
     if (!added) {
@@ -82,11 +83,11 @@ export class MovedDraftHandOver {
         migrationId: `older-session:${old.migrationId}`,
         drafts: {},
         hiddenFromWindows: true,
-        textIds: oldSessionTextIds(old)
+        textIds: foundTextIds(old)
       })
       return
     }
-    const added = newOlderSessionDrafts(entry, old.drafts)
+    const added = newOlderSessionDrafts(entry, old.drafts, old.wasUsed)
     if (added) {
       this.addCommitted(environmentId, {
         migrationId: `older-session:${added.textIds[0]}`,

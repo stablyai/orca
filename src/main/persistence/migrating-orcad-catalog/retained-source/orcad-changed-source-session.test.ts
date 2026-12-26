@@ -121,7 +121,8 @@ function saveOverSsh(
 
 function writeCommittedMove(
   supersedesMigrationId?: string,
-  phase: OrcadMigrationSourceCutoverPhase = 'destination-committed'
+  phase: OrcadMigrationSourceCutoverPhase = 'destination-committed',
+  isSourceRetained = false
 ): string {
   const manifest = createOrcadMigrationManifest(store, TARGET, { destinationEnvironmentId: ENV })
   writeOrcadMigrationSourceCutover(directory, {
@@ -131,6 +132,7 @@ function writeCommittedMove(
     phase,
     startedAt: manifest.createdAt,
     updatedAt: manifest.createdAt,
+    ...(isSourceRetained ? { sourceRetainedAt: manifest.createdAt } : {}),
     destinationEnvironmentId: ENV,
     destinationName: 'Managed',
     sshTargetId: TARGET.id,
@@ -152,15 +154,19 @@ async function moveUnsavedText(): Promise<string> {
   return migrationId
 }
 
-/** The window replaced the moved text by a newer one. */
-async function moveAndTypeOnServer(): Promise<string> {
-  const migrationId = await moveUnsavedText()
+function settleOnServer(): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty workspace; the texts need no tab.
   const listed = {
     [MOVED]: { worktreeId: MOVED, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
   } as unknown as Record<string, PublishedWorkspaceLayout>
   partitions.onPureClientActivated(ENV)
   partitions.setHandoverSettled(ENV, true, listed, store.getWorkspaceSession(SERVER), 'main')
+}
+
+/** The window replaced the moved text by a newer one. */
+async function moveAndTypeOnServer(): Promise<string> {
+  const migrationId = await moveUnsavedText()
+  settleOnServer()
   await readHost(SERVER)
   const typed = file(MOVED, 'a.ts', 'typed on the server')
   partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [draftKey(typed)]: typed } })
@@ -331,20 +337,23 @@ it('does not bring back a moved text edited before the window settled on the ser
 async function moveWithoutRecordOfTexts(): Promise<void> {
   addRepo('repo-1', '/srv/app')
   saveOverSsh({ [MOVED]: [file(MOVED, 'a.ts', 'moved, discarded since')] })
-  writeCommittedMove()
+  writeCommittedMove(undefined, 'destination-committed', true)
   store.parts.sshTargets.updateSshTarget(TARGET.id, { orcadFence: { environmentId: ENV } })
 }
 
 it('keeps the moved texts of an earlier version to itself, and offers one typed after that', async () => {
   await moveWithoutRecordOfTexts()
-  await restart()
-  expect(textsIn(await readHost(SERVER), MOVED)).toEqual([])
+  for (let start = 0; start < 2; start += 1) {
+    await restart()
+    expect(textsIn(await readHost(SERVER), MOVED)).toEqual([])
+  }
+  settleOnServer()
 
   saveOverSsh({
     [MOVED]: [file(MOVED, 'a.ts', 'moved, discarded since'), file(MOVED, 'c.ts', 'typed later')]
   })
   await restart()
-  expect(textsIn(await readHost(SERVER), MOVED)).toContain('typed later')
+  expect(textsIn(await readHost(SERVER), MOVED)).toEqual(['typed later'])
 })
 
 it('offers a text typed before this version when the older Orca opened the project since the move', async () => {
@@ -352,6 +361,26 @@ it('offers a text typed before this version when the older Orca opened the proje
   saveOverSsh({ [MOVED]: [file(MOVED, 'c.ts', 'typed before the update')] }, Date.UTC(2100, 0))
   await restart()
   expect(textsIn(await readHost(SERVER), MOVED)).toEqual(['typed before the update'])
+})
+
+it.each([
+  [
+    'opened the project',
+    (texts: PersistedOpenFile[]) => saveOverSsh({ [MOVED]: texts }, Date.UTC(2100, 0))
+  ],
+  ['added a project', useOlderOrca]
+])('offers a text it only noted before, once the older Orca %s', async (_, useAgain) => {
+  await moveWithoutRecordOfTexts()
+  await partitions.ready()
+  settleOnServer()
+  const texts = [file(MOVED, 'c.ts', 'typed with no trace of a visit')]
+  saveOverSsh({ [MOVED]: texts })
+  await restart()
+  expect(textsIn(await readHost(SERVER), MOVED)).toEqual([])
+
+  useAgain(texts)
+  await restart()
+  expect(textsIn(await readHost(SERVER), MOVED)).toEqual(['typed with no trace of a visit'])
 })
 
 it('still shows an added project in the old session while its own move is not finished', async () => {
