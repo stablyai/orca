@@ -144,7 +144,8 @@ async function recordBotStatusNote(
   }
   const store = runtime.botItems.store()
   const item = await statusItem(runtime, store, acting, mail.item)
-  const text = `Status from ${acting.bot.name} for ${target.name}: ${mail.subject}${mail.body?.trim() ? `\n\n${mail.body}` : ''}`
+  const sender = acting.worker ? `${acting.bot.name}'s worker` : `Status from ${acting.bot.name}`
+  const text = `${sender} for ${target.name}: ${mail.subject}${mail.body?.trim() ? `\n\n${mail.body}` : ''}`
   await store.orcaComment(item.uid, text, 'bot-status')
   const owner = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name ?? 'its bot'
   const n = item.number
