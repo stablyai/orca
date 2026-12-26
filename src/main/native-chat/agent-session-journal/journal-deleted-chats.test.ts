@@ -4,8 +4,8 @@ import SyncDatabase from '../../sqlite/sync-database'
 import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { DeletedChats } from '../chat-deletion/deleted-chats'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
-import { readDeletedChats, writeDeletedChat } from './journal-deleted-chats'
-import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { readDeletedChats, writeDeletedChat } from './maintenance/journal-deleted-chats'
+import { migrateJournalDomainSchema } from './database/journal-domain-schema'
 import { applyJournalWriterEffect } from './journal-writer-effects'
 
 it('restores the confirmed history action by lineage member after committing deletion', () => {

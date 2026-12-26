@@ -5,9 +5,12 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -41,8 +44,6 @@ export type OrcaChatDeleteTarget = {
   onDeleted?: () => void
 }
 
-const SETTINGS_SECTION_ID = 'general-skip-delete-chat-confirm'
-
 function runtimeEnvironmentOf(hostId: ExecutionHostId): string | null {
   const host = parseRoutableExecutionHostId(hostId)
   return host?.kind === 'runtime' ? host.environmentId : null
@@ -60,16 +61,8 @@ export function orcaChatGroupDeleteReason(t: Translate = translate): string {
 /** Why the host can't delete chats: an older paired server. Null while unknown, so a click asks. */
 export function useOrcaChatDeleteHostReason(hostId: ExecutionHostId): string | null {
   const environmentId = runtimeEnvironmentOf(hostId)
-  const label = useAppStoreFields(
-    [
-      'settings',
-      'runtimeEnvironments',
-      'runtimeStatusByEnvironmentId',
-      'sshTargetLabels',
-      'removedSshTargetLabels',
-      'sshStateByEnvironment'
-    ],
-    (state) => selectExecutionHostDisplayLabel(state, hostId)
+  const label = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
+    selectExecutionHostDisplayLabel(state, hostId)
   )
   const lacksDelete = useRuntimeHostStatusSelector(environmentId, (entry) => {
     const capabilities = environmentId ? lastVerifiedRuntimeStatus(entry)?.capabilities : null
@@ -206,15 +199,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
               ? {}
               : {
                   dontAskAgain: {
-                    onConfirmed: () =>
-                      persistConfirmationSkipPreference({
-                        updates: { skipDeleteChatConfirm: true },
-                        settingsSectionId: SETTINGS_SECTION_ID,
-                        // The throwing write, so a failed save says so instead of claiming it.
-                        updateSettings: state.updateSettingsOrThrow,
-                        openSettingsPage: state.openSettingsPage,
-                        openSettingsTarget: state.openSettingsTarget
-                      })
+                    onConfirmed: () => persistConfirmationSkipPreference('skipDeleteChatConfirm')
                   }
                 })
         })

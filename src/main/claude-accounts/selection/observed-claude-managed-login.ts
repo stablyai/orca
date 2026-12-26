@@ -18,38 +18,62 @@ export function isClaudeFolderLoginForAccount(
   if (!isSameClaudeLogin(account, login)) {
     return false
   }
-  if (!account.organizationUuid && login.organizationUuid) {
-    const key = claudeAccountIdentityKey({
-      email: login.email,
-      organizationUuid: login.organizationUuid,
-      managedAuthRuntime: account.managedAuthRuntime ?? 'host',
-      wslDistro: account.wslDistro ?? null
-    })
-    if (
-      key &&
-      accounts.some((other) => other.id !== account.id && claudeAccountIdentityKey(other) === key)
-    ) {
-      return false
-    }
+  if (!login.organizationUuid || (account.organizationUuid && account.email === login.email)) {
+    return true
   }
-  return true
+  const key = claudeAccountIdentityKey({ ...account, ...login })
+  return (
+    !key ||
+    key === claudeAccountIdentityKey(account) ||
+    !accounts.some((other) => other.id !== account.id && claudeAccountIdentityKey(other) === key)
+  )
 }
 
-export function observedClaudeManagedLogin(
-  accounts: ClaudeManagedAccount[],
+/** Resolve a host account summary from its observed folder login without overwriting mismatches. */
+export function resolveObservedClaudeFolderSummary(
   account: ClaudeManagedAccount,
-  login: ClaudeFolderLogin
-): ClaudeManagedAccount[] | null {
-  if (
-    account.email === login.email &&
-    account.organizationUuid === login.organizationUuid &&
-    account.organizationName === login.organizationName
-  ) {
-    return null
+  home: string,
+  login: ClaudeFolderLogin,
+  deps: {
+    accounts: ClaudeManagedAccount[]
+    names: ManagedAccountDisplayNames | undefined
+    saveSettings: (patch: { claudeManagedAccounts: ClaudeManagedAccount[] }) => void
+    findAccount: (id: string) => ClaudeManagedAccount | undefined
+    evictCache: (id: string) => void
   }
-  return accounts.map((entry) =>
-    entry.id === account.id ? { ...entry, ...login, updatedAt: Date.now() } : entry
+): ClaudeManagedAccountSummary {
+  const base = savedClaudeManagedAccountSummary(account, deps.names)
+  const { email, organizationUuid, organizationName } = login
+  const shown = { email, organizationUuid, organizationName }
+  if (!isClaudeFolderLoginForAccount(deps.accounts, account, login)) {
+    return {
+      ...base,
+      home,
+      needsSignIn: true,
+      mismatchedLogin: shown
+    }
+  }
+  const metadataChanged =
+    account.email !== login.email ||
+    account.organizationUuid !== login.organizationUuid ||
+    account.organizationName !== login.organizationName
+  if (!metadataChanged) {
+    return { ...base, ...shown, home }
+  }
+  const observed = deps.accounts.map((entry) =>
+    entry.id === account.id ? { ...entry, ...shown, updatedAt: Date.now() } : entry
   )
+  try {
+    deps.saveSettings({ claudeManagedAccounts: observed })
+  } catch (error) {
+    console.warn('[claude-accounts] Could not save the observed login:', error)
+  }
+  // Settings can commit before a listener throws.
+  const saved = deps.findAccount(account.id) ?? account
+  if (saved.email !== account.email || saved.organizationUuid !== account.organizationUuid) {
+    deps.evictCache(account.id)
+  }
+  return { ...savedClaudeManagedAccountSummary(saved, deps.names), ...shown, home }
 }
 
 export function savedClaudeManagedAccountSummary(

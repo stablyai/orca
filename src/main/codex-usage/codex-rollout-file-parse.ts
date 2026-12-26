@@ -1,14 +1,24 @@
+import { createReadStream } from 'node:fs'
 import { basename } from 'node:path'
 import {
   readJsonlFileSnapshot,
+  releaseJsonlReadStream,
+  sameJsonlFileSnapshot,
   type JsonlFileSnapshot
 } from '../usage/source-input/jsonl/jsonl-file-snapshot'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import {
   openJsonlFileReader,
   validateJsonlFileReader,
   jsonlPhysicalFileId
 } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
+import { splitTranscriptStreamLines } from '../native-chat/transcript-streaming/transcript-stream-lines'
+import {
+  isDeterministicZstdDecodeError,
+  isZstdTranscriptPath,
+  zstdTranscriptStream
+} from '../native-chat/transcript-streaming/transcript-zstd-decompression'
+import { rolloutTwinPath } from '../codex/history/rollouts/codex-rollout-compressed-twin'
 import { attributeCodexUsageEvent } from './codex-usage-event-attribution'
 import type { UsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import { parseCodexUsageRecord, type CodexUsageParseContext } from './codex-usage-record-parser'
@@ -19,6 +29,7 @@ import {
 } from './codex-rollout-resume-state'
 import type {
   CodexUsageDailyAggregate,
+  CodexUsageParsedEvent,
   CodexUsageParseResumeState,
   CodexUsagePersistedFile,
   CodexUsageProcessedFile,
@@ -52,10 +63,70 @@ function processedFileInfo(filePath: string, fileStat: JsonlFileSnapshot): Codex
   }
 }
 
+function defaultSessionId(filePath: string): string {
+  return basename(isZstdTranscriptPath(filePath) ? rolloutTwinPath(filePath) : filePath, '.jsonl')
+}
+
+type CodexRolloutProjection = Pick<
+  CodexUsagePersistedFile,
+  'sessions' | 'dailyAggregates' | 'ownedEventKeys' | 'hasDeferredClaims'
+>
+
+const EMPTY_ROLLOUT_PROJECTION: CodexRolloutProjection = {
+  sessions: [],
+  dailyAggregates: [],
+  ownedEventKeys: [],
+  hasDeferredClaims: false
+}
+
+/** Shared claim/attribution for plain and compressed rollouts so their dedupe cannot drift. */
+class CodexRolloutEventCollector {
+  private readonly accumulator = codexUsageAggregation.createAccumulator()
+  private readonly ownedEventKeys = new Set<string>()
+  private readonly rootSessionIds = new Map<string, string | null>()
+  private hasDeferredClaims = false
+
+  constructor(
+    private readonly resolveWorktree: UsageWorktreeResolver,
+    private readonly options: CodexRolloutParseOptions
+  ) {}
+
+  add(parsed: CodexUsageParsedEvent): void {
+    // Deferred records still advance cumulative totals without retaining their copies.
+    if (this.options.canClaimEventKey && !this.options.canClaimEventKey(parsed.eventKey)) {
+      this.hasDeferredClaims = true
+      return
+    }
+    this.ownedEventKeys.add(parsed.eventKey)
+    this.rootSessionIds.set(parsed.sessionId, parsed.rootSessionId)
+    const attributed = attributeCodexUsageEvent(parsed, this.resolveWorktree)
+    if (attributed) {
+      this.accumulator.add(attributed)
+    }
+  }
+
+  /** Call only once the read is validated: discarded reads cannot claim keys that would hide records in another file. */
+  commit(): CodexRolloutProjection {
+    for (const eventKey of this.ownedEventKeys) {
+      this.options.commitEventKey?.(eventKey)
+    }
+    const { sessions, dailyAggregates } = this.accumulator.finalize()
+    return {
+      sessions: sessions.map((session) => ({
+        ...session,
+        rootSessionId: this.rootSessionIds.get(session.sessionId) ?? null
+      })),
+      dailyAggregates,
+      ownedEventKeys: [...this.ownedEventKeys],
+      hasDeferredClaims: this.hasDeferredClaims
+    }
+  }
+}
+
 function mergeRolloutProjections(
   previous: CodexUsagePersistedFile,
-  appended: { sessions: CodexUsageSession[]; dailyAggregates: CodexUsageDailyAggregate[] }
-): { sessions: CodexUsageSession[]; dailyAggregates: CodexUsageDailyAggregate[] } {
+  appended: CodexRolloutProjection
+): CodexRolloutProjection {
   const sessionsById = new Map<string, CodexUsageSession>()
   mergeSessions(sessionsById, previous.sessions)
   mergeSessions(sessionsById, appended.sessions)
@@ -64,7 +135,9 @@ function mergeRolloutProjections(
   mergeDailyAggregates(dailyByKey, appended.dailyAggregates)
   return {
     sessions: finalizeSessions(sessionsById),
-    dailyAggregates: sortDailyAggregates(dailyByKey)
+    dailyAggregates: sortDailyAggregates(dailyByKey),
+    ownedEventKeys: [...new Set([...previous.ownedEventKeys, ...appended.ownedEventKeys])],
+    hasDeferredClaims: previous.hasDeferredClaims || appended.hasDeferredClaims
   }
 }
 
@@ -76,16 +149,19 @@ function createParseContext(
   if (resume) {
     return {
       sessionId: resume.sessionId,
+      rootSessionId: resume.rootSessionId ?? null,
       sessionCwd: resume.sessionCwd,
       currentCwd: resume.currentCwd,
       currentModel: resume.currentModel,
       currentTurnId: resume.currentTurnId,
+      currentServiceTier: resume.currentServiceTier,
       previousTotals: resume.previousTotals,
       totalOnlyBaselinePending: false
     }
   }
   return {
-    sessionId: basename(filePath, '.jsonl'),
+    sessionId: defaultSessionId(filePath),
+    rootSessionId: null,
     sessionCwd: null,
     currentCwd: null,
     currentModel: null,
@@ -95,11 +171,54 @@ function createParseContext(
   }
 }
 
+async function parseCompressedCodexUsageFile(
+  filePath: string,
+  resolveWorktree: UsageWorktreeResolver,
+  options: CodexRolloutParseOptions
+): Promise<CodexUsagePersistedFile> {
+  for (;;) {
+    const initialStats = await readJsonlFileSnapshot(filePath)
+    const context = createParseContext(filePath, options)
+    const collector = new CodexRolloutEventCollector(resolveWorktree, options)
+    let corrupt = false
+    const raw = createReadStream(filePath)
+    // Uncapped like the plain path: line streaming bounds memory, and a cap would drop big rollouts.
+    const decoded = zstdTranscriptStream(raw)
+    try {
+      for await (const { line } of splitTranscriptStreamLines(decoded)) {
+        const parsed = parseCodexUsageRecord(line, context)
+        if (parsed) {
+          collector.add(parsed)
+        }
+      }
+    } catch (error) {
+      if (!isDeterministicZstdDecodeError(error)) {
+        throw error
+      }
+      corrupt = true
+    } finally {
+      decoded.destroy()
+      await releaseJsonlReadStream(raw)
+    }
+    if (!sameJsonlFileSnapshot(initialStats, await readJsonlFileSnapshot(filePath))) {
+      continue
+    }
+    return {
+      ...processedFileInfo(filePath, initialStats),
+      ...(corrupt ? EMPTY_ROLLOUT_PROJECTION : collector.commit()),
+      parseResumeState: null
+    }
+  }
+}
+
 export async function parseCodexUsageFile(
   filePath: string,
   resolveWorktree: UsageWorktreeResolver,
   options: CodexRolloutParseOptions = {}
 ): Promise<CodexUsagePersistedFile> {
+  if (isZstdTranscriptPath(filePath)) {
+    return parseCompressedCodexUsageFile(filePath, resolveWorktree, options)
+  }
   let parseOptions = options
   for (;;) {
     const reader = await openJsonlFileReader(filePath)
@@ -116,42 +235,31 @@ export async function parseCodexUsageFile(
       const legacySourceSkipBytes = parseOptions.legacySourceSkipBytes ?? 0
       const startOffset = parseOptions.resume?.state.parsedBytes ?? legacySourceSkipBytes
       const context = createParseContext(filePath, parseOptions)
-      const accumulator = codexUsageAggregation.createAccumulator()
-      const ownedEventKeys = new Set<string>()
-      let hasDeferredClaims = false
+      const collector = new CodexRolloutEventCollector(resolveWorktree, parseOptions)
       let parsedBytes = startOffset
       let resumeContext = context
       let partialTailProducedEvent = false
 
-      for await (const { line, endOffset, terminated } of readJsonlLinesFromOffset(
+      await visitJsonlLinesFromOffset(
         filePath,
         startOffset,
+        (line, endOffset, terminated) => {
+          if (!terminated) {
+            // The next scan rereads this tail, including its context changes.
+            resumeContext = { ...context }
+          }
+          const parsed = parseCodexUsageRecord(line, context)
+          if (terminated) {
+            parsedBytes = endOffset
+          } else if (parsed) {
+            partialTailProducedEvent = true
+          }
+          if (parsed) {
+            collector.add(parsed)
+          }
+        },
         reader
-      )) {
-        if (!terminated) {
-          // The next scan rereads this tail, including its context changes.
-          resumeContext = { ...context }
-        }
-        const parsed = parseCodexUsageRecord(line, context)
-        if (terminated) {
-          parsedBytes = endOffset
-        } else if (parsed) {
-          partialTailProducedEvent = true
-        }
-        if (!parsed) {
-          continue
-        }
-        // Deferred records still advance cumulative totals without retaining their copies.
-        if (parseOptions.canClaimEventKey && !parseOptions.canClaimEventKey(parsed.eventKey)) {
-          hasDeferredClaims = true
-          continue
-        }
-        ownedEventKeys.add(parsed.eventKey)
-        const attributed = await attributeCodexUsageEvent(parsed, resolveWorktree)
-        if (attributed) {
-          accumulator.add(attributed)
-        }
-      }
+      )
 
       // A counted unterminated row would be counted again from the committed offset.
       const resumeStateSuppressed = partialTailProducedEvent || legacySourceSkipBytes > 0
@@ -175,25 +283,11 @@ export async function parseCodexUsageFile(
 
       await reader.handle.close()
 
-      // Discarded reads cannot claim keys that would hide records in another file.
-      for (const eventKey of ownedEventKeys) {
-        parseOptions.commitEventKey?.(eventKey)
-      }
-
-      const processedFile = processedFileInfo(filePath, reader.stats)
-      const appended = accumulator.finalize()
+      const appended = collector.commit()
       const previous = parseOptions.resume?.previous
-      const committedKeys = previous ? new Set(previous.ownedEventKeys) : ownedEventKeys
-      if (previous) {
-        for (const key of ownedEventKeys) {
-          committedKeys.add(key)
-        }
-      }
       return {
-        ...processedFile,
+        ...processedFileInfo(filePath, reader.stats),
         ...(previous ? mergeRolloutProjections(previous, appended) : appended),
-        ownedEventKeys: [...committedKeys],
-        hasDeferredClaims: previous?.hasDeferredClaims || hasDeferredClaims,
         parseResumeState
       }
     } finally {

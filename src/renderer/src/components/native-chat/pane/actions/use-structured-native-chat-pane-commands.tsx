@@ -4,7 +4,7 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveStructuredSessionOrcaSessionId } from '../../../../runtime/native-chat/orchestration/structured-session-orca-session-id'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
@@ -16,7 +16,7 @@ import {
 import type { NativeChatSurfaceMenu } from '../../use-native-chat-surface'
 import { runNativeChatSplitTarget } from '../routing/native-chat-layout-actions'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 
 /** A structured chat's own menu rows and split target, for its chat surface. */
 export function useStructuredNativeChatPaneCommands({

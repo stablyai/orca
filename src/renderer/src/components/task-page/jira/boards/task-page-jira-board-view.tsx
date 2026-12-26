@@ -130,12 +130,11 @@ export function TaskPageJiraBoardView({
               ...current,
               selected: transition,
               error:
-                error instanceof Error
-                  ? error.message
-                  : t(
-                      'auto.components.taskPageJiraBoard.changeStatusFailed',
-                      'Failed to change status.'
-                    )
+                readIpcErrorDetail(error) ??
+                t(
+                  'auto.components.taskPageJiraBoard.changeStatusFailed',
+                  'Failed to change status.'
+                )
             }
           : null
       )
@@ -245,6 +244,9 @@ export function TaskPageJiraBoardView({
         prompt={prompt}
         pending={pending}
         onClose={close}
+        onBack={() =>
+          setPrompt((current) => (current ? { ...current, selected: null, error: null } : null))
+        }
         onChoose={(transition) => {
           if (prompt) {
             void choose(prompt.issue, transition)

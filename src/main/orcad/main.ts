@@ -1,8 +1,4 @@
-import {
-  claimHostMallocTunables,
-  dropInheritedOrcaIdentityEnv,
-  withHostProcessBootstrap
-} from '../ipc/pty/host-env/host-process-bootstrap'
+import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -48,14 +44,12 @@ import { parseArgs } from './serve-startup/orcad-command-arguments'
 import { ORCAD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { probeRustPtyHostReadiness } from '../pty/rust-pty-host/rust-pty-binary-path'
+import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
 import { ORCAD_STARTUP_FAILURE_PREFIX } from '../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 
 function bootstrapOrcadHostProcess(): void {
   // Claim malloc tunables and clear inherited pane/agent identity before any mode can spawn.
-  withHostProcessBootstrap('orcad-main', (host) => {
-    claimHostMallocTunables(host)
-    dropInheritedOrcaIdentityEnv(host)
-  })
+  bootstrapHostProcess('orcad-main')
 }
 
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
@@ -164,6 +158,7 @@ function startOrcadProcess(): void {
           return main()
         })
         .then(confirmBundledOrcadStartupQualified)
+        .then(startIdleMallocTrim)
         .catch(failStartup)
     }
   } catch (error) {

@@ -1,9 +1,8 @@
-import {
-  AgentStateDot,
-  agentStateLabel,
-  type AgentDotState
-} from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { useTranslate } from '@/i18n/use-translate'
+import { WorkerDockGlyph } from '../tools/tasks/dock/WorkerDockGlyph'
+import type { WorkerDockGlyph as WorkerDockGlyphName } from '../tools/tasks/dock/worker-dock-card-order'
 import type { NativeChatSubagentState } from '../../../../../shared/native-chat/native-chat-types'
 
 const DOT_STATE: Record<NativeChatSubagentState, AgentDotState> = {
@@ -15,15 +14,33 @@ const DOT_STATE: Record<NativeChatSubagentState, AgentDotState> = {
   unverifiable: 'unverifiable'
 }
 
-/** The agents strip's status glyph, so a subagent reads the same on every surface. */
+const STILL_GLYPH: Partial<Record<NativeChatSubagentState, WorkerDockGlyphName>> = {
+  working: 'running',
+  idle: 'queued',
+  completed: 'done',
+  failed: 'failed'
+}
+
+/** The agents strip's status glyph, so a subagent reads the same on every surface. `still` draws
+ *  the dock's marks, for the sheet its rows open. */
 export function NativeChatSubagentStatusIcon({
   state,
-  staticWorking = false
+  staticWorking = false,
+  still = false
 }: {
   state: NativeChatSubagentState
   staticWorking?: boolean
+  still?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const glyph = still ? STILL_GLYPH[state] : undefined
+  if (glyph) {
+    return (
+      <span role="img" aria-label={agentStateLabel(DOT_STATE[state], t)} className="inline-flex">
+        <WorkerDockGlyph glyph={glyph} />
+      </span>
+    )
+  }
   if (staticWorking && state === 'working') {
     return (
       <span

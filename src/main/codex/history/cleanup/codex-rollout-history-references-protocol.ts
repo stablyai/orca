@@ -1,6 +1,6 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { FreedForkParents } from './codex-rollout-fork-links'
-import type { CodexForkIndexIncompleteReason } from './codex-rollout-history-references'
+import type { CodexForkIndexIncompleteReason } from './codex-rollout-history-references-contract'
 
 /** Messages between the sweep and the worker holding its Codex fork index. */
 export type CodexHistorySettings = Pick<GlobalSettings, 'codexSessionSourceHome'>

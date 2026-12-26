@@ -12,7 +12,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
-import type { ConfirmationDialogOptions } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogOptions } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 
@@ -178,10 +178,10 @@ export function ConfirmationDialogSurface({
             confirmButtonRef.current?.focus()
           }
         }}
-        onCloseAutoFocus={(event) => {
+        onCloseAutoFocus={() => {
           // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
           const active = document.activeElement
-          if (!event.defaultPrevented && (!active || active === document.body)) {
+          if (!active || active === document.body) {
             restoreTarget(displayedRequest?.opener)?.focus({ preventScroll: true })
           }
         }}

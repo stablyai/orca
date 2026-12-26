@@ -4,31 +4,37 @@
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import type {
   OrcaChatDeleteOptions,
   OrcaChatDeleteResult,
   ProviderHistoryAction,
   ProviderHistoryChange
-} from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
+} from '#shared/agent-session/chat-deletion/orca-chat-delete'
 import {
   applyDeletedChatProviderHistory,
   availableHistoryOptions,
-  chatConversations,
   eligibleHistoryActions,
   historyIsExclusive
 } from './chat-provider-history'
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
-import { botOfSession } from '../../bots/bot-session-tabs'
-import { handOverBotChatToHome } from '../../bots/bot-side-chat-handover'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
+import { handOverBotChatToHome } from '../../bots/runs/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
-import { withoutBotHome } from '../../../shared/bots/bot-home-of'
+import { withoutBotHome } from '../../../shared/bots/chats/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { DeletedChat } from './deleted-chats'
+import type { DeletedChat, DeletedChatConversation } from './deleted-chats'
 import { stopChat } from './orca-chat-delete-stop'
+import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
+import { historyRowOwners } from '../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import {
+  chatConversations,
+  historyOwnershipKeys,
+  ownershipKey
+} from '../agent-session-wire/host/structured-provider-session-ownership'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -58,6 +64,52 @@ function chatLineage(
   }
 }
 
+type ChatStore = ChatHost['deps']['store']
+
+function heldConversations(
+  store: ChatStore,
+  sessionIds: readonly string[]
+): DeletedChatConversation[] {
+  return [
+    ...new Map(
+      sessionIds.flatMap((id) => {
+        const chat = store.getConversation(id)
+        return chat
+          ? chatConversations(chat).map((held) => [ownershipKey(held), held] as const)
+          : []
+      })
+    ).values()
+  ]
+}
+
+function heldElsewhere(
+  store: ChatStore,
+  leavingIds: readonly string[],
+  { provider, providerSessionId }: DeletedChatConversation
+): boolean {
+  // Providers listed under one row agent name the same conversation.
+  const rowAgents = structuredAgentRuntimeMetadata(provider)?.sessionHistory.rowAgents ?? []
+  return [provider, ...rowAgents.flatMap(historyRowOwners)].some((owner) =>
+    store
+      .conversationIdsKeyedBy(
+        historyOwnershipKeys,
+        ownershipKey({ provider: owner, providerSessionId })
+      )
+      .some((id) => !leavingIds.includes(id))
+  )
+}
+
+function providerHistoryIsExclusive(
+  store: ChatStore,
+  leavingIds: readonly string[],
+  conversations: readonly DeletedChatConversation[]
+): boolean {
+  return (
+    !conversations.some((held) => heldElsewhere(store, leavingIds, held)) &&
+    historyIsExclusive(store.listRecords(), leavingIds, conversations)
+  )
+}
+
 export async function readOrcaChatDeleteOptions(
   runtime: OrcaRuntimeService,
   sessionId: string
@@ -68,9 +120,9 @@ export async function readOrcaChatDeleteOptions(
   if (!host || !chat || host.deps.store.readOnly) {
     return { actions: [] }
   }
-  const conversations = chatConversations(chat.records)
   const sessionIds = chat.records.map((record) => record.sessionId)
-  return historyIsExclusive(host.deps.store.listRecords(), sessionIds, conversations)
+  const conversations = heldConversations(host.deps.store, sessionIds)
+  return providerHistoryIsExclusive(host.deps.store, sessionIds, conversations)
     ? availableHistoryOptions(runtime, chat.records, conversations)
     : { actions: [] }
 }
@@ -82,7 +134,7 @@ async function finishProviderHistory(
   action: ProviderHistoryChange
 ): Promise<OrcaChatDeleteResult> {
   const complete = await applyDeletedChatProviderHistory(runtime, chat, action, () =>
-    historyIsExclusive(host.deps.store.listRecords(), chat.sessionIds, chat.conversations)
+    providerHistoryIsExclusive(host.deps.store, chat.sessionIds, chat.conversations)
   )
   return { outcome: 'deleted', providerHistory: complete ? 'complete' : 'pending' }
 }
@@ -120,19 +172,26 @@ function commitChatDeletion(
     if (ownsOpenDispatch(host, current)) {
       return 'worker'
     }
-    const conversations = chatConversations(current)
-    if (
-      providerAction !== 'keep' &&
-      (!eligibleHistoryActions(current, conversations).includes(providerAction) ||
-        !historyIsExclusive(host.deps.store.listRecords(), sessionIds, conversations))
-    ) {
-      return 'provider-history-unavailable'
-    }
-    const forgotten = await host.deps.store
+    const store = host.deps.store
+    let providerHistoryUnavailable = false
+    const forgotten = await store
       .forgetChat({
         chatId,
         sessionIds,
-        conversations,
+        conversations: () => {
+          const conversations = heldConversations(store, sessionIds)
+          if (providerAction === 'keep') {
+            return conversations.filter((held) => !heldElsewhere(store, sessionIds, held))
+          }
+          if (
+            !eligibleHistoryActions(current, conversations).includes(providerAction) ||
+            !providerHistoryIsExclusive(store, sessionIds, conversations)
+          ) {
+            providerHistoryUnavailable = true
+            return null
+          }
+          return conversations
+        },
         ...(providerAction === 'keep' ? {} : { providerAction })
       })
       .catch((error: unknown) => {
@@ -140,7 +199,7 @@ function commitChatDeletion(
         return false
       })
     if (!forgotten) {
-      return 'refused'
+      return providerHistoryUnavailable ? 'provider-history-unavailable' : 'refused'
     }
     // Lists, usage-limit stops and phones read the status feed, which would keep the rows.
     host.mutations.removeStatus(
@@ -180,7 +239,7 @@ export async function deleteOrcaChat(
   const chat = chatLineage(host, sessionId)
   if (!chat) {
     if (providerAction !== 'keep') {
-      const deleted = host.deps.store.findDeletedChatProviderHistory(sessionId)
+      const deleted = host.deps.store.deletedChats.providerHistoryForSession(sessionId)
       return deleted?.providerAction === providerAction
         ? finishProviderHistory(runtime, host, deleted, providerAction)
         : { outcome: 'refused', reason: 'provider-history-unavailable' }
@@ -203,13 +262,10 @@ export async function deleteOrcaChat(
     return { outcome: 'refused', reason: 'workers' }
   }
   if (providerAction !== 'keep') {
-    const conversations = chatConversations(chat.records)
+    const sessionIds = chat.records.map((record) => record.sessionId)
+    const conversations = heldConversations(host.deps.store, sessionIds)
     if (
-      !historyIsExclusive(
-        host.deps.store.listRecords(),
-        chat.records.map((record) => record.sessionId),
-        conversations
-      ) ||
+      !providerHistoryIsExclusive(host.deps.store, sessionIds, conversations) ||
       !(
         await availableHistoryOptions(runtime, chat.records, conversations, providerAction)
       ).actions.includes(providerAction)
@@ -232,6 +288,9 @@ export async function deleteOrcaChat(
           ? 'workers'
           : 'unavailable'
     return { outcome: 'refused', reason }
+  }
+  for (const record of chat.records) {
+    runtime.reconcileStructuredQuestionAttention(record.location, record.sessionId, null)
   }
   // Share one lookup only within synchronous cleanup. Handover can change Run bindings.
   let db: ReturnType<OrcaRuntimeService['getExistingOrchestrationDb']> | undefined
@@ -280,7 +339,7 @@ export async function deleteOrcaChat(
     }
   }
   if (providerAction !== 'keep') {
-    const deleted = host.deps.store.findDeletedChatProviderHistory(sessionId)
+    const deleted = host.deps.store.deletedChats.providerHistoryForSession(sessionId)
     return deleted
       ? finishProviderHistory(runtime, host, deleted, providerAction)
       : { outcome: 'deleted', providerHistory: 'pending' }

@@ -14,10 +14,8 @@ import {
 import { DialogCancel, DialogError } from '../ui/dialog-parts'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import {
-  runKillAllTerminalSurfaces,
-  snapshotKillAllTerminalSurfaceIds
-} from './kill-all-terminal-surfaces'
+import { runKillAllTerminalSurfaces } from './kill-all-terminal-surfaces'
+import { snapshotKillAllTerminalSurfaceIds } from '@/lib/workspace/ownership/kill-all-terminal-targets'
 
 import { showKillAllTerminalSurfacesResult } from './kill-all-terminal-result'
 
@@ -28,7 +26,7 @@ export type DaemonActionCallbacks = {
   onKillAllStart?: () => void
   onKillAllError?: () => void
   onKillAllSettled?: () => void
-  onRestartSettled?: () => void
+  onRestartSettled?: (terminalsRestarted: boolean) => void
 }
 
 type PendingConfirm =
@@ -90,8 +88,10 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
           'Couldn’t restart the terminal service.'
         )
     let next: NonNullable<PendingConfirm> | undefined
+    let terminalsRestarted = false
     try {
       const result = await window.api.pty.management.restart(approval?.adoptedNonce)
+      terminalsRestarted = result.success || result.reason === 'relay-failed'
       if (result.success) {
         outcome = null
         toast.success(
@@ -130,7 +130,7 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
     } finally {
       settlePendingAction(outcome, next)
       if (mountedRef.current) {
-        callbacks?.onRestartSettled?.()
+        callbacks?.onRestartSettled?.(terminalsRestarted)
       }
     }
   }, [callbacks, settlePendingAction, mountedRef, pending])

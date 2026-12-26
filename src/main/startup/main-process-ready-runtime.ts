@@ -2,6 +2,7 @@ import { app, nativeTheme, powerMonitor, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
+import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
 import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import {
   attachRuntimeBrowserHost,
@@ -187,7 +188,8 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
           batch
         )
       },
-      attachBrowserHost: attachRuntimeBrowserHost
+      attachBrowserHost: attachRuntimeBrowserHost,
+      headlessServer: state.isServeMode
     }),
     createAgentBrowserBridge: createAgentBrowserBridgeWithHub,
     configureBrowserAutomation: configureBrowserAutomationWhenHubLoads,
@@ -243,15 +245,20 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     app.getVersion(),
     store.getSettings().telemetry?.installId ?? null
   )
+  // Resolve installed Bun AOT binary in parallel with Codex rollout before composeDesktopCore spawns helpers.
+  const bunAotReady = prepareBunAotRuntimeForBoot(store)
+  const nodeTerminalsReady = prepareNodeTerminalFastPath(store, {
+    userDataPath: app.getPath('userData'),
+    appVersion: app.getVersion(),
+    isPackaged: app.isPackaged
+  })
   // Renderers fork from zygotes that exist already, so this must land before the first window.
   if (process.platform === 'linux' && (await shouldLoadRealtimeSchedulingGuard())) {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
-  await codexRolloutReady
-  // Resolve installed Bun AOT binary before composeDesktopCore spawns the usage backend or daemons.
-  await prepareBunAotRuntimeForBoot(store)
+  await Promise.all([codexRolloutReady, bunAotReady, nodeTerminalsReady])
   await composeDesktopCore(state.core, {
     store,
     paths: {

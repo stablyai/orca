@@ -1,28 +1,47 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId
-} from '../../shared/execution-host/execution-host'
+import type { IpcMainInvokeEvent } from 'electron'
+import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { PureClientDesktopOverlayPatch } from '../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
-import { startSpan } from '../observability/tracer'
 import {
-  windowWriteTraceAttributes,
-  type WindowWriteAttribution
-} from '../observability/window-write-attribution'
+  recordSessionWriteTrace,
+  type SessionWriteTraceOp
+} from '../observability/session-write-trace'
+import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import type { Store } from '../persistence/loading-store/store'
-import { visibleSessionHostIds } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
+import {
+  readyChangedSourceSessions,
+  withoutMovedSourceRows
+} from '../persistence/migrating-orcad-catalog/retained-source/orcad-changed-source-session'
+import {
+  isHiddenRetainedSourceSessionHostId,
+  visibleSessionHostIds
+} from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
-import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import {
+  isWslMoveUnsavedTextSaved,
+  isWslMoveWindowWriteHeld
+} from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
+import {
+  applyRemoteDesktopOverlayPatch,
+  runtimeEnvIdOf
+} from '../runtime/workspace-layout/remote-server-overlay-drafts'
+import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
+import { reopenedTextsSchema } from '../../shared/workspace-session/recovered-text'
+import { canForgetWaitingText } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+
+export type SessionSenderResolver = (event: IpcMainInvokeEvent) => WindowWriteAttribution | null
+
+export const defaultMainSessionSender: SessionSenderResolver = (event) => ({
+  windowKey: MAIN_WINDOW_KEY,
+  ...(typeof event?.sender?.id === 'number' ? { webContentsId: event.sender.id } : {})
+})
 
 export function isSessionPartitionFenced(
   store: Store,
@@ -33,68 +52,22 @@ export function isSessionPartitionFenced(
     refusesWindowWrites(hostId) ||
     isFrozenOrcadSourceSessionPartition(store, hostId) ||
     Boolean(runtime.remoteServerLayouts?.isRuntimePartitionFrozen(hostId)) ||
-    isWslMoveWindowWriteHeld()
+    (isWslMoveWindowWriteHeld() && !isWslMoveUnsavedTextSaved())
   )
 }
-import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
-import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
 
-export type SessionWriteTraceOp =
-  | 'set'
-  | 'patch'
-  | 'patch-entries'
-  | 'close-terminal-surface'
-  | 'shutdown-stage'
-
-export function resolveFullWindowSender(event: IpcMainInvokeEvent): WindowWriteAttribution | null {
-  const sender = event?.sender ? windowOfSender(event.sender) : null
-  if (sender) {
-    return sender.trust === 'full'
-      ? {
-          windowKey: sender.windowKey,
-          windowKind: sender.kind,
-          webContentsId: sender.webContentsId
-        }
-      : null
-  }
-  // When no full window is registered yet (e.g. unit harness without a BrowserWindow), preserve main behavior.
-  return hasFullTrustWindow()
-    ? null
-    : {
-        windowKey: MAIN_WINDOW_KEY,
-        ...(typeof event?.sender?.id === 'number' ? { webContentsId: event.sender.id } : {})
-      }
-}
-
-export function recordSessionWriteTrace(params: {
-  readonly op: SessionWriteTraceOp
-  readonly hostId?: string | null
-  readonly outcome: 'applied' | 'unchanged' | 'skipped' | 'refused'
-  readonly sender: WindowWriteAttribution | null
-  readonly rejectedForeign?: boolean
-}): void {
-  const partitionKind =
-    parseExecutionHostId(normalizeExecutionHostId(params.hostId) ?? LOCAL_EXECUTION_HOST_ID)
-      ?.kind ?? 'local'
-  const span = startSpan('persistence.session-write', {
-    attributes: {
-      kind: 'persistence',
-      'session.op': params.op,
-      'session.partitionKind': partitionKind,
-      'session.outcome': params.outcome,
-      ...(params.rejectedForeign ? { 'session.rejectedForeign': true } : {}),
-      ...windowWriteTraceAttributes(params.sender ?? undefined)
-    }
-  })
-  span.end()
-}
+export { recordSessionWriteTrace, type SessionWriteTraceOp }
 
 // Window saves cannot shrink main-owned membership; closes must commit explicitly from the owning window.
-export function registerSessionCloseTerminalSurfaceHandler(runtime: OrcaRuntimeService): void {
-  ipcMain.handle(
+export function registerSessionCloseTerminalSurfaceHandler(
+  runtime: OrcaRuntimeService,
+  ipc: IpcHandleRegistrar,
+  resolveSender: SessionSenderResolver = defaultMainSessionSender
+): void {
+  ipc.handle(
     'session:close-terminal-surface',
     (event, args: { worktreeId?: unknown; target?: unknown; reason?: unknown } | undefined) => {
-      const sender = resolveFullWindowSender(event)
+      const sender = resolveSender(event)
       const target = parseTerminalSurfaceCloseTarget(args?.target)
       if (typeof args?.worktreeId !== 'string' || !target) {
         throw new Error('invalid_terminal_surface')
@@ -145,10 +118,12 @@ export function registerSessionCloseTerminalSurfaceHandler(runtime: OrcaRuntimeS
 export function registerSessionReadAndFlushHandlers(
   store: Store,
   runtime: OrcaRuntimeService,
-  noteHydrated: (windowKey: string, session: WorkspaceSessionState) => void
+  noteHydrated: (windowKey: string, session: WorkspaceSessionState) => void,
+  ipc: IpcHandleRegistrar,
+  resolveSender: SessionSenderResolver = defaultMainSessionSender
 ): void {
   // Optional hostId preserves local-partition behavior for older renderers.
-  ipcMain.handle(
+  ipc.handle(
     'session:get',
     async (
       event,
@@ -160,15 +135,16 @@ export function registerSessionReadAndFlushHandlers(
     ) => {
       await runtime.windowOwnership?.ready
 
-      await runtime.remoteServerLayouts?.partitions.ready()
+      await readyChangedSourceSessions(store, runtime.remoteServerLayouts?.partitions)
 
-      if (refusesWindowWrites(hostId)) {
+      if (refusesWindowWrites(hostId) || isHiddenRetainedSourceSessionHostId(store, hostId)) {
         return getDefaultWorkspaceSession()
       }
       const stored = store.getWorkspaceSession(hostId)
       const lastSeen = runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
-      const session = lastSeen ?? stored
-      const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
+      const session =
+        lastSeen ?? withoutMovedSourceRows(store, hostId, stored, runtime.windowOwnership)
+      const senderWindowKey = resolveSender(event)?.windowKey ?? null
       const requestedWorkspaceKeys = Array.isArray(options?.workspaceKeys)
         ? options.workspaceKeys.filter(
             (key): key is string => typeof key === 'string' && key.length > 0
@@ -191,6 +167,14 @@ export function registerSessionReadAndFlushHandlers(
       // Scoped move-in reads and deferred-confirm reads keep unhydrated protection armed until the
       // renderer confirms apply via `session:confirm-rehydration`.
       if (!requestedWorkspaceKeys && options?.deferHydrationConfirm !== true) {
+        const environmentId = runtimeEnvIdOf(hostId)
+        if (environmentId) {
+          runtime.remoteServerLayouts?.partitions.overlay.moved.noteWindowRead(
+            environmentId,
+            senderWindowKey,
+            stored
+          )
+        }
         runtime.windowOwnership.runtimeRehydration?.markPartitionHydrated(senderWindowKey, hostId)
       }
       return projected
@@ -198,8 +182,8 @@ export function registerSessionReadAndFlushHandlers(
   )
 
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
-  ipcMain.handle('session:list-host-ids', async () => {
-    await runtime.remoteServerLayouts?.partitions.ready()
+  ipc.handle('session:list-host-ids', async () => {
+    await readyChangedSourceSessions(store, runtime.remoteServerLayouts?.partitions)
 
     const hostIds = store.getWorkspaceSessionHostIds()
     const lastSeenHostIds = runtime.remoteServerLayouts?.partitions.listLastSeenHostIds() ?? []
@@ -207,13 +191,13 @@ export function registerSessionReadAndFlushHandlers(
       lastSeenHostIds.length > 0 ? [...new Set([...hostIds, ...lastSeenHostIds])] : hostIds
     return visibleSessionHostIds(store, combined)
   })
-  ipcMain.handle(
+  ipc.handle(
     'session:set-pure-client-frozen',
     async (event, environmentId: string, frozen: boolean): Promise<boolean> => {
       if (typeof environmentId !== 'string' || !environmentId) {
         return false
       }
-      const sender = resolveFullWindowSender(event)
+      const sender = resolveSender(event)
       if (!sender) {
         return false
       }
@@ -229,11 +213,20 @@ export function registerSessionReadAndFlushHandlers(
       )
     }
   )
-  ipcMain.handle('session:list-pure-client-frozen', async () => {
+  ipc.handle('session:list-pure-client-frozen', async () => {
     await runtime.remoteServerLayouts?.partitions.ready()
     return runtime.remoteServerLayouts?.partitions.listFrozenEnvironmentIds() ?? []
   })
-  ipcMain.handle(
+  ipc.handle(
+    'session:list-unsaved-server-files',
+    async (_event, environmentId: string): Promise<string[]> => {
+      return (
+        (await runtime.remoteServerLayouts?.partitions.overlay.listUnsavedFiles(environmentId)) ??
+        []
+      )
+    }
+  )
+  ipc.handle(
     'session:save-pure-client-desktop-overlay',
     async (event, environmentId: string, patch: PureClientDesktopOverlayPatch) => {
       if (
@@ -242,7 +235,7 @@ export function registerSessionReadAndFlushHandlers(
         patch &&
         typeof patch === 'object'
       ) {
-        const sender = resolveFullWindowSender(event)
+        const sender = resolveSender(event)
         if (!sender) {
           return
         }
@@ -258,12 +251,38 @@ export function registerSessionReadAndFlushHandlers(
       }
     }
   )
+  ipc.handle('session:forget-recovered-texts', (event, args: unknown) => {
+    const texts = reopenedTextsSchema.parse(args)
+    if (!resolveSender(event)) {
+      return texts.map(() => false)
+    }
+    const partitions = store.getAllWorkspaceSessionPartitionIds().map((hostId) => ({
+      hostId,
+      session: store.getWorkspaceSession(hostId),
+      isFenced: isSessionPartitionFenced(store, runtime, hostId)
+    }))
+    const forgettable = texts.map((text) => canForgetWaitingText(partitions, text))
+    const forgotten = texts.filter((_, index) => forgettable[index])
+    for (const { hostId, isFenced } of partitions) {
+      if (!isFenced) {
+        store.parts.sessionSnapshots.retireRecoveredTexts(forgotten, hostId)
+      }
+    }
+    return forgettable
+  })
   // Lifecycle success requires durable writes; Store.flush only logs failures.
-  ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync({ trackedOnly: true }))
-  ipcMain.handle(
+  ipc.handle('session:flush', async (_event, options?: { unsavedTexts?: boolean }) => {
+    if (options?.unsavedTexts) {
+      const partitions = runtime.remoteServerLayouts?.partitions
+      await partitions?.ready()
+      partitions?.overlay.flushOrThrow()
+    }
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+  })
+  ipc.handle(
     'session:confirm-rehydration',
     (event, hostId?: string | null, workspaceKeys?: readonly string[] | null) => {
-      const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
+      const senderWindowKey = resolveSender(event)?.windowKey ?? null
       if (!senderWindowKey || !runtime.windowOwnership || !Array.isArray(workspaceKeys)) {
         return
       }
@@ -277,8 +296,8 @@ export function registerSessionReadAndFlushHandlers(
       )
     }
   )
-  ipcMain.handle('session:release-rehydration-barrier', (event, hostId?: string | null) => {
-    const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
+  ipc.handle('session:release-rehydration-barrier', (event, hostId?: string | null) => {
+    const senderWindowKey = resolveSender(event)?.windowKey ?? null
     if (!senderWindowKey || !runtime.windowOwnership) {
       return
     }
@@ -288,9 +307,9 @@ export function registerSessionReadAndFlushHandlers(
       'renderer-rehydration-failed'
     )
   })
-  ipcMain.handle(
-    'session:read-terminal-scrollback',
-    (_event, args: { ref?: unknown } | undefined) =>
-      typeof args?.ref === 'string' ? store.readTerminalScrollbackSnapshotAsync(args.ref) : null
+  ipc.handle('session:read-terminal-scrollback', (_event, args: { ref?: unknown } | undefined) =>
+    typeof args?.ref === 'string'
+      ? store.parts.sessions.readTerminalScrollbackSnapshotAsync(args.ref)
+      : null
   )
 }

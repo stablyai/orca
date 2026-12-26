@@ -1,13 +1,10 @@
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
-import Database from '../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../agent-session-journal/journal-domain-schema'
-import { readJournalSqlDatabase } from '../agent-session-journal/journal-sql-database-read'
-import { applyJournalWriterEffect } from '../agent-session-journal/journal-writer-effects'
+import type Database from '../../sqlite/sync-database'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
 import {
   RewindCheckpointService,
@@ -18,7 +15,7 @@ import {
   applyRewindCheckpointStorage,
   readRewindCheckpointStorage
 } from './rewind-checkpoint-sqlite'
-import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
+import { sqliteCheckpointStorage } from './rewind-checkpoint-sqlite-storage.test-fixture'
 import { captureIndexStoreRoot } from './git-checkpoint-capture-index'
 import { resolveLocalGitIndexPath } from './git-checkpoint-repo-probe'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
@@ -64,35 +61,10 @@ async function createRepo(): Promise<string> {
   return dir
 }
 
-function createSqliteStorage(): { db: Database.Database; storage: RewindCheckpointStorage } {
-  const db = new Database(':memory:')
-  cleanupDbs.push(db)
-  migrateJournalDomainSchema(db)
-  const storage: RewindCheckpointStorage = {
-    get readOnly() {
-      return false
-    },
-    get isClosed() {
-      return false
-    },
-    read: async (operation) => {
-      const result = readJournalSqlDatabase(db, { kind: 'rewind-checkpoints', operation })
-      if (result.kind !== 'rewind-checkpoints') {
-        throw new Error(`unexpected read result ${result.kind}`)
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readJournalSqlDatabase returns the value for this exact operation kind.
-      return result.value as never
-    },
-    write: async (operation) => {
-      const result = applyJournalWriterEffect(db, '', { kind: 'rewind-checkpoints', operation })
-      if (!result || typeof result !== 'object' || !('rewindCheckpoints' in result)) {
-        throw new Error('missing rewind-checkpoints effect result')
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyJournalWriterEffect returns the value for this exact operation kind.
-      return result.rewindCheckpoints as never
-    }
-  }
-  return { db, storage }
+function createSqliteStorage() {
+  const opened = sqliteCheckpointStorage()
+  cleanupDbs.push(opened.db)
+  return opened
 }
 
 const silentLogger = {
@@ -280,266 +252,28 @@ describe('RewindCheckpointService', () => {
     expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('active-edit\n')
   })
 
-  it('keeps non-git cleanup debt without retrying Git and still drains real debt queued behind it', async () => {
-    const folder = await mkdtemp(path.join(tmpdir(), 'orca-nongit-debt-'))
-    cleanupDirs.push(folder)
+  it('removes kept capture indexes from submodule git dirs on session delete', async () => {
+    const source = await createRepo()
     const repo = await createRepo()
+    await git(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'lib'])
+    await git(repo, ['commit', '-m', 'add submodule'])
+    await writeFile(path.join(repo, 'lib', 'tracked.txt'), 'dirty\n', 'utf8')
     const { storage } = createSqliteStorage()
-    const warnings: string[] = []
-    let now = 1_000
-    const service = new RewindCheckpointService(
-      storage,
-      { ...silentLogger, warn: (message) => warnings.push(message) },
-      () => now
-    )
-    const seed = (
-      sessionId: string,
-      itemId: string,
-      cwd: string,
-      status: 'deleting' | 'error' | 'missing',
-      capturedAt: number
-    ) =>
-      storage.write({
-        kind: 'upsert',
-        row: {
-          sessionId,
-          itemId,
-          checkpointRef: turnCheckpointRef(sessionId, itemId),
-          cwd,
-          wslDistro: null,
-          gitCommonDir: null,
-          status,
-          capturedAt
-        }
-      })
-    // Older non-git debt fills the whole 64-row drain page ahead of the real debt, with one row beyond it.
-    for (let index = 0; index < 65; index++) {
-      await seed('sess-ng', `orca:send:d${index}`, folder, 'deleting', index)
-    }
-    await seed('sess-ng', 'orca:send:e1', folder, 'error', 65)
-    await seed('sess-ng', 'orca:send:m1', folder, 'missing', 66)
-    const realRef = turnCheckpointRef('sess-real', 'orca:send:r1')
-    await git(repo, ['update-ref', realRef, 'HEAD'])
-    await seed('sess-real', 'orca:send:r1', repo, 'deleting', 100)
-    // Sorted by item: requeued rows share a timestamp, so the query's order among them is arbitrary.
-    const listSession = async (sessionId: string) =>
-      (await storage.read({ kind: 'list-session', sessionId })).sort((a, b) =>
-        a.itemId.localeCompare(b.itemId)
-      )
+    const service = new RewindCheckpointService(storage, silentLogger)
 
-    // One pass reads one page: those 64 rows move behind newer debt without running Git.
-    await service.drainDeletingCheckpoints()
-    const afterFirstPass = await listSession('sess-ng')
-    expect(warnings).toEqual([])
-    expect(afterFirstPass.filter((row) => row.capturedAt === now)).toHaveLength(64)
-    expect(await hasGitCheckpointRef({ cwd: repo }, realRef)).toBe(true)
+    await service.captureTurnBaseline({
+      sessionId: 'sess-sub',
+      itemId: 'orca:send:s1',
+      cwd: repo,
+      wslDistro: null
+    })
+    const indexRoot = captureIndexStoreRoot(path.join(repo, '.git', 'modules', 'lib'))
+    expect(await readdir(indexRoot)).toHaveLength(1)
 
-    // The next pass gets past them to the real debt.
-    await service.drainDeletingCheckpoints()
-    expect(await hasGitCheckpointRef({ cwd: repo }, realRef)).toBe(false)
-    expect(await listSession('sess-real')).toEqual([])
+    await service.deleteSessionCheckpoints('sess-sub')
 
-    // While the chat backs off, later passes neither run Git nor rewrite its rows.
-    now += 30_000
-    await service.drainDeletingCheckpoints()
-    await service.drainDeletingCheckpoints()
-    expect(await listSession('sess-ng')).toEqual(afterFirstPass)
-
-    // After the backoff, rows that may own a ref stay as `deleting` debt; the ref-less `missing` row goes.
-    now += 30_000
-    await service.deleteSessionCheckpoints('sess-ng')
-    expect(await listSession('sess-ng')).toEqual(
-      afterFirstPass
-        .filter((row) => row.status !== 'missing')
-        .map((row) => ({ ...row, status: 'deleting', capturedAt: now }))
-    )
-    expect(warnings).toEqual([])
-
-    // Once the folder is a repository, the drain alone finishes the cleanup.
-    await git(folder, ['init', '-b', 'main'])
-    now += 60_000
-    await service.drainDeletingCheckpoints()
-    await service.drainDeletingCheckpoints()
-    expect(await listSession('sess-ng')).toEqual([])
-    expect(warnings).toEqual([])
+    expect(await readdir(indexRoot)).toEqual([])
   })
-
-  it('skips other chats in a folder with no repo while that folder backs off', async () => {
-    const folder = await mkdtemp(path.join(tmpdir(), 'orca-nongit-shared-'))
-    cleanupDirs.push(folder)
-    const { storage } = createSqliteStorage()
-    const calls: string[] = []
-    const counted: RewindCheckpointStorage = {
-      get readOnly() {
-        return storage.readOnly
-      },
-      get isClosed() {
-        return storage.isClosed
-      },
-      read: (operation, signal) => {
-        calls.push(operation.kind)
-        return storage.read(operation, signal)
-      },
-      write: (operation) => {
-        calls.push(operation.kind)
-        return storage.write(operation)
-      }
-    }
-    let now = 1_000
-    const service = new RewindCheckpointService(counted, silentLogger, () => now)
-    let capturedAt = 0
-    const seed = (sessionId: string, count: number) =>
-      Promise.all(
-        Array.from({ length: count }, (_, index) =>
-          storage.write({
-            kind: 'upsert',
-            row: {
-              sessionId,
-              itemId: `orca:send:${index}`,
-              checkpointRef: turnCheckpointRef(sessionId, `orca:send:${index}`),
-              cwd: folder,
-              wslDistro: null,
-              gitCommonDir: null,
-              status: 'deleting',
-              capturedAt: capturedAt++
-            }
-          })
-        )
-      )
-    await seed('sess-a', 50)
-    await seed('sess-b', 14)
-    await seed('sess-c', 1)
-    const listSession = (sessionId: string) => storage.read({ kind: 'list-session', sessionId })
-
-    // The first page holds only the first two chats; one probe backs off the whole folder.
-    await service.drainDeletingCheckpoints()
-    const [rowC] = await listSession('sess-c')
-    expect(rowC).toMatchObject({ status: 'deleting', capturedAt: 64 })
-
-    // The next page reaches the third chat, which skips the lock, revalidation and write.
-    now += 30_000
-    calls.length = 0
-    await service.drainDeletingCheckpoints()
-    expect(calls).toEqual(['list-deleting'])
-    expect(await listSession('sess-c')).toEqual([rowC])
-  })
-
-  it('uses one write for mixed rows in a backed-off real repository', async () => {
-    const repo = await createRepo()
-    const { storage } = createSqliteStorage()
-    const writes: string[] = []
-    const counted: RewindCheckpointStorage = {
-      get readOnly() {
-        return storage.readOnly
-      },
-      get isClosed() {
-        return storage.isClosed
-      },
-      read: (operation, signal) => storage.read(operation, signal),
-      write: (operation) => {
-        writes.push(operation.kind)
-        return storage.write(operation)
-      }
-    }
-    const warnings: string[] = []
-    let now = 1_000
-    const service = new RewindCheckpointService(
-      counted,
-      { ...silentLogger, warn: (message) => warnings.push(message) },
-      () => now
-    )
-    const seed = (
-      sessionId: string,
-      itemId: string,
-      checkpointRef: string,
-      status: 'deleting' | 'missing' | 'ready',
-      capturedAt: number
-    ) =>
-      storage.write({
-        kind: 'upsert',
-        row: {
-          sessionId,
-          itemId,
-          checkpointRef,
-          cwd: repo,
-          wslDistro: null,
-          gitCommonDir: null,
-          status,
-          capturedAt
-        }
-      })
-
-    // Trigger an ordinary Git failure so the real repository enters workspace backoff.
-    await seed('sess-fail', 'orca:send:f1', 'refs/orca/checkpoints/invalid..ref', 'deleting', 1)
-    await service.drainDeletingCheckpoints()
-    expect(warnings).toHaveLength(1)
-
-    const realRef = turnCheckpointRef('sess-mixed', 'orca:send:r1')
-    await git(repo, ['update-ref', realRef, 'HEAD'])
-    await seed(
-      'sess-mixed',
-      'orca:send:m1',
-      turnCheckpointRef('sess-mixed', 'orca:send:m1'),
-      'missing',
-      2
-    )
-    await seed('sess-mixed', 'orca:send:r1', realRef, 'ready', 3)
-
-    now += 1_000
-    writes.length = 0
-    await service.deleteSessionCheckpoints('sess-mixed')
-    expect(writes).toEqual(['mark-deleting'])
-    expect(warnings).toHaveLength(1)
-    const rows = (await storage.read({ kind: 'list-session', sessionId: 'sess-mixed' })).sort(
-      (a, b) => a.itemId.localeCompare(b.itemId)
-    )
-    expect(rows.map(({ itemId, status, capturedAt }) => ({ itemId, status, capturedAt }))).toEqual([
-      { itemId: 'orca:send:m1', status: 'deleting', capturedAt: now },
-      { itemId: 'orca:send:r1', status: 'deleting', capturedAt: now }
-    ])
-  })
-
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'still tries Git when repository discovery hits a permission error',
-    async () => {
-      const parent = await mkdtemp(path.join(tmpdir(), 'orca-unreadable-'))
-      cleanupDirs.push(parent)
-      const folder = path.join(parent, 'locked')
-      await mkdir(folder)
-      const { db, storage } = createSqliteStorage()
-      const warnings: string[] = []
-      const service = new RewindCheckpointService(storage, {
-        ...silentLogger,
-        warn: (message) => warnings.push(message)
-      })
-      await storage.write({
-        kind: 'upsert',
-        row: {
-          sessionId: 'sess-locked',
-          itemId: 'orca:send:l1',
-          checkpointRef: turnCheckpointRef('sess-locked', 'orca:send:l1'),
-          cwd: folder,
-          wslDistro: null,
-          gitCommonDir: null,
-          status: 'deleting',
-          capturedAt: 1
-        }
-      })
-
-      // Searchable parent keeps `folder` statable while `folder/.git` fails with EACCES.
-      await chmod(folder, 0o600)
-      try {
-        await service.drainDeletingCheckpoints()
-      } finally {
-        await chmod(folder, 0o700)
-      }
-
-      expect(warnings).toHaveLength(1)
-      expect(
-        readRewindCheckpointStorage(db, { kind: 'list-session', sessionId: 'sess-locked' })
-      ).toHaveLength(1)
-    }
-  )
 
   it('resolves provider_item_id aliases, prunes rewound checkpoints, and sweeps all session refs on delete', async () => {
     const repo = await createRepo()

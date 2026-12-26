@@ -15,8 +15,8 @@ import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/d
 import { uncertainCreateMessage } from '../../new-workspace/creation/runtime/new-workspace-create-copy'
 import { readNewWorktreeRuntimeCapabilities } from '../../new-workspace/creation/worktree-create-capability'
 import { createWorktreeWithNameRetry } from '../../new-workspace/creation/worktree-create-retry'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
-  type WorkspaceAgentChoice,
   isWorkspaceAgentEnabled,
   pickWorkspaceAgent
 } from '../../new-workspace/creation/workspace-agent-selection'
@@ -31,8 +31,7 @@ import { createdSetupReviewPrompt } from '../../new-workspace/creation/created-w
 import { setupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
 import { shouldResolveHostedReviewStartPoint } from '../../new-workspace/creation/hosted-review-start-point'
 import { useCallback } from 'react'
-import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
-import type { SetupDecision } from '../mobile-tasks-provider-detail-types'
+import type { TaskWorkspaceCreateRequest } from '../mobile-tasks-project-workspace-types'
 import type { RuntimeTaskSettings } from '../mobile-tasks-view-state-types'
 import {
   resolveComposerHostedItemBase,
@@ -67,17 +66,20 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
   } = model
   const createWorkspace = useCallback(
     async (
-      item: ActionableTaskItem,
-      repoIdOverride?: string,
-      setupOverride?: Exclude<SetupDecision, 'inherit'>,
-      agentOverride?: WorkspaceAgentChoice,
-      workspaceNameOverride?: string,
-      noteOverride?: string,
-      baseBranchOverride?: string,
-      branchNameOverride?: string,
-      sparseCheckoutOverride?: { directories: string[]; presetId?: string },
+      request: TaskWorkspaceCreateRequest,
       approved?: { setup?: CreateSetupApproval; hostedStartPoint?: ComposerHostedBase }
     ): Promise<void> => {
+      const {
+        item,
+        repoIdOverride,
+        setupOverride,
+        agentOverride,
+        workspaceNameOverride,
+        noteOverride,
+        baseBranchOverride,
+        branchNameOverride,
+        sparseCheckoutOverride
+      } = request
       if (!client || !tasksSupported || !taskStateHydrated) {
         return
       }
@@ -96,7 +98,12 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           )
         }
         await ensureWorkspaceSshReady(targetRepo)
+        const readSetup = () => resolveCreateSetupDecision(targetRepo, setupOverride)
+        const setupRead = readSetup()
+        // A disabled agent throws before this is awaited.
+        void setupRead.catch(() => {})
         let latestRuntimeTaskSettings = runtimeTaskSettings
+        let settingsFailed = false
         try {
           const settingsReply = await settingsRead.request(client)
           const settingsResult = settingsRead.interpret(settingsReply)
@@ -106,6 +113,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
             setRuntimeTaskSettings(latestRuntimeTaskSettings)
           }
         } catch {
+          settingsFailed = true
           // Detection refresh is best-effort; the runtime validates again before spawning.
         }
         const selectedAgent =
@@ -123,19 +131,12 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           setWorkspaceAgentOverridden(false)
           throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
         }
-        const setupResolution = await resolveCreateSetupDecision(targetRepo, setupOverride)
-        const comment = noteOverride?.trim()
+        // A dropped connection fails both reads; the retry waits for the reconnect.
+        const setupResolution = await (settingsFailed ? setupRead.catch(readSetup) : setupRead)
         if (setupResolution.kind === 'prompt') {
           // Honor per-workspace setup policy by asking before create, matching desktop.
           setSetupPrompt({
-            item,
-            ...(repoIdOverride ? { repoIdOverride } : {}),
-            ...(agentOverride ? { agentOverride } : {}),
-            ...(workspaceNameOverride ? { workspaceNameOverride } : {}),
-            ...(comment ? { noteOverride: comment } : {}),
-            ...(baseBranchOverride ? { baseBranchOverride } : {}),
-            ...(branchNameOverride ? { branchNameOverride } : {}),
-            ...(sparseCheckoutOverride ? { sparseCheckoutOverride } : {}),
+            request,
             repoName: targetRepo.displayName,
             command: setupResolution.command,
             source: setupResolution.source
@@ -171,7 +172,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           setupDecision,
           agent: selectedAgent,
           workspaceName: workspaceNameOverride,
-          note: comment,
+          note: noteOverride,
           baseBranch: baseBranchOverride || hostedStartPoint?.baseBranch,
           compareBaseRef: hostedStartPoint?.compareBaseRef,
           // As desktop: Linear's suggested branch unless a picked base named the workspace.
@@ -197,15 +198,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           if ('ask' in resolved) {
             setSetupPrompt(null)
             setOrcaYamlTrustPrompt({
-              item,
-              ...(repoIdOverride ? { repoIdOverride } : {}),
-              setupOverride: 'run',
-              ...(agentOverride ? { agentOverride } : {}),
-              ...(workspaceNameOverride ? { workspaceNameOverride } : {}),
-              ...(comment ? { noteOverride: comment } : {}),
-              ...(baseBranchOverride ? { baseBranchOverride } : {}),
-              ...(branchNameOverride ? { branchNameOverride } : {}),
-              ...(sparseCheckoutOverride ? { sparseCheckoutOverride } : {}),
+              request,
               ...(hostedStartPoint ? { hostedStartPoint } : {}),
               ...resolved.ask
             })
@@ -247,6 +240,9 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           ...(params.branchNameOverride ? { maxAttempts: 1 } : {}),
           ...(agentLaunch ? { agentLaunch } : {}),
           buildParams: (name) => ({ ...params, name })
+        }).catch((error: unknown) => {
+          // A lost reply may still have created it, as a refused resend may have.
+          throw isRpcDeliveryUnknown(error) ? new Error(uncertainCreateMessage(false)) : error
         })
         if ('error' in created) {
           throw new Error(created.replayed ? uncertainCreateMessage(false) : created.error)
@@ -284,7 +280,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         }
         // The host skipped setup because the created branch's differs from what was approved.
         setOrcaYamlTrustPrompt({
-          item,
+          request,
           ...createdSetupReviewPrompt({
             repo: targetRepo,
             repos,
