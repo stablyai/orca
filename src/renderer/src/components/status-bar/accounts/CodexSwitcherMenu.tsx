@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import {
   CodexResetActionButton,
   CodexResetCredits,
@@ -47,12 +47,30 @@ type CodexSwitcherProps = {
 }
 
 /** A login that is missing or was refused; any other failed read is not one. */
-function needsSignIn(usage: ProviderRateLimits | null | undefined): boolean {
+function needsSignIn(
+  usage: ProviderRateLimits | null | undefined,
+  lastAuthenticatedAt = 0
+): boolean {
   return codexAccountSignInState({
     needsReauthentication: false,
     usage: usage ?? null,
-    lastAuthenticatedAt: 0
+    lastAuthenticatedAt
   }).needsSignIn
+}
+
+/** Names the saved account whose login is missing, as a refused login already is. */
+function withSignedOutAccount(codex: ProviderRateLimits): ProviderRateLimits {
+  const attempted = codex.usageMetadata?.attemptedAccount
+  // Why saved only: System default without a login has no sign-in here and keeps its own message.
+  return codex.status === 'unavailable' && attempted?.accountId && needsSignIn(codex)
+    ? {
+        ...codex,
+        usageMetadata: {
+          ...codex.usageMetadata,
+          authFailureAccount: { ...attempted, accountId: attempted.accountId }
+        }
+      }
+    : codex
 }
 
 export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element {
@@ -75,7 +93,7 @@ export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element 
 }
 
 function CodexSwitcherForOwner({
-  codex,
+  codex: reading,
   ownerUsage,
   asSubmenu = false,
   triggerContent,
@@ -83,6 +101,7 @@ function CodexSwitcherForOwner({
   owner
 }: CodexSwitcherProps & { owner: AccountOwner }): React.JSX.Element {
   const t = useTranslate()
+  const codex = useMemo(() => withSignedOutAccount(reading), [reading])
   const {
     activeTarget,
     canRedeemReset,
@@ -117,19 +136,16 @@ function CodexSwitcherForOwner({
   } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
-  const attemptedAccount = codex.usageMetadata?.attemptedAccount
-  // Why saved only: System default without a login has no sign-in here and keeps its own message.
-  const signedOutAccount =
-    attemptedAccount?.accountId && needsSignIn(codex) ? attemptedAccount : undefined
-  const signInRequired =
-    signedOutAccount !== undefined || (codex.status === 'error' && needsSignIn(codex))
-  const authFailureAccount = codex.usageMetadata?.authFailureAccount ?? signedOutAccount
+  const authFailureAccount = codex.usageMetadata?.authFailureAccount
   const authFailureMatchesActive =
     authFailureAccount !== undefined &&
     activeTarget !== undefined &&
     authFailureAccount.accountId === activeTarget.id &&
     getCodexStatusRuntimeKey(authFailureAccount) ===
       getCodexStatusRuntimeKey(activeTarget.runtimeTarget)
+  const signInRequired =
+    (codex.status === 'error' || authFailureAccount !== undefined) &&
+    needsSignIn(codex, authFailureMatchesActive ? activeTarget.lastAuthenticatedAt : undefined)
   const displayedCodex = scopeCodexAuthFailure(
     codex,
     authFailureMatchesActive ? authFailureAccount.accountId : null
@@ -149,7 +165,7 @@ function CodexSwitcherForOwner({
       target.id !== null &&
       (target.active
         ? activeSignInRequired && canSignInLocally
-        : isUnavailableInactiveUsage(limits) || needsSignIn(limits))
+        : isUnavailableInactiveUsage(limits) || needsSignIn(limits, target.lastAuthenticatedAt))
     return { target, inactiveUsage, limits, showSignInAction, usageId }
   })
   const now = useResetExpiryClock(usageResetTimes(displayedCodex))
@@ -250,6 +266,10 @@ function CodexSwitcherForOwner({
     usageId: string | null
   ): React.ReactNode {
     if (target === live.target) {
+      // Signed in since this reading: the next one is on its way.
+      if (needsSignIn(live.limits) && !needsSignIn(live.limits, target.lastAuthenticatedAt)) {
+        return <AccountUsageReading />
+      }
       return <LiveAccountUsage limits={live.limits} usageSignInHint={usageSignInHint} />
     }
     const limits = inactiveUsage?.rateLimits

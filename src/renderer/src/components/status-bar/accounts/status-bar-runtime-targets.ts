@@ -27,6 +27,7 @@ export type CodexStatusSwitchTarget = {
   /** The part of `detail` the account list keeps in sight. */
   note?: string | null
   email?: string
+  lastAuthenticatedAt?: number
   active: boolean
   runtimeTarget: CodexStatusRuntimeTarget
 }
