@@ -12,6 +12,7 @@ type TerminalWindowsShellSectionProps = {
   windowsShell: string
   usesPwsh: boolean
   gitBashAvailable: boolean
+  wslAvailable?: boolean
 }
 
 function windowsShellLabel(shell: string, label: string): React.JSX.Element {
@@ -27,14 +28,14 @@ export function TerminalWindowsShellSection({
   updateSettings,
   windowsShell,
   usesPwsh,
-  gitBashAvailable
+  gitBashAvailable,
+  wslAvailable = false
 }: TerminalWindowsShellSectionProps): React.JSX.Element {
   const t = useTranslate()
   const powerShell = t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
   const powerShellLabel = usesPwsh ? `${powerShell} (pwsh)` : powerShell
   const showGitBashOption = gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
-  // New WSL choices need a distro; retain only existing WSL defaults here.
-  const showWslOption = windowsShell === 'wsl.exe'
+  const showWslOption = wslAvailable || windowsShell === 'wsl.exe'
 
   return (
     <SettingsGroup
@@ -108,7 +109,7 @@ export function TerminalWindowsShellSection({
                           t('auto.components.settings.TerminalPane.b637dd57a7', 'WSL')
                         ),
                         ariaLabel: t('auto.components.settings.TerminalPane.b637dd57a7', 'WSL'),
-                        disabled: true
+                        disabled: !wslAvailable
                       }
                     ]
                   : [])
