@@ -1,6 +1,5 @@
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
-import { onAgentCliUpdateFinished } from '../../agent-cli-update/agent-cli-update-events'
 import { agentExecutableStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import {
   neverThrowingStructuredAgentSessionLogger,
@@ -28,6 +27,8 @@ export type AcpLaunchedCli = AcpFreshnessTarget & {
   confirmedOutdated: boolean
   updateEpoch: number
 }
+
+export type AcpCliUpdateSubscription = (listener: (agent: string) => void) => () => void
 
 export type AcpCaptureCliFreshness = (
   launch: AcpLaunchFreshnessInput,
@@ -84,7 +85,7 @@ export class AcpCliFreshnessTracker {
       captureMaxAttempts?: number
       captureRetryDelayMs?: number
       logger?: StructuredAgentSessionLogger
-      subscribeUpdates?: typeof onAgentCliUpdateFinished
+      subscribeUpdates?: AcpCliUpdateSubscription
     } = {}
   ) {
     this.now = options.now ?? Date.now
@@ -96,12 +97,12 @@ export class AcpCliFreshnessTracker {
     this.logger = options.logger
       ? neverThrowingStructuredAgentSessionLogger(options.logger)
       : undefined
-    const subscribe = options.subscribeUpdates ?? onAgentCliUpdateFinished
-    this.unsubscribeUpdates = subscribe((updatedAgent) => {
-      if (updatedAgent === this.agent) {
-        this.noteCliUpdateFinished()
-      }
-    })
+    this.unsubscribeUpdates =
+      options.subscribeUpdates?.((updatedAgent) => {
+        if (updatedAgent === this.agent) {
+          this.noteCliUpdateFinished()
+        }
+      }) ?? null
   }
 
   noteCliUpdateFinished(): void {

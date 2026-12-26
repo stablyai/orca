@@ -17,7 +17,7 @@ import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-de
 import { AcpStructuredSessionAdapter } from '../session/acp-structured-session-adapter'
 import { AcpLaunchGate } from './acp-launch-gate'
 import { AcpCliFreshnessTracker, type AcpLaunchFreshnessInput } from './acp-launched-cli-freshness'
-import { acpLaunchSpecFor } from './acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 
 const cleanups: (() => Promise<void>)[] = []
 

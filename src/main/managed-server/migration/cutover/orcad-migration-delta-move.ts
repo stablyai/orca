@@ -11,9 +11,9 @@ import type { Store } from '../../../persistence/loading-store/store'
 import {
   abortOrcadMigrationCutover,
   commitOrcadMigrationDestination,
-  type OrcadMigrationCutoverContext,
-  type OrcadMigrationDestinationCatalog
+  type OrcadMigrationCutoverContext
 } from './orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../catalog/orcad-migration-destination-catalog'
 import {
   findOrcadMigrationSourceCutoverForTarget,
   listOrcadMigrationCutoverChainForTarget,

@@ -228,6 +228,7 @@
     "bench:compare": "node config/scripts/performance/measurement/compare-benchmark-artifacts.mjs",
     "repro:live-remote-bulk-open-freeze": "node config/scripts/diagnostics/remote-freeze/live-remote-bulk-open-freeze-repro.mjs",
     "repro:live-remote-realistic-freeze": "node config/scripts/diagnostics/remote-freeze/live-remote-realistic-freeze-repro.mjs",
+    "xterm": "pnpm --dir src/packages/xterm",
     "build:packages": "node config/scripts/workspace-package-build/build-workspace-packages.mjs",
     "check:process-host-imports": "node config/scripts/static-analysis/process-boundaries/check-process-host-imports.mjs",
     "check:main-sync-spawn-ratchet": "node config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs",
@@ -304,13 +305,13 @@
     "@vitejs/plugin-react": "^6.3.1",
     "@vscode/ripgrep-universal": "1.18.0",
     "@vscode/tree-sitter-wasm": "^0.3.1",
-    "@xterm/addon-fit": "0.12.0-beta.336",
+    "@xterm/addon-fit": "workspace:*",
     "@xterm/addon-image": "workspace:*",
-    "@xterm/addon-ligatures": "0.11.0-beta.334",
+    "@xterm/addon-ligatures": "workspace:*",
     "@xterm/addon-search": "workspace:*",
     "@xterm/addon-serialize": "workspace:*",
-    "@xterm/addon-unicode11": "0.10.0-beta.334",
-    "@xterm/addon-web-links": "0.13.0-beta.334",
+    "@xterm/addon-unicode11": "workspace:*",
+    "@xterm/addon-web-links": "workspace:*",
     "@xterm/addon-webgl": "workspace:*",
     "@xterm/headless": "workspace:*",
     "@xterm/xterm": "workspace:*",
@@ -346,6 +347,7 @@
     "lucide-react": "^0.577.0",
     "marked": "^17.0.1",
     "mdast-util-gfm": "^3.1.0",
+    "micromark-core-commonmark": "^2.0.3",
     "micromark-extension-gfm": "^3.0.0",
     "mime-types": "3.0.2",
     "monaco-editor": "^0.55.1",
@@ -439,7 +441,8 @@
       "overrides": [
         {
           "files": [
-            "resources/plugins/declarative/*.mjs"
+            "resources/plugins/declarative/*.mjs",
+            "src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts"
           ],
           "rules": [
             "eslint/max-lines"

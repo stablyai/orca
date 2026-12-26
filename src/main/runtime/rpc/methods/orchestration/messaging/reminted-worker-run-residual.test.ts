@@ -48,21 +48,21 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
 
   function setupDispatch(): { dispatchId: string } {
     ;({ db, runtime, ctx } = harness.setup())
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_coord'
         ? harness.coordinatorPaneKey
         : handle === liveHandle
           ? WORKER_PANE
           : null
     )
-    vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalProcessIncarnation).mockImplementation((handle) =>
       handle === liveHandle ? paneIncarnation : null
     )
-    vi.spyOn(runtime, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
+    vi.spyOn(runtime.parts.records, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
       (incarnation, hostScope) =>
         incarnation === paneIncarnation && hostScope === HOST_SCOPE ? liveHandle : null
     )
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     vi.spyOn(runtime, 'waitForMessage').mockResolvedValue('timed_out')
     const task = db.tasks.createTask({ spec: 'lead that later coordinates its own Run' })
     const dispatch = createRootDispatch(

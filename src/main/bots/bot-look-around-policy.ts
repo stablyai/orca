@@ -1,7 +1,7 @@
 // What a look-around run may do: read. Enforced where tools are called and where Orca's own
 // commands are answered, never by asking the model. Anything not listed is refused.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { CLI_BOOLEAN_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_VALUE_FLAGS, cliPositionalWords } from '../../shared/cli/cli-argument-boundary'
 import { availableChatAppCommands } from '../../shared/connectors/chat-app-registry'
 import {
   chainParts,
@@ -117,26 +117,6 @@ const GIT_BRANCH_LISTING: ReadonlySet<string> = new Set(['-a', '-r', '--all', '-
 
 function notARead(what: string): string {
   return `Looking around can only read: ${what}. Suggest this as a next step instead.`
-}
-
-/** The words the CLI reads as the command path, as its parser does: a flag that isn't boolean takes
- *  the next word as its value, so `--bot open` names a bot while `--json open` is still `open`. */
-function cliPositionalWords(args: readonly string[]): string[] {
-  const positional: string[] = []
-  for (let index = 0; index < args.length; index++) {
-    const word = args[index]
-    if (!word.startsWith('--')) {
-      positional.push(word)
-    } else if (
-      !word.includes('=') &&
-      !CLI_BOOLEAN_FLAGS.has(word.slice(2)) &&
-      index + 1 < args.length &&
-      !args[index + 1].startsWith('--')
-    ) {
-      index++
-    }
-  }
-  return positional
 }
 
 function readCommands(program: string): readonly (readonly string[])[] | undefined {

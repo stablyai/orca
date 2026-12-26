@@ -3,7 +3,10 @@ import type {
   StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { AcpCliFreshnessTracker } from '../launch/acp-launched-cli-freshness'
+import {
+  AcpCliFreshnessTracker,
+  type AcpCliUpdateSubscription
+} from '../launch/acp-launched-cli-freshness'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
@@ -106,8 +109,10 @@ export function acpChildConfirmIdle(
   ) {
     return Promise.resolve('busy')
   }
-  // Unverifiable calls from a failed turn hold eviction without resetting idle activity.
-  return translator?.ownership.tools.backgrounded.hasUnverified(now)
+  // Unverifiable calls from a failed turn, and work whose end the agent never reports, hold
+  // eviction without resetting idle activity.
+  return translator?.ownership.tools.backgrounded.hasUnverified(now) ||
+    translator?.idleWork.holdsUnreported(now)
     ? Promise.resolve('unknown')
     : undefined
 }
@@ -248,6 +253,7 @@ export function createAcpCliFreshnessHooks(
     spec: Pick<AcpStructuredChild['spec'], 'agent' | 'restartOnCliUpgrade'>
     logger?: StructuredAgentSessionLogger
     cliFreshnessTracker?: AcpCliFreshnessTracker
+    subscribeCliUpdates?: AcpCliUpdateSubscription
   },
   sessions: ReadonlyMap<string, AcpStructuredChild>,
   now: () => number
@@ -257,7 +263,11 @@ export function createAcpCliFreshnessHooks(
   }
   const tracker =
     deps.cliFreshnessTracker ??
-    new AcpCliFreshnessTracker(deps.spec.agent, { now, logger: deps.logger })
+    new AcpCliFreshnessTracker(deps.spec.agent, {
+      now,
+      logger: deps.logger,
+      subscribeUpdates: deps.subscribeCliUpdates
+    })
   return {
     tracker,
     requiresCliUpgradeRestart: acpCliUpgradeRestart(sessions, tracker, now),
