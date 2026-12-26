@@ -8,6 +8,7 @@ const OI_VALUE_OPTIONS = new Set([
   '-m',
   '--model',
   '--effort',
+  '--sandbox',
   '--db',
   '--write-root',
   '--plugin',
