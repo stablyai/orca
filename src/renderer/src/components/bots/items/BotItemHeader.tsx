@@ -1,7 +1,7 @@
 // The open item's top: number and title, when it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AlarmClock, Check, ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,6 +66,7 @@ export function BotItemHeader({
   const snoozed = isBotItemSnoozed(item, now)
   const openItemChat = useOpenBotItemChat(bot, item, chat)
   const openChat = offline ? null : openItemChat
+  const selectedAtPress = useRef('')
   const title = (
     <>
       <span className="font-normal tabular-nums text-muted-foreground">
@@ -99,9 +100,13 @@ export function BotItemHeader({
                 role="link"
                 tabIndex={0}
                 className="group/title inline-flex max-w-full cursor-pointer items-start gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                onMouseDown={() => {
+                  selectedAtPress.current = window.getSelection()?.toString() ?? ''
+                }}
                 onClick={() => {
-                  // Dragging across the title selects it; only a plain click opens the chat.
-                  if (window.getSelection()?.isCollapsed !== false) {
+                  // A drag selects the title. A click on text already selected still opens the chat.
+                  const selected = window.getSelection()?.toString()
+                  if (!selected || selected === selectedAtPress.current) {
                     openChat()
                   }
                 }}
