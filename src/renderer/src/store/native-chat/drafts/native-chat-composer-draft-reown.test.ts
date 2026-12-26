@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft
@@ -23,7 +23,7 @@ import {
   dropNativeChatPendingAttachmentsOwnedBy,
   nativeChatPendingAttachmentSnapshot,
   settleNativeChatPendingAttachment
-} from '../attachments/chips/native-chat-pending-attachment-cache'
+} from '../attachments/native-chat-pending-attachment-cache'
 import { structuredAgentSessionDraftScopeKey } from './native-chat-draft-scope'
 
 const OLD: NativeChatComposerDraftOwner = {
