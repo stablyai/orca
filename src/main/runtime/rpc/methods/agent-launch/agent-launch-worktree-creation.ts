@@ -17,7 +17,7 @@ import {
   trackWorktreeCreateRefusal,
   type WorktreeCreateRefusal
 } from '../../../../agent-launch/agent-launch-not-started'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { combineLaunchWarnings } from '../../../../agent-launch/agent-launch-warnings'
 import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
