@@ -1,4 +1,4 @@
-import { cachedBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
+import { cachedBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
 import type { BrowserSlice } from '@/store/slices/browser/browser-slice-contract'
 import {
@@ -6,8 +6,8 @@ import {
   redactKagiSessionToken
 } from '../../../../../../shared/browser/navigation/browser-url'
 import type { BrowserLoadError } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../recovery/browser-page-guest-recovery'
-import { rememberLiveBrowserUrl } from '../../describe-page/live-browser-url-registry'
+import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
+import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import {
   INITIAL_BROWSER_OVERLAY_VIEWPORT,
   type BrowserOverlayViewport

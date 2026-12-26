@@ -18,20 +18,21 @@ function emitOptionsReported(
     AcpStructuredSession,
     'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes'
   >,
-  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
+  steering: 'inject' | 'queue' | undefined = session.options.dialect.steerCommand
+    ? session.options.hasSteerCommand
+      ? 'inject'
+      : 'queue'
+    : undefined
 ): void {
-  const { models, modelProvider } = session.options.read()
   onEvent?.({
     type: 'options-reported',
     sessionId: session.sessionId,
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
     reportedOptions: session.options.observedCurrent(session.permissionModes),
-    ...(session.options.dialect.steerCommand
-      ? { steering: session.options.hasSteerCommand ? ('inject' as const) : ('queue' as const) }
-      : {}),
-    // A provider chosen inside this chat need not be the account catalog's provider.
-    ...(!modelProvider ? { catalogListing: { models } } : {})
+    ...(steering ? { steering } : {}),
+    catalogListing: session.options.modelListing.update()
   })
 }
 
@@ -50,6 +51,14 @@ export function reportAcpReadySessionUpdate(
   if (reportsAcpOptions(update) || steeringChanged) {
     emitOptionsReported(session, onEvent)
   }
+}
+
+/** Tells the chat its agent steers, answered after the open. */
+export function reportAcpSteeringConfirmed(
+  session: Parameters<typeof emitOptionsReported>[0],
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  emitOptionsReported(session, onEvent, 'inject')
 }
 
 /** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
@@ -138,6 +147,9 @@ function deliverAcpSessionEvent(
   )
   if (!reattaching) {
     const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
+    if (kind === 'usage_update' && session.options.dialect.usageEndsAgentTurn) {
+      session.lane.agentTurn.finish()
+    }
     // Text/thought chunks never alter background-work trackers, and beforeUpdate already cleared any boundary.
     if (kind !== 'agent_message_chunk' && kind !== 'agent_thought_chunk') {
       session.turns?.syncQueueBoundary()

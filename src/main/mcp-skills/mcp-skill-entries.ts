@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { parse as parseYaml } from 'yaml'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export const MCP_SKILLS_EXTENSION = 'io.modelcontextprotocol/skills'
 const MAX_SKILL_BYTES = 16 * 1024 * 1024
@@ -26,12 +27,8 @@ export class McpSkillVerificationError extends Error {
   override name = 'McpSkillVerificationError'
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 export function record(value: unknown): Record<string, unknown> | null {
-  return isRecord(value) ? value : null
+  return isPlainRecord(value) ? value : null
 }
 
 export function stringRecord(value: unknown): Record<string, string> {

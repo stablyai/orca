@@ -1,4 +1,4 @@
-import type { PtySpawnSizeSeed } from '../spawn/spawn-options-assembly'
+import type { PtySpawnSizeSeed } from '../spawn/spawn-size-seed'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
@@ -18,7 +18,7 @@ import { noCodexResumeLaunch, type CodexResumeLaunch } from '../host-env/codex-r
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { localProvider } from '../provider/registry'
+import { localProvider } from '../../../providers/pty/registry'
 import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'
@@ -105,6 +105,7 @@ export type PtyIpcSpawnState = {
   selectedCodexHomePath: string | null
   spawnEnv: Record<string, string> | undefined
   spawnOptions: PtySpawnOptions
+  applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   combinedEnvToDelete: string[] | undefined
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean

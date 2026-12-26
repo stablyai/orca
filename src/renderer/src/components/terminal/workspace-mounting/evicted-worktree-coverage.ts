@@ -1,12 +1,12 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
-import { clearPreservedParkedWatcherEviction } from '../../terminal-pane/parking/output-watchers/parked-watcher-eviction-preservation'
+import { clearPreservedParkedWatcherEviction } from '@/store/terminals/parking/parked-watcher-eviction-preservation'
 import {
   applyBackgroundMountTabRestriction,
   BackgroundMountTabOwners,
   revealActivationDeferredTabs
-} from './background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import {
   forgetEvictedWorktreeForCoverage,
   syncWorktreeTabIndexIfChanged,
@@ -14,7 +14,7 @@ import {
   type CoverageSnapshot,
   type EvictedWorktreeCoverageTracker
 } from './evicted-worktree-coverage-tracker'
-import { MountedTerminalWorktrees } from './split-group-mount'
+import { MountedTerminalWorktrees } from '@/store/terminals/mounting/split-group-mount'
 import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 

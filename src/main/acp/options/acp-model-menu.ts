@@ -9,6 +9,7 @@ import { acpModelProviderMenu } from './acp-model-provider'
 export {
   acpChatModel,
   acpConcreteModelId,
+  acpGroupedSelection,
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'

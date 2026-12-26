@@ -53,6 +53,7 @@ type AutomationEditorPromptEditorProps = Pick<
   React.AriaAttributes,
   'aria-invalid' | 'aria-describedby'
 > & {
+  promptRef?: React.Ref<{ focus: () => void }>
   value: string
   placeholder: string
   ariaLabel: string
@@ -61,6 +62,7 @@ type AutomationEditorPromptEditorProps = Pick<
 }
 
 export function AutomationEditorPromptEditor({
+  promptRef,
   value,
   placeholder,
   ariaLabel,
@@ -70,6 +72,7 @@ export function AutomationEditorPromptEditor({
 }: AutomationEditorPromptEditorProps): React.JSX.Element {
   const typography = useEditorTypography()
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
+  React.useImperativeHandle(promptRef, () => ({ focus: () => editorRef.current?.focus() }), [])
   const contentRef = useRef(value)
   const lastSyncedContentRef = useRef(value)
   const isApplyingProgrammaticContentRef = useRef(false)

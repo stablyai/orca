@@ -55,8 +55,3 @@ export function ownRetainedString(value: string): string {
   }
   return resolveCopyString()(value)
 }
-
-/** Test-only: drop the memoized copier so a fallback path can be exercised. */
-export function resetOwnRetainedStringCopier(): void {
-  copyString = null
-}

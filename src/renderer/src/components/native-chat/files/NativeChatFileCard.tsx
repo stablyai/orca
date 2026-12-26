@@ -5,7 +5,7 @@ import { cn } from '@/lib/class-names'
 import {
   uploadProgressPercent,
   type NativeChatStagedUploadState
-} from '../drafts/native-chat-staged-uploads'
+} from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import { NativeChatUploadProgressRing } from './NativeChatUploadProgressRing'
 
 export const NativeChatComposerHostOfflineContext = createContext<{
@@ -28,6 +28,7 @@ export function NativeChatFileCard({
   variant,
   path,
   name,
+  hoverName = name,
   detail,
   meta,
   uploadState,
@@ -36,6 +37,8 @@ export function NativeChatFileCard({
   variant: 'row' | 'card'
   path: string
   name: string
+  /** What hovering an inert card shows, when the name alone is ambiguous. */
+  hoverName?: string
   /** The directory shown after the name in a row. */
   detail?: string
   meta: ReactNode
@@ -67,7 +70,7 @@ export function NativeChatFileCard({
       {row ? (
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
           {/* The directory gives way first, then the name; meta stays whole at the end so counts align. */}
-          <span className="min-w-0 truncate font-mono">
+          <span className="min-w-0 truncate">
             <span className="text-chat-foreground">{name}</span>
             {detail ? <span className="ml-2">{detail}</span> : null}
           </span>
@@ -95,7 +98,7 @@ export function NativeChatFileCard({
   )
   if (!action) {
     const uploadProgress = uploadProgressPercent(uploadState)
-    const title = uploadProgress !== undefined ? `${name} (${uploadProgress}%)` : name
+    const title = uploadProgress !== undefined ? `${name} (${uploadProgress}%)` : hoverName
     return (
       <div className={className} aria-disabled title={title}>
         {content}

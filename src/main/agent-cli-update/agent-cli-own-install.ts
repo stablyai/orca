@@ -1,14 +1,14 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { access, readFile, realpath } from 'node:fs/promises'
+import { access, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
-import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { packagedCommandFile } from '../../shared/shell/command-resolution/packaged-command-file'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import { installedManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
@@ -18,6 +18,7 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { agentCliPackageManager, type AgentCliPackageManager } from './agent-cli-package-manager'
 import { systemPackageFor } from './agent-cli-system-package'
 import { nixConfigurationPackage } from './agent-cli-nix-configuration'
@@ -52,6 +53,8 @@ export type OwnAgentCli = {
   realPath: string
   /** The npm or bun that owns it, when its own link leads to it. */
   packageManager?: AgentCliPackageManager
+  /** On Windows, the npm prefix that holds both its shim and its package; PATH's npm may use another. */
+  windowsNpmPrefix?: string
   env: Record<string, string>
   /** The command name the user types. */
   command: string
@@ -66,21 +69,12 @@ export type OwnAgentCli = {
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z]\//i
 
-// A package manager's .cmd shim names the file it runs; a hand-written wrapper is the installed file itself.
-async function packagedFile(
-  program: string,
-  knownRealPath?: string | null
-): Promise<string | null> {
-  const realPath =
-    knownRealPath !== undefined ? knownRealPath : await realpath(program).catch(() => null)
-  if (!realPath || !/\.cmd$/i.test(realPath)) {
-    return realPath
+function windowsNpmPrefixOf(shim: string | null, realPath: string): string | undefined {
+  if (!shim || !/\.cmd$/i.test(shim)) {
+    return undefined
   }
-  const shim = parseWindowsCmdShim(await readFile(realPath, 'utf8').catch(() => ''))
-  if (!shim) {
-    return realPath
-  }
-  return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
+  const folder = win32.dirname(shim)
+  return /^node_modules\\/i.test(win32.relative(folder, realPath)) ? folder : undefined
 }
 
 async function installedFile(
@@ -91,9 +85,9 @@ async function installedFile(
 ): Promise<string | null> {
   if (programRealPath && isMiseShim(program, programRealPath, env)) {
     const target = await miseShimTarget(program, await findMise(), env)
-    return target ? packagedFile(target) : programRealPath
+    return target ? packagedCommandFile(target) : programRealPath
   }
-  return packagedFile(program, programRealPath)
+  return packagedCommandFile(program, programRealPath)
 }
 
 export async function findOwnAgentCli(
@@ -111,7 +105,7 @@ export async function findOwnAgentCli(
   // ACP chats also search their installers' folders after PATH.
   const command = spec?.command ?? agent
   const pathEnv = [
-    env.PATH ?? env.Path,
+    readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
     ...(spec?.installDirectories({ env, homePath: homePath ?? homedir() }) ?? [])
   ]
     .filter(Boolean)
@@ -142,7 +136,7 @@ export async function findOwnAgentCli(
           }))
   const volta = await voltaShim(agent, program, programRealPath ?? '', env)
   const realPath =
-    (volta && (await packagedFile(volta.target))) ??
+    (volta && (await packagedCommandFile(volta.target))) ??
     (await installedFile(program, programRealPath, findMise, env))
   // Orca's own copies live in its data folder and update without asking.
   if (
@@ -161,13 +155,19 @@ export async function findOwnAgentCli(
           program,
           realPath,
           // The PATH the command was found on, as the lookup falls back to Orca's own.
-          effectivePathEnv ?? process.env.PATH ?? process.env.Path ?? ''
+          effectivePathEnv ??
+            readWindowsDiscoveryPath(process.env) ??
+            process.env.PATH ??
+            process.env.Path ??
+            ''
         )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
+  const windowsNpmPrefix = windowsNpmPrefixOf(programRealPath, realPath)
   return {
     program,
     realPath,
     ...(packageManager ? { packageManager } : {}),
+    ...(windowsNpmPrefix ? { windowsNpmPrefix } : {}),
     env,
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
@@ -190,7 +190,15 @@ const managedElsewhere = (realPath: string): boolean =>
 // Native Claude Code on macOS may run from a signed App Management-protected .app;
 // `claude update` adds a sibling bundle and repoints the version link.
 const CLAUDE_MACOS_NATIVE_BUNDLE =
-  /^(.*\/claude\/versions)\/bundles\/[^/]+\/claude\.app\/Contents\/MacOS\/claude$/
+  /^(.*\/claude\/versions)\/bundles\/([^/]+)\/claude\.app\/Contents\/MacOS\/claude$/
+
+export function claudeMacBundleVersion(realPath: string): string | undefined {
+  const bundle = process.platform === 'darwin' && CLAUDE_MACOS_NATIVE_BUNDLE.exec(realPath)
+  if (!bundle || bundle[1] !== join(homedir(), '.local/share/claude/versions')) {
+    return undefined
+  }
+  return /^(\d+\.\d+\.\d+)@[\w.-]+$/.exec(bundle[2])?.[1]
+}
 
 function installDirectoriesToCheck(realPath: string, platform: NodeJS.Platform): readonly string[] {
   const claudeVersions =

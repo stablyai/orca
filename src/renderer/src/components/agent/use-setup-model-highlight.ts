@@ -4,7 +4,6 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 export function captureSetupModelEnter(
   event: KeyboardEvent<HTMLDivElement>,
   enterPick: RefObject<boolean>,
-  selectMode: boolean,
   confirmCurrent?: () => void
 ): void {
   const target = event.target
@@ -13,7 +12,7 @@ export function captureSetupModelEnter(
     !(target instanceof HTMLButtonElement) &&
     !(target instanceof Element && target.closest('[data-slot="select-content"]')) &&
     !isImeOwnedKeyboardEvent(event)
-  enterPick.current = selectMode && enter
+  enterPick.current = enter
   if (
     enter &&
     confirmCurrent &&

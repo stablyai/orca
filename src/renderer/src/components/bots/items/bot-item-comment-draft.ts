@@ -1,17 +1,19 @@
 // An item's comment box draft, kept in chat's draft store so it outlives the box.
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
-} from '../../native-chat/drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import {
+  createBotItemReplyTargetHook,
   putBackBotItemReplyTarget,
   type BotItemReplyTargetStore
-} from '../../../../../shared/bots/bot-item-reply-target'
+} from '../../../../../shared/bots/items/bot-item-reply-target'
 
 export function botItemCommentDraftScope(bot: BotRef, uid: string): string {
   return `bot-item-comment:${botRefKey(bot)}:${uid}`
@@ -22,6 +24,23 @@ export const botItemReplyTargetDrafts: BotItemReplyTargetStore = {
   read: readNativeChatDraftCache,
   write: (key, value) => writeNativeChatDraftCache(key, value),
   subscribe: subscribeToNativeChatComposerDraft
+}
+
+export const useBotItemReplyTarget = createBotItemReplyTargetHook(
+  { useCallback, useLayoutEffect, useRef, useSyncExternalStore },
+  botItemReplyTargetDrafts
+)
+
+/** Words or an attachment alike start a comment draft. */
+export function useBotItemCommentDraftEmpty(boxScope: string): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeToNativeChatComposerDraft(boxScope, listener),
+    [boxScope]
+  )
+  return useSyncExternalStore(subscribe, () => {
+    const box = readNativeChatComposerDraft(boxScope)
+    return box.text.trim() === '' && box.images.length === 0
+  })
 }
 
 /** Puts a dropped comment's words back in the box, unless the owner has typed or attached since. */
