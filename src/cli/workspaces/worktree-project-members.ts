@@ -231,11 +231,13 @@ function selectProjectMembers(
     : gitMembers
   const resolveMember = (flag: MemberFlag, selector: string) =>
     resolveSingleMemberSelector(flag, selector, project, setup, allMembers, orderedGitMembers)
-  const selectedIds =
+  // Bases alone still send the full list: the host refuses one that changed, but ignores a stray base.
+  const selectedIds = new Set(
     requested.members.length > 0
-      ? new Set(requested.members.map((selector) => resolveMember('--member', selector)))
-      : undefined
-  if (anchor && selectedIds && !selectedIds.has(anchor.id)) {
+      ? requested.members.map((selector) => resolveMember('--member', selector))
+      : orderedGitMembers.map((member) => member.id)
+  )
+  if (anchor && !selectedIds.has(anchor.id)) {
     throw new RuntimeClientError(
       'invalid_argument',
       `Repository "${anchor.displayName}" (${anchor.id}) is the required Git root of project "${project.displayName}" and must be included when passing --member.`
@@ -253,7 +255,7 @@ function selectProjectMembers(
       )
     }
     const memberId = resolveMember('--member-base', selector)
-    if (selectedIds && !selectedIds.has(memberId)) {
+    if (!selectedIds.has(memberId)) {
       throw new RuntimeClientError(
         'invalid_argument',
         `--member-base "${selector}" is not in this workspace. Add --member id:${memberId} or remove it.`
@@ -269,13 +271,9 @@ function selectProjectMembers(
   }
   const rootBaseBranch = anchor && baseBranches.get(anchor.id)
   return {
-    ...(selectedIds
-      ? {
-          selectedGitMemberIds: orderedGitMembers
-            .filter((member) => selectedIds.has(member.id))
-            .map((member) => member.id)
-        }
-      : {}),
+    selectedGitMemberIds: orderedGitMembers
+      .filter((member) => selectedIds.has(member.id))
+      .map((member) => member.id),
     ...(baseBranches.size > 0 ? { memberBaseBranches: Object.fromEntries(baseBranches) } : {}),
     ...(rootBaseBranch ? { rootBaseBranch } : {})
   }

@@ -72,7 +72,7 @@ type WorkerStartFields = {
   terminal?: string
   workspace?: string
   baseRef?: string
-  repositories?: { name: string; baseRef?: string }[]
+  repositories?: { id: string; name: string; baseRef?: string }[]
   failedStage?: string
   lastError?: string
   warning?: string

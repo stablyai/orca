@@ -5,6 +5,7 @@ import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/fla
 import { findProjectSetups, setupHostId } from '../../projects/project-selector'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
+import { readRetryRequestFlag } from '../recovery/retry-request-flag'
 import {
   readStatusCapabilities,
   selectsProjectMembers
@@ -48,6 +49,18 @@ export async function resolveWorkerStartRepoTarget(
       '--project, --member and --member-base apply only to new-child or new-top-level worktrees.'
     )
   }
+  try {
+    return await resolveProjectTarget(projectSelector, flags, client)
+  } catch (error) {
+    throw explainRefusedReplay(error, flags)
+  }
+}
+
+async function resolveProjectTarget(
+  projectSelector: string,
+  flags: Map<string, string | boolean>,
+  client: RuntimeClient
+): Promise<WorkerStartRepoTarget> {
   const { setups } = (await client.call<{ setups: ProjectHostSetup[] }>('projectHostSetup.list'))
     .result
   const setup = (await findProjectSetups(client, setups, projectSelector)).find(
@@ -72,28 +85,47 @@ export async function resolveWorkerStartRepoTarget(
   }
 }
 
+/** A refused replay says nothing about the start it repeats, which may have made its worktree. */
+function explainRefusedReplay(error: unknown, flags: Map<string, string | boolean>): unknown {
+  const requestId = readRetryRequestFlag(flags)
+  if (!requestId || !(error instanceof RuntimeClientError)) {
+    return error
+  }
+  return new RuntimeClientError(
+    error.code,
+    `${error.message} This only stopped the replay; the earlier start may have succeeded. Run \`orca orchestration request-show --request ${requestId}\` before starting this Task again, and keep the same --retry-request ID.`,
+    { orchestrationRequestId: requestId, requestSent: false }
+  )
+}
+
 /** Checked on the connection that sends the start: an older host would check out every repository. */
 export function workerStartMemberCheck(
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  flags: Map<string, string | boolean>
 ): Pick<RuntimeCallOptions, 'requestSelection'> | undefined {
   if (!selectsProjectMembers(params)) {
     return undefined
   }
   return {
     requestSelection: {
+      separateSocketRefusal:
+        "worker-start --member and --member-base can't go through a paired machine's WSL host. Nothing was sent; run it inside that WSL host.",
       paramsForStatus(raw) {
         if (
           !readStatusCapabilities(raw)?.includes(
             ORCHESTRATION_WORKER_START_MEMBERS_RUNTIME_CAPABILITY
           )
         ) {
-          throw new RuntimeClientError(
-            'incompatible_runtime',
-            'The Orca running the worker is too old for worker-start --member or --member-base. Update or restart it and try again. Nothing was sent.',
-            {
-              requestSent: false,
-              requires: ORCHESTRATION_WORKER_START_MEMBERS_RUNTIME_CAPABILITY
-            }
+          throw explainRefusedReplay(
+            new RuntimeClientError(
+              'incompatible_runtime',
+              'The Orca running the worker is too old for worker-start --member or --member-base. Update or restart it and try again. Nothing was sent.',
+              {
+                requestSent: false,
+                requires: ORCHESTRATION_WORKER_START_MEMBERS_RUNTIME_CAPABILITY
+              }
+            ),
+            flags
           )
         }
         return params

@@ -102,9 +102,9 @@ export function createdWorktreeField(
 /** The checkouts of a created Multi-Repo Project workspace; absent for one repository. */
 export function createdWorktreeRepositories(
   effects: unknown[] | undefined
-): { name: string; baseRef?: string }[] | undefined {
+): { id: string; name: string; baseRef?: string }[] | undefined {
   const created = effects?.find(
-    (effect): effect is { repositories: { name: string; baseRef?: string }[] } =>
+    (effect): effect is { repositories: { id: string; name: string; baseRef?: string }[] } =>
       typeof effect === 'object' &&
       effect !== null &&
       'repositories' in effect &&

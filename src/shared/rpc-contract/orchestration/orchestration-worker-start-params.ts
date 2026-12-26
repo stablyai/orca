@@ -73,6 +73,14 @@ export const WorkerStartParams = lazyZodSchema(() =>
           message: "--member and --member-base can't be combined with --on"
         })
       }
+      const selected = params.selectedGitMemberIds ?? []
+      if (Object.keys(params.memberBaseBranches ?? {}).some((id) => !selected.includes(id))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['memberBaseBranches'],
+          message: 'Every member base branch must name a repository in selectedGitMemberIds'
+        })
+      }
       if (!params.task && !params.spec) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

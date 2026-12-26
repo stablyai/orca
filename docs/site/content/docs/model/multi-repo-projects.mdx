@@ -39,7 +39,7 @@ In the CLI, repeat `--member` to choose repositories for one workspace. For exam
 
 To start a repository from another ref for one workspace, repeat `--member-base <member>=<ref>`, such as `--member-base api=origin/release`. It wins over `--base-branch` and the project default.
 
-When the project's root is a Git repository, `orca orchestration worker-start --worktree new-child --project example-app --member example-app --member api` starts a supervised worker the same way. The receipt lists the repositories it checked out; one shown without a base ref started from its current branch. It uses the project as set up on the computer running Orca, so it can't be combined with `--on`. When the root is a plain folder, create the workspace first, then pass it to `worker-start --worktree`.
+When the project's root is a Git repository, `orca orchestration worker-start --spec "Add pagination" --agent codex --worktree new-child --project example-app --member example-app --member api` starts a supervised worker the same way. The receipt lists the repositories it checked out; one shown without a base ref started from its current branch or that branch's upstream. It uses the project as set up on the computer running Orca, so it can't be combined with `--on`. When the root is a plain folder, create the workspace first, then pass it to `worker-start --worktree`.
 
 Choose a member by name, path, or ID. If a selector matches several members, use `--member id:<member-id>`. The execution host must support member selection and manage the project locally.
 

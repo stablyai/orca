@@ -37,7 +37,7 @@ export type WorkerEffect = {
   /** Ref a created worktree's branch started from. */
   baseRef?: string
   /** Every repository checked out in a created Multi-Repo Project workspace. */
-  repositories?: { name: string; baseRef?: string }[]
+  repositories?: { id: string; name: string; baseRef?: string }[]
   state?: string
   tabId?: string
   leafId?: string

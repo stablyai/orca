@@ -107,7 +107,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       flags,
       'orchestration.workerStart',
       params,
-      workerStartMemberCheck(params)
+      workerStartMemberCheck(params, flags)
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {

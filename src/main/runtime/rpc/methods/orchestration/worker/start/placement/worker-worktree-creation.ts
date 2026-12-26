@@ -246,13 +246,19 @@ export async function createWorkerWorktree(args: {
         }
   })
   const terminalHandle = created.startupTerminal?.handle
-  const repositories = created.worktree.taskFolderMembers
-    ?.filter((member) => member.kind === 'git')
-    .map(({ displayName, checkoutPath, baseRef }) => ({
-      name: displayName,
-      // The root repository's ref is recorded on the worktree itself.
-      baseRef: checkoutPath === created.worktree.path ? created.worktree.baseRef : baseRef
-    }))
+  const { path: rootPath, baseRef: rootBaseRef } = created.worktree
+  const [onlyMemberId] = params.selectedGitMemberIds ?? []
+  const repositories =
+    created.worktree.taskFolderMembers
+      ?.filter((member) => member.kind === 'git')
+      .map(({ memberId, displayName, checkoutPath, baseRef }) => ({
+        id: memberId,
+        name: displayName,
+        // The root repository's ref is recorded on the worktree itself.
+        baseRef: checkoutPath === rootPath ? rootBaseRef : baseRef
+      })) ??
+    // Choosing only the root makes an ordinary worktree, with no task folder.
+    (onlyMemberId ? [{ id: onlyMemberId, name: repo.displayName, baseRef: rootBaseRef }] : [])
   effects.push({
     kind: 'worktree',
     action,
@@ -261,7 +267,7 @@ export async function createWorkerWorktree(args: {
     createdAt: created.worktree.createdAt ?? Date.now(),
     hostScope: repoWorktreeHostScope(repo),
     baseRef: created.worktree.baseRef,
-    ...(repositories?.length ? { repositories } : {})
+    ...(repositories.length ? { repositories } : {})
   })
   db.workerStages.recordWorkerStage({
     dispatchId,
