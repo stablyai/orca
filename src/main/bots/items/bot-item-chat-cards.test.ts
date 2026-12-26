@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { buildPromptKeyboard } from '../../telegram/telegram-prompt-format'
 import type { BotItemChatOrigin } from './bot-item-chat-card-sql'
 import {
@@ -118,7 +118,8 @@ const tap = (key: string, index: number, more: Partial<BotItemCardTap> = {}): Bo
   role: 'owner',
   ...more
 })
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+// Every step here resolves in-process, so one turn of the event loop runs all of them.
+const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('item question cards in a Feishu / Lark or Telegram chat', () => {
   it('posts only into the chat a person started the item in', async () => {

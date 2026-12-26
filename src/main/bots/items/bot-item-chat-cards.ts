@@ -1,15 +1,15 @@
 // Shows an item's Needs you question as one card in the Feishu / Lark or Telegram chat a person
 // started the item in, keeps that card current, and records a tap on it. What was posted is kept on
 // the item (bot-item-chat-card-sql.ts), so an older card still closes and answers after a restart.
-import { unwrapLocalLinks } from '../../../shared/markdown/unwrap-local-links'
-import { botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
+import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
+import { botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
 import {
   botItemEventId,
   formatBotItemNumber,
   parseBotItemEventId
-} from '../../../shared/bots/items/bot-items'
-import type { Bot } from '../../../shared/bot-types'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
+} from '#shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import {
   fitOptionMeanings,
   optionMeanings

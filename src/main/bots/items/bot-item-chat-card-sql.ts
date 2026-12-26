@@ -1,6 +1,6 @@
 // An item's chat card, kept on its `made` event: the chat it was started in and the message posted there.
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type SyncDatabase from '../../sqlite/sync-database'
 
 const Id = lazyZodSchema(() => z.string().min(1).max(256))
