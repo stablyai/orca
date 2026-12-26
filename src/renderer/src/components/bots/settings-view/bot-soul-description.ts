@@ -63,8 +63,12 @@ function newestTicket(): {
 
 /** The bot's description: the first paragraph of its SOUL.md, read on its host. It follows every
  *  save made here (Settings' Soul field or SOUL.md's editor tab), reads again when Orca regains
- *  focus (the bot or another app may have changed it), and when the host comes back. */
-export function useBotSoulDescription(listedHome: BotHome | null): string | null {
+ *  focus (the bot or another app may have changed it), and when the host comes back. While
+ *  `skipHostReads` is set, it keeps the last text without reading. */
+export function useBotSoulDescription(
+  listedHome: BotHome | null,
+  skipHostReads = false
+): string | null {
   const t = useTranslate()
   const [read, setRead] = useState<{ key: string; description: string } | null>(null)
   const home = useStableBotHome(listedHome)
@@ -72,7 +76,7 @@ export function useBotSoulDescription(listedHome: BotHome | null): string | null
   // A disconnected host can't be read; coming back reads again, so a read that failed while it was down recovers.
   const offline = useBotHostOffline(listedHome?.bot.hostId ?? 'local')
   useEffect(() => {
-    if (!home || key === null || offline) {
+    if (!home || key === null || offline || skipHostReads) {
       return
     }
     // Every read and save takes a ticket, so only the newest one sets the text.
@@ -119,7 +123,7 @@ export function useBotSoulDescription(listedHome: BotHome | null): string | null
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, onEditorSaved)
       window.removeEventListener('focus', readSoul)
     }
-  }, [home, key, offline])
+  }, [home, key, offline, skipHostReads])
   const description = key !== null && read?.key === key ? read.description : null
   // Why: a template's purpose is saved in English; it reads in the UI language until the owner rewrites it.
   return description === null ? null : botTemplateText(description, t)
