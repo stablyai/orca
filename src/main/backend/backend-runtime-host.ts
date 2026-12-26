@@ -119,6 +119,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       userDataPath: config.paths.userData,
       supervised: true,
       initializeHomeWorkspace: true,
+      desktopProfile: true,
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',

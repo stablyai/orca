@@ -51,6 +51,8 @@ export function getProjectRemoteDisplay(repo: RemoteRepo): ProjectRemoteDisplay 
   const slash = normalized.indexOf('/')
   const host = slash > 0 ? normalized.slice(0, slash) : normalized
   const slug = slash > 0 ? normalized.slice(slash + 1) : normalized
+  const webBaseUrl = parseRemoteRepo(remoteUrl)?.webBaseUrl ?? `https://${normalized}`
+  const webOrigin = repo.gitRemoteIdentity?.webOrigin
   const isGitLab = host === 'gitlab.com' || host.startsWith('gitlab.')
   return {
     provider: isGitLab ? 'gitlab' : 'other',
@@ -59,6 +61,6 @@ export function getProjectRemoteDisplay(repo: RemoteRepo): ProjectRemoteDisplay 
     name: null,
     host: host === 'gitlab.com' ? null : host,
     // The identity key drops the scheme and port that self-hosted http(s) forges need.
-    webUrl: parseRemoteRepo(remoteUrl)?.webBaseUrl ?? `https://${normalized}`
+    webUrl: webOrigin ? webBaseUrl.replace(/^https?:\/\/[^/]+/, () => webOrigin) : webBaseUrl
   }
 }

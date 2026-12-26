@@ -1,11 +1,11 @@
 import { useAppStore } from '@/store/index'
 import { renameRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { requestEditorSaveQuiesce } from '@/components/editor/autosave/editor-autosave'
+import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
 import {
   beginEditorPathMove,
   settleEditorPathMove
-} from '@/components/editor/file-ownership/editor-path-move-inflight'
+} from '@/lib/editor/file-operations/editor-path-move-inflight'
 import {
   followsWorkingFileMove,
   remapOpenEditorTabsForPathChange

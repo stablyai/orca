@@ -7,7 +7,7 @@ import { durableWriteTempPath, writeTempFileDurable } from '../../filesystem/dur
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import { readAllWorktreeMetaForRepo } from '../../persistence/host-qualified-worktree-meta'
-import { sessionWorktreeIdsForRepo } from './session-worktree-ids-for-repo'
+import { createSessionWorktreeLookup } from './session-worktree-ids-for-repo'
 import { rekeyStoredWindowsSeparatorWorktreeIds } from './windows-separator-worktree-meta'
 
 const exists = (path: string): Promise<boolean> =>
@@ -52,13 +52,14 @@ export async function rekeyWindowsSeparatorWorktreesAtStartup(
 
 /** Earlier versions renamed a distro repo's `C:\…` history to the `C:/…` hash, whose id no listing uses. */
 function renamedDistroRepoHistories(store: Store): [string, string][] {
+  const sessionIdsForRepo = createSessionWorktreeLookup(store)
   return store.getRepos().flatMap((repo) => {
     if (!isWslUncPath(repo.path)) {
       return []
     }
     const ids = new Set([
       ...Object.keys(readAllWorktreeMetaForRepo(store, repo)),
-      ...sessionWorktreeIdsForRepo(store, repo.id)
+      ...sessionIdsForRepo(repo.id)
     ])
     return [...ids].flatMap((id): [string, string][] =>
       /^[A-Za-z]:\\/.test(splitWorktreeId(id)?.worktreePath ?? '')
@@ -105,14 +106,17 @@ async function prependShellHistory(from: string, to: string): Promise<void> {
     if (!newer.subarray(0, older.length).equals(older)) {
       const newline = older.length > 0 && older.at(-1) !== 0x0a ? '\n' : ''
       const temp = durableWriteTempPath(target)
-      await writeTempFileDurable(temp, Buffer.concat([older, Buffer.from(newline), newer]), 0o600)
-      const now = await stat(target)
-      if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) {
-        // A live shell wrote meanwhile; the next start tries again.
-        await rm(temp, { force: true })
-        continue
+      try {
+        await writeTempFileDurable(temp, Buffer.concat([older, Buffer.from(newline), newer]), 0o600)
+        const now = await stat(target)
+        if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) {
+          // A live shell wrote meanwhile; the next start tries again.
+          continue
+        }
+        await rename(temp, target)
+      } finally {
+        await rm(temp, { force: true }).catch(() => {})
       }
-      await rename(temp, target)
     }
     await rm(source, { force: true })
   }

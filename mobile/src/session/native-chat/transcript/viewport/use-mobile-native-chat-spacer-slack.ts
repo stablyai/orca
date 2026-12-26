@@ -1,7 +1,7 @@
 import { useInsertionEffect, useState } from 'react'
 import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
 
-export type MobileNativeChatSpacerSlack = {
+type MobileNativeChatSpacerSlack = {
   /** Before anything reads the new layout: rows shorter than their estimate must not clamp the scroll. */
   reserve: (spacer: number) => void
   /** Each layout before paint; true when rows drawn below the reader need a scroll write to keep the place. */

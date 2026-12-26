@@ -25,7 +25,7 @@ import {
   splitWorktreeIdForFilesystem
 } from '../../../shared/worktree/id'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
+import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'

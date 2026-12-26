@@ -8,21 +8,28 @@
 import type { ClosedTerminalTabTombstone } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
+  holdsUnsavedText,
   unsavedDraftFiles,
   withUnsavedTexts
 } from '../../../../shared/workspace-session/repeated-editor-files'
 import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
-import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
 import type { WslMoveRewriteScope } from './wsl-move-rewrite-scope'
+import { wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
 
-type ViewStateScope = Pick<WslMoveRewriteScope, 'inScope' | 'worktreeId' | 'path'> & {
+type ViewStateScope = Pick<
+  WslMoveRewriteScope,
+  'inScope' | 'isShownWorktree' | 'worktreeId' | 'path'
+> & {
   /** The environment the moved files open under on this desktop: their editor ids name it. */
   destinationEnvironmentId: string
 }
 
 type LocalViewState = Pick<
   WorkspaceSessionState,
-  'openFilesByWorktree' | 'markdownFrontmatterVisible' | 'closedTerminalTabTombstonesByTabId'
+  | 'openFilesByWorktree'
+  | 'activeFileIdByWorktree'
+  | 'markdownFrontmatterVisible'
+  | 'closedTerminalTabTombstonesByTabId'
 >
 
 /** `seed` with this desktop's view state of `seededWorkspaceIds` laid over it; null if unchanged. */
@@ -39,7 +46,7 @@ export function withWslMoveSeededViewState(
     const hostKey = scope.worktreeId(owner)
     return seededWorkspaceIds.has(hostKey) ? hostKey : null
   }
-  const drafts = withDrafts(seed, local, scope, seeded)
+  const drafts = withDrafts(seed, local, scope, seededWorkspaceIds)
   const frontmatter = withFrontmatter(seed, local, scope, seeded)
   const tombstones = withClosedTabTombstones(seed, local, seeded)
   if (!drafts && !frontmatter && !tombstones) {
@@ -59,37 +66,26 @@ function withDrafts(
   seed: WorkspaceSessionState,
   local: LocalViewState,
   scope: ViewStateScope,
-  seeded: SeededKey
+  seededWorkspaceIds: ReadonlySet<string>
 ): WorkspaceSessionState['openFilesByWorktree'] | null {
   const openFilesByWorktree = { ...seed.openFilesByWorktree }
   let changed = false
-  for (const [owner, files] of Object.entries(local.openFilesByWorktree ?? {})) {
-    const hostKey = seeded(owner)
-    if (!hostKey) {
+  for (const [hostKey, edits] of Object.entries(wslMoveUnsavedEdits(local, scope))) {
+    if (!seededWorkspaceIds.has(hostKey)) {
       continue
     }
-    for (const file of files) {
-      const texts = unsavedDraftFiles([file]).filter((text) => !isHostBoundOpenFile(text))
-      if (texts.length === 0) {
-        continue
+    openFilesByWorktree[hostKey] = (openFilesByWorktree[hostKey] ?? []).map((held) => {
+      const edit = edits.find((file) => file.filePath === held.filePath)
+      if (!edit || holdsUnsavedText(held)) {
+        return held
       }
-      const hostPath = scope.path(file.filePath)
-      const held = openFilesByWorktree[hostKey] ?? []
-      const index = held.findIndex(
-        (entry) => entry.filePath === hostPath && entry.dirtyDraftContent === undefined
-      )
-      if (index === -1) {
-        continue
-      }
-      const next = [...held]
-      // Owned by the host now, as the SSH move's draft rename makes it, so saves reach the host.
-      next[index] = withUnsavedTexts(
-        { ...held[index]!, runtimeEnvironmentId: scope.destinationEnvironmentId },
-        texts
-      )
-      openFilesByWorktree[hostKey] = next
       changed = true
-    }
+      // Owned by the host now, as the SSH move's draft rename makes it, so saves reach the host.
+      return withUnsavedTexts(
+        { ...held, runtimeEnvironmentId: scope.destinationEnvironmentId },
+        unsavedDraftFiles([edit])
+      )
+    })
   }
   return changed ? openFilesByWorktree : null
 }

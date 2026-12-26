@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
+import { repositoryRootHref } from '@/lib/editor/markdown/markdown-internal-links'
 import { resolveImageAbsolutePath } from '../markdown/link-routing/markdown-preview-links'
 import { readLocalImagePreview } from './local-image-src-reader'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import {
+  beginLocalImageRead,
   blobUrlCache,
   cacheLocalImageBlob,
+  finishLocalImageRead,
+  getCachedLocalImageBytes,
+  getCurrentLocalImageUrl,
   getLocalImageCacheGeneration,
   getLocalImageRetryRevision,
   inFlightBlobUrlLoads,
-  isImmutableLocalImageCacheKey,
   isPendingLocalImageRevocation,
   retryLocalImage,
   touchLocalImageCache,
@@ -90,15 +94,9 @@ export function useLocalImageSrcResult(
   const cachedSrc = useSyncExternalStore(keySubscribe, () =>
     !externalSrc && cacheKey ? blobUrlCache.get(cacheKey) : undefined
   )
-  const readImage = useEffectEvent((): Promise<string | null> => {
-    if (rawSrc && readBrowserAttachmentFile(rawSrc)) {
-      return loadLocalImageAbsolutePath(rawSrc)
-    }
-    const absolutePath = rawSrc ? resolveImageAbsolutePath(rawSrc, filePath) : null
-    return absolutePath
-      ? loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access)
-      : Promise.resolve(null)
-  })
+  const readImage = useEffectEvent(async (): Promise<string | null> =>
+    rawSrc ? loadLocalImageSrc(rawSrc, filePath, connectionId, runtimeContext, access) : null
+  )
 
   useEffect(() => {
     if (!cacheKey) {
@@ -118,7 +116,7 @@ export function useLocalImageSrcResult(
       setOutcome(undefined)
       return
     }
-    if (blobUrlCache.has(cacheKey)) {
+    if (getCurrentLocalImageUrl(cacheKey)) {
       return
     }
 
@@ -201,25 +199,28 @@ export async function loadLocalImageSrc(
   }
 
   const cacheKey = getLocalImageCacheKey(absolutePath, connectionId, runtimeContext, access)
-  const cached = blobUrlCache.get(cacheKey)
+  const cached = getCurrentLocalImageUrl(cacheKey)
   if (cached) {
     return cached
   }
 
-  return loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access)
+  const rootSrc = repositoryRootHref(rawSrc, filePath, runtimeContext?.worktreePath)
+  const rootPath = rootSrc ? resolveImageAbsolutePath(rootSrc, filePath) : null
+  return loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access, rootPath)
 }
 
 export function loadLocalImageAbsolutePath(
   absolutePath: string,
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext | null,
-  access?: LocalFileAccess
+  access?: LocalFileAccess,
+  rootPath?: string | null
 ): Promise<string | null> {
   if (runtimeContext === null) {
     return Promise.resolve(null)
   }
   const cacheKey = getLocalImageCacheKey(absolutePath, connectionId, runtimeContext, access)
-  const cached = blobUrlCache.get(cacheKey)
+  const cached = getCurrentLocalImageUrl(cacheKey)
   if (cached) {
     return Promise.resolve(cached)
   }
@@ -235,44 +236,55 @@ export function loadLocalImageAbsolutePath(
     return inFlight
   }
 
-  const readGeneration = getLocalImageCacheGeneration()
+  // Every invalidation drops the reads it makes stale; the queue may ask before this one is stored.
+  let loadPromise: Promise<string | null> | undefined = undefined
   const superseded = () =>
-    getLocalImageCacheGeneration() !== readGeneration && !isImmutableLocalImageCacheKey(cacheKey)
-  const loadPromise = enqueueLocalImageLoad(
-    () =>
-      readLocalImagePreview(absolutePath, connectionId, runtimeContext, access).then(
-        async (result) => {
-          if (superseded()) {
-            return null
-          }
-          const hasBinaryBytes = Boolean(result.binaryBytes && result.binaryBytes.byteLength > 0)
-          if (!result.isBinary || (!result.content && !hasBinaryBytes)) {
-            logLocalImageReadFailure(cacheKey, absolutePath, 'not-an-image')
-            return null
-          }
-          const blob = await decodeLocalImageForCache(cacheKey, result, superseded)
-          if (!blob) {
-            return null
-          }
-          const match = await findMatchingLocalImageUrl(cacheKey, blob, superseded)
-          if (superseded()) {
-            return null
-          }
-          const url =
-            match && reclaimLocalImageUrl(cacheKey, match) ? match : URL.createObjectURL(blob)
-          return cacheLocalImageBlob(cacheKey, url, blob.size) ? url : null
+    loadPromise !== undefined && inFlightBlobUrlLoads.get(cacheKey) !== loadPromise
+  loadPromise = enqueueLocalImageLoad(() => {
+    beginLocalImageRead(cacheKey)
+    return readLocalImagePreview(absolutePath, connectionId, runtimeContext, access, rootPath).then(
+      async (result) => {
+        if (superseded()) {
+          return null
         }
-      ),
-    superseded
-  )
+        const hasBinaryBytes = Boolean(result.binaryBytes && result.binaryBytes.byteLength > 0)
+        if (!result.isBinary || (!result.content && !hasBinaryBytes)) {
+          logLocalImageReadFailure(cacheKey, absolutePath, 'not-an-image')
+          return null
+        }
+        const blob = await decodeLocalImageForCache(cacheKey, result, superseded)
+        if (!blob) {
+          return null
+        }
+        const cachedUrl = blobUrlCache.get(cacheKey)
+        const match = await findMatchingLocalImageUrl(
+          cacheKey,
+          blob,
+          superseded,
+          cachedUrl
+            ? { key: cacheKey, url: cachedUrl, bytes: getCachedLocalImageBytes(cacheKey) ?? 0 }
+            : undefined
+        )
+        if (superseded()) {
+          return null
+        }
+        const url =
+          match && (match === blobUrlCache.get(cacheKey) || reclaimLocalImageUrl(cacheKey, match))
+            ? match
+            : URL.createObjectURL(blob)
+        return cacheLocalImageBlob(cacheKey, url, blob.size) ? url : null
+      }
+    )
+  }, superseded)
     .catch((error: unknown) => {
       logLocalImageReadFailure(cacheKey, absolutePath, 'read-error', error)
       return null
     })
-    .finally(() => {
+    .then((url) => {
       if (inFlightBlobUrlLoads.get(cacheKey) === loadPromise) {
-        inFlightBlobUrlLoads.delete(cacheKey)
+        finishLocalImageRead(cacheKey, url)
       }
+      return url
     })
   inFlightBlobUrlLoads.set(cacheKey, loadPromise)
   return loadPromise
@@ -283,7 +295,8 @@ export function acquireLocalImageSrcLease(
   filePath: string,
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext | null,
-  access?: LocalFileAccess
+  access?: LocalFileAccess,
+  onRereadNeeded?: (cachedSrc: string | undefined) => void
 ): (() => void) | undefined {
   const key = getLocalImageSrcCacheKey(rawSrc, filePath, connectionId, runtimeContext, access)
   if (!key) {
@@ -291,5 +304,16 @@ export function acquireLocalImageSrcLease(
   }
   touchLocalImageCache(key)
   pinLocalImageCache(key)
-  return () => unpinLocalImageCache(key)
+  const revision = getLocalImageRetryRevision(key)
+  const unsubscribe =
+    onRereadNeeded &&
+    subscribeToLocalImageCacheKey(key, () => {
+      if (getLocalImageRetryRevision(key) !== revision) {
+        onRereadNeeded(blobUrlCache.get(key))
+      }
+    })
+  return () => {
+    unsubscribe?.()
+    unpinLocalImageCache(key)
+  }
 }

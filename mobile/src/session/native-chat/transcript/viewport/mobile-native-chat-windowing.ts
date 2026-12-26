@@ -23,11 +23,11 @@ import {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 } from './mobile-native-chat-row-heights'
 import { observeMobileNativeChatResize } from './mobile-native-chat-resize-observer'
+import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
 
 export {
   observeMobileNativeChatResize,
@@ -35,7 +35,6 @@ export {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 }
@@ -206,6 +205,8 @@ export function stepMobileNativeChatWindow(
   const aboveScreens = abovePx / s.clientHeight
   const belowScreens = belowPx / s.clientHeight
   const drawAheadPx = DRAW_AHEAD_SCREENS * s.clientHeight
+  // On WebKit a mid-scroll draw needs no scroll write, so a few rows per frame keep heavy ones from stalling a fling.
+  const batch = resting || belowPx <= 0 || !scrollWritesStopMomentum() ? DRAW_BATCH : PREFETCH_BATCH
   let nextFirst = at
   let nextLast = following ? total : end
 
@@ -262,9 +263,7 @@ export function stepMobileNativeChatWindow(
           let acc = 0, trusted = true;
           cursor < total &&
           cursor - end < MAX_EXTEND_ROWS &&
-          (allowUntrusted
-            ? cursor - end < DRAW_BATCH || (trusted && acc < drawAheadPx - belowPx)
-            : trusted && acc < drawAheadPx - belowPx);
+          ((allowUntrusted && cursor - end < batch) || (trusted && acc < drawAheadPx - belowPx));
           cursor += 1
         ) {
           const rowTrusted =
@@ -311,6 +310,8 @@ export function stepMobileNativeChatWindow(
     shouldFetchOlder:
       (at === 0 && s.scrollHeight <= s.clientHeight + 1) ||
       (!following && at <= FETCH_AHEAD_ROWS && aboveScreens < FETCH_REACH_SCREENS),
-    canYield: nextFirst < at && nextLast === end && aboveScreens >= 1.5
+    canYield:
+      (nextFirst < at && nextLast === end && aboveScreens >= 1.5) ||
+      (batch === PREFETCH_BATCH && nextFirst >= at && nextLast === end + batch)
   }
 }

@@ -9,7 +9,7 @@ import {
   TELEGRAM_NUMERIC_ID_PATTERN
 } from '../../shared/connector-bot-telegram-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { connectorStateFolder } from '../bots/profile-state-root'
+import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {

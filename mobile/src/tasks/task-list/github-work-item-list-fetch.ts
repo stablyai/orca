@@ -156,7 +156,7 @@ async function fetchSingleRepoQuery(
       query,
       page: apiPage,
       ...gitHubListCacheParams(requestClient),
-      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
       ...(shouldWakeWslForRepo(wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
     })
     const decoded = githubWorkItemSearchRead.interpret(reply)
@@ -252,7 +252,7 @@ export async function fetchGitHubItemsBatchRequest(
           queries: [...queries],
           page: apiPage,
           ...gitHubListCacheParams(requestClient),
-          // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+          // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
           ...(shouldWakeWslForRepo(options?.wakeWslDistro, repo.path)
             ? { wakeWslDistro: true }
             : {})
