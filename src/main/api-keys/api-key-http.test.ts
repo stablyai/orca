@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
+import type { ApiKeyEntry } from '#shared/api-keys/api-keys-types'
 import {
   attachApiKey,
   checkApiKeyTarget,
