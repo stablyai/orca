@@ -2,7 +2,7 @@
 
 import type { Page } from '@stablyai/playwright-test'
 import type { RuntimeRpcResponse } from '../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { LiveLayoutFeed } from './workspace-layout-oracle-feed'
+import type { LiveLayoutFeed } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-feed'
 
 declare global {
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface

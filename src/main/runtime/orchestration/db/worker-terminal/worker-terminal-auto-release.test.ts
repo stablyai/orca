@@ -37,7 +37,7 @@ beforeEach(async () => {
     }
   })
   setStructuredAgentSessionHost(rig.host)
-  await eventually(() => expect(rig.host.agentRunning(chat)).toBe(true))
+  await eventually(() => expect(rig.host.reads.agentRunning(chat)).toBe(true))
   row = settledChatWorker()
 })
 

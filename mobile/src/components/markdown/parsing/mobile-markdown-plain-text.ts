@@ -1,4 +1,24 @@
-import type { FootnoteReference, Image, ImageReference, Link, LinkReference, Nodes } from 'mdast'
+import type {
+  FootnoteReference,
+  Image,
+  ImageReference,
+  Link,
+  LinkReference,
+  Nodes,
+  PhrasingContent
+} from 'mdast'
+
+export function pushText(nodes: PhrasingContent[], value: string): void {
+  if (!value) {
+    return
+  }
+  const previous = nodes.at(-1)
+  if (previous?.type === 'text') {
+    previous.value += value
+  } else {
+    nodes.push({ type: 'text', value })
+  }
+}
 
 /** The text a node draws, as mdast-util-to-string reads it. */
 export function plainText(node: Nodes): string {
