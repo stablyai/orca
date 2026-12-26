@@ -1,5 +1,6 @@
 /** Chat defaults may fall back; explicit chat is refused only conclusively before launch effects. */
 
+import { assertWslBridgePathOnline } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { requestsCwdOutsideWorkspaceRoot } from '../../shared/shell/launch/terminal-startup-cwd'
 import type { AgentLaunchModeReceipt } from '../../shared/agent-launch/contracts/agent-launch-intent'
 import { RUNTIME_CAPABILITIES } from '../../shared/remote-runtime/protocol/protocol-version'
@@ -207,6 +208,7 @@ export async function resolveAgentLaunchModeOnHost(
   try {
     settled = downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
   } catch (error) {
+    assertWslBridgePathOnline(context?.workspacePath)
     throw await withWslHostChatRecovery(error, context?.workspacePath, runtime)
   }
   // Why after the host verdict: an SSH or WSL workspace, which never pins, keeps its own reason.

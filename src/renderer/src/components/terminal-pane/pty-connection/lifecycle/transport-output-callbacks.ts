@@ -52,6 +52,7 @@ export type TransportOutputCallbacksSession = PaneSessionBase &
     | 'reportRemoteRendererSerializerReady'
     | 'syncHiddenRendererPtyDelivery'
     | 'catchUpMode2031'
+    | 'restoreMode2031Subscription'
     | 'markHiddenOutputRestoreNeeded'
     | 'dataCallback'
     | 'replayDataCallback'
@@ -217,6 +218,11 @@ export function bindCaptureTransportOutputCallbacks(
           if (ptyId && isCurrent()) {
             session.predictiveEcho?.reset()
             session.revokeHiddenGraphicsAfterGap(ptyId)
+          }
+        },
+        onMode2031Subscribed: (): void => {
+          if (isCurrent()) {
+            session.restoreMode2031Subscription()
           }
         },
         onSpawnDeferred: (reason: SpawnDeferralReason): void => {

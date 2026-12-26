@@ -143,7 +143,7 @@ export async function registerCoreHandlers(
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
-    registerAgentCliAutoUpdate(runtime, store)
+    app.once('will-quit', registerAgentCliAutoUpdate(runtime, store, ipcMain))
     registerDesktopReceipts(runtime)
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
@@ -223,7 +223,7 @@ export async function registerCoreHandlers(
           }
         })
     )
-    registerLazyWorkspacePortHandlers(store)
+    registerLazyWorkspacePortHandlers(store, ipcMain)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
       runtime.beforeEditorSave(path)
     )
@@ -275,7 +275,7 @@ export async function registerCoreHandlers(
       getTaskFolderRootsByWorkspaceId: () => taskFolderRootsFromStore(store),
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
-    registerLazyNativeChatHandlers()
+    registerLazyNativeChatHandlers(ipcMain)
     registerLazyNativeChatFrameCaptureHandler()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
       localChatAttachmentStore: async () => {

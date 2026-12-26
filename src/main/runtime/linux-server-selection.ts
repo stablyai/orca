@@ -16,6 +16,7 @@ export type LinuxServerSelection = 'on' | 'off' | 'leave'
 
 let select: (() => LinuxServerSelection) | null = null
 let selectTerminals: (() => LinuxServerSelection) | null = null
+let selectGuestHelpers: (() => LinuxServerSelection) | null = null
 
 export function linuxServerSelection(): LinuxServerSelection {
   return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ? 'leave' : (select?.() ?? 'off')
@@ -24,6 +25,13 @@ export function linuxServerSelection(): LinuxServerSelection {
 /** The same choice for the terminals of a Bun server; only `leave` takes a host off it. */
 export function linuxServerTerminalSelection(): LinuxServerSelection {
   return selectTerminals?.() ?? 'off'
+}
+
+/** The same choice for the relays Orca runs inside WSL distros. */
+export function guestHelpersSelection(): LinuxServerSelection {
+  return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
+    ? 'leave'
+    : (selectGuestHelpers?.() ?? 'off')
 }
 
 export function startLinuxServerSelection(options: {
@@ -49,19 +57,21 @@ export function startLinuxServerSelection(options: {
     })
     return enabled ? 'on' : 'off'
   }
-  select = () => {
+  const selectOnSharedRollout = (
+    helper: 'linux-server' | 'guest-helpers'
+  ): LinuxServerSelection => {
     const settings = store.getSettings()
     const policy = getActiveStagedHelperPolicy()
     const optOut = settings.experimentalBunAotRuntimeOptOut === true
     if (
       optOut ||
-      policy?.helpers['linux-server']?.killSwitch === true ||
+      policy?.helpers[helper]?.killSwitch === true ||
       getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
     ) {
       return 'leave'
     }
     const { enabled } = evaluateBunAotStagedHelper({
-      helper: 'linux-server',
+      helper,
       optIn: settings.experimentalBunAotRuntime === true,
       optOut,
       bucket: bunAotRolloutBucket(readInstallId(store)),
@@ -69,4 +79,6 @@ export function startLinuxServerSelection(options: {
     })
     return enabled && options.isAdmittedByRollout() ? 'on' : 'off'
   }
+  select = () => selectOnSharedRollout('linux-server')
+  selectGuestHelpers = () => selectOnSharedRollout('guest-helpers')
 }
