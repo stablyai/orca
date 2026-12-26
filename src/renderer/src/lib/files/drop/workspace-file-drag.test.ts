@@ -96,6 +96,7 @@ describe('workspace file drag authentication boundary', () => {
   it.each([
     ['powershell', 'C:\\r\\a b.txt', '"C:\\r\\a b.txt"'],
     ['powershell', "C:\\r\\it's $(calc).txt", "'C:\\r\\it''s $(calc).txt'"],
+    ['powershell', 'C:\\r\\Q&A 100%.pdf', '"C:\\r\\Q&A 100%.pdf"'],
     ['cmd', 'C:\\r\\a%PATH%.txt', '"C:\\r\\a"^%"PATH"^%".txt"'],
     ['git-bash', 'C:\\r\\a.txt', '"C:\\r\\a.txt"'],
     ['git-bash', 'C:\\r\\$(calc) `id`.txt', "'C:\\r\\$(calc) `id`.txt'"],

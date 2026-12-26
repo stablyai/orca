@@ -8,25 +8,25 @@ import {
 /** `windows` reads a Windows path in an unknown shell or an agent; `git-bash` is any POSIX shell given one. */
 export type TerminalTargetShell = 'posix' | 'windows' | 'powershell' | 'cmd' | 'git-bash'
 
-// Live inside double quotes in PowerShell, cmd or Git Bash; a trailing backslash escapes the closing quote.
-const LIVE_IN_DOUBLE_QUOTES_RE = /["$`%!\u201C\u201D\u201E]|\\$/
+// What each shell still interprets inside double quotes; at the cmd prompt a lone % never expands.
+const LIVE_IN_DOUBLE_QUOTES_RE = {
+  powershell: /["$`\u201C\u201D\u201E]/,
+  cmd: /"|%[^%]+%|\\$/,
+  'git-bash': /["$`!]|\\$|^\\\\/
+}
 
 // Quote for the receiving shell, not client OS; Windows-to-Linux SSH drops need POSIX escaping.
 export function shellEscapePath(path: string, targetShell: TerminalTargetShell): string {
   if (targetShell === 'posix') {
     return quotePosixShellUnlessPlain(path)
   }
-  if (targetShell === 'git-bash') {
-    // Bash drops bare backslashes and halves a UNC path's leading pair in double quotes.
-    return LIVE_IN_DOUBLE_QUOTES_RE.test(path) || path.startsWith('\\\\')
-      ? quotePosixShell(path)
-      : quoteCmdDoubleQuoted(path)
-  }
-  if (/^[a-zA-Z0-9_./@:\\-]+$/.test(path)) {
+  // Bash drops bare backslashes, so Git Bash always gets quotes.
+  if (targetShell !== 'git-bash' && /^[a-zA-Z0-9_./@:\\-]+$/.test(path)) {
     return path
   }
-  // Plain double quotes read the same in every Windows shell, so a wrong shell guess stays harmless.
-  return targetShell === 'windows' || !LIVE_IN_DOUBLE_QUOTES_RE.test(path)
-    ? quoteCmdDoubleQuoted(path)
-    : quoteStartupArg(path, targetShell)
+  // Every Windows shell accepts plain double quotes; use its own quoting only where they would change the name.
+  if (targetShell === 'windows' || !LIVE_IN_DOUBLE_QUOTES_RE[targetShell].test(path)) {
+    return quoteCmdDoubleQuoted(path)
+  }
+  return targetShell === 'git-bash' ? quotePosixShell(path) : quoteStartupArg(path, targetShell)
 }
