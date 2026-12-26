@@ -16,7 +16,7 @@ import { agentSessionFailureFact } from '../../../../shared/agent-session/failur
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionCommandRunning } from '../operations/structured-agent-session-command-turn'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
@@ -53,15 +53,21 @@ export function settleRestartSelection(
   }
 }
 
-/** Readiness refused this send before handover; its rejection is final. */
+/** Readiness refused this send before handover; its rejection is final. One refused while Orca
+ *  quits stays pending instead: the next open holds it for the person. A refusal over the account
+ *  stays final even then, since a held send no longer knows which account it was for. */
 export async function rejectUnreadyInput(
   session: StructuredAgentSessionHostSession,
-  clientMessageId: string,
+  { clientMessageId }: Pick<AgentJournalSubmission, 'clientMessageId'>,
   fence: number,
-  outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>
-): Promise<void> {
-  await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
-  settleRestartSelection(session, clientMessageId)
+  outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>,
+  quitting: boolean
+): Promise<null> {
+  if (!quitting || outcome.rejection?.kind === 'accountSwitchInProgress') {
+    await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
+    settleRestartSelection(session, clientMessageId)
+  }
+  return null
 }
 
 /** Queue conversion and provider handoff use the same live child acceptance rule. */

@@ -66,12 +66,14 @@ export function registerProjectGroupHandlers(
     OrcaRuntimeService,
     | 'checkProjectGroupHooks'
     | 'assertNoLiveChildWorker'
-    | 'assertAgentSessionStoreWritable'
     | 'migrateClientSessionTabSelections'
-    | 'rekeyMigratedWorkspaceSessions'
     | 'invalidateResolvedWorktreeCache'
     | 'invalidateWorktreeScanCacheForRepo'
   > & {
+    readonly workspaceChatRecords: Pick<
+      OrcaRuntimeService['workspaceChatRecords'],
+      'assertWritable' | 'rekeyMigrated'
+    >
     readonly windowOwnership?: Pick<
       OrcaRuntimeService['windowOwnership'],
       'migrateLocalWorktreeIds'
@@ -183,12 +185,14 @@ export function registerProjectGroupHandlers(
             getFolderWorkspaceHostId(workspace, groups) === LOCAL_EXECUTION_HOST_ID
         )
       if (hasLocalFolderWorkspaces) {
-        await runtime.assertAgentSessionStoreWritable()
+        await runtime.workspaceChatRecords.assertWritable()
       }
       const beforeCounts = new Map(
         store.getProjects().map((entry) => [entry.id, projectMemberCount(entry)])
       )
-      const result = store.upgradeProjectGroupToMultiRepoProject({ groupId: args.groupId })
+      const result = store.parts.projects.upgradeProjectGroupToMultiRepoProject({
+        groupId: args.groupId
+      })
       if (!result.upgraded) {
         return result
       }
@@ -215,7 +219,9 @@ export function registerProjectGroupHandlers(
               drainToStableGeneration: false,
               trackedOnly: true
             })
-            const rekey = await runtime.rekeyMigratedWorkspaceSessions(result.migratedWorktreeIds)
+            const rekey = await runtime.workspaceChatRecords.rekeyMigrated(
+              result.migratedWorktreeIds
+            )
             sessionRekeyFailed = rekey.incomplete
           } catch (error) {
             // Profile is already upgraded in memory with priorWorktreeIds; return the id pairs so the renderer preserves open tabs and startup reconciliation can retry.
