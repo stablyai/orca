@@ -1,7 +1,7 @@
 import type {
   BrowserPasswordAgentLoginResult,
   BrowserPasswordAgentLoginsResult
-} from '../../../../shared/browser/passwords/browser-password-agent-login'
+} from '#shared/browser/passwords/browser-password-agent-login'
 import { BrowserError } from '../../../browser/browser-error'
 import type { BrowserPasswordAgentBot } from '../../../browser-passwords/browser-password-agent-access-rule'
 import { getActiveRpcAgentSessionId, getActiveRpcCaller } from '../../rpc/callers/active-call'

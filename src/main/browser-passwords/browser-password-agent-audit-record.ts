@@ -6,11 +6,11 @@ import type {
   BrowserPasswordAgentAuditApproval,
   BrowserPasswordAgentAuditCaller,
   BrowserPasswordAgentAuditRecord
-} from '../../shared/browser/passwords/browser-password-agent-access'
+} from '#shared/browser/passwords/browser-password-agent-access'
 import {
   BROWSER_PASSWORD_AGENT_LOGIN_STATUSES,
   type BrowserPasswordAgentLoginResult
-} from '../../shared/browser/passwords/browser-password-agent-login'
+} from '#shared/browser/passwords/browser-password-agent-login'
 import { SEALED_AUDIT_STARTED, SEALED_AUDIT_USE_ID_MAX } from '../agent-secrets/sealed-audit-log'
 import type { BrowserPasswordAgentDecision } from './browser-password-agent-approval'
 
