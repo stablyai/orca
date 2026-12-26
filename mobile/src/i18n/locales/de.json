@@ -538,7 +538,9 @@
       "title": "Kontext",
       "left": "{{percent}} % Kontext übrig",
       "used": "{{percent}} % genutzt",
-      "compact": "Komprimieren"
+      "compact": "Komprimieren",
+      "estimated": "Anhand der letzten Antwort geschätzt.",
+      "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten."
     },
     "composerAttachments": {
       "attachedImage": "Angehängtes Bild",

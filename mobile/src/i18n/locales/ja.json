@@ -537,7 +537,9 @@
       "title": "コンテキスト",
       "left": "コンテキスト残り {{percent}}%",
       "used": "{{percent}}% 使用済み",
-      "compact": "圧縮"
+      "compact": "圧縮",
+      "estimated": "最後の応答から推定。",
+      "deferredNote": "必要時に読み込まれます。使用量には含まれません。"
     },
     "composerAttachments": {
       "attachedImage": "添付画像",

@@ -471,7 +471,9 @@
       "title": "Bağlam",
       "left": "Bağlamın %{{percent}} kadarı kaldı",
       "used": "%{{percent}} kullanıldı",
-      "compact": "Sıkıştır"
+      "compact": "Sıkıştır",
+      "estimated": "Son yanıta göre tahmin edilmiştir.",
+      "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir."
     },
     "composerAttachments": {
       "attachedImage": "Ekli görsel",

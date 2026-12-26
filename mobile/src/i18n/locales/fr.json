@@ -547,7 +547,9 @@
       "title": "Contexte",
       "left": "{{percent}} % de contexte restant",
       "used": "{{percent}} % utilisé",
-      "compact": "Compacter"
+      "compact": "Compacter",
+      "estimated": "Estimation basée sur la dernière réponse.",
+      "deferredNote": "Chargé à la demande. Non compté dans le total utilisé."
     },
     "composerAttachments": {
       "attachedImage": "Image jointe",

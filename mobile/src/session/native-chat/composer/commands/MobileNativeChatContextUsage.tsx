@@ -3,9 +3,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import {
   contextUsageRingReadout,
+  formatContextTokenCount,
+  keyContextUsageRows,
   type NativeChatContextUsageSummary
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
-import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
+import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   pressedStyle,
@@ -143,7 +145,36 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
 // The line is 22 pt tall; the slop grows Compact to a 44 pt target.
 const HIT_SLOP = { top: 11, bottom: 11, left: spacing.sm, right: spacing.sm }
 
-/** The options sheet's Context page: the share used with its bar, and Compact at the row's end. */
+/** Deferred rows sit outside the window, so they show tokens rather than a share of it. */
+function ContextUsageRows({
+  rows
+}: {
+  rows: ReturnType<typeof keyContextUsageRows>
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
+  if (rows.length === 0) {
+    return null
+  }
+  return (
+    <ListGroup style={styles.breakdown}>
+      {rows.map(({ key, row }) => {
+        const value = row.deferred ? formatContextTokenCount(row.tokens) : `${row.percentage}%`
+        return (
+          <ListRow
+            key={key}
+            title={row.name}
+            value={value}
+            compactText
+            accessible
+            accessibilityLabel={`${row.name}, ${value}`}
+          />
+        )
+      })}
+    </ListGroup>
+  )
+}
+
+/** The options sheet's Context page: the share used with its bar and Compact, then the provider's breakdown. */
 export function MobileNativeChatContextSection({
   usage,
   onCompact,
@@ -155,40 +186,68 @@ export function MobileNativeChatContextSection({
   if (!usage) {
     return null
   }
-  const { filled } = contextUsageRingReadout(usage)
+  const { filled, tokens } = contextUsageRingReadout(usage)
+  const used = t('chat.contextUsage.used', '{{percent}}% used', {
+    percent: String(Math.round(filled))
+  })
+  const rows = keyContextUsageRows(usage.rows)
+  const deferred = rows.filter(({ row }) => row.deferred)
   return (
-    <ListGroup>
-      <ListRow
-        title={t('chat.contextUsage.used', '{{percent}}% used', {
-          percent: String(Math.round(filled))
-        })}
-        detail={
-          <View style={styles.track}>
-            <View
-              style={[
-                styles.fill,
-                { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
-              ]}
-            />
-          </View>
-        }
-        accessory={
-          onCompact ? (
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={HIT_SLOP}
-              onPress={() => {
-                onClose()
-                onCompact()
-              }}
-              style={({ pressed }) => pressed && pressedStyle}
-            >
-              <Text style={styles.compact}>{t('chat.contextUsage.compact', 'Compact')}</Text>
-            </Pressable>
-          ) : undefined
-        }
-      />
-    </ListGroup>
+    <>
+      <ListGroup>
+        <ListRow
+          title={used}
+          // The counts sit at the line's end, so a narrow row or large text wraps them rather than cutting them.
+          wrapTitle
+          titleLines={2}
+          titleContent={
+            tokens ? (
+              <>
+                {used}
+                <Text style={styles.tokens}>{` · ${tokens.used}/${tokens.window}`}</Text>
+              </>
+            ) : undefined
+          }
+          detail={
+            <View style={styles.track}>
+              <View
+                style={[
+                  styles.fill,
+                  { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
+                ]}
+              />
+            </View>
+          }
+          accessory={
+            onCompact ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={HIT_SLOP}
+                onPress={() => {
+                  onClose()
+                  onCompact()
+                }}
+                style={({ pressed }) => pressed && pressedStyle}
+              >
+                <Text style={styles.compact}>{t('chat.contextUsage.compact', 'Compact')}</Text>
+              </Pressable>
+            ) : undefined
+          }
+        />
+      </ListGroup>
+      <ContextUsageRows rows={rows.filter(({ row }) => !row.deferred)} />
+      <ContextUsageRows rows={deferred} />
+      {deferred.length > 0 ? (
+        <Text style={styles.caption}>
+          {t('chat.contextUsage.deferredNote', 'Loaded on demand. Not counted in the used total.')}
+        </Text>
+      ) : null}
+      {usage.estimated ? (
+        <Text style={styles.caption}>
+          {t('chat.contextUsage.estimated', 'Estimated from the last response.')}
+        </Text>
+      ) : null}
+    </>
   )
 }
 
@@ -228,5 +287,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   fill: {
     height: '100%',
     borderRadius: radii.pill
+  },
+  tokens: { color: colors.textSecondary },
+  breakdown: { marginTop: spacing.lg },
+  caption: {
+    color: colors.textMuted,
+    fontSize: typography.metaSize,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingTop: spacing.sm
   }
 }))

@@ -4084,7 +4084,9 @@
       "title": "Context",
       "left": "{{percent}}% context left",
       "used": "{{percent}}% used",
-      "compact": "Compact"
+      "compact": "Compact",
+      "estimated": "Estimated from the last response.",
+      "deferredNote": "Loaded on demand. Not counted in the used total."
     },
     "composerAttachments": {
       "file": "File",

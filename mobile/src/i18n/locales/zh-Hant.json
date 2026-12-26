@@ -481,7 +481,9 @@
       "title": "上下文",
       "left": "上下文剩餘 {{percent}}%",
       "used": "已用 {{percent}}%",
-      "compact": "壓縮"
+      "compact": "壓縮",
+      "estimated": "根據上一次回應的估算值。",
+      "deferredNote": "按需載入，不計入已用總量。"
     },
     "composerAttachments": {
       "attachedImage": "已附加的圖片",
