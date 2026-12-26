@@ -1,5 +1,5 @@
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
@@ -8,7 +8,7 @@ import {
   readWorkerFallbackEntries,
   resolveWorkerFallbackAgents,
   workerFallbackFields
-} from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
+} from '#shared/orchestration/workers/worker-agent-fallback'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import { startingDispatchCreator } from '../../runs/dispatch-creator'

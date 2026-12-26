@@ -1,4 +1,4 @@
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import { resolveOrcaSessionParty } from '../../../../../orchestration/addressing/orchestration-party'
@@ -17,9 +17,9 @@ import { startWorker } from '../worker-start-method'
 import { stopWorkerAndHelpers } from '../worker-stop'
 import { WORKER_AGENT_UNAVAILABLE } from './launch/worker-agent-host-preflight'
 import type { WorkerStartInput } from './worker-start-input'
-import { workerFallbackFields } from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
-import { errorMessage } from '../../../../../../../shared/errors/error-message'
-import { formatFallbackEntry } from '../../../../../../../shared/settings/fallback-agent-entry-spec'
+import { workerFallbackFields } from '#shared/orchestration/workers/worker-agent-fallback'
+import { errorMessage } from '#shared/errors/error-message'
+import { formatFallbackEntry } from '#shared/settings/fallback-agent-entry-spec'
 
 const TRIGGER_WORDS = {
   'usage-limit': 'hit a usage, quota or rate limit',
