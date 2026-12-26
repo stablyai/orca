@@ -35,6 +35,13 @@ export const REMOTE_FETCH_TIMEOUT_MS = 60_000
 const PREVIEW_FETCH_BUDGET_MS = 10_000
 const REMOTE_FETCH_CACHE_MAX = 512
 
+function failedFetchResult(error: unknown): RemoteFetchResult {
+  return {
+    ok: false,
+    errorKind: isMissingRemoteRefGitError(error) ? 'missing_remote_ref' : 'git_error'
+  }
+}
+
 export class RuntimeRemoteFetchController {
   private readonly fetchInflight = new Map<string, Promise<RemoteFetchResult>>()
   private readonly remoteFetchQueueTail = new Map<string, Promise<RemoteFetchResult>>()
@@ -144,10 +151,7 @@ export class RuntimeRemoteFetchController {
         })
         .catch((err): RemoteFetchResult => {
           console.warn(`[fetchRemoteWithCache] ${remote} fetch failed for ${repoPath}:`, err)
-          return {
-            ok: false,
-            errorKind: isMissingRemoteRefGitError(err) ? 'missing_remote_ref' : 'git_error'
-          }
+          return failedFetchResult(err)
         })
     ).finally(() => {
       this.fetchInflight.delete(key)
@@ -259,7 +263,7 @@ export class RuntimeRemoteFetchController {
           `[refreshRemoteTrackingBase] ${base.base} refresh failed for ${repoPath}:`,
           err
         )
-        return { ok: false, errorKind: 'git_error' }
+        return failedFetchResult(err)
       })
   }
 

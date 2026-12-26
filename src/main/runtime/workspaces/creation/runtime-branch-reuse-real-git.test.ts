@@ -208,6 +208,23 @@ describe('explicit branch reuse with real Git', () => {
 })
 
 describe('missing base with real Git', () => {
+  const resolveBase = (
+    repo: Parameters<typeof fetchMissingCreateBase>[0],
+    baseBranch: string,
+    fetches: RuntimeRemoteFetchController
+  ) =>
+    resolveRuntimeLocalWorktreeCreateBase({
+      repoPath: repo.path,
+      baseBranch,
+      localWorktreeGitOptions: {},
+      allowLocalBaseFallback: false,
+      resolveRemoteTrackingBase: fetches.resolveRemoteTrackingBase.bind(fetches),
+      hasRemoteTrackingRef: fetches.hasRemoteTrackingRef.bind(fetches),
+      refreshRemoteTrackingBase: fetches.getOrStartRemoteTrackingBaseRefresh.bind(fetches),
+      fetchMissingBase: (base, options) => fetchMissingCreateBase(repo, base, fetches, options),
+      timing: createWorktreeCreateTimingRecorder()
+    })
+
   it('takes a base from the recorded remote only when origin has no branch or tag of that name', async () => {
     const { root, repoPath } = await fixture()
     const upstream = join(root, 'upstream')
@@ -227,18 +244,7 @@ describe('missing base with real Git', () => {
       gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: upstream }
     }
     const fetches = new RuntimeRemoteFetchController()
-    const base = await resolveRuntimeLocalWorktreeCreateBase({
-      repoPath: clone,
-      baseBranch: 'v2',
-      localWorktreeGitOptions: {},
-      allowLocalBaseFallback: false,
-      resolveRemoteTrackingBase: fetches.resolveRemoteTrackingBase.bind(fetches),
-      hasRemoteTrackingRef: fetches.hasRemoteTrackingRef.bind(fetches),
-      refreshRemoteTrackingBase: fetches.getOrStartRemoteTrackingBaseRefresh.bind(fetches),
-      fetchMissingBase: (baseBranch, options) =>
-        fetchMissingCreateBase(repo, baseBranch, fetches, options),
-      timing: createWorktreeCreateTimingRecorder()
-    })
+    const base = await resolveBase(repo, 'v2', fetches)
     expect(base.baseBranch).toBe('origin/v2')
     for (const originTag of ['v3', 'refs/tags/v3', 'v3^0']) {
       await fetchMissingCreateBase(repo, originTag, fetches)
@@ -247,6 +253,28 @@ describe('missing base with real Git', () => {
     await fetchMissingCreateBase(repo, 'v4', fetches)
     expect(await git(clone, 'tag', '--list')).toBe('v4')
   })
+
+  it.each([[[]], [['--single-branch', '--branch', 'main']]])(
+    'prefers a branch over a tag of that name when the only remote is not origin (clone %j)',
+    async (cloneArgs) => {
+      const { root, repoPath } = await fixture()
+      const clone = join(root, 'clone')
+      await git(repoPath, 'branch', 'v2')
+      await git(root, 'clone', '--quiet', '-o', 'upstream', ...cloneArgs, repoPath, clone)
+      await git(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'release')
+      await git(repoPath, 'tag', 'v2')
+      await git(repoPath, 'tag', 'only-tag')
+      const repo = {
+        path: clone,
+        gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: repoPath }
+      }
+      const fetches = new RuntimeRemoteFetchController()
+      expect((await resolveBase(repo, 'v2', fetches)).baseBranch).toBe('upstream/v2')
+      expect(await git(clone, 'tag', '--list')).toBe('')
+      expect((await resolveBase(repo, 'only-tag', fetches)).baseBranch).toBe('only-tag')
+      expect(await git(clone, 'tag', '--list')).toBe('only-tag')
+    }
+  )
 })
 
 describe('exact-name create with real Git', () => {
