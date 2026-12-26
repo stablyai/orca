@@ -6,7 +6,7 @@ import { L, U, add, begin, cases, dlg, js, log, off, openIt, q, settled, start, 
 import { asPrerelease } from './released.mjs'
 import { select } from './spellings.mjs'
 
-const TAG = 'oc', W = 'offchat', P = U(W, 'cw'), WIN = 'C:\\qa-offchat\\wp', OFFLINE = { ...off, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }
+const TAG = 'oc', W = 'offchat', P = U(W, 'cw'), X = U(W, 'cx'), WIN = 'C:\\qa-offchat\\wp', OFFLINE = { ...off, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }
 const REFUSAL = /opened from Windows are offline|project is offline|bridge.?offline/i
 const STRIP = `[...document.querySelectorAll('[data-wsl-bridge-offline-strip]')].find(e=>e.getClientRects().length)`
 const wp = (p) => `/mnt/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
@@ -37,10 +37,12 @@ const both = (m) => { const s = since(m); return [...s.linux, ...s.windows] }
 const answered = (lines, typed) => lines.some((x) => x.includes(typed))
 
 async function offlineChats() {
-  await begin(TAG, W, ['cw'], async () => install())
+  await begin(TAG, W, ['cw', 'cx'], async () => install())
   mkdirSync(WIN, { recursive: true }); writeFileSync(join(WIN, 'a.txt'), 'base wp\n'); for (const a of [['init', '-q', '-b', 'main'], ['add', '-A'], ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-qm', 'base']]) execFileSync('git', a, { cwd: WIN })
-  const wsl = await add(P), win = await add(WIN); if (!wsl?.id || !win?.id) setup('a project was not added')
-  // no runtime is chosen, as on a fresh install: the chat is the Windows agent with the distro's folder as its working folder
+  const plain = await add(X), wsl = await add(P), win = await add(WIN); if (!wsl?.id || !win?.id) setup('a project was not added')
+  // cw: agents run on Windows, as chosen in the project's settings, with the distro's folder as working folder. cx: nothing chosen, as after adding it
+  log('runtime of cw ' + JSON.stringify(await js(`return g().updateProject('repo:'+A.id,{localWindowsRuntimePreference:{kind:'windows-host'}})`, { id: wsl.id })))
+  { await select(X); const m0 = mark(), r = await direct('turn-1 edit-20'); await q.sleep(10000); await q.shot('plain-online'); log('cx, online, started without the card: ' + JSON.stringify([r, since(m0)]).slice(0, 1500)) }
   if ((await hosts()).some(([d]) => /^qarun$/i.test(d))) setup('qarun already has a host')
   await select(P); let m = mark(); await chat('turn-1 edit-1'); await step('second message', () => q.say('turn-1 edit-2', 9000), 600); await q.shot('chat-before')
   log('AGENT before ' + JSON.stringify(since(m))); if (!answered(both(m), 'edit-2')) setup('no working chat in the WSL project while the bridge is online')
@@ -60,6 +62,7 @@ async function offlineChats() {
   verdict('1a new chat: starts no agent', pressed ? s.linux.length + s.windows.length === 0 : null, { ...s, running: procs() }); verdict('1b new chat: offline text shown', pressed ? nv.refusal.length > 0 : null, nv); verdict('1c new chat: the typed prompt is still there', pressed ? nv.typedInField.length > 0 || nv.typedOnPage : null, nv.typedInField); await q.esc()
   m = mark(); const asked = await direct('turn-1 edit-10'); await q.sleep(12000); s = since(m); await q.shot('new-chat-direct'); verdict('1d the same start without the card starts no agent', s.linux.length + s.windows.length === 0, { ...s, answer: asked }); log('agents on Windows ' + q.ps(`Get-CimInstance Win32_Process -Filter "Name='claude.exe'" | % { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CommandLine)" }`))
 
+  await select(X); m = mark(); const none = await direct('turn-1 edit-21'); await q.sleep(12000); s = since(m); await q.shot('plain-offline'); verdict('1e a project without a chosen runtime starts no agent either', s.linux.length + s.windows.length === 0, { ...s, answer: none })
   m = mark(); await select(WIN); await chat('turn-1 edit-5'); await step('message in the Windows chat', () => q.say('turn-1 edit-6', 9000), 600); await q.shot('windows-chat'); s = since(m); verdict('5a chat in a Windows-drive project starts and answers', answered(s.windows, 'edit-6'), s)
 
   if (!made?.id) verdict('3 due automation', null, made)
