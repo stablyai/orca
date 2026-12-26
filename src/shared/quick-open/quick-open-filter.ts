@@ -122,7 +122,7 @@ function escapeGlob(segment: string): string {
   return out
 }
 
-function escapeGlobPath(relPath: string): string {
+export function escapeGlobPath(relPath: string): string {
   // Split on '/' so the separators are not themselves escaped.
   return relPath.split('/').map(escapeGlob).join('/')
 }
@@ -141,6 +141,18 @@ export function buildHiddenDirExcludeGlobs(): string[] {
   }
   for (const blockedPath of HIDDEN_PATH_BLOCKLIST) {
     out.push('--glob', `!**/${escapeGlobPath(blockedPath)}`)
+  }
+  return out
+}
+
+/** Root-anchored rg globs for the prefixes from buildExcludePathPrefixes. */
+export function buildExcludePathPrefixGlobs(excludePathPrefixes: readonly string[]): string[] {
+  const out: string[] = []
+  for (const prefix of excludePathPrefixes) {
+    // Directory-match form so rg prunes the excluded folder's traversal, not just its listed files.
+    // Leading `/` anchors at the cwd root; a bare `wt` would also prune `src/wt` (gitignore rules).
+    out.push('--glob', `!/${escapeGlobPath(prefix)}`)
+    out.push('--glob', `!/${escapeGlobPath(prefix)}/**`)
   }
   return out
 }
@@ -168,13 +180,7 @@ export function buildRgArgsForQuickOpen(opts: RgArgsOptions): RgArgs {
   const followArgs = opts.followSymlinks ? ['--follow'] : []
   const sepArgs = opts.forceSlashSeparator ? ['--path-separator', '/'] : []
   const hiddenDirGlobs = buildHiddenDirExcludeGlobs()
-  const excludeGlobs: string[] = []
-  for (const prefix of opts.excludePathPrefixes) {
-    // Directory-match form so rg prunes the nested worktree's traversal, not just its listed files.
-    // Leading `/` anchors at the cwd root; a bare `wt` would also prune `src/wt` (gitignore rules).
-    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}`)
-    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}/**`)
-  }
+  const excludeGlobs = buildExcludePathPrefixGlobs(opts.excludePathPrefixes)
 
   const primary = [
     '--files',

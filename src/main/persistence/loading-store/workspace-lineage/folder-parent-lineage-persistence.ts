@@ -7,37 +7,30 @@ import {
 import type { WorkspaceLineage, WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import { ownsRawIdBucket } from './metadata-lineage-operations'
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 
 type FolderParentLineageRuntime = Pick<StoreRuntimeState, 'state'>
 
-const folderParentLineageContext = Symbol('FolderParentLineagePersistence')
-type FolderParentLineageContext = {
-  runtime: FolderParentLineageRuntime
-  scheduling: WriteSchedulingOperations
-}
-
 /** A worktree's folder workspace parent, which lives only in the workspace-keyed map. */
 export class FolderParentLineagePersistence {
-  readonly [folderParentLineageContext]: FolderParentLineageContext
-
-  constructor(runtime: FolderParentLineageRuntime, scheduling: WriteSchedulingOperations) {
-    this[folderParentLineageContext] = { runtime, scheduling }
-  }
+  constructor(
+    private readonly runtime: FolderParentLineageRuntime,
+    private readonly scheduling: WriteSchedulingOperations
+  ) {}
 
   /** Replaces the worktree's other parent records; undefined when another host owns its raw-ID bucket. */
   setFolderParentLineage(
     target: HostWorktreeTarget,
     lineage: WorkspaceLineage
   ): WorkspaceLineage | undefined {
-    const { state } = this[folderParentLineageContext].runtime
+    const { state } = this.runtime
     if (!ownsRawIdBucket(state, target)) {
       return undefined
     }
     delete state.worktreeLineageById[target.id]
     delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(target.id)]
     state.workspaceLineageByChildKey[worktreeWorkspaceKey(target.id)] = lineage
-    scheduleSave(this[folderParentLineageContext].scheduling, WORKSPACE_LINEAGE_DOMAINS)
+    this.scheduling.scheduleSave(WORKSPACE_LINEAGE_DOMAINS)
     return lineage
   }
 }

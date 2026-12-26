@@ -13,6 +13,7 @@ import { isLocalExecutionHost } from '../../../../../shared/execution-host/execu
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { settleTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import type { PaneSessionBase } from './pane-session-field-groups'
 
 export type PaneConnectionContext = {
   restoredPtyIdForTransport: string | null
@@ -40,8 +41,19 @@ export type PaneConnectionContext = {
   withdrawHealedRecoveryOffer: () => void
 }
 
+type PaneConnectionContextSession = PaneSessionBase &
+  PaneConnectionContext &
+  Pick<
+    ConnectPanePtySession,
+    | 'launchToken'
+    | 'paneStartup'
+    | 'tabGeneration'
+    | 'terminalRecoveryGeneration'
+    | 'terminalRecoveryInstance'
+  >
+
 export function initializePaneConnectionContext(
-  session: ConnectPanePtySession,
+  session: PaneConnectionContextSession,
   initialState: AppState
 ): void {
   session.restoredPtyIdForTransport =

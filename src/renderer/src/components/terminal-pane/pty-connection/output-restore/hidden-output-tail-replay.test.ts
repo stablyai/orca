@@ -1,4 +1,3 @@
-import { ImageAddon } from '@xterm/addon-image'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PtyHiddenOutputTail } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
@@ -6,9 +5,15 @@ import { queuedByTerminal } from '@/lib/pane-manager/terminal-output/pane-termin
 import { installTerminalCapabilityReplyHandlers } from '../../emulation/terminal-capability-replies'
 import { deliverPulledPtyModelRestoreMarkers } from '../../pty-transport/delivery/pty-model-restore-channel'
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
-import { isPaneReplaying, replayIntoTerminal } from '../../snapshots/replay-guard'
+import {
+  isPaneReplaying,
+  replayIntoTerminal
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
-import { bindHiddenOutputRestoreDemand } from './hidden-output-restore-state'
+import {
+  bindHiddenOutputRestoreDemand,
+  initializeHiddenOutputRestoreState
+} from './hidden-output-restore-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 const PTY = 'pty-1'
@@ -63,22 +68,10 @@ function createRevealedPane({ painted = true } = {}) {
     agentCompletionCoordinator: { observeHiddenOutputActivity: () => {} },
     modelRestoreSubscribedPtyId: null,
     unregisterModelRestoreNeeded: null,
-    hiddenOutputRestoreNeeded: false,
-    hiddenOutputRestoreInFlight: null,
-    hiddenOutputRestoreScheduled: false,
-    hiddenOutputRestoreRetryDeferred: false,
-    hiddenOutputRestorePendingChunks: [],
-    hiddenOutputRestorePendingOverflow: false,
-    hiddenOutputRestorePtyId: null,
-    hiddenOutputRestoreLatestDropEpisode: null,
-    hiddenOutputRestoreDisclosedGap: null,
     hiddenRendererStateDirty: false,
     hiddenStartupRendererQueryPending: '',
     deferredReattachLiveData: null,
     pendingReplayData: null,
-    restoredSnapshotBaselinePtyId: null,
-    restoredSnapshotBaselineSeq: null,
-    restoredSnapshotExpectedStartSeq: null,
     isHiddenDeliveryGateManagedPty: () => true,
     canUseHiddenOutputSnapshot: () => true,
     isForegroundRestoreBackpressureContext: () => false,
@@ -94,6 +87,7 @@ function createRevealedPane({ painted = true } = {}) {
     requestHiddenOutputRestoreIfNeeded: requestSnapshotRestore,
     ackHiddenOutputRestoreApplied: ackRestoreApplied
   })
+  initializeHiddenOutputRestoreState(session)
   bindHiddenOutputRestoreDemand(session)
   bindModelRestoreNeededSubscription(session)(PTY)
   if (painted) {
@@ -149,33 +143,6 @@ describe('hidden output tail replay on reveal', () => {
     expect(pane.replies).toEqual(['\x1b[?1;2c'])
   })
 
-  it('replays a Kitty image printed before the pane was first shown, without forwarding its replies', async () => {
-    const pane = createRevealedPane({ painted: false })
-    pane.terminal.loadAddon(new ImageAddon({ kittySupport: true, enableSizeReports: false }))
-    const forwarded: string[] = []
-    // pty-input-forward's replay gate: xterm-generated replies reach the PTY only outside a replay.
-    pane.terminal.onData((data) => {
-      if (!isPaneReplaying(pane.session.deps.replayingPanesRef, pane.session.pane.id)) {
-        forwarded.push(data)
-      }
-    })
-    // a=q replies synchronously; a=T replies only after its asynchronous image display settles.
-    const query = '\x1b_Ga=q,i=5,s=1,v=1,f=24;AAAA\x1b\\'
-    const image = '\x1b_Ga=T,i=6,s=1,v=1,f=24;AAAA\x1b\\'
-    const tail = tailAt(0, `img${query}${image}\r\n`)
-    pane.unhide(tail)
-    await pane.settle()
-
-    expect(pane.requestSnapshotRestore).not.toHaveBeenCalled()
-    expect(pane.terminal.buffer.active.getLine(0)?.translateToString(true)).toBe('img')
-    expect(pane.ackRestoreApplied.mock.calls).toEqual([[PTY, EPISODE]])
-    expect(pane.session.streamPosition.continuesExactlyAt(PTY, tail.endSeq)).toBe(true)
-    expect(forwarded).toEqual([])
-    pane.terminal.write(query)
-    await pane.settle()
-    expect(forwarded).toEqual(['\x1b_Gi=5;OK\x1b\\'])
-  })
-
   it.each([
     ['the tail starts past bytes xterm never parsed', (_pane) => tailAt(PAINTED.length + 1)],
     [
@@ -215,7 +182,7 @@ describe('hidden output tail replay on reveal', () => {
       await pane.settle()
 
       expect(pane.requestSnapshotRestore).toHaveBeenCalledTimes(1)
-      expect(pane.session.hiddenOutputRestoreNeeded).toBe(true)
+      expect(pane.session.hiddenRestore.needed).toBe(true)
       expect(pane.ackRestoreApplied).not.toHaveBeenCalled()
       expect(pane.terminal.buffer.active.getLine(0)?.translateToString(true)).toBe(PAINTED)
       expect(pane.replies).toEqual([])

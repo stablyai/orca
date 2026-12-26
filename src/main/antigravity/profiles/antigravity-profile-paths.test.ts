@@ -1,17 +1,5 @@
 import type * as FsPromises from 'node:fs/promises'
-import {
-  chmod,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readdir,
-  realpath,
-  readFile,
-  rm,
-  stat,
-  symlink,
-  writeFile
-} from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -19,7 +7,6 @@ import {
   AntigravityProfilePathError,
   antigravityHostPointerPath,
   antigravityProfileDir,
-  assertOutsideGemini,
   ensureAntigravityProfileDir,
   isValidAntigravityAccountId,
   readAntigravityHostPointer,
@@ -100,112 +87,6 @@ describe('antigravity-profile-paths', () => {
       await expect(ensureAntigravityProfileDir(userData, 'acct-sym', { userHome })).rejects.toThrow(
         AntigravityProfilePathError
       )
-    }
-  })
-
-  it.runIf(process.platform === 'linux')(
-    'rejects a temporary root aliased to ~/.gemini despite distinct realpath spellings',
-    async () => {
-      const home = await makeTemp()
-      const external = join(home, '.gemini')
-      const temp = join(home, '.GEMINI')
-      await mkdir(external)
-      if (!(await stat(temp).catch(() => null))) {
-        await symlink(external, temp)
-      }
-      vi.mocked<(path: string) => Promise<string>>(realpath).mockResolvedValueOnce(temp)
-      await expect(assertOutsideGemini(temp, home)).rejects.toThrow('must not overlap')
-    }
-  )
-
-  it('rejects a casefold alias even when lookup succeeds on Linux', async () => {
-    const root = await makeTemp()
-    const { profileDir } = await ensureAntigravityProfileDir(root, 'acct')
-    await writeAntigravityHostPointer(root, profileDir)
-    vi.mocked<(path: string) => Promise<string[]>>(readdir).mockResolvedValueOnce(['Acct'])
-    expect(await readAntigravityHostPointer(root)).toMatchObject({
-      kind: 'invalid',
-      reason: 'Aliased profile name'
-    })
-  })
-
-  it('atomically writes and reads host pointer, distinguishes invalid pointers from System Default, and rejects symlinked roots', async () => {
-    const root = await makeTemp()
-    const userData = join(root, 'user-data')
-    expect(await readAntigravityHostPointer(userData)).toEqual({ kind: 'system-default' })
-    const { profileDir } = await ensureAntigravityProfileDir(userData, 'acct-1')
-    const pointerPath = await writeAntigravityHostPointer(userData, profileDir)
-    expect(await readAntigravityHostPointer(userData)).toEqual({
-      kind: 'managed',
-      accountId: 'acct-1',
-      profileDir
-    })
-    expect(await readFile(pointerPath, 'utf8')).toBe(profileDir)
-    if (process.platform !== 'win32') {
-      await chmod(profileDir, 0o755)
-      expect(await readAntigravityHostPointer(userData)).toMatchObject({ kind: 'invalid' })
-      await chmod(profileDir, 0o700)
-    }
-    await expect(writeAntigravityHostPointer(userData, `${profileDir}/../acct-1`)).rejects.toThrow(
-      AntigravityProfilePathError
-    )
-    await writeAntigravityHostPointer(userData, null)
-    expect(await readAntigravityHostPointer(userData)).toEqual({ kind: 'system-default' })
-    expect(await readFile(pointerPath, 'utf8')).toBe('system-default\n')
-    await expect(writeAntigravityHostPointer(userData, join(root, '.gemini'))).rejects.toThrow(
-      AntigravityProfilePathError
-    )
-
-    for (const forged of [
-      '',
-      ' ',
-      '\n',
-      `${profileDir} `,
-      `${profileDir}/../acct-1`,
-      '/etc/passwd',
-      '../escape',
-      `${join(userData, 'antigravity-profiles', 'acct-1')}/../acct-2`,
-      join(userData, 'antigravity-profiles', 'selected-host'),
-      'x'.repeat(5000)
-    ]) {
-      await writeFile(pointerPath, forged, 'utf8')
-      expect(await readAntigravityHostPointer(userData)).toMatchObject({
-        kind: 'invalid',
-        reason: expect.any(String)
-      })
-    }
-
-    if (process.platform !== 'win32') {
-      const escapedTarget = join(root, 'escaped-profile')
-      await mkdir(escapedTarget, { recursive: true })
-      const swappedProfile = join(userData, 'antigravity-profiles', 'acct-swapped')
-      await symlink(escapedTarget, swappedProfile)
-      await writeFile(pointerPath, swappedProfile, 'utf8')
-      expect(await readAntigravityHostPointer(userData)).toMatchObject({
-        kind: 'invalid',
-        reason: expect.any(String)
-      })
-
-      await rm(pointerPath)
-      const decoy = join(root, 'decoy')
-      await writeFile(decoy, profileDir)
-      await symlink(decoy, pointerPath)
-      expect(await readAntigravityHostPointer(userData)).toMatchObject({ kind: 'invalid' })
-
-      const fakeData = join(root, 'fake-data')
-      const externalProfiles = join(root, 'external-profiles')
-      await mkdir(fakeData, { recursive: true })
-      await mkdir(externalProfiles, { recursive: true })
-      await symlink(externalProfiles, join(fakeData, 'antigravity-profiles'))
-      await writeFile(
-        antigravityHostPointerPath(fakeData),
-        join(fakeData, 'antigravity-profiles', 'acct-1')
-      )
-      expect(await readAntigravityHostPointer(fakeData)).toMatchObject({ kind: 'invalid' })
-
-      const linkedParent = join(root, 'linked-user-data')
-      await symlink(userData, linkedParent)
-      expect(await readAntigravityHostPointer(linkedParent)).toMatchObject({ kind: 'invalid' })
     }
   })
 

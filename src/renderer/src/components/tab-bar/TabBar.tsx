@@ -16,8 +16,8 @@ import {
   useBotGroupForWorkspace,
   useHostlessChatsAreLocal,
   useWorkspaceAgents
-} from '../bots/bot-workspace'
-import { homeBotLookupFor } from '../bots/bot-home-tab-order'
+} from '@/lib/bots/workspaces/bot-workspace'
+import { homeBotLookupFor } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import {
   useSharedBotHostShells,
   useSharedBotOwnerAgents
@@ -27,11 +27,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
 import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 import { buildTabDropIndicators } from './model/tab-bar-item-model'
-import {
-  findPinnedHomeTabId,
-  stripSortableIdsWithoutPinnedHome,
-  withPinnedHomeFirst
-} from './model/pinned-home-tab'
+import { findPinnedHomeTabId, stripSortableIdsWithoutPinnedHome } from './model/pinned-home-tab'
+import { withPinnedHomeFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 

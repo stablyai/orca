@@ -13,7 +13,7 @@ import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-
 import type { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
-import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'
+import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,

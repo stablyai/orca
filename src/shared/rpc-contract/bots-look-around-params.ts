@@ -4,8 +4,8 @@ import {
   LOOK_AROUND_EVERY_CHOICES,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   SUGGESTION_LIMITS
-} from '../bots/bot-look-around'
-import { OFFER_SOURCES } from '../bots/bot-connector-offer'
+} from '../bots/look-around/bot-look-around'
+import { OFFER_SOURCES } from '../bots/connectors/bot-connector-offer'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
 const text = (max: number, missing: string) => z.string().trim().min(1, missing).max(max)
