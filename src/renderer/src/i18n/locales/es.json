@@ -1570,6 +1570,7 @@
       "ambiguousCharactersKeywordHighlight": "resaltar",
       "settingsFile": {
         "edit": "Editar archivo",
+        "footer": "Las preferencias transferibles se guardan en <path />.",
         "unreadable": "Orca no puede leer este archivo, así que sigue usando la configuración anterior.",
         "unwritable": "Orca no puede guardar los cambios en este archivo.",
         "pending": "Los cambios que hagas aquí se guardan en este equipo.",
@@ -27930,6 +27931,7 @@
       "systemDefaultNamed": "Predeterminado del sistema: {{value0}}",
       "systemDefaultMissingSignIn": "No se encontró ningún inicio de sesión de Claude para {{value0}}.",
       "systemDefaultExpiredSignIn": "El inicio de sesión de Claude para {{value0}} necesita volver a iniciar sesión.",
+      "systemDefaultSignInHelp": "Abre una nueva terminal en {{value0}}, ejecuta claude auth login y luego actualiza el uso.",
       "systemDefaultIsSaved": "Predeterminado del sistema ha iniciado sesión como {{value0}}, que también es una cuenta guardada. Puede que una versión anterior de Orca haya copiado ese inicio de sesión allí. Si no es tu propio inicio de sesión, selecciona Predeterminado del sistema y ejecuta claude /login.",
       "systemDefaultIsSavedDismiss": "Descartar",
       "signInRequired": "Inicia sesión de nuevo para usar esta cuenta",
