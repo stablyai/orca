@@ -32,7 +32,10 @@ import {
   conversationCommandFailure,
   type ConversationCommandParams
 } from './structured-conversation-command'
-import { compactionAdmissionBlocked } from './structured-conversation-command-admission'
+import {
+  compactionAdmissionBlocked,
+  conversationCommandInFlight
+} from './structured-conversation-command-admission'
 import { maybeQueueStructuredAgentSessionSend } from '../delivery/structured-agent-session-queued-messages'
 import { structuredAgentSessionCompactBody } from './structured-agent-session-command-turn'
 
@@ -194,6 +197,9 @@ function acceptUnderSerialize(
           (refusal ? { ok: false as const, refusal } : null)
         if (blocked) {
           return blocked
+        }
+        if (params.stillCurrent && !params.stillCurrent()) {
+          return { ok: false, refusal: conversationCommandInFlight() }
         }
         return plan.run(ctx)
       }
