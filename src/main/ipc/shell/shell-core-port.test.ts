@@ -105,8 +105,7 @@ let bundleUrl = ''
 let incarnation = 0
 
 // Bundles backend modules separately so main and every backend incarnation hold isolated session approval state.
-async function buildIsolatedBackendBundle(): Promise<void> {
-  const hostPath = await vi.importActual<typeof NodePath>('node:path')
+async function buildIsolatedBackendBundle(hostPath: typeof NodePath): Promise<void> {
   bundleDir = mkdtempSync(hostPath.join(tmpdir(), 'orca-shell-backend-'))
   const outfile = hostPath.join(bundleDir, 'backend-bundle.mjs')
   const req = createRequire(hostPath.join(process.cwd(), 'package.json'))
@@ -269,7 +268,8 @@ function startMain(initialBackend: RunningBackend, settings: Partial<GlobalSetti
 }
 
 beforeAll(async () => {
-  await buildIsolatedBackendBundle()
+  const hostPath = await vi.importActual<typeof NodePath>('node:path')
+  await buildIsolatedBackendBundle(hostPath)
 })
 
 afterAll(() => {
