@@ -1,5 +1,6 @@
 import type { AppState } from '../../../types'
 import type { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   classifyEvictionCandidate,
   classifyPaneKeyLiveness
@@ -11,7 +12,6 @@ import type { AgentStatusProjectionState } from './agent-status-projection-state
 export type EvictionCandidateHeaps = {
   dead: KeyedDeadlines
   fresh: KeyedDeadlines
-  liveStale: KeyedDeadlines
   liveDone: KeyedDeadlines
   expiries: KeyedDeadlines
 }
@@ -24,7 +24,6 @@ export function placeEvictionCandidate(
 ): void {
   heaps.dead.delete(key)
   heaps.fresh.delete(key)
-  heaps.liveStale.delete(key)
   heaps.liveDone.delete(key)
   heaps.expiries.delete(key)
   if (!candidate) {
@@ -42,19 +41,8 @@ export function placeEvictionCandidate(
         heaps.expiries.set(key, candidate.expiresAt)
       }
     }
-  } else if (candidate.kind === 'live-done') {
-    if (expired) {
-      heaps.liveStale.set(key, candidate.updatedAt)
-    } else {
-      heaps.liveDone.set(key, candidate.updatedAt)
-      if (candidate.expiresAt !== null) {
-        heaps.expiries.set(key, candidate.expiresAt)
-      }
-    }
-  } else if (expired) {
-    heaps.liveStale.set(key, candidate.updatedAt)
-  } else if (candidate.expiresAt !== null) {
-    heaps.expiries.set(key, candidate.expiresAt)
+  } else {
+    heaps.liveDone.set(key, candidate.updatedAt)
   }
 }
 
@@ -78,6 +66,14 @@ export function projectionEvictionKeys(
   if (statuses.size <= max) {
     return []
   }
+  const classify = classifyPaneKeyLiveness(layouts, data.represented, data.tabWorktrees)
+  const reported = statuses.get(protectedKey)
+  if (
+    (!reported || !classifyEvictionCandidate(reported, classify(protectedKey))) &&
+    data.deadCandidates.size + data.freshCandidates.size + data.liveDoneCandidates.size <= max
+  ) {
+    return []
+  }
   let draft = drafts.get(statuses)
   if (!draft || draft.offset > statuses.replacementCount) {
     draft = {
@@ -87,13 +83,11 @@ export function projectionEvictionKeys(
       candidates: new Map(),
       dead: data.deadCandidates.fork(),
       fresh: data.freshCandidates.fork(),
-      liveStale: data.liveStaleCandidates.fork(),
       liveDone: data.liveDoneCandidates.fork(),
       expiries: data.candidateExpiries.fork()
     }
     drafts.set(statuses, draft)
   }
-  const classify = classifyPaneKeyLiveness(layouts, data.represented)
   for (const [key, row] of statuses.replacementsSince(draft.offset)) {
     const rank = row
       ? draft.ranks.has(key)
@@ -111,18 +105,15 @@ export function projectionEvictionKeys(
     const candidate = draft.candidates.has(key)
       ? draft.candidates.get(key)
       : data.candidates.get(key)
-    if (!candidate) {
-      continue
-    }
-    if (candidate.kind === 'unprovable') {
+    if (candidate?.kind === 'unprovable') {
       draft.fresh.delete(key)
       draft.dead.set(key, candidate.rank)
-    } else if (candidate.kind === 'live-done' || candidate.kind === 'live-active') {
-      draft.liveDone.delete(key)
-      draft.liveStale.set(key, candidate.updatedAt)
     }
   }
-  const needed = statuses.size - max
+  const needed = draft.dead.size + draft.fresh.size + draft.liveDone.size - max
+  if (needed <= 0) {
+    return []
+  }
   const selectUnplaced = (heap: KeyedDeadlines, count: number): string[] =>
     count <= 0 || heap.size === 0
       ? []
@@ -138,9 +129,6 @@ export function projectionEvictionKeys(
     return candidates
   }
   const isActiveWorkspaceKey = (key: string): boolean => {
-    if (!activeWorktreeId) {
-      return false
-    }
     const row = statuses.get(key)
     const worktreeId =
       row?.worktreeId ??
@@ -150,7 +138,10 @@ export function projectionEvictionKeys(
         const tabId = row?.tabId ?? getTabIdFromPaneKey(key)
         return tabId ? data.tabWorktrees.get(tabId) : undefined
       })()
-    return worktreeId === activeWorktreeId
+    return (
+      worktreeId !== undefined &&
+      (worktreeId === activeWorktreeId || worktreeId === FLOATING_TERMINAL_WORKTREE_ID)
+    )
   }
   const selectLive = (
     heap: KeyedDeadlines,
@@ -158,9 +149,6 @@ export function projectionEvictionKeys(
   ): { background: string[]; active: string[] } => {
     if (count <= 0 || heap.size === 0) {
       return { background: [], active: [] }
-    }
-    if (!activeWorktreeId) {
-      return { background: selectUnplaced(heap, count), active: [] }
     }
     const background: string[] = []
     const active: string[] = []
@@ -191,16 +179,8 @@ export function projectionEvictionKeys(
       limit = Math.min(heap.size, limit * 2 + 16)
     }
   }
-  const stale = selectLive(draft.liveStale, needed - candidates.length)
-  candidates.push(...stale.background)
-  const done =
-    candidates.length < needed
-      ? selectLive(draft.liveDone, needed - candidates.length)
-      : { background: [], active: [] }
+  const done = selectLive(draft.liveDone, needed - candidates.length)
   candidates.push(...done.background)
-  if (candidates.length < needed && stale.active.length > 0) {
-    candidates.push(...stale.active.slice(0, needed - candidates.length))
-  }
   if (candidates.length < needed && done.active.length > 0) {
     candidates.push(...done.active.slice(0, needed - candidates.length))
   }

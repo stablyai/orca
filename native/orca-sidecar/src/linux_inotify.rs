@@ -8,7 +8,7 @@ use std::io;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{fence, AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -567,7 +567,7 @@ pub fn start_linux_inotify(
     Ok((state, handle))
 }
 
-fn send_bounded(
+pub(crate) fn send_bounded(
     tx: &mpsc::SyncSender<BatchItem>,
     overflow_pending: &AtomicBool,
     fatal_error: &Mutex<Option<String>>,
@@ -594,7 +594,9 @@ fn send_bounded(
                 }
                 _ => {}
             }
-            overflow_pending.store(true, Ordering::Release);
+            overflow_pending.store(true, Ordering::SeqCst);
+            fence(Ordering::SeqCst);
+            let _ = tx.try_send(BatchItem::Wake);
             true
         }
         Err(mpsc::TrySendError::Disconnected(_)) => false,

@@ -1093,6 +1093,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "Recovered unsaved text from {{workspace}}",
+      "openedIn": "Opened in {{target}}: {{files}}",
+      "show": "Show",
+      "waitingTitle": "Unsaved text from {{project}} is waiting for {{host}}",
+      "opensWhenBack": "It opens by itself once {{host}} is back.",
+      "openHere": "Open here",
+      "openHereFailed": "Some files couldn't be opened here. The text is still kept."
+    },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway"
@@ -3149,6 +3158,9 @@
         "browserBlockGuidanceMany": "End the browser processes (PIDs {{pids}}), then retry. Their servers keep running."
       }
     },
+    "orcaAccount": {
+      "optional": "(optional)"
+    },
     "linkedAccounts": {
       "unlink": "Unlink",
       "linkAccount": "Link account",
@@ -3158,6 +3170,7 @@
       "cancel": "Cancel",
       "none": "Not linked",
       "title": "Linked accounts",
+      "description": "Lets bots shared with you know it’s you on each service.",
       "signedOutOnHost": "Sign {{host}} in to Orca again.",
       "signedOut": "Sign in to Orca again.",
       "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
@@ -3581,8 +3594,7 @@
       "appearance": "Appearance",
       "notifications": "Notifications",
       "keyboardShortcuts": "Keyboard shortcuts",
-      "privacySecurity": "Privacy & security",
-      "usageAccounts": "Usage & accounts"
+      "privacySecurity": "Privacy & security"
     },
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
@@ -4933,6 +4945,7 @@
         "ownerChanged": "Couldn't verify which host owns this workspace. Try again after it reconnects.",
         "hostMismatch": "This editor is on a different host. Open the file from its source workspace.",
         "workspaceOpenFailed": "Could not open {{fileName}}. Open it from its source workspace and try again.",
+        "osDropOpenFailed": "Could not open {{fileName}}. Check that the file still exists and that its host is connected, then drop it again.",
         "nativeDropUnresolvedPathsDescription": "Save them to disk first, then drop the saved files.",
         "nativeDropUnresolvedPaths": "Orca couldn't read a path for the dropped files.",
         "nativeDropTempCopyFailed_one": "Orca couldn't copy {{count}} dropped file.",
@@ -15644,11 +15657,11 @@
           "reportingDisclosure": "The Devices view shows your Orca version, release channel, device name, platform, update status, required plugins Orca couldn’t install, and when the device last reported.",
           "benefitsTitle": "Included with your account",
           "artifactsTitle": "Artifact sharing",
-          "artifactsDescription": "Publish HTML and Markdown files, then manage every shared link from Orca.",
+          "artifactsDescription": "Publish HTML and Markdown files as links anyone can open.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Connect Orca Mobile to this desktop across cellular or any Wi-Fi.",
+          "relayDescription": "Reach this desktop from your phone on any network.",
           "skillsTitle": "Skill sharing",
-          "skillsDescription": "Share skills through an unlisted link and install them on other devices.",
+          "skillsDescription": "Send skills by link and install them on other devices.",
           "keywordAccount": "account",
           "keywordLogin": "login",
           "keywordLogout": "logout",
@@ -17505,7 +17518,9 @@
               "03d238218c": "Details",
               "a9bf7c171a": "Push Failed",
               "834cb3f23d": "Fix with AI",
-              "783a808870": "Close"
+              "783a808870": "Close",
+              "kindLint": "Lint",
+              "kindHook": "Hook"
             },
             "97e7124eac": "Could not refresh Source Control. Try again.",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -24505,6 +24520,8 @@
         "start": "Start",
         "connecting": "Connecting to {{distro}}…",
         "startFailed": "Couldn’t start {{distro}}. Check it in Settings → Remote Orca Servers.",
+        "startFailedTitle": "Couldn’t start {{distro}}",
+        "startFailedNext": "Check it in Settings → Remote Orca Servers.",
         "unverifiable": "Orca couldn't check whether {{distro}} is running",
         "startToSend": "Start {{distro}} to send.",
         "startDistro": "Start {{distro}}"
