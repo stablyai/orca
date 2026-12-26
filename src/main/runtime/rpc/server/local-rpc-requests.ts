@@ -1,5 +1,6 @@
 import { isLocalChatAppSource } from '../../../../shared/connectors/chat-app-registry'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { LOCAL_RUNTIME_STREAMING_METHODS } from '../../../../shared/remote-runtime/rpc/local-runtime-streaming-methods'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import type { PairingAdminRpcContext, RpcRequest, RpcResponse } from '../core'
@@ -124,14 +125,18 @@ export class LocalRpcRequests {
       return
     }
     const { request, callerScope } = parsed
-    // Only browser.screencast streams over local Unix sockets; every other method gets one reply.
-    if (request.method !== 'browser.screencast') {
+    // Only these stream over local Unix sockets; every other method gets one reply.
+    if (
+      request.method !== 'browser.screencast' &&
+      !LOCAL_RUNTIME_STREAMING_METHODS.has(request.method)
+    ) {
       reply(JSON.stringify(await this.answer(rawMessage, context)))
       return
     }
     await this.host.dispatcher.dispatchStreaming(request, reply, {
       connectionId: context?.connectionId,
-      sendBinary: context?.sendBinary,
+      // CLI streams are JSON-only: binary output on the local socket has no backlog bound.
+      sendBinary: request.method === 'browser.screencast' ? context?.sendBinary : undefined,
       signal: context?.signal,
       connectionSignal: context?.signal,
       caller: LOCAL_CLI_RPC_CALLER,

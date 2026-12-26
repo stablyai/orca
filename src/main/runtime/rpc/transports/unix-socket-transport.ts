@@ -6,10 +6,18 @@ import { chmodSync, existsSync, rmSync } from 'node:fs'
 import type { RpcMessageContext, RpcTransport } from '../transport'
 import type { RpcBinarySender } from './rpc-binary-sender'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
+import { LOCAL_RUNTIME_STREAMING_METHODS } from '../../../../shared/remote-runtime/rpc/local-runtime-streaming-methods'
+import { WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES } from '../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 // Drop non-critical streaming binary frames when the local socket buffer backs up.
 const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
+// A failure or an end frame finishes a held stream; JSON.stringify puts id, ok and result first, so nested data cannot match.
+const STREAM_OVER_PREFIX_RE =
+  /^\{"id":"(?:[^"\\]|\\.)*","ok":(?:false,|true,"result":\{"type":"end"\})/
+
+// Held CLI streams get their own bounded pool, so they cannot take the short RPCs' connections.
+export const HELD_STREAM_CAP = 32
 // Each CLI wait holds its own connection, so leave room for new calls beside a waiting fleet.
 const MAX_RUNTIME_RPC_CONNECTIONS = 512
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000
@@ -37,6 +45,7 @@ export class UnixSocketTransport implements RpcTransport {
   private server: Server | null = null
   private messageHandler: MessageHandler | null = null
   private readonly activeSockets = new Set<Socket>()
+  private heldStreams = 0
   private nextConnectionSeq = 0
 
   constructor({ endpoint, kind, keepaliveIntervalMs, allowStreaming }: UnixSocketTransportOptions) {
@@ -178,11 +187,19 @@ export class UnixSocketTransport implements RpcTransport {
     inflight: Set<() => void>,
     rearmIdleTimer: () => void
   ): void {
+    const opt = /"stream"\s*:\s*true/.test(rawMessage) ? streamOptIn(rawMessage) : null
+    // A CLI stream lives until its socket closes, so its abort must outlast the handler's return.
+    const heldUntilClose = opt !== null && LOCAL_RUNTIME_STREAMING_METHODS.has(opt.method)
     const streaming =
-      this.allowStreaming &&
-      rawMessage.includes('"browser.screencast"') &&
-      /"stream"\s*:\s*true/.test(rawMessage) &&
-      hasStreamOptIn(rawMessage)
+      heldUntilClose || (this.allowStreaming && opt?.method === 'browser.screencast')
+    if (heldUntilClose && this.heldStreams >= HELD_STREAM_CAP) {
+      const error = {
+        code: 'runtime_busy',
+        message: 'Too many attached streams are open; detach one and retry.'
+      }
+      socket.write(`${JSON.stringify({ id: opt?.id, ok: false, error })}\n`)
+      return
+    }
     let replied = false
     let keepaliveTimer: NodeJS.Timeout | null = null
     // Each dispatch owns abort/timer cleanup; socket close runs all without affecting already-completed siblings.
@@ -193,6 +210,9 @@ export class UnixSocketTransport implements RpcTransport {
         return
       }
       cleanedUp = true
+      if (heldUntilClose) {
+        this.heldStreams -= 1
+      }
       if (keepaliveTimer) {
         clearInterval(keepaliveTimer)
         keepaliveTimer = null
@@ -202,6 +222,9 @@ export class UnixSocketTransport implements RpcTransport {
       }
       inflight.delete(abortDispatch)
       rearmIdleTimer()
+    }
+    if (heldUntilClose) {
+      this.heldStreams += 1
     }
     const abortDispatch = (): void => cleanupDispatch(true)
     inflight.add(abortDispatch)
@@ -215,8 +238,20 @@ export class UnixSocketTransport implements RpcTransport {
         replied = true
         cleanupDispatch(false)
       }
-      if (!socket.destroyed && socket.writable) {
-        socket.write(`${response}\n`)
+      // A held stream that was refused or overflowed sends nothing more.
+      if (socket.destroyed || !socket.writable || (heldUntilClose && cleanedUp)) {
+        return
+      }
+      if (heldUntilClose && socket.writableLength > WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES) {
+        // Same bound as a WebSocket reply queue. Closing drops the backlog a stalled reader would keep
+        // holding; the client sees the connection close and reattaches.
+        socket.destroy()
+        return
+      }
+      socket.write(`${response}\n`)
+      // A refused or ended subscription is over: free its idle timer and abort like a finished unary call.
+      if (heldUntilClose && STREAM_OVER_PREFIX_RE.test(response)) {
+        cleanupDispatch(true)
       }
     }
 
@@ -258,7 +293,7 @@ export class UnixSocketTransport implements RpcTransport {
       connectionId,
       ...(streaming ? { sendBinary } : {})
     })
-    if (streaming) {
+    if (streaming && !heldUntilClose) {
       Promise.resolve(result)
         .catch(() => {})
         .finally(() => cleanupDispatch(false))
@@ -266,13 +301,21 @@ export class UnixSocketTransport implements RpcTransport {
   }
 }
 
-function hasStreamOptIn(rawMessage: string): boolean {
+function streamOptIn(rawMessage: string): { method: string; id: string } | null {
   try {
     const parsed: unknown = JSON.parse(rawMessage)
-    return (
-      typeof parsed === 'object' && parsed !== null && 'stream' in parsed && parsed.stream === true
-    )
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      'stream' in parsed &&
+      parsed.stream === true &&
+      'method' in parsed &&
+      typeof parsed.method === 'string'
+      ? {
+          method: parsed.method,
+          id: 'id' in parsed && typeof parsed.id === 'string' ? parsed.id : 'unknown'
+        }
+      : null
   } catch {
-    return false
+    return null
   }
 }

@@ -71,7 +71,7 @@ export function canonicalMobileViewportClient<T extends TerminalViewportClient>(
   return client
 }
 
-/** Validate a mobile terminal query-reply request and return the canonical client id for authority lookup. */
+/** Validate a terminal query-reply request and return the canonical client id for authority lookup. */
 export function validateMobileQueryReplyClientId(
   params: {
     inputKind?: string
@@ -96,9 +96,12 @@ export function validateMobileQueryReplyClientId(
     params.interrupt === true ||
     params.agentPrompt === true ||
     params.requireAgentStatus !== undefined ||
-    params.client?.type !== 'mobile' ||
+    params.client === undefined ||
     !rawId ||
-    (connectionClientId !== undefined && params.client.id !== connectionClientId)
+    // A phone answers only as itself; a desktop view's reply is only ever dropped or written.
+    (params.client.type === 'mobile' &&
+      connectionClientId !== undefined &&
+      params.client.id !== connectionClientId)
   ) {
     throw new InvalidArgumentError('Invalid terminal query reply')
   }
