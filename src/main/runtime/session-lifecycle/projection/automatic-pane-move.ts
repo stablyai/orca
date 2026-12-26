@@ -13,6 +13,7 @@ import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 import { startSpan } from '../../../observability/tracer'
 
 export type AutomaticPaneMoveDeps = {
+  readTypedInputRevision?: (ptyId: string) => number
   paneRestartDispatchId?: (paneKey: string) => string | null | undefined
   capturePaneRestartWorker?: (pane: AutomaticSwitchTerminalPane) => PaneRestartWorker
   isSwitchingEnabled: () => boolean
@@ -107,6 +108,7 @@ export class AutomaticPaneMover {
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
     const deadline = options?.deadline
+    const inputRevision = this.deps.readTypedInputRevision?.(pane.pty.ptyId)
     try {
       const target = options?.target !== undefined ? options.target : terminal.hostAccount()
       if (options?.isCurrent && !options.isCurrent()) {
@@ -225,7 +227,7 @@ export class AutomaticPaneMover {
               return false
             }
             await new Promise((resolve) => setTimeout(resolve, 100))
-            if (!sameLaunch(pane.pty) || !canMoveNow()) {
+            if (!canMoveNow()) {
               return false
             }
           }
@@ -237,7 +239,12 @@ export class AutomaticPaneMover {
         },
         (current) => {
           refusal = this.deps.restartRefusalBeforeStop(current)
-          return refusal === null && sameLaunch(current) && canMoveNow()
+          return (
+            refusal === null &&
+            sameLaunch(current) &&
+            this.deps.readTypedInputRevision?.(current.ptyId) === inputRevision &&
+            canMoveNow()
+          )
         }
       )
       if (!result.ok) {

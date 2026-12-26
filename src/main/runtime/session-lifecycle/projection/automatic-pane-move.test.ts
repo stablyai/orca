@@ -1,3 +1,4 @@
+import { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
 import { expect, it } from 'vitest'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type {
@@ -192,6 +193,8 @@ it.each([
   ['member stays unreadable', null, null, 'foreground_unknown'],
   ['another program', 'vim', 'claude', 'foreground_other'],
   ['person types', null, 'claude', UNSENT_INPUT],
+  ['command during first read', 'claude', null, 'busy'],
+  ['command during retry', null, 'claude', 'busy'],
   ['process replaced', null, 'claude', 'busy'],
   ['launch replaced', null, 'claude', 'busy']
 ] as const)(
@@ -199,6 +202,7 @@ it.each([
   async (scenario, first, next, expected) => {
     const pane = makePane('p1', 't1:l1', 's1')
     let typed = false
+    const facts = new TerminalRunFactsRegister()
     let current = pane.pty
     let sampled = false
     const controller = {
@@ -206,6 +210,9 @@ it.each([
       kill: () => false,
       getForegroundProcess: async () => (sampled ? 'claude' : 'unrecognized'),
       confirmForegroundProcess: async () => {
+        if (scenario === (sampled ? 'command during retry' : 'command during first read')) {
+          facts.recordInput('p1', 'driving', '\x1asleep 30\r')
+        }
         if (sampled) {
           return next
         }
@@ -230,6 +237,7 @@ it.each([
       phaseOf: () => 'done',
       restartRefusalBeforeStop: () => null,
       readUnsentText: async () => typed,
+      readTypedInputRevision: (id: string) => facts.readTypedInputRevision(id),
       restartAgentPaneInPlace: async (_id, _session, stillCurrent, beforeStop) =>
         (await stillCurrent()) && beforeStop(current)
           ? { ok: true, ptyId: 'replacement' }
