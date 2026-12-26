@@ -7,6 +7,7 @@ import {
   type BotPrWatchSyncScope
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
+import { BotItemError } from './bot-item-error'
 import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { BotItemsReads, type BotItemListQuery } from './bot-items-reads'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
