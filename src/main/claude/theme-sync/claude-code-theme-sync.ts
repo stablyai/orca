@@ -12,6 +12,7 @@ import {
 } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
 import { readHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
 import { resolveLinkedWritePath } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
@@ -48,10 +49,23 @@ function themeFilePath(configDir: string): string {
 
 async function themeWritePath(path: string): Promise<string> {
   const target = await resolveLinkedWritePath(path)
-  // A link into a read-only folder (e.g. the Nix store) is replaced, or the theme could never sync.
-  return access(dirname(target), constants.W_OK).then(
+  if (target === path) {
+    return path
+  }
+  // A link to a read-only file or folder (e.g. the Nix store) is replaced, or the theme could never sync.
+  return Promise.all([
+    access(target, constants.W_OK),
+    access(dirname(target), constants.W_OK)
+  ]).then(
     () => target,
     () => path
+  )
+}
+
+function isBrokenLink(path: string): Promise<boolean> {
+  return resolveLinkedWritePath(path).then(
+    () => false,
+    (error: unknown) => isFileMissing(error) || hasErrorCode(error, 'ELOOP')
   )
 }
 
@@ -217,7 +231,9 @@ async function restoreConfigDir(
     if (
       !(dirState === 'gone' && claudeProfileHomeAccountId(recorded.owner, configDir)) &&
       reverted.previousTheme !== undefined &&
-      !publishedThemeFiles.has(themeFile)
+      !publishedThemeFiles.has(themeFile) &&
+      // A broken link has no file to release; a kept record would read its repair as the user's own pick.
+      !(await isBrokenLink(themeFilePath(configDir)))
     ) {
       // Under the lock and before the record goes, so a failed write is retried and cannot
       // overwrite the theme another Orca selects right after.
