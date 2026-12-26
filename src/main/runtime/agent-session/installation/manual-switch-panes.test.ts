@@ -56,8 +56,25 @@ async function question({ settings, runtime }: ReturnType<typeof setup>, count: 
     throw new Error('missing offer')
   }
   const answer = () => manualSwitch(runtime, 'desktop', { ...params, offerId: offer.offerId })
-  return answer
+  return Object.assign(answer, {
+    status: () => manualSwitch(runtime, 'desktop', { ...params, statusId: offer.offerId })
+  })
 }
+
+it('reports both refused restarts after a confirmed terminal batch', async () => {
+  const fixture = setup(false)
+  fixture.runtime.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => false,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: async () => ({ ok: false, reason: 'busy' })
+  })
+  const answer = await question(fixture, 2)
+  expect(await answer()).toEqual({ action: 'admitted' })
+  await vi.waitFor(async () =>
+    expect(await answer.status()).toEqual({ action: 'progress', done: true, skipped: { busy: 2 } })
+  )
+})
 
 it.each([true, false])(
   'discards terminal drafts only with Move all confirmation (%s)',

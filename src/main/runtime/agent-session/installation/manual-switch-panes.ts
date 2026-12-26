@@ -1,3 +1,4 @@
+import { paneFailure } from './manual-switch-progress'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout } from '../../session-lifecycle/projection/automatic-pane-move'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
@@ -88,7 +89,19 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       }
       const key = identity(cut.source, cut.dispatchId)
       if (pick.auto) {
-        const run = async () => runtime.reconcileHydratedTerminalLimit(paneKey)
+        const run = async () => {
+          runtime.reconcileHydratedTerminalLimit(paneKey)
+          const pending =
+            row && runtime.terminalUsageLimit.awaitLimitSwitch(paneKey, row.stateStartedAt)
+          const result = pending && (await withTimeout(pending, timeout, undefined))
+          if (!result || (result.outcome === 'unmoved' && result.mayContinue)) {
+            return 'unconfirmed'
+          }
+          if (result.outcome === 'superseded') {
+            return 'changed'
+          }
+          return result.outcome === 'moved' && result.continued ? undefined : 'failed'
+        }
         return { key, live: false, run }
       }
       const usable = await (room ??= quotaCheck(pick))
@@ -108,7 +121,22 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     if ('reason' in move) {
       return
     }
-    return { key: identity(move.source, move.dispatchId), live: true, run: move.move }
+    const run = async () => {
+      const result = await move.move()
+      if (result.prompt === 'unconfirmed') {
+        return 'unconfirmed'
+      }
+      if (
+        result.stage !== 'moved' ||
+        result.keptOldAccount ||
+        result.reason ||
+        result.prompt === 'refused'
+      ) {
+        return paneFailure(result.reason)
+      }
+      return undefined
+    }
+    return { key: identity(move.source, move.dispatchId), live: true, run }
   }
   for (const key of keys) {
     batch.rows.set(prefix + key, (starting) => inspect(key, starting))
