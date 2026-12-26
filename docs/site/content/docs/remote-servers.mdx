@@ -210,12 +210,26 @@ Each release also publishes the server alone for Linux x64 and arm64: orcad, the
 ```bash
 arch=$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')
 base=https://github.com/stablyai/orca/releases/latest/download
-curl -fsSLO "$base/orca-server-linux-$arch.tar.gz" -O "$base/orca-server-sha256sums.txt" && \
-  sha256sum --check --ignore-missing orca-server-sha256sums.txt && \
-  rm -rf "$HOME/.local/share/orca-server" && \
-  mkdir -p "$HOME/.local/share/orca-server" && \
-  tar -xzf "orca-server-linux-$arch.tar.gz" -C "$HOME/.local/share/orca-server" --strip-components=1 && \
-  "$HOME/.local/share/orca-server/bin/orca-ide" serve --pairing-address <server-tailscale-ip-or-hostname>
+dest="$HOME/.local/share/orca-server"
+curl -fsSLO "$base/orca-server-linux-$arch.tar.gz" -O "$base/orca-server-sha256sums.txt" &&
+  sha256sum --check --ignore-missing orca-server-sha256sums.txt &&
+  mkdir -p "$HOME/.local/share" &&
+  (
+    stage=$(mktemp -d "$dest.new.XXXXXX") || exit 1
+    trap 'rm -rf "$stage"' EXIT
+    tar -xzf "orca-server-linux-$arch.tar.gz" -C "$stage" --strip-components=1 || exit 1
+    prev=""
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      prev=$(mktemp -d "$dest.prev.XXXXXX") || exit 1
+      mv "$dest" "$prev/orca-server" || { rmdir "$prev"; exit 1; }
+    fi
+    if ! mv "$stage" "$dest"; then
+      [ -z "$prev" ] || { mv "$prev/orca-server" "$dest" && rmdir "$prev"; }
+      exit 1
+    fi
+    [ -z "$prev" ] || rm -rf "$prev"
+  ) &&
+  "$dest/bin/orca-ide" serve --pairing-address <server-tailscale-ip-or-hostname>
 ```
 
 To pin a release, replace `latest/download` with `download/v<version>`, and keep that release's checksum in your script rather than downloading it next to the archive. The server needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later).
