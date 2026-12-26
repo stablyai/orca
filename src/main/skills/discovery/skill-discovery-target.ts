@@ -22,6 +22,7 @@ import {
   stoppedWslRootsReadScopeKey,
   type StoppedWslRootsReadScope
 } from './skill-discovery-stopped-wsl-roots'
+import { withoutWslMovedRepos } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 // Cache whole WSL results to amortize process boots; native roots already cache, so only coalesce concurrent targets.
 const WSL_RESULT_TTL_MS = 10_000
@@ -90,7 +91,7 @@ export async function resolveSkillDiscoveryTarget(
   if (process.platform !== 'win32') {
     throw new Error('WSL skill discovery is only available on Windows.')
   }
-  // E9: discovery runs from passive UI; the home probe and the in-distro scan would start a stopped distro.
+  // Discovery runs from passive UI; the home probe and the in-distro scan would start a stopped distro.
   if (options.refuseStoppedWslDistro) {
     await assertWslUncPathRunning('', wslDistro)
   }
@@ -164,7 +165,7 @@ function scanKey(
 
 export async function discoverSkillsOnTarget(
   target: ResolvedSkillDiscoveryTarget,
-  repos: readonly Repo[],
+  registeredRepos: readonly Repo[],
   options: {
     refresh?: boolean
     providerRootOverrides?: SkillProviderRootOverrides
@@ -172,6 +173,8 @@ export async function discoverSkillsOnTarget(
     readStoppedWslRootsFor?: StoppedWslRootsReadScope
   } = {}
 ): Promise<SkillDiscoveryResult> {
+  // A moved project's skills are its WSL host's; don't read them over the share.
+  const repos = withoutWslMovedRepos([...registeredRepos])
   const refresh = options.refresh === true
   const readFor = options.readStoppedWslRootsFor
   const gate = readFor ? { readStoppedWslRootsFor: readFor } : {}

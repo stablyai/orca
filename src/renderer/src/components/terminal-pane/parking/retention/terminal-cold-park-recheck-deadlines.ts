@@ -8,7 +8,7 @@ import {
   TERMINAL_TAB_HOT_RETAIN_MS,
   TERMINAL_WORKTREE_COLD_PARK_DELAY_MS,
   TERMINAL_WORKTREE_HOT_RETAIN_MS
-} from './terminal-hidden-view-parking'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
 
 function nextColdParkDeadlineDelayMs(args: {
   parkingEnabled: boolean

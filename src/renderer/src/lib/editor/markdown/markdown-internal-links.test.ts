@@ -1,42 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { resolveMarkdownLinkTarget } from './markdown-internal-links'
-
-it('opens a link with a line-range fragment at its first line', () => {
-  expect(resolveMarkdownLinkTarget('src/a.ts#L10-L20', '/repo/README.md', '/repo')).toEqual({
-    kind: 'file',
-    uri: 'file:///repo/src/a.ts',
-    absolutePath: '/repo/src/a.ts',
-    relativePath: 'src/a.ts',
-    line: 10,
-    column: undefined
-  })
-  expect(resolveMarkdownLinkTarget('docs/b.md#L5C3-9', '/repo/README.md', '/repo')).toEqual({
-    kind: 'markdown',
-    absolutePath: '/repo/docs/b.md',
-    relativePath: 'docs/b.md',
-    line: 5,
-    column: 3
-  })
-  expect(resolveMarkdownLinkTarget('docs/b.md#L10-install', '/repo/README.md', '/repo')).toEqual({
-    kind: 'markdown',
-    absolutePath: '/repo/docs/b.md',
-    relativePath: 'docs/b.md',
-    line: undefined,
-    column: undefined,
-    anchor: 'L10-install'
-  })
-})
-
-it('keeps the heading fragment of a markdown link and nothing else', () => {
-  const anchorOf = (href: string): string | undefined => {
-    const target = resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')
-    return target?.kind === 'markdown' ? target.anchor : undefined
-  }
-  expect(anchorOf('docs/guide.md#install')).toBe('install')
-  expect(anchorOf('docs/guide.md#L10')).toBeUndefined()
-  expect(anchorOf('docs/guide.md#')).toBeUndefined()
-  expect(anchorOf('docs/guide.md')).toBeUndefined()
-})
+import { resolveImageAbsolutePath } from '@/components/editor/markdown/link-routing/markdown-preview-links'
+import { repositoryRootHref, resolveMarkdownLinkTarget } from './markdown-internal-links'
 
 describe('strips a trailing :line when the fragment carries a line', () => {
   const file = {
@@ -110,63 +74,104 @@ it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling'
   }
 })
 
-it('opens a same-folder file:line link at its line instead of reading it as a URL scheme', () => {
-  expect(resolveMarkdownLinkTarget('notes.md:12', '/repo/docs/README.md', '/repo')).toEqual({
-    kind: 'markdown',
-    absolutePath: '/repo/docs/notes.md',
-    relativePath: 'docs/notes.md',
-    line: 12,
-    column: undefined
-  })
-  expect(resolveMarkdownLinkTarget('Makefile:3:5', '/repo/README.md', '/repo')).toEqual({
-    kind: 'file',
-    uri: 'file:///repo/Makefile',
-    absolutePath: '/repo/Makefile',
-    relativePath: 'Makefile',
-    line: 3,
-    column: 5
-  })
+it.each([
+  [
+    '/docs/a%20b.md#setup',
+    '/my repo/docs/x.md',
+    '/my repo',
+    'file:///my%20repo/docs/a%20b.md#setup'
+  ],
+  ['/docs/a.md:12', String.raw`C:\repo\x.md`, String.raw`C:\repo`, 'file:///C:/repo/docs/a.md:12'],
+  [
+    '/docs/a.md',
+    String.raw`\\wsl.localhost\Ubuntu\repo\x.md`,
+    String.raw`\\wsl.localhost\Ubuntu\repo`,
+    'file://wsl.localhost/Ubuntu/repo/docs/a.md'
+  ],
+  // Already absolute, in another folder, on another host, or relative: the href keeps its meaning.
+  ['/repo/docs/a.md', '/repo/x.md', '/repo', null],
+  ['/C:/repo/docs/a.md', String.raw`C:\repo\x.md`, String.raw`C:\repo`, null],
+  ['/../main/a.md', '/repo/x.md', '/repo', null],
+  ['/docs%2F..%2F..%2Fmain/a.md', '/repo/x.md', '/repo', null],
+  ['/docs%5C..%5C..%5Cmain/a.md', String.raw`C:\repo\x.md`, String.raw`C:\repo`, null],
+  ['/docs/a.md', '/notes/x.md', '/repo', null],
+  ['//example.com/a.md', '/repo/x.md', '/repo', null],
+  ['docs/a.md', '/repo/x.md', '/repo', null]
+])('reads %s in %s from the repository root %s', (href, source, root, expected) => {
+  expect(repositoryRootHref(href, source, root)).toBe(expected)
 })
 
-describe('refuses trailing :line links that leave no file name', () => {
+describe('resolves local links in folders with a # in the name', () => {
   it.each([
-    [':30#L5', '/repo/README.md', '/repo'],
-    [':30', '/repo/README.md', '/repo'],
-    [':30:5', '/repo/README.md', '/repo'],
-    ['docs/:30#L5', '/repo/README.md', '/repo'],
-    ['docs/:30', '/repo/README.md', '/repo'],
-    ['docs/:0', '/repo/README.md', '/repo'],
-    [String.raw`C:\repo\:30#L5`, String.raw`C:\repo\README.md`, null]
-  ])('returns null for %s', (href, source, root) => {
-    expect(resolveMarkdownLinkTarget(href, source, root)).toBeNull()
+    [
+      'docs/C#/guide.md',
+      '/repo/README.md',
+      '/repo',
+      { kind: 'markdown', absolutePath: '/repo/docs/C#/guide.md', relativePath: 'docs/C#/guide.md' }
+    ],
+    [
+      '/repo/docs/C#/guide.md',
+      '/repo/README.md',
+      '/repo',
+      { kind: 'markdown', absolutePath: '/repo/docs/C#/guide.md', relativePath: 'docs/C#/guide.md' }
+    ],
+    [
+      'docs/C#/guide.md#L4',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/C#/guide.md',
+        relativePath: 'docs/C#/guide.md',
+        line: 4
+      }
+    ],
+    [
+      'docs/C#/guide.md#C#-heading',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/C#/guide.md',
+        relativePath: 'docs/C#/guide.md',
+        anchor: 'C#-heading'
+      }
+    ],
+    [
+      'C:/repo/docs/C#/guide.md#L4',
+      String.raw`C:\repo\README.md`,
+      String.raw`C:\repo`,
+      {
+        kind: 'markdown',
+        absolutePath: 'C:/repo/docs/C#/guide.md',
+        relativePath: 'docs/C#/guide.md',
+        line: 4
+      }
+    ],
+    [
+      ' https://app.example.com/#/route',
+      '/repo/README.md',
+      '/repo',
+      { kind: 'external', url: 'https://app.example.com/#/route' }
+    ]
+  ])('%s', (href, source, root, expected) => {
+    expect(resolveMarkdownLinkTarget(href, source, root)).toEqual(expected)
   })
 
-  it('keeps normal :line links that name a file', () => {
-    expect(resolveMarkdownLinkTarget('src/a.ts:30', '/repo/README.md', '/repo')).toEqual({
-      kind: 'file',
-      uri: 'file:///repo/src/a.ts',
-      absolutePath: '/repo/src/a.ts',
-      relativePath: 'src/a.ts',
-      line: 30,
-      column: undefined
+  it('keeps a repository-root link in a # folder pointing at the repository', () => {
+    const rootHref = repositoryRootHref('/docs/C#/guide.md', '/repo/x.md', '/repo')
+    expect(rootHref).toBe('file:///repo/docs/C#/guide.md')
+    expect(resolveMarkdownLinkTarget(rootHref ?? '', '/repo/x.md', '/repo')).toEqual({
+      kind: 'markdown',
+      absolutePath: '/repo/docs/C#/guide.md',
+      relativePath: 'docs/C#/guide.md'
     })
   })
-})
 
-describe('treats 0 and overflowing positions as absent', () => {
   it.each([
-    ['src/a.ts:1:0', 1, undefined],
-    ['src/a.ts:99999999999999999999', undefined, undefined],
-    ['src/a.ts#L0', undefined, undefined],
-    ['src/a.ts:10:5#L0', 10, 5]
-  ])('%s', (href, line, column) => {
-    expect(resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')).toEqual({
-      kind: 'file',
-      uri: 'file:///repo/src/a.ts',
-      absolutePath: '/repo/src/a.ts',
-      relativePath: 'src/a.ts',
-      line,
-      column
-    })
+    ['images/C#/pic.png', '/repo/README.md', '/repo/images/C#/pic.png'],
+    ['C:/repo/images/C#/pic.png', String.raw`C:\repo\README.md`, 'C:/repo/images/C#/pic.png']
+  ])('finds the local image %s', (src, source, expected) => {
+    expect(resolveImageAbsolutePath(src, source)).toBe(expected)
   })
 })

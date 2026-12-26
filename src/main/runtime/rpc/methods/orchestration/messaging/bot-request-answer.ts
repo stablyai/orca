@@ -10,6 +10,7 @@ import {
 } from '../../../../../bots/requests/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
+import type { GroupAnswerTurn } from '../../../../../bots/groups/bot-group-peer-answer'
 import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { readBotTurn } from './bot-recipient'
@@ -48,7 +49,7 @@ export function botAnswerOf(
       `That was status from ${botRequestSenderName(record, original.from_handle)}, for your information, so there is nothing to answer and nothing was sent.`
     )
   }
-  const answer = db.recordBotAnswer(original.id, mailbox)
+  const answer = db.botRequestOutcomes.recordBotAnswer(original.id, mailbox)
   // A group room's request is answered once, as its room shows it.
   if (!answer && record.group) {
     throw new OrchestrationError(
@@ -59,7 +60,7 @@ export function botAnswerOf(
   // Settle any open same-agent pass-on mail so the other chat's turn end never sends a false fallback.
   if (record.purpose === 'question') {
     for (const passedId of passedOnRequestIds(db, original.id)) {
-      db.recordBotAnswer(passedId)
+      db.botRequestOutcomes.recordBotAnswer(passedId)
     }
   }
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
@@ -78,7 +79,7 @@ export async function groupAnswerTurn(
   original: MessageRow,
   callerSessionId: string | undefined,
   body: string
-): Promise<string | null> {
+): Promise<GroupAnswerTurn | null> {
   const record = botRequestRecord(runtime.getOrchestrationDb(), original.id)
   const group = record?.group
   if (!group || callerSessionId !== group.targetSessionId || !awaitsAnswer(record.purpose)) {
@@ -86,6 +87,7 @@ export async function groupAnswerTurn(
   }
   return loadBotSubsystems()
     .then((bots) => bots.runtimeBotGroups(runtime).answerTurn(callerSessionId, body))
+    .then((turn) => turn && { ...turn, askerBotId: record.fromBotId })
     .catch((error: unknown) => {
       console.warn('[bot-groups] could not find the room turn for an answer', error)
       return null
@@ -124,7 +126,7 @@ export async function noteBotRequestPost(
     const answerRef = record ? botRequestAnswerRef(record) : null
     // A message ref in the thread starts with the thread's ref.
     if (answerRef && ref && `${ref}:`.startsWith(`${answerRef}:`)) {
-      db.recordBotRequestOutcome(requestId, 'posted')
+      db.botRequestOutcomes.recordBotRequestOutcome(requestId, 'posted')
     }
   }
 }

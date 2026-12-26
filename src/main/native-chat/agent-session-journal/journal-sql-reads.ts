@@ -1,4 +1,4 @@
-import { journalReaderSharesMemory } from './journal-sql-reader-spawn'
+import { journalReaderSharesMemory } from './sql-reader/journal-sql-reader-spawn'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -6,11 +6,11 @@ import type {
   JournalInputAnswer,
   JournalInputRead,
   JournalInputReader
-} from './journal-input-reads'
+} from './input-order/journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
 import type { JournalItemKindsSelection } from './journal-reads'
-import { withJournalSqlFindReads } from './journal-find-reads'
-import { collectJournalHistoryItems } from './journal-history-items'
+import { withJournalSqlFindReads } from './find/journal-find-reads'
+import { collectJournalHistoryItems } from './history/journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -53,6 +53,8 @@ export function journalSqlReads(
     return result as JournalInputAnswer<K>
   }
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
+  const turnAttributions: JournalSqlReads['turnAttributions'] = async (turnIds, through) =>
+    (await read({ kind: 'turn-attribution', turnIds, through })).attributions
   const provenance = async (id: string) =>
     (await read({ kind: 'item-provenance', itemId: id })).provenance
   return withJournalSqlFindReads(readers, sessionId, {
@@ -78,8 +80,8 @@ export function journalSqlReads(
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
     operationWindow: async (anchors, options) =>
       (await read({ kind: 'operation-window', anchors }, options)).window,
-    turnAttribution: async (turnId, through) =>
-      (await read({ kind: 'turn-attribution', turnId, through })).attribution,
+    turnAttribution: async (turnId, through) => (await turnAttributions([turnId], through))[0]!,
+    turnAttributions,
     turnAnswersConversation: async (turnId, conversation) =>
       (await read({ kind: 'turn-answers-conversation', turnId, conversation })).answered,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,

@@ -1,6 +1,6 @@
 // Shared by the bot mail tests: two bots on one host, their sessions and journals, and a send as one
 // of their chats. Each test file mocks the modules below with these factories.
-import type { BotHomeOf } from '../../../../../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../../../../orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { vi, type Mock } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -10,13 +10,13 @@ import type { RpcContext } from '../../../core'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
-import type { BotItemsStore } from '../../../../../bots/bot-items-store'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
+import type { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import {
   BOT_ITEMS_OPS,
   callBotItemsOp,
   type BotItemsRemote
-} from '../../../../../bots/bot-items-ops'
+} from '../../../../../bots/items/bot-items-ops'
 import type * as RecipientRouting from './recipient-routing'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -79,7 +79,9 @@ export const botChatSessionMock = {
   ) => {
     const sessionId = await startBotSession()
     if (input?.actsFor) {
-      runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
+      runtime
+        .getOrchestrationDb()
+        .botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
     }
     return sessionId
   },
@@ -160,7 +162,7 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   ]
   vi.spyOn(runtime.bots, 'list').mockImplementation(() => bots)
   vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
   const seam = {
     replyTarget: () => ({
@@ -172,10 +174,12 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot path reads only replyTarget and conversationTurn from the seam.
   const seamStub = seam as unknown as ReturnType<OrcaRuntimeService['getExternalConversationSeam']>
-  vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(seamStub)
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(seamStub)
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   // A `--chat new` chat's tab, shown in the bot's home.
-  const publishTab = vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
+  const publishTab = vi
+    .spyOn(runtime.parts.chats, 'publishStructuredAgentSessionTab')
+    .mockResolvedValue()
   startBotSession.mockClear()
   closeBotSession.mockClear()
   setUserConversationName.mockClear()
@@ -233,14 +237,14 @@ export function serveLiveChats(): void {
 
 /** WORKER dispatched on a Run that Ranger's thread coordinates. */
 export function dispatchWorker(db: OrchestrationDb) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Ranger run',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
   })
-  const task = db.createTask({ runId: run.id, spec: 'ask Docs' })
-  return db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: run.id, spec: 'ask Docs' })
+  return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `orca_session_id:${WORKER}`,
     creator: { kind: 'system' },

@@ -30,6 +30,55 @@ export const LOCAL_LOG_TAIL_CHANNELS = [
   'fs:stopLocalLogTail'
 ] as const
 
+export const FILESYSTEM_WRITE_CHANNELS = [
+  'fs:writeFile',
+  'fs:writeFileBytes',
+  'fs:deletePath',
+  'fs:createFile',
+  'fs:createDir',
+  'fs:rename',
+  'fs:copy',
+  'fs:importExternalPaths',
+  'fs:stageExternalPathsForRuntimeUpload',
+  'fs:uploadExternalFileToRuntime',
+  'fs:resolveDroppedPathsForAgent',
+  'fs:uploadPathsToAgentSessionAttachments',
+  'fs:abortAgentSessionAttachmentUpload'
+] as const
+
+export const FILESYSTEM_DROP_CHANNELS = [
+  'fs:prepareDroppedPaths',
+  'fs:storeLocalChatImage'
+] as const
+
+/** Filesystem download channels kept on Electron main in backend mode (native save dialog + user-chosen path only; avoids extra chunk copies). */
+export const FILESYSTEM_DOWNLOAD_CHANNELS = [
+  'fs:downloadFile',
+  'fs:saveDownloadedFile',
+  'fs:startDownloadedFile',
+  'fs:appendDownloadedFileChunk',
+  'fs:finishDownloadedFile',
+  'fs:cancelDownloadedFile'
+] as const
+
+/** File mutations that must run once to completion even if their issuing window closes or reloads. */
+export const BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS = [
+  'fs:writeFile',
+  'fs:writeFileBytes',
+  'fs:deletePath',
+  'fs:createFile',
+  'fs:createDir',
+  'fs:rename',
+  'fs:copy',
+  'fs:importExternalPaths'
+] as const
+
+/** All 15 local/WSL write, mutation, attachment upload, and dropped-path invoke channels. */
+export const BACKEND_FILESYSTEM_WRITE_IPC_INVOKE_CHANNELS = [
+  ...FILESYSTEM_WRITE_CHANNELS,
+  ...FILESYSTEM_DROP_CHANNELS
+] as const
+
 /** All 20 local/WSL read, search, media preview grant, and log tail invoke channels. */
 export const BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_READ_CHANNELS,
@@ -127,18 +176,20 @@ export const BACKEND_GIT_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_GIT_URL_CHANNELS
 ] as const
 
-/** Filesystem invoke channels currently owned by the desktop backend (watchers, reads/search/log-tail, and Git). */
+/** Filesystem invoke channels currently owned by the desktop backend (watchers, reads/search/log-tail, writes/uploads/drops, and Git). */
 export const BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_WATCHER_CHANNELS,
   ...FILE_WATCH_CHANNELS,
   ...BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS,
+  ...BACKEND_FILESYSTEM_WRITE_IPC_INVOKE_CHANNELS,
   ...BACKEND_GIT_IPC_INVOKE_CHANNELS
 ] as const
 
-/** Sender-targeted filesystem push channels emitted by backend-owned watchers and log tails. */
+/** Sender-targeted filesystem push channels emitted by backend-owned watchers, log tails, and attachment uploads. */
 export const BACKEND_FILESYSTEM_HOST_SEND_CHANNELS = [
   'fs:changed',
   'fs:watchPaused',
   'fs:fileChanged',
-  'fs:localLogTailChanged'
+  'fs:localLogTailChanged',
+  'agentSessionAttachment:uploadProgress'
 ] as const
