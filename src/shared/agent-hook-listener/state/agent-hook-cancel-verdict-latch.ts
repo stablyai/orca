@@ -114,15 +114,9 @@ export function resolveCancelVerdictLatch(
     previous.observation?.origin === 'launch' ||
     previous.payload.agentType !== incoming.payload.agentType ||
     restatesAnotherPrompt(previous, incoming) ||
+    incoming.payload.mainAgent?.state === 'done' ||
     opensNewTurn(incoming)
   ) {
-    return apply
-  }
-  // Pi's input box report says nothing of the turn; applying it would restart the window below.
-  if (incoming.hookEventName === 'composer_draft' && incoming.isReplay !== true) {
-    return HOLD
-  }
-  if (incoming.payload.mainAgent?.state === 'done') {
     return apply
   }
   const latched = previous.payload.mainAgent

@@ -38,8 +38,6 @@ export function restatePiRow(
     !previous ||
     previous.providerSessionOnly === true ||
     previous.payload.agentType !== agentType ||
-    // Typing does not prove that work restored after an Orca restart is still running.
-    (eventName === 'composer_draft' && previous.restoredUnconfirmed === true) ||
     (eventName === 'model_select' && !model)
   ) {
     return null

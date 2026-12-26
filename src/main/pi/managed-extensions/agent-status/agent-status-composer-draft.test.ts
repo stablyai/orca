@@ -127,6 +127,39 @@ describe('Pi composer draft reporting', () => {
     )
   })
 
+  it('reports a subagent that ends while a draft report is queued', async () => {
+    const heldPost: { release?: () => void } = {}
+    const harness = createAgentStatusExtensionHarness({
+      kind: 'pi',
+      fetchImpl: async (_url, init) => {
+        if (String(init?.body).includes('"subagents"') && !heldPost.release) {
+          await new Promise<void>((resolve) => {
+            heldPost.release = resolve
+          })
+        }
+        return { ok: true }
+      }
+    })
+    const editor = piEditor()
+    const lifecycle = (status: string) =>
+      harness.emitPiEvent('task:subagent:lifecycle', { id: 'child', status })
+    await harness.callHook('session_start', { reason: 'startup' }, { ui: editor.ui })
+    await harness.callHook('agent_start')
+    lifecycle('started')
+    await vi.waitFor(() => expect(heldPost.release).toBeDefined())
+    editor.type('h')
+    await vi.waitFor(() => expect(editor.lastRead()).toBe('h'))
+
+    lifecycle('completed')
+    heldPost.release?.()
+    await vi.waitFor(() =>
+      expect(postedPayloads(harness).at(-1)).toMatchObject({
+        hook_event_name: 'subagents_update',
+        composer_draft: true
+      })
+    )
+  })
+
   it('resends a completion Orca did not receive when the user types /reload', async () => {
     let orcaDown = false
     const harness = createAgentStatusExtensionHarness({

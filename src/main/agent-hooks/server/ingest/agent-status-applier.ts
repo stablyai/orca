@@ -31,6 +31,7 @@ import type { CliWriterExecutions } from '../rows/cli-writer-executions'
 import type { ConnectionWatermarks } from '../rows/connection-watermarks'
 import type { HookStatusRows } from '../rows/hook-status-rows'
 import type { PromptSentTelemetry } from '../rows/prompt-sent-telemetry'
+import { reportsOnlyComposerDraft } from '../rows/reported-composer-draft'
 import type { StatusRowCommits } from '../rows/status-row-commits'
 import type { StatusRowTiming } from '../rows/status-row-timing'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
@@ -257,11 +258,14 @@ export class AgentStatusApplier {
       identity.agentType
     )
     const attachedPayload = attachClaudePermissionToolUseId(previous, identityResolvedPayload)
+    if (reportsOnlyComposerDraft(attachedPayload)) {
+      return this.parts.writer.holdTurn(previous, attachedPayload, rowBefore)
+    }
     // Resolve cancellation before permission holds adopt a replayed main-agent observation.
     const latch = resolveCancelVerdictLatch(previous, attachedPayload, Date.now())
     if (latch.hold) {
       keepCancelledTurn(this.parts.rows.state, previous, attachedPayload)
-      return this.parts.writer.holdCancelledTurn(previous, attachedPayload, rowBefore)
+      return this.parts.writer.holdTurn(previous, attachedPayload, rowBefore)
     }
     const heldStop = this.parts.heldStops.follow(previous, latch.event, incoming, landHeldStop)
     if (heldStop === 'held') {
