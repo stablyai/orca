@@ -11,7 +11,7 @@ import {
   setFallbackEntryEffort,
   setFallbackEntryModel
 } from './fallback-agent-list-edit'
-import { fallbackModelChoices } from '../../../../../shared/settings/fallback-agent-entries'
+import { fallbackModelChoices } from '#shared/settings/fallback-agent-entries'
 import { botFallbackModeUpdate, botOwnFallbackUpdate } from '../bots/bot-fallback-mode-edit'
 
 const codex = { agent: 'codex' } as const

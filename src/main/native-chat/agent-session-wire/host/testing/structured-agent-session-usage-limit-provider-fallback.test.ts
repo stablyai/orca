@@ -1,12 +1,12 @@
 import { afterEach, expect, it } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
 import type {
   UsageLimitFallbackEntry,
   UsageLimitFallbackFrom
 } from '../../recovery/structured-agent-session-usage-limit-fallback-types'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,

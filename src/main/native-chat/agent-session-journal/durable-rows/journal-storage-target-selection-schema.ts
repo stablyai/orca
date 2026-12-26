@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { AgentSessionChangeOriginSchema } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AgentSessionChangeOriginSchema } from '#shared/agent-session/journal/agent-session-status-row-schemas'
 
 // The agent and settings a saved submission was sent with.
 export const storedTargetSelection = lazyZodSchema(() =>

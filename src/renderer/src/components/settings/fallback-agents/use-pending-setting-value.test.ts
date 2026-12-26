@@ -2,7 +2,7 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import type { FallbackAgentEntry } from '../../../../../shared/settings/fallback-agent-entries'
+import type { FallbackAgentEntry } from '#shared/settings/fallback-agent-entries'
 import { removeFallbackEntry } from './fallback-agent-list-edit'
 import { usePendingSettingValue } from './use-pending-setting-value'
 

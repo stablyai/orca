@@ -1,11 +1,11 @@
 // A chat whose owner lists fallback agents moves to the next one when its agent hits a usage limit.
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   fallbackEntryKey,
   fallbackEntryTarget,
   isCurrentFallbackEntry
-} from '../../../../shared/settings/fallback-agent-entries'
+} from '#shared/settings/fallback-agent-entries'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import {

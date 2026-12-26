@@ -1,4 +1,4 @@
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { JournalStatusItem } from './status/journal-status-items'
 

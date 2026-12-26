@@ -1,9 +1,9 @@
 // Moves a bot's chat to its next fallback agent when its current one hits a usage limit.
-import type { Bot, BotLastFallback } from '../../shared/bot-types'
-import { isBotAgent } from '../../shared/bot-types'
-import { remainingBotFallbackEntries } from '../../shared/bots/bot-fallback-agents'
-import type { SharedFallbackAgentsSettings } from '../../shared/settings/shared-fallback-agents'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { Bot, BotLastFallback } from '#shared/bot-types'
+import { isBotAgent } from '#shared/bot-types'
+import { remainingBotFallbackEntries } from '#shared/bots/bot-fallback-agents'
+import type { SharedFallbackAgentsSettings } from '#shared/settings/shared-fallback-agents'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   UsageLimitFallbackEntry,
   UsageLimitFallbackFrom,
