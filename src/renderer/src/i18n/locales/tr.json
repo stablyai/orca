@@ -25032,6 +25032,7 @@
         "notSent": "Gönderilmedi: {{agent}} oturumu açık değil.",
         "notSignedIn": "{{agent}} oturumu açık değil.",
         "notSignedInOnAccount": "{{account}} oturumu kapalı.",
+        "notSignedInNextAccount": "{{account}} oturumu kapalı. Sonraki mesajınız {{nextAccount}} hesabından gönderilecek.",
         "notSignedInOnHost": "{{host}} üzerinde {{agent}} oturumu açık değil.",
         "switchedAccountNotSignedIn": "Orca bu sohbeti “{{account}}” hesabına geçirdi ancak bu hesabın oturumu kapalı.",
         "opensAntigravitySettings": "Ayarlar → Hesaplar → Antigravity bölümünü açar",
