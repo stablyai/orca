@@ -47,14 +47,14 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     kill: () => true,
     probePtyLiveness: async () => other.live
   })
-  const { records, agents, chatHost } = runtime.parts
+  const { host, records, agents } = runtime.parts
   records.terminalIdentity.createPty(pty)
   Object.assign(records['panes'], { captureReader: () => (terminal: typeof pty) => terminal })
   Object.assign(agents, {
     getAgentRowsForProviderSession: status?.getAgentProviderSessionRowsForSession ?? (() => [row]),
     getAgentProviderSessionRows: status?.getAgentProviderSessionSnapshot ?? (() => [row])
   })
-  Object.assign(chatHost, {
+  Object.assign(host, {
     openAgentSessionRecordStore: async () => ({
       listConversations: () => [],
       getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
