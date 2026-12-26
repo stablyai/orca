@@ -51,18 +51,18 @@ function readCachedOriginKey(repo: Repo | null): string | null {
 }
 
 type ReferenceSourceLookup = {
-  originKey: string
+  originKey: string | null
   expiresAt: number
   /** Undefined means the read failed and can be retried. */
   request: Promise<string | null | undefined>
 }
 
-const ISSUE_SOURCE_TTL_MS = 30_000
+export const ISSUE_SOURCE_TTL_MS = 30_000
 const issueSourceLookups = new WeakMap<Repo, ReferenceSourceLookup>()
 
 export function resolveReferenceSource(
   repo: Repo,
-  originKey: string
+  originKey: string | null
 ): Promise<string | null | undefined> {
   const lookup = issueSourceLookups.get(repo)
   if (lookup?.originKey === originKey && lookup.expiresAt > Date.now()) {
@@ -70,7 +70,7 @@ export function resolveReferenceSource(
   }
   const authority = parseHostAuthorityKey(githubPreviewRepoAuthorityKey(repo))
   if (!authority) {
-    return Promise.resolve(null)
+    return Promise.resolve(undefined)
   }
   const { target, at } = hostRouteForAuthority(authority)
   const request = callRuntimeRpc(
@@ -83,6 +83,7 @@ export function resolveReferenceSource(
     .catch((error: unknown) => {
       // Older mobile peers may deny an unknown method at their allowlist.
       if (
+        originKey &&
         error instanceof RuntimeRpcCallError &&
         (error.code === 'method_not_found' || error.code === 'forbidden')
       ) {

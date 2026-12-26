@@ -182,9 +182,6 @@ function repoNamed(
   projects: GitHubProjectReferences
 ): GitHubRepoReference | null {
   const key = name.toLowerCase()
-  if (defaultRepo?.repo.toLowerCase() === key) {
-    return defaultRepo
-  }
   const owner = (defaultRepo?.owner ?? projects.owner)?.toLowerCase()
   let match: GitHubRepoReference | null = null
   let ambiguous = false

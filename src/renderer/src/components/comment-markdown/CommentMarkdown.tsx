@@ -51,7 +51,7 @@ import {
   linkGitHubReferences,
   type GitHubRepoReference,
   type GitHubProjectReferences
-} from '../../../../shared/github/markdown/github-reference-links'
+} from '#shared/github/markdown/github-reference-links'
 
 type MarkdownPlugins = NonNullable<MarkdownOptions['rehypePlugins']>
 type RemarkPlugins = NonNullable<MarkdownOptions['remarkPlugins']>
