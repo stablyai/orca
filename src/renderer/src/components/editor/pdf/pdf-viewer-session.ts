@@ -5,11 +5,14 @@ import {
   PDFLinkService,
   type PDFViewer as PdfJsViewer
 } from 'pdfjs-dist/web/pdf_viewer.mjs'
-import { applyPdfScalePreference, type PdfScalePreference } from './pdf-scale-preference'
+import {
+  applyPdfScalePreference,
+  type PdfScalePreference
+} from '@/lib/editor/view-state/pdf-scale-preference'
 import {
   type EditorTabViewStateOwner,
   pdfViewPositionCache
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 import {
   buildPdfScrollDestination,
   clampPdfViewPosition,
@@ -19,7 +22,7 @@ import {
   attachPdfViewerViewportLifecycle,
   CanvasTrackingPdfViewer
 } from './pdf-viewer-hidden-canvases'
-import type { PdfPageRequest } from './pdf-page-request'
+import type { PdfPageRequest } from '@/lib/editor/pdf/pdf-page-request'
 import { createPdfPageNavigation } from './pdf-page-navigation'
 import { watchUserScrollInput } from './pdf-viewer-session-input'
 import { attachPdfWheelZoom } from './pdf-viewer-wheel-zoom'
@@ -118,6 +121,12 @@ export function createPdfViewerSession({
   let restoreSettled = false
   let restoreGeneration = 0
   let detachInputWatcher: (() => void) | null = null
+  const settleRestore = (): void => {
+    restoreGeneration += 1
+    restoreSettled = true
+    detachInputWatcher?.()
+    recorder?.arm()
+  }
   const markUserMoved = (): void => {
     onUserNavigation?.()
     userMoved = true
@@ -135,10 +144,7 @@ export function createPdfViewerSession({
       const detach = watchUserScrollInput(container, markUserMoved, () => {
         if (!pageNavigation.hasRequest() && !restoreSettled) {
           userMoved = true
-          restoreSettled = true
-          restoreGeneration += 1
-          detachInputWatcher?.()
-          recorder?.arm()
+          settleRestore()
         }
       })
       detachInputWatcher = (): void => {
@@ -255,28 +261,17 @@ export function createPdfViewerSession({
     finishRestore(destination)
   }
 
-  const pageNavigation = createPdfPageNavigation(
-    container,
-    viewer,
-    doc,
-    () => {
-      restoreGeneration += 1
-      restoreSettled = true
-      detachInputWatcher?.()
-      recorder?.arm()
-    },
-    () => {
-      restoreGeneration += 1
-      if (restoreSettled) {
-        finishRestore(null)
-      } else {
-        beginRestore()
-      }
-      if (pagesLoaded) {
-        handlePagesLoaded()
-      }
+  const pageNavigation = createPdfPageNavigation(container, viewer, doc, settleRestore, () => {
+    restoreGeneration += 1
+    if (restoreSettled) {
+      finishRestore(null)
+    } else {
+      beginRestore()
     }
-  )
+    if (pagesLoaded) {
+      handlePagesLoaded()
+    }
+  })
 
   const requestPage = (request: PdfPageRequest, onApplied: () => void): void => {
     restoreGeneration += 1

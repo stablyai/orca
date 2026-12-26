@@ -46,7 +46,7 @@ function ownerLifetime(owner: Renderer) {
     }
   }
 }
-export type BufferedPdfDelivery = { state: 'active' | 'fallback' | 'cancelled' }
+type BufferedPdfDelivery = { state: 'active' | 'fallback' | 'cancelled' }
 
 type Slot = {
   senderId: number

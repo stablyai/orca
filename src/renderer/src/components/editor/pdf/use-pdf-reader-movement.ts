@@ -1,5 +1,5 @@
 import { useCallback, useEffect, type RefObject } from 'react'
-import { registerPdfReader, recordPdfReaderMovement } from './pdf-reader-intent'
+import { registerPdfReader, recordPdfReaderMovement } from '@/lib/editor/pdf/pdf-reader-intent'
 import { watchUserScrollInput } from './pdf-viewer-session-input'
 import type { createPendingPdfPageRequest } from './pdf-pending-page-request'
 

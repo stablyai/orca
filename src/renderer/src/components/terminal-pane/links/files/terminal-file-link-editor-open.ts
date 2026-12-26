@@ -10,9 +10,9 @@ import type {
   EditorOpenResult
 } from '@/store/slices/editor/types/editor-open-link-intent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { requestPdfPage } from '@/components/editor/pdf/pdf-page-request'
-import type { PdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
-import type { createOwnedPdfPageClaim } from '@/components/editor/pdf/pdf-owner-page-claim'
+import { requestPdfPage } from '@/lib/editor/pdf/pdf-page-request'
+import type { PdfReaderIntent } from '@/lib/editor/pdf/pdf-reader-intent'
+import type { createOwnedPdfPageClaim } from '@/lib/editor/pdf/pdf-owner-page-claim'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
 export function isExplicitEditorScopeKept(

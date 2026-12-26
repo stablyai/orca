@@ -3,7 +3,7 @@ import {
   ownPdfPageRequest,
   ownsPdfPageRequest,
   type PdfPageRequest
-} from './pdf-page-request'
+} from '@/lib/editor/pdf/pdf-page-request'
 import { watchUserScrollInput } from './pdf-viewer-session-input'
 import { subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 

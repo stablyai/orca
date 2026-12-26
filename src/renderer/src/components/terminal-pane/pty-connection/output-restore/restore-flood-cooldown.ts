@@ -1,0 +1,66 @@
+import type { Terminal } from '@xterm/xterm'
+import { onTerminalScrollIntentFollowOutput } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
+import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from './hidden-output-restore-limits'
+
+/** Holds restores back while output floods the pane, then heals it with one repaint. */
+export class RestoreFloodCooldown {
+  private suppressedUntil = 0
+  private repaintTimer: ReturnType<typeof setTimeout> | null = null
+  private cancelPark: (() => void) | null = null
+
+  get active(): boolean {
+    return Date.now() < this.suppressedUntil
+  }
+
+  get repaintPending(): boolean {
+    return this.repaintTimer !== null || this.cancelPark !== null
+  }
+
+  extend(): void {
+    this.suppressedUntil = Date.now() + HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS
+  }
+
+  /** Every call restarts the wait, so the repaint fires once, after the last backpressure signal. */
+  repaintOnceQuiet(terminal: Terminal, isCurrent: () => boolean, repaint: () => void): void {
+    this.cancelRepaint()
+    this.repaintTimer = setTimeout(() => {
+      this.repaintTimer = null
+      if (isCurrent()) {
+        this.repaintWhenFollowingOutput(terminal, isCurrent, repaint)
+      }
+    }, HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  }
+
+  cancelRepaint(): void {
+    this.cancelPark?.()
+    this.cancelPark = null
+    if (this.repaintTimer !== null) {
+      clearTimeout(this.repaintTimer)
+      this.repaintTimer = null
+    }
+  }
+
+  reset(): void {
+    this.suppressedUntil = 0
+    this.cancelRepaint()
+  }
+
+  // Why: the repaint replays a full snapshot, which repositions the viewport; a user reading scrollback must not be yanked to the bottom, so hold it until their own scroll intent returns to follow-output.
+  private repaintWhenFollowingOutput(
+    terminal: Terminal,
+    isCurrent: () => boolean,
+    repaint: () => void
+  ): void {
+    let repainted = false
+    const cancelPark = onTerminalScrollIntentFollowOutput(terminal, () => {
+      repainted = true
+      this.cancelPark = null
+      if (isCurrent()) {
+        repaint()
+      }
+    })
+    if (!repainted) {
+      this.cancelPark = cancelPark
+    }
+  }
+}

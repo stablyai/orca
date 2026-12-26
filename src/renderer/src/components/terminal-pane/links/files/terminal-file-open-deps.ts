@@ -16,10 +16,13 @@ import {
   hostGrantedEditorFields,
   resolveHostWorkspaceFile,
   type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
-import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
-import type { PdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
-import type { createOwnedPdfPageClaim } from '@/components/editor/pdf/pdf-owner-page-claim'
+} from '@/lib/files/open/terminal-host-workspace-file'
+import type {
+  ExplicitFileOpenDestination,
+  FileOpenFailure
+} from '@/lib/files/open/terminal-file-open-failure'
+import type { PdfReaderIntent } from '@/lib/editor/pdf/pdf-reader-intent'
+import type { createOwnedPdfPageClaim } from '@/lib/editor/pdf/pdf-owner-page-claim'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
 export type TerminalFileOpenDeps = {
@@ -58,6 +61,8 @@ export type TerminalFileOpenDeps = {
   /** Require the file to stay inside this folder (no cross-workspace fallback, host grant, symlink escape, or directory); it still opens in worktreeId. */
   confineTo?: ConfinedFolder
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  /** Runs before the host is asked, for a click outside its workspaces, which wakes nothing itself. */
+  wakeHost?: () => Promise<void>
   /** Opens the file in the window that shows deps.worktreeId instead; true when it went there. */
   openInOwnerWindow?: (open: OwnerWindowFileOpen) => boolean
 }

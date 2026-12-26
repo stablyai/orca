@@ -1,5 +1,8 @@
 import type { PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
-import { zoomPdfViewerWithWheel, type PdfScalePreference } from './pdf-scale-preference'
+import {
+  zoomPdfViewerWithWheel,
+  type PdfScalePreference
+} from '@/lib/editor/view-state/pdf-scale-preference'
 
 export function attachPdfWheelZoom(
   container: HTMLDivElement,

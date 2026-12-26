@@ -25,8 +25,8 @@ import {
   type TerminalFileLinkActionDeps
 } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
-import type { PdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
-import type { createOwnedPdfPageClaim } from '@/components/editor/pdf/pdf-owner-page-claim'
+import type { PdfReaderIntent } from '@/lib/editor/pdf/pdf-reader-intent'
+import type { createOwnedPdfPageClaim } from '@/lib/editor/pdf/pdf-owner-page-claim'
 import type {
   ConfinedFolder,
   TerminalFileOpenDeps
@@ -40,7 +40,7 @@ import { isPathInsideWorktree } from '../../../../../shared/terminal/links/termi
 import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { resolveNativeChatFileLink } from '../../native-chat/links/actions/native-chat-file-link'
 import type { NativeChatFileLinkContext } from '../../native-chat/links/actions/native-chat-file-link-context'
-import { showFileLinkUnresolvedToast } from '../../native-chat/links/actions/native-chat-file-link-toasts'
+import { showFileLinkUnresolvedToast } from '@/lib/files/open/native-chat-file-link-toasts'
 import { nativeChatFileOpenDeps } from '../../native-chat/links/actions/native-chat-link-target-actions'
 import { nativeChatPlainLinkClickBehavior } from '../../native-chat/links/actions/native-chat-link-click-behavior'
 import type { NativeChatLinkActionRequestHost } from '../../native-chat/links/actions/native-chat-link-click-context'

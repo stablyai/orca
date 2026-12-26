@@ -3,9 +3,9 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import { expect, it, vi } from 'vitest'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { createOwnedPdfPageClaim } from './pdf-owner-page-claim'
+import { createOwnedPdfPageClaim } from '@/lib/editor/pdf/pdf-owner-page-claim'
 import { createPdfPageNavigation } from './pdf-page-navigation'
-import { isPdfPageRequestReady, requestPdfPage } from './pdf-page-request'
+import { isPdfPageRequestReady, requestPdfPage } from '@/lib/editor/pdf/pdf-page-request'
 import { createPendingPdfPageRequest } from './pdf-pending-page-request'
 
 function openDocument(pagesCount = 20) {

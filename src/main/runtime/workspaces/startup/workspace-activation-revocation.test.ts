@@ -27,7 +27,7 @@ function pendingActivation() {
     getExistingOrchestrationDb: () => null
   })
   runtime.attachWindow(7)
-  runtime.markGraphReady(7)
+  runtime.graphLifecycle.markGraphReady(7)
   return { runtime, resolving: resolving.promise, resolve: () => resolved.resolve(WORKTREE), wakes }
 }
 

@@ -1,5 +1,5 @@
-import { createOwnedPdfPageClaim } from '@/components/editor/pdf/pdf-owner-page-claim'
-import { beginPdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
+import { createOwnedPdfPageClaim } from '@/lib/editor/pdf/pdf-owner-page-claim'
+import { beginPdfReaderIntent } from '@/lib/editor/pdf/pdf-reader-intent'
 import { isBotHome, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'

@@ -1,6 +1,6 @@
 import type * as pdfjsLib from 'pdfjs-dist'
 import type { PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
-import type { PdfPageRequest } from './pdf-page-request'
+import type { PdfPageRequest } from '@/lib/editor/pdf/pdf-page-request'
 import { subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 
 export function createPdfPageNavigation(

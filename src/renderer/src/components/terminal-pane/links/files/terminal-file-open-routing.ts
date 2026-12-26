@@ -22,16 +22,15 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
+import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
-import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
-import { preparePdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
+import { beginPdfFileLinkTurn } from '@/lib/editor/pdf/pdf-reader-intent'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
 import { refuseOpenInGroupRequest } from '@/lib/files/open/terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinations'
+import { htmlPageDestination, isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
@@ -58,9 +57,8 @@ export function openDetectedFilePath(
     worktreePath,
     terminalLinkWslDistro(deps.wslDistro, runtimeEnvironmentId)
   )
-  deps.pdfReaderIntent?.prepareNestedTurn()
-  const isCurrentRequest = reserveDetectedFilePathOpenTurn()
-  let pdfReaderIntent = preparePdfReaderIntent(deps.pdfReaderIntent, deps.pdfPage, isCurrentRequest)
+  const { isCurrentRequest, pdfReaderIntent } = beginPdfFileLinkTurn(deps)
+  let editorOwnsIntent = false
   const explicitGroupRequest =
     deps.openInSourceGroup === true || deps.openInSourceGroupSurface !== undefined
   // Why: capture at activation; focus may move while the host resolves the path.
@@ -125,6 +123,9 @@ export function openDetectedFilePath(
     // click that reports failures says so: a bare dotted word (`console.log`) claims no file.
     if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
       return
+    }
+    if (deps.wakeHost) {
+      await deps.wakeHost()
     }
     if (deps.confineTo) {
       statResult = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)
@@ -325,10 +326,9 @@ export function openDetectedFilePath(
       isCurrentRequest,
       pdfReaderIntent
     )
+    editorOwnsIntent = opened !== null
     if (opened === null) {
       refuseExplicitNonEditorRoute()
-    } else {
-      pdfReaderIntent = undefined
     }
-  })().finally(() => pdfReaderIntent?.dispose())
+  })().finally(() => !editorOwnsIntent && pdfReaderIntent?.dispose())
 }

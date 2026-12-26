@@ -72,3 +72,24 @@ it('ignores a held Enter on the focused default answer but takes a fresh press',
   expect(press('keydown', 'Enter', true)).toBe(false)
   expect(press('keydown', 'Enter')).toBe(true)
 })
+
+// Enter typed for another field must not approve a request that arrives meanwhile.
+it('leaves focus in a field still in use but takes it from a hidden composer', () => {
+  const field = (hidden: boolean, card: boolean): React.JSX.Element => (
+    <>
+      <div hidden={hidden}>
+        <textarea autoFocus />
+      </div>
+      {card ? <Card /> : null}
+    </>
+  )
+  render(field(false, false))
+  const textarea = container.querySelector('textarea')
+  expect(document.activeElement).toBe(textarea)
+  render(field(false, true))
+  expect(document.activeElement).toBe(textarea)
+
+  render(field(false, false))
+  render(field(true, true))
+  expect(document.activeElement).toBe(allow())
+})

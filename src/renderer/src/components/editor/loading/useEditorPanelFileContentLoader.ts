@@ -29,7 +29,7 @@ import {
 import {
   migrateRestoredEditorFileOwner,
   restoredOwnerMigrationErrorMessage
-} from '../file-ownership/migrate-restored-editor-file-owner'
+} from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../file-ownership/restored-editor-workspace-runtime-owner'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { placeAbsoluteTab } from '../file-ownership/absolute-tab-placement'

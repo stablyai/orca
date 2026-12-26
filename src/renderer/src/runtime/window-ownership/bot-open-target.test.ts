@@ -4,7 +4,7 @@ import {
   beginPdfReaderIntent,
   recordPdfReaderMovement,
   registerPdfReader
-} from '@/components/editor/pdf/pdf-reader-intent'
+} from '@/lib/editor/pdf/pdf-reader-intent'
 import { beginLinkOpenRequest, takeLinkOpenOrder } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
