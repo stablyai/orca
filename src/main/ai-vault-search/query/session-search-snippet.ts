@@ -3,8 +3,10 @@ import {
   SESSION_SEARCH_SNIPPET_MARK_CLOSE,
   SESSION_SEARCH_SNIPPET_MARK_OPEN
 } from './session-search-engine-types'
+import { identifierShadowTerms } from '../storage/session-search-identifier-split'
 import {
   andExpression,
+  indexTokens,
   orExpression,
   phraseExpression,
   scopedExpression,
@@ -26,6 +28,8 @@ export type SessionSearchSnippet = {
   truncated: boolean
 }
 
+type MatchedSnippet = SessionSearchSnippet & { identifiersOnly?: boolean }
+
 export const EMPTY_SNIPPET: SessionSearchSnippet = { text: '', truncated: false }
 
 /** Use the effective retrieval expression so phrase and typo-repaired highlights match the hit. */
@@ -36,6 +40,45 @@ export function sessionSearchSnippet(
   plan: SessionSearchQueryPlan,
   route: SessionSearchRoute
 ): SessionSearchSnippet {
+  const matched = matchedSnippet(db, scope, rowid, routeExpression(plan, route))
+  if (!matched.identifiersOnly) {
+    return matched
+  }
+  const tokens = proseTokensHolding(db, rowid, plan.terms)
+  const prose = matchedSnippet(db, scope, rowid, orExpression(tokens))
+  return prose.text.includes(SESSION_SEARCH_SNIPPET_MARK_OPEN) ? prose : matched
+}
+
+/** Words as written, such as "login." or a path, with split pieces matching the most terms. */
+function proseTokensHolding(db: SyncDatabase, rowid: number, terms: readonly string[]): string[] {
+  const row = db
+    .prepare('SELECT user_text, assistant_text, tool_text FROM messages_fts WHERE rowid = ?')
+    .get(rowid)
+  const wanted = terms.map((term) => term.toLowerCase())
+  let tokens: string[] = []
+  let most = 1
+  for (const token of new Set(indexTokens(Object.values(row ?? {}).join(' ')))) {
+    const lowered = token.toLowerCase()
+    const held = wanted.filter((term) => lowered.includes(term))
+    if (held.length < most || !identifierShadowTerms(token).some((piece) => held.includes(piece))) {
+      continue
+    }
+    if (held.length > most) {
+      most = held.length
+      tokens = []
+    }
+    tokens.push(token)
+  }
+  // One snippet cannot show more matches than it has tokens.
+  return tokens.slice(0, SNIPPET_TOKENS)
+}
+
+function matchedSnippet(
+  db: SyncDatabase,
+  scope: SessionSearchScope,
+  rowid: number,
+  expression: string
+): MatchedSnippet {
   // Prefer prose over identifier fragments; -1 covers shadow-only matches.
   // The MATCH expression already restricts columns to the requested scope.
   const columns = [0, 1, 2, -1]
@@ -56,7 +99,7 @@ export function sessionSearchSnippet(
          JOIN sessions s ON s.id = m.session_row_id
          WHERE messages_fts MATCH ? AND messages_fts.rowid IN (SELECT ?)`
       )
-      .get(scopedExpression(scope, routeExpression(plan, route)), rowid)
+      .get(scopedExpression(scope, expression), rowid)
     if (!isSnippetRow(row)) {
       return EMPTY_SNIPPET
     }
@@ -67,7 +110,9 @@ export function sessionSearchSnippet(
       return EMPTY_SNIPPET
     }
     const pieces = splitMarks(row[`c${index}`]!, row[`p${index}`]!)
-    return pieces === null ? EMPTY_SNIPPET : renderSnippet(pieces)
+    return pieces === null
+      ? EMPTY_SNIPPET
+      : { ...renderSnippet(pieces), identifiersOnly: columns[index] === -1 }
   } catch {
     return EMPTY_SNIPPET
   }

@@ -112,3 +112,26 @@ it.each([
     }
   }
 )
+
+it('quotes the message itself when only a piece of one of its words matches', async () => {
+  const index = await openIndexOf([
+    [['user', 'Moved useSessionStore into src/auth/session-store.ts to fix the login.']]
+  ])
+  try {
+    const snippet = (query: string): string | undefined =>
+      index.engine.search({ query }).hits[0]?.evidence?.snippet
+
+    expect(snippet('login')).toBe(
+      'Moved useSessionStore into src/auth/session-store.ts to fix the [[login.]]'
+    )
+    expect(snippet('session')).toBe(
+      'Moved [[useSessionStore]] into [[src/auth/session-store.ts]] to fix the login.'
+    )
+    // The path holds the whole file name, so the hook that shares two pieces stays unmarked.
+    expect(snippet('session-store.ts')).toBe(
+      'Moved useSessionStore into [[src/auth/session-store.ts]] to fix the login.'
+    )
+  } finally {
+    await index.close()
+  }
+})
