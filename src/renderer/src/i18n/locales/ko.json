@@ -66,8 +66,7 @@
       "appearance": "모양",
       "notifications": "알림",
       "keyboardShortcuts": "키보드 단축키",
-      "privacySecurity": "개인정보 및 보안",
-      "usageAccounts": "사용량 및 계정"
+      "privacySecurity": "개인정보 및 보안"
     },
     "chat": {
       "permissionsAgentsLink": "설정 → 에이전트",
@@ -2037,7 +2036,11 @@
       "hostReadFailed": "{{host}}에서 스킬 게시 설정을 불러올 수 없습니다.",
       "hostUnsupported": "{{host}}에서 스킬을 공유하려면 최신 Orca가 필요합니다. {{host}}의 Orca를 업데이트하세요."
     },
+    "orcaAccount": {
+      "optional": "(선택 사항)"
+    },
     "linkedAccounts": {
+      "description": "공유받은 봇이 각 서비스에서 사용자를 인식할 수 있게 합니다.",
       "unlink": "연결 해제",
       "linkAccount": "계정 연결",
       "anotherAccount": "다른 계정",
@@ -4456,6 +4459,7 @@
         "createWorkspace": "워크스페이스 만들기"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "PR이 병합 대기열에 추가되었습니다",
         "closeTitle": "PR #{{number}}을(를) 닫으시겠습니까?",
         "mergeLabel": "병합 커밋 생성",
         "mergeTitle": "병합 커밋을 생성하여 PR #{{number}}을(를) 병합하시겠습니까?",
@@ -14470,11 +14474,11 @@
           "reportingDisclosure": "기기 화면에는 Orca 버전, 출시 채널, 기기 이름, 플랫폼, 업데이트 상태, Orca가 설치하지 못한 필수 플러그인, 기기가 마지막으로 보고한 시각이 표시됩니다.",
           "benefitsTitle": "계정에 포함된 기능",
           "artifactsTitle": "아티팩트 공유",
-          "artifactsDescription": "HTML 및 Markdown 파일을 게시하고 Orca에서 모든 공유 링크를 관리합니다.",
+          "artifactsDescription": "HTML 및 Markdown 파일을 누구나 열 수 있는 링크로 게시합니다.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "셀룰러 또는 모든 Wi-Fi 네트워크를 통해 Orca Mobile을 이 데스크톱에 연결합니다.",
+          "relayDescription": "어떤 네트워크에서든 휴대폰으로 이 데스크톱에 연결합니다.",
           "skillsTitle": "스킬 공유",
-          "skillsDescription": "공개 목록에 표시되지 않는 링크로 스킬을 공유하고 다른 기기에 설치합니다.",
+          "skillsDescription": "스킬을 링크로 보내고 다른 기기에 설치합니다.",
           "keywordAccount": "계정",
           "keywordLogin": "로그인",
           "keywordLogout": "로그아웃",
@@ -27275,6 +27279,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "{{workspace}}의 저장되지 않은 텍스트를 복구했습니다",
+      "openedIn": "{{target}}에서 열림: {{files}}",
+      "show": "표시",
+      "waitingTitle": "{{project}}의 저장되지 않은 텍스트가 {{host}}을(를) 기다리고 있습니다",
+      "opensWhenBack": "{{host}}이(가) 다시 연결되면 자동으로 열립니다.",
+      "openHere": "여기서 열기",
+      "openHereFailed": "일부 파일을 여기에서 열지 못했습니다. 텍스트는 그대로 보관됩니다."
+    },
     "richMarkdown": {
       "tooLarge": "파일이 {{limit}} 리치 편집 한도보다 큽니다. 대신 소스 모드를 표시합니다.",
       "openAnyway": "무시하고 열기"

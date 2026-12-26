@@ -1072,6 +1072,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "{{workspace}} çalışma alanındaki kaydedilmemiş metin kurtarıldı",
+      "openedIn": "{{target}} içinde açıldı: {{files}}",
+      "show": "Göster",
+      "waitingTitle": "{{project}} projesindeki kaydedilmemiş metin {{host}} için bekliyor",
+      "opensWhenBack": "{{host}} geri geldiğinde kendiliğinden açılır.",
+      "openHere": "Burada aç",
+      "openHereFailed": "Bazı dosyalar burada açılamadı. Metin saklanmaya devam ediyor."
+    },
     "richMarkdown": {
       "tooLarge": "Dosya, {{limit}} zengin düzenleme sınırından daha büyük. Bunun yerine kaynak modu gösteriliyor.",
       "openAnyway": "Yine de aç"
@@ -1180,8 +1189,7 @@
       "appearance": "Görünüm",
       "notifications": "Bildirimler",
       "keyboardShortcuts": "Klavye kısayolları",
-      "privacySecurity": "Gizlilik ve güvenlik",
-      "usageAccounts": "Kullanım ve hesaplar"
+      "privacySecurity": "Gizlilik ve güvenlik"
     },
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
@@ -3133,7 +3141,11 @@
       "hostReadFailed": "{{host}} üzerindeki beceri yayımlama ayarları yüklenemedi.",
       "hostUnsupported": "{{host}} üzerinde beceri paylaşmak için daha yeni bir Orca gerekiyor. {{host}} üzerinde Orca’yı güncelleyin."
     },
+    "orcaAccount": {
+      "optional": "(isteğe bağlı)"
+    },
     "linkedAccounts": {
+      "description": "Sizinle paylaşılan botların her hizmette sizi tanımasını sağlar.",
       "unlink": "Bağlantıyı kes",
       "linkAccount": "Hesabı bağla",
       "anotherAccount": "Başka bir hesap",
@@ -5525,6 +5537,7 @@
         "createWorkspace": "Çalışma alanı oluştur"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request merge queue'suna eklendi",
         "closeTitle": "PR #{{number}} kapatılsın mı?",
         "mergeLabel": "Merge commit'i oluştur",
         "mergeTitle": "PR #{{number}} merge commit'i oluşturularak merge edilsin mi?",
@@ -15524,11 +15537,11 @@
           "reportingDisclosure": "Cihazlar görünümü; Orca sürümünüzü, yayın kanalını, cihaz adını, platformu, güncelleme durumunu, Orca'nın yükleyemediği gerekli eklentileri ve cihazın en son ne zaman rapor verdiğini gösterir.",
           "benefitsTitle": "Hesabınıza dahil",
           "artifactsTitle": "Artifact paylaşımı",
-          "artifactsDescription": "HTML ve Markdown dosyalarını yayınlayın, ardından paylaşılan her bağlantıyı Orca'dan yönetin.",
+          "artifactsDescription": "HTML ve Markdown dosyalarını herkesin açabileceği bağlantılar olarak yayınlayın.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Orca Mobile'ı mobil veri veya herhangi bir Wi-Fi üzerinden bu masaüstüne bağlayın.",
+          "relayDescription": "Bu masaüstüne telefonunuzdan, herhangi bir ağ üzerinden erişin.",
           "skillsTitle": "Beceri paylaşımı",
-          "skillsDescription": "Becerileri listelenmeyen bir bağlantıyla paylaşın ve diğer cihazlara yükleyin.",
+          "skillsDescription": "Becerileri bağlantıyla gönderin ve diğer cihazlara yükleyin.",
           "keywordAccount": "hesap",
           "keywordLogin": "giriş",
           "keywordLogout": "çıkış",
