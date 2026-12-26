@@ -1,4 +1,9 @@
 import * as z from 'zod'
+import {
+  CLAUDE_RESET_GRANT_ID_REGEX,
+  CLAUDE_RESET_GRANT_KIND_ORDER,
+  CLAUDE_RESET_LIMIT_TYPES
+} from '../../../src/shared/agent-usage/rate-limits/claude-reset-grants'
 
 export const TimestampSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 export const AccountIdSchema = z.string().min(1)
@@ -39,6 +44,25 @@ const RateLimitResetCreditsSchema = z
     totalEarnedCount: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
     nextExpiresAt: TimestampSchema.nullable().optional(),
     credits: z.array(RateLimitResetCreditSchema).optional()
+  })
+  .passthrough()
+
+const ClaudeResetGrantSchema = z
+  .object({
+    id: z.string().regex(CLAUDE_RESET_GRANT_ID_REGEX),
+    kind: z.enum(CLAUDE_RESET_GRANT_KIND_ORDER),
+    resetsLeft: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    endsAt: TimestampSchema.nullable(),
+    clears: z.array(z.enum(CLAUDE_RESET_LIMIT_TYPES))
+  })
+  .passthrough()
+
+const ClaudeResetGrantsStateSchema = z
+  .object({
+    grants: z.array(ClaudeResetGrantSchema),
+    exhausted: z.array(z.enum(CLAUDE_RESET_LIMIT_TYPES)),
+    atLimit: z.boolean().optional(),
+    nextGrantId: z.string().nullable().optional()
   })
   .passthrough()
 
@@ -114,6 +138,7 @@ export const ProviderRateLimitsSchema = z
       .optional()
       .catch(undefined),
     rateLimitResetCredits: RateLimitResetCreditsSchema.nullable().optional(),
+    claudeResetGrants: ClaudeResetGrantsStateSchema.nullish().catch(undefined),
     updatedAt: TimestampSchema,
     error: z
       .string()
