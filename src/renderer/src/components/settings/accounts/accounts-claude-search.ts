@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
+import { manualAccountMovesEnabled } from '#shared/agent-accounts/manual-account-moves'
 import { searchKeywords } from '../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'

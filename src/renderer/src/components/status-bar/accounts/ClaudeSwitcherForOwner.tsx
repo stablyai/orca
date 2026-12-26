@@ -35,7 +35,7 @@ import {
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
+import { manualAccountMovesEnabled } from '#shared/agent-accounts/manual-account-moves'
 import { askAboutClaudeSessionsLazily } from '@/lib/provider-accounts/claude-account-move-prompt'
 import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'

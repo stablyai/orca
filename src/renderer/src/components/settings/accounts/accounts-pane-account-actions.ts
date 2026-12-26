@@ -29,7 +29,7 @@ import * as errors from '@/lib/provider-accounts/provider-account-action-errors'
 import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-label'
 import { askAboutClaudeSessions } from '@/lib/provider-accounts/claude-account-session-moves'
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
-import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
+import { manualAccountMovesEnabled } from '#shared/agent-accounts/manual-account-moves'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
 

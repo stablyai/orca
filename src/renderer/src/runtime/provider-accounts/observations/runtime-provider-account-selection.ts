@@ -3,7 +3,7 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
+import { manualAccountMovesEnabled } from '#shared/agent-accounts/manual-account-moves'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import { readClaudeRunningSessionsPolicy } from '@/lib/provider-accounts/claude-account-switch-prompt'
