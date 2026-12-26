@@ -22,6 +22,7 @@ import {
 } from './acp-tool-call-body'
 import { toolCompanionEvents } from './acp-tool-companion-events'
 import { acpToolImagePaths } from './acp-tool-images'
+import { wholeOutput } from './acp-tool-output'
 
 const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
 
@@ -158,7 +159,7 @@ export class AcpToolTimeline {
     const held = this.whole.get(update.toolCallId)
     const input = update.rawInput === undefined ? held?.input : update.rawInput
     const suppliedOutput = outputText(update)
-    const output = suppliedOutput ?? held?.output
+    const output = wholeOutput(update, dialect, suppliedOutput, held?.output)
     const state = toolCallState(update.status, previous)
     if (state === 'running' && retain) {
       this.whole.set(update.toolCallId, { input, output })

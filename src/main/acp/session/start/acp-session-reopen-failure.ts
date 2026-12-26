@@ -101,6 +101,7 @@ export async function reopenAcpSession<Opened>(input: {
         over: connection.closed || connection.exited || input.abandoned(),
         now: input.now(),
         warn: input.warn,
+        sessionNotFound: error instanceof AcpAgentError && dialect.reopenFoundNoSession?.(error),
         ...(input.catchUpOnRestoreFailure ? { catchUp: true } : {})
       })
     }
@@ -115,6 +116,7 @@ export async function acpReopenTakeover(
     now: number
     warn: (fields: { scope: string; error?: unknown; reason?: string; detail?: string }) => void
     catchUp?: boolean
+    sessionNotFound?: boolean
   }
 ): Promise<Pick<AgentSessionProviderHandleLink, 'supersedesKey' | 'replaces'>> {
   if (temporaryAcpProviderAnswer(error)) {
@@ -135,7 +137,7 @@ export async function acpReopenTakeover(
   }
   if (
     error instanceof AcpRpcError &&
-    error.code === ACP_RESOURCE_NOT_FOUND &&
+    (error.code === ACP_RESOURCE_NOT_FOUND || start.sessionNotFound) &&
     (await resume.mayBeUnsaved())
   ) {
     return { supersedesKey: resume.key }
