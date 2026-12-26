@@ -578,15 +578,9 @@
       }
     },
     {
-      "files": ["**/*.ts", "**/*.mts", "**/*.cts"],
+      "files": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
       "rules": {
-        "max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }]
-      }
-    },
-    {
-      "files": ["**/*.tsx"],
-      "rules": {
-        "max-lines": ["error", { "max": 400, "skipBlankLines": true, "skipComments": true }]
+        "max-lines": ["error", { "max": 500, "skipBlankLines": true, "skipComments": true }]
       }
     },
     {
@@ -746,6 +740,7 @@
   "ignorePatterns": [
     "src/main/acp/generated/acp-protocol.generated.ts",
     "src/shared/rpc-contract/rpc-params-catalog.generated.ts",
+    "src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts",
     "src/cli/skills/bundled-skill-guides.ts",
     "resources/plugins/declarative/*.mjs",
     "**/node_modules",

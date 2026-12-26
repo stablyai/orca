@@ -170,6 +170,8 @@ export async function runCleanupScenario(args: {
   releasedChat?: { sessionId: string; releasedAt: number }
   /** Goes through a whole run started this way; the clock must read `NOW`. */
   trigger?: 'hourly' | 'run-now'
+  /** Such a run uses these rules instead of the defaults. */
+  rules?: ReturnType<typeof getDefaultWorkspaceCleanupRules>
   /** Rows with no terminal, such as an open chat's. */
   agents?: RuntimeWorktreePsSummary['agents']
   /** A resume saved for an agent whose row and terminal a reboot dropped. */
@@ -199,7 +201,7 @@ export async function runCleanupScenario(args: {
     isPinned: false,
     isArchived: false,
     isActive: false,
-    createdAt: OLD_ACTIVITY - 60_000,
+    createdAt: (args.lastActivityAt ?? OLD_ACTIVITY) - 60_000,
     lastActivityAt: args.lastActivityAt ?? OLD_ACTIVITY,
     unverifiableTerminalCount: 0,
     agents: []
@@ -208,6 +210,7 @@ export async function runCleanupScenario(args: {
   const store = partialRuntimeStore({
     getProjects: () => [],
     getRepos: () => [repo],
+    ...(args.rules ? { getSettings: () => ({ workspaceCleanupPolicy: args.rules }) } : {}),
     getWorktreeMeta: () => undefined,
     getWorkspaceSession: () => ({
       ...getDefaultWorkspaceSession(),
@@ -244,22 +247,22 @@ export async function runCleanupScenario(args: {
   })
   let capturedOptions: RemoveManagedWorktreeOptions | undefined
   let ptysStopped = false
+  const getWorktreePs = async () => ({
+    truncated: false,
+    worktrees: [
+      {
+        ...summary,
+        isActive: args.isActive?.() ?? false,
+        agents: [
+          ...scenarioTerminals.flatMap((terminal) => terminal.agents()),
+          ...(args.agents ?? [])
+        ]
+      }
+    ]
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
-    getWorktreePs: () =>
-      Promise.resolve({
-        truncated: false,
-        worktrees: [
-          {
-            ...summary,
-            isActive: args.isActive?.() ?? false,
-            agents: [
-              ...scenarioTerminals.flatMap((terminal) => terminal.agents()),
-              ...(args.agents ?? [])
-            ]
-          }
-        ]
-      }),
+    parts: { overview: { getWorktreePs } },
     getExistingOrchestrationDb: () => db,
     onClientEvent: () => () => {},
     listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),

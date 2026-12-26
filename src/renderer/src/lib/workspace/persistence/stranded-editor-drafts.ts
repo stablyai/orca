@@ -47,15 +47,25 @@ export function withoutDraftsOfWorkspaces(
   return Object.fromEntries(Object.entries(stranded).filter(([key]) => !workspaceKeys.has(key)))
 }
 
+/** The texts kept while these workspaces were missing. */
+export function textsOfRemovedWorkspaces(
+  stranded: StrandedEditorDrafts,
+  isRemoved: (workspaceKey: string) => boolean
+): PersistedOpenFile[] {
+  return Object.entries(stranded).flatMap(([key, drafts]) =>
+    isRemoved(key) ? drafts.filter((draft) => draft.workspaceMissing === true) : []
+  )
+}
+
 /** The user removed these workspaces: the texts kept while they were missing go with them. */
 export function withoutTextsOfRemovedWorkspaces(
   stranded: StrandedEditorDrafts,
   isRemoved: (workspaceKey: string) => boolean
 ): StrandedEditorDrafts {
-  const gone = Object.entries(stranded).flatMap(([key, drafts]) =>
-    isRemoved(key) ? drafts.filter((draft) => draft.workspaceMissing === true) : []
+  return withoutRecoveredStrandedDrafts(
+    stranded,
+    new Set(textsOfRemovedWorkspaces(stranded, isRemoved))
   )
-  return withoutRecoveredStrandedDrafts(stranded, new Set(gone))
 }
 
 /** `stranded` with these workspaces' drafts as saved now: another window may have recovered some. */

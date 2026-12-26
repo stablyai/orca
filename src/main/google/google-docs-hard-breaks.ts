@@ -1,16 +1,16 @@
 import type { Nodes } from 'mdast'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import { codeSpanEnds } from './google-docs-markdown-scan'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type HardBreak = 'spaces' | 'backslash'
 
 type MarkdownParser = { parse(source: string): Nodes }
-let parserLoader: Promise<MarkdownParser> | null = null
 
 // Loaded on first use: PR refresh loads this chunk at boot.
-function loadMarkdownParser(): Promise<MarkdownParser> {
-  parserLoader ??= Promise.all([import('unified'), import('remark-parse')])
-    .then(([{ unified }, { default: remarkParse }]) =>
+const loadMarkdownParser = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
+  Promise.all([import('unified'), import('remark-parse')]).then(
+    ([{ unified }, { default: remarkParse }]) =>
       unified()
         // Only breaks are read, and pairing emphasis and link marks is quadratic.
         .data('micromarkExtensions', [
@@ -18,13 +18,8 @@ function loadMarkdownParser(): Promise<MarkdownParser> {
         ])
         .use(remarkParse)
         .freeze()
-    )
-    .catch((error: unknown) => {
-      parserLoader = null
-      throw error
-    })
-  return parserLoader
-}
+  )
+)
 
 const MARKER_AT_END = /\\$|\S {2,}$/
 const FENCE = /^(?:\s*`{3,}[^`]*| {0,3}~{3,}.*)$/

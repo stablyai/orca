@@ -92,7 +92,7 @@ describe('teammate own tabs', () => {
     expect(await r.ownerView()).toBe(before)
     expect(r.mine().chats).toEqual([C, created])
     expect(r.mineSaved()).toEqual([C, created])
-    expect(r.host.isSessionTabVisible(created)).toBe(false)
+    expect(r.host.tabs.isSessionTabVisible(created)).toBe(false)
 
     // A restart: the owner's list comes back as it was, and so does Mate's own.
     const fresh = await rig({ opened: await physicalReload(r) })
@@ -169,7 +169,7 @@ describe('teammate chat tabs', () => {
 
     expect(fresh.mine().chats).toEqual([C, B])
     expect(await fresh.hostChats()).toEqual([O])
-    expect([B, C].filter((id) => fresh.host.isSessionTabVisible(id))).toEqual([])
+    expect([B, C].filter((id) => fresh.host.tabs.isSessionTabVisible(id))).toEqual([])
   })
 
   it('closes a deleted chat in a teammate’s list, the owner’s list left as it was', async () => {
