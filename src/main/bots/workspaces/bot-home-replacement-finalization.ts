@@ -80,3 +80,18 @@ export async function finishHomeHandoff(
     return { sessionId, finalizationPending: true as const }
   }
 }
+
+export async function resumeHomeHandoff(
+  deps: Parameters<typeof finishHomeHandoff>[0] & Pick<BotChatDependencies, 'holdQuestions'>,
+  host: BotChatHost,
+  bot: Bot,
+  of: BotHomeOf,
+  receipt: NonNullable<ReturnType<typeof homeHandoff>>
+) {
+  const release = receipt.replaced ? deps.holdQuestions?.(receipt.replaced) : undefined
+  try {
+    return await finishHomeHandoff(deps, host, bot, of, receipt)
+  } finally {
+    release?.()
+  }
+}

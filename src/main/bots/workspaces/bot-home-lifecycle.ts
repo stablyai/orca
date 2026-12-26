@@ -1,6 +1,7 @@
 import {
   finishHomeHandoff,
   homeHandoff,
+  resumeHomeHandoff,
   requireHomeHandoffComplete
 } from './bot-home-replacement-finalization'
 // A person's Home Chat over its life: opened as it is while it belongs to the agent, else replaced by a
@@ -53,6 +54,7 @@ export type BotHomeHandover = BotHomePlaceHost & {
     replacedSessionId: string | null,
     nextSessionId: string
   ) => Promise<void>
+  holdQuestions?: (sessionId: string) => () => void
   moveRunChat: MoveRunChat
 }
 
@@ -91,61 +93,66 @@ export function botHomeLifecycle(
       hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
     // The Home's own turn asked (`orca bot new-chat`), so the close cuts that turn as it asked.
     const ownTurn = hadOld && replaced !== null && replaced === requestedBy
-    if (hadOld && replaced) {
-      place?.hold(replaced)
-      const unmark = ownTurn ? markChatClosingOnItsOwnTurn(replaced) : () => {}
-      const closed = await deps.closeChat(replaced).catch((error: unknown) => {
-        unmark()
-        throw error
-      })
-      if (!closed.stopped) {
-        unmark()
-        throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
-      }
-    }
-    const sessionId = randomUUID()
-    let saved: Bot
-    let handoff: NonNullable<ReturnType<typeof homeHandoff>>
+    const releaseQuestions = replaced ? deps.holdQuestions?.(replaced) : undefined
     try {
-      await deps.createChat(bot, sessionId, of)
-      const record = host.deps.store.getConversation(sessionId)
-      handoff = {
-        replaced,
-        sessionId,
-        stage: 0,
-        context: record?.providerContextBoundary?.operationId ?? null
+      if (hadOld && replaced) {
+        place?.hold(replaced)
+        const unmark = ownTurn ? markChatClosingOnItsOwnTurn(replaced) : () => {}
+        const closed = await deps.closeChat(replaced).catch((error: unknown) => {
+          unmark()
+          throw error
+        })
+        if (!closed.stopped) {
+          unmark()
+          throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
+        }
       }
-      saved = await deps.bots.setHome(bot.id, of, {
-        sessionId,
-        handoff,
-        agent: bot.agent,
-        followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
-      })
-    } catch (error) {
-      if (hadOld && replaced && of === 'owner') {
-        const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
-        await restore(bot, replaced).catch(() => undefined)
-        await place?.show(bot, replaced).catch(() => undefined)
+      const sessionId = randomUUID()
+      let saved: Bot
+      let handoff: NonNullable<ReturnType<typeof homeHandoff>>
+      try {
+        await deps.createChat(bot, sessionId, of)
+        const record = host.deps.store.getConversation(sessionId)
+        handoff = {
+          replaced,
+          sessionId,
+          stage: 0,
+          context: record?.providerContextBoundary?.operationId ?? null
+        }
+        saved = await deps.bots.setHome(bot.id, of, {
+          sessionId,
+          handoff,
+          agent: bot.agent,
+          followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
+        })
+      } catch (error) {
+        if (hadOld && replaced && of === 'owner') {
+          const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
+          await restore(bot, replaced).catch(() => undefined)
+          await place?.show(bot, replaced).catch(() => undefined)
+        }
+        throw error
       }
-      throw error
-    }
-    if (ownTurn) {
-      await writeInChatThrough(
-        host,
-        replaced,
-        agentSessionHostStatusBody('continued-in-new-home'),
-        CONTINUED_IN_NEW_HOME_ROW_PREFIX
-      )
-    }
-    if (wasActive) {
-      await deps
-        .activateTab?.(saved, sessionId)
-        .catch((error: unknown) =>
-          console.warn('[bots] the new Home tab was not brought to the front:', error)
+      if (ownTurn) {
+        await writeInChatThrough(
+          host,
+          replaced,
+          agentSessionHostStatusBody('continued-in-new-home'),
+          CONTINUED_IN_NEW_HOME_ROW_PREFIX
         )
+      }
+      if (wasActive) {
+        await deps
+          .activateTab?.(saved, sessionId)
+          .catch((error: unknown) =>
+            console.warn('[bots] the new Home tab was not brought to the front:', error)
+          )
+      }
+      await place?.show(saved, sessionId).catch(() => undefined)
+      return await finishHomeHandoff(deps, host, saved, of, handoff)
+    } finally {
+      releaseQuestions?.()
     }
-    await place?.show(saved, sessionId).catch(() => undefined)
-    return finishHomeHandoff(deps, host, saved, of, handoff)
   }
 
   /** Adopts an existing continuation chat in the bot's home folder as the new Home, retiring the
@@ -167,7 +174,7 @@ export function botHomeLifecycle(
     const nextRoot = rootOf(nextSessionId)
     const pending = homeHandoff(bot, of)
     if (pending?.replacedRoot === replacedRoot && pending.sessionId === nextSessionId) {
-      const outcome = await finishHomeHandoff(deps, host, bot, of, pending)
+      const outcome = await resumeHomeHandoff(deps, host, bot, of, pending)
       if (outcome.finalizationPending) {
         throw new Error('bot_home_finalization_pending')
       }
@@ -193,7 +200,7 @@ export function botHomeLifecycle(
       !nextRecord ||
       host.deps.store.isSessionUnreadable?.(nextSessionId) ||
       host.deps.store.isSessionInBackground?.(nextSessionId) ||
-      !host.isSessionTabVisible(nextSessionId) ||
+      !host.tabs.isSessionTabVisible(nextSessionId) ||
       !botOfHomeWorkspace([bot], nextRecord.location.workspaceId)
     ) {
       return null
@@ -203,70 +210,75 @@ export function botHomeLifecycle(
     }
     const oldSessionId =
       currentHome !== replacedSessionId &&
-      !host.isSessionTabVisible(replacedSessionId) &&
-      host.isSessionTabVisible(currentHome)
+      !host.tabs.isSessionTabVisible(replacedSessionId) &&
+      host.tabs.isSessionTabVisible(currentHome)
         ? currentHome
         : host.deps.store.getConversation(replacedSessionId)
           ? replacedSessionId
           : currentHome
     const hadOld = Boolean(host.deps.store.getConversation(oldSessionId))
     const wasActive = hadOld && of === 'owner' && deps.isTabActive?.(bot, oldSessionId) === true
-    if (hadOld) {
-      place?.hold(oldSessionId)
-      const closed = await deps.closeChat(oldSessionId)
-      if (!closed.stopped) {
-        throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
-      }
-    }
-    const nextAgent =
-      of === 'owner' && isBotAgent(nextRecord.provider) && nextRecord.provider !== bot.agent
-        ? nextRecord.provider
-        : undefined
-    const handoff = {
-      replaced: oldSessionId,
-      sessionId: nextSessionId,
-      replacedRoot,
-      stage: 0,
-      context: nextRecord.providerContextBoundary?.operationId ?? null
-    }
-    let saved: Bot
+    const releaseQuestions = oldSessionId ? deps.holdQuestions?.(oldSessionId) : undefined
     try {
-      saved = await deps.bots.setHome(
-        bot.id,
-        of,
-        {
-          sessionId: nextSessionId,
-          handoff,
-          agent: nextAgent ?? bot.agent,
-          followedMode: continuedFollow(
-            bot.homePermissionFollowed?.[currentHome],
-            nextRecord,
-            nextAgent
-          )
-        },
-        nextAgent
-      )
-    } catch (error) {
-      if (hadOld && of === 'owner') {
-        const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
-        await restore(bot, oldSessionId).catch(() => undefined)
-        await place?.show(bot, oldSessionId).catch(() => undefined)
+      if (hadOld) {
+        place?.hold(oldSessionId)
+        const closed = await deps.closeChat(oldSessionId)
+        if (!closed.stopped) {
+          throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
+        }
       }
-      throw error
-    }
-    if (wasActive) {
-      await deps
-        .activateTab?.(saved, nextSessionId)
-        .catch((error: unknown) =>
-          console.warn('[bots] the adopted Home tab was not brought to the front:', error)
+      const nextAgent =
+        of === 'owner' && isBotAgent(nextRecord.provider) && nextRecord.provider !== bot.agent
+          ? nextRecord.provider
+          : undefined
+      const handoff = {
+        replaced: oldSessionId,
+        sessionId: nextSessionId,
+        replacedRoot,
+        stage: 0,
+        context: nextRecord.providerContextBoundary?.operationId ?? null
+      }
+      let saved: Bot
+      try {
+        saved = await deps.bots.setHome(
+          bot.id,
+          of,
+          {
+            sessionId: nextSessionId,
+            handoff,
+            agent: nextAgent ?? bot.agent,
+            followedMode: continuedFollow(
+              bot.homePermissionFollowed?.[currentHome],
+              nextRecord,
+              nextAgent
+            )
+          },
+          nextAgent
         )
+      } catch (error) {
+        if (hadOld && of === 'owner') {
+          const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
+          await restore(bot, oldSessionId).catch(() => undefined)
+          await place?.show(bot, oldSessionId).catch(() => undefined)
+        }
+        throw error
+      }
+      if (wasActive) {
+        await deps
+          .activateTab?.(saved, nextSessionId)
+          .catch((error: unknown) =>
+            console.warn('[bots] the adopted Home tab was not brought to the front:', error)
+          )
+      }
+      await place?.show(saved, nextSessionId).catch(() => undefined)
+      const outcome = await finishHomeHandoff(deps, host, saved, of, handoff)
+      if (outcome.finalizationPending) {
+        throw new Error('bot_home_finalization_pending')
+      }
+      return saved
+    } finally {
+      releaseQuestions?.()
     }
-    await place?.show(saved, nextSessionId).catch(() => undefined)
-    const outcome = await finishHomeHandoff(deps, host, saved, of, handoff)
-    if (outcome.finalizationPending) {
-      throw new Error('bot_home_finalization_pending')
-    }
-    return saved
   }
 
   /** Existing Home Chats stay open across bot default changes; only a missing record replaces. */

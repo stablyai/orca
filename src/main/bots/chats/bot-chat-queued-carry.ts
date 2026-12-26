@@ -136,6 +136,7 @@ export async function carryQueuedMessages(
           body: card.body,
           ...(options ? { options } : {}),
           ...(hold ? { holdReason: hold } : {}),
+          ...(card.followsChatModel ? { followsChatModel: true } : {}),
           ...(card.unattended !== undefined ? { unattended: card.unattended } : {})
         })
         moveBotRunSends(host, card, from, to)

@@ -90,6 +90,7 @@ type TerminalTurnWriteOptions = Pick<
   | 'expectedBinding'
   | 'withholdSubmitOnDialog'
   | 'refuseComposerDraft'
+  | 'assertContinuation'
   | 'onHeldPromptRetry'
 >
 
@@ -139,6 +140,7 @@ export function sendAgentTurn<TReceipt>(
         ...(send.expectedBinding ? { expectedBinding: send.expectedBinding } : {}),
         ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {}),
         ...(send.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
+        ...(send.assertContinuation ? { assertContinuation: send.assertContinuation } : {}),
         ...(send.onHeldPromptRetry ? { onHeldPromptRetry: send.onHeldPromptRetry } : {})
       })
   }

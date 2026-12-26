@@ -52,9 +52,8 @@ export type ReplayDataDrainSession = PaneSessionBase &
     | 'rememberReattachPayloadAgentSignal'
     | 'chooseReattachReplayReset'
     | 'createReattachGridPush'
-    | 'beginReattachLiveDataDeferral'
+    | 'reattachDeferral'
     | 'replayWriteQueue'
-    | 'finishReattachLiveDataDeferral'
   >
 
 export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
@@ -263,7 +262,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
     // Hold newer live bytes until clear/replay/reset parse so replay cannot erase them.
     const scheduledStreamGeneration =
       session.pendingReplayData?.streamGeneration ?? session.transportStreamGeneration
-    session.beginReattachLiveDataDeferral(scheduledStreamGeneration)
+    session.reattachDeferral.begin(scheduledStreamGeneration)
     let replayCompleted = false
     session.replayWriteQueue = session.replayWriteQueue
       .catch(() => undefined)
@@ -290,7 +289,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
           // Retain callback-time PTY identity so later rebind cannot retag stale bytes.
           session.scheduleReplayDataDrain()
         }
-        session.finishReattachLiveDataDeferral(replayCompleted, scheduledStreamGeneration)
+        session.reattachDeferral.finish(replayCompleted, scheduledStreamGeneration)
       })
   }
 }

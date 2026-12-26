@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { HostOwnedSwitchKey } from '../../../../../shared/settings/host-owned-settings'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
@@ -23,7 +24,7 @@ export function HostExperimentalSetting({
   updateSettings
 }: {
   id: string
-  settingKey: 'experimentalSlackQuestionCards' | 'experimentalShallowCloneRepack'
+  settingKey: HostOwnedSwitchKey
   entry: SettingsSearchEntry
   hostScope: SettingsHostScope
   settings: GlobalSettings

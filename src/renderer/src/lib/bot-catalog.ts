@@ -35,6 +35,7 @@ import {
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { canTakeTask } from './bot-host-views'
 import { withKeptBotHomes } from './bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -104,6 +105,14 @@ const readFalse = (): boolean => false
 /** Starts the listing, like useBots, and follows whether it contains any bots. */
 export function useBotPresence(): boolean {
   return useCatalogRead(readHasAnyBot)
+}
+
+const readHasReachableBot = (): boolean => readBots().some(canTakeTask)
+
+/** Starts the listing, and follows whether any bot can take a task now; reads nothing while disabled. */
+export function useHasReachableBot(enabled: boolean): boolean {
+  const read = enabled ? readHasReachableBot : readFalse
+  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 /** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
@@ -282,7 +291,13 @@ export async function createBot(
       ? getPairedWebClientEnvironmentId(useAppStore.getState())
       : null
   const listedHostId = serverId ? toRuntimeExecutionHostId(serverId) : hostId
-  await refreshBotHost(listedHostId)
+  // The host's answer lists the bot: a list read sent before it, or one that fails, can't drop it.
+  const endUpdate = beginBotHostUpdate(listedHostId)
+  const listed = readHostBots(listedHostId)
+  if (!listed.some((entry) => entry.id === bot.id)) {
+    publish([...listed, bot], undefined, listedHostId)
+  }
+  await endUpdate()
   return stampBotHost(listedHostId, bot)
 }
 

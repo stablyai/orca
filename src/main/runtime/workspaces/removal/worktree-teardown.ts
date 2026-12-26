@@ -22,6 +22,7 @@ import {
   describeUnclosedStructuredSessions,
   listStructuredSessionsForWorktree,
   retireStructuredSessionTabsForWorktree,
+  stopCheckpointIndexPasses,
   unclosedStructuredSessions,
   type StructuredSessionInWorkspace,
   type StructuredWorktreeSweepRuntime
@@ -294,7 +295,13 @@ async function sweepStructuredSessions(
   const liveIds = new Set(live.map((session) => session.sessionId))
   // Detached chats are absent from PTY lists but still need durable tab retirement.
   const retirable = members.filter((session) => !liveIds.has(session.sessionId))
+  // Runs after the closes, as a closing chat's last capture can still start a pass.
+  const stopIndexPasses = (): Promise<void> => {
+    const stopped = sweeps.track(() => stopCheckpointIndexPasses(members))()
+    return settleBeforeDeadline(() => stopped, undefined, deadline)
+  }
   if (live.length === 0) {
+    await stopIndexPasses()
     return { closed: 0, retirable }
   }
   // Bound serial closes by the sweep deadline without a PTY timeout sentinel, which would misclassify session failures and defeat Force Delete.
@@ -314,6 +321,7 @@ async function sweepStructuredSessions(
   const closed = progress.closed
   const unstopped = unclosedStructuredSessions(progress)
   if (unstopped.length === 0) {
+    await stopIndexPasses()
     return { closed, retirable }
   }
   // Folder removals share the root and ignore refusals; only proof-requiring removal can block deletion.
@@ -328,6 +336,7 @@ async function sweepStructuredSessions(
   console.warn(
     `[worktree-teardown] forcing removal of ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}`
   )
+  await stopIndexPasses()
   // Force/best-effort removal forgets the workspace even if close is unproven; retire those tabs with detached members.
   return { closed, retirable: [...retirable, ...unstopped] }
 }

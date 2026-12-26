@@ -4,7 +4,7 @@ import { botHome, botHomeOpenable, type BotHomeOf } from '#shared/bots/chats/bot
 import { botHomeRootOf } from '../workspaces/bot-home-chat-name'
 import type { botHomeLifecycle } from '../workspaces/bot-home-lifecycle'
 import { botHomePlace } from '../workspaces/bot-home-place'
-import { finishHomeHandoff, homeHandoff } from '../workspaces/bot-home-replacement-finalization'
+import { resumeHomeHandoff, homeHandoff } from '../workspaces/bot-home-replacement-finalization'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 
 export function botChatReset(
@@ -59,7 +59,7 @@ export function botChatReset(
       const retiring = pending ? receipt.replaced : current
       return underSessionLock(botId, retiring ? botHomeRootOf(host)(retiring) : '', () =>
         pending
-          ? finishHomeHandoff(deps, host, bot, of, receipt)
+          ? resumeHomeHandoff(deps, host, bot, of, receipt)
           : replace(
               host,
               bot,
