@@ -7560,7 +7560,8 @@
       "itemMissing": "該項目不在這台電腦上。"
     },
     "activity": {
-      "loading": "正在載入活動…"
+      "loading": "正在載入活動…",
+      "waitsOnBackground": "正在等待它的背景工作"
     },
     "settings": {
       "remove": "移除",

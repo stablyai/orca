@@ -29,7 +29,7 @@ export function overlayBotChats(
         title: chat.whoseHome ? chat.title : live.tabTitles.get(chat.chatId) || chat.title,
         origin: chat.origin,
         ...(chat.originLabel ? { originLabel: chat.originLabel } : {}),
-        live: chatLive(status),
+        ...chatLive(status),
         ...(chat.liveSessionId ? { liveSessionId: chat.liveSessionId } : {}),
         lastActiveAt: chat.lastActiveAt,
         unread: live.isUnread?.(chat.paneKey, status) ?? false,

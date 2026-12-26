@@ -7612,7 +7612,8 @@
       "itemMissing": "Dieses Element ist nicht auf diesem Computer."
     },
     "activity": {
-      "loading": "Aktivität wird geladen…"
+      "loading": "Aktivität wird geladen…",
+      "waitsOnBackground": "Wartet auf seine Hintergrundaufgabe"
     },
     "settings": {
       "remove": "Entfernen",

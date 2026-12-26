@@ -7605,7 +7605,8 @@
       "itemNotOwner": "この作業はオーナーの Orca で管理されています。Agent のオーナーのみが開けます。"
     },
     "activity": {
-      "loading": "アクティビティを読み込み中…"
+      "loading": "アクティビティを読み込み中…",
+      "waitsOnBackground": "バックグラウンドタスクを待っています"
     },
     "settings": {
       "remove": "削除",

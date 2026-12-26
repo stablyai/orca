@@ -9821,7 +9821,8 @@
       "yesterdayAt": "dün, {{time}}"
     },
     "activity": {
-      "loading": "Etkinlikler yükleniyor…"
+      "loading": "Etkinlikler yükleniyor…",
+      "waitsOnBackground": "Arka plan görevinin tamamlanmasını bekliyor"
     },
     "sheet": {
       "automations": "Otomasyonlar",

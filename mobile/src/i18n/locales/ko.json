@@ -7730,7 +7730,8 @@
       "itemMissing": "해당 항목이 이 컴퓨터에 없습니다."
     },
     "activity": {
-      "loading": "활동 불러오는 중…"
+      "loading": "활동 불러오는 중…",
+      "waitsOnBackground": "백그라운드 작업을 기다리는 중"
     },
     "slack": {
       "errors": {

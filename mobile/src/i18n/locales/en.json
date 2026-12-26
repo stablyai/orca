@@ -6894,7 +6894,8 @@
       "itemMissing": "That item isn’t on this computer."
     },
     "activity": {
-      "loading": "Loading activity…"
+      "loading": "Loading activity…",
+      "waitsOnBackground": "Waiting on its background task"
     },
     "automations": {
       "couldNotFinish": "Couldn’t finish",

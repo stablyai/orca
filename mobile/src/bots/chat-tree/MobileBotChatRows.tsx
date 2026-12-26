@@ -92,7 +92,11 @@ function ChatRowComponent({
   const identity = (
     <>
       <View style={styles.chatSlot}>
-        <ChatBadgedIcon origin={chat.origin} live={chat.live} />
+        <ChatBadgedIcon
+          origin={chat.origin}
+          live={chat.live}
+          waitsOnBackground={chat.waitsOnBackground}
+        />
       </View>
       <Text
         style={[styles.title, chat.unread && styles.unread, dimmed && styles.titleDimmed]}

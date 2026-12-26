@@ -7785,7 +7785,8 @@
       "itemMissing": "Cet élément ne se trouve pas sur cet ordinateur."
     },
     "activity": {
-      "loading": "Chargement de l’activité…"
+      "loading": "Chargement de l’activité…",
+      "waitsOnBackground": "En attente de sa tâche d’arrière-plan"
     },
     "settings": {
       "remove": "Supprimer",

@@ -7471,7 +7471,8 @@
       "itemMissing": "该事项不在此电脑上。"
     },
     "activity": {
-      "loading": "正在加载活动…"
+      "loading": "正在加载活动…",
+      "waitsOnBackground": "正在等待它的后台任务"
     },
     "automations": {
       "couldNotFinish": "无法完成",

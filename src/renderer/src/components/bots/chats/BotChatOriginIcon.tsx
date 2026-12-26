@@ -1,6 +1,6 @@
 // A bot chat's row glyphs, the same in the Activity panel and the sidebar; never the bot's picture.
 import type { ComponentType } from 'react'
-import { CalendarClock, House, MessageSquare } from 'lucide-react'
+import { Activity, CalendarClock, House, MessageSquare } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
@@ -57,11 +57,16 @@ function useChatKindLabel({ origin, homeOf }: ChatKind): string {
   }
 }
 
-/** "Replying" or "Waiting for you" while the chat is live; null while idle. */
-function useBotChatStateLabel(live: BotChatTreeChat['live']): string | null {
+/** "Replying", "Waiting on its background task" or "Waiting for you" while the chat is live; null while idle. */
+function useBotChatStateLabel({
+  live,
+  waitsOnBackground
+}: Pick<BotChatTreeChat, 'live' | 'waitsOnBackground'>): string | null {
   const t = useTranslate()
   return live === 'replying'
-    ? t('bots.chats.replyingState', 'Replying')
+    ? waitsOnBackground
+      ? t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+      : t('bots.chats.replyingState', 'Replying')
     : live === 'needs-you'
       ? t('bots.chats.waiting', 'Waiting for you')
       : null
@@ -69,11 +74,11 @@ function useBotChatStateLabel(live: BotChatTreeChat['live']): string | null {
 
 /** A chat row's spoken name: title · kind · state, the kind skipped when the title already says it. */
 export function useBotChatLabel(
-  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>,
+  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'waitsOnBackground' | 'homeOf'>,
   title: string
 ): string {
   const kind = useChatKindLabel(chat)
-  const state = useBotChatStateLabel(chat.live)
+  const state = useBotChatStateLabel(chat)
   return [title, kind === title ? null : kind, state].filter(Boolean).join(' · ')
 }
 
@@ -92,7 +97,7 @@ export function BotChatStatusSlot({
   stop = null,
   onClick
 }: {
-  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>
+  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'waitsOnBackground' | 'homeOf'>
   className?: string
   iconClassName?: string
   /** Stopped on its usage limit while quiet: the corner shows the stopped mark. */
@@ -101,7 +106,7 @@ export function BotChatStatusSlot({
 }): React.JSX.Element {
   const t = useTranslate()
   const kind = useChatKindLabel(chat)
-  const liveState = useBotChatStateLabel(chat.live)
+  const liveState = useBotChatStateLabel(chat)
   const stopped = liveState === null && stop !== null
   const state = stopped ? usageLimitStopTip(t, stop) : liveState
   // Another person's Home Chat draws a house, as the viewer's own does; unknown origins fall back to MessageSquare.
@@ -123,7 +128,11 @@ export function BotChatStatusSlot({
               {stopped ? (
                 <GaugeMaxIcon className="size-[8px] text-status-warning" strokeWidth={3} />
               ) : chat.live === 'replying' ? (
-                <AgentWorkingSpinner size={7} />
+                chat.waitsOnBackground ? (
+                  <Activity className="size-[8px] text-agent-working-text" strokeWidth={3} />
+                ) : (
+                  <AgentWorkingSpinner size={7} />
+                )
               ) : (
                 <span className="block size-[7px] rounded-full bg-agent-question" />
               )}
