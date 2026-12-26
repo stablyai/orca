@@ -146,7 +146,8 @@ describe('worktree removal against the real Git binary', () => {
     async () => {
       const holder = spawn('cmd.exe', ['/d'], { cwd: worktreePath, windowsHide: true })
       try {
-        await once(holder, 'spawn')
+        // cmd's banner proves it already holds the folder; 'spawn' can fire earlier.
+        await once(holder.stdout, 'data')
         await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toMatchObject({
           code: 'EBUSY'
         })
