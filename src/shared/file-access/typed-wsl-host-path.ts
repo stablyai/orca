@@ -34,7 +34,7 @@ export function readTypedWslHostPath(typed: string, access: WindowsPathAccess): 
 }
 
 /** Explorer's "Copy as path" quotes Windows paths; a Linux name may really contain quotes. */
-function withoutCopyAsPathQuotes(typed: string): string {
+export function withoutCopyAsPathQuotes(typed: string): string {
   const inner = /^"(.+)"$/.exec(typed.trim())?.[1]
   return inner && isWindowsAbsolutePathLike(inner) ? inner : typed
 }
