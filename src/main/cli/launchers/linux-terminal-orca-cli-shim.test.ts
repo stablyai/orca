@@ -42,4 +42,20 @@ describe.skipIf(process.platform !== 'linux')('orca command in Linux terminals',
     installApp('something else')
     expect(runOrca).toThrow('Orca CLI is unavailable')
   })
+
+  it('reaches a deb app upgraded in place while it runs with an inherited APPIMAGE', () => {
+    vi.stubEnv('APPIMAGE', join(root, 'another-app.AppImage'))
+    const resourcesPath = installApp('this app')
+    writeFileSync(join(resourcesPath, 'package-type'), 'deb')
+    const shimDir = ensureLinuxTerminalOrcaCliShimDir({
+      userDataPath: join(root, 'user-data'),
+      appImageCacheRootPath: join(root, 'cache'),
+      resourcesPath
+    })
+
+    installApp('upgraded app')
+    expect(execFileSync(join(shimDir ?? 'no-shim', 'orca'), { encoding: 'utf8' })).toBe(
+      'upgraded app\n'
+    )
+  })
 })

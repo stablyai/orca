@@ -2,6 +2,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, type Stats } 
 import { dirname, join, resolve } from 'node:path'
 import {
   hasAppImagePathEnvironment,
+  PACKAGE_TYPE_MARKER_MAX_BYTES,
+  readPayloadMarker,
   resolveAppImageRuntimeIdentity
 } from '../../updater/linux-package/appimage-runtime-identity'
 import {
@@ -42,8 +44,20 @@ export function ensureLinuxTerminalOrcaCliShimDir(
   const appImagePath = hasExplicitAppImagePath
     ? (options.appImagePath ?? null)
     : (resolveAppImageRuntimeIdentity({ resourcesPath })?.appImagePath ?? null)
+  const hasUnverifiedAppImage =
+    !hasExplicitAppImagePath && !appImagePath && hasAppImagePathEnvironment()
+  // apt/dnf upgrade deb/rpm files in place while Orca runs, so an inherited APPIMAGE must not pin them.
+  const packageType =
+    hasUnverifiedAppImage && resourcesPath
+      ? readPayloadMarker(
+          resourcesPath,
+          join(resourcesPath, 'package-type'),
+          PACKAGE_TYPE_MARKER_MAX_BYTES
+        )
+      : null
+  const isRootPackage = packageType === 'deb' || packageType === 'rpm'
   // An unverified APPIMAGE (file moved, or inherited from another app) still leaves the running app's launcher.
-  if (appImagePath || (!hasExplicitAppImagePath && hasAppImagePathEnvironment())) {
+  if (appImagePath || (hasUnverifiedAppImage && !isRootPackage)) {
     return ensureAppImageShim(options, resourcesPath, appImagePath)
   }
 
@@ -52,7 +66,7 @@ export function ensureLinuxTerminalOrcaCliShimDir(
   }
   const launcherPath = getBundledLauncherPath('linux', resourcesPath)
   return launcherPath && existsSync(launcherPath)
-    ? ensureShimForLauncher(options.userDataPath, launcherPath)
+    ? ensureShimForScript(options.userDataPath, buildBareOrcaCliScript(launcherPath))
     : null
 }
 
@@ -81,7 +95,7 @@ function ensureAppImageShim(
       cacheRootPath
     })
   ) {
-    return ensureShimForLauncher(options.userDataPath, stableLauncherPath)
+    return ensureShimForScript(options.userDataPath, buildBareOrcaCliScript(stableLauncherPath))
   }
 
   const fence = captureAppImageRuntimeFence(liveLauncherPath)
@@ -161,12 +175,6 @@ launcher_identity="$(stat -Lc '%d:%i:%s:%Y:%Z' -- "$launcher" 2>/dev/null)" || f
 [[ -f "$launcher" && -x "$launcher" ]] || fail
 exec "$launcher" "$@"
 `
-}
-
-function ensureShimForLauncher(userDataPath: string, launcherPath: string): string | null {
-  const script = buildBareOrcaCliScript(launcherPath)
-
-  return ensureShimForScript(userDataPath, script)
 }
 
 // Delegating keeps the alias current even after a downgrade to a build that only rewrites `orca`.
