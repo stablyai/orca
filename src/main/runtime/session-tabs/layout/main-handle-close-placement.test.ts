@@ -13,14 +13,16 @@ describe('placement during a main-owned terminal close', () => {
   it.each(['refused stop', 'replacement incarnation'])(
     'keeps the closing PTY out of layout during a %s',
     async (outcome) => {
-      const { runtime, session, handleOf } = await setupMainOwnedWorkspace()
+      const { runtime, session, handleOf } = await setupMainOwnedWorkspace({
+        canRecoverPersistentLocalPtys: () => true
+      })
       let incarnationId = 'worker-pty-incarnation'
       runtime.registerPty(PTY_A, WORKTREE_ID, null, {
         tabId: TAB_ID,
         leafId: LEAF_A,
         incarnationId
       })
-      Object.assign(runtime, {
+      Object.assign(runtime.parts.catalog, {
         getResolvedWorktreeMap: async () =>
           new Map([[WORKTREE_ID, { id: WORKTREE_ID, path: REPO.path }]])
       })

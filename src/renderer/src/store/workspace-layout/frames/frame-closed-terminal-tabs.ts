@@ -2,8 +2,11 @@ import { retireClaimedSleepRecord } from '@/lib/agent-session/resume/sleep-recor
 import { recordTabWasClosed } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { recordDraft } from '../../record-transitions/keyed-record-transitions'
+import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
+import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
+import { sweepRetiredTerminalTabState } from '../../terminals/retirement/retired-terminal-tab-state-sweep'
 import { sleepingAgentRecordIndex } from '../../terminals/sleep/sleeping-agent-record-index'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { WorkspaceLayoutCache, WorkspaceLayoutCachePrevious } from '../workspace-layout-cache'
 
@@ -11,7 +14,9 @@ import type { WorkspaceLayoutCache, WorkspaceLayoutCachePrevious } from '../work
 function frameClosedTerminalTabsPatch(
   state: AppState,
   cache: WorkspaceLayoutCache,
-  keys: Iterable<string>
+  keys: Iterable<string>,
+  /** Takes each tab whose close is news to the store. */
+  newlyClosed: Set<string>
 ): Partial<AppState> {
   const closed = recordDraft(state.closedTerminalTabTombstonesByTabId)
   const candidates = new Set<string>()
@@ -30,6 +35,7 @@ function frameClosedTerminalTabsPatch(
       const next = { ...close, worktreeId: layout.worktreeId }
       if (!sameJson(closed.get(tabId), next)) {
         closed.set(tabId, next)
+        newlyClosed.add(tabId)
       }
     }
   }
@@ -55,8 +61,14 @@ function frameClosedTerminalTabsPatch(
   }
 }
 
+type RetirementStore = {
+  getState: () => AppState
+  setState: (patch: Partial<AppState>) => void
+}
+
 export function createFrameClosedTerminalTabs() {
   const pending = new Set<string>()
+  const newlyClosed = new Set<string>()
   return {
     noteFrame(
       frame: WorkspaceLayoutChangeFrame,
@@ -82,9 +94,29 @@ export function createFrameClosedTerminalTabs() {
       if (pending.size === 0) {
         return {}
       }
-      const patch = frameClosedTerminalTabsPatch(before, cache, pending)
+      const patch = frameClosedTerminalTabsPatch(before, cache, pending, newlyClosed)
       pending.clear()
       return patch
+    },
+    /** Once the frame is shown: the closed tabs' agent rows and unread markers go, as in this window's own close. */
+    retire(store: RetirementStore, before: AppState): void {
+      if (newlyClosed.size === 0) {
+        return
+      }
+      const closed = [...newlyClosed]
+      newlyClosed.clear()
+      const set: AppStoreSet = (partial) =>
+        store.setState(typeof partial === 'function' ? partial(store.getState()) : partial)
+      settleAttentionRemovedBy(
+        set,
+        store.getState,
+        () => set((state) => removeTabsAttention(state, closed)),
+        { before }
+      )
+      // No workspace named: this window may not hold all its tabs, so their Done rows would read as orphans.
+      for (const tabId of closed) {
+        sweepRetiredTerminalTabState(store.getState(), tabId)
+      }
     }
   }
 }

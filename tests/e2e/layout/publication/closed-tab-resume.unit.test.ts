@@ -64,6 +64,20 @@ it('delivers a close for an already removed tab without reconnecting the window'
   const state = useAppStore.getState
   expect(state().tabsByWorktree[WORKTREE_ID]?.map((tab) => tab.id)).toEqual([TAB_ID])
   working(now - 100)
+  const openPaneKey = `another-windows-tab:${LEAF_A}`
+  state().setAgentStatus(
+    openPaneKey,
+    { state: 'done', prompt: 'open tab', agentType: 'claude' },
+    undefined,
+    undefined,
+    { worktreeId: WORKTREE_ID }
+  )
+  useAppStore.setState({
+    unreadAgentCompletionPanes: {
+      [paneKey]: 'agent-completion',
+      [openPaneKey]: 'agent-completion'
+    }
+  })
   const remove = (recordClose?: 'user') =>
     runtime.applyLayoutCommand({
       type: 'closeTabs',
@@ -76,14 +90,17 @@ it('delivers a close for an already removed tab without reconnecting the window'
   expect(state().tabsByWorktree[WORKTREE_ID]).toEqual([])
   expect(state().sleepingAgentSessionsByPaneKey[paneKey]?.state).toBe('working')
   expect(state().closedTerminalTabTombstonesByTabId[TAB_ID]).toBeUndefined()
+  expect(state().agentStatusByPaneKey.has(paneKey)).toBe(true)
   expect((await remove('user')).ok).toBe(true)
   await Promise.resolve()
   expect(session().closedTerminalTabTombstonesByTabId?.[TAB_ID]?.reason).toBe('user')
   expect(positions).toEqual([sub.seq + 1, sub.seq + 2])
   expect(state().closedTerminalTabTombstonesByTabId[TAB_ID]?.reason).toBe('user')
   expect(state().sleepingAgentSessionsByPaneKey[paneKey]).toBeUndefined()
+  expect([...state().agentStatusByPaneKey.keys()]).toEqual([openPaneKey])
+  expect(Object.keys(state().unreadAgentCompletionPanes)).toEqual([openPaneKey])
   working(now)
-  expect(state().sleepingAgentSessionsByPaneKey[paneKey]?.state).toBe('working')
+  expect(state().sleepingAgentSessionsByPaneKey[paneKey]).toBeUndefined()
   resumeSleepingAgentSessionsForWorktree(WORKTREE_ID, { suppressNavigation: true })
   await layoutApplyTestTransport.settle()
   expect(layoutApplyTestTransport.sentOfType('createTerminalTab')).toEqual([])
