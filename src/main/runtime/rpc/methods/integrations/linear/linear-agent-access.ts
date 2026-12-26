@@ -7,7 +7,7 @@ import {
   wakingLinearIssue,
   withAskedBy
 } from '../../../../../bots/access/bot-owner-writes'
-import { readBotWriteTurn } from '../../bot-write-turn'
+import { readBotWriteTurn } from '../../bots/access/write-turn'
 import {
   AgentIssueContext,
   AgentSearchIssues,

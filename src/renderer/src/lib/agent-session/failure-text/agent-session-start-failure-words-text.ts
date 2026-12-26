@@ -6,6 +6,11 @@ import {
 } from '../../../../../shared/agent-session/failures/agent-session-failure-copy'
 
 export const START_FAILURE_PIECES = {
+  wslOffline: (values) => translate('wslMove.offline.refusal', COPY.wslOffline, values),
+  wslDriveOffline: (values) =>
+    translate('wslMove.offline.driveRefusal', COPY.wslDriveOffline, values),
+  wslDriveWorkspaceOffline: (values) =>
+    translate('wslMove.offline.driveProjectRefusal', COPY.wslDriveWorkspaceOffline, values),
   autoPermissionUnavailable: (values) =>
     translate(
       'components.native-chat.failureWords.autoPermissionUnavailable',

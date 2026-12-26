@@ -8,10 +8,11 @@ import {
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-bun-daemon-switch'
 import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { linuxServerTerminalSelection } from '../../runtime/linux-server-selection'
+import { linuxServerTerminalSelection } from '../../bun-runtime/linux-server-selection'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { removeRemoteFileCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
+import type { OrcadHostTarget } from '../install/orcad-host-transport'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
 import {
   readBoundedOrcadRemoteRecord,
@@ -30,7 +31,7 @@ type TerminalsEvent = Omit<
 
 /** Returns what runs the terminals now; a change applies to the daemon the server starts next. */
 export async function syncBunDaemonSwitch(
-  context: OrcadRemoteContext,
+  context: OrcadRemoteContext<OrcadHostTarget>,
   active: string
 ): Promise<TerminalsEvent | null> {
   const target = { ...context, conn: context.connection }
@@ -65,7 +66,7 @@ export async function syncBunDaemonSwitch(
 
 /** The daemon the server named when it started; one started since then is left out. */
 async function readRunningDaemon(
-  context: OrcadRemoteContext,
+  context: OrcadRemoteContext<OrcadHostTarget>,
   active: string
 ): Promise<Omit<TerminalsEvent, 'failure'> | null> {
   const directory = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, context.remoteHome, active)

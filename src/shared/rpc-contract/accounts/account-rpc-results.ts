@@ -41,6 +41,8 @@ export type AccountRpcResults = {
   'accounts.antigravityChatAuthDetect': AntigravityChatAuthDetection
   'accounts.antigravityChatAuthGet': AntigravityChatAuthConfig | null
   'accounts.antigravityMoveUnheldTerminals': ClaudeHostRunningSessionsMove | undefined
+  'accounts.keptChat': KeptChatAccount | null
+  'accounts.useAccount': Record<string, never>
   'accounts.antigravityRename': AntigravityAccountRenameResult
   'accounts.antigravityReorder': AntigravityAccountState
   'accounts.antigravitySelect': AntigravityAccountSelectResult
@@ -59,4 +61,15 @@ export type AccountRpcResults = {
   'accounts.selectCodexForTarget': CodexRateLimitAccountsState
   'accounts.selectData': ManagedDataAccountsState
   'accounts.usageLimitedAgents': LimitedAgentSwitch | SessionMoveReply
+}
+
+/** A chat kept on an account it cannot run on now. For `removed`, the selected account's. */
+export type KeptChatAccount = {
+  /** `signed_in`: a terminal that waited for its own account, which is back. */
+  state: 'removed' | 'signed_out' | 'signed_in'
+  /** Null is the system default. */
+  accountId: string | null
+  label?: string
+  /** A terminal's conversation, which a press must name. */
+  conversationId?: string
 }

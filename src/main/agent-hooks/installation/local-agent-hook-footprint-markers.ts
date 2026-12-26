@@ -21,6 +21,7 @@ import {
 } from './opencode-pi-plugin-hook-files'
 import { HOOK_PARENT_CAPTURE } from './scripts/hook-process-capture'
 import { MANAGED_HOOK_SCRIPTS_DIR_NAME } from './scripts/managed-hook-script-path'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 export type LocalAgentHookFootprint = 'absent' | 'present' | 'unknown'
 
@@ -57,9 +58,8 @@ const WHOLE_NAME_MARKERS = [
   'ORCA_COPILOT_HOOK_EVENT'
 ]
 const PREFIX_MARKERS = [OPENCODE_MARKER, 'orca-agent-status', 'orca-agent-hook-form=']
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const alternation = (values: readonly string[]): string =>
-  [...new Set(values.map((value) => escapeRegExp(value.toLowerCase())))].join('|')
+  [...new Set(values.map((value) => escapeRegex(value.toLowerCase())))].join('|')
 const NAME_MARKER_RE = new RegExp(
   `(?<![a-z0-9_-])(?:(?:${alternation(WHOLE_NAME_MARKERS)})(?![a-z0-9_-])|${alternation(PREFIX_MARKERS)})`,
   'i'

@@ -5,6 +5,14 @@ import {
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { attachStartupAttemptFields } from './structured-agent-session-attach-context'
 import { bindTarget } from '../host/structured-agent-session-account-move-transition'
+import { claudeProfileMissing } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
+import * as routes from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import {
+  KEPT_CHAT_METHODS,
+  sendKeptMessages
+} from '../../../runtime/rpc/methods/accounts/kept-chat-methods'
+import * as gate from '../../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-gate'
+import { AgentSessionAcquisitionRefusal } from '../providers/structured-agent-session-adapter-errors'
 import { setup, captureSpawn } from './structured-agent-session-target-account.test-fixture'
 import { writeFile } from 'node:fs/promises'
 import * as folder from '../../../claude-accounts/sign-in/claude-account-folder'
@@ -17,7 +25,8 @@ import { QUEUED_RIG_CALLER } from '../host/testing/structured-agent-session-queu
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD,
-  hostTestAttachParams
+  hostTestAttachParams,
+  hostTestOperationId
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 
@@ -236,4 +245,217 @@ it('keeps one acquisition authority through a queued handoff and settles only it
   session.restartSelection = { messageId: 'legacy', current }
   expect(fields('legacy')).toEqual({ restartAccountCurrent: current })
   expect(() => fields('legacy', targetAccount)).toThrow()
+})
+
+/** A chat that ran on account a, now removed, with b selected and `texts` returned unsent. */
+async function chatOnRemovedAccount(texts: readonly string[]) {
+  const fixture = await setup()
+  const { rig, accounts, report } = fixture
+  vi.spyOn(routes, 'manualAccountMovesEnabled').mockImplementation((p) => p === 'claude')
+  const rest = async () => {
+    await eventually(() =>
+      expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await rig.host.serialize(SESSION, () =>
+      rig.host
+        .collaboratorsForTests()
+        .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+    )
+  }
+  const home = accounts.homeA.path
+  await writeFile(claudeStateFile(home), login('a@example.test'))
+  report({ route: 'managed', accountId: 'a', home })
+  await rest()
+  const params = hostTestAttachParams(rig.store.requireWritableRecord(SESSION).lease.runtimeFence, {
+    agent: 'claude',
+    provider: 'claude',
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' },
+    providerHandle: { kind: 'claude', sessionId: HOST_TEST_THREAD, leafUuid: null }
+  })
+  expect(
+    await rig.host.attach(QUEUED_RIG_CALLER, params, {
+      targetAccount: { accountId: 'a', current: () => true }
+    })
+  ).toMatchObject({ ok: true })
+  await rest()
+  accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+    host: 'b',
+    wsl: {},
+    hostPick: { id: 'b', by: 'person', keep: true }
+  }
+  accounts.removeAccount('a')
+  await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
+  const ids: string[] = []
+  for (const text of texts) {
+    rig.failNextStart(claudeProfileMissing())
+    const fence = rig.store.requireWritableRecord(SESSION).lease.runtimeFence
+    const sent = rig.send(text, undefined, { fence })
+    await sent.result
+    await eventually(async () =>
+      expect(await rig.drafts()).toContainEqual({ messageId: sent.id, state: 'returned' })
+    )
+    ids.push(sent.id)
+  }
+  report({
+    route: 'managed',
+    accountId: 'b',
+    home: accounts.homeB.path
+  })
+  return { ...fixture, ids }
+}
+
+/** One press, as the window sends it: the shown messages with the fingerprints it showed. */
+async function press(
+  rig: Awaited<ReturnType<typeof setup>>['rig'],
+  ids: readonly string[],
+  shown?: { messageId: string; fingerprint: string }[],
+  spent = false
+) {
+  const queue = rig.journal().queuedMessages
+  const messages =
+    shown ??
+    (await Promise.all(
+      ids.map(async (messageId) => ({
+        messageId,
+        fingerprint: (await queue.get(messageId))!.fingerprint
+      }))
+    ))
+  return sendKeptMessages(rig.host, {
+    sessionId: SESSION,
+    accountId: 'b',
+    messages,
+    caller: QUEUED_RIG_CALLER,
+    operationId: hostTestOperationId(),
+    workerActive: () => false,
+    spentUntil: () => (spent ? null : undefined)
+  })
+}
+
+const pick = (id: string, keep: boolean) => ({
+  host: id,
+  wsl: {},
+  hostPick: { id, by: 'person' as const, ...(keep ? { keep: true as const } : {}) }
+})
+
+it('refuses the message when another account is picked between the press and its start', async () => {
+  const { rig, accounts, ids, dispose } = await chatOnRemovedAccount(['first'])
+  try {
+    accounts.settings.claudeManagedAccounts.push({
+      ...accounts.savedAccount('b')!,
+      id: 'c',
+      email: 'c@example.test'
+    })
+    const release = rig.holdNextStart()
+    const starts = rig.starts.mock.calls.length
+    const sent = press(rig, ids)
+    await eventually(() => expect(rig.starts).toHaveBeenCalledTimes(starts + 1))
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = pick('c', false)
+    release()
+    await sent
+    await eventually(async () =>
+      expect(await rig.drafts()).toEqual([{ messageId: ids[0], state: 'returned' }])
+    )
+    expect(rig.dispatch).not.toHaveBeenCalled()
+    expect(rig.store.requireWritableRecord(SESSION).launchedAccount?.accountId).toBe('a')
+  } finally {
+    await dispose()
+  }
+})
+
+it('sends nothing and leaves the chat alone when its text changed or the account is full', async () => {
+  const { rig, ids, dispose } = await chatOnRemovedAccount(['first'])
+  try {
+    const starts = rig.starts.mock.calls.length
+    await expect(
+      press(rig, ids, [{ messageId: ids[0]!, fingerprint: 'what-the-person-saw' }])
+    ).rejects.toThrow()
+    await expect(press(rig, ids, undefined, true)).rejects.toThrow('out of usage')
+    expect(rig.starts).toHaveBeenCalledTimes(starts)
+    expect(await rig.drafts()).toEqual([{ messageId: ids[0], state: 'returned' }])
+    expect(rig.store.requireWritableRecord(SESSION).pendingAccountMove).toBeUndefined()
+  } finally {
+    await dispose()
+  }
+})
+
+it('lets the shown messages follow in order, once, and stops at one that changed', async () => {
+  const { rig, ids, dispose } = await chatOnRemovedAccount(['first', 'second', 'third', 'fourth'])
+  try {
+    const [first, second, third, fourth] = ids
+    expect((await rig.drafts()).map(({ messageId }) => messageId)).toEqual(ids)
+    const queue = rig.journal().queuedMessages
+    const shown = await Promise.all(
+      ids.map(async (messageId) => ({
+        messageId,
+        fingerprint: (await queue.get(messageId))!.fingerprint
+      }))
+    )
+    const sent = Promise.all([press(rig, ids, shown), press(rig, ids, shown)])
+    await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
+    const body = (await queue.get(third!))!.body
+    await queue.update({
+      messageId: third!,
+      text: 'edited meanwhile',
+      expectedBodyFingerprint: shown[2]!.fingerprint
+    })
+    expect((await queue.get(third!))!.body).not.toEqual(body)
+    await rig.settleAccepted(await rig.handoffId(first!), 'first')
+    await sent
+    await eventually(async () => expect(await rig.handoff(second!)).toBeDefined())
+    expect(await rig.drafts()).toEqual([
+      { messageId: third, state: 'returned' },
+      { messageId: fourth, state: 'returned' }
+    ])
+    expect(rig.store.requireWritableRecord(SESSION).launchedAccount?.accountId).toBe('b')
+  } finally {
+    await dispose()
+  }
+})
+
+it('leaves a follower to the press that sent the first message', async () => {
+  const { rig, ids, dispose } = await chatOnRemovedAccount(['first', 'second'])
+  try {
+    const [first, second] = ids
+    const fingerprint = async (messageId: string) =>
+      (await rig.journal().queuedMessages.get(messageId))!.fingerprint
+    const shown = [
+      { messageId: first!, fingerprint: await fingerprint(first!) },
+      { messageId: second!, fingerprint: await fingerprint(second!) }
+    ]
+    const winner = press(rig, ids, shown.slice(0, 1))
+    await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
+    await rig.settleAccepted(await rig.handoffId(first!), 'first')
+    await winner
+    await press(rig, ids, shown)
+    expect(await rig.drafts()).toEqual([{ messageId: second, state: 'returned' }])
+  } finally {
+    await dispose()
+  }
+})
+
+it('blames a failed login on the account it was tried on, not on one picked since', async () => {
+  const { rig, accounts, ids, dispose } = await chatOnRemovedAccount(['first'])
+  try {
+    vi.spyOn(gate, 'requireInstalledStructuredHost').mockResolvedValue(rig.host)
+    const runtime = { requireStore: () => ({ getSettings: () => accounts.settings }) }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only the caller and the settings.
+    const ctx = { caller: { kind: 'desktop' }, runtime } as never
+    const line = () =>
+      KEPT_CHAT_METHODS[0].handler(
+        { sessionId: SESSION, messageId: ids[0]!, accountId: null, messages: [] },
+        ctx
+      )
+    rig.failNextStart(new AgentSessionAcquisitionRefusal('signed out', 'notSignedIn'))
+    await press(rig, ids)
+    await eventually(async () =>
+      expect(await rig.drafts()).toEqual([{ messageId: ids[0], state: 'returned' }])
+    )
+    expect(await line()).toMatchObject({ state: 'signed_out', accountId: 'b' })
+    const c = { ...accounts.savedAccount('b')!, id: 'c', email: 'c@example.test' }
+    accounts.settings.claudeManagedAccounts = [c]
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = pick('c', true)
+    expect(await line()).toMatchObject({ state: 'removed', accountId: 'c' })
+  } finally {
+    await dispose()
+  }
 })
