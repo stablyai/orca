@@ -999,6 +999,7 @@
     "google.gmail.read",
     "google.gmail.search",
     "google.gmail.send",
+    "google.readDownload",
     "google.sheets.append",
     "google.sheets.create",
     "google.sheets.read",
