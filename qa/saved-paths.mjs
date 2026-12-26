@@ -63,8 +63,12 @@ export function savedTexts(files, folder = FOLDER) {
     const before = found.length
     readCopy(file, (db) => {
       found.length = before
+      // a domain saved in parts leaves its old whole row behind; the parts are what counts
+      const tables = new Set(db.prepare("select name from sqlite_master where type='table'").all().map((row) => row.name))
+      const inParts = new Set(tables.has('profile_state_document_parts_meta') ? db.prepare('select domain from profile_state_document_parts_meta').all().map((row) => row.domain) : [])
       for (const { name: table } of db.prepare("select name from sqlite_master where type='table' and name not like 'sqlite_%'").all()) {
         for (const row of db.prepare(`select * from "${table}"`).iterate()) {
+          if (table === 'profile_state_documents' && inParts.has(row.domain)) continue
           for (const [column, cell] of Object.entries(row)) {
             const text = cell instanceof Uint8Array ? Buffer.from(cell).toString('utf8') : cell
             if (typeof text === 'string' && (plain(text).includes(folder) || text.includes('DRAFT-'))) walk(text, `${name}:${table}${row.domain ? `(${row.domain}${keyOf(row)})` : ''}.${column}`)

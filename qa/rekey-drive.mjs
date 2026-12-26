@@ -123,9 +123,12 @@ async function converted(title, name, before) {
 async function untouched(title, name, before) {
   const state = await known(name), where = whereSaved(files(), name), delta = changes(before.disk, disk(name)), git = status(name)
   log(`${title}: state ${J(state, 1500)}; folders ${J(delta)}`)
+  // Orca may write more places later; none may be lost and no other form may appear
+  const forms = (saved) => J([saved.old.length > 0, saved.new.length > 0]), lost = [...before.where.old, ...before.where.new].map(noCount).filter((place) => ![...where.old, ...where.new].map(noCount).includes(place))
+  if (lost.length) log(`${title}: no longer saved at ${J(lost, 2500)}`)
   verdict(title, {
     'same in Orca': J(state) === J(before.state),
-    'saved under the same paths': J(where.new.map(noCount)) === J(before.where.new.map(noCount)) && J(where.old.map(noCount)) === J(before.where.old.map(noCount)),
+    'saved under the same paths': forms(where) === forms(before.where) && !lost.length,
     'no file gone, added or changed': delta.gone.length + delta.added.length + delta.changed.length === 0,
     'same Git status on both sides': J(git) === J(before.git)
   })
