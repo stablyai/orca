@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { Bot } from '../../shared/bot-types'
 import {
   BOT_ROSTER_COMMANDS,
@@ -94,11 +95,15 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots<{ sessionId: string | null }>(client, 'bots.chat.reset', {
+    const result = await callBots<RpcResultByMethod['bots.chat.reset']>(client, 'bots.chat.reset', {
       ...callerChat(),
       ...(botId ? { botId } : {})
     })
-    printResult(result, json, () => 'Started a new Home Chat. The old one stays in history.')
+    printResult(result, json, ({ finalizationPending }) =>
+      finalizationPending
+        ? 'The new Home Chat is ready. Run this command again to finish moving the old chat’s work.'
+        : 'Started a new Home Chat. The old one stays in history.'
+    )
   },
   'bot memory forget': async ({ flags, client, json }) => {
     const fact = getOptionalStringFlag(flags, 'fact')

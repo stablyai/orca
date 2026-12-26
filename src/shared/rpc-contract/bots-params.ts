@@ -73,14 +73,18 @@ export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Mis
 export const BotChatReset = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
-    callerSessionId: OptionalString
+    callerSessionId: OptionalString,
+    expectedHomeSessionId: z.string().min(1).nullable().optional(),
+    resumeFinalization: z.literal(true).optional()
   })
 )
 
 /** A fact to take out of a bot's MEMORY.md, by its words; from a bot's own chat with no botId,
  *  that bot's. */
 export const BotMemoryForget = lazyZodSchema(() =>
-  BotChatReset.extend({
+  z.object({
+    botId: OptionalString,
+    callerSessionId: OptionalString,
     fact: requiredString('Missing fact')
   })
 )

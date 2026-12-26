@@ -1,6 +1,6 @@
 import type React from 'react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import type { Bot, BotAgent } from '../../../../../shared/bot-types'
+import type { Bot, BotAgent } from '#shared/bot-types'
 import { BotAvatar } from './BotAvatar'
 
 // The badge chip plus a 1.5px gap, cut from the picture so the row's own background (hover included) shows through.

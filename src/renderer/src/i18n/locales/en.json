@@ -32087,7 +32087,11 @@
       "action": "New Home Chat",
       "hint": "starts fresh",
       "title": "Start a new Home Chat?",
-      "description": "{{name}} keeps its soul and memory, but not this conversation."
+      "description": "{{name}} keeps its soul and memory, but not this conversation.",
+      "updateHost": "Update Orca on the bot’s host to start a new Home Chat.",
+      "changed": "The Home Chat changed. Open the menu and try again.",
+      "finalizationPending": "The new Home Chat is ready. The handoff from the previous chat is still pending.",
+      "retryHandoff": "Retry handoff"
     },
     "avatar": {
       "intake": {

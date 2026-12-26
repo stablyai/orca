@@ -48,7 +48,11 @@ export function BotNewChatMenuItems({
   const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
   const homeEntry = showNewHomeChat ? (
     <>
-      <DropdownMenuItem variant="create" onSelect={() => void newHomeChat()}>
+      <DropdownMenuItem
+        variant="create"
+        onSelect={() => void newHomeChat()}
+        onKeyDown={sendTypingToSearch}
+      >
         <BotAgentAvatar bot={bot} agent={bot.agent} />
         <span className="min-w-0 flex-1 truncate">
           {t('bots.newHomeChat.action', 'New Home Chat')}

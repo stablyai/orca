@@ -248,10 +248,19 @@ describe('a Home Chat for each person', () => {
     }
   }
 
+  it('rejects a confirmation for a Home already replaced by another reset', async () => {
+    const { chats } = await setup()
+    const replacing = chats.reset('bot-1', ALICE)
+    await expect(
+      chats.reset('bot-1', ALICE, undefined, { expectedHomeSessionId: ALICE_HOME })
+    ).rejects.toThrow('bot_home_changed')
+    expect(await chats.ensure('bot-1', ALICE)).toBe((await replacing).sessionId)
+  })
+
   it('resets only that person’s Home, leaving the owner’s and other teammates’ pointers as they were', async () => {
     const { chats, created, showTab, bot } = await setup()
     const before = JSON.stringify({ owner: bot().chatSessionId, bo: botHome(bot(), BO) })
-    const next = await chats.reset('bot-1', ALICE)
+    const { sessionId: next } = await chats.reset('bot-1', ALICE)
     expect(next).not.toBe(ALICE_HOME)
     expect(botHome(bot(), ALICE)).toBe(next)
     expect(JSON.stringify({ owner: bot().chatSessionId, bo: botHome(bot(), BO) })).toBe(before)

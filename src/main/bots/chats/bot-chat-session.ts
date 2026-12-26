@@ -12,8 +12,9 @@ import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
-import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import { botHomeActsFor, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from '../workspaces/bot-home-lifecycle'
+import { botChatReset } from './bot-chat-reset'
 import { botHomePlace } from '../workspaces/bot-home-place'
 import type { ChatStatusLineHost } from './bot-chat-status-line'
 import { botStructuredHost, requireStructuredHost } from '../hosts/bot-structured-host'
@@ -142,17 +143,13 @@ export function botChatSessions(deps: BotChatDependencies) {
       work(await shown(host, bot, of, await open(host, bot, of)))
     )
 
-  /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
-   *  in history. Holds the retired Home's session key too, so a send into it can't race the close.
-   *  `requestedBy`: the chat whose agent asked, when one did. */
-  const reset = (botId: string, of: BotHomeOf, requestedBy?: string): Promise<string> =>
-    underLock(homeLockKey(botId, of), botId, async (host, bot) => {
-      const retiring = botHome(bot, of)
-      const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
-      const replaceHome = () => replace(host, bot, of, requestedBy, place)
-      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
-    })
+  const reset = botChatReset(
+    deps,
+    replace,
+    (botId, of, work) => underLock(homeLockKey(botId, of), botId, work),
+    (botId, root, work) => runKeyedSerializedOperation(queues, sessionLockKey(botId, root), work),
+    shown
+  )
 
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
