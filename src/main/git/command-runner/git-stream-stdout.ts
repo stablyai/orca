@@ -75,7 +75,8 @@ function streamInSpan(
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.preferWslDirectGit ? { preferWslDirectGit: true } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
-      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
+      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+      ...(options.useConfiguredFsmonitor ? { useConfiguredFsmonitor: true } : {})
     }
     const readEnvironmentReady = pendingWslDirectGitReadEnvironment(args, gitOptions)
     if (readEnvironmentReady) {

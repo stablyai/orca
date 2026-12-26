@@ -81,7 +81,7 @@ export type WorkspaceLayoutsDeps = {
   >
   launches: Late<TerminalLaunches, 'awaitsAgentTab' | 'noteAgentTabOpened'>
   resume: Late<AgentResume, 'inResumeRecordOrder'>
-  restarts: Late<PaneRestarts, 'isPaneReplacing' | 'pendingPaneMove'>
+  restarts: Late<PaneRestarts, 'isPaneReplacing' | 'movePaneLaunchFacts' | 'pendingPaneMove'>
   stops: Late<TerminalStops, 'stopLayoutCommandTerminals'>
 }
 

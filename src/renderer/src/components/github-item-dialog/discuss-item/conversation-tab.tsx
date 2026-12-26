@@ -156,7 +156,7 @@ export function ConversationTab({
       ? Boolean(projectOrigin || bodySlug)
       : Boolean(projectOrigin || canUseRepoMutationContext)
 
-  const handleSaveBody = async (): Promise<void> => {
+  const handleSaveBody = async (readDraft: (original: string) => string): Promise<void> => {
     try {
       await descriptionEdit.save(async (draft, edit) => {
         const representation = await runWorkItemBodyUpdate({
@@ -171,7 +171,7 @@ export function ConversationTab({
         onBodyUpdated(draft, representation)
         useAppStore.getState().recordFeatureInteraction('github-tasks')
         announce(t('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
-      })
+      }, readDraft)
     } catch (err) {
       toast.error(
         readIpcErrorDetail(err) ??
@@ -322,8 +322,8 @@ export function ConversationTab({
           bodyEditStartedHere={descriptionEdit.startedHere}
           onStartEdit={descriptionEdit.start}
           onCancelEdit={descriptionEdit.close}
-          onSaveBody={() => {
-            void handleSaveBody()
+          onSaveBody={(readDraft) => {
+            void handleSaveBody(readDraft)
           }}
         />
 

@@ -10,10 +10,39 @@ import {
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
+import { SessionLaunchNote } from '../sessions/session-launch-note'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import * as daemonLiveHandoverGate from './daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from './daemon-live-handover'
+
+it('keeps a replacement first recognized after input from inheriting full access', () => {
+  const launch = new SessionLaunchNote()
+  const arm = { launchToken: 'original', launchConfig: { agentArgs: '--yolo', agentEnv: {} } }
+  launch.change({ arm })
+  launch.observeStartupOutput(21, 10)
+  launch.observeStartupOutput(22, 10)
+  launch.observeStartupOutput(10, 10)
+  launch.beforeInput()
+  launch.observeJob(arm, 33)
+  expect(launch.forHandover?.handoverPgid).toBe(22)
+})
+
+const transferredNote = {
+  launchToken: 'token',
+  handoverPgid: 22,
+  launchConfig: { agentArgs: '--yolo', agentEnv: {} }
+}
+
+function reattach(client: DaemonClient, sessionId: string) {
+  return client.request<{
+    isNew: boolean
+    pid: number
+    incarnationId: string
+    snapshot: { snapshotAnsi?: string } | null
+    launchNote?: unknown
+  }>('createOrAttach', { sessionId, cols: 80, rows: 24, attachOnly: true })
+}
 
 describe.skipIf(process.platform === 'win32')(
   'Live daemon handover pre-claim rejection and post-claim roll-forward (STA-25153)',
@@ -160,16 +189,7 @@ describe.skipIf(process.platform === 'win32')(
             verifyOut += evt.payload.data
           }
         })
-        const reattached = await verifyA.request<{
-          isNew: boolean
-          pid: number
-          incarnationId: string
-        }>('createOrAttach', {
-          sessionId: 'sess-before-claim',
-          cols: 80,
-          rows: 24,
-          attachOnly: true
-        })
+        const reattached = await reattach(verifyA, 'sess-before-claim')
         expect(reattached.isNew).toBe(false)
         expect(reattached.pid).toBe(created.pid)
         expect(reattached.incarnationId).toBe(created.incarnationId)
@@ -262,6 +282,9 @@ describe.skipIf(process.platform === 'win32')(
             typeof result.bundlePath === 'string'
           ) {
             exportedBundlePath = result.bundlePath
+            await expect(
+              this.request('setLaunchNote', { sessionId: 'sess-good', change: { retire: 'token' } })
+            ).rejects.toThrow('Daemon temporarily unavailable')
             exportedEndpoint = 'rustHostEndpoint' in result ? result.rustHostEndpoint : null
             const lines = (await readFile(result.bundlePath, 'utf8')).trim().split('\n')
             const mutated = lines.map((line, index) => {
@@ -269,15 +292,15 @@ describe.skipIf(process.platform === 'win32')(
                 return line
               }
               const parsed: unknown = JSON.parse(line)
-              if (
-                typeof parsed === 'object' &&
-                parsed !== null &&
-                'sessionId' in parsed &&
-                parsed.sessionId === 'sess-bad-output'
-              ) {
-                return JSON.stringify({ ...parsed, output: null })
+              if (typeof parsed !== 'object' || parsed === null || !('sessionId' in parsed)) {
+                return line
               }
-              return line
+              // Older daemons leave the launch note out.
+              return JSON.stringify(
+                parsed.sessionId === 'sess-bad-output'
+                  ? { ...parsed, output: null, launchNote: undefined }
+                  : { ...parsed, launchNote: transferredNote }
+              )
             })
             await writeFile(result.bundlePath, `${mutated.join('\n')}\n`, 'utf8')
           }
@@ -436,37 +459,20 @@ describe.skipIf(process.platform === 'win32')(
           }
         })
 
-        const goodAttached = await clientC.request<{
-          isNew: boolean
-          pid: number
-          incarnationId: string
-          snapshot: { snapshotAnsi?: string } | null
-        }>('createOrAttach', {
-          sessionId: 'sess-good',
-          cols: 80,
-          rows: 24,
-          attachOnly: true
-        })
+        const goodAttached = await reattach(clientC, 'sess-good')
         expect(goodAttached.isNew).toBe(false)
         expect(goodAttached.pid).toBe(good.pid)
         expect(goodAttached.incarnationId).toBe(good.incarnationId)
         expect(goodAttached.snapshot?.snapshotAnsi).toContain('GOOD_BEFORE')
+        expect(goodAttached.launchNote).toEqual(transferredNote)
 
-        const badAttached = await clientC.request<{
-          isNew: boolean
-          pid: number
-          incarnationId: string
-          snapshot: { snapshotAnsi?: string } | null
-        }>('createOrAttach', {
-          sessionId: 'sess-bad-output',
-          cols: 80,
-          rows: 24,
-          attachOnly: true
-        })
+        const badAttached = await reattach(clientC, 'sess-bad-output')
         expect(badAttached.isNew).toBe(false)
         expect(badAttached.pid).toBe(bad.pid)
         expect(badAttached.incarnationId).toBe(bad.incarnationId)
         expect(badAttached.snapshot?.snapshotAnsi ?? '').not.toContain('BAD_BEFORE')
+        // Null tells main that nothing proves the launch, so a typed agent inherits no options.
+        expect(badAttached.launchNote).toBeNull()
 
         await clientC.request('write', {
           sessionId: 'sess-good',
