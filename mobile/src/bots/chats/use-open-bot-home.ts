@@ -27,6 +27,10 @@ import { translate } from '../../i18n/mobile-i18n'
 import { botLinkUnreachableLine } from '../links/bot-link-copy'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { readBotItemNumberTarget } from '../items/bot-item-number-open'
+import { botSessionStart } from '../core/bot-sheet-operations'
+import { triggerError } from '../../platform/haptics/haptics'
+import { readAgentSessionErrorRefusal } from '../../../../src/shared/agent-session/failures/agent-session-write-failure'
+import { mobileAgentSessionRefusalText } from '../../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 
 /** Where a bot runs: the paired computer that reaches it, and the server it relays, if any. */
 export type BotHomePlace = { pairedHostId: string; executionHost: ExecutionHostId; peer?: string }
@@ -52,6 +56,8 @@ type OpenBotHomeOptions = {
   itemOnly?: boolean
   /** The bots the computer lists, for an item another of them owns; one it doesn't list isn't there. */
   hostBots?: readonly HostBot[]
+  /** Start a fresh side chat instead of opening Home Chat. */
+  newSideChat?: boolean
 }
 
 /** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
@@ -78,7 +84,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
         itemsList,
         paneKey,
         itemOnly,
-        hostBots = []
+        hostBots = [],
+        newSideChat
       } = options
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
@@ -105,7 +112,12 @@ export function useOpenBotHome({ standalone = false } = {}): (
             ? {}
             : { executionHost: place.executionHost })
         })
-      if ((accessRequestId || itemsList || paneKey) && item === undefined && !homeDraft) {
+      if (
+        (accessRequestId || itemsList || paneKey) &&
+        item === undefined &&
+        !homeDraft &&
+        !newSideChat
+      ) {
         if (current?.() !== false) {
           openHome(paneKey)
         }
@@ -113,6 +125,13 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       const client = clients.getExistingClient(place.pairedHostId)
       if (!client) {
+        if (newSideChat) {
+          if (current?.() !== false) {
+            triggerError()
+            Alert.alert(translate('bots.chatStartFailed', 'Couldn’t start the chat'))
+          }
+          return
+        }
         // An item is read on its computer; Home Chat would be the wrong place to land.
         if (item !== undefined || source) {
           Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
@@ -138,6 +157,29 @@ export function useOpenBotHome({ standalone = false } = {}): (
             openHome(null, target.uid, target.panel)
           }
         )
+        return
+      }
+      if (newSideChat) {
+        void botSessionStart
+          .request(scoped, { botId: bot.id }, { failWhenDisconnected: true })
+          .then((reply) => {
+            const { sessionId } = botSessionStart.interpret(reply)
+            if (current?.() !== false) {
+              openHome(chatPaneKey(sessionId))
+            }
+          })
+          .catch((error: unknown) => {
+            if (current?.() === false) {
+              return
+            }
+            const refusal = readAgentSessionErrorRefusal(error)
+            triggerError()
+            Alert.alert(
+              refusal
+                ? mobileAgentSessionRefusalText(refusal, translate)
+                : translate('bots.chatStartFailed', 'Couldn’t start the chat')
+            )
+          })
         return
       }
       const connected = () =>
