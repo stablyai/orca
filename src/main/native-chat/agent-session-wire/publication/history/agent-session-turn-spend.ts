@@ -5,6 +5,7 @@ import type {
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
 import {
+  INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   historyContentBytes,
   measureHistoryItem,
   submissionBytesByItemId
@@ -46,6 +47,23 @@ function withTurnSpend(sessionId: string, item: AgentJournalRenderItem): AgentJo
   return tokenUsage ? { ...item, body: { ...body, tokenUsage } } : item
 }
 
+// Hydration and gap resets also arrive as tail pages. Use the smaller target
+// for optional labels on every tail, even when the reader can take a larger page.
+export function turnSpendBudget(
+  budget: number,
+  direction?: AgentSessionHistoryPage['direction']
+): number {
+  return direction === 'tail' ? Math.min(budget, INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES) : budget
+}
+
+export function withoutTurnSpend(item: AgentJournalRenderItem): AgentJournalRenderItem {
+  if (item.body.kind !== 'turn' || !item.body.tokenUsage) {
+    return item
+  }
+  const { tokenUsage: _usage, ...body } = item.body
+  return { ...item, body }
+}
+
 export function withPageSpend(
   page: AgentSessionHistoryPage,
   budget: number
@@ -63,5 +81,5 @@ export function withPageSpend(
     page.removedItemIds,
     submissionBytesByItemId(page.submissions)
   )
-  return bytes <= budget ? { ...page, items } : page
+  return bytes <= turnSpendBudget(budget, page.direction) ? { ...page, items } : page
 }

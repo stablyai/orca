@@ -17,6 +17,10 @@ import {
   measureHistoryItem,
   submissionBytesByItemId
 } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
+import {
+  turnSpendBudget,
+  withoutTurnSpend
+} from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-turn-spend'
 import type { RpcContext } from '../../../core'
 import { structuredCallerFor } from '../creation/structured-agent-session-gate'
 
@@ -51,19 +55,27 @@ export function projectReceiptDeviceItem(
 function projectItems(
   content: Pick<AgentSessionHistoryPage, 'items' | 'submissions' | 'removedItemIds'>,
   ctx: ReceiptReader,
-  budgetBytes: number
+  budgetBytes: number,
+  direction?: AgentSessionHistoryPage['direction']
 ): AgentJournalRenderItem[] {
   const items = content.items.map((item) => projectReceiptDeviceItem(item, ctx))
   if (items.every((item, index) => item === content.items[index])) {
     return content.items
   }
-  const bytes = historyContentBytes(
-    items.map(measureHistoryItem),
-    content.removedItemIds,
-    submissionBytesByItemId(content.submissions)
-  )
-  // Display metadata must not consume the envelope reserve or displace existing history.
-  return bytes <= budgetBytes ? items : content.items
+  const submissions = submissionBytesByItemId(content.submissions)
+  const bytes = (rows: AgentJournalRenderItem[]) =>
+    historyContentBytes(rows.map(measureHistoryItem), content.removedItemIds, submissions)
+  const total = bytes(items)
+  if (total <= turnSpendBudget(budgetBytes, direction)) {
+    return items
+  }
+  // Give resolution receipts the space they had before optional token labels.
+  const receipts = items.map(withoutTurnSpend)
+  const hadSpend = receipts.some((item, index) => item !== items[index])
+  if (hadSpend && bytes(receipts) <= budgetBytes) {
+    return receipts
+  }
+  return total <= budgetBytes ? items : content.items
 }
 
 function projectPage(
@@ -71,7 +83,7 @@ function projectPage(
   ctx: ReceiptReader,
   budgetBytes = HISTORY_PAGE_CONTENT_BUDGET_BYTES
 ): AgentSessionHistoryPage {
-  return { ...page, items: projectItems(page, ctx, budgetBytes) }
+  return { ...page, items: projectItems(page, ctx, budgetBytes, page.direction) }
 }
 
 export function projectReceiptDeviceHistory(
