@@ -94,15 +94,15 @@ async function idleAnswersAfterTask(rawOutput: Record<string, unknown>) {
   return Promise.all([35, 59, 61].map((at) => acpChildConfirmIdle(session, at * minute)))
 }
 
-it('keeps the agent for a bounded time while a background subagent outlives its prompt', async () => {
+it('keeps the agent for a bounded time while a Task outlives its prompt', async () => {
   expect(await idleAnswersAfterTask({ isBackground: true })).toEqual([
     'unknown',
     'unknown',
     undefined
   ])
   expect(await idleAnswersAfterTask({ durationMs: 900, isBackground: false })).toEqual([
-    undefined,
-    undefined,
+    'unknown',
+    'unknown',
     undefined
   ])
 })

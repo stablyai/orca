@@ -49,7 +49,7 @@ const questionRequestSchema = lazyZodSchema(() =>
       .min(1)
   })
 )
-const backgroundTaskOutputSchema = lazyZodSchema(() => z.object({ isBackground: z.literal(true) }))
+const taskOutputSchema = lazyZodSchema(() => z.object({ isBackground: z.boolean() }))
 const planRequestSchema = lazyZodSchema(() =>
   z.object({ plan: z.string().nullish(), overview: z.string().nullish() })
 )
@@ -246,9 +246,10 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   detachedReplies: Object.fromEntries(REPORTS.map((method) => [method, {}])),
   normalizeToolUpdate,
   diffNullOldTextIsNewFile: true,
-  // Without a `subagents` capability, Cursor ends the prompt while background Tasks run and never reports their end.
+  // Cursor ends the prompt before Tasks finish, including isBackground=false synchronous Tasks,
+  // and does not report their real end. Hold both for the bounded unreported-work window.
   toolIdleWork: (update) =>
-    update.status === 'completed' && backgroundTaskOutputSchema.safeParse(update.rawOutput).success
+    update.status === 'completed' && taskOutputSchema.safeParse(update.rawOutput).success
       ? { endsUnreported: true }
       : undefined,
   notification: (method, params) =>
