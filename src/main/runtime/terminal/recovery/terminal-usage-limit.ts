@@ -2,6 +2,7 @@ import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import { refusalUntil } from '../../../providers/accounts/account-refusals'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalLimit
@@ -16,12 +17,7 @@ import {
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
-import {
-  resolveTerminalOnwardAccount,
-  takeTerminalOnward,
-  type ActiveTerminalOnward,
-  type PendingTerminalOnward
-} from './terminal-usage-limit-onward'
+import { resolveTerminalOnwardAccount, takeTerminalOnward } from './terminal-usage-limit-onward'
 import {
   continueLimitedTerminal,
   UNMOVED,
@@ -40,7 +36,7 @@ import {
 export class TerminalUsageLimit {
   private readonly outcomeByPane = new Map<string, outcomes.TerminalOutcomeEntry>()
   private readonly settledOutcomeKeys = new Set<string>()
-  private readonly pendingOnwardByPane = new Map<string, PendingTerminalOnward>()
+  private readonly pendingOnwardByPane = new Map<string, outcomes.PendingTerminalOnward>()
   private readonly inFlightSwitchByProvider = new Map<
     AutomaticSwitchAdapter['provider'],
     InFlightTerminalSwitch
@@ -124,7 +120,7 @@ export class TerminalUsageLimit {
       : isTurnEnd
         ? takeTerminalOnward(this.pendingOnwardByPane, change.paneKey, eligibleRow, adapter, limit)
         : null
-    if (!onward) {
+    if (!onward || outcomes.isManagedQuota(onward)) {
       noteLocalTerminalLimit(
         this.limitReached,
         change.paneKey,
@@ -132,7 +128,8 @@ export class TerminalUsageLimit {
         adapter,
         limit,
         this.startedAt,
-        isTurnEnd
+        isTurnEnd,
+        !!onward && !!refusalUntil(onward.originalCut.refused, onward.accountId, now)
       )
     }
     if (eligibleRow && adapter?.terminal && (onward || limit)) {
@@ -194,7 +191,7 @@ export class TerminalUsageLimit {
     row: AgentStatusIpcPayload,
     adapter: AutomaticSwitchAdapter,
     limit: AutomaticSwitchTerminalLimit,
-    pending: ActiveTerminalOnward | null,
+    pending: outcomes.ActiveTerminalOnward | null,
     isRestored: boolean,
     entry: outcomes.TerminalOutcomeEntry,
     retryWarm?: (entry: outcomes.TerminalOutcomeEntry) => void
@@ -235,10 +232,14 @@ export class TerminalUsageLimit {
     ) {
       return UNMOVED
     }
-    const onwardAccount = resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
-    const onward = onwardAccount === null ? null : pending
-    if (onward && !onwardAccount) {
+    const matched = resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
+    if (pending && matched === undefined) {
       return UNMOVED
+    }
+    let onward = matched ? pending : null
+    if (onward && outcomes.isManagedQuota(onward)) {
+      limit = { ...limit, refused: onward.originalCut.refused }
+      onward = null
     }
     const agy = adapter.provider === 'antigravity'
     const session = pane.session?.id
@@ -268,7 +269,7 @@ export class TerminalUsageLimit {
       limit,
       account,
       onward,
-      onwardAccount: onwardAccount ?? undefined,
+      onwardAccount: onward?.accountId,
       turnEndedAt: entry.turnEndedAt,
       stateStartedAt: () => entry.stateStartedAt,
       deps: this.deps,

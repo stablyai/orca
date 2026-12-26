@@ -9,7 +9,6 @@ import type {
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSourceProof,
   AutomaticSwitchAdapter,
-  AutomaticSwitchOnwardCause,
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit,
   AutomaticSwitchTerminalPane
@@ -26,24 +25,11 @@ import {
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
-
-export type PendingTerminalOnward = {
-  provider: AutomaticSwitchProvider
-  originalCut: AutomaticAccountSwitchCut['cut']
-  originalId: string
-  cutId: string
-  ptyId: string
-  incarnationId: string | null | undefined
-  accountId: string
-  sourceAccountId: string | null
-  sessionId?: string
-}
-
-export type ActiveTerminalOnward = PendingTerminalOnward & {
-  signedOutAt: number
-  cause?: AutomaticSwitchOnwardCause
-  resetsAt?: number
-}
+import {
+  isManagedQuota,
+  type PendingTerminalOnward,
+  type ActiveTerminalOnward
+} from './terminal-outcome-tracking'
 
 export function takeTerminalOnward(
   map: Map<string, PendingTerminalOnward>,
@@ -79,7 +65,7 @@ export function takeTerminalOnward(
   if (isSignedOut) {
     return { ...pending, signedOutAt: at }
   }
-  if (adapter.provider !== 'antigravity' || !limit) {
+  if (!limit) {
     return null
   }
   const cause = limit.cause ?? 'quota'
@@ -207,6 +193,9 @@ export function resolveTerminalOnwardAccount(
     return undefined
   }
   const { cutId, accountId, originalCut, cause } = onward
+  if (isManagedQuota(onward)) {
+    return accountId
+  }
   const follow = adapter.followHostMove
   return (
     adapter.onwardAccount?.(cutId, undefined, accountId) ??
@@ -245,7 +234,7 @@ export async function moveLimitedTerminalPane(args: {
     isCurrent: () =>
       (isCurrent?.() ?? true) &&
       terminal.paneAccount(pane) === account &&
-      adapter.targetHold?.(target, limit.group, deps.now()) === undefined
+      adapter.targetHold?.(target, limit.group, deps.now(), limit.refused) === undefined
   })
   if (!moveResult.moved) {
     return moveResult.reason === UNSENT_INPUT

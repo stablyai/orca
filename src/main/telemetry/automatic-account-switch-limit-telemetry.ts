@@ -5,6 +5,7 @@ import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { refusalUntil } from '../providers/accounts/account-refusals'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -28,6 +29,7 @@ import {
 import { track } from './client'
 
 export function trackAutomaticAccountSwitchLimitReached(args: {
+  repeatAccount?: boolean
   provider: string | undefined
   surface: AutomaticAccountSwitchSurface
   runtime: AutomaticAccountSwitchRuntime
@@ -42,6 +44,7 @@ export function trackAutomaticAccountSwitchLimitReached(args: {
       provider,
       surface: args.surface,
       runtime: args.runtime,
+      ...(args.repeatAccount && { repeat_account: true as const }),
       automatic_switching_enabled: args.automaticSwitchingEnabled
     })
   } catch {
@@ -50,6 +53,7 @@ export function trackAutomaticAccountSwitchLimitReached(args: {
 }
 
 type Limit = {
+  repeatAccount?: boolean
   provider: string | undefined
   runtime: AutomaticAccountSwitchRuntime
   reported?: boolean
@@ -241,11 +245,12 @@ export function noteChatUsageLimitReached(
   if (resetAt <= now) {
     return
   }
+  const hit = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
+  const payer = hit.route === 'system' ? null : hit.accountId
   deduper.emitOnce(`chat:${id}:${cut.turnItemId}`, {
     resetAt,
-    external: usageLimitCutLaunch(record, cut.fence, cut.launchAccount).accountId?.startsWith(
-      'auth:'
-    ),
+    external: hit.accountId?.startsWith('auth:'),
+    repeatAccount: record.provider !== 'antigravity' && !!refusalUntil(cut.refused, payer, now),
     provider: record.provider,
     surface: 'chat',
     runtime: record.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote',

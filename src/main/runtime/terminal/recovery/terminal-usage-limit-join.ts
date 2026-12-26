@@ -22,10 +22,10 @@ import {
 import {
   maybeRememberTerminalOnward,
   moveLimitedTerminalPane,
-  runTerminalSwitch,
-  type ActiveTerminalOnward,
-  type PendingTerminalOnward
+  runTerminalSwitch
 } from './terminal-usage-limit-onward'
+import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-outcome-tracking'
+import { accountRefusal } from '../../../providers/accounts/account-refusals'
 
 export type InFlightTerminalSwitch = {
   account: string | null
@@ -283,7 +283,12 @@ export async function continueLimitedTerminal(
     terminal,
     pane.pty,
     account,
-    originalCut,
+    agy || onward
+      ? originalCut
+      : {
+          ...originalCut,
+          refused: [...(limit.refused ?? []), ...accountRefusal(account, resetAt)]
+        },
     outcome,
     deps.readHookRow(paneKey)?.stateStartedAt,
     args.stateStartedAt(),

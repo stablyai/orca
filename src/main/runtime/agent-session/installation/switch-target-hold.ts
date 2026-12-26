@@ -1,3 +1,4 @@
+import { refusalUntil, type Refusals } from '../../../providers/accounts/account-refusals'
 import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
@@ -50,7 +51,12 @@ export function switchTargetHold(
     }
     return service ? cached?.observations : undefined
   }
-  const hold = (account: string | null | undefined, group: Grp, now: number) => {
+  const hold = (
+    account: string | null | undefined,
+    group: Grp,
+    now: number,
+    refused?: Refusals
+  ) => {
     const [service, s] = [rateLimits(), settings()]
     const raw = s.accountCooldowns?.[provider]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
@@ -87,6 +93,10 @@ export function switchTargetHold(
       return evalHold(account, agy.reading)
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
+    const until = refusalUntil(refused, selected, now)
+    if (until) {
+      return until
+    }
     const obs = observations(service)
     const reading = obs
       ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })

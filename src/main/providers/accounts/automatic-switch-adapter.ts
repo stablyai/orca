@@ -219,6 +219,7 @@ export type AutomaticSwitchTerminalPane = {
 }
 
 export type AutomaticSwitchTerminalLimit = AgentSessionUsageLimit & {
+  refused?: HostUsageLimitCut['refused']
   group?: string
   cause?: 'quota' | 'prediction-denied'
 }
@@ -267,7 +268,8 @@ export type AutomaticSwitchAdapter = {
   targetHold?(
     account: string | null | undefined,
     group: string | AccountQuotaDemand | undefined,
-    now: number
+    now: number,
+    refused?: HostUsageLimitCut['refused']
   ): number | null | undefined
   label: string
   after(): number

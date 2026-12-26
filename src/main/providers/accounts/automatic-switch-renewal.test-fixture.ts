@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect } from 'vitest'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
@@ -290,10 +291,14 @@ export async function createRenewalRig(
       resetsAt: number,
       at: number,
       weekly = false,
-      name = 'usage-limited'
+      name = 'usage-limited',
+      continued = false
     ) => {
       const { journal } = await host.conversation(id)
-      const turn = { fence: record(id).lease.runtimeFence, at, name }
+      const userItemId = continued
+        ? agentJournalSubmissionKey(sent(id).at(-1)![0].clientMessageId)
+        : undefined
+      const turn = { fence: record(id).lease.runtimeFence, at, name, userItemId }
       await appendFailedTurn(journal, turn, makeLimitFailure(provider, resetsAt, weekly))
     },
     dispose: async () => {

@@ -14,6 +14,9 @@ import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/ro
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
 import * as codexHarness from '../../../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import { indexAccountUsageObservations } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { makeReading } from '../../../providers/accounts/automatic-switch.test-fixture'
 import * as managedSwitch from '../../../providers/accounts/automatic-account-switch'
 import { switchAntigravityAfterLimit } from '../../../providers/accounts/automatic-antigravity-account-switch'
 import * as agyFixture from '../../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
@@ -93,6 +96,7 @@ async function setup(o: {
   models?: readonly string[]
   resets?: readonly number[]
   noReset?: boolean
+  room?: boolean
   spent?: readonly string[]
   extraCd?: Record<string, number>
   launchEnv?: NodeJS.ProcessEnv
@@ -254,6 +258,21 @@ async function setup(o: {
       return { ok: true, ptyId: nextId, followupAccepted: Promise.resolve(true) }
     }
   })
+  const usage =
+    o.room && !isAgy
+      ? {
+          cachedAccountUsage: () =>
+            indexAccountUsageObservations(
+              null,
+              order.map((accountId) => ({
+                accountId,
+                rateLimits: makeReading(provider, accountId, { weekly: [99, B_CD], updatedAt: NOW })
+              }))
+            ),
+          cachedUsageRevision: () => 1,
+          cachedAntigravityAccounts: () => []
+        }
+      : null
   const baseDeps = { settings: getSettings, saveState: updateSettings, now }
   const switchSpy = vi.fn<AutomaticSwitchAdapter['switch']>(async (input) => {
     await o.onSwitchStart?.()
@@ -279,7 +298,7 @@ async function setup(o: {
       {
         ...baseDeps,
         lane: managedSwitch.MANAGED_ACCOUNT_LANES[provider],
-        rateLimits: null,
+        rateLimits: usage,
         launchEnv: () => o.launchEnv ?? {},
         launchHome: hostHome,
         hostLaunchHome: hostHome,
@@ -309,7 +328,7 @@ async function setup(o: {
     targetHold: switchTargetHold(
       provider,
       getSettings,
-      () => null,
+      () => usage,
       isAgy ? undefined : hostAccount
     ),
     followHostMove,
@@ -337,7 +356,7 @@ async function setup(o: {
     hostLaunchHome: hostHome,
     readHookRow: (k) => rows.get(k) ?? null,
     phaseOf: () => 'done',
-    readCooldowns: () => settings.accountCooldowns?.[provider],
+    readCooldowns: () => effectiveProviderCooldowns(settings, provider, usage, NOW),
     now
   })
   return {
@@ -347,9 +366,11 @@ async function setup(o: {
     settings: getSettings,
     setSettings: updateSettings,
     paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
-    stop: (i = 0) => {
+    stop: (i = 0, turn = 0) => {
+      const row = rows.get(panes[i]!.paneKey)!
+      row.stateStartedAt = row.mainAgent!.stateStartedAt = at(i) + turn
       trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
-      return Promise.resolve(trigger.awaitLimitSwitch(panes[i]!.paneKey, at(i)))
+      return Promise.resolve(trigger.awaitLimitSwitch(panes[i]!.paneKey, row.stateStartedAt))
     }
   }
 }
@@ -412,4 +433,19 @@ describe('terminal limit when host is already on a spent account', () => {
       expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['c', 'c'])
     }
   })
+})
+
+it('does not send a continued pane back when the first account reports room again', async () => {
+  const h = await setup({
+    provider: 'codex',
+    host: 'a',
+    order: ['a', 'b'],
+    spent: [],
+    noReset: true,
+    room: true
+  })
+  expect(await h.stop()).toEqual(MOVED)
+  expect(h.paneAccount()).toBe('b')
+  expect(await h.stop(0, 1)).toMatchObject({ outcome: 'unmoved' })
+  expect(h.hostAccount()).toBe('b')
 })

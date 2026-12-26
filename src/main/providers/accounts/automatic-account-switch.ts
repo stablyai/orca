@@ -215,6 +215,7 @@ export async function switchAccountAfterLimit(
       resolveNextHostAccountLogged({
         provider,
         settings: deps.settings(),
+        refused: affected.flatMap(({ cut }) => cut.refused ?? []),
         observations: deps.rateLimits?.cachedAccountUsage(provider, true),
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
