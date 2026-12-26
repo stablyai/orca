@@ -30,7 +30,7 @@ import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } fr
 
 import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
 
-/** Callers use `reads`, `tabs`, `queued` and `mutations` directly; do not forward their methods here. */
+/** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
   moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)

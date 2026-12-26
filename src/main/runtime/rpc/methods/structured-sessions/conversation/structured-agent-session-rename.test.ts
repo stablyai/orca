@@ -110,7 +110,9 @@ describe('agentSession.rename access and capability gates', () => {
     const regular = await rename(SESSION, MOBILE_SPOOFING_RENAME_ONLY)
     expect(regular).toMatchObject(CAPABILITY_MISSING)
 
-    expect(getStructuredAgentSessionHost()?.reads.setUserConversationName).not.toHaveBeenCalled()
+    expect(
+      getStructuredAgentSessionHost()?.mutations.setUserConversationName
+    ).not.toHaveBeenCalled()
 
     clearStructuredHostStub()
     await expect(rename(SESSION, MOBILE_SPOOFING_RENAME_ONLY)).resolves.toMatchObject(
@@ -124,7 +126,9 @@ describe('agentSession.rename access and capability gates', () => {
       ok: false,
       error: { message: 'This bot is no longer a member of the group.' }
     })
-    expect(getStructuredAgentSessionHost()?.reads.setUserConversationName).not.toHaveBeenCalled()
+    expect(
+      getStructuredAgentSessionHost()?.mutations.setUserConversationName
+    ).not.toHaveBeenCalled()
 
     clearStructuredHostStub()
     await expect(rename(RETIRED_GROUP_SESSION, PAIRED_CLI)).resolves.toMatchObject({
@@ -201,8 +205,8 @@ describe('agentSession.rename access and capability gates', () => {
     // End-to-end RPC handler applies expectedName/expectedNameSource against real record state.
     let stored = afterDesktop.record
     const host = hostStub()
-    Object.assign(host.reads, {
-      sessionAgent: vi.fn(() => 'codex'),
+    Object.assign(host.reads, { sessionAgent: vi.fn(() => 'codex') })
+    Object.assign(host.mutations, {
       setUserConversationName: async (
         _id: string,
         name: string,

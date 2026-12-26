@@ -58,6 +58,10 @@ export function hostStub(): StructuredAgentSessionHost {
       }
     })),
     mutations: {
+      setUserConversationName: vi.fn(async (_sessionId: string, name: string) => ({
+        name,
+        applied: true
+      })),
       rewind: vi.fn(async () => ({ ok: true, value: { itemId: 'chosen', epoch: 'next' } })),
       cancel: vi.fn(async () => ({ ok: true, replayed: false })),
       respondToPrompt: vi.fn(async () => ({ ok: true, replayed: false })),
@@ -106,10 +110,6 @@ export function hostStub(): StructuredAgentSessionHost {
       })),
       supportsCreate: vi.fn(() => true),
       sessionAgent: vi.fn(() => null),
-      setUserConversationName: vi.fn(async (_sessionId: string, name: string) => ({
-        name,
-        applied: true
-      })),
       attentionReads: { sessionLocation: vi.fn(() => null) }
     },
     tabs: {

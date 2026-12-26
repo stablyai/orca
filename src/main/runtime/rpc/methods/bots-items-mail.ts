@@ -185,7 +185,7 @@ export async function sendBotItemMail(
   for (const question of answeredChatQuestions(owed.changes)) {
     try {
       await runtime.ensureStructuredAgentSessionHost()
-      await getStructuredAgentSessionHost()?.reads.skipAsyncQuestions(
+      await getStructuredAgentSessionHost()?.mutations.skipAsyncQuestions(
         question.sessionId,
         question.itemId
       )
