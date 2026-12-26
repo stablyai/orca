@@ -5066,7 +5066,7 @@
       },
       "FirstLaunchBanner": {
         "b9e1b966c7": "Hinweis verwerfen",
-        "94cc673726": "Bestätigen",
+        "94cc673726": "Verstanden",
         "fc5cc29955": "Nicht teilnehmen",
         "d1deebb050": "Datenschutzerklärung",
         "958d2cc31b": "Anonyme Zählungen der genutzten Funktionen helfen uns, die weitere Entwicklung zu priorisieren. Keine Dateiinhalte, Prompts, Terminalausgaben oder sonstigen Daten, die Rückschlüsse auf die Person zulassen. Jederzeit unter Einstellungen -> Datenschutz & Telemetrie änderbar.",
@@ -5526,7 +5526,7 @@
         "sshReconnectionFailed": "Wiederherstellen der SSH-Verbindung fehlgeschlagen",
         "notConnected": "Nicht verbunden",
         "notePasteTooLarge": "Der eingefügte Inhalt ist zu groß für das Notizfeld.",
-        "waitForSetupBeforeAgent": "Vor dem Start des Agenten auf den Abschluss der Einrichtung warten",
+        "waitForSetupBeforeAgent": "Einrichtung vor Agentenstart abwarten",
         "destroyDisabled": "destroy deaktiviert",
         "destroyConfigured": "destroy konfiguriert",
         "noDestroyConfigured": "kein destroy",
@@ -5553,7 +5553,7 @@
         "setupConfigSetupScript": "Einrichtungsskript",
         "runDefaultTabCommands": "Standard-Tab-Befehle ausführen",
         "runSetupAndDefaultTabCommands": "Einrichtung und Standard-Tab-Befehle ausführen",
-        "runSetupCommand": "Einrichtungsbefehl ausführen",
+        "runSetupCommand": "Einrichtung ausführen",
         "askRunDefaultTabCommands": "Standard-Tab-Befehle jetzt ausführen?",
         "askRunSetupAndDefaultTabCommands": "Einrichtung und Standard-Tab-Befehle jetzt ausführen?",
         "askRunSetup": "Einrichtung jetzt ausführen?",
@@ -5591,7 +5591,7 @@
         "rebaseTitle": "PR #{{number}} rebasen und mergen?",
         "reopenTitle": "PR #{{number}} erneut öffnen?",
         "squashLabel": "Squashen und mergen",
-        "squashTitle": "PR #{{number}} zusammenfassen und mergen?"
+        "squashTitle": "PR #{{number}} squashen und mergen?"
       },
       "PullRequestPage": {
         "2560588245": "Prüfer konnte nicht angefordert werden",
@@ -6167,7 +6167,7 @@
         "quitSnapshotSaveFailed": "Beenden abgebrochen: Das Sitzungsabbild konnte nicht gespeichert werden ({{value0}}).",
         "reloadSnapshotSaveFailed": "Neuladen abgebrochen: Das Sitzungsabbild konnte nicht gespeichert werden ({{value0}}).",
         "93c2e9d845": "In Chats oder Terminals läuft noch Arbeit. Fenster trotzdem schließen?",
-        "heldInputRefusedDuringMove": "Einige Terminaleingaben konnten während des Fensterwechsels nicht zugestellt werden."
+        "heldInputRefusedDuringMove": "Einige Terminaleingaben konnten beim Verschieben zwischen Fenstern nicht zugestellt werden."
       },
       "TerminalSearch": {
         "db234b7519": "Schließen",
