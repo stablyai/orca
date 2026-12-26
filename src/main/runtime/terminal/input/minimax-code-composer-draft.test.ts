@@ -138,14 +138,19 @@ describe('MiniMax Code delivery hold (#62951)', () => {
 
   it('judges the painted draft an older daemon sends', () => {
     const rule = `\n    ${'─'.repeat(94)}`
-    const holds = (draft: string) =>
-      providerScreenHoldsUnsentText(
-        { lines: [], draft: `${draft}${rule}`, composerDraft: `${draft}${rule}` },
+    const holds = (text: string, sendsComposerDraft = true) => {
+      const draft = `${text}${rule}`
+      return providerScreenHoldsUnsentText(
+        { lines: [], draft, ...(sendsComposerDraft ? { composerDraft: draft } : {}) },
         'minimax-code',
         false
       )
+    }
     expect(holds('Ask Mcode to do anything')).toBe(false)
     expect(holds('q')).toBe(true)
+    // Without `composerDraft` typed text and a suggestion look alike, so the hold stays capped.
+    expect(holds('Ask Mcode to do anything', false)).toBe(false)
+    expect(holds('Run the tests again', false)).toBeNull()
   })
 
   it('caps the hold for an uncolored suggestion right of the cursor', async () => {

@@ -67,9 +67,8 @@ export function providerScreenHoldsUnsentText(
   if (isAntigravity) {
     return providerVisibleScreenHasComposerDraft(screen, agent, true, false)
   }
-  if (agent === 'minimax-code') {
-    return miniMaxCodeProjectedDraftHolds(screen.draft)
-  }
-  // Why null: a daemon too old to send `composerDraft` reports dim suggestions as `draft` too.
-  return screen.draft && screen.composerDraft === undefined ? null : Boolean(screen.draft)
+  const holds =
+    agent === 'minimax-code' ? miniMaxCodeProjectedDraftHolds(screen.draft) : Boolean(screen.draft)
+  // Why null: a daemon too old to send `composerDraft` reports suggestions as `draft` too.
+  return holds && screen.composerDraft === undefined ? null : holds
 }
