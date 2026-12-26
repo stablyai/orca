@@ -50,6 +50,14 @@ export function askingSiblingChat(
 ): string | null {
   const { answers } = event.data
   const ask = typeof answers === 'string' ? parseBotItemEventId(answers) : null
+  return siblingChatOfAsk(db, ask, item)
+}
+
+export function siblingChatOfAsk(
+  db: SyncDatabase,
+  ask: number | null,
+  item: BotItemRecord
+): string | null {
   if (ask === null) {
     return null
   }

@@ -15,6 +15,7 @@ export class RenderDebouncer implements IRenderDebouncerWithCallback {
   private _rowCount: number | undefined;
   private _animationFrame: number | undefined;
   private _refreshCallbacks: FrameRequestCallback[] = [];
+  private _isFlushed: boolean = false;
 
   constructor(
     private _renderCallback: (start: number, end: number) => void,
@@ -51,8 +52,30 @@ export class RenderDebouncer implements IRenderDebouncerWithCallback {
     this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => this._innerRefresh());
   }
 
+  /**
+   * Orca: renders all rows now if a refresh is queued, at most once per animation frame. The queued
+   * frame still runs to pick up later refreshes and allow the next flush.
+   */
+  public flush(): void {
+    if (this._isFlushed || this._animationFrame === undefined || this._rowStart === undefined || this._rowCount === undefined) {
+      return;
+    }
+    this._isFlushed = true;
+    this._rowStart = undefined;
+    this._rowEnd = undefined;
+    try {
+      this._renderCallback(0, this._rowCount - 1);
+    } catch (e) {
+      // Keep the rows queued so that the pending animation frame retries them
+      this._rowStart = 0;
+      this._rowEnd = this._rowCount - 1;
+      throw e;
+    }
+  }
+
   private _innerRefresh(): void {
     this._animationFrame = undefined;
+    this._isFlushed = false;
 
     // Make sure values are set
     if (this._rowStart === undefined || this._rowEnd === undefined || this._rowCount === undefined) {

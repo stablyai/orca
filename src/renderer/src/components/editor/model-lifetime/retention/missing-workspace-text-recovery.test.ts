@@ -3,23 +3,33 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
+import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
 import { useAppStore } from '@/store/index'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { applyRemoveWorktreeSuccessState } from '@/store/slices/worktrees/teardown/remove-worktree-store-cleanup'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { persistedOpenFileSchema } from '../../../../../../shared/workspace-session/workspace-session-editor-schema'
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import { showClosedUnsavedFilesToast } from './closed-unsaved-files-toast'
+import { showClosedUnsavedFilesToast } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
+const reopenedTexts = vi.hoisted((): unknown[] => [])
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ...(await original<object>()),
   callRuntimeRpc: async () => ({ ok: true, result: {} })
 }))
 vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
-  createUntitledMarkdownFile: async (path: string, worktreeId: string) => {
+  createUntitledMarkdownFile: async (
+    path: string,
+    worktreeId: string,
+    _connectionId: unknown,
+    _target: unknown,
+    options: { recoveredDocument: { content?: string } }
+  ) => {
+    reopenedTexts.push(options.recoveredDocument.content)
     const relativePath = `recovered-${created.length}.md`
     created.push(worktreeId)
     const filePath = `${path}/${relativePath}`
@@ -34,7 +44,8 @@ const catalog = {
   activeWorktreeId: main.id,
   activeWorkspaceExecutionHostId: 'local' as const,
   workspaceSessionReady: true,
-  hydrationSucceeded: true
+  hydrationSucceeded: true,
+  startupWorktreeRefreshCompleted: true
 }
 
 const savedRow = {
@@ -125,6 +136,7 @@ const settled = () => vi.dynamicImportSettled()
 let notice: Parameters<typeof toast.warning>[1]
 beforeEach(() => {
   created.length = 0
+  reopenedTexts.length = 0
   notice = undefined
   registerSessionWriteFlush(async () => {})
   vi.spyOn(toast, 'warning').mockImplementation((_title, options) => {
@@ -205,6 +217,62 @@ it('keeps no copy of a text that the notice reopened', async () => {
   scan([main, away])
   await settled()
   expect(created).toEqual([main.id])
+})
+
+it('offers the last text once when another client deletes the workspace', async () => {
+  open('typed')
+  const group = { id: 'group', tabIds: ['tab'] }
+  const tab = {
+    id: 'tab',
+    kind: 'editor' as const,
+    contentType: 'editor' as const,
+    entityId: savedRow.filePath,
+    executionHostId: 'local' as const,
+    createdAt: 0,
+    customTitle: null,
+    color: null
+  }
+  const layout = {
+    worktreeId: away.id,
+    groups: [group],
+    groupLayout: { type: 'leaf' as const, groupId: group.id },
+    tabs: [tab],
+    editorFiles: [savedRow],
+    browserTabs: []
+  }
+  const frames = openWorkspaceLayoutFrameSync(useAppStore, {
+    target: { kind: 'local' },
+    draws: () => () => true
+  })
+  onTestFinished(frames.close)
+  frames.start()
+  frames.receive({ type: 'snapshot', workspaces: [{ key: away.id, layout }] })
+  await settled()
+  onTestFinished(
+    registerPendingEditorFlush(savedRow.filePath, () =>
+      useAppStore.getState().setEditorDraft(savedRow.filePath, 'typed last')
+    )
+  )
+  frames.receive({ type: 'removed', key: away.id })
+  await vi.waitFor(() => expect(notice).toBeDefined())
+  expect(useAppStore.getState().openFiles).toEqual([])
+
+  const reopen = Object.assign({ onClick: () => {} }, notice!.action).onClick
+  Reflect.apply(reopen, undefined, [{ preventDefault() {} }])
+  await vi.waitFor(() => expect(reopenedTexts).toEqual(['typed last']))
+  await settled()
+  expect(toast.warning).toHaveBeenCalledOnce()
+})
+
+it('opens a text once when its workspace returns while Reopen still runs', async () => {
+  open('typed')
+  scan([main])
+  await vi.waitFor(() => expect(notice).toBeDefined())
+  const reopen = Object.assign({ onClick: () => {} }, notice!.action).onClick
+  Reflect.apply(reopen, undefined, [{ preventDefault() {} }])
+  scan([main, away])
+  await settled()
+  expect(created).toHaveLength(1)
 })
 
 it('drops the text when the workspace was removed here, before or after it went missing', async () => {

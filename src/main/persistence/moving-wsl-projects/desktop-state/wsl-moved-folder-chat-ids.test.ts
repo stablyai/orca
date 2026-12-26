@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import { withLocalWslMovedChatIds } from './wsl-moved-local-chat-ids'
 
-it("lists a moved folder workspace's chats kept here, apart from a project with the same id", async () => {
+it("lists the chats a moved folder workspace keeps here and any deleted here, not the host's", async () => {
   const folder: WslMovedProject = {
     kind: 'folder',
     id: 'notes',
@@ -16,9 +16,12 @@ it("lists a moved folder workspace's chats kept here, apart from a project with 
     location: { executionHostId, workspaceId: 'folder:notes' }
   })
   await expect(
-    withLocalWslMovedChatIds([repo, folder], async () => [
-      chat('kept', 'local'),
-      chat('on-host', 'runtime:wsl-ubuntu')
-    ])
-  ).resolves.toEqual([repo, { ...folder, localChatIds: ['kept'] }])
+    withLocalWslMovedChatIds([repo, folder], async () => ({
+      saved: [chat('kept', 'local'), chat('on-host', 'runtime:wsl-ubuntu')],
+      deletedIds: ['deleted']
+    }))
+  ).resolves.toEqual([
+    { ...repo, localChatIds: ['deleted'] },
+    { ...folder, localChatIds: ['kept'] }
+  ])
 })

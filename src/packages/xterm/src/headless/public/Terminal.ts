@@ -8,6 +8,7 @@ import { ParserApi } from '../../common/public/ParserApi';
 import { UnicodeApi } from '../../common/public/UnicodeApi';
 import { IBufferNamespace as IBufferNamespaceApi, IMarker, IModes, IParser, ITerminalAddon, ITerminalInitOnlyOptions, IUnicodeHandling, Terminal as ITerminalApi } from '@xterm/headless';
 import { Terminal as TerminalCore } from '../Terminal';
+import { setFastPath } from '../../common/fast/FastPath';
 import { AddonManager } from '../../common/public/AddonManager';
 import { ITerminalOptions } from '../../common/Types';
 import { Disposable } from '../../common/Lifecycle';
@@ -18,6 +19,11 @@ import type { IEvent } from '../../common/Event';
 const CONSTRUCTOR_ONLY_OPTIONS = ['cols', 'rows'];
 
 export class Terminal extends Disposable implements ITerminalApi {
+  // Orca: see "Fast path" in the package README.
+  public static setFastPath(on: boolean): void {
+    setFastPath(on);
+  }
+
   private _core: TerminalCore;
   private _addonManager: AddonManager;
   private _parser: IParser | undefined;

@@ -1,4 +1,5 @@
-import type { PdfViewPosition } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import type { PdfViewPosition } from '@/lib/editor/view-state/editor-view-state-cache'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 /** Argument object for pdf.js `PDFViewer.scrollPageIntoView`. */
 export type PdfScrollDestination = {
@@ -6,10 +7,6 @@ export type PdfScrollDestination = {
   destArray: unknown[]
   ignoreDestinationZoom: true
   allowNegativeOffset: true
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 /** Validate untyped pdf.js location payloads so incompatible upgrades disable restoration instead of throwing. */

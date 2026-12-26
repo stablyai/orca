@@ -59,6 +59,7 @@ export async function readBotAsks(
 export const BOT_ASKS_METHOD = defineMethod({
   name: 'bots.asks',
   ...notShared('workspace'),
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotAsks,
   handler: async (params, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()
