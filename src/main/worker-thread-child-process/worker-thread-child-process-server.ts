@@ -4,7 +4,6 @@ import { createPosixGroupTermination } from '@orca/process-host/posix-group-term
 import { resolveSpawnExecutableAsync } from '@orca/process-host/spawn-resolution'
 import { spawnProcess } from '@orca/process-host'
 import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
-import { assertTreeRootUnchanged } from './worker-thread-tree-root-identity'
 import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
   WorkerThreadServerEvent,
@@ -14,7 +13,7 @@ import {
   spawnWorkerThreadProviderOwner,
   toErrorPayload
 } from './worker-thread-provider-owner-server'
-import { discoveryQueue } from './worker-thread-child-process-protocol'
+import { resolveWorkerTreeKillArgs, discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
 const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
@@ -48,22 +47,27 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     table: Awaited<typeof identity>
   ): void => {
     let child: ChildProcessWithoutNullStreams
+    let droppedTreeRootPids: number[]
     try {
-      const target = spec.treeRoot
-      if (target) {
-        const root = target.id === undefined ? undefined : children.get(target.id)?.child
-        assertTreeRootUnchanged(target, root, table)
-      }
+      const resolved = resolveWorkerTreeKillArgs(
+        spec,
+        (owner) => children.get(owner)?.child,
+        table?.readWindowsProcessCreationTime,
+        table ? table.isWindowsProcessStartTimeAvailable : () => false
+      )
+      droppedTreeRootPids = resolved.droppedPids
       const env =
         spec.env !== undefined
           ? spec.env
           : spec.gitEnvRecipe
             ? applyWorkerGitEnvRecipe(spec.gitEnvRecipe)
             : undefined
+      port.postMessage({ type: 'launching', id })
       child = spawnProcess(
         {
           ...spec,
           ...(resolvedProgram !== undefined ? { program: resolvedProgram } : {}),
+          args: resolved.args,
           env,
           stdio: ['pipe', 'pipe', 'pipe']
         },
@@ -83,7 +87,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
         type: 'spawn',
         id,
         pid: child.pid,
-        ...(creationTimeMs !== undefined ? { creationTimeMs } : {})
+        ...(creationTimeMs !== undefined ? { creationTimeMs } : {}),
+        ...(droppedTreeRootPids.length > 0 ? { droppedTreeRootPids } : {})
       })
     }
     const state: NonNullable<ReturnType<typeof children.get>> = {

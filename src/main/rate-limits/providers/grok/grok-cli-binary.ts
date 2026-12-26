@@ -11,6 +11,7 @@ import {
   launchReleasesPending
 } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { windowsDiscovery } from '../../../worker-thread-child-process/windows-discovery'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { getGrokHome } from './grok-auth'
 import { grokHelpListsSubcommand } from './grok-usage-result'
@@ -51,6 +52,11 @@ export type ResolvedGrokBinary =
 
 let cachedBinary: CachedGrokBinary | null = null
 let missingCliUntil = 0
+
+export function resetGrokBinaryCacheForTests(): void {
+  cachedBinary = null
+  missingCliUntil = 0
+}
 
 export function markGrokUsageSubcommandUnsupported(program: string): void {
   if (cachedBinary && cachedBinary.program === program) {
@@ -150,7 +156,7 @@ export async function resolveGrokBinary(
     return { kind: 'missing' }
   }
   const help = await runGrokSubprocess(
-    options.runCommand ?? runProcess,
+    options.runCommand ?? windowsDiscovery?.runVersion ?? runProcess,
     { program, args: ['--help'], env, cwd, timeoutMs: GROK_HELP_TIMEOUT_MS },
     signal
   )

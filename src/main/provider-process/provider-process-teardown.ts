@@ -22,7 +22,13 @@ const activeTeardowns = new WeakMap<object, Promise<ProviderProcessTeardownVerdi
 
 type TeardownChild = Pick<
   ProviderChild,
-  'pid' | 'kill' | 'leaderExited' | 'writerPid' | 'groupVerdict' | 'numericIdentityRetired'
+  | 'pid'
+  | 'kill'
+  | 'leaderExited'
+  | 'writerPid'
+  | 'groupVerdict'
+  | 'numericIdentityRetired'
+  | 'terminateWindowsTree'
 >
 
 export type ProviderProcessTeardownDeps = {
@@ -186,8 +192,14 @@ async function terminateOnce(
     return 'unverifiable'
   }
   if ((deps.platform ?? process.platform) === 'win32') {
-    const terminate = deps.terminateWindowsTree ?? terminateWindowsProcessTree
-    const treeTerminated = await terminate(rootPid, { site: deps.site })
+    if (child.numericIdentityRetired) {
+      return 'unverifiable'
+    }
+    const treeTerminated = deps.terminateWindowsTree
+      ? await deps.terminateWindowsTree(rootPid, { site: deps.site })
+      : child.terminateWindowsTree
+        ? await child.terminateWindowsTree(deps.site)
+        : await terminateWindowsProcessTree(rootPid, { site: deps.site })
     // Always stop the held root, even when taskkill fails.
     try {
       child.kill('SIGKILL')

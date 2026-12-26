@@ -6,6 +6,7 @@ import {
   readWindowsProcessCreationTime
 } from '../../../windows/windows-process-table'
 import { WorkerThreadChildProcess } from '../../../worker-thread-child-process/worker-thread-child-process'
+import type { WorkerThreadChildSpec } from '../../../worker-thread-child-process/worker-thread-child-process-protocol'
 
 export type StoppedCommandChild = Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode' | 'kill'> &
   Pick<EventEmitter, 'once' | 'off'>
@@ -17,6 +18,7 @@ export type TrackedWindowsPidTarget = {
 }
 
 export type BatchTaskkillOutcome = 'ended' | 'failed' | 'refused'
+export type BatchTaskkillResult = { ended: boolean; droppedPids?: readonly number[] }
 
 type TaskkillBatch = {
   targets: Map<number, TrackedWindowsPidTarget>
@@ -150,9 +152,65 @@ export function mergeTrackedWindowsPidTarget(
   return { pid: incoming.pid, creationTimeMs: null }
 }
 
+/** Decides whether an abandoned worker taskkill may rerun on main without risking a reused PID. */
+export function assessAbandonedTaskkillRerun(
+  root: StoppedCommandChild | undefined,
+  killerPid: number | undefined
+): 'rerun' | 'off-limits' | 'skip' {
+  const liveRootPid = liveWorkerRootPid(root)
+  const rootTarget =
+    liveRootPid !== null ? { pid: liveRootPid, creationTimeMs: readBoundCreationTime(root) } : null
+  const rootExited =
+    root !== undefined &&
+    (childHasExited(root) || (root instanceof WorkerThreadChildProcess && root.closed))
+  if (
+    !rootExited &&
+    (!killerPid || rootTarget !== null) &&
+    (rootTarget === null || canSignalNumericPid(rootTarget, 'git-command-tree-kill'))
+  ) {
+    return 'rerun'
+  }
+  return liveRootPid !== null ? 'off-limits' : 'skip'
+}
+
+/** Carries verified root identity across the worker queue so dequeue re-checks creation time or live handle. */
+export function buildWorkerTaskkillSpec(
+  program: string,
+  args: string[],
+  targets: readonly TrackedWindowsPidTarget[],
+  root?: StoppedCommandChild
+): WorkerThreadChildSpec {
+  if (root instanceof WorkerThreadChildProcess) {
+    const [first] = targets
+    return first
+      ? {
+          program,
+          args,
+          treeRoot: { id: root.id, pid: first.pid, creationTimeMs: first.creationTimeMs }
+        }
+      : { program, args }
+  }
+  if (root) {
+    const [first] = targets
+    if (first && isWindowsProcessStartTimeAvailable()) {
+      const creationTimeMs =
+        first.creationTimeMs !== undefined
+          ? first.creationTimeMs
+          : readWindowsProcessCreationTime(first.pid)
+      return { program, args, treeRoot: { pid: first.pid, creationTimeMs } }
+    }
+    return { program, args }
+  }
+  return {
+    program,
+    args,
+    treeRoots: targets.map(({ pid, creationTimeMs }) => ({ pid, creationTimeMs }))
+  }
+}
+
 /** Shares one taskkill per host per turn, re-verifying liveness, creation time, and admission across the microtask gap. */
 export function createTaskkillBatcher(
-  runBatch: (targets: TrackedWindowsPidTarget[], onWorker: boolean) => Promise<boolean>
+  runBatch: (targets: TrackedWindowsPidTarget[], onWorker: boolean) => Promise<BatchTaskkillResult>
 ): (
   targets: readonly TrackedWindowsPidTarget[],
   onWorker: boolean
@@ -175,14 +233,15 @@ export function createTaskkillBatcher(
             admittedPids.add(target.pid)
           }
         }
-        const settle = (ended: boolean): void => {
+        const settle = ({ ended, droppedPids }: BatchTaskkillResult): void => {
+          const dropped = droppedPids?.length ? new Set(droppedPids) : undefined
           for (const waiter of waiters) {
-            const allAdmitted = waiter.pids.every((pid) => admittedPids.has(pid))
-            waiter.resolve(allAdmitted ? (ended ? 'ended' : 'failed') : 'refused')
+            const allRan = waiter.pids.every((pid) => admittedPids.has(pid) && !dropped?.has(pid))
+            waiter.resolve(allRan ? (ended ? 'ended' : 'failed') : 'refused')
           }
         }
         if (admitted.length === 0) {
-          settle(false)
+          settle({ ended: false })
           return
         }
         void runBatch(admitted, onWorker).then(settle)

@@ -1,3 +1,4 @@
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { WorkerThreadChildPort } from './worker-thread-child-process-server'
 import type { WindowsPowerShellImplementation } from '../providers/shell-launch/windows/powershell'
 import type { RegistryPathRead } from '../pty/environment/windows-path-registry-fallback'
@@ -21,6 +22,13 @@ export type WorkerThreadGitEnvRecipe = {
   untranslatedOutput?: true
 }
 
+export type WorkerThreadTreeRoot = {
+  id?: number
+  pid: number
+  creationTimeMs?: number | null
+  createdBefore?: number
+}
+
 /** Structured-clone-safe subset of ProcessSpec; stdio is always three pipes. */
 export type WorkerThreadChildSpec = {
   program: string
@@ -31,7 +39,75 @@ export type WorkerThreadChildSpec = {
   gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
   boundOutputAfterExit?: true
-  treeRoot?: { id?: number; pid: number; creationTimeMs?: number | null; createdBefore?: number }
+  treeRoot?: WorkerThreadTreeRoot
+  treeRoots?: readonly WorkerThreadTreeRoot[]
+}
+
+function workerTreeRootMatches(
+  target: WorkerThreadTreeRoot,
+  getRoot: (
+    owner: number
+  ) => Pick<ChildProcessWithoutNullStreams, 'pid' | 'exitCode' | 'signalCode'> | undefined,
+  readCreationTime: ((pid: number) => number | null) | undefined,
+  isStartTimeAvailable: (() => boolean) | undefined
+): boolean {
+  const { id: owner, pid, creationTimeMs, createdBefore } = target
+  const root = owner === undefined ? undefined : getRoot(owner)
+  const born = readCreationTime?.(pid)
+  const ownedRootEnded =
+    owner !== undefined &&
+    (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)
+  const replaced =
+    createdBefore === undefined
+      ? creationTimeMs == null
+        ? !root
+        : born !== creationTimeMs
+      : born == null
+        ? (isStartTimeAvailable?.() ?? true)
+        : born >= createdBefore
+  return !(ownedRootEnded || replaced)
+}
+
+/** Re-verifies bound root identity at dequeue; drops stale batch targets and throws only when none survive. */
+export function resolveWorkerTreeKillArgs(
+  spec: Pick<WorkerThreadChildSpec, 'args' | 'treeRoot' | 'treeRoots'>,
+  getRoot: (
+    owner: number
+  ) => Pick<ChildProcessWithoutNullStreams, 'pid' | 'exitCode' | 'signalCode'> | undefined,
+  readCreationTime: ((pid: number) => number | null) | undefined,
+  isStartTimeAvailable?: () => boolean
+): { args: string[]; droppedPids: number[] } {
+  const targets = spec.treeRoots ?? (spec.treeRoot ? [spec.treeRoot] : undefined)
+  if (!targets) {
+    return { args: spec.args, droppedPids: [] }
+  }
+  const keptPids = new Set<string>()
+  const droppedPids: number[] = []
+  for (const target of targets) {
+    if (workerTreeRootMatches(target, getRoot, readCreationTime, isStartTimeAvailable)) {
+      keptPids.add(String(target.pid))
+    } else {
+      droppedPids.push(target.pid)
+    }
+  }
+  if (keptPids.size === 0) {
+    throw new Error('Tree root identity changed')
+  }
+  if (!spec.treeRoots || droppedPids.length === 0) {
+    return { args: spec.args, droppedPids: [] }
+  }
+  const args: string[] = []
+  for (let i = 0; i < spec.args.length; i++) {
+    if (spec.args[i] === '/pid' && i + 1 < spec.args.length) {
+      if (keptPids.has(spec.args[i + 1])) {
+        args.push(spec.args[i], spec.args[i + 1])
+      }
+      i++
+      continue
+    }
+    args.push(spec.args[i])
+  }
+  return { args, droppedPids }
 }
 
 export type WorkerThreadProviderOwnerSpec = {
@@ -76,8 +152,16 @@ export type WorkerThreadServerEvent =
 export type WorkerThreadChildEvent =
   // Posted once the server listens, before it handles any request: a worker lost before it ran nothing.
   | { type: 'ready' }
+  // Posted synchronously right before spawnProcess so a crash during CreateProcessW marks the outcome unknown.
+  | { type: 'launching'; id: number }
   // Posted in the same turn the process is created, so a worker lost after that still reported the pid and Windows creation time.
-  | { type: 'spawn'; id: number; pid: number | undefined; creationTimeMs?: number | null }
+  | {
+      type: 'spawn'
+      id: number
+      pid: number | undefined
+      creationTimeMs?: number | null
+      droppedTreeRootPids?: readonly number[]
+    }
   | { type: 'group-terminated'; id: number }
   // Emitted when a worker-owned group stop finishes without proving every member exited.
   | { type: 'group-stop-unverified'; id: number }

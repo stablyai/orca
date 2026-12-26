@@ -1,9 +1,10 @@
+import type { ChildProcess } from 'node:child_process'
 import {
   readWindowsProcessCreationTime,
   readWindowsProcessIdentityTableFresh,
   type WindowsProcessIdentityRow
 } from '../../../windows/windows-process-table'
-import { processIsGone } from './windows-pid-signal-admission'
+import { processIsGone, readBoundCreationTime } from './windows-pid-signal-admission'
 
 // Date.now() and kernel creation times tick separately (~16 ms on Windows), so a child started just before ESRCH could read later.
 const ESRCH_CLOCK_SLACK_MS = 1_000
@@ -48,4 +49,39 @@ export function abandonedRootEndCheck(
             (row.creationTimeMs >= boundCreationTimeMs && row.creationTimeMs <= rootEndedByMs)))
     )
   }
+}
+
+const ABANDONED_ROOT_FIRST_CHECK_MS = 1_000
+const ABANDONED_ROOT_MAX_CHECK_MS = 30_000
+
+/** Without a proven tree kill, the root's own end stands in for the close a dead worker can't deliver,
+ * including a refused kill of its reused pid. */
+export function reportWhenAbandonedRootEnds(
+  child: Pick<ChildProcess, 'pid'>,
+  proven: Promise<boolean>,
+  onTerminated: () => void
+): void {
+  const pid = child.pid
+  // Bound at spawn only: after worker loss the pid may already name another process.
+  const creationTimeMs = readBoundCreationTime(child)
+  const rootEnded = pid ? abandonedRootEndCheck(pid, creationTimeMs) : async () => true
+  void proven.then(async (ended) => {
+    if (ended || (await rootEnded())) {
+      onTerminated()
+      return
+    }
+    // Backs off: a root that outlives the first checks costs little while it lasts.
+    const checkAfter = (delayMs: number): void => {
+      setTimeout(() => {
+        void rootEnded().then((gone) => {
+          if (gone) {
+            onTerminated()
+          } else {
+            checkAfter(Math.min(delayMs * 2, ABANDONED_ROOT_MAX_CHECK_MS))
+          }
+        })
+      }, delayMs).unref?.()
+    }
+    checkAfter(ABANDONED_ROOT_FIRST_CHECK_MS)
+  })
 }

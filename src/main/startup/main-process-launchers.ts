@@ -1,3 +1,4 @@
+import type { ChildProcess } from 'node:child_process'
 import { runProcess, setDefaultProcessLauncher } from '@orca/process-host'
 import {
   DEFAULT_PROCESS_TIMEOUT_MS,
@@ -20,12 +21,14 @@ import {
   workerDisabled,
   WorkerThreadChildProcess,
   isAbandonedWorkerChildError,
+  canSpawnOnWorkerThread,
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
 } from '../worker-thread-child-process/worker-thread-child-process'
 import { enableChildProcessHelper } from '../worker-thread-child-process/child-process-helper'
 import type { WorkerThreadChildSpec } from '../worker-thread-child-process/worker-thread-child-process-protocol'
 import { setWindowsDiscovery } from '../worker-thread-child-process/windows-discovery'
+import { wrapWorkerThreadChildAsPipedChildProcess } from '../worker-thread-child-process/worker-thread-piped-child'
 import {
   childHasExited,
   killFallbackRoot,
@@ -33,7 +36,20 @@ import {
   liveWorkerRootPid
 } from '../git/command-runner/process-capture/windows-pid-signal-admission'
 
-async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
+const workerUnavailableError = (message: string): Error =>
+  Object.assign(new Error(message), { code: 'ERR_ORCA_WORKER_UNAVAILABLE' })
+
+async function runVersion(
+  spec: ProcessSpec,
+  outputCapture?: 'head' | 'tail'
+): Promise<ProcessResult> {
+  let terminated = false
+  const reportTerminated = (): void => {
+    if (!terminated) {
+      terminated = true
+      spec.onChildTerminated?.()
+    }
+  }
   const timeout = spec.timeoutMs === undefined ? DEFAULT_PROCESS_TIMEOUT_MS : spec.timeoutMs
   const deadline = timeout === null ? null : Date.now() + timeout
   const ready = await waitForSpawnWorkerReady(timeout, spec.signal)
@@ -44,19 +60,61 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
     spec.signal?.aborted ||
     (remaining !== null && remaining <= 0)
   ) {
-    throw new Error('Version worker unavailable or deadline expired')
+    reportTerminated()
+    throw workerUnavailableError('Version worker unavailable or deadline expired')
   }
-  return runProcess({
-    ...spec,
-    timeoutMs: remaining,
-    launch: (request, capture) => {
-      const launched = launchProcessSpecOnWindowsWorker(request, undefined, () => {}, true, capture)
-      if (!launched) {
-        throw new Error('Version worker unavailable')
+  return runProcess(
+    {
+      ...spec,
+      timeoutMs: remaining,
+      ...(spec.onChildTerminated ? { onChildTerminated: reportTerminated } : {}),
+      launch: (request, capture) => {
+        const launched = launchProcessSpecOnWindowsWorker(
+          request,
+          undefined,
+          reportTerminated,
+          !spec.onChildTerminated,
+          capture
+        )
+        if (!launched) {
+          reportTerminated()
+          throw workerUnavailableError('Version worker unavailable')
+        }
+        return launched
       }
-      return launched
+    },
+    outputCapture
+  )
+}
+
+async function preparePipedProbe(
+  timeoutMs: number | null,
+  signal?: AbortSignal
+): Promise<(spec: ProcessSpec) => ChildProcess> {
+  const deadline = timeoutMs === null ? null : Date.now() + timeoutMs
+  const ready = await waitForSpawnWorkerReady(timeoutMs, signal)
+  const remaining = deadline === null ? null : deadline - Date.now()
+  if (
+    workerDisabled() ||
+    ready !== 'ready' ||
+    signal?.aborted ||
+    (remaining !== null && remaining <= 0)
+  ) {
+    throw workerUnavailableError('Probe worker unavailable or deadline expired')
+  }
+  return (spec: ProcessSpec): ChildProcess => {
+    if (workerDisabled() || !canSpawnOnWorkerThread()) {
+      throw workerUnavailableError('Probe worker unavailable')
     }
-  })
+    return wrapWorkerThreadChildAsPipedChildProcess(
+      spawnProcessOnWorkerThread({
+        program: spec.program,
+        args: [...(spec.args ?? [])],
+        cwd: spec.cwd,
+        ...(spec.env !== undefined ? { env: spec.env } : {})
+      })
+    )
+  }
 }
 
 function isWorkerLossError(error: unknown): boolean {
@@ -79,10 +137,11 @@ export function installMainProcessLaunchers(): void {
   setWindowsDiscovery({
     abandoned: isWorkerLossError,
     runVersion,
+    preparePipedProbe,
     query: queryWindowsDiscovery,
     spawnShell(spec) {
       if (workerDisabled()) {
-        throw new Error('Shell worker unavailable')
+        throw workerUnavailableError('Shell worker unavailable')
       }
       const child = spawnProcessOnWorkerThread(spec)
       child.stdin.on('error', () => {})
@@ -93,6 +152,7 @@ export function installMainProcessLaunchers(): void {
         const pid = liveWorkerRootPid(child)
         if (
           pid &&
+          typeof child.creationTimeMs === 'number' &&
           canSignalNumericPid({ pid, creationTimeMs: child.creationTimeMs }, 'shell-probe-exit')
         ) {
           try {
