@@ -17,6 +17,11 @@ import {
 } from '@/lib/work-items/jira/jira-issue-workspace-attachment'
 import { filterLinkedJiraIssues } from './task-page-jira-linked-issues'
 import { sortJiraIssues } from './jira-issue-sorter'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { useTaskPageJiraProjectScope } from '../filters/use-task-page-jira-project-scope'
 export function useTaskPageJiraListProjection(
   groups: Pick<
@@ -54,6 +59,16 @@ export function useTaskPageJiraListProjection(
     groups.jiraProjectList.availableJiraProjects,
     groups.jiraProjectList.jiraProjectsLoading
   )
+  // Why: a paired web client's `local` Jira is its server's, and its workspaces carry that server's id.
+  const pairedEnvironmentId =
+    accountBackedTaskSourceHostId === LOCAL_EXECUTION_HOST_ID
+      ? getPairedWebClientEnvironmentId({
+          runtimeEnvironments: groups.repoCatalog.runtimeEnvironments
+        })
+      : null
+  const jiraServingHostId = pairedEnvironmentId
+    ? toRuntimeExecutionHostId(pairedEnvironmentId)
+    : accountBackedTaskSourceHostId
   const jiraIssueAttachmentIndex = useMemo(
     () => buildJiraIssueWorkspaceAttachmentIndex(linearAttachmentWorkspaces),
     [linearAttachmentWorkspaces]
@@ -63,9 +78,10 @@ export function useTaskPageJiraListProjection(
       findJiraIssueWorkspaceAttachmentsInIndex(
         jiraIssueAttachmentIndex,
         issue,
-        jiraTaskSourceContext
+        jiraTaskSourceContext,
+        jiraServingHostId
       ),
-    [jiraIssueAttachmentIndex, jiraTaskSourceContext]
+    [jiraIssueAttachmentIndex, jiraTaskSourceContext, jiraServingHostId]
   )
   const linkedJiraIssueRefs = useMemo(
     () =>
@@ -73,9 +89,16 @@ export function useTaskPageJiraListProjection(
         linearAttachmentWorkspaces,
         jiraStatus.sites ?? [],
         selectedJiraSiteId,
-        jiraTaskSourceContext
+        jiraTaskSourceContext,
+        jiraServingHostId
       ),
-    [linearAttachmentWorkspaces, jiraStatus.sites, selectedJiraSiteId, jiraTaskSourceContext]
+    [
+      linearAttachmentWorkspaces,
+      jiraStatus.sites,
+      selectedJiraSiteId,
+      jiraTaskSourceContext,
+      jiraServingHostId
+    ]
   )
   const linkedJiraIssueRefsSignature = useMemo(
     () => JSON.stringify(linkedJiraIssueRefs),

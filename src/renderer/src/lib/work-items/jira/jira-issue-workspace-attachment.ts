@@ -28,18 +28,19 @@ function jiraKey(item: WorkspaceAttachment): string | null {
 }
 
 // Why: `orca reference add` stores no source; it used the Jira of the runtime that owns the workspace.
-function workspaceSourceHostId(workspace: Worktree): ExecutionHostId {
+function isServedBy(workspace: Worktree, servingHostId: ExecutionHostId): boolean {
   const host = parseExecutionHostId(getPaletteWorktreeExecutionHostId(workspace))
-  return host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID
+  return (host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID) === servingHostId
 }
 
 // Why host only: the login is matched by siteId below and the label is display-only.
 function sameSource(
   item: WorkspaceAttachment,
   source: TaskSourceContext | null | undefined,
-  fallbackHostId: ExecutionHostId
+  matchesWithoutSource: boolean
 ): boolean {
-  return !source || (item.taskSourceContext?.hostId ?? fallbackHostId) === source.hostId
+  const linkHostId = item.taskSourceContext?.hostId
+  return !source || (linkHostId ? linkHostId === source.hostId : matchesWithoutSource)
 }
 
 function itemSite(item: WorkspaceAttachment) {
@@ -57,9 +58,12 @@ export function jiraAttachmentMatchesIssue(
   item: WorkspaceAttachment,
   issue: JiraIssue,
   source: TaskSourceContext | null | undefined,
-  fallbackHostId: ExecutionHostId
+  matchesWithoutSource: boolean
 ): boolean {
-  if (jiraKey(item) !== issue.key.toUpperCase() || !sameSource(item, source, fallbackHostId)) {
+  if (
+    jiraKey(item) !== issue.key.toUpperCase() ||
+    !sameSource(item, source, matchesWithoutSource)
+  ) {
     return false
   }
   const { identity, parsed } = itemSite(item)
@@ -106,12 +110,13 @@ export function buildJiraIssueWorkspaceAttachmentIndex(
 export function findJiraIssueWorkspaceAttachmentsInIndex(
   index: JiraIssueWorkspaceAttachmentIndex,
   issue: JiraIssue,
-  source?: TaskSourceContext | null
+  source: TaskSourceContext | null | undefined,
+  servingHostId: ExecutionHostId
 ): readonly Worktree[] {
   return (index.get(issue.key.toUpperCase()) ?? []).filter((workspace) => {
-    const fallbackHostId = workspaceSourceHostId(workspace)
+    const matchesWithoutSource = isServedBy(workspace, servingHostId)
     return getWorkspaceAttachments(workspace).some((item) =>
-      jiraAttachmentMatchesIssue(item, issue, source, fallbackHostId)
+      jiraAttachmentMatchesIssue(item, issue, source, matchesWithoutSource)
     )
   })
 }
@@ -120,17 +125,18 @@ export function collectLinkedJiraIssueRefs(
   workspaces: readonly Worktree[],
   sites: readonly JiraSite[],
   selectedSiteId: string | null | undefined,
-  source?: TaskSourceContext | null
+  source: TaskSourceContext | null | undefined,
+  servingHostId: ExecutionHostId
 ): LinkedJiraIssueRef[] {
   const refs = new Map<string, LinkedJiraIssueRef>()
   for (const workspace of workspaces) {
     if (workspace.isArchived) {
       continue
     }
-    const fallbackHostId = workspaceSourceHostId(workspace)
+    const matchesWithoutSource = isServedBy(workspace, servingHostId)
     for (const item of getWorkspaceAttachments(workspace)) {
       const key = jiraKey(item)
-      if (!key || !sameSource(item, source, fallbackHostId)) {
+      if (!key || !sameSource(item, source, matchesWithoutSource)) {
         continue
       }
       const { identity, parsed } = itemSite(item)
