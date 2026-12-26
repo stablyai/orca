@@ -1,3 +1,4 @@
+import type { AutoUpdateAgent } from '../../shared/updater/agent-cli-update-mode'
 import {
   captureAgentCliPolicy,
   onTeamCapabilitiesInvalidated
@@ -9,7 +10,7 @@ type Fence = ReturnType<typeof captureAgentCliPolicy>
 export function createAgentCliSchedule(
   store: Pick<RuntimeStore, 'onSettingsChanged'>,
   automatic: (fence: Fence) => boolean,
-  evaluate: (fence: Fence) => Promise<unknown>,
+  evaluate: (fence: Fence, agent: AutoUpdateAgent) => Promise<unknown>,
   queued: () => AbortController | undefined,
   idle: () => void,
   start: () => Promise<void>
@@ -30,6 +31,19 @@ export function createAgentCliSchedule(
     }
     schedule()
   })
+  async function sweep(fence = captureAgentCliPolicy()) {
+    for (const agent of ['claude', 'omp', 'copilot'] as const) {
+      if (!automatic(fence)) {
+        return
+      }
+      try {
+        await evaluate(fence, agent)
+      } catch (error) {
+        console.warn('[agent-cli-update] Scheduled check failed', error)
+      }
+    }
+  }
+
   function schedule(hourly = false) {
     if (!stop) {
       return
@@ -46,11 +60,8 @@ export function createAgentCliSchedule(
     }
     const tick = async () => {
       const due = timer
-      const fence = captureAgentCliPolicy()
       try {
-        if (automatic(fence)) {
-          await evaluate(fence)
-        }
+        await sweep()
       } catch (error) {
         console.warn('[agent-cli-update] Scheduled check failed', error)
       } finally {
@@ -81,6 +92,7 @@ export function createAgentCliSchedule(
       schedule()
       return start()
     },
+    evaluate: sweep,
     schedule,
     cancel,
     dispose() {

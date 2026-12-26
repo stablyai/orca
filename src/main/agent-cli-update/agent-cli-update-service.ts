@@ -1,6 +1,6 @@
 // Finds and runs updates for the user's own agent CLIs on this host.
 
-import { installedVersion, forgetInstalledVersion } from './agent-cli-installed-version'
+import { installedVersion, forgetInstalledVersion, cliRelease } from './agent-cli-installed-version'
 import { homedir } from 'node:os'
 import {
   getActiveAgentCliPolicy,
@@ -72,20 +72,6 @@ const answering = new Set<{
   updated: Set<AgentCliUpdateAgent>
 }>()
 
-async function readReleaseState(
-  agent: AgentCliUpdateAgent,
-  cli: OwnAgentCli,
-  recheck: boolean
-): Promise<{ version: string; latest: string; behind: boolean } | null> {
-  const version = await installedVersion(agent, cli, recheck)
-  // Which release line is latest can depend on the installed major and installation channel.
-  const latest = version ? await latestReleaseFor(agent, cli, version) : null
-  if (!version || !latest) {
-    return null
-  }
-  return { version, latest, behind: compareAppVersions(version, latest) < 0 }
-}
-
 async function readAgentCliUpdate(
   agent: AgentCliUpdateAgent,
   settings: AgentCliUpdateSettings,
@@ -95,9 +81,9 @@ async function readAgentCliUpdate(
   if (!cli) {
     return null
   }
-  let release = await readReleaseState(agent, cli, false)
+  let release = await cliRelease(agent, cli, false)
   if (release?.behind && agentCliUpdateDefinition(agent).updatesOutsideLauncher) {
-    release = await readReleaseState(agent, cli, true)
+    release = await cliRelease(agent, cli, true)
   }
   if (!release) {
     return null
@@ -214,7 +200,7 @@ async function updateAgentCli(
   run: Run
 ): Promise<AgentCliUpdateRunResult> {
   const direct = run.auto?.resolve
-  let cli = direct
+  const cli = direct
     ? await direct(false)
     : (run.auto?.cli ?? (await findOwnAgentCli(agent, settings)))
   if (direct && !run.auto?.valid()) {
@@ -244,14 +230,11 @@ async function updateAgentCli(
       if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
         return { ok: false, output: 'Update deferred' }
       }
-      if (direct) {
-        const current = await direct(false)
-        if (!current) {
-          return { ok: false, output: 'Update deferred' }
-        }
-        cli = current
+      const current = direct ? await direct(false) : cli
+      if (!current) {
+        return { ok: false, output: 'Update deferred' }
       }
-      const launch = await agentCliUpdaterLaunch(agent, cli)
+      const launch = await agentCliUpdaterLaunch(agent, current)
       result = await runAgentCliUpdater({
         valid,
         onStart: () => {
@@ -282,12 +265,8 @@ async function updateAgentCli(
     const after = await installedVersion(agent, updated, 'fresh')
     const target = run.auto?.targetVersion
     if (target) {
-      if (
-        !after ||
-        !isValidAppVersion(after) ||
-        (direct && !/^\d+\.\d+\.\d+$/.test(after)) ||
-        compareAppVersions(after, target) < 0
-      ) {
+      const stable = !direct || (after && /^\d+\.\d+\.\d+$/.test(after))
+      if (!after || !stable || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
         return { ok: false, output: "Couldn't verify update", command }
       }
       return { ok: true }

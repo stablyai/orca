@@ -1,6 +1,10 @@
 import { createAgentCliSchedule } from './agent-cli-schedule'
 import { ReceiptHistory } from './agent-cli-receipt-history'
-import { agentCliAutoUpdateOffer, cachedTarget, directAutoOffer } from './agent-cli-auto-update-offer'
+import {
+  agentCliAutoUpdateOffer,
+  cachedTarget,
+  directAutoOffer
+} from './agent-cli-auto-update-offer'
 import { allowed, consentWrite } from './agent-cli-consent'
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -48,27 +52,20 @@ export function createAgentCliAutoUpdate(
     !consentWrite(store) &&
     effectiveAgentCliUpdateMode(store.getSettings(), getActiveAgentCliPolicy()) === 'auto' &&
     allowed(fence)
-  const queued = () => (started ? undefined : controller)
   let active: AutoUpdateAgent = 'claude'
   const schedule = createAgentCliSchedule(
     store,
     automatic,
-    sweep,
-    queued,
+    evaluate,
+    () => (started ? undefined : controller),
     () => notify({ agent: active, status: 'idle' }),
     recover
   )
 
-  async function sweep(fence: Fence) {
-    for (const agent of ['claude', 'omp', 'copilot'] as const) {
-      if (!automatic(fence) || controller) {
-        return
-      }
-      try {
-        await evaluate(fence, agent)
-      } catch (error) {
-        console.warn('[agent-cli-update] Scheduled check failed', error)
-      }
+  async function refreshClaude(valid: () => boolean) {
+    const releases = await import('./agent-cli-latest-release')
+    if (valid()) {
+      await releases.latestAgentCliReleaseWithFreshness({ kind: 'claude' })
     }
   }
 
@@ -78,11 +75,7 @@ export function createAgentCliAutoUpdate(
       return null
     }
     if (!cachedTarget()) {
-      const { latestAgentCliReleaseWithFreshness } = await import('./agent-cli-latest-release')
-      if (!valid()) {
-        return null
-      }
-      await latestAgentCliReleaseWithFreshness({ kind: 'claude' })
+      await refreshClaude(valid)
     }
     const eligible = valid() && (await agentCliAutoUpdateOffer(store.getSettings(), true))
     return eligible &&
@@ -119,22 +112,8 @@ export function createAgentCliAutoUpdate(
         return retained
       }
       const row: Receipt = { ...request, retryUsed: false, outcome: 'deferred' }
-      const { agent, retryOfRequestId } = request
-      let terminal: Receipt | undefined
-      if (!collision && agent === 'claude') {
-        terminal = await evaluate(fence, agent, row)
-      } else if (!collision && (agent === 'omp' || agent === 'copilot') && retryOfRequestId) {
-        const parent = await readReceipt(retryOfRequestId, false, history.root)
-        if (
-          parent?.agent === agent &&
-          parent.outcome === 'failed' &&
-          !parent.retryUsed &&
-          !parent.retryOfRequestId &&
-          parent.targetVersion === request.targetVersion
-        ) {
-          terminal = await evaluate(fence, agent, row)
-        }
-      }
+      const agent = collision ? undefined : await history.requestedAgent(row)
+      const terminal = agent ? await evaluate(fence, agent, row) : undefined
       if (terminal && (terminal.outcome === 'failed' || terminal.outcome === 'succeeded')) {
         return terminal
       }
@@ -165,8 +144,7 @@ export function createAgentCliAutoUpdate(
     row?: Receipt
   ): Promise<Receipt | undefined> {
     const changed = row ? undefined : notify
-    const authorized = () => !disposed && automatic(fence)
-    if (!row && (!authorized() || controller)) {
+    if (!row && controller) {
       return
     }
     controller ??= new AbortController()
@@ -182,16 +160,12 @@ export function createAgentCliAutoUpdate(
         return
       }
       const permitted = () =>
-        !signal.aborted && authorized() && store.getSettings() === settings && !busy(agent)
+        !signal.aborted && automatic(fence) && store.getSettings() === settings && !busy(agent)
       if (!permitted()) {
         return
       }
       if (!row && agent === 'claude' && !cachedTarget()) {
-        const releases = await import('./agent-cli-latest-release')
-        if (!permitted()) {
-          return
-        }
-        await releases.latestAgentCliReleaseWithFreshness({ kind: 'claude' })
+        await refreshClaude(permitted)
         if (!permitted()) {
           return
         }
@@ -328,7 +302,6 @@ export function createAgentCliAutoUpdate(
     autoRun,
     autoResult: async (id: string) =>
       (await readReceipt(id, !controller, history.root).catch(() => null)) ?? null,
-    evaluate: (fence = captureAgentCliPolicy()) => sweep(fence),
     dispose: () => {
       disposed = true
       schedule.dispose()
