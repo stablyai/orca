@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { PREFLIGHT_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { Store } from '../../persistence/loading-store/store'
@@ -14,14 +15,7 @@ export const CLI_IPC_CHANNELS = [
   'cli:removeWsl'
 ] as const
 
-export const PREFLIGHT_IPC_CHANNELS = [
-  'preflight:check',
-  'preflight:detectAgents',
-  'preflight:zcodeInteractiveCapability',
-  'preflight:refreshAgents',
-  'preflight:detectRemoteAgents',
-  'preflight:detectRemoteWindowsTerminalCapabilities'
-] as const
+export { PREFLIGHT_IPC_CHANNELS }
 
 export const ONBOARDING_IPC_CHANNELS = [
   'onboarding:get',
