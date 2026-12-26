@@ -58,6 +58,7 @@ it('launch', async () => {
   const { decideHostServer } = await import('../ipc/ssh/ssh-host-server-connect')
   for (let i = 0; i < Number(process.env.CONNECTS ?? 1); i++) {
     if (process.env.BETWEEN && i > 0) { const { execSync } = await import('node:child_process'); try { log('  host$ ' + execSync(process.env.BETWEEN, { encoding: 'utf8', env: { ...process.env, STEP: String(i) } }).trim()) } catch (e: any) { log('between', e.message) } }
+    if (i > 0 && process.env.PAUSE) await new Promise((r) => setTimeout(r, Number(process.env.PAUSE)))
     const t0 = Date.now()
     try { const r = await decideHostServer(sshStore.getTarget(target.id)!); log(`connect ${i + 1}: ${Date.now() - t0} ms`, r) } catch (e: any) { log(`connect ${i + 1} FAILED: ${Date.now() - t0} ms`, e?.stack?.slice(0, 1200) ?? String(e)) }
     if (process.env.CHAT && i === Number(process.env.CHATAT ?? 0)) {

@@ -37,6 +37,13 @@ run() { # NAME=.. PROFILE=.. run
 }
 export APPV=$V1 TPL=tpl1 REL=rel1
 
+# Only the crash check; the others passed in run 51991240805.
+export C=a7 PORT=22907; up a7 22907
+NAME="9a install and switch" PROFILE=pC POLICY="$(pol 8)" CONNECTS=3 BETWEEN='term auto' run; say "$(term check)"; state
+NAME="9 server crashes repeatedly" PROFILE=pC POLICY="$(pol 8)" PAUSE=6000 CONNECTS=6 BETWEEN='docker exec $C pkill -SEGV -u dev -x orcad; echo killed $?' run; say "$(term check)"; state
+docker exec a7 cat /home/dev/.orca-remote/orcad-runtime-fallback.json | tee -a "$R"
+NAME="10 next launch after the crashes" PROFILE=pC POLICY="$(pol 8)" CONNECTS=2 run; say "$(term check)"; state
+say CHECKS_DONE; exit 0
 export C=a1 PORT=22901; up a1 22901
 NAME="1 no policy entry, opted in: nothing happens" PROFILE=pA CONNECTS=2 run; state
 NAME="2 install and switch" PROFILE=pA POLICY=$ON CONNECTS=3 BETWEEN='term auto' run; say "$(term check)"; state
