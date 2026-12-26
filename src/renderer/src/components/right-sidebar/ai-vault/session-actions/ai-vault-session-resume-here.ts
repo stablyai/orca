@@ -102,7 +102,13 @@ export function resumeAiVaultSessionHere(args: {
   let replace: (intent: ChatOpenIntent) => Promise<void>
   if (structured) {
     if (structured.workspaceId !== here.workspaceId) {
-      return false
+      // A chat from another or removed workspace cannot replace this tab; reveal it in its own
+      // workspace or let the host surface its refusal (e.g. agent_session_workspace_removed).
+      return activateAiVaultStructuredSession(session).then((opened) => {
+        if (opened) {
+          here.dismiss()
+        }
+      })
     }
     replace = (intent) => {
       intent.stop()

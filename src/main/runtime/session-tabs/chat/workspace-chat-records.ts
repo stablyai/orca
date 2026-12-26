@@ -2,7 +2,10 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import type { StructuredSessionLocations } from './structured-session-locations'
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionExecutionLocation,
+  AgentSessionRecord
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -86,6 +89,25 @@ export class WorkspaceChatRecords {
         const worktree = this.host.findLocalWorktree(toWorkspaceId)
         return worktree ? this.locations.ofTarget(this.host.targetOf(worktree)) : null
       }
+    )
+  }
+
+  /** Moves saved chats of a removed same-folder extra workspace onto the folder project's root workspace. */
+  async rekeyRemovedFolderWorkspace(
+    fromWorkspaceId: string,
+    targetLocation: AgentSessionExecutionLocation
+  ): Promise<{ incomplete: boolean }> {
+    if (fromWorkspaceId === targetLocation.workspaceId) {
+      return { incomplete: false }
+    }
+    const opened = peekActiveAgentSessionRecordStore()
+    if (!opened && !this.host.hasSavedRecords()) {
+      return { incomplete: false }
+    }
+    return commitWorkspaceSessionRekeys(
+      opened ?? (await this.host.openRecords()),
+      [[fromWorkspaceId, targetLocation.workspaceId]],
+      () => targetLocation
     )
   }
 }

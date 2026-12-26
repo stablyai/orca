@@ -8,6 +8,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { WorktreeTeardownRuntime } from './worktree-teardown'
 import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
+  getRepoExecutionHostId,
   isRepoOnCatalogHost,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -28,8 +29,16 @@ import {
   cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
+import {
+  getRuntimeFolderWorkspaceRootId,
+  isRuntimeFolderWorkspaceIdForRepo
+} from '../catalog/runtime-folder-workspace'
+import {
+  commitWorkspaceSessionRekeys,
+  peekActiveAgentSessionRecordStore
+} from '../../session-tabs/chat/migrated-folder-workspace-rekey'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
@@ -48,7 +57,12 @@ export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
     | 'invalidateResolvedWorktreeCache'
     | 'invalidateWorktreeScanCacheForRepo'
     | 'notifyWorktreesChanged'
-  >
+  > & {
+    workspaceChatRecords?: Pick<
+      OrcaRuntimeService['workspaceChatRecords'],
+      'rekeyRemovedFolderWorkspace'
+    >
+  }
 
 export async function removeOrphanOrFolderWorktree({
   runtime,
@@ -220,6 +234,7 @@ export async function removeOrphanOrFolderWorktree({
       })
     }
     await runtime.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)
+    await rekeyRemovedFolderWorkspaceChats(runtime, store, repo, removalTarget, existingMeta)
     removeFolderWorkspaceRunnerFiles(repo, removalTarget.id)
     runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
     runtime.invalidateResolvedWorktreeCache()
@@ -227,5 +242,69 @@ export async function removeOrphanOrFolderWorktree({
     return accepted
   } finally {
     await gate.finish(false)
+  }
+}
+
+/** Moves saved chats of a removed plain extra folder workspace to its project's root workspace so they stay reopenable. */
+async function rekeyRemovedFolderWorkspaceChats(
+  runtime: WorkspaceRegistrationRemovalRuntime,
+  store: RuntimeStore,
+  repo: Repo,
+  removalTarget: RuntimeWorktreeRemovalTarget,
+  existingMeta: ReturnType<RuntimeStore['getWorktreeMeta']> | undefined
+): Promise<void> {
+  const removedWorkspaceId = removalTarget.id
+  const rootWorkspaceId = getRuntimeFolderWorkspaceRootId(repo)
+  if (
+    existingMeta?.taskFolderRoot ||
+    existingMeta?.taskFolderId ||
+    !areWorktreePathsEqual(removalTarget.path, repo.path) ||
+    !isRepoOnCatalogHost(repo) ||
+    !isRuntimeFolderWorkspaceIdForRepo(repo, removedWorkspaceId) ||
+    removedWorkspaceId === rootWorkspaceId
+  ) {
+    return
+  }
+  const executionHostId = getRepoExecutionHostId(repo)
+  if (
+    !store
+      .getRepos()
+      .some(
+        (row) =>
+          row.id === repo.id &&
+          isFolderRepo(row) &&
+          getRepoExecutionHostId(row) === executionHostId &&
+          areWorktreePathsEqual(row.path, repo.path)
+      )
+  ) {
+    return
+  }
+  const targetLocation = {
+    executionHostId,
+    wslDistro: getLocalProjectWorktreeGitOptions(store, repo).wslDistro ?? null,
+    workspaceId: rootWorkspaceId,
+    workspaceKind: 'git-worktree' as const
+  }
+  try {
+    if (runtime.workspaceChatRecords) {
+      await runtime.workspaceChatRecords.rekeyRemovedFolderWorkspace(
+        removedWorkspaceId,
+        targetLocation
+      )
+      return
+    }
+    const chatStore = peekActiveAgentSessionRecordStore()
+    if (chatStore) {
+      await commitWorkspaceSessionRekeys(
+        chatStore,
+        [[removedWorkspaceId, rootWorkspaceId]],
+        () => targetLocation
+      )
+    }
+  } catch (error) {
+    console.warn(
+      `[worktree-teardown] could not move saved chats from ${removedWorkspaceId} to ${rootWorkspaceId}:`,
+      error
+    )
   }
 }
