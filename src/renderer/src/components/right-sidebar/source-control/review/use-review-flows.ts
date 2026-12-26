@@ -5,10 +5,6 @@ import { useSourceControlHostedReviewCreation } from './use-hosted-review-creati
 import { useSourceControlHostedReviewEligibility } from './use-hosted-review-eligibility'
 import { useSourceControlPullRequestGeneration } from './use-pull-request-generation'
 
-/**
- * The hand-driven review path: draft the fields, keep eligibility fresh while they are edited, and
- * create the review on the host.
- */
 export function useSourceControlReviewFlows(foundation: SourceControlPanelFoundation) {
   const {
     activeRepo,
@@ -22,7 +18,6 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     allocatePullRequestGenerationRequestId,
     branchName,
     createHostedReview,
-    createPrInFlightRef,
     createStackedHostedReview,
     effectiveBaseRef,
     fallbackGitHubPRNumber,
@@ -30,6 +25,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     fetchPRForBranch,
     getHostedReviewCreationEligibility,
     hasUncommittedEntries,
+    hostedReview,
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
     hostedReviewCreation,
@@ -44,14 +40,12 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     linkedGitLabMR,
     linkedGiteaPR,
     openPullRequestGenerationDialog,
-    prGenerationRecords,
+    operationStore,
     provisionalHostedReviewProvider,
     refreshActiveGitStatusAfterMutation,
     refreshGitStatusAfterPullRequestGeneration,
     remoteStatus,
     resolvedPrCreationDefaults,
-    setCreatePrInFlightByWorktree,
-    setCreatePrIntentNoticeForWorktree,
     setHostedReviewCreationRequestState,
     setHostedReviewCreationState,
     setPullRequestGenerationRecord,
@@ -71,11 +65,13 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     fallbackGitHubPRNumber,
     fetchHostedReviewForBranch,
     fetchPRForBranch,
+    hostedReviewUrl: hostedReview?.url ?? null,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGitHubPR,
     linkedGitLabMR,
     linkedGiteaPR,
+    operationStore,
     refreshActiveGitStatusAfterMutation,
     setRightSidebarOpen,
     setRightSidebarTab,
@@ -88,9 +84,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     allocatePullRequestGenerationRequestId,
     branchName,
     hostedReviewCreateProvider,
-    prGenerationRecords,
     refreshGitStatusAfterPullRequestGeneration,
-    resolvedPrCreationDefaults,
     setPullRequestGenerationRecord,
     updatePullRequestGenerationRecord,
     worktreePath
@@ -119,6 +113,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     hostedReviewCreation,
     isCreatingPr,
     openPullRequestGenerationDialog,
+    operationStore,
     resolvedPrCreationDefaults,
     settings,
     sourceControlAiActionsVisible,
@@ -134,9 +129,11 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     activeRepoPath,
     activeWorktreeId,
     branchName,
+    currentHeadOid: activeWorktree?.head ?? null,
     effectiveBaseRef,
     fallbackGitHubPRNumber,
     getHostedReviewCreationEligibility,
+    hasHostedReviewCreation: hostedReviewCreation !== null,
     hasUncommittedEntries,
     isBranchVisible,
     isCreatePrIntentInFlight,
@@ -161,15 +158,16 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     activeWorktreeId,
     branchName,
     createHostedReview,
-    createPrInFlightRef,
     createStackedHostedReview,
     handleGeneratePullRequestFields: createReviewComposer.handleGeneratePullRequestFields,
     handlePullRequestCreated: hostedReviewCreated.handlePullRequestCreated,
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
     hostedReviewCreation,
+    operationStore,
     prAiGenerationEnabled: createReviewComposer.prAiGenerationEnabled,
     prBase,
+    prImageUploadPendingRef: createReviewComposer.prImageUploadPendingRef,
     prBody,
     prDraft,
     prFieldRevisions: createReviewComposer.prFieldRevisions,
@@ -177,10 +175,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     prGenerating,
     prTitle,
     pullRequestFieldsInitialized: createReviewComposer.pullRequestFieldsInitialized,
-    resolvedPrCreationDefaults,
-    setCreatePrInFlightByWorktree,
-    setCreatePrIntentNoticeForWorktree,
-    settings,
+    remoteStatus,
     worktreePath
   })
 

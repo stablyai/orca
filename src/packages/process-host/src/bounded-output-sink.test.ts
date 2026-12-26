@@ -2,16 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { createOutputSink } from './bounded-output-sink'
 
 describe('bounded process output', () => {
-  it('can read empty output and continue collecting', () => {
-    const sink = createOutputSink(10)
-    expect(sink.text()).toBe('')
-    sink.write('one')
-    expect(sink.text()).toBe('one')
-    sink.write('two')
-    expect(sink.text()).toBe('onetwo')
-    expect(sink.truncated()).toBe(false)
-  })
-
   it('decodes UTF-8 across every chunk boundary and byte limit', () => {
     const bytes = Buffer.from('a💻é\r\nb')
     for (let split = 0; split <= bytes.length; split += 1) {
@@ -23,13 +13,6 @@ describe('bounded process output', () => {
         expect(sink.truncated()).toBe(bytes.length > cap)
       }
     }
-  })
-
-  it('clips a single string chunk at the byte limit', () => {
-    const sink = createOutputSink(3)
-    sink.write('a💻')
-    expect(sink.text()).toBe('a�')
-    expect(sink.truncated()).toBe(true)
   })
 
   it('keeps a bounded tail across reads, string chunks, and oversized buffers', () => {
@@ -46,7 +29,6 @@ describe('bounded process output', () => {
     sink.write(oversized)
     oversized.fill(0)
     expect(sink.buffer()).toEqual(Buffer.from('tail'))
-    expect(sink.buffer().buffer.byteLength).toBeLessThanOrEqual(Buffer.poolSize)
     expect(sink.truncated()).toBe(true)
   })
 

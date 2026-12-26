@@ -1,12 +1,15 @@
-import type { LegacyPaneKeyAliasEntry } from '../../../shared/persisted-state-types'
-import type { MigrationUnsupportedPtyEntry } from '../../../shared/agent-status-types'
-import { canRegisterPaneKeyAlias, isOpaqueRemintedPaneKey } from '../../../shared/pane-key-alias'
+import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
+import type { MigrationUnsupportedPtyEntry } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  canRegisterPaneKeyAlias,
+  isOpaqueRemintedPaneKey
+} from '../../../shared/workspace-layout/pane-key-alias'
 import {
   isTerminalLeafId,
   parseLegacyNumericPaneKey,
   parsePaneKey
-} from '../../../shared/stable-pane-id'
-import { agentHookServer } from '../../agent-hooks/server'
+} from '../../../shared/workspace-layout/stable-pane-id'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 
 export function legacyMigrationUnsupportedRowsToAliasEntries(
   entries: MigrationUnsupportedPtyEntry[]
@@ -27,7 +30,7 @@ export function legacyMigrationUnsupportedRowsToAliasEntries(
     if (!entry?.paneKey) {
       continue
     }
-    // Why: pre-stable rows lack the old numeric key; only synthesize single-pane aliases when the row is unambiguous.
+    // Pre-stable rows lack numeric keys; synthesize aliases only for unambiguous single panes.
     for (const legacyPaneKey of [`${tabId}:0`, `${tabId}:1`]) {
       aliasEntries.push({
         ptyId: entry.ptyId,
@@ -39,9 +42,6 @@ export function legacyMigrationUnsupportedRowsToAliasEntries(
   }
   return aliasEntries
 }
-
-// Why: bound removed-SSH-target history so remove/re-add churn can't grow the file unbounded.
-export const MAX_REMOVED_SSH_TARGET_TOMBSTONES = 50
 
 export function normalizeMigrationUnsupportedPtyEntries(
   value: unknown
@@ -107,7 +107,7 @@ export function registerPersistedPaneKeyAlias(entry: LegacyPaneKeyAliasEntry): v
     )
     return
   }
-  // Why: detached agents keep their UUID pane key across restarts; restore the physical-to-owner mapping before hook replay.
+  // Restore detached agents' physical-to-owner routing before replaying hook events.
   agentHookServer.transferPaneAuthority(
     entry.legacyPaneKey,
     entry.stablePaneKey,
@@ -127,7 +127,8 @@ export function mergeLegacyPaneKeyAliasEntries(
       byLegacyPaneKey.set(entry.legacyPaneKey, entry)
     }
   }
-  return [...byLegacyPaneKey.values()]
+  // Older profiles can record different owners for the same terminal. Replay the newest move last.
+  return [...byLegacyPaneKey.values()].sort((a, b) => a.updatedAt - b.updatedAt)
 }
 
 export function legacyPaneKeyAliasEntriesEqual(
@@ -138,7 +139,7 @@ export function legacyPaneKeyAliasEntriesEqual(
     return false
   }
   const rightByLegacyPaneKey = new Map(right.map((entry) => [entry.legacyPaneKey, entry]))
-  // Why: field-wise, not JSON.stringify — persisted key order differs from freshly built entries and would fake a dirty state.
+  // Ignore JSON key ordering to avoid false dirty-state detection.
   return left.every((entry) => {
     const other = rightByLegacyPaneKey.get(entry.legacyPaneKey)
     return (

@@ -1,27 +1,31 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
+import type { ParseError } from 'jsonc-parser'
 import type { SFTPWrapper } from 'ssh2'
 
-// Muse runs managed hooks with an explicit environment allowlist. The installer
-// persists Orca's hook coordinates in that allowlist so events stay attributed.
-import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-types'
-import {
-  buildWindowsAgentHookCurlPostCommand,
-  writeHooksJson,
-  writeManagedScript
-} from '../agent-hooks/installer-utils'
-import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
+// Muse allowlists hook environment variables; persist Orca coordinates to preserve attribution.
+import type {
+  AgentHookInstallState,
+  AgentHookInstallStatus
+} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
+import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
+import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
   readTextFileRemote,
-  writeManagedScriptRemote,
   writeTextFileRemoteAtomic
-} from '../agent-hooks/installer-utils-remote'
+} from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
-} from '../agent-hooks/hook-stdin-contract'
-import { buildPosixAgentHookPostCommand } from '../agent-hooks/hook-post-command'
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines
+} from '../agent-hooks/installation/scripts/hook-stdin-contract'
+import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
   buildMuseManagedHooksFile,
   getMuseConfigPath,
@@ -37,6 +41,7 @@ import {
   refreshMuseManagedHooksFile
 } from './hook-settings'
 import {
+  hasOrcaEnvVars,
   MUSE_MANAGED_HOOK_ENV_VARS,
   parseMuseSettingsText,
   readMuseSettingsSource,
@@ -47,12 +52,12 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
+      'setlocal DisableDelayedExpansion',
+      buildWindowsCmdPaneEarlyExitLine(),
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
+      ...buildWindowsHookCoordinateGuardLines(),
       buildWindowsAgentHookCurlPostCommand('muse'),
       'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
       ''
     ].join('\r\n')
   }
@@ -61,8 +66,7 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '#!/bin/sh',
     ...buildPosixHookPayloadCapture(),
     ...buildPosixHookSpoolLines('muse'),
-    // Why: endpoint file holds the live port/token; PTYs that outlive an Orca restart carry stale env, so source it to reach the new server (else PTY env).
-    // Why: silence the `.` builtin (2>/dev/null + `|| :`) so a TOCTOU race can't leak shell parse errors into agent transcripts (fail-open).
+    // Reload live coordinates for PTYs surviving restarts; silence source-file races to keep hooks fail-open.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
@@ -70,7 +74,7 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '  spool_hook_event',
     '  exit 0',
     'fi',
-    // Why: redirect on `fi` covers the whole if-statement (both transport branches); `|| spool` keeps the fail-open spool fallback.
+    // Redirect the entire transport branch and spool failed posts without blocking agents.
     ...buildPosixAgentHookPostCommand('muse').map((line, index, lines) =>
       index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line
     ),
@@ -88,6 +92,15 @@ function readManagedHooksFile(managedHooksPath: string): string | null {
   } catch {
     return null
   }
+}
+
+function settingsError(configPath: string, errors: ParseError[]): AgentHookInstallStatus {
+  return hooksJsonErrorStatus(
+    'muse',
+    configPath,
+    'Could not read Muse settings.json',
+    errors.length > 0
+  )
 }
 
 function buildStatus(
@@ -158,15 +171,10 @@ export class MuseHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
     const pointer =
       typeof source.config.managed_hooks_path === 'string'
@@ -184,15 +192,10 @@ export class MuseHookService {
   install(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
     const existingPointer =
       typeof source.config.managed_hooks_path === 'string'
@@ -209,7 +212,7 @@ export class MuseHookService {
     }
     const scriptPath = getMuseManagedScriptPath()
     const command = getMuseManagedCommand(scriptPath)
-    // Write the script and managed hooks file first so settings.json never points at missing files.
+    // Publish script/hooks before settings can point at them.
     writeManagedScript(scriptPath, getManagedScript())
     writeHooksJson(
       managedHooksPath,
@@ -218,14 +221,12 @@ export class MuseHookService {
         serialized: buildMuseManagedHooksFile(command)
       }
     )
-    const nextText = serializeMuseSettings(source.text, managedHooksPath)
-    if (source.text !== nextText) {
-      writeHooksJson(configPath, source.config, { serialized: nextText })
-    }
+    writeHooksJson(configPath, source.config, {
+      serialized: serializeMuseSettings(source.text, managedHooksPath)
+    })
     return this.getStatus()
   }
 
-  // Install the Muse hook on an SSH execution host, where the shell contract is POSIX.
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
     const remoteConfigPath = getMuseRemoteConfigPath(remoteHome)
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/muse-hook.sh`
@@ -254,7 +255,7 @@ export class MuseHookService {
         }
       }
       const command = getMuseRemoteManagedCommand(remoteScriptPath)
-      // Write the script and managed hooks file first so settings.json never points at missing files.
+      // Publish script/hooks before settings can point at them.
       await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
       await writeTextFileRemoteAtomic(
         sftp,
@@ -279,7 +280,7 @@ export class MuseHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }
@@ -287,29 +288,23 @@ export class MuseHookService {
   remove(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
-    if (source.config.managed_hooks_path === managedHooksPath) {
-      const nextText = serializeMuseSettings(source.text, undefined)
-      if (source.text !== nextText) {
-        writeHooksJson(configPath, source.config, { serialized: nextText })
-      }
+    // Builds before the env-var cleanup dropped only the pointer; finish those too.
+    const pointer = source.config.managed_hooks_path
+    if (pointer === managedHooksPath || (pointer === undefined && hasOrcaEnvVars(source.config))) {
+      writeHooksJson(configPath, source.config, {
+        serialized: serializeMuseSettings(source.text, undefined)
+      })
     }
     try {
       if (existsSync(managedHooksPath)) {
         unlinkSync(managedHooksPath)
       }
-    } catch {
-      // best effort
-    }
+    } catch {}
     return this.getStatus()
   }
 }

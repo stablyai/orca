@@ -1,4 +1,11 @@
 import type { AppState } from '@/store/types'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 
 export function pickSpaceWindowState(state: AppState) {
   return {
@@ -8,12 +15,12 @@ export function pickSpaceWindowState(state: AppState) {
     workspaceSpaceScanning: state.workspaceSpaceScanning,
     workspaceSpaceMeasurements: state.workspaceSpaceMeasurements,
     repos: state.repos,
-    worktreesByRepo: state.worktreesByRepo,
-    detectedWorktreesByRepo: state.detectedWorktreesByRepo,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
     runtimeEnvironments: state.runtimeEnvironments,
     runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
-    folderWorkspaces: state.folderWorkspaces,
+    folderWorkspaces: selectFolderWorkspaces(state),
     projectGroups: state.projectGroups,
     restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
     settings: state.settings,
@@ -23,7 +30,6 @@ export function pickSpaceWindowState(state: AppState) {
     migrationUnsupportedByPtyId: state.migrationUnsupportedByPtyId,
     runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
     agentStatusEpoch: state.agentStatusEpoch,
-    retainedAgentsByPaneKey: state.retainedAgentsByPaneKey,
     openFiles: state.openFiles,
     editorDrafts: state.editorDrafts,
     browserTabsByWorktree: state.browserTabsByWorktree,
@@ -42,6 +48,20 @@ export function pickSpaceWindowState(state: AppState) {
 }
 
 export type SpaceWindowState = ReturnType<typeof pickSpaceWindowState>
+export type SpaceWindowStateUpdate = Omit<SpaceWindowState, 'editorDrafts'> &
+  Partial<Pick<SpaceWindowState, 'editorDrafts'>>
+/** What crosses IPC: agent statuses as rows, since their projection holds listeners IPC can't clone. */
+export type SpaceWindowMessage = Omit<SpaceWindowStateUpdate, 'agentStatusByPaneKey'> & {
+  agentStatusByPaneKey: [string, AgentStatusEntry][]
+}
+
+export function toSpaceWindowMessage(update: SpaceWindowStateUpdate): SpaceWindowMessage {
+  return { ...update, agentStatusByPaneKey: Array.from(update.agentStatusByPaneKey.entries()) }
+}
+
+export function fromSpaceWindowMessage(message: SpaceWindowMessage): SpaceWindowStateUpdate {
+  return { ...message, agentStatusByPaneKey: acceptedAgentStatuses(message.agentStatusByPaneKey) }
+}
 
 export function selectSpaceWindowAnalysis(
   current: SpaceWindowState['workspaceSpaceAnalysis'],
@@ -61,7 +81,7 @@ export function selectSpaceWindowAnalysis(
   return detailCount(incoming) > detailCount(current) ? incoming : current
 }
 
-export function isSpaceWindowState(value: unknown): value is SpaceWindowState {
+export function isSpaceWindowMessage(value: unknown): value is SpaceWindowMessage {
   return (
     value !== null &&
     typeof value === 'object' &&
@@ -70,7 +90,9 @@ export function isSpaceWindowState(value: unknown): value is SpaceWindowState {
     'worktreesByRepo' in value &&
     typeof value.worktreesByRepo === 'object' &&
     'workspaceSpaceAnalysis' in value &&
-    'settings' in value
+    'settings' in value &&
+    'agentStatusByPaneKey' in value &&
+    Array.isArray(value.agentStatusByPaneKey)
   )
 }
 

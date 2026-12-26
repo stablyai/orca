@@ -8,25 +8,14 @@ import { firstParam } from '../../../../src/navigation/route-param-reader'
 import {
   shellScreenRoute,
   shellScreenRouteKey
-} from '../../../../src/mobile-web-shell/shell-screen-route'
+} from '../../../../src/mobile-web-shell/routing/shell-screen-route'
 import { MobileWebShellScreen } from '../../../../src/mobile-web-shell/MobileWebShellScreen'
-import { PageRouteUnavailableScreen } from '../../../../src/mobile-web-shell/PageRouteUnavailableScreen'
+import { PageRouteUnavailableScreen } from '../../../../src/mobile-web-shell/presentation/PageRouteUnavailableScreen'
+import { useNativeOpenIntentForwarding } from '../../../../src/navigation/use-native-open-intent-forwarding'
 
-/**
- * The source-control hub, from the desktop's bundle.
- *
- * The files route's shape, for its reasons: the shell walls a route the bundle does not list or
- * this app's grants do not cover.
- *
- * `pr` and `history` never mount the shell. Both are `Redirect`s into this route, and
- * a redirect inside the page would leave the session bound to a pathname the page has left; left
- * native they replace into this route, which then mounts the shell. One extra native frame.
- */
+// Gate route and grants before mounting shell; legacy pr/history redirects remain native so the page session cannot retain a replaced pathname.
 export default withWorkspaceRoute(function MobileSourceControlScreen() {
-  // Through `firstParam` on every param, as the files route does: expo-router answers a repeated
-  // query key with an array, and a bare read puts `String(['a','b'])` into the template, where
-  // `encodeURIComponent` makes it the single segment `a%2Cb` — which the bridge's segment rule
-  // accepts, so the shell opens a page for a workspace nobody has.
+  // Use firstParam for every query key; encoding String(array) could create a valid segment naming a nonexistent workspace.
   const params = useLocalSearchParams<{
     hostId?: string | string[]
     worktreeId?: string | string[]
@@ -40,17 +29,16 @@ export default withWorkspaceRoute(function MobileSourceControlScreen() {
   const origin = firstParam(params.origin)
   const tab = firstParam(params.tab)
 
-  // Each omitted rather than empty, and the whole record omitted when none of the three was named:
-  // the panel derives its own label, origin and lens from the workspace when the caller named none,
-  // where `name=` is a label and `tab=` is a lens named nothing.
+  // Omit absent name/origin/tab and empty param record: screen defaults differ from explicitly empty labels/lenses.
   const executionHost = useWorkspaceExecutionHost()
+  const { openIntentParams, onRouteParamClear } = useNativeOpenIntentForwarding()
   const routeParams = {
     ...(name === '' ? {} : { name }),
     ...(origin === '' ? {} : { origin }),
     ...(tab === '' ? {} : { tab }),
     ...workspaceRouteParams(executionHost)
   }
-  const route =
+  const identity =
     hostId && worktreeId
       ? shellScreenRoute({
           pathname: `/h/${encodeURIComponent(hostId)}/source-control/${encodeURIComponent(worktreeId)}`,
@@ -58,11 +46,22 @@ export default withWorkspaceRoute(function MobileSourceControlScreen() {
         })
       : null
 
-  if (route === null) {
+  const route =
+    identity && Object.keys(openIntentParams).length > 0
+      ? { ...identity, params: { ...identity.params, ...openIntentParams } }
+      : identity
+
+  if (route === null || identity === null) {
     return <PageRouteUnavailableScreen hostId={hostId} />
   }
-  // Keyed on the route: a host captures the grants its session was opened with, so a screen reused
-  // across a route change would keep authorising frames under the grants of the route the page has
-  // left. The key is what makes the change a remount, which disposes that bridge in the commit.
-  return <MobileWebShellScreen key={shellScreenRouteKey(route)} hostId={hostId} route={route} />
+  // Key by route to dispose the old grant-bearing bridge; prop changes would retain the previous route’s grants.
+  // The tap's openIntent stays out of the key: the page clearing it must not remount the shell.
+  return (
+    <MobileWebShellScreen
+      key={shellScreenRouteKey(identity)}
+      hostId={hostId}
+      route={route}
+      onRouteParamClear={onRouteParamClear}
+    />
+  )
 })

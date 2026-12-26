@@ -2,22 +2,21 @@ import {
   isTerminalLeafId,
   makePaneKey,
   parseLegacyNumericPaneKey
-} from '../../../../shared/stable-pane-id'
-import { isOpaqueRemintedPaneKey } from '../../../../shared/pane-key-alias'
-import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
-import { LocalPtyProvider } from '../../../providers/local-pty-provider'
-import { resolvePathEnvKey } from '../../../pty/windows-environment-path'
+} from '../../../../shared/workspace-layout/stable-pane-id'
+import { isOpaqueRemintedPaneKey } from '../../../../shared/workspace-layout/pane-key-alias'
+import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { routesFreshSpawnsToLocalProvider } from '../host-env/fresh-spawn-routing'
-import { parseValidPaneKey } from '../pane/key-state'
+import { parseValidPaneKey } from '../../../pty/pane/key-state'
 import { shouldRefreshNativeClaudeAgentTeamsEnv } from '../pane/launch-authority'
-import { selectWindowJcodeRuntimeDir, stampPtySpawnPaneEnv } from '../spawn-pane-env'
+import { selectWindowJcodeRuntimeDir, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { assemblePtyIpcSpawnCodexEnv } from './spawn-env-codex'
-import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
 
 export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<void> {
   const args = ctx.args
-  // Why: the daemon-backed provider skips LocalPtyProvider's buildSpawnEnv, so assemble the same host-local env here for parity.
+  // Daemon providers bypass LocalPtyProvider environment assembly; inject the same host-local state here.
   const baseEnvWithAuth = ctx.claudeAuth ? { ...args.env, ...ctx.claudeAuth.envPatch } : args.env
   const spawnPaneKey = baseEnvWithAuth?.ORCA_PANE_KEY
   const parsedSpawnPaneKey = parseValidPaneKey(spawnPaneKey)
@@ -69,14 +68,21 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
       !routesFreshSpawnsToLocalProvider(ctx.provider)) ||
       shouldRefreshAgentTeamsEnv)
   const runtime = ctx.deps.runtime
-  ctx.preAllocatedHandle = shouldPreAllocateTerminalHandle
-    ? (ctx.preAdoptedStablePane?.owner.handle ??
-      runtime?.createPreAllocatedTerminalHandle() ??
-      null)
-    : null
+  // A resume into an Agent-slept pane takes the handle the pane already answers to.
+  const sleptPaneHandle =
+    ctx.preAdoptedStablePane || !runtime
+      ? null
+      : runtime.sleptAgents.handleForSpawn(ctx.stablePaneKey)
+  ctx.preAllocatedHandle =
+    shouldPreAllocateTerminalHandle || sleptPaneHandle
+      ? (ctx.preAdoptedStablePane?.owner.handle ??
+        sleptPaneHandle ??
+        runtime?.createPreAllocatedTerminalHandle() ??
+        null)
+      : null
   if (shouldRefreshAgentTeamsEnv && ctx.preAllocatedHandle && runtime) {
-    // Why: Agent Teams ids/tokens are process-local, so the team env must be regenerated for the new leader PTY.
-    const prepared = await runtime.prepareClaudeAgentTeamsLeaderForHandle({
+    // Agent Teams tokens are process-local; regenerate them for the new leader PTY.
+    const prepared = await runtime.claudeTeamLeads.prepareLeaderForHandle({
       handle: ctx.preAllocatedHandle,
       baseEnv: ctx.baseEnv ?? {}
     })
@@ -100,7 +106,7 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
     : undefined
   ctx.agentTeamsEnvToDelete = shouldRefreshAgentTeamsEnv ? ['TERM_PROGRAM'] : undefined
   stampPtySpawnPaneEnv(ctx.baseEnv, {
-    // Why: the renderer-sent key only picks commit bookkeeping; the env names the spawn's own tab+leaf.
+    // Renderer keys select bookkeeping, while environment identity must name this spawn's actual pane.
     pane: ctx.stablePaneKey
       ? {
           paneKey: ctx.stablePaneKey,
@@ -110,21 +116,13 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
       : null,
     jcodeRuntimeDir:
       ctx.baseEnv && ctx.stablePaneKey
-        ? selectWindowJcodeRuntimeDir(ctx.stablePaneKey, ctx.isDaemonHostSpawn)
+        ? await selectWindowJcodeRuntimeDir(ctx.stablePaneKey, ctx.isDaemonHostSpawn)
         : undefined
   })
   ctx.validatedPaneKey = ctx.stablePaneKey
-  // Why: IPC tab/leaf metadata names the pane even when ORCA_PANE_KEY was not proven.
+  // Tab/leaf metadata still identifies the pane when its supplied ORCA_PANE_KEY was unproved.
   ctx.reservationPaneKey = ctx.metadataPaneKey ?? ctx.validatedPaneKey
   ctx.validatedLeafId = ctx.verifiedLeafId ?? ctx.metadataLeafId
   ctx.spawnTiming.mark('pane_env')
   await assemblePtyIpcSpawnCodexEnv(ctx)
-  await prepareAntigravityAccountForLaunch({
-    launchAgent: args.launchAgent,
-    command: args.command ?? args.launchConfig?.agentCommand,
-    connectionId: args.connectionId,
-    isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
-    env: ctx.spawnEnv ?? ctx.baseEnv,
-    envToDelete: args.envToDelete
-  })
 }

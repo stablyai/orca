@@ -3,9 +3,10 @@ import {
   clampCombinedDiffFileTreeWidth,
   COMBINED_DIFF_FILE_TREE_RESIZE_STEP,
   computeCombinedDiffFileTreeWidthBounds
-} from '../../../../../../shared/combined-diff-file-tree-width'
+} from '../../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 
 export function useCombinedDiffFileTreeResize(collapsed: boolean): {
   handleResizeKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
@@ -15,16 +16,14 @@ export function useCombinedDiffFileTreeResize(collapsed: boolean): {
   treeRef: React.RefObject<HTMLElement | null>
   width: number
 } {
-  const storedWidth = useAppStore((s) => s.combinedDiffFileTreeWidth)
-  const setStoredWidth = useAppStore((s) => s.setCombinedDiffFileTreeWidth)
+  const storedWidth = useAppStoreKey('combinedDiffFileTreeWidth')
+  const setStoredWidth = appStoreActions.setCombinedDiffFileTreeWidth
   const [containerWidth, setContainerWidth] = useState<number | null>(null)
   const { maxWidth, minWidth } = computeCombinedDiffFileTreeWidthBounds(containerWidth ?? 0)
-  // Why: the container clamp is render-only — a pane that is hidden (0px) or temporarily
-  // narrowed must never write back and shrink the width the user chose.
+  // Clamp only rendered width; hidden or narrowed panes must not overwrite the user’s stored choice.
   const width = clampCombinedDiffFileTreeWidth(storedWidth, containerWidth ?? undefined)
   const { containerRef, onResizeStart } = useSidebarResize<HTMLElement>({
-    // Why: the tree unmounts while collapsed but this hook does not, so the toggle has to
-    // invalidate useSidebarResize's layout effect or the re-expanded aside keeps no width.
+    // The hook survives collapsed tree unmounts; isOpen must invalidate width application on reopening.
     isOpen: !collapsed,
     width,
     minWidth,
@@ -34,11 +33,13 @@ export function useCombinedDiffFileTreeResize(collapsed: boolean): {
   })
 
   useEffect(() => {
-    const container = containerRef.current?.parentElement
+    const container =
+      containerRef.current?.closest('[data-slot="horizontal-collapse"]')?.parentElement ??
+      containerRef.current?.parentElement
     if (collapsed || !container) {
       return
     }
-    // Why: clientWidth ignores ancestor transforms, so a dialog's open animation can't mis-measure.
+    // clientWidth ignores ancestor transforms, including dialog opening animations.
     const measure = (): void => {
       setContainerWidth(container.clientWidth)
     }

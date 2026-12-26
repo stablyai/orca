@@ -1,16 +1,4 @@
-/**
- * The one fixed script Windows orcad hosts run, as a file beside the slots, under the pinned
- * node.exe with plain path and number arguments: `node.exe <script> <op> <args...>`.
- *
- * Why a file and not `-e`: a script on the command line has to survive sshd's DefaultShell,
- * which may be cmd.exe or PowerShell, and the only quoting both accept is base64 through
- * `powershell.exe -EncodedCommand`, a first-class Defender alert (windows-edr-posture.md). A
- * staged file needs no interpreter hop at all. It is named by its content hash, so clients of
- * different versions never run each other's copy.
- *
- * Answers that carry host bytes are base64 behind a marker, because a PowerShell DefaultShell
- * re-decodes native output through the console code page.
- */
+// A content-addressed Node script avoids cmd/PowerShell quoting and EDR-scored encoded execution; base64 replies survive console code pages.
 import { createHash } from 'node:crypto'
 import {
   ORCAD_LAUNCHER_FILENAME,
@@ -20,11 +8,13 @@ import {
   ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE,
   ORCAD_RUNTIMES_DIRNAME,
   ORCAD_WINDOWS_PROCESS_TREE_FILENAME
-} from '../../../shared/orcad-artifacts'
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_BUILD_HASH_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-build-identity'
+import { ORCAD_STANDALONE_WINDOWS_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
   ORCAD_STOP_REQUEST_FILENAME,
   ORCAD_STOP_REQUESTS_CAPABILITY
-} from '../../../shared/orcad-stop-request'
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { ORCAD_STDIO_BRIDGE_FUNCTION } from '../lifecycle/orcad-stdio-bridge-script'
 import {
   ORCAD_WINDOWS_FENCE_PRELUDE,
@@ -48,9 +38,7 @@ export const ORCAD_WINDOWS_RUNTIME_MARKER = '__ORCAD_RUNTIME__'
 export const ORCAD_WINDOWS_ENTRY_MARKER = '__ORCAD_ENTRY__'
 export const ORCAD_WINDOWS_LIVENESS_MANY_MARKER = '__ORCAD_LIVENESS__'
 export const ORCAD_WINDOWS_LOG_TAIL_MARKER = '__ORCAD_LOG_TAIL__'
-/** A slot whose marker names no usable runtime; the POSIX selector exits the same way. */
 export const ORCAD_WINDOWS_RUNTIME_MISSING_EXIT = 78
-/** The record exists but cannot be read within its bound. */
 export const ORCAD_WINDOWS_RECORD_UNREADABLE_EXIT = 65
 
 export type OrcadWindowsHostOp =
@@ -114,10 +102,13 @@ function orcadState(dir, record) {
 }
 
 function readiness(dir) {
-  const buffer = readHead(path.join(dir, ${text(ORCAD_READINESS_FILENAME)}), ${ORCAD_READINESS_MAX_BYTES})
-  if (buffer.length > ${ORCAD_READINESS_MAX_BYTES}) return null
-  const line = buffer.toString('utf8').split('\\n').find((candidate) => candidate.trim().startsWith('{'))
-  try { return line ? JSON.parse(line) : null } catch { return null }
+  const head = readHead(path.join(dir, ${text(ORCAD_READINESS_FILENAME)}), ${ORCAD_READINESS_MAX_BYTES}).subarray(0, ${ORCAD_READINESS_MAX_BYTES})
+  for (const line of head.toString('utf8').split('\\n')) {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('{')) continue
+    try { const parsed = JSON.parse(trimmed); if (parsed?.type === 'orca_server_ready') return parsed } catch {}
+  }
+  return null
 }
 
 // A launch creates the readiness file first, so a slot with neither it nor a process record
@@ -202,8 +193,27 @@ const ops = {
   },
 
   'build-hash'(file) {
-    const digest = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
-    answer(${text(`${ORCAD_BUILD_HASH_MARKER} `)} + digest.slice(0, 16) + '\\n')
+    let targetFile = file
+    if (path.basename(file) === ${text(ORCAD_LAUNCHER_FILENAME)}) {
+      const standalone = path.join(path.dirname(file), ${text(ORCAD_STANDALONE_WINDOWS_EXECUTABLE)})
+      if (fs.existsSync(standalone)) {
+        try {
+          const pre = fs.readFileSync(path.join(path.dirname(file), ${text(ORCAD_BUILD_HASH_FILENAME)}), 'utf8').trim().toLowerCase()
+          if (/^[0-9a-f]{16}$/.test(pre)) return answer(${text(`${ORCAD_BUILD_HASH_MARKER} `)} + pre + '\\n')
+        } catch {}
+        targetFile = standalone
+      }
+    }
+    const hash = crypto.createHash('sha256')
+    const buf = Buffer.allocUnsafe(65536)
+    const fd = fs.openSync(targetFile, 'r')
+    try {
+      let n
+      while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+        hash.update(n === buf.length ? buf : buf.subarray(0, n))
+      }
+    } finally { fs.closeSync(fd) }
+    answer(${text(`${ORCAD_BUILD_HASH_MARKER} `)} + hash.digest('hex').slice(0, 16) + '\\n')
   },
 
   'record-read'(file, maxArg) {
@@ -263,19 +273,29 @@ const ops = {
     answer('')
   },
 
-  // The node.exe a slot's marker names; with clear-stop-request, also drops a stale request.
+  // The standalone orcad.exe or node.exe a slot's marker names; with clear-stop-request, also drops a stale request.
   'slot-runtime'(slotDir, mode) {
-    let sha
-    try { sha = fs.readFileSync(path.join(slotDir, ${text(ORCAD_NODE_RUNTIME_MARKER_FILENAME)}), 'utf8').trim() } catch { process.exit(${ORCAD_WINDOWS_RUNTIME_MISSING_EXIT}) }
-    // The digest becomes a path segment, so only a bare sha256 may reach it.
-    if (!/^[0-9a-f]{64}$/.test(sha)) process.exit(${ORCAD_WINDOWS_RUNTIME_MISSING_EXIT})
-    const runtime = path.join(path.dirname(slotDir), ${text(ORCAD_RUNTIMES_DIRNAME)}, ${text(ORCAD_NODE_RUNTIME_DIR_PREFIX)} + sha, ${text(ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE)})
-    try { if (!fs.statSync(runtime).isFile()) process.exit(${ORCAD_WINDOWS_RUNTIME_MISSING_EXIT}) } catch { process.exit(${ORCAD_WINDOWS_RUNTIME_MISSING_EXIT}) }
+    const standalone = path.join(slotDir, ${text(ORCAD_STANDALONE_WINDOWS_EXECUTABLE)})
+    let runtime
+    let entry
+    let isStandalone = false
+    try { isStandalone = fs.statSync(standalone).isFile() } catch {}
+    if (isStandalone) {
+      runtime = standalone
+      entry = ''
+    } else {
+      let sha
+      try { sha = fs.readFileSync(path.join(slotDir, ${text(ORCAD_NODE_RUNTIME_MARKER_FILENAME)}), 'utf8').trim() } catch { process.exit(${ORCAD_WINDOWS_RUNTIME_MISSING_EXIT}) }
+      // The digest becomes a path segment, so only a bare sha256 may reach it.
+      if (!/^[0-9a-f]{64}$/.test(sha)) process.exit(${ORCAD_WINDOWS_RUNTIME_MISSING_EXIT})
+      runtime = path.join(path.dirname(slotDir), ${text(ORCAD_RUNTIMES_DIRNAME)}, ${text(ORCAD_NODE_RUNTIME_DIR_PREFIX)} + sha, ${text(ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE)})
+      try { if (!fs.statSync(runtime).isFile()) process.exit(${ORCAD_WINDOWS_RUNTIME_MISSING_EXIT}) } catch { process.exit(${ORCAD_WINDOWS_RUNTIME_MISSING_EXIT}) }
+      const server = path.join(slotDir, ${text(ORCAD_SERVER_ENTRY_FILENAME)})
+      entry = fs.existsSync(server) ? server : path.join(slotDir, ${text(ORCAD_LAUNCHER_FILENAME)})
+    }
     if (mode === 'clear-stop-request') {
       try { fs.unlinkSync(path.join(slotDir, ${text(ORCAD_STOP_REQUEST_FILENAME)})) } catch (error) { if (error.code !== 'ENOENT') process.exit(1) }
     }
-    const server = path.join(slotDir, ${text(ORCAD_SERVER_ENTRY_FILENAME)})
-    const entry = fs.existsSync(server) ? server : path.join(slotDir, ${text(ORCAD_LAUNCHER_FILENAME)})
     answer([
       [${text(ORCAD_WINDOWS_RUNTIME_MARKER)}, Buffer.from(runtime, 'utf8').toString('base64')].join(' '),
       [${text(ORCAD_WINDOWS_ENTRY_MARKER)}, Buffer.from(entry, 'utf8').toString('base64')].join(' '),
@@ -301,7 +321,6 @@ if (!run) {
 run(...args)
 `
 
-/** Content-addressed, so a client never runs another version's copy. */
 export const ORCAD_WINDOWS_HOST_SCRIPT_FILENAME = `orcad-host-script-${createHash('sha256')
   .update(ORCAD_WINDOWS_HOST_SCRIPT)
   .digest('hex')

@@ -1,5 +1,6 @@
-import type { MobileRelayPairingProvider } from '../runtime-rpc/runtime-rpc-pairing-types'
+import type { MobileRelayPairingProvider } from '../rpc/server/runtime-rpc-pairing-types'
 import type { DesktopRelayService } from './desktop-relay-service'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type RelayProviderHost = {
   setMobileRelayPairingProvider(provider: MobileRelayPairingProvider | null): void
@@ -12,7 +13,7 @@ export type DesktopRelayServiceInstallerOptions = {
   // Quit/relaunch fencing: a fenced host never installs a new service.
   isFenced: () => boolean
   // Returns null when this build has no cloud auth; throws on a failed construction.
-  create: () => DesktopRelayService | null
+  create: () => Promise<DesktopRelayService | null> | DesktopRelayService | null
   onInstalled: (service: DesktopRelayService) => void
 }
 
@@ -33,9 +34,7 @@ function pairingProviderFor(service: DesktopRelayService): MobileRelayPairingPro
   }
 }
 
-// Installs the Relay provider once, on demand: at launch, after a cloud auth
-// change, and before an automatic pairing mint. A construction that failed once
-// (or ran before the proxy landed) is retried by the next demand, not a restart.
+// Demand retries construction after proxy/auth readiness; one failed launch install must not require restart.
 export function createDesktopRelayServiceInstaller(
   options: DesktopRelayServiceInstallerOptions
 ): DesktopRelayServiceInstaller {
@@ -48,9 +47,14 @@ export function createDesktopRelayServiceInstaller(
       return installed !== null
     }
     try {
-      const service = options.create()
+      const service = await options.create()
       if (!service) {
         return false
+      }
+      if (installed || suspended || options.isFenced()) {
+        // Construction already subscribed it to system wakes.
+        service.stop()
+        return installed !== null
       }
       installed = service
       options.onInstalled(service)
@@ -58,10 +62,7 @@ export function createDesktopRelayServiceInstaller(
       service.start()
       return true
     } catch (error) {
-      console.warn(
-        '[relay] Desktop relay startup unavailable:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[relay] Desktop relay startup unavailable:', errorMessage(error))
       return false
     }
   }

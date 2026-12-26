@@ -8,10 +8,6 @@ import { useSourceControlHostedReviewState } from './use-hosted-review-state'
 import { useSourceControlLinkedReviews } from './use-linked-reviews'
 import { resolveSourceControlSuppressedGitHubPRState } from './suppressed-github-pr'
 
-/**
- * Resolves what review the active branch belongs to and which refs it is compared against — the
- * facts every review action later reads, before any of them can run.
- */
 export function useSourceControlReviewContext(panelState: SourceControlPanelState) {
   const {
     activeGitStatusHead,
@@ -24,16 +20,15 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     activeWorktree,
     activeWorktreeId,
     branchName,
-    createPrIntentCurrentTargetRef,
     ensureHostedReviewPushTarget,
     hostedReviewCacheKey,
     hostedReviewEntry,
     hostedReviewEntryData,
     isBranchVisible,
     isFolder,
+    operationStore,
     remoteStatus,
     settings,
-    worktreeMap,
     worktreePath
   } = panelState
 
@@ -44,10 +39,12 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     branchName,
     hostedReviewCacheKey,
     hostedReviewEntryData,
+    currentHeadOid: activeWorktree?.head,
     linkedPR: activeWorktree?.linkedPR ?? null,
     suppressedGitHubPR: activeWorktree?.suppressedGitHubPR ?? null
   })
   const {
+    currentPrFromQueue,
     hasSuppressedGitHubPR,
     hostedReview,
     hostedReviewCreation,
@@ -59,18 +56,20 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     activeRepoId,
     activeRepoWorktreeBaseRef: activeRepo?.worktreeBaseRef,
     activeWorktreeBaseRef: activeWorktree?.baseRef,
+    activeWorktreeId,
     hostedReview,
     isBranchVisible,
     isFolder,
     remoteStatus,
     settings
   })
-  const { compareBaseRef, effectiveBaseRef } = baseRefs
+  const { compareBaseRef, effectiveBaseRef, reviewCompareBase } = baseRefs
   const branchCompare = useSourceControlBranchCompare({
     activeRepoTarget,
     activeWorktreeId,
     worktreePath,
     compareBaseRef,
+    reviewCompareBase,
     isFolder,
     branchName,
     isBranchVisible,
@@ -79,22 +78,18 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
   })
   const createPrIntentTarget = useSourceControlCreatePrIntentTarget({
     activeRepoId,
-    activeRepoTarget,
     activeWorktreeId,
     branchName,
-    createPrIntentCurrentTargetRef,
     effectiveBaseRef,
-    worktreeMap,
+    operationStore,
     worktreePath
   })
   const linkedReviews = useSourceControlLinkedReviews({
-    activePrFromQueue: hasSuppressedGitHubPR ? null : activePrFromQueue,
+    activePrFromQueue: hasSuppressedGitHubPR ? null : currentPrFromQueue,
     activeRepo,
     activeWorktree,
     branchName,
-    compareBaseRef,
     hostedReview,
-    hostedReviewCreation,
     hostedReviewEntry,
     remoteStatus
   })
@@ -156,5 +151,3 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     suppressedGitHubPRState
   }
 }
-
-export type SourceControlReviewContext = ReturnType<typeof useSourceControlReviewContext>

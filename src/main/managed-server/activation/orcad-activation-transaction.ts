@@ -1,11 +1,4 @@
-/**
- * The host-side journal that makes an orcad activation, rollback or decommission crash-safe.
- *
- * Written before the first mutation and kept until the host is proven to serve exactly one
- * slot again. The activation record stays the commit point: a journal whose `recordAfter`
- * matches the record committed; one whose `recordBefore` matches did not, and recovery puts
- * the pre-transaction slot and state back. Anything else keeps the fence for an operator.
- */
+// Journal before mutation and retain until the recorded slot is restored; recordAfter/core matching determines commit during recovery.
 import {
   parseOrcadActivationRecord,
   coreOrcadActivationRecord,
@@ -23,10 +16,12 @@ import {
   type OrcadDecommissionRecoveryPlan,
   type OrcadDecommissionTransaction
 } from '../lifecycle/orcad-decommission-transaction'
-import { errorMessage } from '../../../shared/error-message'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/relay-install-lock-name'
-import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import { errorMessage } from '../../../shared/errors/error-message'
+import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
+import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
+import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 export const ORCAD_ACTIVATION_TRANSACTION_FILENAME = 'transaction.json'
 export const ORCAD_ACTIVATION_TRANSACTION_DIRNAME = '.orcad-activation-transaction'
@@ -66,15 +61,24 @@ export type OrcadActivateTransaction = {
   schemaVersion: typeof ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION
   transactionId: string
   operation: 'activate'
-  phase: 'prepared' | 'incumbent-stopped' | 'snapshot-captured' | 'candidate-ready'
+  phase:
+    | 'prepared'
+    | 'stop-requested'
+    | 'incumbent-stopped'
+    | 'snapshot-captured'
+    | 'candidate-ready'
   startedAt: string
   updatedAt: string
   candidateVersion: string
-  /** The app that started this activation, which a resumed commit stamps as activeAppVersion. */
+  /** Retain the initiating app version when recovery finishes the activation commit. */
   candidateAppVersion?: string | null
   recordBefore: OrcadActivationRecord
   recordAfter: OrcadActivationRecord | null
   snapshot: OrcadSnapshotVerdict
+  /** Recovery must settle this instance-bound stop before releasing the host. */
+  stopRequest?: OrcadManagedStopRequest
+  /** A foreground candidate has no slot PID file; journaled before it may take the profile. */
+  candidateProcess?: OrcadCandidateProcess
 }
 
 export type OrcadRollbackTransaction = {
@@ -94,6 +98,7 @@ export type OrcadRollbackTransaction = {
   recordBefore: OrcadActivationRecord
   recordAfter: OrcadActivationRecord
   rescue: OrcadSnapshotVerdict
+  stopRequest?: OrcadManagedStopRequest
 }
 
 export type OrcadActivationTransaction =
@@ -101,19 +106,19 @@ export type OrcadActivationTransaction =
   | OrcadRollbackTransaction
   | OrcadDecommissionTransaction
 
-export type OrcadActivationTransactionReadResult =
+type OrcadActivationTransactionReadResult =
   | { state: 'absent' }
   | { state: 'ok'; transaction: OrcadActivationTransaction }
   | { state: 'unreadable'; reason: string }
 
-/** What recovery must do; `undo` lists the state to put back once the new slot is quiescent. */
-export type OrcadTransactionRecoveryPlan =
+/** Recovery must quiesce the launched slot before undoing state. */
+type OrcadTransactionRecoveryPlan =
   | { action: 'stabilize-committed'; activeVersion: string | null }
-  /** The new slot passed its gate and the journal holds the record; only the write was lost. */
+  /** Candidate passed readiness; only committing its journaled activation record remains. */
   | { action: 'finish-commit'; record: OrcadActivationRecord }
   | {
       action: 'undo'
-      /** The slot that may have run after the state changed hands. */
+      /** Slot that may have used state after the handoff. */
       launchedVersion: string | null
       activeVersion: string | null
       restoreState: OrcadSnapshotVerdict | null
@@ -160,6 +165,9 @@ export function parseOrcadActivationTransaction(
     return defect ? unreadable(defect) : { state: 'ok', transaction }
   }
   if (parsed.data.operation === 'activate') {
+    if (parsed.data.stopRequest && parsed.data.stopRequest.version !== recordBefore.record.active) {
+      return unreadable('activation stop does not match the incumbent')
+    }
     const recordAfter =
       parsed.data.recordAfter === null
         ? null
@@ -209,7 +217,7 @@ export function parseOrcadActivationTransaction(
 export function serializeOrcadActivationTransaction(
   transaction: OrcadActivationTransaction & { fenceToken?: string }
 ): string {
-  // The decommission form keeps any fenceToken: it spreads the rest of the entry.
+  // Decommission serialization must preserve any existing fenceToken.
   const journal =
     transaction.operation === 'decommission' ? orcadDecommissionJournal(transaction) : transaction
   return `${JSON.stringify(journal, null, 2)}\n`
@@ -244,7 +252,7 @@ export function planOrcadTransactionRecovery(
     }
   }
   if (transaction.operation === 'activate') {
-    // The candidate launches only after the snapshot verdict is durable.
+    // Launch follows a durable snapshot verdict.
     const launched = transaction.phase === 'snapshot-captured'
     return {
       action: 'undo',
@@ -253,20 +261,19 @@ export function planOrcadTransactionRecovery(
       restoreState: launched ? transaction.snapshot : null
     }
   }
-  // The rescue is the incumbent's state; it only needs restoring once the target's replaced it.
+  // Rescue holds incumbent state; restore it once target-state replacement may have begun.
   const replaced = transaction.phase === 'rollback-state-restored'
   const rescued = replaced || transaction.phase === 'rescue-captured'
   return {
     action: 'undo',
     launchedVersion: replaced ? transaction.targetVersion : null,
     activeVersion: transaction.incumbentVersion,
-    // A crash mid-restore leaves the phase at rescue-captured with the root half replaced.
+    // A mid-restore crash retains rescue-captured even when live state is already partly replaced.
     restoreState: rescued ? transaction.rescue : null,
     launchedFromState: replaced ? rollbackStartingState(transaction) : null
   }
 }
 
-/** The pre-activation snapshot a rollback restored before launching its target. */
 export function rollbackStartingState(
   transaction: Pick<OrcadRollbackTransaction, 'recordBefore'>
 ): OrcadSnapshotVerdict | null {

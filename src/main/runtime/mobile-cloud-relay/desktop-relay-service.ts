@@ -1,44 +1,43 @@
-import type { OrcaCloudAuthConfig } from '../../orca-profiles/profile-cloud-auth-config'
-import type { MobilePairingConnectionContext } from '../runtime-rpc/runtime-rpc-pairing-types'
-import type { OrcaRuntimeRpcServer } from '../runtime-rpc'
+import type { OrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import type { MobilePairingConnectionContext } from '../rpc/server/runtime-rpc-pairing-types'
+import type { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
 import type {
   DeviceCredentialInstalled,
   PairingGetEndpointsParams,
   PairingGetEndpointsResult,
   PairingProvisionRelayParams
-} from '../../../shared/mobile-relay-credential-contract'
-import type { RelayHostCloseReason } from '../../../shared/relay-host-close-reason'
-import { readRelayAuthContext } from './relay-auth-context'
-import { relayIdentityKey } from './relay-auth-identity'
-import { RelayAuthCoordinator } from './relay-auth-coordinator'
-import { RelayUnavailableError } from './relay-readiness'
-import { RelaySessionBroker } from './relay-session-broker'
-import type { RelayBrokerStatus } from './relay-session-broker-contract'
-import type { PairingRelay } from '../../../shared/mobile-relay-pairing-offer'
+} from '../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { RelayHostCloseReason } from '../../../shared/remote-runtime/relay/relay-host-close-reason'
+import { isBackgroundRefreshSuspended } from '../../power/system-power-lifecycle'
+import { readRelayAuthContext } from './authentication/relay-auth-context'
+import { relayIdentityKey } from './authentication/relay-auth-identity'
+import { RelayAuthCoordinator } from './authentication/relay-auth-coordinator'
+import { RelayUnavailableError } from './authentication/relay-readiness'
+import { RelaySessionBroker } from './session-lifecycle/relay-session-broker'
+import type { MobileRelayStatusPublisher } from '../../../shared/remote-runtime/relay/mobile-relay-status'
+import type { PairingRelay } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
   RelayRevokeOutbox,
   RelayDeviceBinding,
   RelayRevokeOutboxItem
-} from './relay-revoke-outbox'
-import { pairingAuthorizationForContext } from './relay-pairing-authorization'
-import { deriveRelayHostId } from './relay-http-client'
-import { RelayDemandLedger } from './relay-demand-ledger'
-import { createRelayRegionPreferenceReader } from './relay-region-preference-reader'
+} from './pairing/relay-revoke-outbox'
+import { pairingAuthorizationForContext } from './pairing/relay-pairing-authorization'
+import { deriveRelayHostId } from './director/relay-http-client'
+import { RelayDemandLedger } from './demand/relay-demand-ledger'
+import { createRelayRegionPreferenceReader } from './region-selection/relay-region-preference-reader'
+import { createRelayNetworkRoutes } from './relay-network-routes'
 
 type DesktopRelayServiceOptions = {
   authConfig: OrcaCloudAuthConfig
   userDataPath: string
   appVersion: string
   runtimeRpc: OrcaRuntimeRpcServer
-  onStatus: (status: RelayBrokerStatus, cellUrl?: string) => void
+  onStatus: MobileRelayStatusPublisher
 }
 
-// Why: a broker that died without arming a retry (sleep past token expiry,
-// transient auth read) must not stay dead until the user clicks Retry. The
-// cadence is slow because it is a safety net, not the primary retry path.
+// Revive dead brokers lacking retry timers (sleep/token expiry) without requiring user Retry.
 const RELAY_LIVENESS_INTERVAL_MS = 5 * 60_000
-// How long a demand caller waits through a scheduled reconnect. Phone requests
-// get less than a desktop mint so the reply lands inside the phone's budget.
+// Phone readiness budgets are shorter so replies arrive before their deadline.
 const PAIRING_MINT_READINESS_WAIT_MS = 20_000
 const PHONE_REQUEST_READINESS_WAIT_MS = 10_000
 
@@ -61,6 +60,7 @@ export class DesktopRelayService {
     this.revokeOutbox = options.runtimeRpc.getRelayRevokeOutbox()
     this.demandLedger = new RelayDemandLedger({
       deviceRegistry: options.runtimeRpc.getDeviceRegistry()!,
+      botShareDevices: () => options.runtimeRpc.getBotShareDevices()?.list() ?? [],
       revokeOutbox: this.revokeOutbox,
       relayHostId: deriveRelayHostId(keypair.publicKey)
     })
@@ -78,10 +78,13 @@ export class DesktopRelayService {
           mobileSocketWiring,
           isCurrent,
           refreshAccessToken,
+          // A self-closed broker is neither live nor recovering, so this rebuilds it now.
+          onSelfClose: () => this.ensureLive(),
           resolvePreferredRegion: regionPreference.resolvePreferredRegion,
           measureRegionDecision: regionPreference.measureRegionDecision,
           onAssignedCellActive: regionPreference.noteAssignedCell,
-          onStatus: options.onStatus
+          onStatus: options.onStatus,
+          ...createRelayNetworkRoutes()
         })
         void this.flushRevokeOutbox(broker)
         return broker
@@ -94,7 +97,6 @@ export class DesktopRelayService {
     this.refreshDemand()
   }
 
-  // Safe to call from any wake signal (power resume, network change).
   ensureLive(): void {
     if (!this.stopped) {
       this.coordinator.ensureLive()
@@ -106,13 +108,9 @@ export class DesktopRelayService {
   }
 
   fenceAndCloseNow(hostCloseReason?: RelayHostCloseReason): void {
-    // Why: a fence must be hard — a surviving liveness tick could catch the
-    // window between the pre-sign-out fence and the profile wipe and briefly
-    // resurrect a broker. The next auth mutation re-arms via refreshDemand.
-    if (this.livenessTimer) {
-      clearInterval(this.livenessTimer)
-      this.livenessTimer = null
-    }
+    // Hard sign-out fences must stop ticks until the next auth mutation re-arms demand.
+    clearInterval(this.livenessTimer ?? undefined)
+    this.livenessTimer = null
     this.coordinator.fenceAndCloseNow(hostCloseReason)
   }
 
@@ -158,24 +156,28 @@ export class DesktopRelayService {
       return { v: 1, relay: null }
     }
     return await this.withTransientDemand(`endpoints:${context.deviceId}`, async () => {
-      const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS).catch(
+      // A reconnecting control answers relay:null now; the phone asks again rather than block.
+      const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS, false).catch(
         () => null
       )
       if (!broker?.endpoint) {
         return { v: 1, relay: null }
       }
       this.assertRelayHost(context, broker)
+      const relayDeviceId = this.resolveRelayBindingDeviceId(context.deviceId)
       const result: PairingGetEndpointsResult = { v: 1, relay: broker.endpoint }
       if (params.installReqId) {
         result.installStatus = await broker.credentialInstallStatus(
-          context.deviceId,
+          relayDeviceId,
           params.installReqId
         )
       }
       if (params.resumeConfirmReqId) {
         if (
           context.transport.transport !== 'relay' ||
-          context.transport.credentialKind !== 'resume'
+          context.transport.credentialKind !== 'resume' ||
+          // Its connection is another share's, whose credential this would renew instead.
+          context.transport.carrier
         ) {
           throw new Error('resume_confirmation_unavailable')
         }
@@ -207,22 +209,29 @@ export class DesktopRelayService {
       this.assertRelayHost(context, broker)
       const authorization = pairingAuthorizationForContext(context, broker.hostId)
       if (!authorization) {
-        // Why: a resume splice proves renewal through confirmation; it cannot be
-        // repurposed as either of the two initial-install authorization modes.
+        // Resume confirmation proves renewal, never either initial-install authorization mode.
         throw new Error('relay_provision_authorization_unavailable')
       }
+      const relayDeviceId = this.resolveRelayBindingDeviceId(context.deviceId)
       if (
-        !this.runtimeRpc.setMobileRelayBinding(context.deviceId, {
+        !(await this.runtimeRpc.setRelayDeviceBinding(relayDeviceId, {
           relayHostId: broker.hostId,
-          relayDeviceId: context.deviceId,
+          relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey
-        })
+        }))
       ) {
         throw new Error('mobile_device_not_found')
       }
       this.refreshDemand()
-      return await broker.installCredential(context.deviceId, params, authorization)
+      return await broker.installCredential(relayDeviceId, params, authorization)
     })
+  }
+
+  // Migrated mobile device-key rows inherit their parent token row's existing Relay credential family.
+  private resolveRelayBindingDeviceId(deviceId: string): string {
+    const registry = this.runtimeRpc.getDeviceRegistry()
+    const parent = registry?.getDevice(deviceId)?.forkedFrom
+    return parent && registry?.getDevice(parent)?.relayBinding ? parent : deviceId
   }
 
   demandStateChanged(): void {
@@ -231,14 +240,10 @@ export class DesktopRelayService {
 
   stop(): void {
     this.stopped = true
-    if (this.demandExpiryTimer) {
-      clearTimeout(this.demandExpiryTimer)
-      this.demandExpiryTimer = null
-    }
-    if (this.livenessTimer) {
-      clearInterval(this.livenessTimer)
-      this.livenessTimer = null
-    }
+    clearTimeout(this.demandExpiryTimer ?? undefined)
+    this.demandExpiryTimer = null
+    clearInterval(this.livenessTimer ?? undefined)
+    this.livenessTimer = null
     this.coordinator.stop()
   }
 
@@ -249,7 +254,7 @@ export class DesktopRelayService {
   }
 
   private requireMobileDevice(deviceId: string): void {
-    if (this.runtimeRpc.getDeviceRegistry()?.getDevice(deviceId)?.scope !== 'mobile') {
+    if (!this.runtimeRpc.isRelayClientDevice(deviceId)) {
       throw new Error('mobile_device_not_found')
     }
   }
@@ -275,8 +280,7 @@ export class DesktopRelayService {
       this.revokeOutbox.remove(item.reqId)
       this.refreshDemand()
     } catch {
-      // Why: the durable item is the source of truth; reconnecting the same
-      // account/control retries this stable reqId without delaying local revoke.
+      // Durable revoke reqId survives reconnect; remote retry must not delay local revocation.
     }
   }
 
@@ -291,8 +295,8 @@ export class DesktopRelayService {
     }
   }
 
-  private async requireActiveBroker(waitMs: number): Promise<RelaySessionBroker> {
-    const readiness = await this.coordinator.waitForReadiness(waitMs)
+  private async requireActiveBroker(waitMs: number, recover = true): Promise<RelaySessionBroker> {
+    const readiness = await this.coordinator.waitForReadiness(waitMs, recover)
     if (readiness.ready && readiness.broker instanceof RelaySessionBroker) {
       return readiness.broker
     }
@@ -301,24 +305,23 @@ export class DesktopRelayService {
     )
   }
 
-  private refreshDemand(): void {
+  private refreshDemand(background = false): void {
     if (this.stopped) {
       return
     }
-    if (!this.livenessTimer) {
-      this.livenessTimer = setInterval(() => this.ensureLive(), RELAY_LIVENESS_INTERVAL_MS)
-    }
-    if (this.demandExpiryTimer) {
-      clearTimeout(this.demandExpiryTimer)
-      this.demandExpiryTimer = null
-    }
-    this.coordinator.reconcile()
+    this.livenessTimer ??= setInterval(() => {
+      if (!isBackgroundRefreshSuspended()) {
+        this.ensureLive()
+      }
+    }, RELAY_LIVENESS_INTERVAL_MS)
+    clearTimeout(this.demandExpiryTimer ?? undefined)
+    this.demandExpiryTimer = null
+    this.coordinator.reconcile(background)
     const expiresAt = this.demandLedger.nextPendingExpiry()
     if (expiresAt !== null) {
-      // Why: an unscanned QR must stop holding a standing control when its
-      // server invite expires, even if no renderer survives to report closure.
+      // Expired unscanned invites must release standing control even without a surviving renderer.
       const delay = Math.max(1, expiresAt - Date.now() + 1)
-      this.demandExpiryTimer = setTimeout(() => this.refreshDemand(), delay)
+      this.demandExpiryTimer = setTimeout(() => this.refreshDemand(true), delay)
     }
   }
 }

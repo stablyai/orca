@@ -1,6 +1,7 @@
+import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import { callRuntimeRpc } from '../../../../runtime/runtime-rpc-client'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import {
   buildRuntimeWorktreeCreateParams,
   type CreateWorktreeCallOptions,
@@ -15,7 +16,7 @@ export async function adoptRuntimeProvisionedRoot(
   attempt: WorktreeCreateAttempt,
   provisionedRoot: NonNullable<CreateWorktreeCallOptions['provisionedRoot']>
 ): Promise<CreateWorktreeResult> {
-  const result = await callRuntimeRpc<CreateWorktreeResult>(
+  const result = await callRuntimeRpc<RpcResultByMethod['worktree.adoptProvisionedRoot']>(
     target,
     'worktree.adoptProvisionedRoot',
     {

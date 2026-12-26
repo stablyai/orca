@@ -1,34 +1,66 @@
-import type { RuntimeFileOpenPosition } from '../../../shared/runtime-file-contracts'
-import { listFilesystemMarkdownDocuments } from '../../providers/filesystem-markdown-listing'
-import type { MarkdownDocument } from '../../../shared/filesystem-entry-types'
+import type {
+  RuntimeFileOpenPosition,
+  RuntimeFileOpenResult
+} from '../../../shared/file-access/runtime-editor-file-open'
+import { listFilesystemMarkdownDocuments } from '../../providers/filesystem/markdown-listing'
+import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import {
   validatePathExistenceBatch,
   type PathExistenceResult
-} from '../../../shared/path-existence-batch'
-import { readRuntimeFilePathExistence } from './file-path-existence'
+} from '../../../shared/file-access/path-existence-batch'
+import { readHostFilePathsExistence, readRuntimeFilePathExistence } from './file-path-existence'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
 import {
   isMobileBinaryPath,
   isMobileMarkdownPath,
   isSafeMobileRelativePath,
   isMobilePreviewableImagePath
 } from './mobile-file-kind'
+import { findTaskFolderGitMemberForPath } from '../../../shared/project/task-folder/task-folder-git-member-path'
+import type { Worktree } from '../../../shared/worktree/types'
 import type { RuntimeFileCommandHost } from './file-command-host'
-import type { RuntimeFileOpenResult } from '../../../shared/runtime-types'
-import type { RuntimeNavigationTarget } from '../../../shared/runtime-navigation'
-import { joinWorktreeRelativePath } from '../runtime-relative-paths'
-import { isENOENT } from '../../ipc/filesystem-path-containment'
+import { hasDiffAtPath, readTrackedDiffPath } from './tracked-diff-path'
+import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
+import {
+  isENOENT,
+  isPathAbsentError
+} from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   requireRuntimeFileProvider,
+  requireRuntimeReadFileProvider,
   resolveFileExplorerPath,
-  resolveFileExplorerPaths
+  resolveFileExplorerPaths,
+  runtimeFileRouteForTarget
 } from './file-target'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
-import type { FileStat } from '../../providers/filesystem-provider-contract'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { FileStat } from '../../providers/filesystem/provider-contract'
+import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-wsl-background-read-gate'
 
 type RuntimeFileAccessHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget' | 'openFile' | 'openDiff'
+  'requireStore' | 'resolveRuntimeFileTarget' | 'resolveRuntimeGitTarget' | 'openFile' | 'openDiff'
 >
+
+// Keep existing anchor-relative callers working while accepting member-qualified task paths.
+function editorFilePath(
+  worktree: Worktree,
+  relativePath: string,
+  allowTaskFolderMembers: boolean
+): string {
+  if (allowTaskFolderMembers && worktree.taskFolderRoot) {
+    const candidate = joinWorktreeRelativePath(worktree.taskFolderRoot, relativePath)
+    if (findTaskFolderGitMemberForPath(worktree.taskFolderMembers, candidate)) {
+      return candidate
+    }
+  }
+  return joinWorktreeRelativePath(worktree.path, relativePath)
+}
 
 export class RuntimeFileAccess {
   constructor(private readonly host: RuntimeFileAccessHost) {}
@@ -37,7 +69,8 @@ export class RuntimeFileAccess {
     worktreeSelector: string,
     relativePath: string,
     navigation?: RuntimeNavigationTarget,
-    position?: RuntimeFileOpenPosition
+    position?: RuntimeFileOpenPosition,
+    allowTaskFolderMembers = false
   ): Promise<RuntimeFileOpenResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const { worktree } = target
@@ -51,9 +84,9 @@ export class RuntimeFileAccess {
         : isMobileMarkdownPath(relativePath)
           ? 'markdown'
           : 'text'
-    // Why: `kind` only describes the file; the desktop editor opens binaries (e.g. PDFs) like the File Explorer.
-    const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    // Why: CLI/agents treat opened:true as success; stat first so missing paths and directories fail the RPC instead of opening a ghost tab.
+    // File kind does not limit the desktop editor: binaries such as PDFs can open too.
+    const filePath = editorFilePath(worktree, relativePath, allowTaskFolderMembers)
+    // Reject missing paths/directories before clients treat opened:true as success.
     await this.assertOpenTargetIsFile(filePath, target)
     await this.host.openFile(
       worktree.id,
@@ -86,30 +119,67 @@ export class RuntimeFileAccess {
 
   async openMobileDiff(
     worktreeSelector: string,
-    relativePath: string,
+    requestedPath: string,
     staged: boolean,
-    navigation?: RuntimeNavigationTarget
+    navigation?: RuntimeNavigationTarget,
+    oldPath?: string,
+    allowTaskFolderMembers = false,
+    matchTrackedLetterCase = false
   ): Promise<RuntimeFileOpenResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const { worktree } = target
-    if (!isSafeMobileRelativePath(relativePath)) {
+    if (!isSafeMobileRelativePath(requestedPath)) {
       throw new Error('invalid_relative_path')
     }
+    if (oldPath !== undefined && !isSafeMobileRelativePath(oldPath)) {
+      throw new Error('invalid_relative_path')
+    }
+    // A staged read finds the tracked spelling itself, and only when both sides are missing.
+    const relativePath =
+      matchTrackedLetterCase && !staged
+        ? await readTrackedDiffPath(
+            this.host,
+            worktreeSelector,
+            editorFilePath(worktree, requestedPath, allowTaskFolderMembers),
+            requestedPath
+          )
+        : requestedPath
     const kind = isMobileBinaryPath(relativePath)
       ? 'binary'
       : isMobileMarkdownPath(relativePath)
         ? 'markdown'
         : 'text'
-    const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    this.host.openDiff(
+    const filePath = editorFilePath(worktree, relativePath, allowTaskFolderMembers)
+    await this.assertDiffTargetExists(worktreeSelector, filePath, relativePath, target)
+    await this.host.openDiff(
       worktree.id,
       filePath,
       relativePath,
       staged,
       runtimeOwnerForTarget(target),
-      navigation
+      navigation,
+      ...(oldPath ? ([oldPath] as const) : [])
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
+  }
+
+  // A deleted file still has a diff, so only a path Git reports no change for is missing.
+  private async assertDiffTargetExists(
+    worktreeSelector: string,
+    filePath: string,
+    relativePath: string,
+    target: { executionHostId: ExecutionHostId }
+  ): Promise<void> {
+    try {
+      await requireRuntimeFileProvider(target, this.host).stat(filePath)
+    } catch (error) {
+      if (
+        isPathAbsentError(error) &&
+        !(await hasDiffAtPath(this.host, worktreeSelector, filePath, relativePath))
+      ) {
+        throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
+      }
+    }
   }
 
   async listRuntimeMarkdownDocuments(worktreeSelector: string): Promise<MarkdownDocument[]> {
@@ -122,23 +192,58 @@ export class RuntimeFileAccess {
 
   async pathsExistRuntimeFiles(
     worktreeSelector: string,
-    relativePaths: string[]
+    relativePaths: string[],
+    options: { allowProjectFolderLinks?: boolean } = {}
   ): Promise<PathExistenceResult[]> {
     validatePathExistenceBatch(relativePaths)
     const targets = await resolveFileExplorerPaths(this.host, worktreeSelector, relativePaths)
-    return readRuntimeFilePathExistence(targets, this.host)
+    // Link checks on render and retry timers: never start a stopped WSL distro.
+    if (targets[0]) {
+      await assertRuntimeReadWslDistroRunning(targets[0])
+    }
+    return readRuntimeFilePathExistence(targets, this.host, options)
+  }
+
+  async hostPathsExistRuntimeFiles(
+    worktreeSelector: string,
+    paths: string[],
+    options: { filesOnly?: boolean } = {}
+  ): Promise<PathExistenceResult[]> {
+    validatePathExistenceBatch(paths)
+    this.host.requireStore()
+    const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+    if (runtimeFileRouteForTarget(target).kind === 'ssh') {
+      throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
+    }
+    if (paths.length === 0) {
+      return []
+    }
+    const wsl = parseWslPath(target.worktree.path)
+    // Link checks on render and retry timers: never start a stopped WSL distro.
+    if (wsl) {
+      await assertRuntimeReadWslDistroRunning(target)
+    }
+    return readHostFilePathsExistence(paths, {
+      worktreePath: target.worktree.path,
+      wslDistro: wsl?.distro ?? null,
+      filesOnly: options.filesOnly === true
+    })
   }
 
   async statRuntimeFile(
     worktreeSelector: string,
-    relativePath: string
-  ): Promise<{ size: number; isDirectory: boolean; mtime: number; ctime?: number }> {
+    relativePath: string,
+    options: { allowProjectFolderLinks?: boolean } = {}
+  ): Promise<PathStat & { ctime?: number }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
-    const fileStat = await requireRuntimeFileProvider(target, this.host).stat(target.path)
+    const fileStat = await requireRuntimeReadFileProvider(target, this.host, options).stat(
+      target.path
+    )
     return {
       size: fileStat.size,
       isDirectory: fileStat.type === 'directory',
       mtime: fileStat.mtime,
+      mode: fileStat.mode,
       ...(fileStat.ctimeMs === undefined ? {} : { ctime: fileStat.ctimeMs })
     }
   }

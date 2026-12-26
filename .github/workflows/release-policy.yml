@@ -22,9 +22,10 @@ jobs:
       # Why: release events run this file from the tagged commit, so load the module from the same commit.
       - uses: actions/checkout@v6
         with:
+          filter: blob:none
           sparse-checkout: |
-            config/scripts/release-policy.mjs
-            config/scripts/release-tag-patterns.mjs
+            config/scripts/release/workflow-contracts/release-policy.mjs
+            config/scripts/release/versioning/release-tag-patterns.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Enforce release policy
@@ -33,6 +34,6 @@ jobs:
           script: |
             const { pathToFileURL } = await import("node:url")
             const { enforceReleasePolicy } = await import(
-              pathToFileURL(`${process.env.GITHUB_WORKSPACE}/config/scripts/release-policy.mjs`).href
+              pathToFileURL(`${process.env.GITHUB_WORKSPACE}/config/scripts/release/workflow-contracts/release-policy.mjs`).href
             )
             await enforceReleasePolicy({ github, context, core })

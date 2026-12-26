@@ -1,8 +1,11 @@
 import { useCallback } from 'react'
 import type React from 'react'
-import type { DiffSection } from '../../diff-section-types'
-import { removeDiffSectionMeasuredHeight } from '../../diff-section-height-cache'
-import { shouldRequestCombinedDiffSectionLoad } from './combined-diff-section-load-state'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-section-height-cache'
+import {
+  hasUnsavedEdit,
+  shouldRequestCombinedDiffSectionLoad
+} from './combined-diff-section-load-state'
 import {
   COMBINED_DIFF_SECTION_RELOAD_COALESCE_MS,
   type CombinedDiffSectionLoadRegistry
@@ -10,7 +13,7 @@ import {
 
 export type CombinedDiffSectionRetryActions = {
   ensureSectionLoaded: (index: number) => void
-  requestSectionReload: (index: number) => void
+  requestSectionReload: (index: number, pinnedIndexOid?: string) => void
   retrySection: (index: number) => void
 }
 
@@ -29,6 +32,7 @@ export function useCombinedDiffSectionRetry({
     loadSchedulerRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     reloadTimersRef,
     renderedIndicesRef,
     requestSectionReloadRef,
@@ -42,9 +46,9 @@ export function useCombinedDiffSectionRetry({
       const collapsed = sectionsRef.current[index]?.collapsed ?? false
       loadedIndicesRef.current.delete(index)
       loadingIndicesRef.current.delete(index)
+      pendingIndexOidReloadsRef.current.delete(index)
       invalidateViewStateCache()
-      // Why: reloading one section must not bump the global generation — that is part of
-      // the virtualizer item key, so it would remount every rendered Monaco editor (STA-3420).
+      // Use per-section tokens: global generation is in virtualizer keys and would remount every visible Monaco editor.
       sectionLoadTokensRef.current.set(index, (sectionLoadTokensRef.current.get(index) ?? 0) + 1)
       const coalesced = reloadTimersRef.current.get(index)
       if (coalesced !== undefined) {
@@ -59,7 +63,7 @@ export function useCombinedDiffSectionRetry({
                 ...section,
                 loading: !collapsed,
                 error: undefined,
-                // Why: a retry refetches from disk, so it also discards edits a refused save kept.
+                // Retry explicitly refetches disk and discards edits retained after a refused save.
                 dirty: false,
                 saveConflict: undefined,
                 diffResult: null,
@@ -81,6 +85,7 @@ export function useCombinedDiffSectionRetry({
       loadSchedulerRef,
       loadedIndicesRef,
       loadingIndicesRef,
+      pendingIndexOidReloadsRef,
       reloadTimersRef,
       sectionLoadTokensRef,
       sectionsRef,
@@ -90,31 +95,39 @@ export function useCombinedDiffSectionRetry({
   )
   retrySectionRef.current = retrySection
 
-  // Why: invalidation (rebase/commit/external write) revalidates in place — it must not tear the
-  // section down first. Clearing content up front forces a Monaco remodel even when the refetched
-  // diff is identical, which is what wedged the renderer during a rebase (STA-3420).
+  // Revalidate in place; clearing content first rebuilds Monaco even for identical refetches and stalls rebases.
   const requestSectionReload = useCallback(
-    (index: number): void => {
+    (index: number, pinnedIndexOid?: string): void => {
       const section = sectionsRef.current[index]
-      if (!section || section.dirty) {
+      if (!section) {
         return
+      }
+      if (hasUnsavedEdit(section)) {
+        // Disk changed under the edit; reload once the edit is gone (see use-combined-diff-stale-baseline-refresh).
+        if (!section.baselineStale) {
+          setSections((prev) =>
+            prev.map((item, i) => (i === index ? { ...item, baselineStale: true } : item))
+          )
+        }
+        return
+      }
+      if (pinnedIndexOid === undefined) {
+        pendingIndexOidReloadsRef.current.delete(index)
+      } else {
+        pendingIndexOidReloadsRef.current.set(index, pinnedIndexOid)
       }
       loadedIndicesRef.current.delete(index)
       invalidateViewStateCache()
       sectionLoadTokensRef.current.set(index, (sectionLoadTokensRef.current.get(index) ?? 0) + 1)
       if (loadingIndicesRef.current.has(index)) {
-        // Why: the in-flight load now carries a stale token, so it re-drives this reload when it
-        // settles. Scheduling one here would fetch the same large diff a second time.
+        // The stale in-flight token schedules its reload on settlement; another schedule here would duplicate the fetch.
         return
       }
       if (section.collapsed || !renderedIndicesRef.current.has(index)) {
-        // Why: a rebase invalidates every touched path at once. Refetching off-screen sections is
-        // unbounded work nobody can see; the row reloads on mount once it scrolls into view.
+        // Refetch only visible expanded rows; rebases invalidate many paths, and offscreen rows reload when mounted.
         return
       }
-      // Why: a rebase touches the same path many times over a few seconds. Without coalescing
-      // each touch refetches a whole diff, and the payload churn alone stalls the renderer.
-      // Never push an armed reload back: sustained writes would otherwise starve it.
+      // Coalesce repeated path writes without postponing an armed timer, or sustained writes would starve reloads.
       if (reloadTimersRef.current.has(index)) {
         return
       }
@@ -122,7 +135,7 @@ export function useCombinedDiffSectionRetry({
         index,
         window.setTimeout(() => {
           reloadTimersRef.current.delete(index)
-          loadSchedulerRef.current.rerequest(index)
+          loadSchedulerRef.current.rerequest(index, { viewportOnly: true })
         }, COMBINED_DIFF_SECTION_RELOAD_COALESCE_MS)
       )
     },
@@ -131,10 +144,12 @@ export function useCombinedDiffSectionRetry({
       loadSchedulerRef,
       loadedIndicesRef,
       loadingIndicesRef,
+      pendingIndexOidReloadsRef,
       reloadTimersRef,
       renderedIndicesRef,
       sectionLoadTokensRef,
-      sectionsRef
+      sectionsRef,
+      setSections
     ]
   )
   requestSectionReloadRef.current = requestSectionReload

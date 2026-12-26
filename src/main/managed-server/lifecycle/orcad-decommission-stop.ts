@@ -1,37 +1,33 @@
-/**
- * Settling a dispatched decommission stop: proven exit, a clean cancellation, or a fence.
- *
- * Used by the decommission and by its crash recovery, so both read the host the same way. A
- * lost answer is `unverifiable`, never exit; cancelling is how a stop that did not finish is
- * withdrawn, and only an orcad-confirmed cancellation lets the fence go.
- */
+// Lost stop answers are unverifiable; only confirmed exit or cancellation releases the fence.
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import {
   cancelRemoteOrcadManagedStop,
-  completeRemoteOrcadManagedStop
+  completeRemoteOrcadManagedStop,
+  OrcadManagedStopDispatchExpiredError
 } from './orcad-managed-remote-stop'
-import type { OrcadSlotOptions } from '../../ssh/orcad-recovery-slot'
+import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type {
   OrcadDaemonRetirementVerdict,
   OrcadManagedStopRequest
-} from '../../../shared/orcad-stop-request'
-import { errorMessage } from '../../../shared/error-message'
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { errorMessage } from '../../../shared/errors/error-message'
 
-export type OrcadDecommissionStopSettlement =
+type OrcadDecommissionStopSettlement =
   | { state: 'exited'; retirement: OrcadDaemonRetirementVerdict }
-  /** orcad never acted on the request and keeps serving; the verdict says why it was withdrawn. */
+  /** Confirmed cancellation leaves the incumbent serving. */
   | { state: 'withdrawn'; verdict: 'live' | 'unverifiable'; reason: string }
-  /** orcad began stopping, or the host could not say: the fence must stay. */
+  /** Stop underway or unconfirmed; retain the fence. */
   | { state: 'unsettled'; verdict: 'live' | 'unverifiable'; reason: string }
 
 export async function settleOrcadDecommissionStop(
   options: OrcadSlotOptions,
-  request: OrcadManagedStopRequest
+  request: OrcadManagedStopRequest,
+  stillFenced?: () => boolean
 ): Promise<OrcadDecommissionStopSettlement> {
   let verdict: 'live' | 'unverifiable'
   let reason: string
   try {
-    const completion = await completeRemoteOrcadManagedStop(options, request)
+    const completion = await completeRemoteOrcadManagedStop(options, request, stillFenced)
     if (completion.verdict === 'exited') {
       // A completion without a recorded outcome proves exit but not retirement.
       return { state: 'exited', retirement: completion.retirement ?? 'unverifiable' }
@@ -39,6 +35,9 @@ export async function settleOrcadDecommissionStop(
     verdict = completion.verdict
     reason = `orcad ${request.version} did not exit (${completion.verdict}).`
   } catch (error) {
+    if (error instanceof OrcadManagedStopDispatchExpiredError) {
+      return { state: 'withdrawn', verdict: 'unverifiable', reason: error.message }
+    }
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
@@ -69,4 +68,15 @@ export async function settleOrcadDecommissionStop(
       reason: `${reason} Withdrawing the request gave no verifiable answer: ${errorMessage(error)}`
     }
   }
+}
+
+/** Completion can publish. Recovery first arbitrates with the listener over an unclaimed intent. */
+export async function recoverFencedOrcadStop(
+  options: OrcadSlotOptions,
+  request: OrcadManagedStopRequest
+): Promise<OrcadDecommissionStopSettlement> {
+  const cancellation = await cancelRemoteOrcadManagedStop(options, request)
+  return cancellation.outcome === 'canceled'
+    ? { state: 'withdrawn', verdict: 'live', reason: 'The unclaimed stop was withdrawn.' }
+    : settleOrcadDecommissionStop(options, request)
 }

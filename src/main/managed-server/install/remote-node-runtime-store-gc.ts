@@ -1,17 +1,5 @@
-/**
- * Collects the shared `~/.orca-remote/runtimes/node-<sha256>/` store (design D5 GC).
- *
- * A runtime is deleted only when all of these hold: no retained directory references it
- * (`.runtime-node` or `.runtime-ref-node-<sha>`), it is neither a pin this client runs nor the
- * newest other verified runtime (keep two), and a process check ran and found nothing executing
- * from it. Process evidence can only add holds; a scan that could not run keeps everything.
- *
- * Legacy `relay-*` / `orcad-*` directories are read for references and reported as
- * diagnostics, never deleted here (design D10 two-step hand-over).
- *
- * The pass runs only while it holds the store lock that promotion takes, so a runtime cannot be
- * published and collected at once; a busy lock skips the pass rather than waiting.
- */
+// Promotion and GC share a lock; uncertain process evidence retains every runtime.
+// Legacy version directories supply references and diagnostics but are never deleted here.
 import { randomInt } from 'node:crypto'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { RUNTIME_STORE_STAGE_PREFIX } from './orcad-remote-node-runtime'
@@ -21,13 +9,15 @@ import {
   RUNTIME_STORE_ENTRY_NAME,
   RUNTIME_STORE_TOMBSTONE_NAME,
   RUNTIME_STORE_TOMBSTONE_PREFIX,
-  type RuntimeStoreInventory
+  runtimeStoreInventoryCommand,
+  type RuntimeStoreInventory,
+  type RuntimeStoreInventoryOptions
 } from './remote-node-runtime-store-inventory'
 import {
   remoteNodeRuntimeStoreDir,
   tryWithRuntimeStoreLock
 } from './remote-node-runtime-store-lock'
-import { quotePosixShell } from '../../../shared/shell-argument-quoting'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination
@@ -37,12 +27,12 @@ import {
   moveRemoteTreeCommand,
   removeRemoteTreeCommand,
   restoreRemoteTreeCommand
-} from '../../ssh/ssh-remote-commands'
+} from '../../ssh/remote-exec/ssh-remote-commands'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
   type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
+} from '../../ssh/remote-host/ssh-remote-platform'
 import {
   hostRuntimeStoreInventoryCommand,
   windowsSweepStaleRuntimeStagesCommand
@@ -51,15 +41,12 @@ import {
 const MAX_REMOVALS_PER_PASS = 8
 const ABANDONED_TOMBSTONE_MS = 30 * 60_000
 
-export type RuntimeStoreGcPlan = {
-  /** `node-<sha>` entries to rename away and delete. */
+type RuntimeStoreGcPlan = {
   remove: string[]
-  /** Abandoned tombstones whose runtime is still unwanted. */
   purgeTombstones: string[]
   kept: string[]
 }
 
-/** Why a sha must stay, or null when nothing holds it. */
 function holdReason(
   sha: string,
   inventory: RuntimeStoreInventory,
@@ -86,7 +73,7 @@ export function planRuntimeStoreGc(
   now: number = Date.now()
 ): RuntimeStoreGcPlan {
   const pins = new Set(currentPins)
-  // Keep two: the pin this client runs and the newest other verified runtime (the previous pin).
+  // Retain the newest verified non-current runtime as a previous-pin fallback.
   const previous = inventory.verifiedNewestFirst
     .map((name) => RUNTIME_STORE_ENTRY_NAME.exec(name)?.[1])
     .find((sha): sha is string => !!sha && !pins.has(sha))
@@ -98,7 +85,7 @@ export function planRuntimeStoreGc(
   for (const name of inventory.entries) {
     const entry = RUNTIME_STORE_ENTRY_NAME.exec(name)
     if (entry) {
-      // Unverified means mid-promotion or torn; the installer, not GC, owns that state.
+      // Installers own unverified runtimes, whether mid-promotion or torn.
       const idle = verified.has(name) && holdReason(entry[1], inventory, pins) === null
       if (idle && plan.remove.length < MAX_REMOVALS_PER_PASS) {
         plan.remove.push(name)
@@ -119,7 +106,7 @@ export function planRuntimeStoreGc(
   return plan
 }
 
-export type RuntimeStoreGcResult =
+type RuntimeStoreGcResult =
   | { state: 'skipped'; reason: string }
   | {
       state: 'collected'
@@ -131,11 +118,7 @@ export type RuntimeStoreGcResult =
 
 const SWEPT_STAGE = 'SWEPT'
 
-/**
- * Removes upload stages nothing has written to within the install lock's stale rule. Why file
- * mtimes and not the directory's: an upload in flight keeps rewriting its archive, not the dir.
- * A `find` that cannot answer keeps the stage.
- */
+/** File mtimes reveal active uploads; directory mtimes alone do not. Failed listings keep stages. */
 export function sweepStaleRuntimeStagesCommand(
   storeDir: string,
   host?: RemoteHostPlatform
@@ -169,20 +152,18 @@ function exec(
   command: string,
   signal?: AbortSignal
 ): Promise<string> {
-  // Why unwrapped on Windows: these are already self-contained powershell.exe command lines.
   return execCommand(conn, command, { wrapCommand: !isWindowsRemoteHost(host), signal })
 }
 
-async function readInventory(
+/** Null on a confirmed failure; an unconfirmed termination stops the caller's cleanup chain. */
+async function execOrNull(
   conn: RemoteInstallTransport,
   host: RemoteHostPlatform,
-  remoteHome: string,
+  command: string,
   signal?: AbortSignal
-): Promise<RuntimeStoreInventory | null> {
+): Promise<string | null> {
   try {
-    return parseRuntimeStoreInventory(
-      await exec(conn, host, hostRuntimeStoreInventoryCommand(host, remoteHome), signal)
-    )
+    return await exec(conn, host, command, signal)
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {
       throw err
@@ -191,10 +172,21 @@ async function readInventory(
   }
 }
 
-/**
- * One pass over the runtime store. Confirmed failures keep the runtime and end quietly; an
- * unconfirmed SSH termination is rethrown so the caller stops its cleanup chain.
- */
+async function readInventory(
+  conn: RemoteInstallTransport,
+  host: RemoteHostPlatform,
+  remoteHome: string,
+  signal?: AbortSignal,
+  inventoryOptions?: RuntimeStoreInventoryOptions
+): Promise<RuntimeStoreInventory | null> {
+  const command = isWindowsRemoteHost(host)
+    ? hostRuntimeStoreInventoryCommand(host, remoteHome)
+    : runtimeStoreInventoryCommand(host, remoteHome, inventoryOptions)
+  const output = await execOrNull(conn, host, command, signal)
+  return output === null ? null : parseRuntimeStoreInventory(output)
+}
+
+/** Confirmed failures retain runtimes; unconfirmed termination stops the caller's cleanup chain. */
 export async function gcRemoteNodeRuntimeStore(
   conn: RemoteInstallTransport,
   host: RemoteHostPlatform,
@@ -219,20 +211,14 @@ async function collectHoldingStoreLock(
   store: string,
   options: { currentPins: readonly string[]; signal?: AbortSignal }
 ): Promise<RuntimeStoreGcResult> {
-  const sweptStages = await exec(
-    conn,
-    host,
-    sweepStaleRuntimeStagesCommand(store, host),
-    options.signal
+  const sweptStages = parseSweptRuntimeStages(
+    (await execOrNull(conn, host, sweepStaleRuntimeStagesCommand(store, host), options.signal)) ??
+      ''
   )
-    .then(parseSweptRuntimeStages)
-    .catch((error: unknown) => {
-      if (isUnconfirmedSshCommandTermination(error)) {
-        throw error
-      }
-      return []
-    })
-  const inventory = await readInventory(conn, host, remoteHome, options.signal)
+  const inventory = await readInventory(conn, host, remoteHome, options.signal, {
+    currentPins: options.currentPins,
+    skipProcessesWhenNoCandidates: true
+  })
   if (!inventory) {
     return { state: 'skipped', reason: 'runtime store inventory was unverifiable' }
   }
@@ -246,7 +232,16 @@ async function collectHoldingStoreLock(
       removed.push(name)
     }
   }
+  // Putting a renamed runtime back is bookkeeping: it must finish even when the collection is cancelled.
+  const cleanup = conn.cleanupTransport
+  const putBack = (tombstone: string, entryDir: string): Promise<void> =>
+    restoreTree(cleanup ?? conn, host, tombstone, entryDir, cleanup ? undefined : options.signal)
+  const cancelled = (): boolean => !!(options.signal?.aborted || conn.operationSignal?.aborted)
   for (const name of plan.remove) {
+    if (cancelled()) {
+      kept.push(name)
+      continue
+    }
     const sha = RUNTIME_STORE_ENTRY_NAME.exec(name)?.[1] ?? ''
     const entryDir = joinRemotePath(host, store, name)
     const tombstone = joinRemotePath(
@@ -255,19 +250,22 @@ async function collectHoldingStoreLock(
       `${RUNTIME_STORE_TOMBSTONE_PREFIX}${name}.${randomInt(1, 2 ** 47)}.${Date.now()}`
     )
     if (!(await moveTree(conn, host, entryDir, tombstone, options.signal))) {
+      if (cleanup) {
+        // A cancelled rename may have happened before its answer was lost.
+        await putBack(tombstone, entryDir)
+      }
       kept.push(name)
       continue
     }
-    // Why recheck after the rename: an installer that saw this runtime present may be writing
-    // its reference now; restoring is the only outcome that leaves its slot launchable.
+    // Installers may write references after our first scan; restore renamed runtimes they now need.
     const recheck = await readInventory(conn, host, remoteHome, options.signal).catch(
       async (err: unknown) => {
-        await restoreTree(conn, host, tombstone, entryDir, options.signal).catch(() => {})
+        await putBack(tombstone, entryDir).catch(() => {})
         throw err
       }
     )
     if (!recheck || holdReason(sha, recheck, new Set(options.currentPins)) !== null) {
-      await restoreTree(conn, host, tombstone, entryDir, options.signal)
+      await putBack(tombstone, entryDir)
       kept.push(name)
       continue
     }
@@ -297,17 +295,8 @@ async function moveTree(
   destination: string,
   signal?: AbortSignal
 ): Promise<boolean> {
-  try {
-    return (
-      (await exec(conn, host, moveRemoteTreeCommand(host, source, destination), signal)).trim() ===
-      'MOVED'
-    )
-  } catch (err) {
-    if (isUnconfirmedSshCommandTermination(err)) {
-      throw err
-    }
-    return false
-  }
+  const command = moveRemoteTreeCommand(host, source, destination)
+  return (await execOrNull(conn, host, command, signal))?.trim() === 'MOVED'
 }
 
 async function restoreTree(
@@ -317,13 +306,7 @@ async function restoreTree(
   entryDir: string,
   signal?: AbortSignal
 ): Promise<void> {
-  await exec(conn, host, restoreRemoteTreeCommand(host, tombstone, entryDir), signal).catch(
-    (err) => {
-      if (isUnconfirmedSshCommandTermination(err)) {
-        throw err
-      }
-    }
-  )
+  await execOrNull(conn, host, restoreRemoteTreeCommand(host, tombstone, entryDir), signal)
 }
 
 async function removeTree(
@@ -332,13 +315,5 @@ async function removeTree(
   path: string,
   signal?: AbortSignal
 ): Promise<boolean> {
-  try {
-    await exec(conn, host, removeRemoteTreeCommand(host, path), signal)
-    return true
-  } catch (err) {
-    if (isUnconfirmedSshCommandTermination(err)) {
-      throw err
-    }
-    return false
-  }
+  return (await execOrNull(conn, host, removeRemoteTreeCommand(host, path), signal)) !== null
 }

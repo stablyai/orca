@@ -1,10 +1,11 @@
+import { StringDecoder } from 'node:string_decoder'
 import type { ChildProcess } from 'node:child_process'
 import type { SystemSshCommandChannel } from './system-ssh-command'
 
 export type ProcessResult = { label: string; stderr: string }
 
 /** OpenSSH's own exit status for a connection-level failure, never the remote command's. */
-const SYSTEM_SSH_TRANSPORT_EXIT_CODE = 255
+export const SYSTEM_SSH_TRANSPORT_EXIT_CODE = 255
 
 export class SystemSshCommandExitError extends Error {
   constructor(
@@ -18,21 +19,7 @@ export class SystemSshCommandExitError extends Error {
   }
 }
 
-/** The remote command, not OpenSSH, produced this exit. */
-export function isHostAnsweredSystemSshExit(err: unknown): err is SystemSshCommandExitError {
-  return (
-    err instanceof SystemSshCommandExitError &&
-    err.exitCode !== null &&
-    err.exitCode !== SYSTEM_SSH_TRANSPORT_EXIT_CODE
-  )
-}
-
-/**
- * `timeoutMs` bounds a remote consumer that never returns. Windows PowerShell 5.1 cannot drain a
- * large redirected stdin over a non-pty ssh exec (#16432): the remote process stays alive at idle
- * CPU, writes nothing, and never closes — so without a bound this promise is simply never settled
- * and the caller waits forever with no error to show.
- */
+/** Bound hung remote consumers: PowerShell 5.1 can lose redirected stdin/EOF on an empty-pipe read at any size (#16432). */
 export function waitForChannelClose(
   channel: SystemSshCommandChannel,
   label: string,
@@ -40,6 +27,7 @@ export function waitForChannelClose(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let stderr = ''
+    const stderrDecoder = new StringDecoder('utf8')
     let timer: ReturnType<typeof setTimeout> | null = null
     const cleanup = (): void => {
       if (timer) {
@@ -56,8 +44,7 @@ export function waitForChannelClose(
     }
     if (timeoutMs !== undefined) {
       timer = setTimeout(() => {
-        // Settle before closing: the close we request would otherwise come back as a SIGTERM
-        // failure and mask the timeout, which is the only diagnosis a wedged remote gives.
+        // Reject before close so its SIGTERM result cannot mask the diagnostic timeout.
         settle(
           reject,
           new Error(
@@ -69,12 +56,13 @@ export function waitForChannelClose(
       timer.unref?.()
     }
     const onStderrData = (data: Buffer): void => {
-      stderr += data.toString('utf-8')
+      stderr += stderrDecoder.write(data)
     }
     const onError = (err: Error): void => {
       settle(reject, err)
     }
     const onClose = (code: number | null, signal?: NodeJS.Signals | null): void => {
+      stderr += stderrDecoder.end()
       if (code !== 0) {
         settle(reject, new SystemSshCommandExitError(label, code, stderr, signal))
         return
@@ -96,6 +84,7 @@ export function waitForProcess(
 ): Promise<ProcessResult> {
   return new Promise((resolve, reject) => {
     let stderr = ''
+    const stderrDecoder = new StringDecoder('utf8')
     const cleanup = (): void => {
       proc.stderr?.off('data', onStderrData)
       proc.off('error', onError)
@@ -106,12 +95,13 @@ export function waitForProcess(
       fn(val as never)
     }
     const onStderrData = (data: Buffer): void => {
-      stderr += data.toString('utf-8')
+      stderr += stderrDecoder.write(data)
     }
     const onError = (err: Error): void => {
       settle(reject, err)
     }
     const onClose = (code: number | null, signal?: NodeJS.Signals | null): void => {
+      stderr += stderrDecoder.end()
       if (code !== 0) {
         settle(
           reject,
@@ -155,14 +145,12 @@ export async function awaitWithSystemSshAbort<T>(
     abortReject = reject
   })
   const abort = (): void => {
-    // Why: abort is connection teardown; do not wait for stubborn system ssh/tar
-    // children to emit close after we've already signaled them.
+    // Abort connection teardown without waiting indefinitely for signalled ssh/tar children.
     abortChildren()
     suppressLateOperationError = true
     abortReject?.(
       Object.assign(createAbortError(), {
-        // The child was signaled, but this fast abort path intentionally does
-        // not wait for process exit; callers holding remote locks must retain them.
+        // No exit proof on fast abort; callers must retain remote locks.
         sshChannelCloseConfirmed: false
       })
     )

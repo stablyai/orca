@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream'
+import { StringDecoder } from 'node:string_decoder'
 import type {
   RemoteCommandChannel,
   RemoteInstallTransport
@@ -6,14 +7,17 @@ import type {
 import { createSshOperationAbortError, type SshExecOptions } from '../connection/ssh-exec-options'
 import {
   REMOTE_COMMAND_DECODER_UNAVAILABLE,
-  REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT
-} from '../ssh-posix-command-wrapper'
+  REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT,
+  REMOTE_COMMAND_STDIN_INCOMPLETE,
+  REMOTE_COMMAND_STDIN_INCOMPLETE_EXIT
+} from './ssh-posix-command-wrapper'
 import {
   redactRelayInstallMarkerError,
   redactRelayInstallMarkerTokens
 } from '../../managed-server/install/remote-install-marker'
 import type { SystemSshCommandChannel } from '../system-transport/system-ssh-command'
-import { buildPosixStdoutFence } from '../../../shared/posix-stdout-fence'
+import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { lacksCommandDecoder, rememberLacksCommandDecoder } from './remote-command-decoder-memory'
 
 const EXEC_TIMEOUT_MS = 30_000
 const COMMAND_CLOSE_GRACE_MS = 5_000
@@ -21,10 +25,7 @@ const MAX_EXEC_OUTPUT_CHARS = 1024 * 1024
 
 type ExecCommandOptions = SshExecOptions & {
   timeoutMs?: number
-  // Why: a zero-exit command resolves with stdout alone, so the reason a wrapped-in-`|| echo`
-  // probe failed is discarded. Callers that need that diagnostic opt in here rather than
-  // folding stderr into stdout, where it would match the probe's own token strings.
-  // On the system-ssh transport this stream also carries local OpenSSH noise; log-only.
+  // Log stderr separately: zero-exit probes can need diagnostics, but mixing them into stdout could match probe tokens or OpenSSH noise.
   onStderr?: (stderr: string) => void
   /** Streamed into the command's stdin, then EOF. A read error terminates the command. */
   stdin?: Readable
@@ -34,8 +35,7 @@ type SshCommandTerminationError = Error & {
   sshChannelCloseConfirmed: boolean
 }
 
-// Why: callers must tell "the host answered no" from "the host never answered". Matching the
-// message text is what let an unanswered probe be read as a definitive negative.
+// Use typed timeout identity so unanswered probes cannot be mistaken for host refusal.
 export const SSH_EXEC_TIMEOUT_CODE = 'SSH_EXEC_TIMEOUT'
 
 export function isSshExecTimeout(error: unknown): boolean {
@@ -53,8 +53,8 @@ export function isUnconfirmedSshCommandTermination(
   )
 }
 
-/** A command that ran and exited nonzero; `stdout` is its own output, never the command text. */
-export type SshCommandExitError = Error & { exitCode: number; stdout: string }
+/** stdout excludes quoted command text so classifiers see host output only. */
+type SshCommandExitError = Error & { exitCode: number; stdout: string }
 
 export function isSshCommandExitError(error: unknown): error is SshCommandExitError {
   return (
@@ -66,13 +66,24 @@ export function isSshCommandExitError(error: unknown): error is SshCommandExitEr
   )
 }
 
+// Launch scripts run to ~30k characters; quoting one whole would bury the output in the shown error.
+const MAX_QUOTED_COMMAND_CHARS = 300
+
+/** The command as an error quotes it: short ones whole, long ones by their start and length. */
+export function quotedCommandForError(command: string): string {
+  const redacted = redactRelayInstallMarkerTokens(command)
+  return redacted.length <= MAX_QUOTED_COMMAND_CHARS
+    ? redacted
+    : `${redacted.slice(0, MAX_QUOTED_COMMAND_CHARS)}... (${redacted.length} characters)`
+}
+
 export function sshCommandExitError(
   command: string,
   code: number,
   stdout: string,
   output = stdout.trim()
 ): SshCommandExitError {
-  const message = `Command "${redactRelayInstallMarkerTokens(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
+  const message = `Command "${quotedCommandForError(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
   return Object.assign(new Error(message), {
     exitCode: code,
     stdout: redactRelayInstallMarkerTokens(stdout)
@@ -84,40 +95,6 @@ type ExecTransport = Pick<
   'exec' | 'execWithClosedStdin' | 'usesSystemSshTransport'
 >
 
-// Hosts that could not decode a compressed command; they get every command plain. Keyed by SSH
-// target id where the transport has one, so a reconnect's new connection object keeps the verdict.
-const targetsWithoutCommandDecoder = new Set<string>()
-const transportsWithoutCommandDecoder = new WeakSet<ExecTransport>()
-
-function commandDecoderTargetId(conn: ExecTransport): string | null {
-  if (!('getTarget' in conn) || typeof conn.getTarget !== 'function') {
-    return null
-  }
-  const target: unknown = conn.getTarget()
-  return typeof target === 'object' &&
-    target !== null &&
-    'id' in target &&
-    typeof target.id === 'string'
-    ? target.id
-    : null
-}
-
-function lacksCommandDecoder(conn: ExecTransport): boolean {
-  const id = commandDecoderTargetId(conn)
-  return id === null
-    ? transportsWithoutCommandDecoder.has(conn)
-    : targetsWithoutCommandDecoder.has(id)
-}
-
-function rememberLacksCommandDecoder(conn: ExecTransport): void {
-  const id = commandDecoderTargetId(conn)
-  if (id === null) {
-    transportsWithoutCommandDecoder.add(conn)
-  } else {
-    targetsWithoutCommandDecoder.add(id)
-  }
-}
-
 function isCommandDecoderUnavailable(error: unknown): boolean {
   return (
     isSshCommandExitError(error) &&
@@ -126,7 +103,31 @@ function isCommandDecoderUnavailable(error: unknown): boolean {
   )
 }
 
+function isCommandStdinIncomplete(error: unknown): boolean {
+  return (
+    isSshCommandExitError(error) &&
+    error.exitCode === REMOTE_COMMAND_STDIN_INCOMPLETE_EXIT &&
+    error.message.includes(REMOTE_COMMAND_STDIN_INCOMPLETE)
+  )
+}
+
 export async function execCommand(
+  conn: ExecTransport,
+  command: string,
+  options?: ExecCommandOptions
+): Promise<string> {
+  try {
+    return await execCommandWithDecoderFallback(conn, command, options)
+  } catch (error) {
+    // The stdin reader rejects a short script before running it, so the exec-request wrapper can retry safely.
+    if (options?.commandOverStdin === false || !isCommandStdinIncomplete(error)) {
+      throw error
+    }
+    return execCommandWithDecoderFallback(conn, command, { ...options, commandOverStdin: false })
+  }
+}
+
+async function execCommandWithDecoderFallback(
   conn: ExecTransport,
   command: string,
   options?: ExecCommandOptions
@@ -137,11 +138,11 @@ export async function execCommand(
   try {
     return await execCommandOnce(conn, command, {
       ...options,
-      // Not with stdin: its bytes are spent once, so a decoder miss could not be resent.
+      // stdin is single-use and cannot replay after a decoder miss.
       compressCommand: options?.compressCommand ?? !options?.stdin
     })
   } catch (error) {
-    // Nothing ran: the wrapper checks for its decoders before reading stdin or the script.
+    // Decoder checks precede script execution/input consumption, so plain retry has no side effects.
     if (
       options?.stdin ||
       options?.compressCommand === false ||
@@ -164,19 +165,20 @@ async function execCommandOnce(
   if (signal?.aborted) {
     throw createSshOperationAbortError()
   }
-  // Why: reconnect/disconnect can flip the connection back to ssh2 before a
-  // killed local OpenSSH child emits close; the channel's transport is immutable.
+  // Capture transport at open: reconnect/disconnect may change the connection before this channel closes.
   const openedWithSystemSsh = conn.usesSystemSshTransport?.() === true
-  // Why: sshd runs the user's login shell before our /bin/sh wrapper, so rc-file stdout
-  // (an `echo`, a title escape) would otherwise be read as the command's answer.
+  // Fence login-shell startup stdout so banners/title escapes cannot become probe answers.
   const fence = execOptions.wrapCommand === false ? null : buildPosixStdoutFence(command, 'SSH')
   const readPayload = (stdout: string): string => fence?.readStdout(stdout) ?? stdout
   let channel: RemoteCommandChannel
   try {
-    // Why only without `stdin`: nothing below writes or ends the channel's stdin otherwise.
+    // Use closed stdin only when no input will be piped.
     channel =
       !stdin && conn.execWithClosedStdin
-        ? await conn.execWithClosedStdin(fence?.command ?? command, execOptions)
+        ? await conn.execWithClosedStdin(fence?.command ?? command, {
+            ...execOptions,
+            commandOverStdin: execOptions.commandOverStdin ?? true
+          })
         : await conn.exec(fence?.command ?? command, execOptions)
   } catch (error) {
     // Preserve identity/classifier fields while removing install-owner tokens.
@@ -186,6 +188,9 @@ async function execCommandOnce(
   return new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
+    // SSH packets can end mid-character; decoders carry partial bytes into the next packet.
+    const stdoutDecoder = new StringDecoder('utf8')
+    const stderrDecoder = new StringDecoder('utf8')
     let settled = false
     let terminationError: SshCommandTerminationError | null = null
     let closeGraceTimer: ReturnType<typeof setTimeout> | null = null
@@ -225,24 +230,18 @@ async function execCommandOnce(
       channel.on('error', swallowLateError)
       channel.stderr.on('error', swallowLateError)
       channel.once('close', cleanupGuards)
-      // Why: an unconfirmed close can arrive after the caller's bounded wait;
-      // keep draining discarded streams so ssh2 can finish CHANNEL_CLOSE.
+      // Drain discarded streams after bounded teardown so ssh2 can complete CHANNEL_CLOSE.
       channel.resume()
       channel.stderr.resume()
     }
-    // Why: sshd counts the session against MaxSessions until CHANNEL_CLOSE
-    // completes. Settling on abort before the channel actually closes lets the
-    // concurrent-bootstrap sequential fallback reissue an exec while the slot
-    // is still held, so it gets refused again. Close and settle from onClose.
+    // Wait for CHANNEL_CLOSE before settling abort or sequential fallback can race sshd's held MaxSessions slot.
     const requestTermination = (error: Error): void => {
       if (terminationError) {
         return
       }
       terminationError = Object.assign(error, { sshChannelCloseConfirmed: false })
       clearTimeout(timeout)
-      // Why: callers must not release an install lock while its remote npm
-      // process can still mutate node_modules. Prefer confirmed channel close,
-      // but bound a broken transport's teardown wait.
+      // Install locks must outlive possible remote mutations; prefer confirmed close but bound broken-transport teardown.
       closeGraceTimer = setTimeout(() => {
         guardUnconfirmedTeardown()
         settle(reject, error)
@@ -255,12 +254,14 @@ async function execCommandOnce(
     }
     const onAbort = (): void => requestTermination(createSshOperationAbortError())
     const onStdoutData = (data: Buffer): void => {
-      stdout = appendExecOutputTail(stdout, data.toString('utf-8'))
+      stdout = appendExecOutputTail(stdout, stdoutDecoder.write(data))
     }
     const onStderrData = (data: Buffer): void => {
-      stderr = appendExecOutputTail(stderr, data.toString('utf-8'))
+      stderr = appendExecOutputTail(stderr, stderrDecoder.write(data))
     }
     const onClose = (code: number): void => {
+      stdout = appendExecOutputTail(stdout, stdoutDecoder.end())
+      stderr = appendExecOutputTail(stderr, stderrDecoder.end())
       if (
         !terminationError &&
         openedWithSystemSsh &&
@@ -271,15 +272,13 @@ async function execCommandOnce(
         })
       }
       if (terminationError) {
-        // Why: a system-SSH channel closes when the local OpenSSH child exits;
-        // that does not prove the remote command stopped, especially with a ControlMaster.
+        // Local OpenSSH exit cannot prove remote command termination, especially through ControlMaster.
         if (!openedWithSystemSsh) {
           terminationError.sshChannelCloseConfirmed = true
         }
         settle(reject, terminationError)
       } else if (code !== 0) {
-        // Why: on the system-ssh transport channel.stderr carries local OpenSSH
-        // client noise; preferring it masks the real failure in stdout (2>&1).
+        // System SSH stderr is local client noise; prefer the remote command's merged stdout.
         const payload = readPayload(stdout)
         const output = [stderr.trim(), payload.trim()].filter(Boolean).join('\n')
         settle(reject, sshCommandExitError(command, code, payload, output))
@@ -294,17 +293,14 @@ async function execCommandOnce(
       requestTermination(
         Object.assign(
           new Error(
-            `Command "${redactRelayInstallMarkerTokens(command)}" timed out after ${
-              timeoutMs / 1000
-            }s`
+            `Command "${quotedCommandForError(command)}" timed out after ${timeoutMs / 1000}s`
           ),
           { code: SSH_EXEC_TIMEOUT_CODE }
         )
       )
     }, timeoutMs)
 
-    // Why: remote reboot tears down exec channels with stream errors. Without
-    // scoped listeners, Node treats those as uncaught exceptions.
+    // Handle stream errors from remote reboot instead of letting EventEmitter crash main.
     signal?.addEventListener('abort', onAbort, { once: true })
     channel.on('error', fail)
     channel.stderr.on('error', fail)
@@ -313,7 +309,7 @@ async function execCommandOnce(
     channel.on('close', onClose)
     if (stdin) {
       stdin.on('error', fail)
-      // Why `.stdin`: ssh2 aliases it to the channel, and a system-ssh channel only ends it there.
+      // Pipe to .stdin: ssh2 aliases it to channel, while system SSH ends input only there.
       stdin.pipe(channel.stdin)
     }
     if (signal?.aborted) {

@@ -1,182 +1,241 @@
-import { applyClaudeTerminalImageViewerEnv } from '../terminal-image-viewer-env'
-import type { ResolvedWorktree } from '../runtime-worktree-path-identity'
-import { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
 import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
-} from '../runtime-worktree-selection'
-import { resolveRuntimeWorktreeRemovalTarget } from '../runtime-worktree-removal-target'
-import type { RuntimeStore } from '../runtime-store-contract'
+} from './catalog/runtime-worktree-selection'
+import {
+  resolveRuntimeWorktreeRemovalTarget,
+  type ResolveWorktreeRemovalTargetOptions
+} from './removal/runtime-worktree-removal-target'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { splitWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
-import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../worktree-removal-repo-owner'
+import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../workspaces/removal/worktree-removal-repo-owner'
 import {
   dropRemovedWorktreeProcessState,
   pruneRemovedWorktreeSnapshots
-} from '../../worktree-removal-process-cleanup'
+} from '../../workspaces/removal/worktree-removal-process-cleanup'
 import { forgetFailedAgentLaunches } from '../../agent-launch/agent-launch-pane-attachment'
-import { closeClientHostedBrowserPagesForWorktree } from '../worktree-browser-client-page-close'
-import { teardownStops } from '../owned-session-teardown-policy'
+import { closeClientHostedBrowserPagesForWorktree } from './removal/worktree-browser-client-page-close'
+import { teardownStops } from './removal/owned-session-teardown-policy'
+import { deleteRemovedOwnerBrowserProfile } from '../browser-host/profiles/managed-browser-profile-removal'
 import type {
   ForceDeleteWorktreeBranchResult,
   RemoveWorktreeResult
 } from '../../../shared/worktree/create-types'
-import type {
-  RuntimeTerminalRename,
-  RuntimeTerminalSetPaneTitle
-} from '../../../shared/runtime-types'
-import type { TerminalWorkspaceLaunchScope } from '../runtime-legacy-worker-terminal-recovery-types'
-import type { TerminalCreateOptions } from '../runtime-terminal-contracts'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { invalidateAuthorizedRootsCacheForRepo } from '../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
+import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './removal/worktree-removal-agent-trust-cleanup'
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host'
-import { invalidateAuthorizedRootsCacheForRepo } from '../../ipc/registered-worktree-roots-scoped-invalidation'
+  readWorktreeMetaForHost,
+  removeWorktreeMetaRow
+} from '../../persistence/host-qualified-worktree-meta'
+import { RuntimeWorkspaceMetadata } from './workspace-metadata'
+import { ManagedWorktreeRemoval } from './removal/managed-worktree-removal'
+import { RuntimeNestedWorktreeRemoval } from './removal/runtime-nested-worktree-removal'
+import { InterruptedWorktreeRemovals } from './removal/interrupted-worktree-removals'
+import { readUnattendedSetupTrustContext } from '../../workspace-hooks/effective-hook-config'
 import {
-  resumeInterruptedWorktreeRemovals,
-  retryFailedWorktreeRemoval,
-  waitForPendingWorktreeRemoval
-} from '../../worktree-background-removal'
-import { interruptedLocalWorktreeRemovalJob } from '../runtime-interrupted-local-worktree-removal'
-import { retryFailedRemovalUnlessRegistered } from '../../worktree-removal-leftover'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import {
-  resolveAgentTerminalCreateOptions,
-  withHostAccountLaunchEnv
-} from '../runtime-agent-terminal-startup'
-import { removeWorktreeMetaRow } from '../../persistence/host-qualified-worktree-meta'
+  RuntimeWorkspaceArchive,
+  type ArchiveManagedWorktreeOptions,
+  type ArchiveManagedWorktreeResult,
+  type RestoreArchivedWorktreeOptions,
+  type RestoreArchivedWorktreeResult
+} from './archive/runtime-workspace-archive'
 
-export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends OrcaRuntimeWithRemoveManagedWorktree {
-  protected abstract resolveExplicitWorktreeIdScoped(
-    worktreeId: string,
-    requiredHostId?: ExecutionHostId
-  ): Promise<ResolvedWorktree | null>
-  protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
+export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeWorkspaceMetadata {
+  private readonly workspaceArchive = new RuntimeWorkspaceArchive({
+    requireStore: () => this.requireStore(),
+    resolveRemovalTarget: (selector, hostId) => this.resolveWorktreeRemovalTarget(selector, hostId),
+    removeManagedWorktree: (selector, options) => this.removeManagedWorktree(selector, options),
+    getLocalGitExecutionOptionArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo),
+    readSetupTrust: () => readUnattendedSetupTrustContext(this),
+    invalidateScan: (repoId) => {
+      this.invalidateResolvedWorktreeCache()
+      this.invalidateWorktreeScanCacheForRepo(repoId)
+    },
+    notifyWorktreesChanged: (repoId) => this.notifyWorktreesChanged(repoId),
+    showManagedWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId),
+    emitWorktreeLifecycle: (event) => this.emitWorktreeLifecycle(event)
+  })
+
+  private readonly nestedWorktreeRemoval = new RuntimeNestedWorktreeRemoval({
+    getStore: () => this.store,
+    requireStore: () => this.requireStore(),
+    getPtys: () => this.ptysById,
+    getTerminalHandles: (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
+    getHandleRecords: () => this.handles,
+    getOrchestrationDb: () => this.getExistingOrchestrationDb(),
+    resolveRemovalTarget: (...args) => this.resolveWorktreeRemovalTarget(...args),
+    removeManagedWorktree: (selector, options) => this.removeManagedWorktree(selector, options)
+  })
+
+  private readonly interruptedRemovals = new InterruptedWorktreeRemovals({
+    getStore: () => this.store,
+    endUnsharedTeammateWorkspaces: (opts) => this.teammateWorkspaceEnding.endUnshared(opts),
+    stopPtys: (worktreeId, options) => this.removalPtys.stop(worktreeId, options),
+    getJobPorts: () => ({
+      acquireWatcherRemoval: this.acquireFileWatcherRemoval,
+      closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
+      preservedBranchCleanup: this.preservedBranchCleanup
+    }),
+    purge: (...args) => this.purgeRemovedWorktree(...args),
+    emitWorktreeLifecycle: (event) => this.emitWorktreeLifecycle(event),
+    publish: (repoId) => this.publishWorktreeRemovalChange(repoId)
+  })
+
+  private readonly managedRemoval = new ManagedWorktreeRemoval(
+    {
+      requireStore: () => this.requireStore(),
+      resolveTarget: (...args) => this.resolveWorktreeRemovalTarget(...args),
+      assertNoLiveChildWorker: (...args) => this.assertNoLiveChildWorker(...args),
+      purge: (...args) => this.purgeRemovedWorktree(...args),
+      ptyStopFor: (...args) => this.removalPtys.stopFor(...args),
+      registrations: this,
+      fileWatchers: {
+        acquireRemoval: (...args) => this.acquireFileWatcherRemoval(...args),
+        closeForRemoval: (path) => this.closeFileWatchersForRemoval(path)
+      },
+      changes: {
+        emitLifecycle: (event) => this.emitWorktreeLifecycle(event),
+        notifyWorktrees: (repoId) => this.notifyWorktreesChanged(repoId),
+        publishRemoval: (repoId) => this.publishWorktreeRemovalChange(repoId)
+      }
+    },
+    this.preservedBranchCleanup,
+    this.interruptedRemovals
+  )
+
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
 
-  protected async resolveWorktreeRemovalTarget(
+  removeManagedWorktree(
     worktreeSelector: string,
-    requiredHostId?: ExecutionHostId
+    options?: RemoveManagedWorktreeOptions
+  ): Promise<RemoveWorktreeResult & { warning?: string }> {
+    return this.managedRemoval.remove(worktreeSelector, options)
+  }
+
+  archiveManagedWorktree(
+    worktreeSelector: string,
+    options?: ArchiveManagedWorktreeOptions
+  ): Promise<ArchiveManagedWorktreeResult> {
+    return this.workspaceArchive.archive(worktreeSelector, options)
+  }
+
+  restoreArchivedWorktree(
+    worktreeSelector: string,
+    options?: RestoreArchivedWorktreeOptions
+  ): Promise<RestoreArchivedWorktreeResult> {
+    return this.workspaceArchive.restore(worktreeSelector, options)
+  }
+
+  assertNoLiveChildWorker(targetIds: string | readonly string[], hostId?: ExecutionHostId): void {
+    this.nestedWorktreeRemoval.assertNoLiveChildWorker(targetIds, hostId)
+  }
+
+  previewNestedManagedWorktreeRemoval(worktreeSelector: string, hostId?: string) {
+    return this.nestedWorktreeRemoval.preview(worktreeSelector, hostId)
+  }
+
+  removeManagedWorktreeWithNested(
+    ...args: Parameters<RuntimeNestedWorktreeRemoval['remove']>
+  ): Promise<RemoveWorktreeResult & { warning?: string }> {
+    return this.nestedWorktreeRemoval.remove(...args)
+  }
+
+  finishInterruptedWorktreeRemovals(): void {
+    this.interruptedRemovals.finishAll()
+  }
+
+  async resolveWorktreeRemovalTarget(
+    worktreeSelector: string,
+    requiredHostId?: ExecutionHostId,
+    options?: ResolveWorktreeRemovalTargetOptions
   ): Promise<RuntimeWorktreeRemovalTarget> {
     return resolveRuntimeWorktreeRemovalTarget({
       selector: worktreeSelector,
       store: this.store,
-      resolveWorktree: (selector) => this.resolveWorktreeSelector(selector),
-      resolveExplicitWorktreeIdScoped: (worktreeId, hostId) =>
-        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId),
-      ...(requiredHostId ? { requiredHostId } : {})
+      rowDeps: () => this.worktreeCatalog.rowDeps(),
+      validateSelector: (value) => this.getValidatedExplicitWorktreeIdSelector(value),
+      matchWorktree: (value, rows, hostId) =>
+        this.workspaceSelectors.matchWorktree(value, rows, undefined, hostId),
+      resolveWorktree: (selector, hostId) => this.resolveGitWorktreeSelector(selector, hostId),
+      requiredHostId,
+      skipCheckoutGuard: options?.skipCheckoutGuard
     })
   }
 
-  /** Runs the same delete again for each local removal a quit or crash interrupted. */
-  finishInterruptedWorktreeRemovals(): void {
-    const store = this.store
-    if (!store) {
-      return
-    }
-    resumeInterruptedWorktreeRemovals((record) =>
-      interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store))
-    )
-  }
-
-  /** The removal a request for this worktree waits on: the one still running. */
-  protected joinPendingWorktreeRemoval(
-    worktreeId: string,
-    options: RemoveManagedWorktreeOptions
-  ): Promise<RemoveWorktreeResult> | undefined {
-    return waitForPendingWorktreeRemoval(worktreeId, parseExecutionHostId(options.hostId)?.id)
-  }
-
-  /**
-   * Delete on a local delete that failed after Git dropped the registration, while Git's listing
-   * still does not register the path: refuses while the folder is there, else finishes that removal.
-   * True when it did.
-   */
-  protected async retryFailedRemoval(
-    route: { kind: string },
-    target: { id: string; path: string },
-    registeredWorktrees: readonly GitWorktreeInfo[],
-    options: RemoveManagedWorktreeOptions
-  ): Promise<boolean> {
-    const store = this.store
-    if (route.kind !== 'local' || !store) {
-      return false
-    }
-    const hostId = parseExecutionHostId(options.hostId)?.id
-    const allowUnverifiedPtyStop = options.allowUnverifiedPtyStop === true
-    return retryFailedRemovalUnlessRegistered(target.id, target.path, registeredWorktrees, () =>
-      retryFailedWorktreeRemoval(target.id, hostId, (record) =>
-        interruptedLocalWorktreeRemovalJob(record, {
-          ...this.localRemovalJobHost(store),
-          stopPtys: () =>
-            this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
-              allowUnverifiedStop: allowUnverifiedPtyStop
-            })
-        })
-      )
-    )
-  }
-
-  protected localRemovalJobHost(store: RuntimeStore) {
-    return {
-      store,
-      acquireWatcherRemoval: this.acquireFileWatcherRemoval,
-      closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
-      preservedBranchCleanup: this.preservedBranchCleanup,
-      purge: ({ worktreeId, repoId }) =>
-        this.purgeRemovedWorktree(store, worktreeId, repoId, LOCAL_EXECUTION_HOST_ID),
-      onRemoved: ({ worktreeId, worktreePath }) =>
-        this.emitWorktreeLifecycle({ kind: 'removed', worktreeId, path: worktreePath }),
-      publish: (repoId) => this.publishWorktreeRemovalChange(repoId)
-    }
-  }
-
-  // Host state every removal path drops once Git has let go of the checkout.
-  protected purgeRemovedWorktree(
+  // Host state every removal path drops once Git has let go of the checkout; an archived row keeps its metadata.
+  // Resolves after the pretrust deletion so a removal ack cannot precede it.
+  protected async purgeRemovedWorktree(
     store: RuntimeStore,
     worktreeId: string,
     repoId: string,
     removalHostId?: ExecutionHostId
-  ): void {
+  ): Promise<void> {
     this.clearOptimisticReconcileToken(worktreeId)
-    this.removeWorktreeMetadataAndHistory(store, worktreeId, removalHostId)
+    const archived = Boolean(
+      (removalHostId
+        ? readWorktreeMetaForHost(store, worktreeId, removalHostId)
+        : store.getWorktreeMeta(worktreeId)
+      )?.archivedCheckout
+    )
+    // Only checkout-deleting paths purge here, so the directory itself is gone.
+    const metadataAndHistory = this.removeWorktreeMetadataAndHistory(
+      store,
+      worktreeId,
+      removalHostId,
+      { dropAgentTrust: true, keepArchivedMeta: archived }
+    )
     this.invalidateResolvedWorktreeCache()
     this.invalidateWorktreeScanCacheForRepo(repoId)
     invalidateAuthorizedRootsCacheForRepo(store, repoId)
+    await metadataAndHistory
   }
 
-  removeWorktreeMetadataAndHistory(
+  async removeWorktreeMetadataAndHistory(
     store: RuntimeStore,
     worktreeId: string,
-    hostId?: ExecutionHostId
-  ): void {
-    // Why: worktree IDs are path-derived and can be recreated, so removal must
-    // purge history and process-local caches before the ID points at new state.
+    hostId?: ExecutionHostId,
+    // Why: folder sessions and forgotten orphans keep the directory on disk for siblings.
+    options: {
+      dropAgentTrust?: boolean
+      keepArchivedMeta?: boolean
+      snapshotPruneBatchId?: string
+    } = {}
+  ): Promise<void> {
+    // Purge history/caches before path-derived ids can name a recreated workspace.
     const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
     const repoId = splitWorktreeId(worktreeId)?.repoId
-    const preservesSameIdOwner = Boolean(
-      hostId &&
-      ((persistedHostId && persistedHostId !== hostId) ||
-        (repoId && hasWorktreeRemovalRepoOwnerOnOtherHost(store, repoId, hostId)))
+    const worktreeOwnedByOtherHost = Boolean(
+      hostId && persistedHostId && persistedHostId !== hostId
     )
+    const preservesSameIdOwner =
+      worktreeOwnedByOtherHost ||
+      Boolean(hostId && repoId && hasWorktreeRemovalRepoOwnerOnOtherHost(store, repoId, hostId))
     const acceptedRendererSnapshot = this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
     const storedSnapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
-    removeWorktreeMetaRow(store, worktreeId, hostId)
-    // Why outside the same-id gate: retirement is per host and per pane, so a surviving owner keeps its own.
+    if (!options.keepArchivedMeta) {
+      removeWorktreeMetaRow(store, worktreeId, hostId)
+    }
+    // Retire only this host's panes even when a same-id owner survives.
     this.dropAgentStatusForRemovedWorktreeFn?.(worktreeId, hostId ?? persistedHostId)
+    // Why: path-derived ids are reused; a stale pretrust entry would pre-trust the next occupant.
+    // Trust is keyed by this path in local files, so another host's repo copy doesn't keep it.
+    const pretrustDrop =
+      options.dropAgentTrust && !worktreeOwnedByOtherHost
+        ? dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId)
+        : undefined
     if (!preservesSameIdOwner) {
-      // A paired PTY can outlive the delete acknowledgement; it must not be
-      // rescued into a newly-created occupant of the same path-derived ID.
-      for (const ptyId of this.pairedRendererSessionOwnedPtyIds) {
+      // Do not rescue surviving paired PTYs into a recreated occupant of the same path-derived id.
+      for (const ptyId of this.pairedRendererTerminals.ptyIds) {
         const ptyWorktreeId = this.ptysById.get(ptyId)?.worktreeId
         if (ptyWorktreeId && worktreeIdsEqual(ptyWorktreeId, worktreeId)) {
-          this.pairedRendererSessionOwnedPtyIds.delete(ptyId)
+          this.pairedRendererTerminals.setOwned(ptyId, false)
         }
       }
       const removedPublicationEpoch =
         acceptedRendererSnapshot?.publicationEpoch ??
         storedSnapshot?.publicationEpoch ??
-        this.rendererGeneration ??
+        this.graphAuthority.rendererGeneration ??
         undefined
       this.removedMobileSessionWorktreeIds.set(
         worktreeId,
@@ -185,25 +244,36 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends OrcaRu
       this.mobileSessionTabsByWorktree.delete(worktreeId)
       this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
       this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
-      this.cancelScheduledMobileSessionTabsChanged(worktreeId)
+      this.sessionTabsPublication.cancelScheduled(worktreeId)
       this.notifyMobileSessionTabsRemoved(worktreeId)
       dropRemovedWorktreeProcessState(worktreeId)
       this.releaseRemovedWorktreeHostSessions(worktreeId, 'worktree-removal')
     }
+    // Awaited last so the in-memory invalidations above stay synchronous.
+    await pretrustDrop
     const snapshotDirectory = store.getProfileStorageDirectory?.()
     if (snapshotDirectory) {
-      pruneRemovedWorktreeSnapshots(snapshotDirectory, worktreeId, hostId)
+      pruneRemovedWorktreeSnapshots(
+        snapshotDirectory,
+        worktreeId,
+        hostId,
+        options.snapshotPruneBatchId
+      )
     }
   }
 
-  // Every removal path calls this (desktop IPC, runtime, project); PTYs and chats stop before.
-  // Headless pages are main-process windows that otherwise outlive the worktree.
+  // All removal paths stop PTYs/chats first; release headless windows that would outlive the workspace.
   releaseRemovedWorktreeHostSessions(
     worktreeId: string,
     entryPoint: 'worktree-removal' | 'folder-removal' | 'project-removal'
   ): void {
     if (teardownStops(entryPoint, 'launch')) {
       forgetFailedAgentLaunches(worktreeId, null)
+    }
+    if (teardownStops(entryPoint, 'emulator')) {
+      void this.edgeCommands.releaseRemovedWorkspaceEmulator(worktreeId).catch((error) => {
+        console.warn('[emulator] Could not release the removed workspace session:', error)
+      })
     }
     if (!teardownStops(entryPoint, 'host-browser')) {
       return
@@ -213,96 +283,22 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends OrcaRu
       void backend?.closeTab(tab.browserPageId).catch(() => {})
     }
     closeClientHostedBrowserPagesForWorktree(this, worktreeId)
+    deleteRemovedOwnerBrowserProfile({ kind: 'worktree', id: worktreeId })
   }
 
   async forceDeletePreservedBranch(
     worktreeSelector: string,
     branchName: string,
     expectedHead: string,
-    hostId?: string
+    hostId?: string,
+    cleanupId?: string
   ): Promise<ForceDeleteWorktreeBranchResult> {
     return this.preservedBranchCleanup.forceDelete(
       worktreeSelector,
       branchName,
       expectedHead,
-      hostId
+      hostId,
+      cleanupId
     )
-  }
-
-  async renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename> {
-    const pty = this.getLivePtyForHandle(handle)
-    if (pty) {
-      pty.pty.title = title
-      // Why: a manual rename must outrank later agent OSC title updates (which
-      // win by timestamp), so stamp it as the freshest title.
-      pty.pty.titleUpdatedAt = Date.now()
-      this.touchMobileSessionSnapshotsForPty(pty.pty.ptyId)
-      // Why: without a renderer the rename only lived on the live pty and was
-      // lost on restart. Persist customTitle so a headless rebuild keeps it.
-      if (!this.notifier?.renameTerminal && pty.pty.tabId) {
-        this.persistHeadlessTerminalTitle(pty.pty.worktreeId, pty.pty.tabId, title)
-        // Why: paired desktops rank their own saved-session title above the live one, so the
-        // name has to be published as manual or a resumed session hides it (#29975).
-        const customTitle = title?.trim() || null
-        this.applyHeadlessSessionTabPropsToSnapshot(pty.pty.worktreeId, pty.pty.tabId, {
-          customTitle,
-          // Why: a name set while the pane slept lives in the snapshot title; a reset must drop it.
-          ...(customTitle === null
-            ? {
-                title: this.headlessTerminalFallbackTitle(pty.pty.worktreeId, pty.pty.tabId)
-              }
-            : {})
-        })
-      }
-      for (const leaf of this.leaves.values()) {
-        if (leaf.ptyId === pty.pty.ptyId) {
-          this.notifier?.renameTerminal(leaf.tabId, title)
-          return { handle, tabId: leaf.tabId, title }
-        }
-      }
-      const tabId = pty.pty.tabId ?? pty.record.tabId
-      // A notifier can exist before its pane graph; retain the rename on the known tab.
-      if (this.notifier?.renameTerminal && tabId) {
-        this.persistHeadlessTerminalTitle(pty.pty.worktreeId, tabId, title)
-        this.notifier.renameTerminal(tabId, title)
-      }
-      return { handle, tabId, title }
-    }
-    this.assertGraphReady()
-    const { leaf } = this.getLiveLeafForHandle(handle)
-    this.notifier?.renameTerminal(leaf.tabId, title)
-    return { handle, tabId: leaf.tabId, title }
-  }
-
-  /** Names one pane of a split; the tab's own name is untouched. */
-  async setPaneTitle(handle: string, title: string | null): Promise<RuntimeTerminalSetPaneTitle> {
-    const { leaf } = this.getLiveLeafForHandle(handle)
-    if (!this.getAvailableAuthoritativeWindow() || !this.notifier?.setPaneTitle) {
-      throw new Error('Pane titles require a running Orca desktop with set-pane-title support')
-    }
-    const normalizedTitle = title?.trim() || null
-    if (!this.notifier.setPaneTitle(leaf.tabId, leaf.leafId, normalizedTitle)) {
-      throw new Error('runtime_unavailable')
-    }
-    return { handle, tabId: leaf.tabId, leafId: leaf.leafId, title: normalizedTitle }
-  }
-
-  async resolveAgentTerminalCreateOptions(
-    workspace: TerminalWorkspaceLaunchScope,
-    opts: TerminalCreateOptions
-  ): Promise<TerminalCreateOptions> {
-    const resolvedLaunch = await resolveAgentTerminalCreateOptions(workspace, opts, {
-      store: this.store,
-      hostIdentity: this.runtimeId,
-      toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
-    })
-    const launch = applyClaudeTerminalImageViewerEnv(
-      resolvedLaunch,
-      opts.terminalImageViewerSupported
-    )
-    // An SSH workspace's shell runs on that machine, where this distro's account paths mean nothing.
-    return workspace.connectionId
-      ? launch
-      : withHostAccountLaunchEnv(opts, launch, this.accounts.hostLaunchEnvFor(launch.launchAgent))
   }
 }

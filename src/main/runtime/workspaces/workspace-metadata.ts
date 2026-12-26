@@ -1,71 +1,145 @@
-import { OrcaRuntimeWithCreateManagedWorktree } from './workspace-creation'
-import type { LocalGitExecOptions } from '../../git/repo-default-base-ref'
+import type {
+  RemoteFetchResult,
+  RemoteTrackingBase
+} from '../repositories/runtime-remote-fetch-controller'
+import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
+import type { GitHubPrStartPoint, GitPushTarget, Worktree } from '../../../shared/worktree/types'
 import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
-import type { RemoteFetchResult, RemoteTrackingBase } from '../runtime-remote-fetch-controller'
-import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-ref-drift-types'
-import { probeRuntimeWorktreeDrift } from '../runtime-worktree-drift-probe'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../shared/worktree/types'
-import {
-  persistRuntimeManagedWorktreeSortOrder,
-  updateRuntimeManagedWorktreeMetadata
-} from '../runtime-managed-worktree-metadata'
-import { resolveRuntimeGitHubWorktreeBase } from '../runtime-github-worktree-base'
-import { resolveRuntimeGitLabWorktreeBase } from '../runtime-gitlab-worktree-base'
-import { listWorktreesStrict } from '../../git/worktree-listing'
-import {
-  adoptRuntimeProvisionedRoot,
-  readLocalSparseCheckoutEnabled,
-  type RuntimeProvisionedRootRequest
-} from '../runtime-provisioned-root-adoption'
+import { OrcaRuntimeWithActivateManagedWorktree } from './startup/workspace-activation'
+import { ManagedWorktreeCreation } from './creation/managed-worktree-creation'
+import type { RuntimeManagedWorktreeCreateArgs } from './creation/runtime-managed-worktree-create-types'
+import { ManagedWorktreeMetadataUpdates } from './metadata/managed-worktree-metadata-updates'
+import type { RuntimeGitHubWorktreeBaseArgs } from '../integrations/github/runtime-github-worktree-base'
+import type { RuntimeGitLabWorktreeBaseArgs } from '../integrations/gitlab/runtime-gitlab-worktree-base'
+import { RuntimeProvisionedWorkspaceAdoption } from './creation/runtime-provisioned-workspace-adoption'
+import type { RuntimeProvisionedRootRequest } from './creation/runtime-provisioned-root-adoption'
+import { persistRuntimeManagedWorktreeSortOrder } from './metadata/runtime-managed-worktree-metadata'
+import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
+import { WORKSPACE_RECORD_DOMAINS } from '../../persistence/profile-save-domains'
+import { countUnreadWorkspaces } from './metadata/unread-workspace-count'
 
-export abstract class OrcaRuntimeWithCreateManagedRemoteWorktree extends OrcaRuntimeWithCreateManagedWorktree {
-  async getCanonicalFetchKey(
-    repoPath: string,
-    remote: string,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<string> {
-    return await this.remoteFetches.getCanonicalFetchKey(repoPath, remote, gitOptions)
+function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean {
+  return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
+}
+
+export abstract class RuntimeWorkspaceMetadata extends OrcaRuntimeWithActivateManagedWorktree {
+  private readonly worktreeCreation = new ManagedWorktreeCreation(
+    {
+      requireStore: () => this.requireStore(),
+      resolveRepo: (selector) => this.resolveRepoSelector(selector),
+      getLifecycle: () => this.workspaceLifecycle,
+      lineage: {
+        resolve: (input, childRepo) => this.resolveLineageForWorktreeCreate(input, childRepo),
+        record: (worktree, resolution) => this.recordCreatedWorktreeLineage(worktree, resolution)
+      },
+      noteWorkspaceCreated: (worktree) => this.noteWorkspaceCreated(worktree),
+      canShowSetupTerminal: () =>
+        this.authoritativeWindowId !== null || Boolean(this.ptyController?.spawn),
+      gitOptions: {
+        local: (repo) => this.getLocalGitExecutionOptionArgs(repo)[0],
+        hostedReview: (repo) => this.getHostedReviewExecutionOptions(repo)
+      },
+      changes: {
+        invalidateWorktrees: () => this.invalidateResolvedWorktreeCache(),
+        invalidateScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
+        notifyWorktrees: (repoId) => this.notifyWorktreesChanged(repoId),
+        emitLifecycle: (event) => this.emitWorktreeLifecycle(event)
+      }
+    },
+    this.startupPlans,
+    this.createdWorktreeTerminals,
+    this.workspaceNavigation,
+    this.remoteFetches
+  )
+
+  private readonly metadataUpdates = new ManagedWorktreeMetadataUpdates(
+    {
+      getStore: () => this.store,
+      requireStore: () => this.requireStore(),
+      resolveFolderWorkspace: (selector) => this.workspaceSelection.resolveFolder(selector),
+      resolveGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
+      notifyFolderWorkspaceChanged: () => this.notifyFolderWorkspaceChanged()
+    },
+    {
+      resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
+      resolveParent: (selector, options) => this.worktreeLineage.resolveParent(selector, options),
+      validateParent: (worktree, parent) => this.worktreeLineage.validateParent(worktree, parent),
+      readStoreInstallationId: () => this.worktreeLineage.readStoreInstallationId(),
+      invalidateResolved: () => this.invalidateResolvedWorktreeCache(),
+      invalidateScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
+      notifyChanged: (repoId) => this.notifyWorktreesChanged(repoId),
+      showWorktree: (selector) => this.showManagedWorktree(selector)
+    }
+  )
+
+  private readonly reviewBase = new RuntimeWorktreeReviewBase({
+    getStore: () => this.store,
+    resolveRepoSelector: (selector) => this.resolveRepoSelector(selector)
+  })
+
+  private readonly provisionedAdoption = new RuntimeProvisionedWorkspaceAdoption({
+    getStore: () => this.store,
+    resolveRepoSelector: (selector) => this.resolveRepoSelector(selector),
+    resolveLineage: (input, childRepo) => this.resolveLineageForWorktreeCreate(input, childRepo),
+    recordLineage: (worktree, resolution) =>
+      this.recordCreatedWorktreeLineage(worktree, resolution),
+    invalidateScan: (repoId) => {
+      this.invalidateResolvedWorktreeCache()
+      this.invalidateWorktreeScanCacheForRepo(repoId)
+    },
+    notifyWorktreesChanged: (repoId) => this.notifyWorktreesChanged(repoId),
+    showManagedWorktree: (selector) => this.showManagedWorktree(selector)
+  })
+
+  /** Window ownership places newly created/re-created worktrees before terminals bind. */
+  protected abstract noteWorkspaceCreated(worktree: Worktree): Promise<void>
+
+  createManagedWorktree(args: RuntimeManagedWorktreeCreateArgs): Promise<CreateWorktreeResult> {
+    return this.worktreeCreation.create(args)
   }
 
-  async getOrStartRemoteFetch(
-    repoPath: string,
-    remote: string,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<RemoteFetchResult> {
-    return await this.remoteFetches.getOrStartRemoteFetch(repoPath, remote, gitOptions)
+  updateManagedWorktreeMeta(...args: Parameters<ManagedWorktreeMetadataUpdates['update']>) {
+    return this.metadataUpdates.update(...args)
   }
 
-  async getOrStartRemoteTrackingBaseRefresh(
-    repoPath: string,
-    base: RemoteTrackingBase,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<RemoteFetchResult> {
-    return await this.remoteFetches.getOrStartRemoteTrackingBaseRefresh(repoPath, base, gitOptions)
+  releaseBotHome(...args: Parameters<ManagedWorktreeMetadataUpdates['releaseBotHome']>) {
+    return this.metadataUpdates.releaseBotHome(...args)
   }
 
-  async fetchRemoteWithCache(
-    repoPath: string,
-    remote: string,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<void> {
-    await this.remoteFetches.fetchRemoteWithCache(repoPath, remote, gitOptions)
+  resolveManagedPrBase(
+    args: RuntimeGitHubWorktreeBaseArgs
+  ): Promise<GitHubPrStartPoint | { error: string }> {
+    return this.reviewBase.resolveForPullRequest(args)
   }
 
-  async resolveRemoteTrackingBase(
-    repoPath: string,
-    baseBranch: string,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<RemoteTrackingBase | null> {
-    return await this.remoteFetches.resolveRemoteTrackingBase(repoPath, baseBranch, gitOptions)
+  resolveManagedMrBase(
+    args: RuntimeGitLabWorktreeBaseArgs
+  ): Promise<
+    { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget } | { error: string }
+  > {
+    return this.reviewBase.resolveForMergeRequest(args)
   }
 
-  async hasRemoteTrackingRef(
-    repoPath: string,
-    base: RemoteTrackingBase,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<boolean> {
-    return await this.remoteFetches.hasRemoteTrackingRef(repoPath, base, gitOptions)
+  adoptManagedProvisionedRoot(
+    repoSelector: string,
+    request: RuntimeProvisionedRootRequest
+  ): Promise<CreateWorktreeResult> {
+    return this.provisionedAdoption.adopt(repoSelector, request)
+  }
+
+  countUnreadWorkspaces(): number {
+    return countUnreadWorkspaces(this.store)
+  }
+
+  /** Every unread write (window, phone, CLI, activation) lands in a workspace record; activity stamps that keep the flags are skipped. */
+  onUnreadStateWritten(listener: () => void): () => void {
+    return (
+      this.store?.onStateWritten?.((domains, options) => {
+        if (!options?.preservesUnreadState && writesWorkspaceRecords(domains)) {
+          listener()
+        }
+      }) ?? (() => {})
+    )
   }
 
   recordOptimisticReconcileToken(worktreeId: string): string {
@@ -93,74 +167,21 @@ export abstract class OrcaRuntimeWithCreateManagedRemoteWorktree extends OrcaRun
     await this.worktreeBaseReconciliation.reconcile(args)
   }
 
-  /**
-   * Probe how far the worktree's HEAD is behind its tracking remote. Returns
-   * null when the probe cannot establish a signal (no default base ref, or
-   * git failure). Dispatch treats null as "unknown — proceed" (§3.1); only
-   * knowing-and-stale refuses.
-   */
+  /** Null means unknown HEAD drift and permits dispatch; only confirmed staleness refuses. */
   async probeWorktreeDrift(worktreeSelector: string): Promise<{
     base: string
     behind: number
     recentSubjects: string[]
   } | null> {
+    const { probeRuntimeWorktreeDrift } = await import('./metadata/runtime-worktree-drift-probe')
     return probeRuntimeWorktreeDrift({
       selector: worktreeSelector,
       store: this.store ? this.requireStore() : null,
-      resolveWorktree: (selector) => this.resolveWorktreeSelector(selector),
+      resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
       resolveRemoteTrackingBase: (repoPath, base, options) =>
-        this.resolveRemoteTrackingBase(repoPath, base, options),
+        this.remoteFetches.resolveRemoteTrackingBase(repoPath, base, options),
       fetchRemote: (repoPath, remote, options) =>
-        this.fetchRemoteWithCache(repoPath, remote, options)
-    })
-  }
-
-  async updateManagedWorktreeMeta(
-    worktreeSelector: string,
-    updates: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
-      pushTarget?: GitPushTarget | null
-      lineage?: {
-        parentWorktree?: string
-        noParent?: boolean
-      }
-    }
-  ) {
-    if (!this.store) {
-      throw new Error('runtime_unavailable')
-    }
-    return updateRuntimeManagedWorktreeMetadata({
-      selector: worktreeSelector,
-      updates,
-      store: this.store,
-      ports: {
-        resolveWorktree: (selector) => this.resolveWorktreeSelector(selector),
-        validateParent: (worktree, parent) => this.worktreeLineage.validateParent(worktree, parent),
-        invalidateResolved: () => this.invalidateResolvedWorktreeCache(),
-        invalidateScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
-        notifyChanged: (repoId) => this.notifyWorktreesChanged(repoId),
-        showWorktree: (selector) => this.showManagedWorktree(selector)
-      }
-    })
-  }
-
-  adoptManagedProvisionedRoot(
-    repoSelector: string,
-    request: RuntimeProvisionedRootRequest
-  ): Promise<CreateWorktreeResult> {
-    if (!this.store) {
-      throw new Error('runtime_unavailable')
-    }
-    return adoptRuntimeProvisionedRoot(repoSelector, request, {
-      store: this.store,
-      resolveRepo: (selector) => this.resolveRepoSelector(selector),
-      listWorktrees: (repoPath) => listWorktreesStrict(repoPath),
-      isSparseCheckoutEnabled: readLocalSparseCheckoutEnabled,
-      invalidateScan: (repoId) => {
-        this.invalidateResolvedWorktreeCache()
-        this.invalidateWorktreeScanCacheForRepo(repoId)
-      },
-      notifyChanged: (repoId) => this.notifyWorktreesChanged(repoId),
-      showWorktree: (selector) => this.showManagedWorktree(selector)
+        this.remoteFetches.fetchRemoteWithCache(repoPath, remote, options)
     })
   }
 
@@ -183,34 +204,6 @@ export abstract class OrcaRuntimeWithCreateManagedRemoteWorktree extends OrcaRun
             ? { invalidateGitScans: false, sortOrderOnly: true, sortOrders }
             : { invalidateGitScans: false }
         )
-    })
-  }
-
-  async resolveManagedPrBase(args: {
-    repoSelector: string
-    prNumber: number
-    headRefName?: string
-    baseRefName?: string
-    isCrossRepository?: boolean
-  }): Promise<GitHubPrStartPoint | { error: string }> {
-    return resolveRuntimeGitHubWorktreeBase(args, {
-      store: this.store ? this.requireStore() : null,
-      resolveRepo: (selector) => this.resolveRepoSelector(selector)
-    })
-  }
-
-  async resolveManagedMrBase(args: {
-    repoSelector: string
-    mrIid: number
-    sourceBranch?: string
-    targetBranch?: string
-    isCrossRepository?: boolean
-  }): Promise<
-    { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget } | { error: string }
-  > {
-    return resolveRuntimeGitLabWorktreeBase(args, {
-      store: this.store ? this.requireStore() : null,
-      resolveRepo: (selector) => this.resolveRepoSelector(selector)
     })
   }
 }

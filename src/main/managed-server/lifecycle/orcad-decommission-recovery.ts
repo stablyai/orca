@@ -1,8 +1,7 @@
-/** Recovering an interrupted decommission from its journal entry; see orcad-decommission-transaction. */
 import { writeOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import type { OrcadActivationRecoveryResult } from '../activation/orcad-activation-recovery'
 import type { OrcadDecommissionRecoveryPlan } from './orcad-decommission-transaction'
-import { settleOrcadDecommissionStop } from './orcad-decommission-stop'
+import { recoverFencedOrcadStop, settleOrcadDecommissionStop } from './orcad-decommission-stop'
 import {
   orcadLivenessProbeCommand,
   orcadLivenessProvenExited,
@@ -14,15 +13,14 @@ import {
   orcadSlotDir,
   resolveOrcadSlotIdentity,
   type OrcadSlotOptions
-} from '../../ssh/orcad-recovery-slot'
+} from '../activation/orcad-recovery-slot'
 
-/** Finishes an interrupted decommission; the record is only cleared on proven exit. */
+/** Only proven exit clears an interrupted decommission journal. */
 export async function reconcileOrcadDecommission(
   options: OrcadSlotOptions,
   plan: OrcadDecommissionRecoveryPlan
 ): Promise<OrcadActivationRecoveryResult> {
   if (plan.action === 'keep-serving') {
-    // Nothing was sent, so the recorded version must still be the one serving.
     const identity = await resolveOrcadSlotIdentity(options, plan.version)
     return {
       outcome: 'recovered',
@@ -32,7 +30,9 @@ export async function reconcileOrcadDecommission(
     }
   }
   if (plan.action === 'resume-stop') {
-    const settlement = await settleOrcadDecommissionStop(options, plan.request)
+    const settlement = await (plan.request.schemaVersion === 2
+      ? recoverFencedOrcadStop(options, plan.request)
+      : settleOrcadDecommissionStop(options, plan.request))
     if (settlement.state === 'unsettled') {
       return {
         outcome: 'refused',
@@ -53,7 +53,7 @@ export async function reconcileOrcadDecommission(
       record: plan.record
     })
   }
-  // Only proven exit commits; a slot that is live or unanswering keeps the fence.
+  // Live or unanswered slots retain the fence; only proven exit permits commit.
   const liveness = parseOrcadLiveness(
     await execOrcadRemote(
       options,

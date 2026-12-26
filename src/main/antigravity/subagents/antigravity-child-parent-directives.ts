@@ -1,0 +1,202 @@
+// Parent transcript directive parsing and pending invoke-label queue helpers for Antigravity child sessions.
+
+import { unquoteTranscriptArg, type TranscriptLine } from './antigravity-child-transcript-codec'
+
+const MAX_PENDING_INVOKE_LABELS = 64
+const MESSAGE_HEADER_LINE = /^\[Message\](?=\s|$)/m
+const SYSTEM_MESSAGE_CLOSE = '</system_message>'
+// Line-anchored so a file view or grep hit quoting the phrase is not read as a spawn.
+const SPAWN_RESULT_LINE = /^Created the following subagent:/m
+const SUBAGENT_ERROR_NOTICE =
+  /^The subagent\b[^\n]{0,512}?\bwith id\s+"?([A-Za-z0-9-]{1,128})"?\s+encountered an error and has either stopped or failed to start execution(?::\s*([\s\S]*))?/i
+
+export type PendingInvokeLabel = {
+  label: string
+  expectedStepIndex?: number
+}
+
+export type ParentTranscriptDirective =
+  | { kind: 'clear-pending-labels' }
+  | { kind: 'pending-label'; label: string; expectedStepIndex?: number }
+  | { kind: 'tool-result-settled'; stepIndex: number; createdAt?: string }
+  | { kind: 'spawned'; id: string; createdAt?: string; stepIndex?: number }
+  | { kind: 'child-message'; id: string }
+  | { kind: 'pending-wake'; id: string; expectedStepIndex: number }
+  | { kind: 'idle'; id: string }
+  | { kind: 'failed'; id: string; error?: string }
+  | { kind: 'stop-all'; endOffset?: number }
+  | { kind: 'stop-ids'; ids: ReadonlySet<string> }
+
+const stopAllDirective = (endOffset?: number): ParentTranscriptDirective =>
+  endOffset === undefined ? { kind: 'stop-all' } : { kind: 'stop-all', endOffset }
+
+function stripSystemMessageClose(body: string): string {
+  const trimmed = body.trim()
+  return trimmed.slice(-SYSTEM_MESSAGE_CLOSE.length).toLowerCase() === SYSTEM_MESSAGE_CLOSE
+    ? trimmed.slice(0, -SYSTEM_MESSAGE_CLOSE.length).trimEnd()
+    : trimmed
+}
+
+// agy prefixes the envelope with a preamble line, so the header is found per line, not at content start.
+function parseSystemMessageEnvelope(content: string): { sender?: string; body: string } {
+  const headerStart = MESSAGE_HEADER_LINE.exec(content)?.index
+  if (headerStart === undefined) {
+    return { body: content }
+  }
+  const lineEnd = content.indexOf('\n', headerStart)
+  const headerLine = content.slice(headerStart, lineEnd === -1 ? undefined : lineEnd)
+  const contentIndex = headerLine.indexOf(' content=')
+  const header = contentIndex === -1 ? headerLine : headerLine.slice(0, contentIndex)
+  const sender = /\bsender=([A-Za-z0-9-]+)(?=\s|$)/.exec(header)?.[1]
+  const body =
+    contentIndex === -1
+      ? ''
+      : stripSystemMessageClose(content.slice(headerStart + contentIndex + ' content='.length))
+  return { sender, body }
+}
+
+export function recordPendingInvokeLabel(
+  pending: PendingInvokeLabel[],
+  label: string,
+  expectedStepIndex?: number
+): void {
+  if (pending.length >= MAX_PENDING_INVOKE_LABELS) {
+    pending.shift()
+  }
+  pending.push({ label, expectedStepIndex })
+}
+
+export function prunePendingInvokeLabelAtStep(
+  pending: PendingInvokeLabel[],
+  stepIndex: number
+): void {
+  const index = pending.findIndex((entry) => entry.expectedStepIndex === stepIndex)
+  if (index !== -1) {
+    pending.splice(index, 1)
+  }
+}
+
+export function takePendingInvokeLabel(
+  pending: PendingInvokeLabel[],
+  stepIndex?: number
+): string | undefined {
+  if (pending.length === 0) {
+    return undefined
+  }
+  if (stepIndex !== undefined) {
+    const exactIndex = pending.findIndex((entry) => entry.expectedStepIndex === stepIndex)
+    if (exactIndex !== -1) {
+      return pending.splice(exactIndex, 1)[0]?.label
+    }
+    const unindexed = pending.findIndex((entry) => entry.expectedStepIndex === undefined)
+    if (unindexed !== -1) {
+      return pending.splice(unindexed, 1)[0]?.label
+    }
+    return undefined
+  }
+  return pending.shift()?.label
+}
+
+export function parseParentTranscriptEntry(
+  entry: TranscriptLine,
+  lineEndOffset?: number
+): ParentTranscriptDirective[] {
+  const directives: ParentTranscriptDirective[] = []
+  const content = entry.content ?? ''
+  if (entry.type === 'USER_INPUT') {
+    directives.push({ kind: 'clear-pending-labels' })
+    return directives
+  }
+  if (entry.type === 'PLANNER_RESPONSE') {
+    directives.push({ kind: 'clear-pending-labels' })
+    if (entry.tool_calls) {
+      for (let idx = 0; idx < entry.tool_calls.length; idx += 1) {
+        const call = entry.tool_calls[idx]
+        const expectedStepIndex =
+          entry.step_index !== undefined ? entry.step_index + 1 + idx : undefined
+        if (call.name === 'invoke_subagent' && call.args) {
+          const label =
+            unquoteTranscriptArg(call.args.Role) ||
+            unquoteTranscriptArg(call.args.TypeName) ||
+            'Subagent'
+          directives.push({
+            kind: 'pending-label',
+            label,
+            ...(expectedStepIndex !== undefined ? { expectedStepIndex } : {})
+          })
+        } else if (call.name === 'send_message' && call.args) {
+          const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
+          if (recipient && expectedStepIndex !== undefined) {
+            directives.push({ kind: 'pending-wake', id: recipient, expectedStepIndex })
+          }
+        } else if (call.name === 'manage_subagents' && call.args) {
+          const action = unquoteTranscriptArg(call.args.Action)
+          if (action === 'kill_all') {
+            directives.push(stopAllDirective(lineEndOffset))
+          } else if (action === 'kill') {
+            const ids = new Set(
+              [...unquoteTranscriptArg(call.args.ConversationIds).matchAll(/[0-9a-f-]{36}/gi)].map(
+                (match) => match[0]
+              )
+            )
+            if (ids.size > 0) {
+              directives.push({ kind: 'stop-ids', ids })
+            }
+          }
+        }
+      }
+    }
+  } else if (entry.type === 'GENERIC') {
+    const marker = SPAWN_RESULT_LINE.exec(content)
+    const id = marker
+      ? /"conversationId"\s*:\s*"([^"]+)"/.exec(content.slice(marker.index + marker[0].length))?.[1]
+      : undefined
+    if (id) {
+      directives.push({
+        kind: 'spawned',
+        createdAt: entry.created_at,
+        id,
+        ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {})
+      })
+    } else if (entry.step_index !== undefined) {
+      directives.push({
+        kind: 'tool-result-settled',
+        stepIndex: entry.step_index,
+        createdAt: entry.created_at
+      })
+    }
+  } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
+    return parseParentMessage(parseSystemMessageEnvelope(content), lineEndOffset)
+  }
+  return directives
+}
+
+export function parseParentMessage(
+  { sender, body }: { sender?: string; body: string },
+  lineEndOffset?: number
+): ParentTranscriptDirective[] {
+  const directives: ParentTranscriptDirective[] = []
+  if (sender || body) {
+    if (sender && sender.toLowerCase() !== 'system') {
+      directives.push({ kind: 'child-message', id: sender })
+    } else {
+      const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(body)?.[1]
+      if (idleId) {
+        directives.push({ kind: 'idle', id: idleId })
+      } else if (
+        body.includes('All your subagents and background tasks have been stopped') ||
+        body.includes('stopped due to user force cancellation') ||
+        body.includes('stopped due to server restart')
+      ) {
+        directives.push(stopAllDirective(lineEndOffset))
+      } else if (sender?.toLowerCase() === 'system') {
+        const failed = SUBAGENT_ERROR_NOTICE.exec(body)
+        if (failed) {
+          const error = failed[2]?.trim() || undefined
+          directives.push({ kind: 'failed', id: failed[1], ...(error ? { error } : {}) })
+        }
+      }
+    }
+  }
+  return directives
+}

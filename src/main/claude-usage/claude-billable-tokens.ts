@@ -1,9 +1,17 @@
 import type { ClaudeUsageTokenTotals } from './types'
 
-/** Token totals plus the subset from requests over the model's long-context threshold. */
 export type ClaudeBillableTokens = ClaudeUsageTokenTotals & {
-  /** Absent when no request crossed the threshold. */
+  /** Subset from requests over the long-context threshold. */
   longContext?: ClaudeUsageTokenTotals
+}
+
+export function totalClaudeTokens(
+  tokens: Pick<
+    ClaudeUsageTokenTotals,
+    'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'
+  >
+): number {
+  return tokens.inputTokens + tokens.outputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens
 }
 
 export function addTokenTotals(
@@ -33,7 +41,6 @@ export function minTokenTotals(
   }
 }
 
-/** Sums two token sets, keeping each long-context subset aligned with its totals. */
 export function addBillableTokens(
   left: ClaudeBillableTokens,
   right: ClaudeBillableTokens
@@ -54,7 +61,6 @@ export const NO_TOKENS: Readonly<ClaudeUsageTokenTotals> = {
   cacheWrite1hTokens: 0
 }
 
-/** Adds (or with `sign` -1 removes) a long-context share, dropping the field once it nets to zero. */
 export function addLongContext(
   target: ClaudeBillableTokens,
   share: ClaudeUsageTokenTotals | undefined,
@@ -64,7 +70,13 @@ export function addLongContext(
     return
   }
   const next = addTokenTotals(target.longContext ?? NO_TOKENS, share, sign)
-  if (Object.values(next).every((value) => value === 0)) {
+  if (
+    next.inputTokens === 0 &&
+    next.outputTokens === 0 &&
+    next.cacheReadTokens === 0 &&
+    next.cacheWriteTokens === 0 &&
+    next.cacheWrite1hTokens === 0
+  ) {
     delete target.longContext
   } else {
     target.longContext = next

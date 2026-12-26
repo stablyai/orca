@@ -1,40 +1,56 @@
+import {
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
-import { OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce } from '../session-tabs/structured-session-tab-restoration'
-import { DEFAULT_WORKTREE_LIST_LIMIT } from '../orca-runtime-postlude'
-import type {
-  RuntimeWorktreeListResult,
-  RuntimeWorktreeTerminalSleepResult
-} from '../../../shared/runtime-types'
+import type { RuntimeWorktreeListResult } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { DetectedWorktreeListResult, Worktree } from '../../../shared/worktree/types'
-import type { Repo } from '../../../shared/repo-types'
-import { stopMissingWorktreeTerminals } from '../missing-worktree-terminal-reconciliation'
-import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/visibility-sources'
-import type { RuntimeStore } from '../runtime-store-contract'
-import { getWorkspaceAttachments } from '../../../shared/workspace-attachments'
-import type { TerminalWorkspaceLaunchScope } from '../runtime-legacy-worker-terminal-recovery-types'
-import type {
-  WorkspacePortHostKillRequest,
-  WorkspacePortHostScanResult,
-  WorkspacePortKillRequest,
-  WorkspacePortKillResult,
-  WorkspacePortProbe,
-  WorkspacePortScanResult
-} from '../../../shared/workspace-ports'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { RepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
+import { stopMissingWorktreeTerminals } from './removal/missing-worktree-terminal-reconciliation'
+import { isLocalWorktreeProvenRemoved } from './removal/removed-local-worktree-proof'
+import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/visibility/visibility-sources'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
+import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
+import { launchTargetGitSelector } from './catalog/launch-target-git-selector'
+import { RuntimeProjectLaunchContext } from './startup/runtime-project-launch-context'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
-  filterWorkspacePortProbes,
-  killWorkspacePort,
-  scanWorkspacePortProbes
-} from '../../ports/workspace-port-ownership'
-import {
-  killWorkspacePortOnExecutionHost,
-  scanWorkspacePortsOnExecutionHost,
-  type WorkspacePortExecutionHostDeps
-} from '../../ports/workspace-port-execution-host'
-import { resolveWorktreeHostRouting } from '../worktree-launch-host-repo'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
-import { teardownStops } from '../owned-session-teardown-policy'
+  RuntimeWorkspaceFileTargetLookup,
+  type FileTargetRequest
+} from './known-workspace-file-target'
+import { RuntimeWorkspacePortCommands } from './ports/runtime-workspace-port-commands'
+import { RuntimeWorkspaceSleepOperations } from './sleep/runtime-workspace-sleep-operations'
+import { resolveKeyedFolderWorkspaceSelection } from './catalog/workspace-selector-candidates'
+const DEFAULT_WORKTREE_LIST_LIMIT = 200
+export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspaceSleepOperations {
+  readonly workspacePorts = new RuntimeWorkspacePortCommands({
+    requireStore: () => this.requireStore(),
+    listResolvedWorktrees: () => this.listResolvedWorktrees(),
+    resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector)
+  })
 
-export abstract class OrcaRuntimeWithListManagedWorktrees extends OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce {
+  private readonly workspaceFileTargets = new RuntimeWorkspaceFileTargetLookup({
+    getStore: () => this.store,
+    listResolvedWorktrees: () => this.listResolvedWorktrees(),
+    peekResolvedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
+    buildVisibilityMatchers: (...args) =>
+      this.buildRuntimeVisibilitySourceMatchersByRepoId(...args),
+    isWorktreeVisible: (...args) => this.isRuntimeWorktreeVisible(...args),
+    resolveFolderWorkspaceConnectionId: (workspace) =>
+      this.workspaceSelection.folderConnectionId(workspace),
+    folderWorkspaceToResolvedWorktree: (workspace) =>
+      this.folderWorkspaceToResolvedWorktree(workspace)
+  })
+
+  private readonly projectLaunch = new RuntimeProjectLaunchContext({
+    resolveRepoSelector: (selector) => this.resolveRepoSelector(selector),
+    requireStore: () => this.requireStore()
+  })
+
   protected abstract resolveTerminalWorkspaceLaunchTarget(
     ...args: Parameters<
       OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveTerminalWorkspaceLaunchTarget']
@@ -42,6 +58,21 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends OrcaRuntimeWit
   ): ReturnType<
     OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveTerminalWorkspaceLaunchTarget']
   >
+
+  protected resolveKnownWorkspaceFileTarget(
+    absolutePath: string,
+    executionHostId: ExecutionHostId
+  ) {
+    return this.workspaceFileTargets.resolveKnown(absolutePath, executionHostId)
+  }
+
+  peekPublishedWorkspaceFileTarget(request: FileTargetRequest) {
+    return this.workspaceFileTargets.peekPublished(request)
+  }
+
+  detectProjectLaunchContext(repoSelector: string, onlyTuiAgent?: TuiAgent) {
+    return this.projectLaunch.detect(repoSelector, onlyTuiAgent)
+  }
 
   listManagedWorktrees(
     repoSelector?: string,
@@ -58,19 +89,26 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends OrcaRuntimeWit
   async listDetectedManagedWorktrees(
     repoSelector: string,
     connectionId?: string | null,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    acceptRepoCatalogKind = true
   ): Promise<DetectedWorktreeListResult> {
     return this.listDetectedWorktreesForResolvedRepo(
       await this.resolveRepoSelectorForConnection(repoSelector, connectionId),
-      sourceDefaultsSupported
+      sourceDefaultsSupported,
+      acceptRepoCatalogKind
     )
   }
 
   protected listDetectedWorktreesForResolvedRepo(
     repo: Repo,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    acceptRepoCatalogKind = true
   ): Promise<DetectedWorktreeListResult> {
-    return this.managedWorktreeQueries.listDetected(repo, sourceDefaultsSupported)
+    return this.managedWorktreeQueries.listDetected(
+      repo,
+      sourceDefaultsSupported,
+      acceptRepoCatalogKind
+    )
   }
 
   async teardownMissingManagedWorktreeTerminals(
@@ -79,27 +117,34 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends OrcaRuntimeWit
     connectionId?: string | null
   ): Promise<{ stoppedWorktreeIds: string[] }> {
     const repo = await this.resolveRepoSelectorForConnection(repoSelector, connectionId)
-    // Why: killing PTYs must be proven against the host right now — a cached scan
-    // (30s TTL) can still list a directory git already dropped, and the renderer
-    // purges its state either way, so a stale miss strands those processes for good.
+    // Stop PTYs against fresh host evidence: cached scans can miss removed Git registrations and strand processes after renderer purge.
     this.invalidateWorktreeScanCacheForRepo(repo.id)
-    // Why: rescanning by `id:` would re-resolve the already-resolved repo, and a
-    // duplicate id across hosts makes that second lookup throw selector_ambiguous
-    // even though the caller's selector was unique — losing the sweep entirely.
+    // Reuse the resolved repo; duplicate ids across hosts could make a second id lookup ambiguous and lose the sweep.
     const detected = await this.listDetectedWorktreesForResolvedRepo(repo)
     if (!detected.authoritative) {
       return { stoppedWorktreeIds: [] }
     }
-    return stopMissingWorktreeTerminals(
-      repo,
-      knownWorktreeIds,
-      detected.worktrees.map((worktree) => worktree.id),
-      {
-        runtime: this,
-        getLocalProvider: () => this.getLocalProvider(),
-        onPtyStopped: this.onPtyStopped ?? undefined
+    const detectedIds = detected.worktrees.map((worktree) => worktree.id)
+    return await stopMissingWorktreeTerminals(repo, knownWorktreeIds, detectedIds, {
+      runtime: this,
+      getLocalProvider: () => this.getLocalProvider(),
+      onPtyStopped: this.onPtyStopped ?? undefined,
+      stopPty: async (ptyId, stop) => {
+        const incarnation = this.ptysById.get(ptyId)?.incarnationId ?? null
+        const settle = this.intentionalPtyStops.mark(ptyId, 'missing-worktree', incarnation)
+        let stopped = false
+        try {
+          stopped = await stop()
+          return { stopped, owner: stopped }
+        } finally {
+          settle(stopped)
+        }
       }
-    )
+    })
+  }
+
+  async isLocalWorktreeProvenRemoved(worktreeId: string): Promise<boolean> {
+    return this.store !== null && isLocalWorktreeProvenRemoved(this.store, worktreeId)
   }
 
   protected resolveRepoSelectorForConnection(
@@ -113,13 +158,15 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends OrcaRuntimeWit
     worktree: Worktree,
     worktreeVisibilitySourceMatcher?: WorktreeVisibilitySourceMatcher,
     sourceDefaultsSupported = true,
-    providedSettings?: ReturnType<RuntimeStore['getSettings']>
+    providedSettings?: ReturnType<RuntimeStore['getSettings']>,
+    repoLookup?: RepoRowExecutionHostLookup<Repo>
   ): boolean {
     return this.managedWorktreeQueries.isVisible(
       worktree,
       worktreeVisibilitySourceMatcher,
       sourceDefaultsSupported,
-      providedSettings
+      providedSettings,
+      repoLookup
     )
   }
 
@@ -135,21 +182,98 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends OrcaRuntimeWit
     )
   }
 
-  async showManagedWorktree(worktreeSelector: string) {
-    const worktree = await this.resolveWorktreeSelector(worktreeSelector)
-    return { ...worktree, linkedItems: getWorkspaceAttachments(worktree) }
+  async showManagedWorktree(
+    worktreeSelector: string,
+    requiredHostId?: ExecutionHostId,
+    options: { matchFolders?: boolean } = {}
+  ) {
+    const worktree = await this.resolveWorkspaceSelector(worktreeSelector, {
+      requiredHostId,
+      matchFolders: options.matchFolders
+    })
+    const childKey = worktreeWorkspaceKey(worktree.id)
+    const crossStoreLineage = this.store?.getCrossStoreWorkspaceLineage?.(childKey)
+    const workspaceLineage = this.store?.getWorkspaceLineage?.(childKey)
+    return {
+      ...worktree,
+      linkedItems: getWorkspaceAttachments(worktree),
+      // This row's same-store parent record (a folder parent has no worktree lineage); a same-path
+      // twin's record reads as none.
+      workspaceLineage:
+        workspaceLineage &&
+        (!workspaceLineage.childInstanceId ||
+          workspaceLineage.childInstanceId === worktree.instanceId)
+          ? workspaceLineage
+          : null,
+      // A parent on another machine; the same-store lineage fields stay null for it.
+      ...(crossStoreLineage && crossStoreLineage.childInstanceId === worktree.instanceId
+        ? { crossStoreLineage }
+        : {})
+    }
+  }
+
+  resolveManagedFolderWorkspace(selector: string, requiredHostId?: ExecutionHostId) {
+    const store = this.requireStore()
+    const projectGroups = store.getProjectGroups()
+    const repos = store.getRepos()
+    const selected = resolveKeyedFolderWorkspaceSelection(
+      { folderWorkspaces: store.getFolderWorkspaces?.() ?? [], projectGroups, repos },
+      selector,
+      requiredHostId
+    )
+    return selected ? { ...selected, catalog: { projectGroups, repos } } : null
   }
 
   /**
    * The git worktree record behind a terminal workspace. Refuses the floating sentinel, which has
    * no such record — callers that only need to address the workspace want the scope below instead.
    */
-  async showManagedTerminalWorkspace(worktreeSelector: string) {
-    const target = await this.resolveTerminalWorkspaceLaunchTarget(worktreeSelector)
+  /** `reads`: one batch's owner-repo reads, so its lookups read each repo once. */
+  async showManagedTerminalWorkspace(
+    worktreeSelector: string,
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
+  ) {
+    const target = await this.resolveManagedTerminalWorkspaceTarget(
+      worktreeSelector,
+      requiredHostId,
+      true,
+      reads
+    )
     if (!target.managedWorktree) {
       throw new Error('selector_not_found')
     }
     return target.managedWorktree
+  }
+
+  async resolveManagedTerminalWorkspaceTarget(
+    worktreeSelector: string,
+    requiredHostId?: ExecutionHostId,
+    checkPath = true,
+    reads?: ScopedWorktreeReads
+  ) {
+    const key = worktreeSelector.startsWith('id:') ? worktreeSelector.slice(3) : worktreeSelector
+    const scope = parseWorkspaceKey(key)
+    const folder =
+      scope?.type === 'folder'
+        ? this.workspaceSelection.resolveFolder(worktreeSelector, requiredHostId)
+        : undefined
+    const gitSelector = reads ? launchTargetGitSelector(worktreeSelector) : null
+    const resolved =
+      requiredHostId && scope?.type !== 'folder'
+        ? await this.showManagedWorktree(worktreeSelector, requiredHostId)
+        : reads && gitSelector !== null
+          ? // The Git row the launch target would resolve, through the batch's reads; a miss throws as there.
+            await this.resolveGitWorktreeSelector(gitSelector, undefined, reads)
+          : undefined
+    return this.resolveTerminalWorkspaceLaunchTarget(
+      worktreeSelector,
+      undefined,
+      {},
+      resolved,
+      folder ?? undefined,
+      checkPath
+    )
   }
 
   /**
@@ -162,77 +286,5 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends OrcaRuntimeWit
     worktreeSelector: string
   ): Promise<TerminalWorkspaceLaunchScope> {
     return await this.resolveTerminalWorkspaceLaunchScope(worktreeSelector)
-  }
-
-  async scanWorkspacePorts(repoId?: string): Promise<WorkspacePortScanResult> {
-    return scanWorkspacePortProbes(await this.getWorkspacePortProbes(repoId))
-  }
-
-  async killWorkspacePort(args: WorkspacePortKillRequest): Promise<WorkspacePortKillResult> {
-    return killWorkspacePort(await this.getWorkspacePortProbes(args.repoId), args)
-  }
-
-  // Why the workspace, not a client-named host: this server resolves where the workspace runs.
-  async scanWorkspacePortsOnHost(worktreeSelector: string): Promise<WorkspacePortHostScanResult> {
-    const { executionHostId } = await this.resolveRuntimeFileTarget(worktreeSelector)
-    return scanWorkspacePortsOnExecutionHost(executionHostId, this.getWorkspacePortHostDeps())
-  }
-
-  async killWorkspacePortOnHost(
-    args: WorkspacePortHostKillRequest
-  ): Promise<WorkspacePortKillResult> {
-    const { executionHostId } = await this.resolveRuntimeFileTarget(args.worktree)
-    return killWorkspacePortOnExecutionHost(executionHostId, args, this.getWorkspacePortHostDeps())
-  }
-
-  protected getWorkspacePortHostDeps(): WorkspacePortExecutionHostDeps {
-    return {
-      getLocalProbes: () => this.getWorkspacePortProbes()
-    }
-  }
-
-  // Why: remote clients may invoke this over RPC, so the runtime derives
-  // allowed worktree paths from its own store instead of trusting client paths.
-  protected async getWorkspacePortProbes(repoId?: string): Promise<WorkspacePortProbe[]> {
-    const repos = this.requireStore().getRepos()
-    return filterWorkspacePortProbes(
-      (await this.listResolvedWorktrees()).map((worktree) => {
-        // Why host routing, not the repo-id row's connectionId: an SSH repo may carry only
-        // `executionHostId`, and its remote path must never authorize a local listener.
-        const routing = resolveWorktreeHostRouting(repos, worktree)
-        return {
-          id: worktree.id,
-          repoId: worktree.repoId,
-          displayName: worktree.displayName,
-          path: worktree.git.path,
-          runsHere:
-            routing.kind === 'unowned' ||
-            (routing.kind === 'resolved' && routing.hostId === LOCAL_EXECUTION_HOST_ID)
-        }
-      }),
-      repoId
-    )
-  }
-
-  abstract sleepTerminalsForWorktree(
-    worktreeSelector: string
-  ): Promise<RuntimeWorktreeTerminalSleepResult>
-
-  async sleepManagedWorktree(worktreeSelector: string): Promise<{ worktreeId: string }> {
-    const worktree = await this.resolveWorktreeSelector(worktreeSelector)
-    // Why: sleep is renderer-initiated on desktop (it tears down tab state
-    // before killing PTYs). The notifier tells the renderer to run its own
-    // sleep flow so all cleanup happens in the correct order.
-    if (this.notifier) {
-      this.notifier.sleepWorktree(worktree.id)
-    } else if (teardownStops('sleep', 'pty')) {
-      // No renderer (headless serve, or the window is gone): the host sleeps its own terminals.
-      const slept = await this.sleepTerminalsForWorktree(worktreeSelector)
-      if (slept.postStopVerified !== true) {
-        // An unproven stop is never reported as asleep.
-        throw new Error(slept.postStopFailure ?? 'terminal_worktree_sleep_unverified')
-      }
-    }
-    return { worktreeId: worktree.id }
   }
 }

@@ -1,26 +1,22 @@
 import type { Duplex, Readable, Writable } from 'node:stream'
-import type { SshRemoteFileOptions } from '../../ssh/connection/ssh-connection-file-transfers'
+import type { SshRemoteFileOptions } from '../../ssh/file-transfer/ssh-remote-file-options'
 import type { SshExecOptions } from '../../ssh/connection/ssh-exec-options'
 
 type RemoteFileWriteOptions = SshRemoteFileOptions & { signal?: AbortSignal }
 
-/**
- * A command running on the host: reads are its stdout, writes its stdin. Emits `exit` with the
- * exit code when the host reports one, then `close` (with that code) once the channel is gone.
- */
+/** exit reports the host status; close follows when the channel is gone. */
 export type RemoteCommandChannel = Duplex & {
   readonly stdin: Writable
   readonly stderr: Readable
   close(): void
 }
 
-/** What remote install, lock, GC and host-probe code uses from a host connection. */
 export type RemoteInstallTransport = {
+  readonly operationSignal?: AbortSignal
+  /** Local work can be cancelled while owner-checked lock release still needs to run. */
+  readonly cleanupTransport?: RemoteInstallTransport
   exec(command: string, options?: SshExecOptions): Promise<RemoteCommandChannel>
-  /**
-   * Optional: `exec` for a command whose stdin the caller never writes, which may run with stdin
-   * at EOF. Lets a transport whose every exec is a process start reuse one (WSL); SSH has none.
-   */
+  /** For commands that send no input; WSL can reuse a process. */
   execWithClosedStdin?(command: string, options?: SshExecOptions): Promise<RemoteCommandChannel>
   usesSystemSshTransport(): boolean
   /** Changes whenever the underlying transport is replaced; scopes per-transport verdicts. */
@@ -31,4 +27,25 @@ export type RemoteInstallTransport = {
     remoteDir: string,
     options?: RemoteFileWriteOptions
   ): Promise<void>
+}
+
+/**
+ * The transport will start no command now: a no-boot WSL connect whose distro stopped (its stop
+ * fence), or a cancelled operation. Retrying only spins, so lock waits and probes stop at once.
+ */
+export function isRemoteTransportRefusal(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'AbortError' ||
+      ('transportRefused' in error && error.transportRefused === true))
+  )
+}
+
+export function combineInstallSignals(
+  operation?: AbortSignal,
+  signal?: AbortSignal
+): AbortSignal | undefined {
+  return operation && signal && operation !== signal
+    ? AbortSignal.any([operation, signal])
+    : (operation ?? signal)
 }

@@ -1,21 +1,19 @@
-/**
- * Stopping one remote orcad instance through its instance-bound request, never a signal.
- *
- * The client names the instance from two host records that must agree: the slot's readiness
- * payload (runtime ID, PID, capability) and the data root's instance lock (PID, start time,
- * nonce). The slot's own `orcad.js` then writes the request and proves exit on the host.
- */
+// Readiness and instance-lock records must agree before the slot's own build requests a stop.
 import { randomUUID } from 'node:crypto'
-import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import { selectOrcadSlotRuntimeCommand } from '../install/orcad-remote-runtime'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import {
+  selectOrcadSlotEntryCommand,
+  selectOrcadSlotRuntimeCommand
+} from '../install/orcad-remote-runtime'
+import { readWindowsOrcadSlotEntry } from '../install/orcad-remote-launch-windows'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
 } from '../install/orcad-remote-readiness-wait'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
-import { orcadSlotDir, type OrcadSlotOptions } from '../../ssh/orcad-recovery-slot'
-import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/ssh-remote-platform'
+import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recovery-slot'
+import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import {
   orcadWindowsNodeCommandLine,
@@ -23,7 +21,8 @@ import {
   readOrcadWindowsEncodedAnswer
 } from '../install/orcad-remote-windows-node'
 import { ORCAD_WINDOWS_RUNTIME_MARKER } from '../host-state/orcad-windows-host-script'
-import { ORCAD_LOCK_FILE_NAME, parseOrcadInstanceLockRecord } from '../../orcad/orcad-instance-lock'
+import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
 import {
   ORCAD_CANCEL_MANAGED_STOP_FLAG,
   ORCAD_COMPLETE_MANAGED_STOP_FLAG,
@@ -35,19 +34,35 @@ import {
   type OrcadManagedStopCompletion,
   type OrcadManagedStopContext,
   type OrcadManagedStopRequest
-} from '../../../shared/orcad-stop-request'
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
 
+export class OrcadManagedStopDispatchExpiredError extends Error {
+  constructor() {
+    super('The admission fence went stale before the stop could be sent. Orcad keeps serving.')
+  }
+}
+
+export function createOrcadManagedStopRequest(
+  context: OrcadManagedStopContext,
+  transactionId: string,
+  admissionDeadline?: number
+): OrcadManagedStopRequest {
+  const request = { ...context, transactionId, retireIdleDaemon: true as const }
+  return admissionDeadline === undefined
+    ? { ...request, schemaVersion: 1 }
+    : { ...request, schemaVersion: 2, admissionDeadline }
+}
+
 export type OrcadManagedStopTarget =
-  | { state: 'ready'; context: OrcadManagedStopContext }
+  | { state: 'ready'; context: OrcadManagedStopContext; fencedManagedStop: boolean }
   | { state: 'refused'; verdict: 'unverifiable'; code: string; reason: string }
 
 function refused(code: string, reason: string): OrcadManagedStopTarget {
   return { state: 'refused', verdict: 'unverifiable', code, reason }
 }
 
-/** Names the running instance of `version`, or says why the host could not prove which it is. */
 export async function readRemoteOrcadManagedStopTarget(
   options: OrcadSlotOptions,
   version: string
@@ -81,13 +96,14 @@ export async function readRemoteOrcadManagedStopTarget(
   }
   return {
     state: 'ready',
+    fencedManagedStop: health.fencedManagedStop === true,
     context: {
       version,
       runtimeId,
       instance: {
         pid: lock.pid,
         startedAtMs: lock.startedAtMs,
-        // Older slots drop these; newer ones prove identity without the drifting wall clock.
+        // Newer slots use boot/start ticks to avoid wall-clock drift; older readers drop them.
         ...(lock.linuxStartTicks && lock.bootId
           ? { linuxStartTicks: lock.linuxStartTicks, bootId: lock.bootId }
           : {}),
@@ -100,10 +116,18 @@ export async function readRemoteOrcadManagedStopTarget(
 
 export async function completeRemoteOrcadManagedStop(
   options: OrcadSlotOptions,
-  request: OrcadManagedStopRequest
+  request: OrcadManagedStopRequest,
+  stillFenced?: () => boolean
 ): Promise<OrcadManagedStopCompletion> {
+  const beforeDispatch =
+    stillFenced &&
+    (() => {
+      if (!stillFenced()) {
+        throw new OrcadManagedStopDispatchExpiredError()
+      }
+    })
   return OrcadManagedStopCompletionSchema.parse(
-    await runSlotCommand(options, request, ORCAD_COMPLETE_MANAGED_STOP_FLAG)
+    await runSlotCommand(options, request, ORCAD_COMPLETE_MANAGED_STOP_FLAG, beforeDispatch)
   )
 }
 
@@ -116,20 +140,24 @@ export async function cancelRemoteOrcadManagedStop(
   )
 }
 
-/** Runs the slot's own build, which owns the request format it is asked to write. */
+// The slot's own build owns its stop-request format.
 async function runSlotCommand(
   options: OrcadSlotOptions,
   request: OrcadManagedStopRequest,
-  flag: string
+  flag: string,
+  beforeDispatch?: () => void
 ): Promise<unknown> {
   const slotDir = orcadSlotDir(options, request.version)
-  const entry = joinRemotePath(options.host, slotDir, 'orcad.js')
   const output = isWindowsRemoteHost(options.host)
-    ? await runWindowsSlotCommand(options, slotDir, entry, request, flag)
+    ? await runWindowsSlotCommand(options, slotDir, request, flag, beforeDispatch)
     : await execOrcadRemote(
         options,
         `${selectOrcadSlotRuntimeCommand(options.host, slotDir, options.nodePath)} && ` +
-          `"$orcad_runtime" ${quotePosixShell(entry)} ${flag} ${quotePosixShell(JSON.stringify(request))}`
+          `${selectOrcadSlotEntryCommand(options.host, slotDir)}; ` +
+          `unset BUN_BE_BUN BUN_OPTIONS; ` +
+          `"$orcad_runtime" \${orcad_entry:+"$orcad_entry"} ${flag} ${quotePosixShell(JSON.stringify(request))}`,
+        options.signal,
+        beforeDispatch
       )
   const line = output
     .trim()
@@ -142,31 +170,45 @@ async function runSlotCommand(
   if (typeof parsed !== 'object' || parsed === null) {
     throw new Error('orcad managed stop command returned no verifiable answer')
   }
-  // The answer must be about this exact request, not another transaction's.
   if (!('transactionId' in parsed) || parsed.transactionId !== request.transactionId) {
     throw new Error('orcad managed stop command answered another transaction')
+  }
+  if (
+    request.schemaVersion === 2 &&
+    (!('schemaVersion' in parsed) ||
+      parsed.schemaVersion !== 2 ||
+      !('admissionDeadline' in parsed) ||
+      parsed.admissionDeadline !== request.admissionDeadline)
+  ) {
+    throw new Error('orcad managed stop command did not confirm the admission deadline')
+  }
+  if (
+    request.schemaVersion === 2 &&
+    flag === ORCAD_CANCEL_MANAGED_STOP_FLAG &&
+    (!('outcome' in parsed) || (parsed.outcome !== 'canceled' && parsed.outcome !== 'dispatched'))
+  ) {
+    throw new Error('orcad managed stop command did not confirm the stop decision')
   }
   return parsed
 }
 
-/** Windows passes the request as a staged file: JSON on a command line meets two quoting layers. */
+// Stage JSON on Windows to avoid two command-line quoting layers.
 async function runWindowsSlotCommand(
   options: OrcadSlotOptions,
   slotDir: string,
-  entry: string,
   request: OrcadManagedStopRequest,
-  flag: string
+  flag: string,
+  beforeDispatch?: () => void
 ): Promise<string> {
-  const runtime = readOrcadWindowsEncodedAnswer(
-    await execOrcadRemote(
-      options,
-      orcadWindowsSlotOpCommand(options.host, slotDir, 'slot-runtime', [slotDir])
-    ),
-    ORCAD_WINDOWS_RUNTIME_MARKER
+  const slotAnswer = await execOrcadRemote(
+    options,
+    orcadWindowsSlotOpCommand(options.host, slotDir, 'slot-runtime', [slotDir])
   )
+  const runtime = readOrcadWindowsEncodedAnswer(slotAnswer, ORCAD_WINDOWS_RUNTIME_MARKER)
   if (!runtime) {
     throw new Error('The Windows host did not name the runtime this orcad slot needs.')
   }
+  const entry = readWindowsOrcadSlotEntry(slotAnswer, options.host, slotDir)
   const staged = joinRemotePath(options.host, slotDir, `.orcad-stop-command-${randomUUID()}.json`)
   let removeStaged = true
   try {
@@ -177,14 +219,16 @@ async function runWindowsSlotCommand(
     return await execOrcadRemote(
       options,
       orcadWindowsNodeCommandLine(runtime, [
-        entry,
+        ...(entry ? [entry] : []),
         flag,
         ORCAD_MANAGED_STOP_REQUEST_FILE_FLAG,
         staged
-      ])
+      ]),
+      options.signal,
+      beforeDispatch
     )
   } catch (error) {
-    // The command may still be reading it.
+    // Unconfirmed commands may still be reading the staged request.
     removeStaged = !isUnconfirmedSshCommandTermination(error)
     throw error
   } finally {

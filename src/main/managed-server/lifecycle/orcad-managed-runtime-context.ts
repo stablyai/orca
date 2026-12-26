@@ -1,18 +1,30 @@
-import { resolveEnvironment } from '../../../shared/runtime-environment-store'
+import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import {
+  isOrcadUncountedTerminalsDeferral,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
+  ORCAD_UPDATE_TERMINALS_RUNNING_CODE
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   getOrcadSshDeployment,
   type KnownRuntimeEnvironment,
   type OrcadSshDeploymentLink
-} from '../../../shared/runtime-environments'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/managed-orcad-ssh-owner'
+} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import type { ServeReadiness } from '../../server/serve-readiness'
-import { computeLocalOrcadBuildHash } from '../../ssh/orcad-local-build-hash'
-import { sshOrcadHostTransport } from '../../ssh/orcad-ssh-host-transport'
-import type { OrcadHostTarget } from '../../ssh/orcad-host-transport'
+import { computeLocalOrcadBuildHash } from '../install/orcad-local-build-hash'
+
+import type { OrcadHostTarget } from '../install/orcad-host-transport'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
-import { refuseOrcadHostDowngrade } from '../../ssh/orcad-host-version-admission'
-import type { OrcadTerminalCensus } from '../../../shared/orcad-terminal-census'
-import { probeActiveOrcadReadiness } from '../../ssh/orcad-active-readiness'
+import {
+  admitConfirmedIncumbent,
+  admitOrcadRecordForIntent,
+  type OrcadUpdateIntent
+} from './orcad-managed-update-decision'
+import {
+  type OrcadTerminalCensus,
+  UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { probeActiveOrcadReadiness } from '../activation/orcad-active-readiness'
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
@@ -21,11 +33,10 @@ import {
   getSshTargetRegistryStore
 } from '../../ssh/targets/ssh-target-registry'
 
-export const ORCAD_BIND_HOST = '127.0.0.1'
+const ORCAD_BIND_HOST = '127.0.0.1'
 
-// Why empty: managed slots always carry their pinned runtime marker, so a marker-less slot
-// fails to launch instead of silently running on whatever Node the host has.
-export const MANAGED_ORCAD_LEGACY_NODE_PATH = ''
+// Pinned slots must fail on absent markers rather than silently use host Node.
+const MANAGED_ORCAD_LEGACY_NODE_PATH = ''
 
 export function requireManagedOrcadInfrastructure() {
   const targetStore = requireManagedOrcadTargetStore()
@@ -44,12 +55,19 @@ export function requireManagedOrcadTargetStore() {
   return targetStore
 }
 
-export function requireManagedOrcadEnvironment(
+export const WSL_HOST_SERVER_ACTION_MESSAGE =
+  'Orca runs this server in a WSL distro for you. To stop it, remove the WSL host in Orca; to remove the host without contacting its distro, run `orca environment forget --environment <name> --yes`.'
+
+export async function requireManagedOrcadEnvironment(
   userDataPath: string,
   selector: string
-): { environment: KnownRuntimeEnvironment; deployment: OrcadSshDeploymentLink } {
-  const environment = resolveEnvironment(userDataPath, selector)
+): Promise<{ environment: KnownRuntimeEnvironment; deployment: OrcadSshDeploymentLink }> {
+  const environment = await resolveEnvironment(userDataPath, selector)
   const deployment = getOrcadSshDeployment(environment)
+  // #49180: a WSL host's server is stopped by removing the host, not by these SSH actions.
+  if (environment.orcadDeployment?.kind === 'wsl') {
+    throw new Error(WSL_HOST_SERVER_ACTION_MESSAGE)
+  }
   if (!deployment || environment.connectionDependency !== 'ssh-tunnel') {
     throw new Error('This server is not managed through an orcad SSH deployment.')
   }
@@ -71,10 +89,9 @@ export async function resolveLinkedOrcadContext(
     throw new Error('The SSH registration for this host’s Orca server is no longer valid.')
   }
   const connection = await connectionManager.connect(target)
-  return resolveOrcadRemoteContext(target, sshOrcadHostTransport(connection), signal)
+  return resolveOrcadRemoteContext(target, connection, signal)
 }
 
-/** The slot options every remote lifecycle step takes for this managed server. */
 export function managedOrcadSlot(
   context: OrcadRemoteContext<OrcadHostTarget>,
   port: number,
@@ -104,7 +121,7 @@ export function managedOrcadInstallDir(
   )
 }
 
-/** The active slot's readiness, accepted only if it is the build this client holds. */
+/** Accept readiness only from the build this client holds. */
 export function probeManagedOrcadReadiness(
   context: OrcadRemoteContext<OrcadHostTarget>,
   localOrcadDir: string,
@@ -122,39 +139,43 @@ export function probeManagedOrcadReadiness(
   )
 }
 
-/** The census and version admission every first deploy onto a host applies, SSH or WSL. */
 export function managedOrcadDeployPolicy(
   context: Pick<OrcadRemoteContext<OrcadHostTarget>, 'activationRecord'>,
   appVersion: string,
-  force?: boolean
+  intent: OrcadUpdateIntent,
+  /** Update anyway's confirmed incumbent: a build activated since then is refused. */
+  confirmed?: { incumbentVersion: string | null }
 ): {
   census: OrcadTerminalCensus
   recountCensus: () => Promise<OrcadTerminalCensus>
+  releaseIncumbentAdmission: () => Promise<void>
   censusRecord: OrcadActivationRecord
   admitRecord: (record: OrcadActivationRecord, candidateVersion: string) => string | null
 } {
-  // Why unknown when a version is active: only the daemon can count its sessions, and
-  // a deploy that guessed zero would restart over live terminals.
+  // Only the active daemon can count sessions; guessing zero risks restarting live terminals.
   const census: OrcadTerminalCensus = context.activationRecord.active
-    ? { liveSessions: null, startedSinceActivation: null, daemonProtocolVersion: null }
+    ? UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
     : { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: null }
   return {
     census,
     recountCensus: async () => census,
+    releaseIncumbentAdmission: async () => {},
     censusRecord: context.activationRecord,
-    // Why: a host another desktop stopped may hold state its newer build migrated, and this
-    // path has no linked record to check first, so only the fenced read can refuse it.
-    // An explicit force runs this version anyway, as `environment update --force` does.
-    admitRecord: (record, candidateVersion) =>
-      !force && refuseOrcadHostDowngrade(record, candidateVersion, appVersion)
-        ? `Orca ${record.activeAppVersion} last ran this host's server, newer than this ` +
-          `Orca (${appVersion}). Update Orca to start it.`
-        : null
+    // Only the fenced read can reject newer migrated state or rolled-back builds on this unlinked path.
+    admitRecord: confirmed
+      ? admitConfirmedIncumbent(
+          admitOrcadRecordForIntent(intent, appVersion),
+          confirmed.incumbentVersion
+        )
+      : admitOrcadRecordForIntent(intent, appVersion)
   }
 }
 
-// Why only this code: deploy never has a session count to force past, so forcing an unknown
-// census lands on the daemon-protocol deferral, which force cannot clear.
-export function isForceableOrcadDeferral(code: string): boolean {
-  return code === 'orcad_update_terminals_running'
+// The planner still requires the specific confirmation for each kind of hold.
+export function isForceableOrcadDeferral(deferral: { code: string; forceable?: true }): boolean {
+  return (
+    deferral.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE ||
+    deferral.code === ORCAD_UPDATE_LEGACY_CHATS_CODE ||
+    (deferral.forceable === true && isOrcadUncountedTerminalsDeferral(deferral.code))
+  )
 }

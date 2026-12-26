@@ -1,12 +1,17 @@
+import { forgetPendingBrowserMute } from '../../browser/audio/browser-audio-actions'
+import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import type { AppState } from '../../../types'
-import { forgetAgentHibernationTabOutput } from '@/lib/agent-hibernation-output-activity'
-import { forgetForegroundTerminalTabs } from '@/lib/foreground-terminal-tabs'
-import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-startup-delivery-guards'
-import { forgetAgentPaneAuthorityAliasesByTabIds } from '../../agent-pane-authority'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { forgetAgentHibernationTabOutput } from '@/lib/agent-session/hibernation/agent-hibernation-output-activity'
+import { forgetForegroundTerminalTabs } from '@/store/terminals/parking/foreground-terminal-tabs'
+import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
+import { forgetAgentPaneAuthorityAliasesByTabIds } from '../../agent-status/pane-authority/agent-pane-authority'
 import { forgetDetachedHeadAutoDerivedDisplayName } from '../metadata/detached-head-display-name'
 
 export type WorktreePurgeDoomedIds = {
   doomedTabIds: Set<string>
+  doomedChatPaneKeys: ReadonlySet<string>
   doomedPtyIds: Set<string>
   doomedBrowserWorkspaceIds: Set<string>
   doomedPageIds: Set<string>
@@ -18,14 +23,21 @@ export function collectWorktreePurgeDoomedIds(
   worktreeIdSet: Set<string>
 ): WorktreePurgeDoomedIds {
   const tabs: { id: string; ptyId: string | null }[] = []
+  const chatPaneKeys = new Set<string>()
   const browserWorkspaceIds: string[] = []
   const fileIds: string[] = []
   for (const id of worktreeIdSet) {
     tabs.push(...(s.tabsByWorktree[id] ?? []))
+    // Chat tabs live only in unifiedTabs, and a conversation can outlive its tab.
+    for (const tab of s.unifiedTabsByWorktree?.[id] ?? []) {
+      tabs.push({ id: tab.id, ptyId: null })
+      if (tab.contentType === 'agent-session') {
+        chatPaneKeys.add(chatPaneKey(tab.entityId))
+      }
+    }
     for (const workspace of s.browserTabsByWorktree[id] ?? []) {
       browserWorkspaceIds.push(workspace.id)
     }
-    // Why: drop the auto-derived detached-HEAD display name so the module-level map doesn't retain removed worktrees for the session.
     forgetDetachedHeadAutoDerivedDisplayName(id)
   }
   for (const file of s.openFiles) {
@@ -36,7 +48,15 @@ export function collectWorktreePurgeDoomedIds(
       }
     }
   }
-  return collectSurfacePurgeDoomedIds(s, { tabs, browserWorkspaceIds, fileIds })
+  for (const paneKey of chatPaneKeys) {
+    for (const tab of chatTabsShowingConversation(s.unifiedTabsByWorktree, paneKey)) {
+      if (!worktreeIdSet.has(tab.worktreeId)) {
+        chatPaneKeys.delete(paneKey)
+        break
+      }
+    }
+  }
+  return collectSurfacePurgeDoomedIds(s, { tabs, chatPaneKeys, browserWorkspaceIds, fileIds })
 }
 
 /** Doomed ids for named surfaces, which may sit in a workspace that stays (a surviving twin's). */
@@ -44,11 +64,11 @@ export function collectSurfacePurgeDoomedIds(
   s: AppState,
   surfaces: {
     tabs: readonly { id: string; ptyId: string | null }[]
+    chatPaneKeys?: ReadonlySet<string>
     browserWorkspaceIds: Iterable<string>
     fileIds: Iterable<string>
   }
 ): WorktreePurgeDoomedIds {
-  // Collect every tab id (and removed file id) we are about to orphan.
   const doomedTabIds = new Set<string>()
   // Why: some terminal/agent maps are keyed by ptyId, not tabId; collect durable wake hints too since slept panes have left the live index.
   const doomedPtyIds = new Set<string>()
@@ -73,25 +93,24 @@ export function collectSurfacePurgeDoomedIds(
   const removedFileIds = new Set(surfaces.fileIds)
   for (const tab of surfaces.tabs) {
     doomedTabIds.add(tab.id)
-    // Null-tolerant like the omit* helpers below: some callers pass partial state omitting this slice (production store always inits to {}).
     addDoomedTabPtyIds(tab.id, tab.ptyId)
-    // Why: a removed worktree's panes are gone, so drop their hibernation output epochs from the module-level map (a future pane mints a fresh leafId at epoch 0).
     forgetAgentHibernationTabOutput(tab.id)
   }
-  // Why: same rationale for doomed tabs' foreground last-seen timestamps and agent-startup delivery guards — retired tab ids never recur.
   forgetForegroundTerminalTabs(doomedTabIds)
   forgetAgentStartupDeliveriesForTabs(doomedTabIds)
-  // Why: pane-authority aliases outlive the store maps they route to, so a purged
-  // tab would leave a permanent entry pointing at a pane that no longer exists.
+  // Authority aliases outlive store maps; purged tabs must not leave permanent routes to missing panes.
   forgetAgentPaneAuthorityAliasesByTabIds(doomedTabIds)
-  // Why: per-page browser maps are keyed by page id, so collect every page of a doomed workspace to evict here (the authoritative-scan reconcile skips closeBrowserTab's cleanup).
+  // Bulk reconcile skips closeBrowserTab, so collect all doomed workspace page IDs for eviction.
   for (const workspaceId of doomedBrowserWorkspaceIds) {
+    forgetPendingBrowserMute(workspaceId)
     for (const page of s.browserPagesByWorkspace[workspaceId] ?? []) {
       doomedPageIds.add(page.id)
+      discardKagiPrivateInitialNavigation(page.id)
     }
   }
   return {
     doomedTabIds,
+    doomedChatPaneKeys: surfaces.chatPaneKeys ?? new Set(),
     doomedPtyIds,
     doomedBrowserWorkspaceIds,
     doomedPageIds,

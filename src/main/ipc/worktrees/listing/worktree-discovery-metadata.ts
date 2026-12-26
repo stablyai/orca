@@ -1,12 +1,15 @@
 import type { Store } from '../../../persistence/loading-store/store'
-import type { Repo } from '../../../../shared/repo-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project-host-setup-lookup'
+import {
+  getProjectHostSetupWorktreeMeta,
+  getWorkspaceOwnershipUpdates
+} from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import {
   hostWorktreeTargetForRepo,
   readWorktreeMetaForRepo
 } from '../../../persistence/host-qualified-worktree-meta'
-import { getRepoOwnedWorktreeMeta } from '../../../worktree-metadata-ownership'
+import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import { randomUUID } from 'node:crypto'
 
 export function getProjectHostSetupMetaUpdates(
@@ -15,22 +18,10 @@ export function getProjectHostSetupMetaUpdates(
   existing?: WorktreeMeta
 ): Partial<Pick<WorktreeMeta, 'projectId' | 'hostId' | 'projectHostSetupId'>> {
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
-  const sameSetup =
-    existing?.projectHostSetupId === undefined ||
-    existing.projectHostSetupId === ownership.projectHostSetupId
-  return {
-    // Why: project IDs can upgrade from legacy repo IDs to provider-backed ones; repair ownership on discovery when the host setup matches.
-    ...(sameSetup && existing?.projectId !== ownership.projectId
-      ? { projectId: ownership.projectId }
-      : {}),
-    ...(sameSetup && existing?.hostId === undefined ? { hostId: ownership.hostId } : {}),
-    ...(existing?.projectHostSetupId === undefined
-      ? { projectHostSetupId: ownership.projectHostSetupId }
-      : {})
-  }
+  return getWorkspaceOwnershipUpdates(ownership, existing)
 }
 
-// Why: disk-discovered worktrees have no WorktreeMeta, so lastActivityAt=0 sinks them to the bottom of "Recent"; also backfill host-setup ownership here.
+// First-discovered worktrees need activity timestamps to avoid sinking to the bottom of Recent.
 export function resolveWorktreeMetaWithDiscoveryBackfill(
   store: Store,
   repo: Repo,
@@ -40,7 +31,7 @@ export function resolveWorktreeMetaWithDiscoveryBackfill(
 ): WorktreeMeta {
   const target = hostWorktreeTargetForRepo(worktreeId, repo)
   const allMeta = allMetaOverride ?? store.getAllWorktreeMeta?.()
-  // Why: the locator-keyed row is only a stand-in for a missing snapshot, so don't read it when we have one.
+  // Use locator-keyed metadata only when no snapshot is available.
   const legacyMeta = allMeta === undefined ? store.getWorktreeMeta?.(worktreeId) : undefined
   const existing =
     readWorktreeMetaForRepo(store, worktreeId, repo) ??
@@ -57,7 +48,7 @@ export function resolveWorktreeMetaWithDiscoveryBackfill(
       ...ownershipUpdates
     }
     if (Object.keys(updates).length > 0) {
-      // Why: pre-lineage profiles already have WorktreeMeta rows; backfill on discovery so upgraded workspaces get lineage and host routing.
+      // Discovery backfills lineage and routing for profiles whose metadata predates them.
       return store.setWorktreeMeta(target, updates)
     }
     return existing

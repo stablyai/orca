@@ -1,33 +1,34 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { Repo } from '../../../shared/repo-types'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import type { RepoHostTarget } from '../../../shared/repo-host-identity'
-import { getRepoExecutionHostId } from '../../../shared/execution-host'
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/external-worktree-visibility'
-import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control-ai'
-import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility-sources'
-import type { GhAccountBinding } from '../../../shared/github/account-binding'
-import { invalidateGhAccountTokenCache } from '../../github/gh-account-token'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import {
+  type ExecutionHostId,
+  getRepoExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
+
+import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
+import { applyExternalWorktreeImport } from '../../../shared/worktree/visibility/external-worktree-inbox'
+import type { ExternalWorktreeImportBase } from '../../../shared/worktree/visibility/external-worktree-inbox'
+import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
+import { isGitHubAvatarOf } from '../../../shared/repository/appearance/repo-icon'
+import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
+import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
 import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
-import { isFolderRepo } from '../../../shared/repo-kind'
-import { findExtraFolderWorkspaceIds } from '../../folder-workspace-meta-presence'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 
 export type RepoUpdateMutationOperations = {
-  state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'>
+  state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'> &
+    Partial<Pick<PersistedState, 'settings'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
-  scheduleSave: () => void
+  scheduleSave: (options?: { preservesRoutingCatalog?: boolean }) => void
   hydrateRepo: (repo: Repo) => Repo
 }
 
-/**
- * Resolve the row a host-scoped write may touch, and report the one failure the `Repo | null` return
- * cannot express: the row exists, but under a different host stamp.
- *
- * `hostId` is the row's own `executionHostId`, never the host a caller probed or a user selected. A
- * caller that passes anything else gets the same `null` as a deleted row, so its write is discarded
- * with no error and no failing test — how #22421 shipped an enrichment pass that never persisted.
- */
+/** Use the stored row's host stamp; distinguish host mismatch from missing rows so enrichment cannot silently disappear (#22421). */
 export function findRepoRowForHostScopedWrite(
   repos: readonly Repo[],
   id: string,
@@ -50,11 +51,7 @@ export function findRepoRowForHostScopedWrite(
   return undefined
 }
 
-/**
- * Every writer of `kind` lands here, so this is where a type change that would hide workspaces is
- * refused. A Git project lists only `git worktree list`, and a listing that stops showing an id
- * purges that workspace's saved tabs.
- */
+/** Switching to git-only listing must not hide folder workspaces and trigger saved-tab purging. */
 function assertKindChangeKeepsFolderWorkspaces(
   repo: Repo,
   nextKind: Repo['kind'] | undefined,
@@ -86,8 +83,8 @@ export class RepoUpdatePersistenceOperations {
     this.operations.syncProjectHostSetupCompatibilityState()
   }
 
-  private scheduleSave(): void {
-    this.operations.scheduleSave()
+  private scheduleSave(options?: { preservesRoutingCatalog?: boolean }): void {
+    this.operations.scheduleSave(options)
   }
 
   private hydrateRepo(repo: Repo): Repo {
@@ -105,31 +102,39 @@ export class RepoUpdatePersistenceOperations {
         | 'upstream'
         | 'gitRemoteIdentity'
         | 'hookSettings'
+        | 'editorFormatter'
         | 'worktreeBaseRef'
         | 'worktreeBasePath'
         | 'kind'
         | 'folderUpgradeGitRootPath'
         | 'executionHostId'
         | 'symlinkPaths'
+        | 'dictationTerms'
         | 'issueSourcePreference'
         | 'defaultJiraProject'
         | 'forkSyncMode'
+        | 'agentWorkspaceTrust'
         | 'externalWorktreeVisibilityPromptDismissedAt'
         | 'externalWorktreeInboxBaselinePaths'
         | 'importedExternalWorktreePaths'
+        | 'forgottenWorktreePaths'
         | 'customWorktreeVisibilitySources'
         | 'worktreeVisibilitySourcePreferences'
         | 'projectGroupId'
-        | 'projectGroupOrder'
         | 'projectHostSetupMethod'
+        | 'linkedFolderProjectId'
       >
     > & {
+      projectGroupOrder?: number | null
       externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
       agentWorktreeVisibility?: Repo['agentWorktreeVisibility'] | null
       sourceControlAi?: Repo['sourceControlAi'] | null
+      workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
+      hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
-    }
+      browserProfileId?: string | null
+    } & ExternalWorktreeImportBase
   ): Repo | null {
     const repo = findRepoRowForHostScopedWrite(
       this.state.repos,
@@ -139,9 +144,19 @@ export class RepoUpdatePersistenceOperations {
     if (!repo) {
       return null
     }
+    const bound = repo.linkedFolderProjectId
+    if (bound && 'linkedFolderProjectId' in updates && updates.linkedFolderProjectId !== bound) {
+      throw new Error('This folder is already linked to another project.')
+    }
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
+    if (updates.kind === 'folder' && !isFolderRepo(repo)) {
+      repo.hadGitWorktreeCatalog = true
+    }
     const previousGhAccount = repo.ghAccount
+    const previousExecutionHostId = getRepoExecutionHostId(repo)
+    const previousKind = repo.kind
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
+    applyExternalWorktreeImport(repo, sanitizedUpdates)
     if (
       'executionHostId' in updates &&
       getRepoExecutionHostId({ ...repo, ...updates }) !== getRepoExecutionHostId(repo)
@@ -155,8 +170,7 @@ export class RepoUpdatePersistenceOperations {
       (sanitizedUpdates.agentWorktreeVisibility === 'hide' ||
         sanitizedUpdates.agentWorktreeVisibility === 'show')
     ) {
-      // Why normalize: the stored value is spread in as-is, so a legacy/corrupt custom map would be
-      // written straight back without passing the same validation as a renderer-supplied patch.
+      // Validate merged legacy preferences too or corrupt stored maps bypass patch validation.
       const preferences = normalizeWorktreeVisibilitySourcePreferences({
         ...repo.worktreeVisibilitySourcePreferences,
         builtIn: {
@@ -178,7 +192,10 @@ export class RepoUpdatePersistenceOperations {
         sanitizedUpdates.projectGroupId = null
       }
     }
-    if (
+    if (sanitizedUpdates.projectGroupOrder === null) {
+      delete repo.projectGroupOrder
+      delete sanitizedUpdates.projectGroupOrder
+    } else if (
       'projectGroupOrder' in sanitizedUpdates &&
       (typeof sanitizedUpdates.projectGroupOrder !== 'number' ||
         !Number.isFinite(sanitizedUpdates.projectGroupOrder))
@@ -190,13 +207,17 @@ export class RepoUpdatePersistenceOperations {
       repo.externalWorktreeVisibilityLegacy === undefined
         ? isLegacyRepoForExternalWorktreeVisibility(repo)
         : undefined
-    // Why: selected repo fields use `undefined` as an explicit clear signal, so delete them before assigning the patch.
+    // Delete explicit-undefined clear fields before assigning the sanitized patch.
     if (
       'issueSourcePreference' in sanitizedUpdates &&
       sanitizedUpdates.issueSourcePreference === undefined
     ) {
       delete repo.issueSourcePreference
       delete sanitizedUpdates.issueSourcePreference
+    }
+    if ('browserProfileId' in sanitizedUpdates && sanitizedUpdates.browserProfileId == null) {
+      delete repo.browserProfileId
+      delete sanitizedUpdates.browserProfileId
     }
     if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
       delete repo.ghAccount
@@ -226,7 +247,7 @@ export class RepoUpdatePersistenceOperations {
       'externalWorktreeVisibility' in sanitizedUpdates &&
       repo.externalWorktreeVisibilityLegacy === undefined
     ) {
-      // Why: old persisted repos have no marker; stamp it on first visibility change so later hide/show keeps legacy safety.
+      // Stamp legacy visibility safety once so later toggles retain it.
       repo.externalWorktreeVisibilityLegacy = externalWorktreeVisibilityLegacy
     }
     if (
@@ -237,10 +258,11 @@ export class RepoUpdatePersistenceOperations {
       delete repo.externalWorktreeDiscoverySuppressedAt
       delete sanitizedUpdates.externalWorktreeDiscoverySuppressedAt
     }
-    if (
-      'sourceControlAi' in sanitizedUpdates &&
-      (sanitizedUpdates.sourceControlAi === undefined || sanitizedUpdates.sourceControlAi === null)
-    ) {
+    if ('hiddenAt' in sanitizedUpdates && sanitizedUpdates.hiddenAt == null) {
+      delete repo.hiddenAt
+      delete sanitizedUpdates.hiddenAt
+    }
+    if ('sourceControlAi' in sanitizedUpdates && sanitizedUpdates.sourceControlAi == null) {
       delete repo.sourceControlAi
       delete sanitizedUpdates.sourceControlAi
     } else if ('sourceControlAi' in sanitizedUpdates) {
@@ -253,17 +275,42 @@ export class RepoUpdatePersistenceOperations {
         sanitizedUpdates.sourceControlAi = normalizedSourceControlAi
       }
     }
+    if (
+      'workspaceCleanupPolicy' in sanitizedUpdates &&
+      (sanitizedUpdates.workspaceCleanupPolicy === undefined ||
+        sanitizedUpdates.workspaceCleanupPolicy === null)
+    ) {
+      delete repo.workspaceCleanupPolicy
+      delete sanitizedUpdates.workspaceCleanupPolicy
+    } else if ('workspaceCleanupPolicy' in sanitizedUpdates) {
+      const workspaceCleanupPolicy = normalizeRepoWorkspaceCleanupPolicy(
+        sanitizedUpdates.workspaceCleanupPolicy,
+        repo.workspaceCleanupPolicy,
+        this.operations.state.settings?.workspaceCleanupPolicy
+      )
+      if (workspaceCleanupPolicy === undefined) {
+        delete sanitizedUpdates.workspaceCleanupPolicy
+      } else {
+        sanitizedUpdates.workspaceCleanupPolicy = workspaceCleanupPolicy
+      }
+    }
     if ('ghAccount' in updates) {
-      // Why: a rebind or unbind must not reuse a token cached for the previous login.
+      // Rebind/unbind must invalidate credentials cached for the old account.
       invalidateGhAccountTokenCache(previousGhAccount)
       if (sanitizedUpdates.ghAccount) {
         invalidateGhAccountTokenCache(sanitizedUpdates.ghAccount)
       }
     }
+    // The avatar's label also names the project, so it would keep an unlinked repo filed there.
+    if (sanitizedUpdates.upstream === null && isGitHubAvatarOf(repo.repoIcon, repo.upstream)) {
+      delete repo.repoIcon
+    }
     Object.assign(repo, sanitizedUpdates)
+    const preservesRoutingCatalog =
+      getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind
     this.bumpLocalWorktreeScanGeneration(repo.id)
     this.syncProjectHostSetupCompatibilityState()
-    this.scheduleSave()
+    this.scheduleSave(preservesRoutingCatalog ? { preservesRoutingCatalog: true } : undefined)
     return this.hydrateRepo(repo)
   }
 }

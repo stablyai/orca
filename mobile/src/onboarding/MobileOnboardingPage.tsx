@@ -1,10 +1,14 @@
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { MessageSquare } from 'lucide-react-native'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileOnboardingStep } from './mobile-onboarding-plan'
-import { mobileOnboardingStyles as styles } from './mobile-onboarding-styles'
+import { mobileOnboardingStylesSheet } from './mobile-onboarding-styles'
 import { NotificationOnboardingPreview } from './NotificationOnboardingPreview'
+import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
+import { SheetSecondaryButton } from '../components/sheets/SheetSecondaryButton'
 import type { MobileSessionView } from '../storage/session-view-preferences'
-import { colors } from '../theme/mobile-theme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 export type NotificationOnboardingChoice = 'enable' | 'skip'
 export type MobileOnboardingBusyChoice = MobileSessionView | NotificationOnboardingChoice | null
@@ -28,6 +32,9 @@ export function MobileOnboardingPage({
   onSessionChoice,
   onNotificationChoice
 }: Props) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(mobileOnboardingStylesSheet)
+  const t = useMobileTranslation()
   const busy = busyChoice !== null
   const isSessionView = step === 'session-view'
 
@@ -48,22 +55,27 @@ export function MobileOnboardingPage({
           <NotificationOnboardingPreview active={active} />
         )}
         <Text style={styles.title}>
-          {isSessionView ? 'How should sessions open?' : 'Don’t miss when an agent needs you'}
+          {isSessionView
+            ? t('onboarding.onboardingPage.sessionViewTitle', 'How should sessions open?')
+            : t(
+                'onboarding.onboardingPage.notificationsTitle',
+                'Don’t miss when an agent needs you'
+              )}
         </Text>
         <Text style={styles.body}>
           {isSessionView
-            ? 'Choose whether supported agent sessions open in the terminal or Chat UI on this device. Press and hold a session tab to switch its view, or change the default later in Settings.'
-            : 'Get a notification on this phone when an agent finishes or is waiting — even if you aren’t using the app.'}
+            ? t(
+                'onboarding.onboardingPage.sessionViewLine',
+                'You can change this any time in Settings → Chat.'
+              )
+            : t(
+                'onboarding.onboardingPage.notificationsLine',
+                'Orca’s push service tells this phone when an agent finishes or needs you while your computer is idle.'
+              )}
         </Text>
       </View>
 
       <View style={styles.footer}>
-        {!isSessionView ? (
-          <Text style={styles.disclosure}>
-            Delivered through Orca’s push service after your desktop has been idle for 3 minutes.
-            Change this anytime in Settings.
-          </Text>
-        ) : null}
         {error ? (
           <Text style={styles.error} accessibilityRole="alert">
             {error}
@@ -92,19 +104,21 @@ function SessionViewChoices({
   disabled: boolean
   onChoice: (view: MobileSessionView) => void
 }) {
+  const t = useMobileTranslation()
   return (
     <>
-      <ChoiceButton
-        label="Use Chat UI"
-        accessibilityLabel="Open sessions in Chat UI"
-        primary
+      <SheetPrimaryButton
+        label={t('onboarding.onboardingPage.useChatUi', 'Use chat')}
         busy={busyChoice === 'chat'}
         disabled={disabled}
         onPress={() => onChoice('chat')}
       />
-      <ChoiceButton
-        label="Keep terminal"
-        accessibilityLabel="Open sessions in the terminal"
+      <SheetSecondaryButton
+        label={t('onboarding.onboardingPage.keepTerminal', 'Keep terminal')}
+        accessibilityLabel={t(
+          'onboarding.onboardingPage.openInTerminal',
+          'Open sessions in the terminal'
+        )}
         busy={busyChoice === 'terminal'}
         disabled={disabled}
         onPress={() => onChoice('terminal')}
@@ -122,59 +136,25 @@ function NotificationChoices({
   disabled: boolean
   onChoice: (choice: NotificationOnboardingChoice) => void
 }) {
+  const t = useMobileTranslation()
   return (
     <>
-      <ChoiceButton
-        label="Enable notifications"
-        accessibilityLabel="Enable agent notifications"
-        primary
+      <SheetPrimaryButton
+        label={t('onboarding.onboardingPage.enableNotifications', 'Enable notifications')}
         busy={busyChoice === 'enable'}
         disabled={disabled}
         onPress={() => onChoice('enable')}
       />
-      <ChoiceButton
-        label="Not now"
-        accessibilityLabel="Skip notifications for now"
+      <SheetSecondaryButton
+        label={t('onboarding.onboardingPage.notNow', 'Not now')}
+        accessibilityLabel={t(
+          'onboarding.onboardingPage.skipNotifications',
+          'Skip notifications for now'
+        )}
         busy={busyChoice === 'skip'}
         disabled={disabled}
         onPress={() => onChoice('skip')}
       />
     </>
-  )
-}
-
-function ChoiceButton({
-  label,
-  accessibilityLabel,
-  primary = false,
-  busy,
-  disabled,
-  onPress
-}: {
-  label: string
-  accessibilityLabel?: string
-  primary?: boolean
-  busy: boolean
-  disabled: boolean
-  onPress: () => void
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      disabled={disabled}
-      style={({ pressed }) => [
-        primary ? styles.primaryButton : styles.secondaryButton,
-        pressed && styles.buttonPressed,
-        disabled && styles.buttonDisabled
-      ]}
-      onPress={onPress}
-    >
-      {busy ? (
-        <ActivityIndicator color={primary ? colors.bgBase : colors.textSecondary} />
-      ) : (
-        <Text style={primary ? styles.primaryButtonText : styles.secondaryButtonText}>{label}</Text>
-      )}
-    </Pressable>
   )
 }

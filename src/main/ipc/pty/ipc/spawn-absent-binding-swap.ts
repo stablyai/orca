@@ -1,24 +1,11 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import type { PtyIpcSpawnState } from './spawn-state'
 
-/**
- * Switch point: a gone process's binding stays until this spawn's bind swaps it, one write, so the
- * pane is never published unbound. The held reservation keeps any other spawn off the pane meanwhile.
- * A pane on an SSH host keeps the early retire: its dead owner lives on that host.
- */
-export function keepAbsentBindingForSwap(
-  ctx: PtyIpcSpawnState
-): ((dead: ReplacedPaneOwner) => void) | undefined {
-  if (
-    !ORCA_LAYOUT_OWNER_IS_MAIN ||
-    !ctx.paneSpawnReservation ||
-    ctx.replacedPaneOwner ||
-    ctx.args.connectionId
-  ) {
-    return undefined
-  }
-  return (dead) => {
-    ctx.replacedPaneOwner = dead
-  }
+type AbsentBindingSwapState = {
+  replacedPaneOwner?: ReplacedPaneOwner | null
+  args: { connectionId?: string | null }
+}
+
+/** Keep dead bindings until one replacement write; the reservation excludes competing spawns. SSH owners still retire on their host. */
+export function keepsAbsentBindingForSwap(ctx: AbsentBindingSwapState): boolean {
+  return !ctx.replacedPaneOwner && !ctx.args.connectionId
 }

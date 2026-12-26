@@ -1,17 +1,16 @@
 import { StyleSheet } from 'react-native'
 
-import { colors, spacing, radii, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
-export const mobileSessionFrameStyles = StyleSheet.create({
+export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
+  // Every tab sits on the chat's ground; only the terminal pane draws its own.
   container: {
     flex: 1,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   kavInner: {
     flex: 1
   },
-  // Master-detail content row below the header chrome (KTD2): the existing content is
-  // the flex-1 left child; the dock column (when present on wide) is the right child.
   sessionContentRow: {
     flex: 1,
     flexDirection: 'row'
@@ -21,150 +20,18 @@ export const mobileSessionFrameStyles = StyleSheet.create({
     minWidth: 0
   },
   sessionChrome: {
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
+    backgroundColor: colors.chatCanvas
   },
-  sessionTopBar: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs
-  },
-  // Each 36pt visual reserves 4pt per side for its 44pt touch area.
-  headerButton: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.button,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: spacing.xs
-  },
-  headerButtonPressed: {
-    backgroundColor: colors.bgRaised
-  },
-  // Selected state for the active docked-panel icon on wide layouts (R2).
-  headerButtonActive: {
-    backgroundColor: colors.bgRaised
-  },
-  headerButtonDisabled: {
-    opacity: 0.45
-  },
-  sessionTitleBlock: {
-    flex: 1,
-    minWidth: 0
-  },
-  // Landscape phone: the tab strip takes the row's spare width instead of the title.
-  sessionTitleBlockBesideTabs: {
-    flex: 0,
-    flexShrink: 1,
-    maxWidth: 160
-  },
-  sessionTitle: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600'
-  },
-  sessionMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: 2
-  },
-  sessionMetaText: {
-    flexShrink: 1,
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
-  },
-  tabBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle
-  },
-  // Cancels the top bar's vertical padding so tab borders run the bar's full height.
-  tabBarInTopBar: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    marginVertical: -spacing.xs,
-    // Room between the title's last letter and the strip's edge.
-    marginLeft: spacing.md,
-    // Fixed edge so tabs scrolled past it read as clipped, not as part of the title.
-    borderLeftWidth: 1,
-    borderLeftColor: colors.borderSubtle
-  },
-  tabScroll: {
-    flex: 1,
-    maxHeight: 44
-  },
-  tabScrollInTopBar: {
-    alignSelf: 'stretch',
-    maxHeight: 44
-  },
-  tabContent: {
-    paddingLeft: spacing.sm,
-    paddingRight: spacing.sm
-  },
-  tabContentInTopBar: {
-    paddingLeft: 0
-  },
-  // Sized to the title (capped), so short titles don't waste width.
-  tab: {
-    minWidth: 44,
-    maxWidth: 128,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-    // Side borders between tabs, as the desktop tab strip draws them.
-    borderRightWidth: 1,
-    borderRightColor: colors.borderSubtle
-  },
-  tabFirst: {
-    borderLeftWidth: 1,
-    borderLeftColor: colors.borderSubtle
-  },
-  tabActive: {
-    // Neutral grey underline, matching the desktop terminal tab's active
-    // indicator (a muted foreground/card mix), not a blue accent.
-    borderBottomColor: colors.textSecondary,
-    backgroundColor: colors.bgRaised
-  },
-  tabLabelRow: {
-    maxWidth: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs
-  },
-  tabText: {
-    flexShrink: 1,
-    color: colors.textSecondary,
-    fontSize: 13
-  },
-  tabTextActive: {
-    color: colors.textPrimary
-  },
-  newTerminalButtonPressed: {
-    backgroundColor: colors.bgRaised
-  },
-  // Divider between the + new-terminal button and the Quick Commands launcher,
-  // matching the tab strip's borderSubtle separators.
-  tabActionDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 18,
-    backgroundColor: colors.borderSubtle
-  },
-  // The content slot every branch renders in, measured as the terminal's frame; clips nothing.
   contentFrame: {
     flex: 1,
     minHeight: 0
+  },
+  liveRegion: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    opacity: 0
   },
   terminalFrame: {
     flex: 1,
@@ -173,7 +40,7 @@ export const mobileSessionFrameStyles = StyleSheet.create({
     overflow: 'hidden'
   },
   terminalPane: {
-    ...StyleSheet.absoluteFillObject
+    ...StyleSheet.absoluteFill
   },
   terminalPaneHidden: {
     opacity: 0
@@ -184,26 +51,15 @@ export const mobileSessionFrameStyles = StyleSheet.create({
   markdownFrame: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   browserFrame: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   markdownEditor: {
     flex: 1,
     position: 'relative'
-  },
-  markdownState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    gap: spacing.md
-  },
-  markdownError: {
-    color: colors.statusRed,
-    fontSize: typography.bodySize
   }
-})
+}))

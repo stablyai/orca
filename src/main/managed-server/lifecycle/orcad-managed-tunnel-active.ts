@@ -1,25 +1,22 @@
-/** The managed tunnels a client holds, and the one rule for whether one still belongs to its server. */
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/managed-orcad-ssh-owner'
+import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment,
   type RuntimeSshTunnelLink
-} from '../../../shared/runtime-environments'
-import type { SshTarget } from '../../../shared/ssh-types'
+} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { PortForwardEntry, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { adoptSshConnection } from '../../ssh/connection/ssh-connection-attribution'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import type { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
-import type {
-  PortForwardEntry,
-  SshPortForwardManager
-} from '../../ssh/port-forwarding/ssh-port-forward'
+import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
 
 export type ActiveOrcadTunnel = {
+  pairingRevision?: number
   connection: SshConnection
   forwardId: string
   localPort: number
-  /** The port orcad bound, which can differ from the persisted (preferred) one. */
+  /** Bound port may differ from the persisted preferred port. */
   remotePort: number
   preferredPort: number
   sshTargetGeneration: number
@@ -27,7 +24,7 @@ export type ActiveOrcadTunnel = {
   transportGeneration: number
 }
 
-export type ManagedTunnelExpectation = {
+type ManagedTunnelExpectation = {
   environmentId: string
   sshTargetId: string
   sshTargetGeneration: number
@@ -35,7 +32,6 @@ export type ManagedTunnelExpectation = {
   remotePort: number
 }
 
-/** The environment's SSH access while it and its target still name this tunnel; null otherwise. */
 export function managedTunnelAccess(
   environment: KnownRuntimeEnvironment | null | undefined,
   target: SshTarget | null | undefined,
@@ -54,7 +50,6 @@ export function managedTunnelAccess(
     : null
 }
 
-/** The build's environment is still the same pairing, with an SSH tunnel it may use. */
 export function managedTunnelStillPaired(
   built: KnownRuntimeEnvironment,
   current: KnownRuntimeEnvironment | null,
@@ -68,7 +63,6 @@ export function managedTunnelStillPaired(
   )
 }
 
-/** The SSH target and transport a managed environment's tunnel must use, or why it cannot. */
 export function resolveManagedTunnelBinding(
   environment: KnownRuntimeEnvironment,
   dependencies: {
@@ -100,7 +94,7 @@ export function resolveManagedTunnelBinding(
   return { deployment, targetStore, connectionManager, target }
 }
 
-/** Removes `entry`'s forward, and the record only if nothing replaced it meanwhile. */
+/** Delete the record only if a successor has not replaced this tunnel. */
 export async function dropActiveOrcadTunnel(
   active: Map<string, ActiveOrcadTunnel>,
   forwards: SshPortForwardManager,
@@ -113,7 +107,6 @@ export async function dropActiveOrcadTunnel(
   }
 }
 
-/** The recorded tunnel already rides this transport to this deployment, so a build can reuse it. */
 export function activeTunnelMatches(
   active: ActiveOrcadTunnel | undefined,
   current: {
@@ -139,7 +132,7 @@ export function recordActiveOrcadTunnel(
   forward: PortForwardEntry,
   tunnel: Omit<ActiveOrcadTunnel, 'forwardId' | 'localPort' | 'remotePort'>
 ): void {
-  // The tunnel now relies on this transport, so a cancelled connect that opened it must keep it.
+  // Adopt the transport so cancellation of its original connect cannot close this tunnel.
   adoptSshConnection(tunnel.connection)
   active.set(environmentId, {
     ...tunnel,
@@ -149,8 +142,8 @@ export function recordActiveOrcadTunnel(
   })
 }
 
-/** A run a close(), ownership change or transport change overtook: it must not read as success. */
-export class OrcadTunnelSupersededError extends Error {
+/** Superseded builds must not report success. */
+class OrcadTunnelSupersededError extends Error {
   constructor() {
     super('Orca SSH tunnel setup was superseded.')
     this.name = 'OrcadTunnelSupersededError'
@@ -159,4 +152,42 @@ export class OrcadTunnelSupersededError extends Error {
 
 export function supersededTunnelError(): Error {
   return new OrcadTunnelSupersededError()
+}
+
+export function managedTunnelRelease(
+  active: Map<string, ActiveOrcadTunnel>,
+  generations: Map<string, number>,
+  managerGeneration: () => number,
+  remove: (forwardId: string) => Promise<unknown>
+) {
+  const replacements = new Map<string, symbol>()
+  function replace(id: string): Promise<void> {
+    replacements.set(id, Symbol())
+    return close(id)
+  }
+  async function close(id: string): Promise<void> {
+    generations.set(id, (generations.get(id) ?? 0) + 1)
+    const tunnel = active.get(id)
+    if (tunnel) {
+      active.delete(id)
+      await remove(tunnel.forwardId)
+    }
+  }
+
+  // Removing a stored pairing may race a rebuild or a new tunnel under the same ID.
+  function captureClose(id: string, revision: number): () => Promise<boolean> {
+    const manager = managerGeneration()
+    const owner = replacements.get(id)
+    const current = () => managerGeneration() === manager && replacements.get(id) === owner
+    const tunnel = active.get(id)
+    return async () => {
+      const live = active.get(id)
+      if (!current() || (live && live !== tunnel && live.pairingRevision !== revision)) {
+        return false
+      }
+      await close(id).catch(() => undefined)
+      return current() && !active.has(id)
+    }
+  }
+  return { close, replace, captureClose, dispose: () => replacements.clear() }
 }

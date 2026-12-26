@@ -1,36 +1,30 @@
-/**
- * Running node.exe on a Windows orcad host straight from the SSH exec, with plain argv.
- *
- * sshd hands the command to its DefaultShell, cmd.exe on a stock install or PowerShell when an
- * admin sets it, and Orca does not probe which. So the line is built from the subset both parse
- * the same way: an unquoted executable path, then arguments that are bare or double-quoted and
- * contain nothing either shell expands (`%`, `$`, backtick, `"`). When the executable path
- * itself needs quoting (a profile with a space), the line falls back to one unencoded
- * `powershell.exe -Command`, which both shells pass through intact. Anything else is refused
- * rather than encoded (docs/reference/windows-edr-posture.md).
- */
+// SSH DefaultShell may be cmd.exe, PowerShell or Git Bash; commands must parse identically across all three.
 import { currentOrcadFence } from '../activation/orcad-activation-fence-scope'
 import { ORCAD_WINDOWS_FENCE_ARG } from '../host-state/orcad-windows-host-fence-ops'
 import {
   ORCAD_NODE_RUNTIME_DIR_PREFIX,
   ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE,
   ORCAD_RUNTIMES_DIRNAME
-} from '../../../shared/orcad-artifacts'
-import { pinnedNodeRuntimeAsset, type NodeRuntimeTarget } from '../../../shared/node-runtime-pin'
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import {
+  pinnedNodeRuntimeAsset,
+  type NodeRuntimeTarget
+} from '../../../shared/node-runtime/node-runtime-pin'
 import { randomUUID } from 'node:crypto'
-import type { OrcadHostTransport } from '../../ssh/orcad-host-transport'
+import type { OrcadHostTransport } from './orcad-host-transport'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
-import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
+import { RELAY_REMOTE_DIR } from './remote-install-root'
 import {
   joinRemotePath,
+  normalizeWindowsRemotePath,
   remoteDirname,
   type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
-import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/powershell-native-argument'
-import { ORCAD_WINDOWS_COMMAND_LINE_UNSAFE_CODE } from '../../orcad/orcad-host-unavailable'
+} from '../../ssh/remote-host/ssh-remote-platform'
+import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
+import { ORCAD_WINDOWS_COMMAND_LINE_UNSAFE_CODE } from '../../orcad/diagnostics/orcad-host-unavailable'
 import {
   ORCAD_WINDOWS_HOST_SCRIPT,
   ORCAD_WINDOWS_HOST_SCRIPT_FILENAME,
@@ -38,11 +32,14 @@ import {
   type OrcadWindowsHostOp
 } from '../host-state/orcad-windows-host-script'
 
-const BARE_EXECUTABLE = /^[A-Za-z]:\\[A-Za-z0-9._+~\\-]*$/u
+const BARE_EXECUTABLE = /^[A-Za-z]:\/[A-Za-z0-9._+~/-]+$/u
 // Leading digits are quoted: PowerShell would read `1e5` as a number and pass `100000`.
-const BARE_ARGUMENT = /^[A-Za-z-][A-Za-z0-9._:+=/\\-]*$/u
-// Expanded by cmd.exe (`%`) or PowerShell (`$`, backtick, typographic quotes) inside "..."
-const UNQUOTABLE = /["%$`\r\n“”„‘’‚‛]/u
+const BARE_ARGUMENT = /^[A-Za-z-][A-Za-z0-9._:+/=-]*$/u
+// Match absolute drive paths and ordinary UNC shares without rewriting device prefixes or arbitrary strings.
+const WINDOWS_PATH_ARGUMENT =
+  /^(?:[A-Za-z]:[/\\]|(?:\\\\|\/\/)(?![?.](?:[/\\]|$))[^/\\]+[/\\][^/\\]+(?:[/\\]|$))/u
+// cmd.exe expands %; PowerShell expands $, backticks and typographic quotes inside double quotes.
+const UNQUOTABLE = /["%$`\r\n\u201C\u201D\u201E\u2018\u2019\u201A\u201B]/u
 
 export class OrcadWindowsCommandLineError extends Error {
   readonly code = ORCAD_WINDOWS_COMMAND_LINE_UNSAFE_CODE
@@ -55,8 +52,12 @@ export class OrcadWindowsCommandLineError extends Error {
   }
 }
 
-function windowsPath(value: string): string {
-  return value.replace(/\//gu, '\\')
+function hasUnsafeCharacter(value: string): boolean {
+  return value.includes('\0') || UNQUOTABLE.test(value)
+}
+
+function normalizeWindowsArgument(value: string): string {
+  return WINDOWS_PATH_ARGUMENT.test(value) ? normalizeWindowsRemotePath(value) : value
 }
 
 function quotedArgument(value: string): string {
@@ -64,40 +65,49 @@ function quotedArgument(value: string): string {
     return value
   }
   // A trailing backslash would escape the closing quote for CommandLineToArgvW.
-  if (value === '' || UNQUOTABLE.test(value) || value.endsWith('\\')) {
+  if (value === '' || hasUnsafeCharacter(value) || value.endsWith('\\')) {
     throw new OrcadWindowsCommandLineError(value)
   }
   return `"${value}"`
 }
 
-/** One node.exe invocation that parses identically under cmd.exe and PowerShell. */
+function isStandaloneWindowsOrcadExecutable(program: string): boolean {
+  const lower = program.toLowerCase()
+  return lower === 'orcad.exe' || lower.endsWith('/orcad.exe')
+}
+
 export function orcadWindowsNodeCommandLine(executable: string, args: readonly string[]): string {
-  const program = windowsPath(executable)
-  const argv = args.map(quotedArgument)
-  if (BARE_EXECUTABLE.test(program)) {
+  const program = normalizeWindowsRemotePath(executable)
+  const normalizedArgs = args.map(normalizeWindowsArgument)
+  const standalone = isStandaloneWindowsOrcadExecutable(program)
+  const argv = normalizedArgs.map(quotedArgument)
+  if (!standalone && BARE_EXECUTABLE.test(program)) {
     return [program, ...argv].join(' ')
   }
   // The inner line is single-quoted PowerShell inside one double-quoted argument both shells keep.
-  for (const value of [program, ...args]) {
-    if (UNQUOTABLE.test(value)) {
+  for (const value of [program, ...normalizedArgs]) {
+    if (value === '' || hasUnsafeCharacter(value)) {
       throw new OrcadWindowsCommandLineError(value)
     }
   }
-  const inner = ['&', ...[program, ...args].map(powerShellLiteral)].join(' ')
+  // Compiled standalone Bun binaries honor BUN_BE_BUN/BUN_OPTIONS; scrub both across cmd.exe & PowerShell.
+  const scrubPrefix = standalone
+    ? ['Remove-Item', 'Env:BUN_BE_BUN,Env:BUN_OPTIONS', '-ErrorAction', 'SilentlyContinue;']
+    : []
+  const inner = [...scrubPrefix, '&', ...[program, ...normalizedArgs].map(powerShellLiteral)].join(
+    ' '
+  )
   return `powershell.exe -NoProfile -NonInteractive -Command "${inner}"`
 }
 
-/** `~/.orca-remote` from the remote home. */
 export function orcadRemoteBaseDir(host: RemoteHostPlatform, remoteHome: string): string {
   return joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR)
 }
 
-/** `~/.orca-remote`, the parent of every slot and of the runtime store. */
 export function orcadWindowsBaseDir(host: RemoteHostPlatform, slotDir: string): string {
-  return remoteDirname(slotDir.replace(/\/+$/u, ''), host)
+  return remoteDirname(slotDir, host)
 }
 
-/** This client's pinned node.exe in the runtime store; deterministic from the host's arch. */
 export function orcadWindowsPinnedNodePath(host: RemoteHostPlatform, baseDir: string): string {
   const target: NodeRuntimeTarget = host.arch === 'arm64' ? 'win32-arm64' : 'win32-x64'
   return joinRemotePath(
@@ -109,18 +119,16 @@ export function orcadWindowsPinnedNodePath(host: RemoteHostPlatform, baseDir: st
   )
 }
 
-export function orcadWindowsHostScriptPath(host: RemoteHostPlatform, baseDir: string): string {
+function orcadWindowsHostScriptPath(host: RemoteHostPlatform, baseDir: string): string {
   return joinRemotePath(host, baseDir, ORCAD_WINDOWS_HOST_SCRIPT_FILENAME)
 }
 
-/** `node.exe <host script> <op> <args>`, run by this client's pinned runtime. */
 export function orcadWindowsHostOpCommand(
   host: RemoteHostPlatform,
   baseDir: string,
   op: OrcadWindowsHostOp,
   args: readonly string[]
 ): string {
-  // Under a held fence, the host script checks it still owns it before running the op.
   const fence = currentOrcadFence()
   return orcadWindowsNodeCommandLine(orcadWindowsPinnedNodePath(host, baseDir), [
     orcadWindowsHostScriptPath(host, baseDir),
@@ -148,14 +156,29 @@ export function orcadWindowsHomeOpCommand(
   return orcadWindowsHostOpCommand(host, orcadRemoteBaseDir(host, remoteHome), op, args)
 }
 
-// Content-addressed paths this connection already saw on the host.
+export type WindowsPreparationStep =
+  | 'windows_script_write'
+  | 'windows_script_exec'
+  | 'windows_script_marker'
+  | 'windows_node_prepare'
+  | 'windows_script_probe'
+
+const prepSteps = new WeakMap<object, WindowsPreparationStep>()
+export const tagWindowsPreparationError = <T>(e: T, step: WindowsPreparationStep): T => {
+  if (typeof e === 'object' && e !== null && !prepSteps.has(e)) {
+    prepSteps.set(e, step)
+  }
+  return e
+}
+export const readWindowsPreparationStep = (e: unknown): WindowsPreparationStep | null =>
+  typeof e === 'object' && e !== null ? (prepSteps.get(e) ?? null) : null
+const failAs = (step: WindowsPreparationStep) => (e: unknown) => {
+  throw tagWindowsPreparationError(e, step)
+}
+
 const stagedHostScripts = new WeakMap<OrcadHostTransport, Set<string>>()
 
-/**
- * Stages the host script before any host op. The name is content-addressed, so it is written
- * only when missing, and through a partial file and a rename: a concurrent node.exe never reads
- * a truncated script.
- */
+/** Content-addressed scripts publish atomically so concurrent readers never see truncated code. */
 export async function installOrcadWindowsHostScript(
   target: { conn: OrcadHostTransport; host: RemoteHostPlatform; signal?: AbortSignal },
   baseDir: string
@@ -166,7 +189,7 @@ export async function installOrcadWindowsHostScript(
   if (staged.has(scriptPath)) {
     return
   }
-  // Both checks run a host-script op on the pinned node.exe, staged first: no inline code.
+  // Run staged host-script ops rather than inline code.
   const runOp = async (
     script: string,
     op: OrcadWindowsHostOp,
@@ -181,28 +204,38 @@ export async function installOrcadWindowsHostScript(
       wrapCommand: false,
       signal: target.signal
     }).catch((error: unknown) => {
-      if (isUnconfirmedSshCommandTermination(error)) {
+      if (
+        op !== 'script-present' ||
+        target.signal?.aborted ||
+        (error instanceof Error && error.name === 'AbortError') ||
+        isUnconfirmedSshCommandTermination(error)
+      ) {
         throw error
       }
-      // A missing script makes node.exe exit nonzero, which reads as "not present".
       return ''
     })
     return answer.trim().split(/\r?\n/u).at(-1) === ORCAD_WINDOWS_HOST_SCRIPT_PRESENT
   }
-  if (!(await runOp(scriptPath, 'script-present', []))) {
+  if (!(await runOp(scriptPath, 'script-present', []).catch(failAs('windows_script_probe')))) {
     const partial = `${scriptPath}.${randomUUID()}.partial`
-    await target.conn.writeFile(partial, ORCAD_WINDOWS_HOST_SCRIPT, {
-      hostPlatform: target.host,
-      signal: target.signal
-    })
-    if (!(await runOp(partial, 'script-install', [scriptPath]))) {
-      throw new Error(`Could not stage the orcad host script at ${scriptPath}.`)
+    await target.conn
+      .writeFile(partial, ORCAD_WINDOWS_HOST_SCRIPT, {
+        hostPlatform: target.host,
+        signal: target.signal
+      })
+      .catch(failAs('windows_script_write'))
+    if (
+      !(await runOp(partial, 'script-install', [scriptPath]).catch(failAs('windows_script_exec')))
+    ) {
+      throw tagWindowsPreparationError(
+        new Error(`Could not stage the orcad host script at ${scriptPath}.`),
+        'windows_script_marker'
+      )
     }
   }
   staged.add(scriptPath)
 }
 
-/** The decoded payload after `marker`, or null when the host printed no such line. */
 export function readOrcadWindowsEncodedAnswer(output: string, marker: string): string | null {
   const line = output
     .split(/\r?\n/u)

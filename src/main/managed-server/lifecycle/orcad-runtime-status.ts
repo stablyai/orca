@@ -1,5 +1,5 @@
-import type { OrcadManagedRuntimeStatus } from '../../../shared/orcad-managed-runtime'
-import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
+import type { OrcadManagedRuntimeStatus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import type { OrcadActivationTransaction } from '../activation/orcad-activation-transaction'
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
 import {
@@ -8,16 +8,22 @@ import {
 } from './orcad-managed-runtime-context'
 import { currentManagedOrcadUpdateDeferral } from './orcad-managed-update-deferrals'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
-import { collectManagedTerminalCensus } from '../../ssh/orcad-terminal-census-client'
+import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
+import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { bundledManagedOrcadVersion } from './orcad-managed-auto-update'
+import { installedFormOfOrcad } from './orcad-bun-deploy'
+import { availableManagedOrcadUpdate } from './orcad-managed-update-decision'
 
-/** Read-only: what the host's activation record and journal say, without repairing either. */
+/** Read host records without repairing them. */
 export async function getManagedOrcadRuntimeStatus(
   userDataPath: string,
   selector: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { terminalCensus?: boolean } = {}
 ): Promise<OrcadManagedRuntimeStatus> {
-  const { environment, deployment } = requireManagedOrcadEnvironment(userDataPath, selector)
-  return runTargetLifecycle(deployment.sshTargetId, async () => {
+  const { environment, deployment } = await requireManagedOrcadEnvironment(userDataPath, selector)
+  const { status, record, context } = await runTargetLifecycle(deployment.sshTargetId, async () => {
     const context = await resolveLinkedOrcadContext(environment, deployment, signal)
     const record = context.activationRecord
     const transaction = await readOrcadActivationTransaction({
@@ -26,19 +32,38 @@ export async function getManagedOrcadRuntimeStatus(
       remoteHome: context.remoteHome,
       signal
     })
-    return {
+    const status: OrcadManagedRuntimeStatus = {
       environmentId: environment.id,
       sshTargetId: context.target.id,
       activeVersion: record.active,
+      activeAppVersion: record.active ? (record.activeAppVersion ?? null) : null,
       previousVersion: record.previous,
       activatedAt: record.activatedAt,
       rollbackAvailable: Boolean(record.previous && record.snapshot),
       recovery: transaction ? managedRecoveryStatus(transaction) : null,
-      terminals: await collectManagedTerminalCensus(userDataPath, environment, record),
+      terminals:
+        options.terminalCensus === false
+          ? UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+          : await collectManagedTerminalCensus(userDataPath, environment, record),
       migration: migrationStatus(userDataPath, environment.id),
-      deferredUpdate: currentManagedOrcadUpdateDeferral(environment.id, record.active)
+      deferredUpdate: currentManagedOrcadUpdateDeferral(environment.id, record)
     }
+    return { status, record, context }
   })
+  // Outside the host queue: hashing the local template must not hold up host actions.
+  // A local template fault hides only the offer, never the host's status.
+  const candidateVersion = await bundledManagedOrcadVersion(context.serverTarget)
+    .then((bundled) => installedFormOfOrcad(context, record, bundled))
+    .catch(() => null)
+  return {
+    ...status,
+    availableUpdate: availableManagedOrcadUpdate({
+      record,
+      candidateVersion,
+      appVersion: getAppEnvironment().getVersion(),
+      deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
+    })
+  }
 }
 
 function managedRecoveryStatus(

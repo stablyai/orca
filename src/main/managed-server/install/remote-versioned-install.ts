@@ -1,61 +1,63 @@
-// Versioned-install plumbing for orcad on a remote host: each content-hashed bundle installs
-// into its own immutable dir, so an in-memory daemon never serves new clients off overwritten
-// on-disk code.
+// Immutable version directories keep running daemons from serving clients with overwritten code.
 
 import { join } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { RELAY_INSTALL_LOCK_NAME } from './remote-install-lock'
-import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
+import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { remoteInstallDirName, type RemoteInstallModel } from './remote-install-model'
 import {
-  probeRemoteInstallCompleteCommand,
+  completeProbeSucceeded,
+  probeRemoteInstallCompleteCommands
+} from './remote-install-completeness-command'
+import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
+import type { InstallLockOwnerFile } from './remote-install-lock-commands'
+import {
   removeRemoteTreeCommand,
   writeRemoteEmptyFileCommand
-} from '../../ssh/ssh-remote-commands'
+} from '../../ssh/remote-exec/ssh-remote-commands'
 import {
   assertSafeRemotePathSegment,
   getRemoteHostPlatform,
   joinRemotePath,
   type RemoteHostPlatform,
   type RemotePathFlavor
-} from '../../ssh/ssh-remote-platform'
-import { isSshSessionLimitError } from '../../ssh/ssh-session-limit-error'
+} from '../../ssh/remote-host/ssh-remote-platform'
+import { isSshSessionLimitError } from '../../ssh/connection/ssh-session-limit-error'
+import { relayGcClaimPath } from './remote-install-gc-claim'
 
 const INSTALL_COMPLETE_NAME = '.install-complete'
 const DEFAULT_REMOTE_HOST = getRemoteHostPlatform('linux-x64')
 
 type RemoteInstallProbeOptions = {
+  onStages?: () => void
+  /** Pre-lock reuse: a held cleanup claim on the slot reads as incomplete, in the same exec. */
+  checkGcClaim?: boolean
   rethrowSessionLimitErrors?: boolean
   signal?: AbortSignal
 }
 
-/**
- * Read the local relay's content-hashed version (e.g. "0.1.0+0a5fe134d020") from
- * `${localRelayDir}/.version`. Throws on missing/empty so the caller can't
- * silently fall back to a path where a stale-generation daemon may be running.
- */
-export function readLocalFullVersion(localRelayDir: string): string {
-  const versionFile = join(localRelayDir, '.version')
+/** Reject missing versions instead of falling back to a path a stale-generation daemon may own. */
+export function readLocalFullVersion(localDir: string): string {
+  const versionFile = join(localDir, '.version')
   if (!existsSync(versionFile)) {
     throw new Error(
-      `Orca's local relay build is missing its version marker at ${versionFile}. ` +
+      `Orca's local server build is missing its version marker at ${versionFile}. ` +
         `This usually indicates a packaging or build problem; reinstall Orca.`
     )
   }
   const v = readFileSync(versionFile, 'utf-8').trim()
   if (!v) {
     throw new Error(
-      `Orca's local relay version marker at ${versionFile} is empty. ` +
+      `Orca's local server version marker at ${versionFile} is empty. ` +
         `This usually indicates a packaging or build problem; reinstall Orca.`
     )
   }
   return v
 }
 
-/** `${remoteHome}/.orca-remote/<prefix>-<fullVersion>` for one install model. */
 export function computeRemoteInstallDir(
   model: RemoteInstallModel,
   remoteHome: string,
@@ -73,7 +75,6 @@ export function computeRemoteInstallDir(
   )
 }
 
-/** Every artifact the model ships plus its completion sentinel; anything missing forces a re-deploy. */
 export async function isRemoteInstallComplete(
   conn: RemoteInstallTransport,
   model: RemoteInstallModel,
@@ -82,16 +83,20 @@ export async function isRemoteInstallComplete(
   options?: RemoteInstallProbeOptions
 ): Promise<boolean> {
   try {
-    const probe = await execHostCommand(
-      conn,
+    const commands = probeRemoteInstallCompleteCommands(
       host,
-      probeRemoteInstallCompleteCommand(host, remoteInstallDir, [
-        ...model.requiredArtifacts(host),
-        model.installCompleteFilename
-      ]),
-      { signal: options?.signal }
+      remoteInstallDir,
+      [...model.requiredArtifacts(host), model.installCompleteFilename],
+      Boolean(options?.onStages),
+      options?.checkGcClaim ? relayGcClaimPath(remoteInstallDir) : undefined
     )
-    return probe.trim() === 'OK'
+    for (const command of commands) {
+      const probe = await execHostCommand(conn, host, command, { signal: options?.signal })
+      if (!completeProbeSucceeded(probe, options?.onStages)) {
+        return false
+      }
+    }
+    return true
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {
       throw err
@@ -104,11 +109,7 @@ export async function isRemoteInstallComplete(
   }
 }
 
-/**
- * Mark the install complete, then normally release the lock. Deploy keeps the
- * lock through first launch so cross-version GC can't move the dir before daemon
- * liveness is observable.
- */
+/** Deploy retains the lock through first launch so GC cannot move slots before liveness is visible. */
 export async function finalizeInstall(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
@@ -132,29 +133,33 @@ export async function finalizeInstall(
   options?.signal?.throwIfAborted()
 }
 
-/**
- * Release the install lock without writing the completion sentinel, leaving the
- * dir as a recoverable partial the next deploy re-installs.
- */
+/** Leave incomplete installs recoverable by the next deploy. */
 export async function abandonInstall(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST
+  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
+  /** Remove only while the lock still names this owner, so a late cleanup spares a successor. */
+  owner?: InstallLockOwnerFile,
+  /** POSIX statement run first; it may end the command without removing the lock. */
+  releaseGate?: string
 ): Promise<boolean> {
   const lock = joinRemotePath(host, remoteRelayDir, RELAY_INSTALL_LOCK_NAME)
-  return execHostCommand(conn, host, removeRemoteTreeCommand(host, lock)).then(
+  const remove = owner
+    ? removeOwnedInstallLockCommand(host, lock, owner)
+    : removeRemoteTreeCommand(host, lock)
+  const command = releaseGate ? `${releaseGate} ${remove}` : remove
+  return execHostCommand(conn, host, command).then(
     () => true,
     (error) => {
       if (isUnconfirmedSshCommandTermination(error)) {
         throw error
       }
-      // Not confirmed removed: the lock may remain.
       return false
     }
   )
 }
 
-/** Shell and SFTP-relative builders both go through here so their namespaces cannot drift. */
+// Shell and SFTP builders must share directory segments to prevent namespace drift.
 function remoteInstallDirSegments(
   model: RemoteInstallModel,
   fullVersion: string,
@@ -163,7 +168,7 @@ function remoteInstallDirSegments(
   const segments = [RELAY_REMOTE_DIR, remoteInstallDirName(model, fullVersion)]
   for (const segment of segments) {
     assertSafeRemotePathSegment(segment, pathFlavor)
-    // Why: the version reaches logs and diagnostics, where an embedded CR/LF can forge lines.
+    // Versions reach logs; reject CR/LF to prevent forged diagnostic lines.
     if (segment.includes('\r') || segment.includes('\n')) {
       throw new Error(`Unsafe remote path segment: ${JSON.stringify(segment)}`)
     }

@@ -1,19 +1,15 @@
-/**
- * Exclusive managed-orcad ownership of an SSH target, recorded as its `orcadFence`. A claimed
- * target serves only its environment's tunnel; direct relay connects are refused. Only empty
- * targets are claimable, with no saved sessions, automations, worktree metadata or terminal
- * leases: moving a direct SSH host's state into a managed server is the catalog migration.
- */
-import type { Store } from '../../persistence'
+/** orcadFence reserves a target for its managed tunnel and refuses direct relay access. Claim only empty targets; existing state requires catalog migration. */
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
+import type { Store } from '../../persistence/loading-store/store'
 import {
   getManagedOrcadFenceEnvironmentId,
   isEphemeralRuntimeSshOwner
-} from '../../../shared/managed-orcad-ssh-owner'
+} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import type {
   OrcadMigrationBlocker,
   OrcadMigrationPreflight
 } from '../../../shared/orcad-migration/orcad-migration-preflight'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import {
   collectDependentStateBlockers,
   dependentStateMessage,
@@ -23,14 +19,13 @@ import {
 type ClaimStore = DependentStateStore &
   Pick<
     Store,
-    | 'allocateSshTargetGeneration'
     | 'flushPendingOrThrowAsync'
     | 'getFolderWorkspaces'
     | 'getRepos'
     | 'getSshTarget'
     | 'getSshTargets'
-    | 'updateSshTarget'
-  >
+  > &
+  StorePartsPick<{ sshTargets: 'allocateSshTargetGeneration' | 'updateSshTarget' }>
 
 export class SshTargetOrcadClaims {
   constructor(private readonly store: ClaimStore) {}
@@ -39,11 +34,7 @@ export class SshTargetOrcadClaims {
     return this.store.getSshTargets()
   }
 
-  /**
-   * `owner` lets that environment's own claim pass, but only when the caller holds the durable
-   * record that explains it (a provisioning intent, an SSH-access intent or a migration journal).
-   * An owner with no such record is unexplained state to recover, never something to reuse.
-   */
+  /** Reuse an own claim only when a durable provisioning/SSH-access intent or migration journal explains it. */
   preflight(
     targetId: string,
     owner?: { environmentId: string; recorded: boolean }
@@ -57,10 +48,7 @@ export class SshTargetOrcadClaims {
     return { targetId, targetLabel: target.label, claimable: blockers.length === 0, blockers }
   }
 
-  /**
-   * Idempotent for the same environment; the caller makes the claim durable before acting on it.
-   * A deploy passes its server name so an interrupted claim reads as pending provisioning.
-   */
+  /** Caller must persist the claim before remote action; deployName identifies interrupted provisioning. */
   claim(
     targetId: string,
     environmentId: string,
@@ -76,12 +64,14 @@ export class SshTargetOrcadClaims {
     }
     const target = this.requireTarget(targetId)
     const owned = getManagedOrcadFenceEnvironmentId(target) === environmentId
-    if (owned && target.generation) {
+    if (owned && target.generation && !target.managedServerRemoved) {
       return target
     }
-    const claimed = this.store.updateSshTarget(targetId, {
+    const claimed = this.store.parts.sshTargets.updateSshTarget(targetId, {
       orcadFence: { environmentId },
-      generation: target.generation ?? this.store.allocateSshTargetGeneration(),
+      // A new claim is the user setting a server up again; lift any earlier removal hold.
+      managedServerRemoved: undefined,
+      generation: target.generation ?? this.store.parts.sshTargets.allocateSshTargetGeneration(),
       ...(deployName && !target.orcadProvisioning
         ? { orcadProvisioning: { requestId: environmentId, name: deployName } }
         : {})
@@ -98,17 +88,14 @@ export class SshTargetOrcadClaims {
     if (target.generation !== undefined) {
       return target.generation
     }
-    const generation = this.store.allocateSshTargetGeneration()
-    if (!this.store.updateSshTarget(targetId, { generation })) {
+    const generation = this.store.parts.sshTargets.allocateSshTargetGeneration()
+    if (!this.store.parts.sshTargets.updateSshTarget(targetId, { generation })) {
       throw new Error(`SSH target "${targetId}" disappeared while assigning its generation.`)
     }
     return generation
   }
 
-  /**
-   * The migration fence. Unlike `claim`, it skips the empty-target rule: the caller has passed
-   * the conversion preflight and written the journal that records this fence.
-   */
+  /** Skip empty-target checks only after conversion preflight and a durable migration journal. */
   fenceForMigration(targetId: string, environmentId: string, generation: number): SshTarget {
     const target = this.requireTarget(targetId)
     if (target.generation !== generation) {
@@ -124,7 +111,9 @@ export class SshTargetOrcadClaims {
         })
       )
     }
-    const fenced = this.store.updateSshTarget(targetId, { orcadFence: { environmentId } })
+    const fenced = this.store.parts.sshTargets.updateSshTarget(targetId, {
+      orcadFence: { environmentId }
+    })
     if (!fenced) {
       throw new Error(`SSH target "${targetId}" disappeared while it was being fenced.`)
     }
@@ -136,9 +125,22 @@ export class SshTargetOrcadClaims {
     if (!target || getManagedOrcadFenceEnvironmentId(target) !== environmentId) {
       return null
     }
-    return this.store.updateSshTarget(targetId, {
+    return this.store.parts.sshTargets.updateSshTarget(targetId, {
       orcadFence: undefined,
       orcadProvisioning: undefined
+    })
+  }
+
+  /** The user removed this server: release it and keep automatic dials from deploying another. */
+  releaseForUserRemoval(targetId: string, environmentId: string): SshTarget | null {
+    const target = this.store.getSshTarget(targetId)
+    if (!target) {
+      return null
+    }
+    const owned = getManagedOrcadFenceEnvironmentId(target) === environmentId
+    return this.store.parts.sshTargets.updateSshTarget(targetId, {
+      ...(owned ? { orcadFence: undefined, orcadProvisioning: undefined } : {}),
+      managedServerRemoved: { removedAt: new Date().toISOString() }
     })
   }
 
@@ -156,7 +158,7 @@ export class SshTargetOrcadClaims {
   }
 }
 
-/** Not-found and own-fence results shared by claim and export preflight; an owner without a durable record never passes. */
+/** An own fence requires a durable owner record for both claim and export preflight. */
 export function resolveOrcadPreflightTarget(
   store: Pick<Store, 'getSshTarget'>,
   targetId: string,
@@ -195,7 +197,6 @@ function collectEmptyTargetBlockers(store: ClaimStore, target: SshTarget): Orcad
   ]
 }
 
-/** Ownership, the catalog rows the target owns, and its saved port forwards. */
 export function collectTargetCatalogBlockers(
   store: Pick<Store, 'getFolderWorkspaces' | 'getRepos'>,
   target: SshTarget

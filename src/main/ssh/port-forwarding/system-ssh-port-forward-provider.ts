@@ -1,9 +1,10 @@
+import { StringDecoder } from 'node:string_decoder'
 import type { SshConnection } from '../connection/ssh-connection'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
   startSystemSshPortForwardProcess,
   systemSshForwardError
-} from '../system-transport/system-ssh-forward-process'
+} from '../system-transport/forwarding/system-ssh-forward-process'
 import type {
   ForwardChannelOpenFailure,
   PortForwardStartOptions,
@@ -11,7 +12,7 @@ import type {
   StartedPortForward
 } from './ssh-port-forward-provider'
 
-/** The build options a system-SSH forward spawns with; orphan recovery matches that argv. */
+/** Keep spawn options aligned with orphan-recovery argv matching. */
 export function systemSshForwardBuildArgsOptions(conn: SshConnection): SystemSshBuildArgsOptions {
   // The managed tunnel reads the channel answer from stderr (lastChannelOpenFailure).
   return { ...conn.getSystemSshBuildArgsOptions(), logChannelFailures: true }
@@ -33,14 +34,12 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
     )
 
     await forward.waitForStartup()
-    // Why: this stderr stays attached for the forward's whole lifetime but is
-    // only used to build the exit-error detail, so keep a bounded tail — a chatty
-    // remote sshd could otherwise grow it unbounded on a long-lived forward
-    // (mirrors MAX_RELAY_STARTUP_BUFFER_BYTES in ssh-relay-sentinel).
+    // Bound lifetime stderr while retaining its newest failure detail; chatty sshd must not grow memory indefinitely.
     const MAX_STDERR_TAIL_BYTES = 64 * 1024
     let stderr = ''
+    const stderrDecoder = new StringDecoder('utf8')
     const onStderr = (chunk: Buffer): void => {
-      stderr += chunk.toString('utf-8')
+      stderr += stderrDecoder.write(chunk)
       if (stderr.length > MAX_STDERR_TAIL_BYTES) {
         stderr = stderr.slice(-MAX_STDERR_TAIL_BYTES)
       }
@@ -58,6 +57,7 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
 
     forward.process.once('exit', (code) => {
       forward.process.stderr?.off('data', onStderr)
+      stderr += stderrDecoder.end()
       options.onUnexpectedClose?.(entry, {
         kind: 'unexpected-exit',
         detail: systemSshForwardError(code, stderr, forward.localPort).message

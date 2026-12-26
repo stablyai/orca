@@ -1,27 +1,13 @@
-import type { Store } from '../../persistence'
+import type { Store } from '../../persistence/loading-store/store'
 import type {
   RemovedSshTargetTombstone,
   SshRepoReadoption,
   SshTarget
-} from '../../../shared/ssh-types'
+} from '../../../shared/remote-runtime/ssh/ssh-types'
 import { meaningfulSshAlias, sshEndpointKey, type SshIdentityFields } from './ssh-target-identity'
+import { migrateProjectGroupingOverridesSshTargetId } from '../../../shared/project/grouping/project-grouping-settings'
 
-/**
- * Re-adoption of workspaces orphaned when an SSH target was removed.
- *
- * Repos/worktrees store only the (random) target id, so removing a target
- * strands them on a dead id. When the user re-adds the same host, a fresh id is
- * minted and nothing links the old workspaces to it. We bridge that gap using
- * removal-time tombstones ({ oldTargetId, configHost, host, username, port }):
- * on add/import we match the new target's identity to a tombstone and re-point
- * every repo/worktree from the old id to the new one, together with the stored
- * automations and persisted host filter pinned to it.
- *
- * Matching is intentionally strict — configHost (alias) first, then the
- * host+username+port tuple — so we only auto-reattach on a confident identity
- * match and never mislink two genuinely different hosts. Anything that doesn't
- * match cleanly stays a ghost, handled by the forget flow instead.
- */
+/** Re-add mints a new target id; tombstone identity matches reattach orphaned workspace/automation/filter state. Match aliases strictly, then endpoint tuples only when an alias is absent; uncertain ghosts remain for Forget. */
 
 function tombstoneMatches(
   tombstone: RemovedSshTargetTombstone,
@@ -29,58 +15,51 @@ function tombstoneMatches(
 ): boolean {
   const targetAlias = meaningfulSshAlias(target)
   const tombstoneAlias = meaningfulSshAlias(tombstone)
-  // Primary: matching ssh-config alias. Stable across remove/re-import.
   if (targetAlias && tombstoneAlias) {
-    // Both carry a real alias — the alias is the identity. Different aliases
-    // mean deliberately distinct targets (e.g. prod-deploy vs prod-admin on the
-    // same box with different identity files); do NOT fall through to the tuple,
-    // or a second alias for the same endpoint would steal the first's workspaces.
+    // Distinct real aliases are distinct targets; never fall through and steal another alias's workspaces.
     return targetAlias === tombstoneAlias
   }
-  // Fallback: identical host+user+port. Used when either side has no real alias
-  // (manual adds default configHost to host), so a different account or port on
-  // the same host is correctly treated as a different target.
   return sshEndpointKey(tombstone) === sshEndpointKey(target)
 }
 
-/**
- * Re-point orphaned repos/worktrees onto `newTarget` if a removed target with
- * the same host identity is tombstoned. Consumes the matching tombstone(s).
- * Returns exact repo/target migrations so the renderer can discard only rows
- * proven to be stale after its per-host catalog merge.
- */
+/** Return exact migrations for renderer stale-row removal after host catalog merge; consume matches only when no dependents retain removal evidence. */
 export function readoptOrphanedWorkspacesForTarget(
   store: Store,
   newTarget: SshTarget
 ): SshRepoReadoption[] {
-  const tombstones = store.getRemovedSshTargetTombstones()
+  const tombstones = store.parts.sshTargets.getRemovedSshTargetTombstones()
   if (tombstones.length === 0) {
     return []
   }
   const readoptions: SshRepoReadoption[] = []
   for (const tombstone of tombstones) {
-    // Why: a re-added target can't share the id of one that still exists, but
-    // guard anyway so we never re-point a live target onto itself.
+    // Never re-point a still-live target onto itself, even if persisted evidence is inconsistent.
     if (tombstone.oldTargetId === newTarget.id) {
-      store.releaseRemovedSshTargetTombstone(tombstone.oldTargetId)
+      store.parts.sshTargets.releaseRemovedSshTargetTombstone(tombstone.oldTargetId)
       continue
     }
     if (!tombstoneMatches(tombstone, newTarget)) {
       continue
     }
-    const repoIds = store.reassignSshTargetId(tombstone.oldTargetId, newTarget.id)
+    const repoIds = store.parts.sshTargets.reassignSshTargetId(tombstone.oldTargetId, newTarget.id)
+    const projectGroupingOverrides = migrateProjectGroupingOverridesSshTargetId(
+      store.getSettings().projectGroupingOverrides,
+      tombstone.oldTargetId,
+      newTarget.id
+    )
+    if (projectGroupingOverrides) {
+      // Through settings so open windows drop the old target's keys too.
+      store.updateSettings({ projectGroupingOverrides }, { notifyListeners: true })
+    }
     if (repoIds.length > 0) {
       readoptions.push({ oldTargetId: tombstone.oldTargetId, newTargetId: newTarget.id, repoIds })
     }
-    // Consume the tombstone whether or not it re-pointed anything: the host has
-    // returned, so the record has served its purpose — unless an automation or the
-    // persisted filter still depends on that removal evidence, which retains it.
-    store.releaseRemovedSshTargetTombstone(tombstone.oldTargetId)
+    // Release consumed evidence only when automations/host filters no longer depend on it.
+    store.parts.sshTargets.releaseRemovedSshTargetTombstone(tombstone.oldTargetId)
   }
   return readoptions
 }
 
-/** Build a tombstone from a target about to be removed. */
 export function buildRemovedSshTargetTombstone(
   target: SshTarget,
   removedAt: number

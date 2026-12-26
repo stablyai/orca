@@ -1,15 +1,11 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from './random-secure-bytes'
 
-/**
- * A v4 UUID from a secure source. `crypto.randomUUID` is missing on Hermes and on the page under the
- * iOS shell's custom scheme (not a secure context), so the fallback builds one from the platform's
- * own random bytes, never `Math.random`.
- */
+// Hermes and insecure iOS custom-scheme pages lack randomUUID; fall back to CSPRNG bytes, never Math.random.
 export function randomV4Uuid(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
     return globalThis.crypto.randomUUID()
   }
-  const bytes = ExpoCrypto.getRandomBytes(16)
+  const bytes = randomSecureBytes(16)
   bytes[6] = (bytes[6]! & 0x0f) | 0x40
   bytes[8] = (bytes[8]! & 0x3f) | 0x80
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')

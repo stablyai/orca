@@ -1,15 +1,16 @@
 import type { editor as monacoEditor } from 'monaco-editor'
-import type { Root } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
+import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 
 export type ZoneEntry = {
   zoneId: string
   domNode: HTMLElement
-  // Hold the delegate so layoutZone re-reads our updated heightInPx — mutating the delegate is the supported way to resize a zone in place.
+  // Retain the delegate because Monaco re-reads its mutated heightInPx on layoutZone.
   delegate: monacoEditor.IViewZone
   root: Root
   disposeMouseDownStopper: () => void
   lastRenderSignature: string
-  // First onDomNodeTop = deterministic "zone laid out" signal; gates scroll-to-note instead of polling getTopForLineNumber.
+  // Use the first onDomNodeTop as the layout signal for scroll-to-note instead of polling.
   laidOut: boolean
 }
 
@@ -18,10 +19,17 @@ export type DraftZoneEntry = {
   zoneId: string
   domNode: HTMLElement
   marginDomNode: HTMLElement
-  delegate: monacoEditor.IViewZone
+  delegate: DraftZoneDelegate
   root: Root
   draft: { lineNumber: number; startLine?: number }
+  // The model lines `draft` was placed on; a refresh maps the draft through the edit from these.
+  baseLines: string[]
   body: string
+  createComment: (args: {
+    lineNumber: number
+    startLine?: number
+    body: string
+  }) => Promise<boolean>
   // A save is in flight: the body must not be carried to another card, or the note could post twice.
   submitting: boolean
   disposeMouseDownStopper: () => void
@@ -31,7 +39,7 @@ export type DraftZoneEntry = {
 export const ZONE_CHROME_PX = 68
 export const ZONE_LINE_PX = 20
 export const ZONE_MIN_PX = 88
-export const DRAFT_ZONE_DEFAULT_HEIGHT = 152
+const DRAFT_ZONE_DEFAULT_HEIGHT = 152
 
 export type ResizableZoneEntry = {
   zoneId: string
@@ -39,7 +47,7 @@ export type ResizableZoneEntry = {
   delegate: monacoEditor.IViewZone
 }
 
-// Re-measure/re-layout the zone: mutate delegate.heightInPx first (Monaco's _layoutZone re-reads it) so inline edit expands without clipping.
+// Resize through the delegate; Monaco re-reads heightInPx during layoutZone.
 export function resizeDiffCommentZone(
   editor: monacoEditor.ICodeEditor,
   entry: ResizableZoneEntry
@@ -48,10 +56,9 @@ export function resizeDiffCommentZone(
   const wrapperStyle = window.getComputedStyle(entry.domNode)
   const verticalPadding =
     Number.parseFloat(wrapperStyle.paddingTop) + Number.parseFloat(wrapperStyle.paddingBottom)
-  // Monaco pins the zone node to its previous height (scrollHeight can't shrink), so measure the rendered card+padding to allow collapse.
+  // Monaco pins the zone’s old height, so scrollHeight cannot detect shrinking; measure the card plus padding.
   const childHeight = child?.getBoundingClientRect().height ?? 0
-  // React can commit while Monaco's zone is detached; preserve the safe
-  // initial estimate until the observer sees a measurable card.
+  // Detached zones cannot be measured; retain the initial estimate until the observer sees the card.
   if (childHeight <= 0) {
     return
   }
@@ -63,4 +70,130 @@ export function resizeDiffCommentZone(
   editor.changeViewZones((acc) => {
     acc.layoutZone(entry.zoneId)
   })
+}
+
+export type DraftZoneDelegate = monacoEditor.IViewZone & {
+  readonly focused: boolean
+  focusDraft: () => void
+}
+
+export function createDraftZoneDelegate(
+  dom: HTMLElement,
+  marginDom: HTMLElement,
+  lineNumber: number,
+  restore?: DraftFocusRestore
+): DraftZoneDelegate {
+  let focused = false
+  dom.addEventListener('focusin', () => {
+    focused = true
+  })
+  dom.addEventListener('focusout', () => {
+    // Removing a focused zone fires blur before detaching it. Keep ownership through that blur.
+    queueMicrotask(() => {
+      if (dom.isConnected) {
+        focused = dom.contains(document.activeElement)
+      }
+    })
+  })
+  let initialized = false
+  const focusDraft = (): void => {
+    if (initialized) {
+      return
+    }
+    const textarea = dom.querySelector('textarea')
+    if (!textarea || !textarea.getClientRects().length) {
+      return
+    }
+    initialized = true
+    // Restoring the caret must not reclaim focus from another control or scroll the diff.
+    if (!restore || (restore.focused && document.activeElement === document.body)) {
+      textarea.focus(restore ? { preventScroll: true } : undefined)
+    }
+    if (restore?.focused && restore.selection) {
+      textarea.setSelectionRange(...restore.selection)
+    }
+  }
+  return {
+    afterLineNumber: lineNumber,
+    heightInPx: DRAFT_ZONE_DEFAULT_HEIGHT,
+    domNode: dom,
+    marginDomNode: marginDom,
+    suppressMouseDown: false,
+    get focused() {
+      return focused
+    },
+    focusDraft
+  }
+}
+
+export type CarriedDiffCommentDraft = Pick<
+  DraftZoneEntry,
+  'draft' | 'body' | 'createComment' | 'baseLines'
+> & { focused: boolean; selection?: [number, number] }
+type DraftFocusRestore = Pick<CarriedDiffCommentDraft, 'focused' | 'selection'>
+export type OpenDiffCommentDraft = (
+  draft: DraftZoneEntry['draft'],
+  initialBody?: string,
+  createComment?: DraftZoneEntry['createComment'],
+  restore?: CarriedDiffCommentDraft
+) => boolean
+
+export function createDiffCommentDraftZoneEntry(
+  editor: monacoEditor.ICodeEditor,
+  accessor: monacoEditor.IViewZoneChangeAccessor,
+  draft: DraftZoneEntry['draft'],
+  baseLines: string[],
+  initialBody: string,
+  createComment: DraftZoneEntry['createComment'],
+  restore?: DraftFocusRestore
+): DraftZoneEntry {
+  const dom = document.createElement('div')
+  dom.className = 'orca-diff-comment-inline'
+  const marginDom = document.createElement('div')
+  marginDom.className = 'orca-diff-comment-draft-margin'
+  const disposeDomMouseDownStopper = installDiffCommentZoneMouseDownStopper(dom)
+  const disposeMarginMouseDownStopper = installDiffCommentZoneMouseDownStopper(marginDom)
+  const root = createRoot(dom)
+  const delegate = createDraftZoneDelegate(dom, marginDom, draft.lineNumber, restore)
+  const zoneId = accessor.addZone(delegate)
+  return {
+    editor,
+    zoneId,
+    domNode: dom,
+    marginDomNode: marginDom,
+    delegate,
+    root,
+    draft,
+    baseLines,
+    body: initialBody,
+    createComment,
+    submitting: false,
+    disposeMouseDownStopper: () => {
+      disposeDomMouseDownStopper()
+      disposeMarginMouseDownStopper()
+    }
+  }
+}
+
+export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffCommentDraft {
+  const textarea = entry.domNode.querySelector('textarea')
+  return {
+    draft: entry.draft,
+    body: entry.body,
+    createComment: entry.createComment,
+    baseLines: entry.baseLines,
+    focused: entry.delegate.focused,
+    selection: textarea ? [textarea.selectionStart, textarea.selectionEnd] : undefined
+  }
+}
+
+export function teardownDiffCommentDraftZone(entry: DraftZoneEntry, focusEditor: boolean): void {
+  if (entry.editor.getModel()) {
+    entry.editor.changeViewZones((accessor) => accessor.removeZone(entry.zoneId))
+  }
+  entry.disposeMouseDownStopper()
+  queueMicrotask(() => entry.root.unmount())
+  if (focusEditor) {
+    entry.editor.focus()
+  }
 }

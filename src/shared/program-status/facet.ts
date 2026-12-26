@@ -8,6 +8,7 @@ import {
   type ProgramStatusState
 } from './protocol'
 import type { ProgramStatusRecord } from './records'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 export type ProgramStatusFacet = {
   state: ProgramStatusState
@@ -23,9 +24,8 @@ export type ProgramStatusFacet = {
 
 const PROGRAM_STATUS_MESSAGE_MAX_LENGTH = 400
 
-// Why: messages are shown outside the terminal grid, where bidi overrides and invisible formatting
-// could disguise what a program claims (spec: Security).
-const INVISIBLE_FORMATTING_RE = /[​-‏‪-‮⁠-⁩﻿]/g
+// Strip bidi/invisible formatting because program messages outside the terminal grid could disguise claims (spec Security).
+const INVISIBLE_FORMATTING_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g
 
 /** A program-supplied string made safe and bounded for display, or undefined when empty. */
 export function programStatusDisplayText(text: string | undefined): string | undefined {
@@ -34,7 +34,7 @@ export function programStatusDisplayText(text: string | undefined): string | und
     return undefined
   }
   return cleaned.length > PROGRAM_STATUS_MESSAGE_MAX_LENGTH
-    ? `${cleaned.slice(0, PROGRAM_STATUS_MESSAGE_MAX_LENGTH - 1)}…`
+    ? `${sliceAtCodeUnitLimit(cleaned, PROGRAM_STATUS_MESSAGE_MAX_LENGTH - 1)}…`
     : cleaned
 }
 
