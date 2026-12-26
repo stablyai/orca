@@ -285,7 +285,9 @@ export function followSavedSession(
       delete bucket.drafts[tabKey]
       if (!isDiscarded) {
         const target = (entry.byWindow[targetKey] ??= emptyOverlayBucket())
-        target.drafts[tabKey] = savedDraft ?? file
+        const next = savedDraft ?? file
+        const other = key === targetKey ? undefined : target.drafts[tabKey]
+        target.drafts[tabKey] = other ? foldRepeatedEditorFile(next, other) : next
       }
     }
     if (isOverlayBucketEmpty(bucket)) {

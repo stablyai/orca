@@ -150,7 +150,8 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       ? null
       : 'stale_pane'
   }
-  const reason = beforeStop() ?? (await runtime.manualPaneRestartRefusal(candidate, holders))
+  const reason =
+    beforeStop() ?? (await runtime.parts.restarts.manualPaneRestartRefusal(candidate, holders))
   if (reason) {
     return refuse(reason)
   }
@@ -201,7 +202,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           submitted = true
         }
       }
-      const restart = runtime.restartAgentPaneInPlace(
+      const restart = runtime.parts.restarts.restartAgentPaneInPlace(
         ptyId,
         {
           agent,
@@ -239,7 +240,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           if (result.reason === 'stop_failed') {
             return {
               stage: 'stop_failed',
-              stillRunning: runtime.ptyStillLive(ptyId, incarnationId),
+              stillRunning: runtime.parts.restoredPanes.ptyStillLive(ptyId, incarnationId),
               prompt: 'none',
               reason: result.reason
             }

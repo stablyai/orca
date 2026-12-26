@@ -14,12 +14,12 @@ import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { runtimeWorktreeAgentRowNames } from '../workspaces/process-listing/runtime-worktree-agent-rows'
 import type { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import type { SavedSessionsPart } from '../workspaces/session-hosts/saved-sessions-part'
 
 /** `worktree.ps` agent rows as one flat list of chats and terminal agents, oldest state first. */
 export function projectAgentConversationList(
@@ -80,10 +80,6 @@ function agentConversationTitle(
  *  of every workspace. A closed chat or a terminal agent with no live or sleeping pane has none. */
 export async function agentConversationPlaces(
   runtime: {
-    getWorkspaceLabel(
-      worktreeId: string,
-      hostId: ExecutionHostId
-    ): { workspace: string; repo?: string } | null
     orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'agentRowNamer'>
     getAgentStatusOrchestrationContextForPaneKey(
       paneKey: string
@@ -92,6 +88,7 @@ export async function agentConversationPlaces(
     getTerminalPtyIdForHandle(handle: string): string | null
     hasLiveTerminalForPaneKey(paneKey: string): boolean
   },
+  sessions: Pick<SavedSessionsPart, 'getWorkspaceLabel'>,
   resolved: ResolvedAgentConversation
 ): Promise<AgentConversationRow[]> {
   const { orcaSessionId } = resolved
@@ -136,7 +133,7 @@ export async function agentConversationPlaces(
       ...(status.mainAgent ? { mainAgentState: status.mainAgent.state } : {}),
       ...(status.workingMode ? { workingMode: status.workingMode } : {}),
       worktreeId,
-      ...(runtime.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),
+      ...(sessions.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),
       hostId,
       paneKey: status.paneKey,
       ...(terminalHandle ? { terminalHandle } : {}),

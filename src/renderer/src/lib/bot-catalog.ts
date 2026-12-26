@@ -282,7 +282,13 @@ export async function createBot(
       ? getPairedWebClientEnvironmentId(useAppStore.getState())
       : null
   const listedHostId = serverId ? toRuntimeExecutionHostId(serverId) : hostId
-  await refreshBotHost(listedHostId)
+  // The host's answer lists the bot: a list read sent before it, or one that fails, can't drop it.
+  const endUpdate = beginBotHostUpdate(listedHostId)
+  const listed = readHostBots(listedHostId)
+  if (!listed.some((entry) => entry.id === bot.id)) {
+    publish([...listed, bot], undefined, listedHostId)
+  }
+  await endUpdate()
   return stampBotHost(listedHostId, bot)
 }
 
