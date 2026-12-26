@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import {
+  APP_SCOUT,
+  cleanupTopicHarness,
+  createTopicHarness,
+  type TopicHarnessTracker
+} from './__tests__/lark-topic-test-harness'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
@@ -235,6 +242,76 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       drainer.stop()
       store.close()
       vi.useRealTimers()
+    }
+  })
+
+  it('starts on a group message that arrives over quota and answers it in the same topic after the pause', async () => {
+    const slot = Symbol.for('orca.host.secretStore')
+    const previousStore = Object.getOwnPropertyDescriptor(globalThis, slot)
+    const unused = () => {
+      throw new Error('unused')
+    }
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      describeProtectionGap: () => null,
+      encryptString: unused,
+      decryptString: unused
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
+    try {
+      const { server, service, fake, outbox, push } = await createTopicHarness(tracker, {
+        scout: { sendErrors: [{ httpStatus: 429, code: 99991403, msg: 'monthly quota exceeded' }] }
+      })
+      await expect(
+        service.getRestClient(APP_SCOUT)?.sendMessage({
+          receiveIdType: 'chat_id',
+          receiveId: 'oc_other',
+          msgType: 'text',
+          content: '{"text":"hi"}'
+        })
+      ).rejects.toThrow()
+      await push(APP_SCOUT, { id: 'om_over', text: '@_user_1 summarize the launch' })
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+      expect(fake.turns[0]).toMatchObject({
+        externalId: `${APP_SCOUT}:om_over`,
+        deliveryId: 'om_over',
+        prompt: expect.stringContaining('summarize the launch')
+      })
+
+      vi.setSystemTime(Date.now() + HOUR_MS + 1)
+      await outbox.journal.enqueueFilled?.({
+        account: larkReplyAccount(APP_SCOUT),
+        deliveryId: 'om_over',
+        conversation: { source: 'lark', externalId: `${APP_SCOUT}:om_over` },
+        sessionId: 's_over',
+        prose: 'Launch is on track.',
+        filledAt: Date.now()
+      })
+      service.repliesFilled()
+      await vi.waitFor(() => expect(outbox.rows).toEqual([]))
+      expect(server.ops.filter((op) => op.content?.includes('Launch is on track.'))).toEqual([
+        expect.objectContaining({ kind: 'reply', targetId: 'om_over' })
+      ])
+
+      await push(APP_SCOUT, {
+        id: 'om_next',
+        threadId: 'omt_minted',
+        rootId: 'om_over',
+        text: '@_user_1 and the budget?'
+      })
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
+      expect(fake.turns[1]?.externalId).toBe(`${APP_SCOUT}:om_over`)
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+      await cleanupTopicHarness(tracker)
+      Object.defineProperty(
+        globalThis,
+        slot,
+        previousStore ?? { value: undefined, writable: true, configurable: true }
+      )
     }
   })
 })
