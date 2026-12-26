@@ -143,14 +143,8 @@ export async function fetchPullRequestWorkItem(
   }
   if (ownerRepo) {
     const executionScope = githubPRStackExecutionScope(connectionId, localGitOptions)
-    // With no checks to wait for, the stack is read alongside the PR; the read below joins this one.
-    if (readOptions.includeChecksSummary === false && !readOptions.omitMergeSettings) {
-      void getCachedGitHubPRStackSummary(ownerRepo, number, ghOptions, executionScope).catch(
-        () => undefined
-      )
-    }
     try {
-      const { stdout } = await ghExecFileAsync(
+      const view = ghExecFileAsync(
         [
           'pr',
           'view',
@@ -162,6 +156,13 @@ export async function fetchPullRequestWorkItem(
         ],
         ghOptions
       )
+      // With no checks to wait for, the stack is read alongside the PR; the read below joins this one.
+      if (readOptions.includeChecksSummary === false && !readOptions.omitMergeSettings) {
+        void getCachedGitHubPRStackSummary(ownerRepo, number, ghOptions, executionScope).catch(
+          () => undefined
+        )
+      }
+      const { stdout } = await view
       const item = JSON.parse(stdout) as Record<string, unknown>
       const mapped = await withCompletePRChecks(
         mapPullRequestWorkItem(item, ownerRepo),
