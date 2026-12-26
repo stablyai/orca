@@ -2811,7 +2811,7 @@
       "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden."
     },
     "computerUse": {
-      "teamDisabled": "Computer Use ist vom Team ausgeschaltet."
+      "teamDisabled": "Dein Team hat die Computersteuerung deaktiviert."
     },
     "browserUse": {
       "teamDisabled": "Dein Team hat die Browsersteuerung durch Agenten deaktiviert.",
@@ -10976,9 +10976,9 @@
           "removeFailed": "Profil „{{value0}}“ konnte nicht entfernt werden."
         },
         "BrowserUseComputerUseNotice": {
-          "79209b37b9": "Computersteuerung kann lokale Apps steuern und bestehende Browser-Sitzungen verwenden. Installiere den Orca-Computersteuerungs-Skill und erteile unter macOS die Datenschutzberechtigungen.",
+          "79209b37b9": "Computersteuerung kann lokale Apps steuern und bestehende Browser-Sitzungen verwenden. Installiere den Skill „Orca Computer Use“ und erteile unter macOS die Datenschutzberechtigungen.",
           "333984cf90": "Bestehende Browser-Sitzung verwenden",
-          "9895ed44de": "Computer Use öffnen"
+          "9895ed44de": "Computersteuerung öffnen"
         },
         "BrowserUseEnableSwitch": {
           "ce4d6f80d8": "Browsersteuerung durch Agenten aktivieren"
@@ -11079,17 +11079,17 @@
         },
         "ComputerUsePane": {
           "1735461723": "Ermöglicht Agenten, lokale Desktop-Apps zu untersuchen und zu bedienen.",
-          "93255aaf18": "Orca Computer Use-Skill",
+          "93255aaf18": "Skill „Orca Computer Use“",
           "45f8e22c2e": "Öffnen",
           "d95d1cfab8": "Aktualisieren",
           "0c29da5805": "Bereit",
-          "3383ea1aab": "Computer Use-Berechtigungen konnten nicht zurückgesetzt werden",
-          "f189f448a3": "Computer Use-Zugriff zurücksetzen",
-          "5c45349665": "Computer Use-Berechtigungen konnten nicht geöffnet werden",
-          "7801ac08ec": "Computer Use-Berechtigungen sind nur unter macOS erforderlich",
-          "740766c291": "Die Einrichtung von Computer Use ist bereits abgeschlossen",
+          "3383ea1aab": "Berechtigungen für die Computersteuerung konnten nicht zurückgesetzt werden",
+          "f189f448a3": "Zugriff für die Computersteuerung zurückgesetzt",
+          "5c45349665": "Berechtigungen für die Computersteuerung konnten nicht geöffnet werden",
+          "7801ac08ec": "Berechtigungen für die Computersteuerung sind nur unter macOS erforderlich",
+          "740766c291": "Die Einrichtung der Computersteuerung ist bereits abgeschlossen",
           "697005758f": "macOS-Bereich „Datenschutz & Sicherheit“ geöffnet",
-          "2168fa5ab0": "Computer Use-Berechtigungen konnten nicht geladen werden",
+          "2168fa5ab0": "Berechtigungen für die Computersteuerung konnten nicht geladen werden",
           "0c9a33f468": "App-Fenster erfassen, damit Agenten den visuellen Zustand prüfen können.",
           "07bbe4c4cb": "Bildschirmfotos",
           "4d03dec2d0": "Strukturen von App-Oberflächen lesen und angeforderte Aktionen ausführen.",
@@ -14734,11 +14734,11 @@
           "change_host": "Entfernte Server öffnen"
         },
         "computerUseSummary": {
-          "checkingTitle": "Zugriff für Computer Use wird geprüft.",
-          "checkingDescription": "Orca prüft die macOS-Datenschutzberechtigungen für das Hilfsprogramm von Computer Use.",
-          "unavailableTitle": "Computer Use ist nicht verfügbar.",
-          "unavailableDescription": "Die Berechtigungen für Computer Use sind nicht verfügbar, weil {{value0}}.",
-          "readyTitle": "Computer Use ist bereit.",
+          "checkingTitle": "Zugriff für die Computersteuerung wird geprüft.",
+          "checkingDescription": "Orca prüft die macOS-Datenschutzberechtigungen für das Hilfsprogramm der Computersteuerung.",
+          "unavailableTitle": "Die Computersteuerung ist nicht verfügbar.",
+          "unavailableDescription": "Die Berechtigungen für die Computersteuerung sind nicht verfügbar ({{value0}}).",
+          "readyTitle": "Die Computersteuerung ist bereit.",
           "readyDescription": "Agenten können App-Fenster auf Anforderung untersuchen und bedienen.",
           "permissionsTitle": "Einrichtung abschließen, um lokale Apps zu verwenden.",
           "permissionsRequired_one": "{{value0}} Berechtigung erforderlich, bevor Agenten App-Fenster bedienen können.",
