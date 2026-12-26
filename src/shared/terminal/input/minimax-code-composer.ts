@@ -22,26 +22,26 @@ export function readMiniMaxCodeComposerDraft(
   if (!context || !span) {
     return null
   }
-  const stripPrompt = (row: string): string | null => {
-    const trimmed = row.trimStart()
-    return trimmed.startsWith(PROMPT_GLYPH) ? trimmed.slice(PROMPT_GLYPH.length) : null
-  }
-  const firstRow = stripPrompt(context.typedRows[span.top + 1] ?? '')
-  if (firstRow === null) {
+  // Callers blank `afterCursor` to leave out what may be a suggestion; `typedRows` still holds it.
+  const editorRows = context.afterCursor
+    ? context.typedRows.slice(span.top + 1)
+    : [...context.typedRows.slice(span.top + 1, -1), context.beforeCursor]
+  const firstRow = editorRows[0].trimStart()
+  if (!firstRow.startsWith(PROMPT_GLYPH)) {
     return null
   }
   const placeholder =
     (context.afterCursorPlaceholderStyle === true ||
       context.afterCursor.trim() === STOCK_PLACEHOLDER) &&
-    span.top === context.rows.length - 2 &&
+    editorRows.length === 1 &&
     span.bottom === 0 &&
-    stripPrompt(context.beforeCursor)?.trim() === ''
+    context.beforeCursor.trim() === PROMPT_GLYPH
   if (placeholder) {
     return ''
   }
   return [
-    firstRow,
-    ...context.typedRows.slice(span.top + 2),
+    firstRow.slice(PROMPT_GLYPH.length),
+    ...editorRows.slice(1),
     ...context.typedRowsBelow.slice(0, span.bottom)
   ]
     .map((row) => row.trim())

@@ -1,7 +1,8 @@
+import { projectSnapshot } from '@/store/chunked-snapshot'
 import { cancelActiveWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { projectWorktreeTabModelReconciliation } from '../../tabs/tabs-reconciliation'
-import { moveFocusToRendererBeforeFocusedWebviewHidden } from '../../../../components/browser-pane/host-guest/webview-registry'
+import { moveFocusToRendererBeforeFocusedWebviewHidden } from '@/lib/browser/guest/webview-registry'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import {
   markInputQuietSchedulerInput,
@@ -30,7 +31,7 @@ import { isHostTerminalCurrentlySlept } from '@/components/terminal-pane/pty-tra
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { paneKeyOf } from '../../../../../../shared/workspace-layout/workspace-layout-model'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   isCurrentTabWindowWorkspace,
@@ -41,7 +42,6 @@ import {
   shouldDeferActivationTerminalPrep
 } from './activation-terminal-prep'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 
 function isRemotePtyCurrentlySlept(ptyId: string | null | undefined): boolean {
   const parsed = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
@@ -80,8 +80,8 @@ function hasSleptWakeablePane(
 }
 
 export function createSetActiveWorktree(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['setActiveWorktree'] {
   return (worktreeId, requestedExecutionHostId, options) => {
     // A shared agent's Home is always on its live share's host, whatever host the caller kept.
@@ -126,7 +126,9 @@ export function createSetActiveWorktree(
     }
     let shouldPrepareTerminalTabs = false
     set((current) => {
-      const transitioned = stateTransition ? { ...current, ...stateTransition.patch } : current
+      const transitioned = stateTransition
+        ? projectSnapshot(current, stateTransition.patch)
+        : current
       const reconciliation = worktreeId
         ? projectWorktreeTabModelReconciliation(transitioned, worktreeId)
         : null
@@ -135,7 +137,7 @@ export function createSetActiveWorktree(
       )
       const s =
         reconciliation && reconciliationChanged
-          ? { ...transitioned, ...reconciliation.patch }
+          ? projectSnapshot(transitioned, reconciliation.patch)
           : transitioned
       const reconciledActiveTabId = reconciliation?.activeRenderableTabId ?? null
       if (!worktreeId) {

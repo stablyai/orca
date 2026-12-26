@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { readMiniMaxCodeComposerDraft } from '../../../../shared/terminal/input/minimax-code-composer'
@@ -6,6 +6,10 @@ import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
 import { evaluatePtyDeliveryHold } from '../wait/terminal-delivery-hold'
 import { providerVisibleScreenHasComposerDraft } from './agent-composer-draft-reader'
+import {
+  agentComposerHoldsTextAtCursor,
+  providerScreenHoldsUnsentText
+} from './agent-composer-unsent-text'
 
 // MiniMax Code 0.8 at 100 columns, as its composer paints it: indented rules, a bold `›`, the
 // placeholder in its muted color with an inverse caret on its first glyph, then the status line.
@@ -74,37 +78,78 @@ describe.each([false, true])('MiniMax Code composer draft, hidden cursor %s (#62
 })
 
 describe('MiniMax Code delivery hold (#62951)', () => {
-  async function hold(body: string[], cursor: { row: number; col: number }) {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: 10_000 }))
+  afterEach(() => vi.useRealTimers())
+
+  async function readHolds(body: string[], cursor: { row: number; col: number }) {
     const emulator = await paintComposer(body, cursor)
     const facts = new TerminalRunFactsRegister()
-    facts.recordInput('pty-1', 'driving', 'x', Date.now() - 5000)
+    facts.recordInput('pty-1', 'driving', 'x', 5000)
     const state = {
       emulator,
       outputSequence: 0,
       writeChain: Promise.resolve(),
       ownership: new PtyShellOwnershipMirror(async () => false)
     }
-    const evaluate = (agent: 'minimax-code' | 'codex') =>
-      evaluatePtyDeliveryHold({ ptyId: 'pty-1', facts, state, hydrationPending: false, agent })
-    // A provider snapshot carries the generic projection, which has no styles.
-    const { lines, draft } = projectTerminalVisibleLines(emulator)
+    const screen = projectTerminalVisibleLines(emulator)
     return {
-      minimax: evaluate('minimax-code'),
-      generic: evaluate('codex'),
-      provider: providerVisibleScreenHasComposerDraft({ lines, draft }, false, true, 'minimax-code')
+      live: evaluatePtyDeliveryHold({
+        ptyId: 'pty-1',
+        facts,
+        state,
+        hydrationPending: false,
+        agent: 'minimax-code'
+      }),
+      read: screen.draft,
+      provider: providerVisibleScreenHasComposerDraft(screen, 'minimax-code', false, true),
+      uncapped: providerScreenHoldsUnsentText(screen, 'minimax-code', false)
     }
   }
 
-  it('holds mail for typed text only, from the live model and a provider snapshot', async () => {
-    expect(await hold([placeholder('Ask Mcode to do anything')], AT_INPUT_START)).toEqual({
-      minimax: null,
-      generic: 'draft',
-      provider: false
+  it.each(['Ask Mcode to do anything', 'Run the tests again'])(
+    'does not hold mail for the placeholder %s',
+    async (text) => {
+      expect(await readHolds([placeholder(text)], AT_INPUT_START)).toEqual({
+        live: null,
+        read: undefined,
+        provider: false,
+        uncapped: false
+      })
+    }
+  )
+
+  it.each([
+    { body: [`q${caretOver(' ')}`], cursor: { row: 0, col: 6 }, text: 'q' },
+    {
+      body: ['line one', `line two${caretOver(' ')}`],
+      cursor: { row: 1, col: 13 },
+      text: 'line one\nline two'
+    }
+  ])('holds mail for typed text $text', async ({ body, cursor, text }) => {
+    expect(await readHolds(body, cursor)).toEqual({
+      live: 'draft',
+      read: text,
+      provider: true,
+      uncapped: true
     })
-    expect(await hold([`q${caretOver(' ')}`], { row: 0, col: 6 })).toEqual({
-      minimax: 'draft',
-      generic: 'draft',
-      provider: true
-    })
+  })
+
+  it('judges the painted draft an older daemon sends', () => {
+    const rule = `\n    ${'─'.repeat(94)}`
+    const holds = (draft: string) =>
+      providerScreenHoldsUnsentText(
+        { lines: [], draft: `${draft}${rule}`, composerDraft: `${draft}${rule}` },
+        'minimax-code',
+        false
+      )
+    expect(holds('Ask Mcode to do anything')).toBe(false)
+    expect(holds('q')).toBe(true)
+  })
+
+  it('caps the hold for an uncolored suggestion right of the cursor', async () => {
+    const emulator = await paintComposer([`${caretOver('R')}un the tests again`], AT_INPUT_START)
+    expect(agentComposerHoldsTextAtCursor(emulator.getCursorLineContext(), 'minimax-code')).toBe(
+      false
+    )
   })
 })

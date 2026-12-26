@@ -1,9 +1,7 @@
 import { StyleSheet } from 'react-native'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
-
-export const TEXT_SIZE = 17
-export const CHAT_PROSE_SCALE = 1.25
 
 /** Pinch-zoomed type keeps its leading, so zoomed lines never overlap. */
 export function scaledType(size: number, fontScale: number, leading = 6) {
@@ -15,7 +13,10 @@ function scaledRole({ fontSize, lineHeight }: { fontSize: number; lineHeight: nu
   return (fontScale: number) => scaledType(fontSize, fontScale, lineHeight - fontSize)
 }
 /** A status row's words: updates, mail, tools, thinking and the working line. */
-export const chatRowType = scaledRole(type.chatRow)
+export function chatRowType(fontScale: number) {
+  const { row, rowLeading } = chatReadingSize()
+  return scaledType(row, fontScale, rowLeading - row)
+}
 /** Times and captions beside those words. */
 export const chatMetaType = scaledRole(type.chatMeta)
 /** Larger text drops previews, which would cut to stubs. */
@@ -36,8 +37,6 @@ export const noticeLineHit = {
   paddingVertical: spacing.md,
   marginVertical: -spacing.md
 } as const
-/** Half the 20 pt gap a chat's turn line keeps its hairline centred in. */
-export const HALF_RULE_GAP = spacing.lgx / 2
 /** Every glyph line's glyph fills this slot on the prose edge, so glyphs and prose share one rail... */
 export const TRANSCRIPT_GLYPH_SLOT = spacing.lg
 /** ...and its words start this far past the edge, so every line shares one text column. */
@@ -51,28 +50,28 @@ export function scaledTranscriptGlyphSize(fontScale: number, size = 16): number 
 }
 
 export const stylesSheet = themedStyleSheet((colors) => ({
+  // No space above or below: the list sets the gap between rows (mobile-native-chat-row-gaps).
   row: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
+    paddingHorizontal: spacing.lg
   },
-  // 24 pt above your message with the row before it, and room below it before the agent's turn.
   rowUser: {
-    alignItems: 'flex-end',
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.lg
+    alignItems: 'flex-end'
   },
+  // The turn line brings its own inset, so inside a row it steps back out of the row's.
+  statusWithin: { marginHorizontal: -spacing.lg },
   content: {
-    maxWidth: '100%',
-    gap: spacing.sm
+    maxWidth: '100%'
   },
+  // What leads a row: the agent's runs of words sit a paragraph apart, a bubble's images and text closer.
+  lead: { gap: spacing.md },
+  leadUser: { gap: spacing.sm },
+  // The fill alone sets it apart; a one-line message reads as a pill.
   userBubble: {
-    maxWidth: '88%',
+    maxWidth: '85%',
     backgroundColor: colors.chatUserSurface,
-    borderWidth: 1,
-    borderColor: colors.chatUserBorder,
-    borderRadius: radii.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10
   },
   hostNotice: {
     color: colors.textMuted
@@ -104,6 +103,10 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   reasoningCaretOpen: {
     transform: [{ rotate: '90deg' }]
+  },
+  // Every disclosure chevron sits at its row's end, past the words.
+  rowEnd: {
+    marginLeft: 'auto'
   },
   reasoningBody: {
     maxHeight: 240
@@ -142,11 +145,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.statusRed,
     fontSize: typography.metaSize
   },
-  automationResultsCarried: {
-    marginTop: spacing.xs,
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
   showFull: {
     alignSelf: 'flex-start',
     paddingTop: spacing.xs
@@ -158,14 +156,19 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   imageRef: {
     color: colors.textSecondary,
-    fontSize: TEXT_SIZE
+    fontSize: chatReadingSize().body
   },
   imageThumb: {
     width: 200,
-    height: 150,
+    maxWidth: '100%',
+    aspectRatio: 4 / 3,
     borderRadius: radii.surface,
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
+  },
+  imageRetry: {
+    color: colors.textMuted,
+    fontSize: typography.metaSize
   }
 }))

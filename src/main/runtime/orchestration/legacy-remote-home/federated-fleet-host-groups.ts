@@ -15,10 +15,9 @@ export function groupFederatedDispatches(args: {
 }): HostGroup[] {
   const groups = new Map<string, HostGroup>()
   const federatedByDispatchId = new Map(
-    (args.rows ?? args.db.listFederatedDispatchesByIds(args.dispatchIds)).map((dispatch) => [
-      dispatch.dispatch_id,
-      dispatch
-    ])
+    (args.rows ?? args.db.federatedDispatches.listFederatedDispatchesByIds(args.dispatchIds)).map(
+      (dispatch) => [dispatch.dispatch_id, dispatch]
+    )
   )
   for (const dispatchId of args.dispatchIds) {
     const dispatch = federatedByDispatchId.get(dispatchId)

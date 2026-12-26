@@ -1,16 +1,15 @@
 import { finished } from 'node:stream/promises'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import {
+import type {
   openClaudeStreamJsonConnection,
-  type ClaudeStreamJsonConnection,
-  type ClaudeStreamJsonConnectionHandlers,
-  type ClaudeStreamJsonLaunch
+  ClaudeStreamJsonConnection,
+  ClaudeStreamJsonConnectionHandlers,
+  ClaudeStreamJsonLaunch
 } from '../claude-stream-json-connection'
 import { launchRelayedProviderProcess } from '../../provider-relay/app-provider-relays'
 import { traceRelayFallback } from '../../provider-relay/provider-relay-route'
 import { CLAUDE_RELAY_WORK_MARKERS, claudeRelayAttachTaskIds } from './claude-relay-markers'
-import { ClaudeKeptAgentResponder } from './claude-kept-agent-responder'
-import { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
+import type { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import {
   claudeUnwrittenUserMessageError,
@@ -21,9 +20,14 @@ import { withLostProviderOutcome } from '../../provider-process/provider-process
 import { withObservedProviderExit } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { relayedClaudeChildTree } from './claude-relayed-child-tree'
-import { claudeKeptLaunchOutgrown, feedClaudeKeptModeLines } from './claude-relay-kept-mode'
+import {
+  claudeKeptLaunchOutgrown,
+  claudeKeptLaunchSparesTasks,
+  feedClaudeKeptModeLines
+} from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
-import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
+import { relayWriteNeverReachedAgent } from './claude-relay-write-failure'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
 export type ClaudeKeptAgentRelay = {
@@ -38,6 +42,8 @@ export type ClaudeKeptAgentRelay = {
   confirmedMode: string | null | undefined
   /** It runs the user's own Claude settings, as launched: only then does that choice keep it. */
   ownSettings: boolean
+  /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
+  sparesTasks: boolean
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
   launchOutgrown: Awaited<ReturnType<typeof claudeKeptLaunchOutgrown>>
 }
@@ -77,10 +83,6 @@ function isKeptConnection(
   return 'kept' in connection
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** The kept agent's answer to the first app's `initialize`. */
 function keptInitialization(line: string | null): unknown {
   if (line === null) {
@@ -88,7 +90,8 @@ function keptInitialization(line: string | null): unknown {
   }
   try {
     const message: unknown = JSON.parse(line)
-    const response = isRecord(message) && isRecord(message.response) ? message.response : null
+    const response =
+      isPlainRecord(message) && isPlainRecord(message.response) ? message.response : null
     return response && 'response' in response ? response.response : {}
   } catch {
     return {}
@@ -103,7 +106,7 @@ function keptInitialization(line: string | null): unknown {
  */
 export function claudeChatConnectionOpener(
   chatKey: string,
-  open: typeof openClaudeStreamJsonConnection = openClaudeStreamJsonConnection,
+  open?: typeof openClaudeStreamJsonConnection,
   /** App-bound grants and ephemeral runs end with this app, outside the daemon. */
   {
     appBoundGrants,
@@ -123,17 +126,10 @@ export function claudeChatConnectionOpener(
   return async (launch, handlers) =>
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
     (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
-    open(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
-}
-
-/** The agent had already ended, or the daemon answered with a refusal; a lost reply proves nothing. */
-function relayWriteNeverReachedAgent(error: Error): boolean {
-  return (
-    ('code' in error && error.code === 'EPIPE') ||
-    !(error instanceof DaemonProtocolError) ||
-    // The daemon refused before writing: the relay is gone or no longer this app's.
-    /^Relay not (found|attached to this client)$/.test(error.message)
-  )
+    (open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection)(
+      appBound ? launch : { ...launch, relayChatKey: chatKey },
+      handlers
+    )
 }
 
 /** Lines the SDK consumes itself and never yields as messages. */
@@ -153,6 +149,11 @@ export async function openKeptClaudeAgentConnection(
   appBound?: true
 ): Promise<ClaudeKeptAgentConnection | null> {
   let query: ClaudeKeptAgentQuery | null = null
+  // Loaded before reattaching, so a failed load cannot strand the reattached agent.
+  const [{ ClaudeKeptAgentQuery: KeptQuery }, { ClaudeKeptAgentResponder }] = await Promise.all([
+    import('./claude-kept-agent-query'),
+    import('./claude-kept-agent-responder')
+  ])
   // Reattach only: nothing is spawned, so the command is never run.
   const kept = { command: launch.pathToClaudeCodeExecutable, args: [], cwd: launch.cwd }
   const relayed = await launchRelayedProviderProcess(kept, {
@@ -196,7 +197,7 @@ export async function openKeptClaudeAgentConnection(
   }
   child.stdin.on('error', inputBroke)
   const initialization = keptInitialization(child.initializeLine)
-  const keptQuery = new ClaudeKeptAgentQuery(write, initialization)
+  const keptQuery = new KeptQuery(write, initialization)
   query = keptQuery
   const responder = new ClaudeKeptAgentResponder(handlers, launch.options.hooks, (line) => {
     void write(line).catch(inputBroke)
@@ -209,7 +210,7 @@ export async function openKeptClaudeAgentConnection(
     } catch {
       return
     }
-    if (!isRecord(message) || responder.observe(message) || keptQuery.observe(message)) {
+    if (!isPlainRecord(message) || responder.observe(message) || keptQuery.observe(message)) {
       return
     }
     if (typeof message.type === 'string' && TRANSPORT_TYPES.has(message.type)) {
@@ -298,6 +299,7 @@ export async function openKeptClaudeAgentConnection(
       releaseOutput: () => child.releaseOutput(),
       taskIds: claudeRelayAttachTaskIds(child.attachResult),
       workCarried: child.attachResult?.openWork !== undefined,
+      sparesTasks: claudeKeptLaunchSparesTasks(child),
       ...mode,
       launchOutgrown
     },

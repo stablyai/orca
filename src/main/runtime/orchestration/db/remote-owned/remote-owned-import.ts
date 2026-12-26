@@ -193,7 +193,7 @@ function importWorkerMail(
         .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
     }
   }
-  if (db.getMessageById(mail.id)) {
+  if (db.inbox.getMessageById(mail.id)) {
     return undefined
   }
   const to = `run:${link.run_id}`
@@ -207,7 +207,7 @@ function importWorkerMail(
     mail.message.payload,
     link.server_name ?? link.environment_id
   )
-  db.insertMessage({
+  db.messages.insertMessage({
     id: mail.id,
     from: presented.from,
     to,
@@ -226,7 +226,7 @@ function importWorkerMail(
   }
   if (mail.message.type === 'question') {
     // No one coordinates the Run here now, or its chat was deleted: its worker there is told at once.
-    const run = db.getRun(link.run_id)
+    const run = db.runs.getRun(link.run_id)
     dropReaderlessRunQuestions(db, link.run_id, run && deletedChat?.(run))
   }
   return { to, type: mail.message.type }
@@ -262,9 +262,11 @@ function importWorkerState(
     db,
     dispatch.id,
     state.removed
-      ? // The server deleted it without a stop, as any reset does; nothing there answers for it now.
+      ? // The server deleted it without a stop, as any reset does; keep circuit_broken if already tripped.
         {
-          status: 'failed',
+          status: [dispatch.status, known.status].includes('circuit_broken')
+            ? 'circuit_broken'
+            : 'failed',
           worker_state: 'abandoned',
           last_failure: state.removed.reason,
           agent: dispatch.agent
@@ -302,7 +304,7 @@ function importWorkerState(
     return undefined
   }
   if (state.removed || task.status === 'failed') {
-    db.settleRemoteAttemptResult({
+    db.workerReports.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
       outcome: 'failed',
@@ -310,7 +312,7 @@ function importWorkerState(
       correctedUnobservedPrompt: correcting
     })
   } else if (task.status === 'completed') {
-    db.settleRemoteAttemptResult({
+    db.workerReports.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
       outcome: 'succeeded',

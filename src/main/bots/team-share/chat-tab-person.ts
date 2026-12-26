@@ -2,8 +2,8 @@
 // worker's tab is its Run's starter's (`starter_person`, stamped once as the Run starts). Only a
 // shared agent's Home has more than one list; everywhere else a worker's tab is the host's.
 import type { Bot } from '../../../shared/bot-types'
-import { botShareUsable } from '../../../shared/bots/bot-team-shares'
-import { botHomeKey, botHomeOpenable, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
+import { botHomeKey, botHomeOpenable, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { DispatchContextRow } from '../../runtime/orchestration/db/orchestration-records'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -11,7 +11,7 @@ import {
   botHomeOfChat,
   readBotConversationActsFor,
   type BotConversationActsForSources
-} from '../bot-conversation-acts-for'
+} from '../access/bot-conversation-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
@@ -54,9 +54,12 @@ export function chatPersonOf(
   bots: readonly Bot[],
   sessionId: string
 ): { starter: string; tab: NewChatTabPerson } {
-  const db = sources.getOrchestrationDb()
+  // Tab writes and closes ask on every profile; with no database no chat has a Run or a record.
+  const db = sources.getExistingOrchestrationDb()
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const run = worker ? db.getLatestDispatchForTerminal(worker.handle, worker.paneKey) : undefined
+  const run = worker
+    ? db?.dispatchLookup.getLatestDispatchForTerminal(worker.handle, worker.paneKey)
+    : undefined
   if (worker && run) {
     const starter = runStarter(run)
     const agent = sharedHomeAgent(worker.worktreeId, bots)
@@ -74,7 +77,7 @@ export function chatPersonOf(
     return { starter: botHomeKey(of), tab }
   }
   const person = chatWorkPerson(
-    readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId))
+    readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId), db)
   )
   if (person === 'owner') {
     return { starter: 'owner', tab }

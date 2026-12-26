@@ -41,7 +41,11 @@ import {
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callProjectHostSetup, getSetupUpdatePathHostId } from './project-host-setup-rpc'
+import {
+  assertCliCanSetUpFolder,
+  callProjectHostSetup,
+  getSetupUpdatePathHostId
+} from './project-host-setup-rpc'
 
 async function getResolvedHostId(
   flags: Map<string, string | boolean>,
@@ -138,6 +142,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       // Last, so a bad local flag fails before the name lookup reaches the server.
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
     }
+    await assertCliCanSetUpFolder(client, args)
     const result = await callProjectHostSetup<{ result: ProjectHostSetupResult }>(
       client,
       'projectHostSetup.setupExistingFolder',
@@ -154,7 +159,8 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
         rawDestination,
         cwd,
         client.isRemote,
-        'Project setup clone'
+        'Project setup clone',
+        '--destination'
       ),
       folderName: getOptionalStringFlag(flags, 'folder-name'),
       displayName: getOptionalStringFlag(flags, 'display-name'),

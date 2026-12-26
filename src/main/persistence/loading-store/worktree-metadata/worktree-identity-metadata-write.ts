@@ -1,6 +1,8 @@
+import {
+  invalidateLocalTaskFolderRootsIndex,
+  invalidateWorktreeMetaStructureIndex
+} from './worktree-meta-structure-index'
 import { randomUUID } from 'node:crypto'
-import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
-import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -14,21 +16,19 @@ import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 import {
   type StateWriteOptions,
   type WriteSchedulingOperations,
-  scheduleSave,
   withUnreadStateHint,
   workspaceLinkWriteOptions
 } from '../profile-writing/write-scheduling'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
-import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
+import {
+  mergeWorktreeMetaForWrite,
+  type WorktreeMetaUpdateInput
+} from './worktree-meta-write-normalization'
 import {
   migrateLegacyWorktreeMetadata,
   notifyWorktreeMetaListeners,
   type MetadataRuntime
 } from './worktree-identity-metadata-migration'
-
-export type WorktreeMetaUpdateInput = Partial<WorktreeMeta> &
-  WorkspaceAttachmentMutation &
-  DiffCommentBaseMutation
 
 type AppliedWorktreeMetaUpdate = {
   worktreeId: string
@@ -37,6 +37,7 @@ type AppliedWorktreeMetaUpdate = {
   updated: WorktreeMeta
   meta: WorktreeMetaUpdateInput
   preservesWorktreeMetaKeys: boolean
+  preservesTaskFolderRoots: boolean
   preservesExternalConversationLinks: boolean
   preservesUnreadState: boolean
   preservesWindowTitleFields: boolean
@@ -100,6 +101,12 @@ function applyWorktreeMetaUpdateForHost(
   }
   const preservesWorktreeMetaKeys =
     hadLegacyKey || Boolean(legacy && legacy.hostId !== executionHostId)
+  const afterLegacy = state.worktreeMeta[worktreeId]
+  const preservesTaskFolderRoots =
+    preservesWorktreeMetaKeys &&
+    (beforeLegacy?.hostId ?? LOCAL_EXECUTION_HOST_ID) ===
+      (afterLegacy?.hostId ?? LOCAL_EXECUTION_HOST_ID) &&
+    beforeLegacy?.taskFolderRoot === afterLegacy?.taskFolderRoot
   const singleWorkspaceUnmoved =
     !migrated &&
     identityKeys.length <= 1 &&
@@ -126,6 +133,7 @@ function applyWorktreeMetaUpdateForHost(
   const options: StateWriteOptions = {
     ...baseWriteOptions,
     ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
+    ...(preservesTaskFolderRoots ? { preservesTaskFolderRoots: true } : {}),
     ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {}),
     notifiesWorktreeMetaListeners: true
   }
@@ -138,6 +146,7 @@ function applyWorktreeMetaUpdateForHost(
     updated,
     meta,
     preservesWorktreeMetaKeys,
+    preservesTaskFolderRoots,
     preservesExternalConversationLinks: singleWorkspaceUnmoved && !changedExternalConversations,
     preservesUnreadState: Boolean(baseWriteOptions?.preservesUnreadState),
     preservesWindowTitleFields,
@@ -169,12 +178,12 @@ export function setWorktreeMetaForHost(
 ): WorktreeMeta {
   const applied = applyWorktreeMetaUpdateForHost(runtime, worktreeId, requestedHostId, meta, () => {
     // The refused write still migrated the legacy row; save it and tell observers.
-    scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, {
+    scheduling.scheduleSave(WORKTREE_METADATA_DOMAINS, undefined, undefined, {
       preservesWorktreeMetaKeys: true
     })
   })
   // A migrated, rehomed or adopted row can change what this or another locator reads.
-  scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, applied.options)
+  scheduling.scheduleSave(WORKTREE_METADATA_DOMAINS, undefined, undefined, applied.options)
   notifyWorktreeMetaWrite(runtime, applied)
   return applied.updated
 }
@@ -198,6 +207,7 @@ export function setWorktreeMetaBatchForHost(
   const applied: AppliedWorktreeMetaUpdate[] = []
   let migratedOnFailure = false
   let preservesWorktreeMetaKeys = true
+  let preservesTaskFolderRoots = true
   let preservesExternalConversationLinks = true
   let preservesUnreadState = true
   let preservesWindowTitleFields = true
@@ -210,9 +220,16 @@ export function setWorktreeMetaBatchForHost(
         entry.meta,
         () => {
           migratedOnFailure = true
+          // The refused row can notify metadata listeners before the batch reaches finally.
+          if (!preservesWorktreeMetaKeys) {
+            invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
+          } else {
+            invalidateLocalTaskFolderRootsIndex(runtime.state.worktreeMeta)
+          }
         }
       )
       applied.push(result)
+      preservesTaskFolderRoots &&= result.preservesTaskFolderRoots
       if (!result.preservesWorktreeMetaKeys) {
         preservesWorktreeMetaKeys = false
       }
@@ -233,6 +250,9 @@ export function setWorktreeMetaBatchForHost(
         ? { preservesWorktreeMetaKeys }
         : {
             ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
+            ...(applied.length === entries.length && preservesTaskFolderRoots
+              ? { preservesTaskFolderRoots: true }
+              : {}),
             ...(preservesExternalConversationLinks
               ? { preservesExternalConversationLinks: true }
               : {}),
@@ -240,7 +260,7 @@ export function setWorktreeMetaBatchForHost(
             ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {}),
             notifiesWorktreeMetaListeners: true
           }
-      scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, options)
+      scheduling.scheduleSave(WORKTREE_METADATA_DOMAINS, undefined, undefined, options)
       for (const entry of applied) {
         notifyWorktreeMetaWrite(runtime, entry)
       }
