@@ -15,7 +15,7 @@ import {
 } from './daemon-launched-child-spawn'
 import { nodeHostAfter } from '../executable-host/linux/orcad-bun-daemon'
 import { appImageLaunchRungs } from './daemon-appimage-launch-rungs'
-import { recordClassifiedDaemonBunAotFallback } from '../../runtime/bun-aot-circuit-breaker'
+import { recordClassifiedDaemonBunAotFallback } from '../../bun-runtime/bun-aot-circuit-breaker'
 import { isJitDaemonStartupTimeout, resolveDaemonStartupTimeoutMs } from './daemon-startup-timeout'
 import { markDaemonReady, startDaemonHealthProbe } from '../observability/daemon-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
