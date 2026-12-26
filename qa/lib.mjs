@@ -188,3 +188,10 @@ export async function win(key = 'main') {
   }
   return null
 }
+
+/** what went wrong in the main window since it loaded: the inspector repeats stored exceptions and console errors to a new session. `seen` says that a planted rejection was found, so an empty list means something */
+export async function windowErrors() {
+  await js(`Promise.reject(new Error('QA-PLANTED'));await zz(300);return 1`); const l = (await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(8000) })).json()).filter((x) => x.type === 'page' && /index\.html/.test(x.url)), o = []
+  for (const t of l) { const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j }); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Runtime.exceptionThrown') { const e = d.params.exceptionDetails; o.push('EXCEPTION ' + (e.exception?.description ?? e.text).slice(0, 500)) } else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') o.push('console.error ' + d.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300)) }; ws.send(JSON.stringify({ id: 1, method: 'Runtime.enable' })); await sleep(2500); ws.close() }
+  return { seen: o.some((x) => x.includes('QA-PLANTED')), errors: [...new Set(o.filter((x) => !x.includes('QA-PLANTED')))] }
+}
