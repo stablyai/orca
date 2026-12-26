@@ -12,6 +12,9 @@ function isAsciiDigit(code: number): boolean {
 const ACCENT_MARKS =
   /(?=[\p{Script=Inherited}\p{Script=Arabic}\p{Script=Hebrew}\u093c\u0e47-\u0e4e\u0ec8-\u0ece])\p{M}/gu
 
+// Everything but the Hangul letters NFD splits syllables into.
+const NON_HANGUL_RUNS = /[^\u1100-\u11ff]+/g
+
 function isPureAscii(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {
     if (text.charCodeAt(i) >= 0x80) {
@@ -37,10 +40,13 @@ function foldSidebarText(text: string): string {
     return text
   }
   const lower = text.toLowerCase()
-  // Why: NFC joins the vowel signs that NFD split (Bengali ো), so each compares as one letter.
+  // Why: NFC joins vowel signs that NFD split (Bengali ো); Hangul stays split so Korean sorts before kana.
   return isPureAscii(lower)
     ? lower
-    : lower.normalize('NFD').replace(ACCENT_MARKS, '').normalize('NFC')
+    : lower
+        .normalize('NFD')
+        .replace(ACCENT_MARKS, '')
+        .replace(NON_HANGUL_RUNS, (run) => run.normalize('NFC'))
 }
 
 function codePointLength(code: number): number {
