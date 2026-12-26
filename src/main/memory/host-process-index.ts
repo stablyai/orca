@@ -19,11 +19,11 @@ const PS_COLUMNS = ['-o', 'pid=', '-o', 'ppid=', '-o', 'pcpu=', '-o', 'rss=']
 
 /** One whole-host sweep with per-process memory; spawns ps or PowerShell, so callers bound the rate. */
 export async function enumerateHostProcesses(
-  options: { trackCpu?: boolean; withNames?: boolean; withStartTimes?: boolean } = {}
+  options: { trackCpu?: boolean; withNames?: boolean; withStartTimes?: boolean | 'optional' } = {}
 ): Promise<ProcIndex> {
   const platform = os.platform()
   const withNames = options.withNames ?? false
-  const [rows, footprints] = await Promise.all([
+  const [rows, sample] = await Promise.all([
     platform === 'win32'
       ? enumerateWindowsProcessResources({
           trackCpu: options.trackCpu ?? true,
@@ -33,7 +33,10 @@ export async function enumerateHostProcesses(
       : enumerateUnix(withNames ? PS_NAME_COLUMN[platform] : undefined),
     platform === 'darwin' ? readDarwinProcessFootprints() : Promise.resolve(null)
   ])
-  return buildProcessIndex(rows, footprints, getProcessMemoryMetric(platform))
+  return {
+    ...buildProcessIndex(rows, sample?.footprints ?? null, getProcessMemoryMetric(platform)),
+    footprintSample: sample ?? undefined
+  }
 }
 
 // comm= is retitlable (macOS argv[0], Linux PR_SET_NAME) and can hold secrets. macOS ucomm= is

@@ -28,8 +28,14 @@ type FootprintSource = {
   parse: (stdout: string) => Map<number, number>
 }
 
-let cache: { sampledAt: number; footprints: ReadonlyMap<number, number> } | null = null
-let inflight: Promise<ReadonlyMap<number, number> | null> | null = null
+type FootprintSample = {
+  sampledAt: number
+  collectedAt: number
+  footprints: ReadonlyMap<number, number>
+}
+
+let cache: FootprintSample | null = null
+let inflight: Promise<FootprintSample | null> | null = null
 let helperInstalled: boolean | undefined
 let helperRetryAt = 0
 let samplingRetryAt = 0
@@ -100,8 +106,8 @@ async function currentSource(now: number): Promise<FootprintSource> {
   return TOP_SOURCE
 }
 
-function recentSample(now: number): ReadonlyMap<number, number> | null {
-  return cache && now - cache.sampledAt <= MAX_SAMPLE_AGE_MS ? cache.footprints : null
+function recentSample(now: number): FootprintSample | null {
+  return cache && now - cache.sampledAt <= MAX_SAMPLE_AGE_MS ? cache : null
 }
 
 /**
@@ -110,14 +116,14 @@ function recentSample(now: number): ReadonlyMap<number, number> | null {
  */
 export async function readDarwinProcessFootprints(
   now: () => number = () => performance.now()
-): Promise<ReadonlyMap<number, number> | null> {
+): Promise<FootprintSample | null> {
   const readAt = now()
   if (readAt < samplingRetryAt) {
     return recentSample(readAt)
   }
   const source = await currentSource(readAt)
   if (cache && readAt - cache.sampledAt < source.refreshMs) {
-    return cache.footprints
+    return cache
   }
   inflight ??= sampleFootprints(source, now).finally(() => {
     inflight = null
@@ -128,11 +134,12 @@ export async function readDarwinProcessFootprints(
 async function sampleFootprints(
   source: FootprintSource,
   now: () => number
-): Promise<ReadonlyMap<number, number> | null> {
+): Promise<FootprintSample | null> {
   const footprints = await runSource(source)
   if (footprints) {
-    cache = { sampledAt: now(), footprints }
-    return footprints
+    // Cache expiry uses monotonic time. Plugins need the original wall-clock measurement.
+    cache = { sampledAt: now(), collectedAt: Date.now(), footprints }
+    return cache
   }
   if (source !== TOP_SOURCE) {
     // A broken helper (quarantined, wrong arch) degrades to the slower top path rather than RSS.
