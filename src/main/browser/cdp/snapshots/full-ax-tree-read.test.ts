@@ -1,36 +1,55 @@
+import { EventEmitter } from 'node:events'
 import { expect, it } from 'vitest'
-import { readFullAxTree } from './full-ax-tree-read'
+import { readFullAxTree, type AxTreePage } from './full-ax-tree-read'
 
 type Tree = Record<string, string[]>
 
-function page(tree: Tree, whole: string[]) {
+const FRESH = { nodes: [{ nodeId: 'fresh' }] }
+
+function openPage(tree: Tree, onRead: (id: string, debug: EventEmitter) => void): AxTreePage {
   const node = (nodeId: string) => ({ nodeId, childIds: tree[nodeId] ?? [] })
-  return async (method: string, params: Record<string, unknown>): Promise<unknown> => {
-    if (method === 'Accessibility.getRootAXNode') {
-      return { node: node('root') }
+  const debug = Object.assign(new EventEmitter(), {
+    isAttached: () => true,
+    sendCommand: async (method: string, params: Record<string, unknown>): Promise<unknown> => {
+      if (method === 'Accessibility.getRootAXNode') {
+        return { node: node('root') }
+      }
+      if (method === 'Accessibility.getChildAXNodes') {
+        const id = String(params.id)
+        onRead(id, debug)
+        return { nodes: (tree[id] ?? []).filter((child) => child !== 'lost').map(node) }
+      }
+      return FRESH
     }
-    if (method === 'Accessibility.getChildAXNodes') {
-      const id = String(params.id)
+  })
+  return { id: 1, isDestroyed: () => false, debugger: debug }
+}
+
+const read = (tree: Tree, onRead: (id: string, debug: EventEmitter) => void = () => {}) =>
+  readFullAxTree(openPage(tree, onRead), {}, undefined, () => false)
+
+it('keeps the order of the whole read', async () => {
+  const tree = { root: ['a', 'b'], a: ['a1', 'a2'], b: ['b1'], a1: ['x'] }
+  const order = ['root', 'a', 'b', 'a1', 'a2', 'b1', 'x']
+  expect(await read(tree)).toMatchObject({ nodes: order.map((nodeId) => ({ nodeId })) })
+})
+
+it.each<[string, Tree, (id: string, debug: EventEmitter) => void]>([
+  ['a child is missing', { root: ['a', 'lost'] }, () => {}],
+  [
+    'a node is removed',
+    { root: ['gone'], gone: ['x'] },
+    (id) => {
       if (id === 'gone') {
         throw new Error('Invalid ID')
       }
-      return { nodes: (tree[id] ?? []).filter((child) => child !== 'lost').map(node) }
     }
-    return { nodes: whole.map(node) }
-  }
-}
-
-it.each<[string, Tree, string[]]>([
-  [
-    'keeps the order of the whole read',
-    { root: ['a', 'b'], a: ['a1', 'a2'], b: ['b1'], a1: ['x'] },
-    ['root', 'a', 'b', 'a1', 'a2', 'b1', 'x']
   ],
-  ['reads the page whole when a node is removed', { root: ['gone'], gone: ['x'] }, ['fresh']],
-  ['reads the page whole when a child is missing', { root: ['a', 'lost'] }, ['fresh']]
-])('%s', async (_what, tree, expected) => {
-  const reply = await readFullAxTree(page(tree, ['fresh']), {}, () => false)
-  expect(reply).toEqual({
-    nodes: expected.map((nodeId) => ({ nodeId, childIds: tree[nodeId] ?? [] }))
-  })
+  [
+    'a node already read changes',
+    { root: ['a'], a: ['x'] },
+    (id, debug) => id === 'a' && debug.emit('message', {}, 'Accessibility.nodesUpdated', {}, '')
+  ]
+])('reads the page whole when %s', async (_what, tree, onRead) => {
+  expect(await read(tree, onRead)).toEqual(FRESH)
 })

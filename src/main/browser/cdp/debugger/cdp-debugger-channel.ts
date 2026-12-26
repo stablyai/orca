@@ -21,7 +21,6 @@ import {
   runBoundedNativeDescribeNode,
   syncDescribeProbeBudgetAfterLeaseRelease
 } from './cdp-describe-probe-budget'
-import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 type DeviceMetrics = Record<string, unknown> & { touch?: boolean }
@@ -197,13 +196,11 @@ export class CdpDebuggerChannel {
       screencastHold = this.trackScreencast(method, msgSessionId)
       const pending =
         method === 'Accessibility.getFullAXTree'
-          ? readRemoteCliAdmittedPage(this.webContents.id, () =>
-              readFullAxTree(
-                (step, stepParams) =>
-                  this.webContents.debugger.sendCommand(step, stepParams, sessionId),
-                params,
-                () => !this.responder.isActiveClient(client)
-              )
+          ? readFullAxTree(
+              this.webContents,
+              params,
+              sessionId,
+              () => !this.responder.isActiveClient(client)
             )
           : this.sendDebuggerCommand(method, params, sessionId)
       const reply = isAccessibilityTreeMethod(method)
