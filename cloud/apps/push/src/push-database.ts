@@ -4,16 +4,24 @@ import {
   type CloudDatabase,
   type OpenCloudDatabaseInput
 } from '@orca-cloud/cloud-database'
+import { POSTGRES_QUEUE_HEAD_SCHEMA, SQLITE_QUEUE_HEAD_SCHEMA } from './durable-push-schema.js'
 import { pushSchemaStatements } from './push-schema.js'
 
 export type { CloudDatabase as PushDatabase, SqlRow } from '@orca-cloud/cloud-database'
 
 export async function openPushDatabase(
-  input: Omit<OpenCloudDatabaseInput, 'service' | 'schemaStatements'>
+  input: Omit<OpenCloudDatabaseInput, 'service' | 'schemaStatements' | 'onlineSchemaStatements'>
 ): Promise<CloudDatabase> {
-  return await openCloudDatabase({ ...input, service: 'push', schemaStatements: pushSchemaStatements() })
+  return await openCloudDatabase({
+    ...input,
+    service: 'push',
+    schemaStatements: input.databaseUrl
+      ? pushSchemaStatements()
+      : [...pushSchemaStatements(), ...SQLITE_QUEUE_HEAD_SCHEMA],
+    onlineSchemaStatements: POSTGRES_QUEUE_HEAD_SCHEMA
+  })
 }
 
 export async function openInMemoryPushDatabase(): Promise<CloudDatabase> {
-  return await openInMemoryCloudDatabase(pushSchemaStatements())
+  return await openInMemoryCloudDatabase([...pushSchemaStatements(), ...SQLITE_QUEUE_HEAD_SCHEMA])
 }

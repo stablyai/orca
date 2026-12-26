@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import pg from 'pg'
 import { parseIntoClientConfig } from 'pg-connection-string'
-import { applyPostgresSchema, schemaLockTarget } from '@orca-cloud/postgres-schema'
+import { applyOnlineSchema, applyPostgresSchema, schemaLockTarget } from '@orca-cloud/postgres-schema'
 
 const POSTGRES_LOCK_TIMEOUT_MS = 1_000
 const POSTGRES_CONNECTION_TIMEOUT_MS = 2_000
@@ -258,7 +258,7 @@ async function applySchema(database: CloudDatabase, statements: string[]): Promi
 // DDL may outlast request statement_timeout; apply once on a separate untimed connection, closed before serving, or every startup repeats the failure.
 async function applySchemaOnUntimedPool(
   databaseUrl: string,
-  { applicationName, service, schemaStatements }: OpenCloudDatabaseInput
+  { applicationName, service, schemaStatements, onlineSchemaStatements = [] }: OpenCloudDatabaseInput
 ): Promise<void> {
   const pool = new pg.Pool({
     connectionString: databaseUrl,
@@ -274,8 +274,12 @@ async function applySchemaOnUntimedPool(
   try {
     await applyPostgresSchema(schemaStatements, (statement) => database.query(statement), {
       eventPrefix: `orca_${service}_postgres_schema`,
-      // No catalog pre-check: lock timeout cannot prove DDL already exists, so retain bounded retry.
+      // CREATE INDEX IF NOT EXISTS queues for a lock every writer then waits behind, so skip what exists.
+      catalogQuery: (sql, params) => database.query(sql, params),
       retryLockTimeout: true
+    })
+    await applyOnlineSchema(onlineSchemaStatements, (sql, params) => database.query(sql, params), {
+      eventPrefix: `orca_${service}_postgres_schema`
     })
   } finally {
     await database.close().catch(() => undefined)
@@ -293,6 +297,8 @@ export type OpenCloudDatabaseInput = {
   // Names the SQLite file and every log event, e.g. 'push' -> orca-push.sqlite, orca_push_postgres_*.
   service: string
   schemaStatements: string[]
+  // PostgreSQL only, after schemaStatements: nullable columns, and indexes built CONCURRENTLY.
+  onlineSchemaStatements?: string[]
   databaseUrl?: string
   dataDir: string
   poolMax?: number

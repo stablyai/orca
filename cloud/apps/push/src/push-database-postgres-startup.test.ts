@@ -4,7 +4,11 @@ import { randomUUID } from 'node:crypto'
 const fakes = vi.hoisted(() => ({
   configs: [] as Array<Record<string, unknown>>,
   lifecycle: [] as string[],
-  query: vi.fn(async (_sql: string) => ({ rows: [], rowCount: 0 })),
+  // Every catalog check finds its object, as on any boot after the first.
+  query: vi.fn(async (sql: string) => ({
+    rows: sql.includes('pg_catalog') ? [{ indisvalid: true }] : [],
+    rowCount: 0
+  })),
   release: vi.fn()
 }))
 
@@ -91,9 +95,10 @@ describe('PostgreSQL push gateway startup', () => {
       lock_timeout: 1_000,
       idle_in_transaction_session_timeout: 5_000
     })
+    // Every index and column is already there, so this boot sends nothing that locks a busy table.
     expect(
-      fakes.query.mock.calls.map(([sql]) => sql).slice(0, pushSchemaStatements().length)
-    ).toEqual(pushSchemaStatements())
+      fakes.query.mock.calls.map(([sql]) => sql).filter((sql) => /^(CREATE|ALTER|DROP)/.test(sql))
+    ).toEqual(pushSchemaStatements().filter((sql) => sql.startsWith('CREATE TABLE')))
     await database.close()
   })
 

@@ -1,7 +1,10 @@
-import { buildPushDelivery } from './push-delivery-message.js'
+import { buildPushDelivery, type PushDelivery } from './push-delivery-message.js'
 import type { PushDispatcher } from './push-dispatcher.js'
-import type { DurablePushStore } from './durable-push-store.js'
+import type { DurablePushStore, QueuedPushDelivery } from './durable-push-store.js'
 import { WORKER_DRAINS } from './push-worker-concurrency.js'
+
+const SAVE_ATTEMPTS = 5
+const SAVE_RETRY_MS = 200
 
 export class DurablePushWorker {
   private timer?: NodeJS.Timeout
@@ -79,19 +82,37 @@ export class DurablePushWorker {
       heartbeat.unref()
       try {
         if (queued.attempts > 1) this.options.onRetry?.()
-        const outcome = await this.dispatcher.sendOnce(delivery)
-        const retryAfterMs =
-          outcome.status === 'error' && outcome.retryable
-            ? Math.max(
-                outcome.retryAfterMs ?? 0,
-                Math.min(30_000, 1000 * 2 ** Math.min(queued.attempts, 5))
-              )
-            : undefined
-        await this.store.finish(queued, retryAfterMs)
-      } catch {
-        await this.store.finish(queued, 5000)
+        await this.save(queued, await this.send(delivery, queued.attempts))
       } finally {
         clearInterval(heartbeat)
+      }
+    }
+  }
+
+  // Resolves to the delay before another attempt, or undefined when the delivery is over.
+  private async send(delivery: PushDelivery, attempts: number): Promise<number | undefined> {
+    try {
+      const outcome = await this.dispatcher.sendOnce(delivery)
+      if (outcome.status !== 'error' || !outcome.retryable) return undefined
+      return Math.max(
+        outcome.retryAfterMs ?? 0,
+        Math.min(30_000, 1000 * 2 ** Math.min(attempts, 5))
+      )
+    } catch {
+      return 5000
+    }
+  }
+
+  // The provider has already answered, so a failed write is written again under the same lease;
+  // queueing a retry instead would alert the phone twice.
+  private async save(queued: QueuedPushDelivery, retryAfterMs: number | undefined): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.store.finish(queued, retryAfterMs)
+        return
+      } catch (error) {
+        if (attempt === SAVE_ATTEMPTS) throw error
+        await new Promise((resolve) => setTimeout(resolve, SAVE_RETRY_MS * attempt))
       }
     }
   }

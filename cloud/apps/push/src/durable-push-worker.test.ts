@@ -442,3 +442,17 @@ it('recovers from a failed automatic wake without leaving another timer', async 
   await h.worker.stop()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('saves a sent delivery again when the first write fails, instead of sending it twice', async () => {
+  const h = await fixture()
+  await h.accept(note(1))
+  const finish = vi.spyOn(DurablePushStore.prototype, 'finish')
+  cleanups.push(async () => finish.mockRestore())
+  finish.mockRejectedValueOnce(new Error('database_restarting'))
+  await h.worker.runDue()
+  h.advance(60_000)
+  await h.worker.runDue()
+  expect(h.send).toHaveBeenCalledOnce()
+  expect(finish).toHaveBeenCalledTimes(2)
+  expect(await h.db.query('SELECT * FROM push_delivery_batches')).toEqual([])
+})
