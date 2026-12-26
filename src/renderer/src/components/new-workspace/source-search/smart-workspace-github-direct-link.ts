@@ -43,7 +43,7 @@ async function lookupPrInCheckoutSource({
     number: directLink.number,
     type: 'pr',
     wakeWslDistro: wake
-  }).catch(() => null)
+  })
   const found = item && parseGitHubIssueOrPRLink(item.url)
   return found && sameSlug(found.slug, directLink.slug) ? item : null
 }
@@ -78,7 +78,7 @@ export async function resolveSmartWorkspaceGithubDirectLink({
         repo: target.repo,
         sourceContext: target.githubSourceContext
       })),
-      directLink,
+      directLink.slug,
       repoSlugCache
     )
     if (!matchingTarget) {
@@ -108,29 +108,8 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   const selectedSlug = await getRepoSlugCached(selectedRepo, githubSourceContext, repoSlugCache, {
     wake
   })
-  const ownLink = !selectedSlug || sameSlug(selectedSlug, directLink.slug)
-  const parentLink =
-    !ownLink &&
-    (await selectedRepoUpstreamMatchesSlug(
-      selectedRepo,
-      selectedSlug,
-      directLink.slug,
-      githubSourceContext,
-      { wake }
-    ))
-  if (parentLink && directLink.type === 'pr') {
-    const item = await lookupPrInCheckoutSource({
-      directLink,
-      selectedRepo,
-      githubSourceContext,
-      wake
-    })
-    if (item) {
-      handledCrossRepoUrlRef.current = query
-      return { items: [item], prompt: null }
-    }
-  } else if (ownLink || parentLink) {
-    const item = await lookupSmartGitHubSubmitItem({
+  const lookupLinkedItem = (): Promise<GitHubWorkItem | null> =>
+    lookupSmartGitHubSubmitItem({
       repoPath: selectedRepo.path,
       repoId: selectedRepo.id,
       sourceContext: githubSourceContext,
@@ -146,10 +125,31 @@ export async function resolveSmartWorkspaceGithubDirectLink({
       workItem: lookupGitHubWorkItemForSource,
       workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
     })
+  if (!selectedSlug || sameSlug(selectedSlug, directLink.slug)) {
+    const item = await lookupLinkedItem()
     // Why: a repo without a GitHub origin (e.g. upstream-only) has no slug, so a miss may be cross-repo.
     if (item || selectedSlug) {
       handledCrossRepoUrlRef.current = query
       return { items: item ? [item] : [], prompt: null }
+    }
+  } else if (
+    await selectedRepoUpstreamMatchesSlug(
+      selectedRepo,
+      selectedSlug,
+      directLink.slug,
+      githubSourceContext,
+      { wake }
+    )
+  ) {
+    // A fork with no `upstream` remote cannot read its parent, so a miss still offers the switch.
+    const item = await (
+      directLink.type === 'pr'
+        ? lookupPrInCheckoutSource({ directLink, selectedRepo, githubSourceContext, wake })
+        : lookupLinkedItem()
+    ).catch(() => null)
+    if (item) {
+      handledCrossRepoUrlRef.current = query
+      return { items: [item], prompt: null }
     }
   }
   const matchingTarget = await findMatchingRepoForSlug(
@@ -161,7 +161,7 @@ export async function resolveSmartWorkspaceGithubDirectLink({
         repo
       })
     })),
-    directLink,
+    directLink.slug,
     repoSlugCache
   )
   return {

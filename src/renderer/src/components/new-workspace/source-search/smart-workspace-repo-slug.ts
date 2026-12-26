@@ -1,4 +1,4 @@
-import type { GitHubIssueOrPRLink, RepoSlug } from '../../../../../shared/github/repositories/links'
+import type { RepoSlug } from '../../../../../shared/github/repositories/links'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getGitHubRuntimeRepoId,
@@ -19,17 +19,6 @@ export function sameSlug(left: RepoSlug, right: RepoSlug): boolean {
   return githubRepoIdentityKey(left) === githubRepoIdentityKey(right)
 }
 
-function upstreamMatchesSlug(
-  upstream: RepoOption['upstream'],
-  origin: RepoSlug,
-  slug: RepoSlug
-): boolean {
-  return (
-    repoUpstreamIdentityKey({ upstream }, githubRepoIdentityKey(origin)) ===
-    githubRepoIdentityKey(slug)
-  )
-}
-
 /** A contributor clone keeps its fork as `origin`, so its parent's links are the same project's. */
 export async function selectedRepoUpstreamMatchesSlug(
   repo: RepoOption,
@@ -46,7 +35,10 @@ export async function selectedRepoUpstreamMatchesSlug(
           repo
         ).catch(() => null)
       : repo.upstream
-  return upstreamMatchesSlug(upstream, origin, slug)
+  return (
+    repoUpstreamIdentityKey({ upstream }, githubRepoIdentityKey(origin)) ===
+    githubRepoIdentityKey(slug)
+  )
 }
 
 /** `wake`: the user's own repo (selected or just added), whose stopped WSL distro this may start. */
@@ -89,24 +81,14 @@ export async function getRepoSlugCached(
 /** Scans every project unasked, so a stopped WSL distro's project is skipped, never started. */
 export async function findMatchingRepoForSlug(
   targets: readonly RepoSlugTarget[],
-  { slug, type }: Pick<GitHubIssueOrPRLink, 'slug' | 'type'>,
+  slug: RepoSlug,
   cache: Map<string, RepoSlug>
 ): Promise<RepoSlugTarget | null> {
-  let forkTarget: RepoSlugTarget | null = null
   for (const target of targets) {
     const candidate = await getRepoSlugCached(target.repo, target.sourceContext, cache)
     if (candidate && sameSlug(candidate, slug)) {
       return target
     }
-    // A saved upstream does not prove the fork's checkout fetches PRs from its parent.
-    if (
-      type === 'issue' &&
-      !forkTarget &&
-      candidate &&
-      upstreamMatchesSlug(target.repo.upstream, candidate, slug)
-    ) {
-      forkTarget = target
-    }
   }
-  return forkTarget
+  return null
 }
