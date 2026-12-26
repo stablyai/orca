@@ -81,4 +81,27 @@ describe('parsePluginDeclarativeTree placeholders', () => {
     ])
     expect(JSON.stringify(parsed)).not.toContain(privateKey)
   })
+
+  it('counts a Tree level only when it holds items', () => {
+    const nested = (childrenAtLeaf: unknown[]) => {
+      let item: { key: string; label: string; children?: unknown[] } = {
+        key: 'level-16',
+        label: 'Level 16',
+        children: childrenAtLeaf
+      }
+      for (let level = 15; level >= 1; level--) {
+        item = { key: `level-${level}`, label: `Level ${level}`, children: [item] }
+      }
+      return { type: 'Tree', props: { label: 'Notes', items: [item] } }
+    }
+    expect(parsePluginDeclarativeTree(nested([]))).toMatchObject({ ok: true, warnings: [] })
+    expect(parsePluginDeclarativeTree(nested([{ key: 'level-17', label: 'Level 17' }]))).toEqual(
+      expect.objectContaining({
+        ok: true,
+        warnings: expect.arrayContaining([
+          'Tree: items: items nest deeper than 16; showing a placeholder'
+        ])
+      })
+    )
+  })
 })
