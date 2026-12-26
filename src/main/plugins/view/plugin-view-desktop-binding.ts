@@ -3,7 +3,7 @@ import { posix, win32 } from 'node:path'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import { matchPluginFile } from '#shared/plugins/contributions/plugin-file-match'
+import { workerMaySelectCustomEditor } from '#shared/plugins/contributions/plugin-custom-editor-core-file-types'
 import { isPluginFrameIsolationEnabled } from '../panels/guest-isolation/plugin-frame-isolation'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-window-registry'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
@@ -57,13 +57,14 @@ export function bindPluginDesktopViews(
       const fileName = body.relativePath
         .split(/[\\/]/)
         .findLast((part) => part !== '' && part !== '.')
-      if (
-        !editor ||
-        !matchPluginFile(fileName ?? '', editor) ||
-        (editor.frame === 'isolated' && !isPluginFrameIsolationEnabled(store.getSettings()))
-      ) {
-        body = { ...body, editorKey: undefined }
-      }
+      const allowed =
+        editor &&
+        fileName &&
+        workerMaySelectCustomEditor(fileName, editor) &&
+        (editor.frame !== 'isolated' || isPluginFrameIsolationEnabled(store.getSettings()))
+      body = allowed
+        ? { ...body, editorDeadline: Date.now() + HOST_ACTION_TIMEOUT_MS }
+        : { ...body, editorKey: undefined }
     }
     let key: string = MAIN_WINDOW_KEY
     if (ownership.hasNonMainOwners()) {

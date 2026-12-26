@@ -237,20 +237,16 @@ export default function PluginCustomEditorFrame({
     host.syncDocument()
   }, [content, readOnly, binaryDocument, host])
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (fileId === undefined) {
       return
     }
-    return registerEditorFrameFlush(
-      fileId,
-      async () => {
-        const flushed = await host.flush()
-        setSaveBlocked(!flushed)
-        return flushed
-      },
-      editor.key
-    )
-  }, [fileId, host, frameKey, editor.key])
+    return registerEditorFrameFlush(fileId, async () => {
+      const flushed = await host.flush()
+      setSaveBlocked(!flushed)
+      return flushed
+    })
+  }, [fileId, host])
 
   if (entry.status === 'loading') {
     return (

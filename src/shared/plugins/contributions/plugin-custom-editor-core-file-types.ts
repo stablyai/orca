@@ -1,4 +1,9 @@
-import { pluginFileBaseName, type PluginFileMatchResult } from './plugin-file-match'
+import {
+  matchPluginFile,
+  pluginFileBaseName,
+  type PluginFileMatch,
+  type PluginFileMatchResult
+} from './plugin-file-match'
 
 /**
  * Files Orca opens itself, or that usually hold secrets or drive tooling. A plugin editor may be
@@ -59,13 +64,33 @@ const CORE_FILE_NAMES = new Set([
   'kubeconfig'
 ])
 
+function isProtectedName(name: string): boolean {
+  return CORE_FILE_NAMES.has(name) || name === '.env' || name.startsWith('.env.')
+}
+
+/** A worker can open Markdown links, but cannot opt into other core types via exact names. */
+export function workerMaySelectCustomEditor(filePath: string, editor: PluginFileMatch): boolean {
+  const name = pluginFileBaseName(filePath)
+  const match = matchPluginFile(name, editor)
+  if (!match || isProtectedName(name) || /\.(env|pem|key|p12|pfx)$/.test(name)) {
+    return false
+  }
+  const extension = match.by === 'extension' ? match.extension.slice(1) : name.split('.').at(-1)
+  return (
+    !name.includes('.') ||
+    extension === 'md' ||
+    extension === 'markdown' ||
+    !CORE_FILE_TYPES.has(extension ?? '')
+  )
+}
+
 /** Whether a plugin editor that matched this file may open it by default. */
 export function customEditorMayOpenByDefault(
   filePath: string,
   match: PluginFileMatchResult
 ): boolean {
   const name = pluginFileBaseName(filePath)
-  if (CORE_FILE_NAMES.has(name) || name === '.env' || name.startsWith('.env.')) {
+  if (isProtectedName(name)) {
     return false
   }
   return match.by === 'filename' || !CORE_FILE_TYPES.has(match.extension.slice(1))

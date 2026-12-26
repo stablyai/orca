@@ -223,8 +223,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
 
   const settleFlushes = (): void => {
     for (const settle of pendingFlushes.values()) {
-      // Reset can drain host edits, but cannot acknowledge edits still in the guest.
-      settle(false)
+      settle(true)
     }
     pendingFlushes.clear()
   }

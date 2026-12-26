@@ -3,17 +3,17 @@ import type {
   PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { workerMaySelectCustomEditor } from '../../../../../shared/plugins/contributions/plugin-custom-editor-core-file-types'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
-import { appStoreActions } from '@/store/actions'
-import { captureEditorViewSwitch } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { hasEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import {
   collectActivePluginCustomEditors,
-  customEditorsForFile,
   useCustomEditorViewStore
 } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
@@ -66,19 +66,22 @@ function resolveWorkspace(workspaceId: string): { id: string; root: string } | n
 
 export async function pluginEditorOpened(worktreeId: string, fileId: string): Promise<boolean> {
   await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, fileId, resolve))
-  return editorTabId(worktreeId, fileId) !== undefined
-}
-
-function editorTabId(worktreeId: string, fileId: string): string | undefined {
   const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId]
-  return tabs?.find((tab) => tab.entityId === fileId)?.id
+  return tabs?.some((tab) => tab.entityId === fileId) ?? false
 }
 
-function customEditorsForTab(fileId: string) {
-  // Plugin list refresh may itself be waiting on this worker's activation.
-  const file = useAppStore.getState().openFiles.find((entry) => entry.id === fileId)
-  const editors = collectActivePluginCustomEditors(usePluginPanelsStore.getState().plugins)
-  return file ? customEditorsForFile(file.filePath, editors) : []
+function setInitialEditor(fileId: string, editorKey: string): void {
+  const stop = subscribeAppStoreKeys(['openFiles'], () => {
+    if (!useAppStore.getState().openFiles.some((file) => file.id === fileId)) {
+      stop()
+      const initialChoices = { ...useCustomEditorViewStore.getState().initialChoices }
+      delete initialChoices[fileId]
+      useCustomEditorViewStore.setState({ initialChoices })
+    }
+  })
+  useCustomEditorViewStore.setState(({ initialChoices }) => ({
+    initialChoices: { ...initialChoices, [fileId]: editorKey }
+  }))
 }
 
 export async function openWorkspaceFile(
@@ -90,7 +93,8 @@ export async function openWorkspaceFile(
     return fail(requestId, 'workspace_not_found', `This window does not list ${worktreeId}.`)
   }
   const filePath = workspaceFilePath(workspace.root, relativePath)
-  const fileId = await useAppStore.getState().openFile(
+  const before = useAppStore.getState()
+  const fileId = await before.openFile(
     {
       filePath,
       relativePath: relativePath.split(/[\\/]/).filter(Boolean).join('/'),
@@ -98,36 +102,41 @@ export async function openWorkspaceFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { preview: false }
+    { preview: false, requireSelectionForResult: !!request.editorKey }
   )
   if (!fileId || !(await pluginEditorOpened(workspace.id, fileId))) {
     return fail(requestId, 'editor_unavailable', 'The editor did not open.')
   }
-  if (request.editorKey) {
-    const mode = useAppStore.getState().editorViewMode[fileId]
-    const choice = useCustomEditorViewStore.getState().choices[fileId]
-    const tabId = editorTabId(workspace.id, fileId)
-    const view = captureEditorViewSwitch(useAppStore.getState(), fileId, request.editorKey)
+  const { editorKey, editorDeadline } = request
+  if (editorKey && !before.openFiles.some((file) => file.id === fileId)) {
+    const state = useAppStore.getState()
+    const file = state.openFiles.find((entry) => entry.id === fileId)
+    const views = useCustomEditorViewStore.getState()
+    // Only seed a new view. Never replace an editing frame or a user's choice, even Source.
     if (
-      !tabId ||
-      !view ||
-      !(await view.flush()) ||
-      !view.isCurrent() ||
-      editorTabId(workspace.id, fileId) !== tabId ||
-      useAppStore.getState().editorViewMode[fileId] !== mode ||
-      useCustomEditorViewStore.getState().choices[fileId] !== choice
+      file &&
+      views.choices[fileId] === undefined &&
+      views.initialChoices[fileId] === undefined &&
+      state.editorViewMode[fileId] !== 'changes' &&
+      !hasEditorFrameFlush(state, fileId)
     ) {
-      return fail(requestId, 'editor_unavailable', 'The editor could not switch views.')
+      // Refresh may be waiting on this worker's activation.
+      const editors = collectActivePluginCustomEditors(usePluginPanelsStore.getState().plugins)
+      const editor = editors.find((entry) => entry.key === editorKey)
+      if (!editor) {
+        return fail(
+          requestId,
+          'editor_unavailable',
+          'The requested editor is not available in this window.'
+        )
+      }
+      if (!editorDeadline || Date.now() >= editorDeadline) {
+        return fail(requestId, 'editor_unavailable', 'The editor request expired.')
+      }
+      if (workerMaySelectCustomEditor(file.filePath, editor)) {
+        setInitialEditor(fileId, editorKey)
+      }
     }
-    if (!customEditorsForTab(fileId).some((editor) => editor.key === request.editorKey)) {
-      return fail(
-        requestId,
-        'editor_unavailable',
-        'The requested editor is not available in this window.'
-      )
-    }
-    appStoreActions.setEditorViewMode(fileId, 'edit')
-    useCustomEditorViewStore.getState().setChoice(fileId, request.editorKey)
   }
   return { requestId, ok: true }
 }

@@ -339,7 +339,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'editor.open': spec({
     summary:
-      "Opens a workspace file in a desktop editor tab. On host API 1.11 or later, `editor` requests one of the calling plugin's custom editors by id. Orca opens the file as usual if the editor does not match its name or desktop policy disallows it. For an approved match, the call fails if the window lacks the editor or cannot safely switch views. `opened` confirms the tab opened. The displayed view also depends on the file contents. `workspace.open` shows the workspace.",
+      'Opens a workspace file in a desktop editor tab. On host API 1.11 or later, `editor` requests a matching custom editor from the calling plugin by id as the initial view. Existing tabs, mounted editors and prior view choices are preserved. Orca opens the file as usual on a mismatch or when desktop policy disallows selection. Protected names and core file types keep their normal behavior except for .md and .markdown extensions. An approved selector missing from the window catalog fails. `opened` confirms the tab opened. `workspace.open` shows the workspace.',
     since: 3,
     paramsSince: { editor: 11 },
     scope: 'any-workspace',

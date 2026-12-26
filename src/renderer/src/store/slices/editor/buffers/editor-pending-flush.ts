@@ -85,16 +85,12 @@ export function flushClosingEditorBuffers(
 
 /** Resolves false when the view still holds edits it could not hand to the buffer. */
 type FrameFlush = () => Promise<boolean>
-const frameFlushes = new Map<string, Map<FrameFlush, string | undefined>>()
+const frameFlushes = new Map<string, Set<FrameFlush>>()
 
 /** For editors whose pending edits live in another frame, so flushing them is a round trip. */
-export function registerEditorFrameFlush(
-  fileId: string,
-  flush: FrameFlush,
-  editorKey?: string
-): () => void {
-  const entries = frameFlushes.get(fileId) ?? new Map<FrameFlush, string | undefined>()
-  entries.set(flush, editorKey)
+export function registerEditorFrameFlush(fileId: string, flush: FrameFlush): () => void {
+  const entries = frameFlushes.get(fileId) ?? new Set<FrameFlush>()
+  entries.add(flush)
   frameFlushes.set(fileId, entries)
   return () => {
     entries.delete(flush)
@@ -106,11 +102,11 @@ export function registerEditorFrameFlush(
 
 /** Flushes every frame view of `fileId`'s record; false if any kept edits back, so a save must
  *  not write the buffer as if it were the latest. */
-export function flushEditorFrames(state: EditorBufferViewIndex, fileId: string): Promise<boolean> {
-  return flushFrames(frameFlushesOf(state, fileId))
-}
-
-async function flushFrames(flushes: FrameFlush[]): Promise<boolean> {
+export async function flushEditorFrames(
+  state: EditorBufferViewIndex,
+  fileId: string
+): Promise<boolean> {
+  const flushes = frameFlushesOf(state, fileId)
   if (flushes.length === 0) {
     return true
   }
@@ -130,35 +126,9 @@ export async function flushEditorViewsForSave(
   return framesFlushed
 }
 
-/** Flush shared drafts first. The frame being replaced can still receive input while siblings flush. */
-export function captureEditorViewSwitch(
-  state: EditorBufferViewIndex,
-  fileId: string,
-  editorKey: string
-) {
-  const mounted = frameFlushes.get(fileId)
-  const targets = [...(mounted?.keys() ?? [])]
-  const alreadyShowing =
-    targets.length > 0 && targets.every((frame) => mounted?.get(frame) === editorKey)
-  // A single choice would unmount both splits, with no way to acknowledge both edits atomically.
-  if (targets.length > 1 && !alreadyShowing) {
-    return undefined
-  }
-  const siblings = frameFlushesOf(state, fileId).filter((flush) => flush !== targets[0])
-  const isCurrent = () => {
-    const current = frameFlushes.get(fileId)
-    return targets.length === (current?.size ?? 0) && targets.every((frame) => current?.has(frame))
-  }
-  return {
-    isCurrent,
-    flush: async () =>
-      alreadyShowing || ((await flushFrames(siblings)) && isCurrent() && flushFrames(targets))
-  }
-}
-
 function frameFlushesOf(state: EditorBufferViewIndex, fileId: string): FrameFlush[] {
   return editorBufferSiblingViewIds(state, fileId).flatMap((viewId) => [
-    ...(frameFlushes.get(viewId)?.keys() ?? [])
+    ...(frameFlushes.get(viewId) ?? [])
   ])
 }
 
