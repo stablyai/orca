@@ -15,6 +15,7 @@ import {
 } from '../../../shared/bot-memory-lines'
 import type { BotTidyUpSummary } from '../../../shared/bots/soul-memory/bot-tidy-up'
 import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+import { trimExcessAdditions } from './bot-memory-tidy-up-additions'
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
 import {
   TIDY_UP_ARCHIVE,
@@ -187,11 +188,23 @@ export function checkTidyUpDraft(
   if (archived.length > Math.max(Math.ceil(facts / 5), facts - TIDY_UP_TARGET_FACTS)) {
     return { refused: TIDY_UP_FAILURES.tooManyRemoved }
   }
-  if (change.added.length > change.removed.length + TIDY_UP_MAX_NEW_FACTS) {
-    return { refused: TIDY_UP_FAILURES.tooManyAdded }
+  const maxAdded = change.removed.length + TIDY_UP_MAX_NEW_FACTS
+  let keptIndex = index
+  if (change.added.length > maxAdded) {
+    // Only trim when every removal was filed into a topic; trimming a draft that replaces, merges,
+    // or archives lines could drop the replacement or reworded pointer and lose memory.
+    if (archived.length > 0 || draft.replaced.length > 0) {
+      return { refused: TIDY_UP_FAILURES.tooManyAdded }
+    }
+    const trimmed = trimExcessAdditions(before, index, maxAdded)
+    if (trimmed === null) {
+      return { refused: TIDY_UP_FAILURES.tooManyAdded }
+    }
+    keptIndex = trimmed
+    change.added = botMemoryChange(before, keptIndex).added
   }
   const kept = new Map(
-    index.split('\n').flatMap((line) => {
+    keptIndex.split('\n').flatMap((line) => {
       const key = keyOf(line)
       return key === null ? [] : [[key, line] as const]
     })
