@@ -92,6 +92,8 @@ function makeRepo(overrides: Partial<Repo> = {}): Repo {
 
 function makeRuntime(repos: Repo[], worktreeMeta: Record<string, WorktreeMeta> = {}) {
   const store = partialRuntimeStore({
+    getProjects: () => [],
+    getProjectGroups: () => [],
     getRepos: () => repos,
     getRepo: (id) => repos.find((repo) => repo.id === id),
     getAllWorktreeMeta: () => worktreeMeta,
