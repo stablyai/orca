@@ -2,6 +2,7 @@ import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-cap
 import {
   holdPaintUntilCdpCaptureSettles,
   holdPaintUntilSettled,
+  tryInvalidateGuest,
   type CapturePaintHold
 } from '../debugger/guest-paint-hold'
 import { BrowserWindow, type WebContents } from 'electron'
@@ -13,6 +14,7 @@ import {
 import { readCaptureViewport, type CaptureViewport, type WindowDipSize } from './cdp-capture-scale'
 import { runSerializedClippedCapture } from './cdp-clipped-capture-queue'
 import { withTimeout } from './cdp-command-timeout'
+import { isRecord } from '#shared/validation/record'
 
 export { withTimeout }
 
@@ -94,22 +96,10 @@ function encodeNativeImageScreenshot(
   return { data: buffer.toString('base64') }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function normalizeQuality(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.max(0, Math.min(100, Math.round(value)))
     : undefined
-}
-
-function tryInvalidateGuest(webContents: WebContents): void {
-  try {
-    webContents.invalidate()
-  } catch {
-    // Guest teardown can reject repaint requests; still try CDP.
-  }
 }
 
 // Undrawn pages can leave captures pending; cheap probes trigger a frame for the original request.
@@ -175,7 +165,17 @@ export function captureUntilDrawn(
       finish(() => resolve(result?.data ? { data: result.data } : null))
     const onCaptureError = (error: unknown): void =>
       finish(() => reject(error instanceof Error ? error : new Error(String(error))))
+    const webview = !webContents.isDestroyed() && webContents.getType() === 'webview'
     if (params.clip || params.captureBeyondViewport) {
+      const repaint = (): void => {
+        clearProbes()
+        probes = FRAME_PROBE_OFFSETS_MS.map((ms) =>
+          setTimeout(
+            () => !settled && checkAccess() && tryInvalidateGuest(webContents, webview),
+            ms
+          )
+        )
+      }
       // Prime at the same clip so CopyFromSurface does not read a stale y=0 frame, and serialize
       // per WebContents until each native capture settles so two clipped captures never overlap.
       runSerializedClippedCapture({
@@ -183,18 +183,18 @@ export function captureUntilDrawn(
         isSettled: () => settled,
         sendProbe: () => send({ ...params, format: 'jpeg', quality: 1 }),
         sendCapture: () => send(params),
-        onProbeStarted: () => {
-          probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
-            setTimeout(() => !settled && checkAccess() && tryInvalidateGuest(webContents), offsetMs)
-          )
-        },
-        onCaptureStarted: clearProbes,
+        onProbeStarted: repaint,
+        onCaptureStarted: webview ? repaint : clearProbes,
         onResult: onCaptureResult,
         onError: onCaptureError
       })
     } else {
       probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
-        setTimeout(() => send(FRAME_PROBE_PARAMS)?.catch(() => {}), offsetMs)
+        setTimeout(() => {
+          send(FRAME_PROBE_PARAMS)?.catch(() => {})
+          // The plain invalidate() in send() doesn't make a webview draw.
+          tryInvalidateGuest(webContents, webview)
+        }, offsetMs)
       )
       send(params)?.then(onCaptureResult, onCaptureError)
     }

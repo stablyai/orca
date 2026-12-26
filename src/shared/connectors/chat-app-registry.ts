@@ -6,6 +6,7 @@ import {
   botTelegramBots,
   type Bot
 } from '../bot-types'
+import type { CoreChatVerb } from './connector-action-metadata'
 import { parseLinearIssueInput } from '../linear/links'
 import {
   CONNECTOR_SOURCE_NAMES,
@@ -13,20 +14,10 @@ import {
   type ConnectorSource
 } from './external-conversation-link'
 
+export { CORE_CHAT_VERBS, type CoreChatVerb } from './connector-action-metadata'
+
 export const CHAT_APP_SOURCES = ['slack', 'discord', 'lark', 'telegram', 'imessage'] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
-
-export const CORE_CHAT_VERBS = [
-  'find',
-  'check',
-  'read',
-  'post',
-  'attach',
-  'react',
-  'edit',
-  'delete'
-] as const
-export type CoreChatVerb = (typeof CORE_CHAT_VERBS)[number]
 
 export type ChatAppDescriptor = {
   readonly source: ChatAppSource
@@ -90,8 +81,8 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com\/channels\//i, 'discord'],
   [/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
   [/^https?:\/\/t\.me\//i, 'telegram'],
-  [/^https?:\/\/github\.com\//i, 'github'],
-  [/^https?:\/\/linear\.app\//i, 'linear']
+  [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
+  [/^https?:\/\/(?:www\.)?linear\.app\//i, 'linear']
 ]
 const GITHUB_ISSUE_SHORTHAND = /^[\w.-]+\/[\w.-]+#\d+$/
 
