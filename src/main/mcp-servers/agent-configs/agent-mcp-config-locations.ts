@@ -6,6 +6,7 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import {
   openCodeLaunchConfigLocations,
   openCodeDiscoveryConfigLocations
@@ -93,10 +94,15 @@ async function userFiles(
       return [join(homeDir, '.gemini', 'settings.json')]
     case 'copilot':
       return [join(envDir(context, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
-    case 'pi':
+    case 'pi': {
+      const piDir = envDir(context, 'PI_CODING_AGENT_DIR')
       return [
-        join(envDir(context, 'PI_CODING_AGENT_DIR') ?? join(homeDir, '.pi', 'agent'), 'mcp.json')
+        join(
+          piDir ? expandLeadingHomePath(piDir, homeDir) : join(homeDir, '.pi', 'agent'),
+          'mcp.json'
+        )
       ]
+    }
     case 'grok':
       return [join(envDir(context, 'GROK_HOME') ?? join(homeDir, '.grok'), 'config.toml')]
     case 'cursor':
