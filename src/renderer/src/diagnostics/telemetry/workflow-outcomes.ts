@@ -1,6 +1,6 @@
 import * as re from '@/lib/source-control/remote/source-control-remote-error'
 import * as gitErr from '../../../../shared/git/remotes/git-remote-error'
-import { isPushHookFailure } from '../../../../shared/source-control/recovery/source-control-push-failure'
+import { pushHookFailureSummary } from '../../../../shared/git/remotes/git-push-hook-failure'
 import { isWslDistroNotRunningRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import * as rpcErr from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import * as rm from '../../../../shared/worktree/removal/removal'
@@ -112,7 +112,7 @@ export function classifyGitRemoteOutcomeError(op: GitOp, st: GitSt, err: unknown
     (re.FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(raw) && 'merge_conflict') ||
     (fp && raw === re.FORCE_PUSH_DESTINATION_UNVERIFIED_MESSAGE && 'no_upstream') ||
     (fp && raw === re.FORCE_PUSH_DESTINATION_CHANGED_MESSAGE && 'lease_rejected') ||
-    (st === 'push' && isPushHookFailure(raw) && 'push_hook') ||
+    (st === 'push' && pushHookFailureSummary(raw) !== null && 'push_hook') ||
     (st === 'push' && fp && re.FORCE_PUSH_REJECTED_PATTERN.test(raw) && 'lease_rejected') ||
     (st === 'push' && re.PUSH_REJECTED_PATTERN.test(raw) && 'non_fast_forward') ||
     (re.LOCAL_CHANGES_BLOCKED_PATTERN.test(raw) && 'local_changes') ||

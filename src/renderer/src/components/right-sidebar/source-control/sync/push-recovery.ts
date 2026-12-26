@@ -1,10 +1,10 @@
 import {
   buildFixPushFailurePrompt,
   hasExpandedPushFailureDetails,
-  isPushHookFailure,
-  sanitizePushFailureDetails,
-  summarizePushFailure
+  sanitizePushFailureDetails
 } from '../../../../../../shared/source-control/recovery/source-control-push-failure'
+import { pushHookFailureSummary } from '../../../../../../shared/git/remotes/git-push-hook-failure'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SourceControlActionError } from './action-error'
@@ -65,12 +65,13 @@ export function deriveSourceControlPushRecovery({
     return null
   }
 
-  const rawError = actionError.rawError || actionError.message
-  if (!isPushHookFailure(rawError)) {
+  const reportedError = actionError.rawError || actionError.message
+  const rawError = unwrapIpcErrorMessage(reportedError) ?? reportedError
+  const summary = pushHookFailureSummary(rawError)
+  if (!summary) {
     return null
   }
 
-  const summary = summarizePushFailure(rawError)
   const detailText = sanitizePushFailureDetails(rawError)
   return {
     rawDetailText: rawError,

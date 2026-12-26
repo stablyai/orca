@@ -13,6 +13,7 @@ import {
   LOCAL_PUSH_DESTINATION_MESSAGE,
   resolveConfiguredGitPushTarget
 } from '../../../../shared/git/remotes/git-push-target-resolution'
+import { runTaskFolderPush } from './task-folder-push-command'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { submodulePushMode } from './task-folder-submodule-push'
 import { buildComparePrUrl } from './companion-compare-url'
@@ -238,8 +239,7 @@ export async function pushFoundCompanionMember(
   if (recursion) {
     // Git forwards the named source to the children. Only the pinned push may publish the parent.
     await verifyPush()
-    await runTaskFolderGit(member.checkoutPath, [
-      'push',
+    await runTaskFolderPush(member.checkoutPath, [
       ...pushFlags,
       '--recurse-submodules=only',
       '--end-of-options',
@@ -252,8 +252,7 @@ export async function pushFoundCompanionMember(
     pushFlags.push('--recurse-submodules=check')
   }
   const headOid = await verifyPush()
-  await runTaskFolderGit(member.checkoutPath, [
-    'push',
+  await runTaskFolderPush(member.checkoutPath, [
     ...pushFlags,
     '--end-of-options',
     effectiveRemote,
