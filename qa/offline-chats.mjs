@@ -36,6 +36,13 @@ async function chat(prompt) { let r; for (let i = 0; i < 3; i++) { r = await ste
 const both = (m) => { const s = since(m); return [...s.linux, ...s.windows] }
 const answered = (lines, typed) => lines.some((x) => x.includes(typed))
 
+const agents = () => q.ps(`Get-CimInstance Win32_Process -Filter "Name='claude.exe'" | ? { $_.CommandLine -match 'session-id|resume' } | % { "$($_.ProcessId) since $($_.CreationDate.ToString('HH:mm:ss'))" }`).split(/\r?\n/).filter(Boolean)
+const termTab = () => q.click(`const e=[...document.querySelectorAll('[data-tab-id]')].find(e=>e.getClientRects().length&&/@|Terminal|bash/.test(e.innerText));if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`)
+/** types a line in the terminal in front and gives its screen back */
+async function shell(line) {
+  log('terminal ' + await q.click(q.rect(`[...document.querySelectorAll('.xterm-screen,.xterm')].find(e=>e.getClientRects().length)`))); await q.sleep(500); await q.type(line); const W = await q.win(), e = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }; await W.send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', unmodifiedText: '\r', ...e }); await W.send('Input.dispatchKeyEvent', { type: 'keyUp', ...e }); W.close(); await q.sleep(4000)
+  return String(await js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.getClientRects().length).map(e=>e.innerText).join('').slice(-900)`))
+}
 async function offlineChats() {
   await begin(TAG, W, ['cw', 'cx'], async () => install())
   mkdirSync(WIN, { recursive: true }); writeFileSync(join(WIN, 'a.txt'), 'base wp\n'); for (const a of [['init', '-q', '-b', 'main'], ['add', '-A'], ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-qm', 'base']]) execFileSync('git', a, { cwd: WIN })
@@ -46,6 +53,7 @@ async function offlineChats() {
   if ((await hosts()).some(([d]) => /^qarun$/i.test(d))) setup('qarun already has a host')
   await select(P); let m = mark(); await chat('turn-1 edit-1'); await step('second message', () => q.say('turn-1 edit-2', 9000), 600); await q.shot('chat-before')
   log('AGENT before ' + JSON.stringify(since(m))); if (!answered(both(m), 'edit-2')) setup('no working chat in the WSL project while the bridge is online')
+  log('terminal tab ' + await termTab()); await q.sleep(4000); log('variable set in the old terminal: ' + JSON.stringify((await shell('QAV=alive; echo set-$QAV')).slice(-200)))
   const due = new Date(Date.now() + 9 * 60000), made = await js(`const x=await window.api.runtime.call({method:'automation.create',params:{name:'qa-due',prompt:'turn-1 edit-8',agentId:'claude',surface:'chat',repo:'id:'+A.id,workspaceMode:'new_per_run',rrule:A.rule,dtstart:Date.now(),enabled:true}});return x.ok?{id:x.result.automation.id,next:x.result.automation.nextRunAt,enabled:x.result.automation.enabled}:x.error??x`, { id: wsl.id, rule: `FREQ=DAILY;BYHOUR=${due.getHours()};BYMINUTE=${due.getMinutes()}` })
   log(`automation, due ${due.toISOString()}: ${JSON.stringify(made)}`)
   log('WSL hosts on ' + await js(`await g().updateSettings({experimentalWslHosts:true});await zz(2000);return g().settings.experimentalWslHosts`))
@@ -54,8 +62,14 @@ async function offlineChats() {
   q.hold('qarun'); log('distros running ' + q.running() + ', agents in the distro: ' + (procs() || 'none'))
 
   await select(P); await q.sleep(3000); log('chat tab ' + await chatTab()); await q.sleep(5000); await q.shot('old-chat'); const old = await view('edit-2'); verdict('2a existing chat: history can be read', old.typedOnPage, old)
-  m = mark(); const said = await step('message in the existing chat', () => q.say('KEPT turn-1 edit-3', 12000), 900), kept = await view('KEPT turn-1 edit-3'); await q.shot('old-chat-said'); let s = since(m)
-  const typedKept = !/NO COMPOSER|NO SEND/.test(JSON.stringify(said)); verdict('2b existing chat: the message reaches no agent', typedKept ? !answered([...s.linux, ...s.windows], 'edit-3') : null, s); verdict('2c existing chat: offline text shown', typedKept ? kept.refusal.length > 0 : null, kept); verdict('2d existing chat: the message is not lost', typedKept ? kept.typedOnPage : null, kept.typedInField)
+  // the yardstick: what a terminal does here whose shell survived Orca's restart
+  log('terminal tab ' + await termTab()); await q.sleep(6000); const T = await shell('echo got-$QAV-$((6*7))'); await q.shot('old-terminal'); log(`RESULT yardstick, terminal from before the restart: ${/got-alive-42/.test(T) ? 'STILL USABLE, same shell' : /got--42/.test(T) ? 'a NEW shell answers' : 'does not answer'}; screen ${JSON.stringify(T.slice(-400))}`)
+  log('chat tab ' + await chatTab()); await q.sleep(3000); const before2 = agents(); log('agents alive before the message ' + JSON.stringify(before2))
+  m = mark(); await step('2A message while the agent survived', () => q.say('turn-1 edit-3', 12000), 900); let s = since(m), a1 = await view('turn-1 edit-3'); await q.shot('old-chat-survivor'); log(`RESULT 2A message to the surviving agent: ${answered(both(m), 'edit-3') ? 'ANSWERED' : 'NOT ANSWERED'}, new agent process ${both(m).some((x) => / START /.test(x))}`); verdict('2A what was typed is not lost', a1.typedOnPage, a1)
+  // the agent ends as it would after a crash; only stand-ins of this round are ended
+  log('stand-ins ended ' + q.ps(`Get-CimInstance Win32_Process -Filter "Name='claude.exe'" | ? { $_.ExecutablePath -like '*stand-in*' } | % { Stop-Process -Id $_.ProcessId -Force; $_.ProcessId }`).replace(/\s+/g, ' ')); await q.sleep(8000); log('agents alive ' + JSON.stringify(agents())); await q.shot('old-chat-agent-ended')
+  const MSG = 'KEPT turn-1 edit-12'; m = mark(); const said = await step('2B message after the agent ended', () => q.say(MSG, 12000), 900), kept = await view(MSG); await q.shot('old-chat-said'); s = since(m)
+  const typedKept = !/NO COMPOSER|NO SEND/.test(JSON.stringify(said)); verdict('2B existing chat, agent ended: the message starts no agent', typedKept ? both(m).length === 0 : null, s); verdict('2B offline text shown', typedKept ? kept.refusal.length > 0 : null, kept); verdict('2B the message is not lost', typedKept ? kept.typedOnPage || kept.typedInField.length > 0 : null, kept.typedInField)
 
   m = mark(); const fresh = JSON.stringify(await chat('NEW turn-1 edit-7')); await q.sleep(5000); const nv = await view('NEW turn-1 edit-7'); await q.shot('new-chat'); s = since(m)
   const pressed = !/NOCARD|NOCHAT/.test(fresh); if (!pressed) log('no chat button in the offline project: ' + fresh.slice(-600))
@@ -77,16 +91,16 @@ async function offlineChats() {
     log('automation off ' + JSON.stringify(await js(`const x=await window.api.runtime.call({method:'automation.delete',params:{id:A.id}});return x.ok||x.error`, { id: made.id })))
   }
 
-  await js(`g().setActiveView('terminal');await zz(1500);return 1`); await select(P); await q.sleep(4000); const before = await view('KEPT turn-1 edit-3'); await q.shot('before-move'); log('before the move ' + JSON.stringify(before))
+  await js(`g().setActiveView('terminal');await zz(1500);return 1`); await select(P); await q.sleep(4000); const before = await view('KEPT turn-1 edit-12'); await q.shot('before-move'); log('before the move ' + JSON.stringify(before))
   log('Move in the strip: ' + await q.click(q.rect(`[...(${STRIP})?.querySelectorAll('button')||[]].find(b=>/^Move to qarun host/.test(b.innerText.trim())&&!b.disabled)`)))
   const ask = await until(dlg, 300000) && await settled(); await q.shot('dialog'); log('DIALOG ' + JSON.stringify(ask)); if (!ask) return verdict('4 Move from the strip', null, 'no dialog')
   await start(); const listed = await until(async () => (await js(`return g().repos.map(r=>[r.path,r.executionHostId||'local'])`)).some(([p, h]) => p === L(W, 'cw') && /wsl/.test(h)), 60000); verdict('4a the project is on the host', !!listed); if (!listed) return
-  await q.leaveSettings(); await openIt(L(W, 'cw')); await q.sleep(5000); const there = await chatTab(); log('chat tab ' + there); if (!/^clicked/.test(there)) { await q.shot('moved-workspace'); log('its row under the moved chats ' + JSON.stringify(await step('open the old chat', () => q.openMoved('cw'), 900))) } await q.sleep(6000); await q.shot('chat-moved'); const moved = await view('KEPT turn-1 edit-3'), hist = await view('edit-2')
+  await q.leaveSettings(); await openIt(L(W, 'cw')); await q.sleep(5000); const there = await chatTab(); log('chat tab ' + there); if (!/^clicked/.test(there)) { await q.shot('moved-workspace'); log('its row under the moved chats ' + JSON.stringify(await step('open the old chat', () => q.openMoved('cw'), 900))) } await q.sleep(6000); await q.shot('chat-moved'); const moved = await view('KEPT turn-1 edit-12'), hist = await view('edit-2')
   verdict('4b the existing chat opens after the move with its history', hist.typedOnPage, hist); verdict('4c the kept message is still there', typedKept && kept.typedOnPage ? moved.typedOnPage : null, moved)
-  m = mark(); const inField = moved.composer?.includes('KEPT turn-1 edit-3')
+  m = mark(); const inField = moved.composer?.includes('KEPT turn-1 edit-12')
   // the kept text itself is sent, never typed again; a kept bubble has its own button
   log('send the kept message ' + await q.click(q.rect(inField ? `(()=>{let c=composer();for(let i=0;i<10&&c;i++){c=c.parentElement;const b=[...c.querySelectorAll('button')].find(b=>/^Send/.test(b.getAttribute('aria-label')||'')&&!b.disabled);if(b)return b}})()` : `[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Retry|Send again|Resend|Try again)/.test(b.innerText.trim()||b.getAttribute('aria-label')||''))`))); await q.sleep(12000); await q.shot('kept-sent'); s = since(m)
-  verdict('4d the kept message can be sent and is answered', moved.typedOnPage ? answered(both(m), 'edit-3') : null, s); const go = await step('next message', () => q.say('turn-1 edit-4', 10000), 700); s = since(m); verdict('4e the old chat works again and has its memory', answered(both(m), 'edit-4') && !go?.refusal, [go, s]); log('AGENTS old chat, with their parents ' + tree()); log('chats kept on this computer ' + JSON.stringify(await js(`return {tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label,t.executionHostId??t.hostId??null]),worktree:g().activeWorktreeId}`)))
+  verdict('4d the kept message can be sent and is answered', moved.typedOnPage ? answered(both(m), 'edit-12') : null, s); const go = await step('next message', () => q.say('turn-1 edit-4', 10000), 700); s = since(m); verdict('4e the old chat works again and has its memory', answered(both(m), 'edit-4') && !go?.refusal, [go, s]); log('AGENTS old chat, with their parents ' + tree()); log('chats kept on this computer ' + JSON.stringify(await js(`return {tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label,t.executionHostId??t.hostId??null]),worktree:g().activeWorktreeId}`)))
   m = mark(); await chat('turn-1 edit-9'); await q.sleep(5000); await q.shot('host-chat'); log('AGENTS with the new chat ' + tree()); s = since(m); verdict('5b a new chat on the WSL host starts', answered(s.linux, 'edit-9'), s)
 }
 export async function run() { await cases(['chats in an offline project', offlineChats]) }
