@@ -14801,7 +14801,7 @@
           "windows": "Windows",
           "wsl": "WSL",
           "selectDistro": "Distribution auswählen",
-          "runtimeChangeHelp": "Gilt für neue Terminals, Agentenprüfungen und Skill-Erkennung. Bestehende Terminals behalten ihre Laufzeit.",
+          "runtimeChangeHelp": "Gilt für neue Terminals, Agentenprüfungen und Skill-Erkennung. Bestehende Terminals behalten ihre Laufzeitumgebung.",
           "wslUnavailable": "WSL ist nicht verfügbar. Dieses Projekt auf Windows umstellen oder WSL reparieren.",
           "distroMissing": "{{value0}} ist nicht in WSL installiert. Eine installierte Distribution auswählen oder dieses Projekt auf Windows umstellen.",
           "distroRequired": "Eine WSL-Distribution auswählen oder dieses Projekt auf Windows umstellen.",
@@ -14959,7 +14959,7 @@
           "provisioning": "Wird bereitgestellt",
           "untrackedRuntimeHint": "Orca hat die Details dieser VM nie erhalten. Die Bereinigung führt destroy nur mit der Instanz-ID {{instanceId}} aus; schlägt das fehl, lösche die VM bei deinem Anbieter und entferne sie dann aus dieser Liste.",
           "removeFromList": "Aus Liste entfernen",
-          "removeFromListFailed": "Die Cloud-VM-Laufzeit konnte nicht aus der Liste entfernt werden."
+          "removeFromListFailed": "Die Cloud-VM-Laufzeitumgebung konnte nicht aus der Liste entfernt werden."
         },
         "ephemeralVms": {
           "search": {
@@ -15498,10 +15498,10 @@
           "destination": "Link-Ziel",
           "loopbackTitle": "Dieser Link verweist auf dieses Gerät zurück",
           "loopbackDescription": "Er verwendet {{endpoint}}. Diese Adresse verweist auf das Gerät zurück, das den Link öffnet, und nicht auf den anderen Computer, der ihn erstellt hat.",
-          "identityMismatch": "Der erreichte Orca-Host stimmt nicht mit diesem Zugangslink überein",
-          "identityMismatchHelp": "Orca hat {{endpoint}} erreicht, aber dieser Host stimmt nicht mit diesem Link überein. Auf dem anderen Host einen neuen Link generieren.",
-          "invalidLink": "Dieser Zugangslink ist nicht mehr gültig",
-          "invalidLinkHelp": "Auf dem anderen Host einen neuen Zugangslink generieren und erneut versuchen.",
+          "identityMismatch": "Dieser Zugriffslink gehört nicht zum erreichten Orca-Host",
+          "identityMismatchHelp": "Orca hat {{endpoint}} erreicht, aber dieser Link gehört nicht zu diesem Host. Erstelle auf dem anderen Host einen neuen Link.",
+          "invalidLink": "Dieser Zugriffslink ist nicht mehr gültig",
+          "invalidLinkHelp": "Erstelle auf dem anderen Host einen neuen Zugriffslink und versuche es erneut.",
           "incompatible": "Die Orca-Versionen sind nicht kompatibel",
           "incompatibleHelp": "Orca auf diesem Gerät und dem anderen Host aktualisieren und anschließend erneut versuchen.",
           "interrupted": "Verbindung unterbrochen",
