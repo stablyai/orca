@@ -84,6 +84,7 @@ it('renews 40 settled chats in one commit a minute, and running or unknown chats
   directory = await mkdtemp(join(tmpdir(), 'orca-lease-renewal-'))
   const store = await openTestAgentSessionRecordStore(directory)
   await startChat(store, 'chat-running', 'open')
+  await startChat(store, 'chat-exited', 'open')
   await startChat(store, 'chat-unknown')
   for (let index = 0; index < 40; index++) {
     await startChat(store, `chat-settled-${index}`, 'settled')
@@ -92,8 +93,9 @@ it('renews 40 settled chats in one commit a minute, and running or unknown chats
   store.onRecordsChanged((sessionIds) => commits.push(sessionIds.length))
   const renewer = new StructuredAgentSessionLeaseRenewer({
     store,
-    probe: async () => ({ outcome: 'indeterminate', reason: 'every child is held' }),
-    holdsLiveChild: () => true,
+    probe: async () => ({ outcome: 'pid-absent' }),
+    holdsLiveChild: (id) => id !== 'chat-exited',
+    hasExitedChild: (id) => id === 'chat-exited',
     now: Date.now,
     logger: { warn: vi.fn(), error: vi.fn() }
   })

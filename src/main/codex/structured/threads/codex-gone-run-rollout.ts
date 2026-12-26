@@ -151,17 +151,16 @@ export async function readCodexGoneRunRolloutTail(
       if (!info.isFile()) {
         throw new UnsupportedCodexGoneRunPath()
       }
-      const offset = Math.max(0, info.size - MAX_TAIL_BYTES)
-      // Include the preceding byte so an aligned first record has its delimiter.
-      const start = Math.max(0, offset - 1)
-      const length = info.size - start
+      // Read one preceding byte to distinguish a complete first line from a clipped one.
+      const length = Math.min(info.size, MAX_TAIL_BYTES + 1)
+      const offset = info.size - length
       const buffer = Buffer.allocUnsafe(length)
       throwIfSignalAborted(signal)
-      const { bytesRead } = await handle.read(buffer, 0, length, start)
+      const { bytesRead } = await handle.read(buffer, 0, length, offset)
       if (bytesRead !== length) {
         throw new Error('Codex rollout changed during recovery')
       }
-      if (offset === 0) {
+      if (length <= MAX_TAIL_BYTES) {
         return buffer.toString('utf8')
       }
       const firstNewline = buffer.indexOf(0x0a)

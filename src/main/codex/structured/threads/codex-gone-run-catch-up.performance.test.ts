@@ -60,7 +60,7 @@ const id = (n: number) => `11111111-2222-3333-4444-${String(n).padStart(12, '0')
 const suffix = (n: number) => `2023/11/14/rollout-2023-11-14T22-13-20-${id(n)}.jsonl`
 const failedAt = NOW + 5_000
 const resetsAt = NOW + 60_000
-const bytesPerTail = 262_144
+const bytesPerTail = 262_144 + 1 // Include the delimiter check.
 
 const event = (at: number, payload: object) =>
   JSON.stringify({ type: 'event_msg', timestamp: new Date(at).toISOString(), payload })
@@ -264,8 +264,7 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
   try {
     await recovery.recoverNow(roots)
     expect([listingCount(), read.mock.calls.length, seeks()]).toEqual([0, 40, 40])
-    // Each payload read includes one preceding byte to detect a record boundary.
-    expect(tails.bytes).toBe(2_621_450)
+    expect(tails.bytes).toBe(10 * bytesPerTail)
     expect(tails.paths.toSorted()).toEqual(
       roots.map((_, i) => join(system, 'sessions', suffix(5_001 + i)))
     )
@@ -289,7 +288,7 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
     expect([listingCount(), read.mock.calls.length, seeks()]).toEqual([0, 44, 44])
     expect(scanner).not.toHaveBeenCalled()
     expect(tails.paths).toHaveLength(10)
-    expect(tails.bytes).toBe(2_621_450)
+    expect(tails.bytes).toBe(10 * bytesPerTail)
     expect(await journalSqlReads(journalDatabase.readers, miss).usageLimitCut()).toBeNull()
   } finally {
     recovery.dispose()

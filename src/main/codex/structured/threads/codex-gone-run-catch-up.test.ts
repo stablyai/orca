@@ -66,6 +66,13 @@ beforeEach(() => {
   temp = mkdtempSync(join(tmpdir(), 'orca-codex-gone-'))
   home = join(temp, 'provider')
   mkdirSync(home)
+  vi.stubEnv('CODEX_SQLITE_HOME', '')
+  vi.spyOn(homes, 'resolveOrcaManagedCodexHomePath').mockReturnValue(join(temp, 'managed'))
+  vi.spyOn(homes, 'getSystemCodexHomePath').mockReturnValue(join(temp, 'system'))
+  vi.spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker').mockImplementation(
+    (codexHomePath, sqliteHomeEnv, threadId) =>
+      readCodexGoneRunRollout({ codexHomePath, sqliteHomeEnv, threadId })
+  )
 })
 afterEach(async () => {
   vi.useRealTimers()
@@ -96,13 +103,6 @@ const makeLink = (codexRolloutSuffix?: string) =>
   codexProviderHandleLink({ ...linkInput, codexRolloutSuffix })
 
 async function runningRoot(suffix?: string) {
-  vi.stubEnv('CODEX_SQLITE_HOME', '')
-  vi.spyOn(homes, 'resolveOrcaManagedCodexHomePath').mockReturnValue(join(temp, 'managed'))
-  vi.spyOn(homes, 'getSystemCodexHomePath').mockReturnValue(join(temp, 'system'))
-  vi.spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker').mockImplementation(
-    (codexHomePath, sqliteHomeEnv, threadId) =>
-      readCodexGoneRunRollout({ codexHomePath, sqliteHomeEnv, threadId })
-  )
   const journalDatabase = await openTestAgentSessionDatabase(join(temp, 'journal'))
   const { logger } = recordingStructuredAgentSessionLogger()
   const view = agentSessionConversationView({
@@ -160,6 +160,19 @@ it('matches the saved turn end and epoch', () => {
   expect(findMatchedUsageLimitEnd(rollout, 'different')).toBeNull()
   const newerStart = row({ type: 'task_started' }, failedAt + 1)
   expect(findMatchedUsageLimitEnd(`${rollout}\n${newerStart}`, 'root')).toBeNull()
+})
+
+it('recovers a usage-limit record at the cutoff only when the preceding byte is a newline', async () => {
+  const { input, journal, itemId } = await runningRoot(hint)
+  const tail = `${end('root')}\n{}`.padEnd(262_144)
+
+  writeRollout(hint, `{}\n ${tail}`)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.terminalUsageLimitStatus(itemId)).toBeNull()
+
+  writeRollout(hint, `{}\n${tail}`)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.terminalUsageLimitStatus(itemId)).toEqual({ observedAt: failedAt })
 })
 
 it('never settles the saved turn with an end that names no turn', async () => {
@@ -370,24 +383,4 @@ it.each(['ENAMETOOLONG', 'EINVAL'])('settles a permanent invalid path error (%s)
   writeRollout(hint)
   vi.mocked(files.open).mockRejectedValueOnce(Object.assign(new Error('invalid path'), { code }))
   await expect(catchUpCodexGoneRun(input)).resolves.toBeUndefined()
-})
-
-it('recovers a usage-limit end at the rollout tail boundary', async () => {
-  vi.doUnmock('node:fs/promises')
-  vi.resetModules()
-  const { readCodexGoneRunRolloutTail } = await import('./codex-gone-run-rollout')
-  const complete = `${end('root')}\n`
-  const paddingBytes = 262144 - Buffer.byteLength(complete) - Buffer.byteLength('{"padding":""}\n')
-  const padding = `{"padding":"${'x'.repeat(paddingBytes)}"}\n`
-  const { signal } = new AbortController()
-
-  writeRollout(hint, `{}\n${complete}${padding}`)
-  const tail = await readCodexGoneRunRolloutTail(home, hint, signal)
-  expect(findMatchedUsageLimitEnd(tail ?? '', 'root')).toEqual({
-    at: failedAt,
-    message: 'Quota hit'
-  })
-
-  writeRollout(hint, `{}\n ${complete}${padding}`)
-  await expect(readCodexGoneRunRolloutTail(home, hint, signal)).resolves.toBe(padding)
 })

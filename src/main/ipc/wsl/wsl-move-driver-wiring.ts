@@ -140,12 +140,12 @@ export function createWslMoveDriverDeps(
   /** 'pause-only': no exit check follows, as in the drive-path conversion. */
   use: 'move' | 'pause-only'
 ): WslMoveDriverDeps {
+  const { wslMoveTerminals } = runtime.parts.hostMoves
   const userDataPath = app.getPath('userData')
   ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
-    listTerminals: (workspaceIds) => runtime.wslMoveTerminals.list(workspaceIds),
-    paneKeyForPty: (ptyId) =>
-      ptyPaneKey.get(ptyId) ?? runtime.wslMoveTerminals.paneKeyForPty(ptyId),
+    listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
+    paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)
       if (!provider) {
@@ -213,7 +213,7 @@ export function createWslMoveDriverDeps(
     ...wslMoveMappedDrivePorts(store),
     foldersPresent: readWslFoldersPresent,
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
-    refreshTerminals: () => runtime.wslMoveTerminals.refresh(),
+    refreshTerminals: () => wslMoveTerminals.refresh(),
     listPanes: (scope) => listWslMovePanes(facts, scope),
     settleTerminalStarts: (workspaceIds, distro) =>
       holdForTerminalStarts(workspaceIds, distro, hostConnect === 'automatic'),
@@ -241,8 +241,8 @@ export function createWslMoveDriverDeps(
           exitCheckFollows: use === 'move',
           distroRunningState: (distro) =>
             readWslDistroRunningState(distro, { startedAfter: performance.now() }),
-          refreshTerminals: () => runtime.wslMoveTerminals.refreshAfterSleep(),
-          hasLiveTerminal: (worktreeId) => runtime.wslMoveTerminals.list([worktreeId]).length > 0
+          refreshTerminals: () => wslMoveTerminals.refreshAfterSleep(),
+          hasLiveTerminal: (worktreeId) => wslMoveTerminals.list([worktreeId]).length > 0
         })
         if (slept.failedWorktreeIds.length > 0) {
           console.warn(
@@ -253,7 +253,7 @@ export function createWslMoveDriverDeps(
         return slept
       },
       livePtyIds: (workspaceIds) =>
-        runtime.wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
+        wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
       terminalName,
       captureRestoreHints: (panes, distro, mappedDrives) =>
         captureWslMoveRestoreHints(
