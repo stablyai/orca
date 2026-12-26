@@ -232,6 +232,7 @@ export type BotItemShowRead = {
   events: BotItemEvent[]
   nextCursor?: string
   earlierCursor?: string
+  workersTimedOut?: true
 }
 
 export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZodSchema(() =>
@@ -239,7 +240,8 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
     item: BotItemSchema,
     events: salvagingArray(BotItemEventSchema),
     nextCursor: salvagedOptional('nextCursor', z.string()),
-    earlierCursor: salvagedOptional('earlierCursor', z.string())
+    earlierCursor: salvagedOptional('earlierCursor', z.string()),
+    workersTimedOut: salvagedOptional('workersTimedOut', z.literal(true))
   })
 )
 

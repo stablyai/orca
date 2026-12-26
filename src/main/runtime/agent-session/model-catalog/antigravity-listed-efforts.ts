@@ -1,25 +1,25 @@
-import { checkAgentLaunchModelPreferences } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
-import { antigravityListedEfforts } from '../../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
-import { savedChatAuthIsPersonal } from '../../../../../../../antigravity/chat/antigravity-chat-auth-method'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
-import type { WorkerStartInput } from '../worker-start-input'
+import { checkAgentLaunchModelPreferences } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { antigravityListedEfforts } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-auth-method'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 
 /** Usually already listed; a cold `agy models` takes a few seconds. */
 const LISTING_WAIT_MS = 10_000
 
 /** The efforts this host's Antigravity listing offers the requested model. Undefined leaves the
  *  built-in list in charge: another host runs the agent, or no settled listing arrived in time. */
-export async function readWorkerListedEfforts(
+export async function readAntigravityListedEfforts(
   runtime: OrcaRuntimeService,
-  params: Pick<WorkerStartInput, 'agent' | 'model' | 'effort' | 'terminal'>,
-  resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
+  params: { agent?: string; model?: string; effort?: string; terminal?: string },
+  resolveTarget: () => Promise<{ repo?: RuntimeRepoSelector; worktree?: string }>
 ): Promise<readonly string[] | undefined> {
   const { agent, model, effort } = params
   if (agent !== 'antigravity' || !model || !effort || params.terminal) {
     return undefined
   }
   try {
-    // Any other saved method lists a chat's own account, while a terminal worker runs agy's login.
+    // Any other saved method lists a chat's own account, while a terminal runs agy's login.
     if (
       !savedChatAuthIsPersonal(runtime.requireStore().getSettings().antigravityChatAuth) ||
       !(await runtime.startsOrchestrationAgentOnNativeHost(agent, await resolveTarget()))
