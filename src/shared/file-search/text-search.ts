@@ -48,6 +48,8 @@ export type SearchOptionsLike = Pick<
   includeRules?: { ignoreFilePath: string; excludeGlobs: readonly string[] }
   /** Root-relative, `/`-separated folders to skip. */
   excludePathPrefixes?: readonly string[]
+  /** The root is in no repository, where rg would skip .gitignore files. */
+  outsideRepository?: boolean
 }
 
 // Windows fails to start a process whose command line exceeds 32,767 characters.
@@ -66,6 +68,8 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--no-config',
     '--json',
     '--hidden',
+    // Without --no-ignore-parent, a stray ~/.gitignore would apply here too.
+    ...(opts.outsideRepository ? ['--no-require-git', '--no-ignore-parent'] : []),
     '--max-filesize',
     `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`,
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
