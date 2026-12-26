@@ -42,8 +42,10 @@ function decodeViewportFrame(
 }
 
 export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): void {
-  const { runtime, streams } = state
+  const { runtime } = state
   const inputSequenceLedger = getTerminalInputSequenceLedger(runtime)
+  const isLive = (stream: TerminalMultiplexStream): boolean =>
+    isMultiplexStreamAttached(state, stream) && !stream.exitDrainTimer
   const applyStreamViewport = (
     stream: TerminalMultiplexStream,
     client: TerminalViewportClient,
@@ -76,6 +78,9 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       }
       return
     }
+    if (stream.exitDrainTimer) {
+      return
+    }
     if (frame.opcode === TerminalStreamOpcode.Input) {
       handleMultiplexInputFrame(state, inputSequenceLedger, stream, frame)
       return
@@ -91,6 +96,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       }
       stream.outputPaused = payload.paused
       if (stream.outputPaused) {
+        stream.canDrainSnapshotOutput = false
         stream.pausedOutputDropNoticeSent = false
         const discardsQueuedOutput =
           stream.ackPendingOutput.length > 0 || stream.ackPendingOutputOverflowed
@@ -131,7 +137,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         stream.desktopClaimTail,
         stream.supportsDesktopViewportClaims,
         () =>
-          isMultiplexStreamAttached(state, stream)
+          isLive(stream)
             ? applyStreamViewport(stream, stream.client!, viewport)
             : Promise.resolve({ applied: false })
       )
@@ -144,8 +150,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       }
       stream.registeredRemoteDesktopDriver = true
       const claim = () => {
-        // Unsubscribe can run while an earlier claim is settling. Never re-register a closed viewer.
-        if (!isMultiplexStreamAttached(state, stream)) {
+        if (!isLive(stream)) {
           return false
         }
         return runtime.updateRemoteDesktopViewer(
@@ -171,10 +176,11 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     stream: TerminalMultiplexStream,
     request: MultiplexSnapshotRequest
   ): Promise<void> => {
-    if (!isMultiplexStreamAttached(state, stream)) {
+    if (!isLive(stream)) {
       return
     }
     stream.outputBatcher.flush()
+    stream.canDrainSnapshotOutput = !stream.buffering && !stream.outputPaused
     stream.pendingOutputOverflowed = false
     stream.buffering = true
     const requestId = request.requestId
@@ -187,16 +193,17 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         stream.ptyId,
         scrollbackRows
       )
-      if (!isMultiplexStreamAttached(state, stream)) {
+      if (!isLive(stream)) {
         return
       }
       let size = runtime.getTerminalSize(stream.ptyId)
       let displayMode = runtime.getMobileDisplayMode(stream.ptyId)
       if (stream.pendingOutputOverflowed) {
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
+        stream.canDrainSnapshotOutput = false
         discardPendingMultiplexOutput(stream)
         serialized = await serializeBudgetedRequestedSnapshot(runtime, stream.ptyId, scrollbackRows)
-        if (!isMultiplexStreamAttached(state, stream)) {
+        if (!isLive(stream)) {
           return
         }
         size = runtime.getTerminalSize(stream.ptyId)
@@ -244,13 +251,17 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         data: serialized?.data ?? ''
       })
     } catch (error) {
+      if (!isLive(stream)) {
+        return
+      }
       state.sendStreamError(
         stream.streamId,
         error instanceof Error ? error.message : 'Remote terminal snapshot failed.'
       )
     } finally {
-      if (streams.get(stream.streamId) === stream) {
+      if (isLive(stream)) {
         const shouldFlushPendingOutput = !stream.pendingOutputOverflowed
+        stream.canDrainSnapshotOutput = false
         stream.buffering = false
         if (!shouldFlushPendingOutput) {
           discardPendingMultiplexOutput(stream)

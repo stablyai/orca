@@ -1,4 +1,4 @@
-// A workspace teammate's call, once its method is admitted by teammate-method-classes.json. A trusted
+// A workspace teammate's call, once its method is admitted by its teammate class. A trusted
 // teammate has the owner's access: a call runs as the owner's would, whatever it names, and only what
 // a `filtered` list answers is kept to the agent's workspaces (scoped is what the host
 // lists, not what it refuses). The shared agent itself, its views and the caller's own connection

@@ -7,7 +7,9 @@ import { getWslSystemCodexHomePath } from './wsl-codex-home-paths'
 /** Syncs settings and instructions inside the distro (one helper run) before Codex spawns. */
 export async function syncWslConfigAndGlobalInstructionsForLaunch(
   target: CodexAccountSelectionTarget,
-  runtimeHomePath: string | null
+  runtimeHomePath: string | null,
+  /** False: must not start the distro. */
+  forLaunch = true
 ): Promise<void> {
   const runtimeHome = runtimeHomePath ? parseWslUncPath(runtimeHomePath) : null
   if (!runtimeHomePath || !runtimeHome) {
@@ -26,6 +28,6 @@ export async function syncWslConfigAndGlobalInstructionsForLaunch(
     distro,
     linuxSystemHome: systemHome.linuxPath,
     homes: [{ runtimeHomePath, linuxRuntimeHome: runtimeHome.linuxPath }],
-    forLaunch: true
+    forLaunch
   })
 }
