@@ -1,6 +1,14 @@
+import { writeSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import process from 'node:process'
 import {
+  POSIX_PROVIDER_SUPERVISOR_SCRIPT,
+  PROVIDER_SUPERVISOR_ENTRY
+} from '../../../../src/main/provider-process/provider-process-supervisor'
+import {
   GUEST_HELPER_NAMES,
+  GUEST_TASK_NAMES,
+  GUEST_TASK_RUNNING,
   guestHelpersIdentity,
   type GuestHelperName
 } from '../../../../src/shared/runtime/guest-program'
@@ -11,16 +19,30 @@ declare const __ORCA_GUEST_HELPERS_VERSION__: string
 
 const HELPERS: Record<GuestHelperName, () => Promise<unknown>> = {
   'hook-relay': () => import('../../../../src/wsl-guest/wsl-agent-hook-relay'),
-  'browser-relay': () => import('../../../../src/wsl-guest/wsl-browser-network-relay')
+  'browser-relay': () => import('../../../../src/wsl-guest/wsl-browser-network-relay'),
+  'codex-config-sync': () =>
+    import('../../../../src/main/codex/configuration/settings/codex-config-sync-wsl-entry'),
+  'opencode-text-task': () =>
+    import('../../../../src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry')
 }
 
 excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
 
+/** The same script that Node takes with `-e`, which leaves only the arguments after `--` in argv. */
+function superviseProvider(): void {
+  process.argv.splice(1, 3)
+  new Function('require', POSIX_PROVIDER_SUPERVISOR_SCRIPT)(createRequire('/'))
+}
+
 async function runHelper(): Promise<void> {
   const requested = process.argv[2]
   if (requested === '--identity') {
     process.stdout.write(`${guestHelpersIdentity(__ORCA_GUEST_HELPERS_VERSION__)}\n`)
+    return
+  }
+  if (requested === PROVIDER_SUPERVISOR_ENTRY) {
+    superviseProvider()
     return
   }
   const name = GUEST_HELPER_NAMES.find((helper) => helper === requested)
@@ -32,6 +54,9 @@ async function runHelper(): Promise<void> {
   delete process.env.BUN_OPTIONS
   delete process.env.BUN_BE_BUN
   process.argv.splice(2, 1)
+  if (GUEST_TASK_NAMES.some((task) => task === name)) {
+    writeSync(1, `${GUEST_TASK_RUNNING}\n`)
+  }
   await HELPERS[name]()
 }
 
