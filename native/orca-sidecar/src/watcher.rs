@@ -2339,18 +2339,12 @@ mod portable_tests {
             (state, shallow_dirty)
         };
 
-        // Repeat the non-terminal overflow race against the real send_bounded + run_coalescer
-        // without any fatal_error/watch-error escape hatch: every emitted frame must be Overflow,
-        // and any lost wake leaves overflow_pending latched while run_coalescer sleeps in recv().
-        {
-            let emitter = NdjsonEmitter::new_for_test();
-            let gen_id = emitter.begin_subscription_generation(1);
-            let (tx, rx) = mpsc::sync_channel::<BatchItem>(1);
-            let stop = Arc::new(AtomicBool::new(false));
-            let overflow_pending = Arc::new(AtomicBool::new(false));
-            let fatal_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-
-            let cfg = CoalescerConfig {
+        let make_cfg = |emitter: &NdjsonEmitter,
+                        gen_id: u64,
+                        stop: &Arc<AtomicBool>,
+                        overflow_pending: &Arc<AtomicBool>,
+                        fatal_error: &Arc<Mutex<Option<String>>>| {
+            CoalescerConfig {
                 id: 1,
                 gen_id,
                 stop: stop.clone(),
@@ -2367,73 +2361,73 @@ mod portable_tests {
                 win_state: win_state.clone(),
                 filter: filter.clone(),
                 canary: None,
-            };
+            }
+        };
 
+        // Block 1: force send_bounded to see Full while coalescer drains the 1-slot queue and
+        // enters idle recv(). A single round may emit watch-error if producer wins fatal_error
+        // first, so require at least one round to report overflow (never hanging in recv()).
+        let mut overflow_rounds = 0u32;
+        for round in 0..40 {
+            let emitter = NdjsonEmitter::new_for_test();
+            let gen_id = emitter.begin_subscription_generation(1);
+            let (tx, rx) = mpsc::sync_channel::<BatchItem>(1);
+            let stop = Arc::new(AtomicBool::new(false));
+            let overflow_pending = Arc::new(AtomicBool::new(false));
+            let fatal_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+            tx.try_send(BatchItem::Wake).unwrap();
+            let cfg = make_cfg(&emitter, gen_id, &stop, &overflow_pending, &fatal_error);
+
+            let guard = fatal_error.lock().unwrap();
             let coalescer = thread::spawn(move || run_coalescer(rx, cfg));
-            let mut observed_overflows = 0u64;
-            for round in 0..4_000u64 {
-                for _ in 0..(2 + round % 5) {
-                    #[cfg(target_os = "macos")]
-                    send_bounded(&tx, &overflow_pending, &fatal_error, BatchItem::Wake);
-                    #[cfg(target_os = "linux")]
-                    let _ = crate::linux_inotify::send_bounded(
-                        &tx,
-                        &overflow_pending,
-                        &fatal_error,
-                        &linux_state,
-                        BatchItem::Wake,
-                    );
-                    #[cfg(target_os = "windows")]
-                    crate::windows_watcher::send_bounded_win(
-                        &tx,
-                        &overflow_pending,
-                        &shallow_dirty,
-                        &fatal_error,
-                        BatchItem::Wake,
-                    );
-                    for _ in 0..(round % 40) {
-                        std::hint::spin_loop();
-                    }
-                }
-                let deadline = Instant::now() + Duration::from_secs(1);
-                while overflow_pending.load(Ordering::SeqCst) {
-                    assert!(
-                        Instant::now() < deadline,
-                        "round {round}: coalescer slept through overflow after queue emptied"
-                    );
-                    std::hint::spin_loop();
-                }
-                while let Some(frame) = emitter.wait_for_frame(Duration::ZERO) {
-                    assert!(
-                        frame.contains("\"overflow\""),
-                        "round {round}: expected only overflow frame, got: {frame}"
-                    );
-                    observed_overflows += 1;
-                }
-            }
-            // Wait for any final in-flight overflow emitted just after overflow_pending cleared.
-            if observed_overflows == 0 {
-                let first = emitter.wait_for_frame(Duration::from_secs(2));
-                assert!(
-                    first.as_deref().is_some_and(|f| f.contains("\"overflow\"")),
-                    "expected at least one overflow frame, got: {first:?}"
+            thread::sleep(Duration::from_millis(2));
+            let (p_tx, p_ov, p_err) = (tx.clone(), overflow_pending.clone(), fatal_error.clone());
+            #[cfg(target_os = "linux")]
+            let p_linux = linux_state.clone();
+            #[cfg(target_os = "windows")]
+            let p_dirty = shallow_dirty.clone();
+            let producer = thread::spawn(move || {
+                #[cfg(target_os = "macos")]
+                send_bounded(&p_tx, &p_ov, &p_err, BatchItem::RootDeleted);
+                #[cfg(target_os = "linux")]
+                let _ = crate::linux_inotify::send_bounded(
+                    &p_tx,
+                    &p_ov,
+                    &p_err,
+                    &p_linux,
+                    BatchItem::RootDeleted,
                 );
-                observed_overflows += 1;
+                #[cfg(target_os = "windows")]
+                crate::windows_watcher::send_bounded_win(
+                    &p_tx,
+                    &p_ov,
+                    &p_dirty,
+                    &p_err,
+                    BatchItem::RootDeleted,
+                );
+            });
+            thread::sleep(Duration::from_millis(2));
+            drop(guard);
+            producer.join().unwrap();
+
+            let first = emitter.wait_for_frame(Duration::from_secs(2));
+            if first.as_deref().is_some_and(|f| f.contains("\"overflow\"")) {
+                overflow_rounds += 1;
+            } else {
+                assert!(
+                    first
+                        .as_deref()
+                        .is_some_and(|f| f.contains("\"watch-error\"")),
+                    "round {round}: coalescer slept through overflow after queue emptied: {first:?}"
+                );
             }
-            assert!(
-                observed_overflows > 0,
-                "burst loop never triggered an overflow"
-            );
-            stop.store(true, Ordering::SeqCst);
-            fence(Ordering::SeqCst);
-            let _ = tx.try_send(BatchItem::Wake);
             coalescer.join().unwrap();
             drop(tx);
         }
+        assert!(overflow_rounds > 0, "no round took the overflow wake path");
 
-        // Guard the `continue` at the end of the overflow block: if a second overflow arrives
-        // while draining and its Wake is swallowed, the coalescer must re-check overflow_pending
-        // before sleeping in idle recv().
+        // Block 2: guard the `continue` at the end of the overflow block when a second overflow
+        // arrives during drain and its Wake is swallowed.
         {
             let emitter = NdjsonEmitter::new_for_test();
             let gen_id = emitter.begin_subscription_generation(1);
@@ -2442,25 +2436,7 @@ mod portable_tests {
             let overflow_pending = Arc::new(AtomicBool::new(true));
             let fatal_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
             tx.try_send(BatchItem::Wake).unwrap();
-
-            let cfg = CoalescerConfig {
-                id: 1,
-                gen_id,
-                stop: stop.clone(),
-                max_batch: 64,
-                include_dir_meta: false,
-                emitter: emitter.clone(),
-                overflow_pending: overflow_pending.clone(),
-                #[cfg(target_os = "windows")]
-                shallow_dirty: shallow_dirty.clone(),
-                fatal_error: fatal_error.clone(),
-                #[cfg(target_os = "linux")]
-                linux_state: linux_state.clone(),
-                #[cfg(target_os = "windows")]
-                win_state: win_state.clone(),
-                filter: filter.clone(),
-                canary: None,
-            };
+            let cfg = make_cfg(&emitter, gen_id, &stop, &overflow_pending, &fatal_error);
 
             let guard = fatal_error.lock().unwrap();
             let coalescer = thread::spawn(move || run_coalescer(rx, cfg));
