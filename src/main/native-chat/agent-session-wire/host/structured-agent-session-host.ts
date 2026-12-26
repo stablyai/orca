@@ -237,6 +237,7 @@ export class StructuredAgentSessionHost {
     this.clientDelivery.stopDelivery()
     ;[this.conversationDelivery, this.queued.drain, this.background].forEach((d) => d.dispose())
     ;[this.usageLimitContinue, this.idleCompaction].forEach((background) => background.dispose())
+    this.rewindCheckpoints.dispose()
   }
 
   async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {
