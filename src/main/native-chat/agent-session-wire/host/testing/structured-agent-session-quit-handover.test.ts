@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as HandoverModule from '../../delivery/structured-agent-session-handover'
 import type * as ReadinessModule from '../../delivery/structured-agent-session-input-readiness'
+import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -172,6 +173,42 @@ describe('a message on its way to the agent when Orca quits', () => {
         expect(rig.dispatch).toHaveBeenCalledTimes(stop ? 0 : 1)
       })
       expect(written).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([false, true])(
+    'keeps an unwritten send caught while its agent process is replaced (Stop first: %s)',
+    async (stop) => {
+      rig = await createQueuedMessageTestRig({ restartable: true })
+      await rig.settleAccepted(await rig.workingSend(), 'warmup')
+      rig.starts.mockClear()
+      let releaseStart = (): void => {}
+      rig.dispatch.mockImplementationOnce(async () => {
+        releaseStart = rig.holdNextStart()
+        throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+      })
+      const { id, result } = rig.send('sent as Orca quits')
+      expect(await result).toMatchObject({ ok: true })
+      await eventually(() => expect(rig.starts).toHaveBeenCalledTimes(1))
+      if (stop) {
+        rig.host.stopDelivery()
+        expect(await rig.stop()).toMatchObject({ ok: true })
+      }
+      const ended = rig.quitRestartHostProcess()
+      releaseStart()
+      await ended
+      rig.dispatch.mockClear()
+
+      expect(await rig.drafts()).toHaveLength(stop ? 0 : 1)
+      expect(await rig.submission(id)).toMatchObject({
+        dispatchState: 'rejected',
+        rejection: { kind: stop ? 'cancelled' : 'hostRestarted' }
+      })
+      await rig.resume()
+      await eventually(async () => {
+        expect(await rig.queuePause()).toBeNull()
+        expect(rig.dispatch).toHaveBeenCalledTimes(stop ? 0 : 1)
+      })
     }
   )
 })
