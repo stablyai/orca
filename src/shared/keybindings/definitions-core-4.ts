@@ -186,6 +186,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   },
   {
     id: 'bot.newSideChat',
+    runsInChatPrompt: true,
     title: 'New side chat',
     group: 'Bots',
     scope: 'tabs',
