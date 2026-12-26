@@ -36,8 +36,7 @@ async function pickRepoIconImage(): Promise<RepoIconPickResult> {
   if (!file) {
     return null
   }
-  // The user can pick another type: `accept` only filters what the picker shows first.
-  // Why: a browser reports an empty type when the OS doesn't know the extension.
+  // Why: `accept` is only a hint, and a browser may report no type for a .png.
   if (file.type ? file.type !== 'image/png' : !/\.png$/i.test(file.name)) {
     return repoIconPickFailure('notPng')
   }
