@@ -10,8 +10,8 @@ import {
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 
-/** A database row's host saves this one conversation first; null when nothing usable came back. */
-export async function loadDatabaseAiVaultSessionContinuation(
+/** The row's host prepares this one conversation first; null when nothing usable came back. */
+export async function loadHostPreparedAiVaultContinuation(
   target: AiVaultSessionContinuationTarget & { session: AiVaultSession }
 ): Promise<AgentSessionContinuationRequest | null> {
   const { session } = target

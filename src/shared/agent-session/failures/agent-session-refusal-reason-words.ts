@@ -13,7 +13,7 @@ import type {
   AgentSessionWriteNoticePart,
   AgentSessionWriteNoticeSentence
 } from './agent-session-write-notice-copy'
-import { botFailureEnglish } from '../../bots/bot-failure-copy'
+import { botFailureEnglish } from '../../bots/core/bot-failure-copy'
 import type { AgentSessionWireRefusalCode } from './agent-session-wire-refusals'
 import type { AgentSessionWriteKind, AgentSessionWriteRefusal } from './agent-session-write-failure'
 
@@ -144,6 +144,7 @@ const REASON_WORDS = {
     launchPreparationFailed: { fact: 'launchPreparationFailed', action: 'retry' },
     conversationOpenInTerminal: { fact: 'conversationOpenInTerminal', action: 'actFirst' },
     conversationOpenElsewhere: { fact: 'conversationOpenElsewhere', action: 'actFirst' },
+    conversationHeldByOrcaServer: { fact: 'conversationHeldByOrcaServer', action: 'actFirst' },
     attachFailed: codeWords('retry')
   },
   agent_session_ownership_unknown: {
@@ -236,32 +237,6 @@ const HELD_IN_TERMINAL: AgentSessionRefusalReasonWords = {
 }
 
 const SAVED_IN_OTHER_FOLDER = causeWords('savedInOtherFolder', 'goElsewhere')
-
-/** Share actionable wording for /clear and /compact blocked by running work. */
-const COMMAND_WHILE_WORKING: Partial<
-  Record<AgentSessionWriteKind, Partial<Record<string, AgentSessionWriteNoticeSentence[]>>>
-> = {
-  clear: {
-    turnActive: ['agentStillWorking', 'runClearWhenDone'],
-    messagesUnsettled: ['agentStillWorking', 'runClearWhenDone'],
-    promptPending: ['clearAfterAnswer']
-  },
-  compact: {
-    turnActive: ['agentStillWorking', 'runCompactWhenDone'],
-    messagesUnsettled: ['agentStillWorking', 'runCompactWhenDone'],
-    promptPending: ['compactAfterAnswer']
-  }
-}
-
-/** The wording a /clear or /compact refused for running work shares; undefined for any other. */
-export function agentSessionCommandWhileWorkingParts(
-  failure: AgentSessionWriteRefusal,
-  write: AgentSessionWriteKind
-): AgentSessionWriteNoticeSentence[] | undefined {
-  return failure.code === 'agent_session_operation_invalid'
-    ? COMMAND_WHILE_WORKING[write]?.[failure.details?.reason ?? '']
-    : undefined
-}
 
 /** Why the pressed card was refused, in the words that refusal has alone: a stale mail card was
  *  removed from the queue, and one that couldn't be checked can be sent again in a moment. */

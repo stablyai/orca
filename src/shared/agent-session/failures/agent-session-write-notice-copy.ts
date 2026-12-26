@@ -2,6 +2,7 @@
 
 import type { AgentSessionFailureFact } from './agent-session-failure'
 import {
+  AGENT_SESSION_FAILURE_COPY,
   AGENT_STARTING,
   AGENT_STILL_WORKING,
   BACKGROUND_TASKS_RUNNING,
@@ -15,7 +16,7 @@ import type {
   AgentSessionFailureSurface,
   AgentSessionFailureWordsContext
 } from './agent-session-failure-words'
-import type { BotFailure } from '../../bots/bot-failure-copy'
+import type { BotFailure } from '../../bots/core/bot-failure-copy'
 
 /** Translate whole sentences on desktop with English fallbacks; mobile displays them directly. */
 export const AGENT_SESSION_WRITE_NOTICE_COPY = {
@@ -44,7 +45,7 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   historyUnusable: 'Unable to load this chat.',
   historyUnavailable: "Orca couldn't open this chat's history right now.",
   diskFull: 'The disk on the computer running this chat is full.',
-  freeDiskSpace: 'Free up space on that disk, then try again.',
+  freeDiskSpace: AGENT_SESSION_FAILURE_COPY.freeDiskSpace,
   savedInOtherFolder: 'This conversation was saved in another folder.',
   savedByNewerOrca: 'Chats were saved by a newer Orca.',
   updateOrcaToKeepUsing: 'Update Orca to keep using them.',

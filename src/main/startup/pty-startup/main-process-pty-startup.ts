@@ -6,9 +6,9 @@ import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-
 import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
 import { registerDesktopDaemonRetry, reportDaemonError } from './desktop-daemon-retry'
 import { track } from '../../telemetry/client'
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
-import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
-import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
+import { getLocalPtyProvider } from '../../providers/pty/registry'
+import { hasInProcessTerminalSessions } from '../../providers/pty/kill-all'
 import {
   getHostDaemonLaunchSignal,
   isHostQuitPending,
@@ -24,6 +24,7 @@ import {
 import { RetiredMacPrimaryBlockedError } from '../../daemon/executable-host/macos/macos-retired-primary'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/daemon-launch-paths'
+import { followMacTerminalHostIdentitySetting } from './mac-terminal-host-identity-setting'
 import { installDesktopDaemonProviderRoutes } from './daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
@@ -124,6 +125,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
+  const macTerminalHostChoiceSaved = followMacTerminalHostIdentitySetting(state.store)
   const initializeProviderScope = (): void => {
     if (process.platform === 'linux' && !state.isServeMode) {
       void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
@@ -141,16 +143,18 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       service: 'daemon-pty-provider',
       ...(lazy ? { lazy: true } : {})
     })
+    await macTerminalHostChoiceSaved
     // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
     try {
       await initDaemonPtyProvider(signal, {
         macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
-        // Desktop and serve share one per-machine restore budget (D1 Q1).
+        // Desktop and serve share one per-machine restore budget.
         spawnAdmission: resolveTerminalSpawnAdmissionMode(),
         manualRestart: options.manualRestart,
         shouldInstall: options.shouldInstall,
         shouldKillOnAbort: options.shouldKillOnAbort,
-        onCommitted: lazy ? options.onCommitted : undefined
+        onCommitted: lazy ? options.onCommitted : undefined,
+        onOnlyOlderDaemonsAdopted: lazy ? undefined : reportDaemonError
       })
     } finally {
       // Failed and unscoped launches still need standalone provider isolation.

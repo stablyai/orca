@@ -39,7 +39,7 @@ export type WslOrcadLaunch =
   | ({
       outcome: 'deferred'
       distro: string
-      /** The incumbent could not start because the slot guard refused it; the deferral follows from that. */
+      /** The slot guard refused to start the new server or the incumbent; the deferral follows from that. */
       launchBlocked?: OrcadLaunchBlockedError
     } & WslHostDeferredUpdate)
 
@@ -51,6 +51,8 @@ export type WslOrcadDeployOptions = {
   intent?: OrcadUpdateIntent
   /** With intent `update`: pass live terminals (or a confirmed uncounted census), only over this build. */
   pastLiveTerminals?: WslHostPastLiveTerminals
+  /** The user asked to set the last server's leftover files aside once it is proven gone. */
+  setAsideLeftovers?: boolean
   signal?: AbortSignal
   /** Defaults to one created over `userData`; the app should pass its shared instance. */
   holder?: WslDistroHolder
@@ -59,11 +61,11 @@ export type WslOrcadDeployOptions = {
   readIncumbent?: typeof readWslOrcadIncumbent
   /** This desktop's enrolled pairing, which the incumbent's terminal count authenticates with. */
   pairedOffer?: PairingOffer | null
-  /** The orcad template to deploy from; defaults to the packaged one (the C10 lane swaps it). */
+  /** The orcad template to deploy from; defaults to the packaged one. */
   templateDir?: string
   /** Refuse (quietly) rather than install a server the distro lacks: the launch connect. */
   requireInstalled?: boolean
-  /** A no-boot connect's running check (E9), re-read before any further wake. */
+  /** A no-boot connect's running check, re-read before any further wake. */
   requireRunning?: () => Promise<boolean>
   onInstallLockWait?: (wait: InstallLockWait | null) => void
   /** Each step of the launch as it starts, for an Add's progress. */
@@ -73,5 +75,5 @@ export type WslOrcadDeployOptions = {
 /** What a bridge connect passes straight through to its deploy. */
 export type WslOrcadConnectDeployOptions = Pick<
   WslOrcadDeployOptions,
-  'pastLiveTerminals' | 'requireInstalled'
+  'pastLiveTerminals' | 'requireInstalled' | 'setAsideLeftovers'
 >

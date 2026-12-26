@@ -5,6 +5,9 @@ import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/publi
 
 export type ProjectRef = GitLabProjectRef
 
+/** `settled` is false only while the API hosts mapped to an SSH host cannot be read. */
+export type ProjectRefResolution = { project: ProjectRef | null; settled: boolean }
+
 /** Moves an instance's relative URL root out of a web path; refs without the mount are unchanged. */
 export function stripGitLabSubfolder(ref: ProjectRef, subfolder: string): ProjectRef {
   const prefix = `${subfolder}/`

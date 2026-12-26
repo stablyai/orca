@@ -31,7 +31,7 @@ export function findCompanionGitMember(
   )
 }
 
-/** Only a user act (commit, push, a diff's open or Retry) may wake the member's stopped WSL distro (E9). */
+/** Only a user act (commit, push, a diff's open or Retry) may wake the member's stopped WSL distro. */
 const onMember = <T>(member: TaskFolderMemberCheckout, wake: boolean, act: () => Promise<T>) =>
   guardWslUncPathAccess(member.checkoutPath, act, { wake })
 
@@ -164,11 +164,15 @@ export async function getCompanionFileDiff(args: {
         : stat.isFile()
           ? await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated, stat)
           : null
-      if (text === null) {
+      if (!text) {
         return { diff: '' }
       }
       const suffix = truncated ? '\n... (file preview truncated)' : ''
-      const lines = text.split('\n').map((line) => `+${line}`)
+      // As in Git, a final newline ends the last line; it must not render as one more empty row.
+      const lines = text
+        .replace(/\n$/, '')
+        .split('\n')
+        .map((line) => `+${line}`)
       return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
     }
 
@@ -218,7 +222,7 @@ export async function getCompanionFileDiff(args: {
           : unstagedDiff
     const trimmed =
       diff.length > MAX_DIFF_PREVIEW_BYTES
-        ? `${sliceAtCodeUnitLimit(diff, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`
+        ? `${sliceAtCodeUnitLimit(diff, MAX_DIFF_PREVIEW_BYTES).replace(/\n$/, '')}\n... (diff truncated)`
         : diff
     return { diff: trimmed }
   })

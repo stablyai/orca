@@ -7,7 +7,7 @@ import {
   runningStructuredAgentSessionTurnScope
 } from './structured-agent-session-live-turn'
 
-const PRIMARY_COMMAND_PREFIX = 'codex-command:primary:'
+export const PRIMARY_COMMAND_PREFIX = 'codex-command:primary:'
 
 export function codexPrimaryCommandTaskId(callId: string): string {
   return `${PRIMARY_COMMAND_PREFIX}${encodeURIComponent(callId)}`

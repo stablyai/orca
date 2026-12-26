@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { CircleAlert } from 'lucide-react-native'
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
-import { botWaitTimeFormat } from '../../../../../src/shared/bots/bot-row-line'
+import { botWaitTimeFormat } from '../../../../../src/shared/bots/sidebar/bot-row-line'
 import { useMobileNativeChatMessageTimeLabel } from './messages/MobileNativeChatMessageTime'
 import {
   MobileNativeChatDetailsSheet,
@@ -68,13 +68,16 @@ export function MobileAutomationRowFrame({
         }
         title={name}
         preview={preview}
-        trailing={time?.short}
         onPress={opens ? sheet.show : undefined}
         fontScale={fontScale}
         testID={testID}
       />
       {opens ? (
-        <MobileNativeChatDetailsSheet sheet={sheet} title={name} subtitle={preview}>
+        <MobileNativeChatDetailsSheet
+          sheet={sheet}
+          title={name}
+          subtitle={[preview, time?.short].filter(Boolean).join(' · ')}
+        >
           {details}
           {fix ? <MobileNativeChatSheetButton {...fix} /> : null}
         </MobileNativeChatDetailsSheet>

@@ -21,7 +21,6 @@ import {
   type AgentSessionWriteRefusal
 } from './agent-session-write-failure'
 import {
-  agentSessionCommandWhileWorkingParts,
   agentSessionEarlierQueuedSentParts,
   agentSessionPickUnavailablePart,
   agentSessionRefusalAgentContext,
@@ -45,6 +44,22 @@ const NOT_DONE: Record<AgentSessionWriteKind, AgentSessionWriteNoticeSentence> =
   clear: 'notDoneCommand',
   compact: 'notDoneCommand',
   goal: 'notDoneGoalChangeIncomplete'
+}
+
+/** Share actionable wording for /clear and /compact blocked by running work. */
+const COMMAND_WHILE_WORKING: Partial<
+  Record<AgentSessionWriteKind, Partial<Record<string, AgentSessionWriteNoticeSentence[]>>>
+> = {
+  clear: {
+    turnActive: ['agentStillWorking', 'runClearWhenDone'],
+    messagesUnsettled: ['agentStillWorking', 'runClearWhenDone'],
+    promptPending: ['clearAfterAnswer']
+  },
+  compact: {
+    turnActive: ['agentStillWorking', 'runCompactWhenDone'],
+    messagesUnsettled: ['agentStillWorking', 'runCompactWhenDone'],
+    promptPending: ['compactAfterAnswer']
+  }
 }
 
 /** For retryable writes, name how only on the phone, whose message returns to the composer; other surfaces retry with the sending control. */
@@ -124,7 +139,10 @@ function reasonParts(
   if (pickUnavailable) {
     return [pickUnavailable, NOT_DONE[write]]
   }
-  const commandWhileWorking = agentSessionCommandWhileWorkingParts(failure, write)
+  const commandWhileWorking =
+    failure.code === 'agent_session_operation_invalid'
+      ? COMMAND_WHILE_WORKING[write]?.[failure.details?.reason ?? '']
+      : undefined
   if (commandWhileWorking) {
     return commandWhileWorking
   }
@@ -262,19 +280,6 @@ export function agentSessionWriteNoticeParts(
   return [notDone]
 }
 
-/** A send nobody can confirm: the host's own reason first when it gave one, never "not sent". */
-export function agentSessionUnconfirmedSendParts(
-  thrownRefusal: AgentSessionWriteFailure | null | undefined
-): AgentSessionWriteNoticePart[] {
-  const cause = thrownRefusal
-    ? agentSessionWriteNoticeParts(thrownRefusal, 'composer-send').filter(
-        (part) =>
-          part !== 'notDoneSend' && part !== 'tryAgainComposerSend' && part !== 'outcomeUnknown'
-      )
-    : []
-  return [...cause, 'sendOutcomeLost']
-}
-
 /** A message over the host's size bound, caught before it is sent: what to do instead of resending. */
 export const AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS = [
   'notDoneSend',
@@ -307,11 +312,6 @@ export function agentSessionRefusalNotice(
   return agentSessionWriteNoticeEnglish(
     agentSessionWriteNoticeParts(agentSessionRefusalFailure(refusal), write, context)
   )
-}
-
-/** English, for a write whose request failed without a refusal. */
-export function agentSessionWriteFailureNotice(write: AgentSessionWriteKind): string {
-  return agentSessionWriteNoticeEnglish(agentSessionWriteNoticeParts({ kind: 'failed' }, write))
 }
 
 /** Word history-read refusals by code/details; unknown codes say only that history did not load. */

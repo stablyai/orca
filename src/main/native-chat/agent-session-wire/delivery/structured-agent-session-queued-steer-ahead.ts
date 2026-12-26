@@ -17,26 +17,21 @@ import {
   QueuedMessageNotConsumableError,
   QueuedMessageNotOwedError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
-import {
-  queuedCardPicksOtherAgent,
-  queuedSendBusy,
-  queuedSendOptions
-} from './structured-agent-session-queued-send-pick'
+import { queuedCardPicksOtherAgent, queuedSendBusy } from './structured-agent-session-queued-send-pick'
+import { queuedSendOptions } from './structured-agent-session-queued-send-options'
+import { markPickedSteer } from '../providers/structured-agent-session-dispatch-input'
+import { codexRunningTurnOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { tellQueuedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
-import { codexChoicesDifferFromOpeningSends } from '../options/structured-agent-session-message-options'
+import {
+  captureCodexSteeringInputs,
+  codexChoicesDifferFromOpeningSends,
+  codexSteerNeedsNewTurn
+} from '../options/structured-agent-session-message-options'
 import {
   QueuedSteersAheadBrokenError,
   queuedHandOverWritten
-} from './structured-agent-session-queued-card-refusal'
-
-// What a Send answers when its pressed card is refused after steers went lives beside this file.
-export {
-  QueuedSteersAheadBrokenError,
-  earlierQueuedMessagesSentRefusal,
-  isQueuedCardRefusal,
-  queuedCardRefusalAnswer
 } from './structured-agent-session-queued-card-refusal'
 
 /** A person's steers still waiting ahead of a card Sent now, such as behind mail the agent has not
@@ -44,7 +39,8 @@ export {
  *  each one a pause or hold keeps: a Stop holds only cards queued before it, so a steer sent after
  *  it still goes, as the drain would take it. One the drain would wait on is a barrier, as in the
  *  drain: being edited, picking another agent, or unable to join this turn (other settings than the
- *  turn running or opening). No steer behind it goes ahead of it, though the pressed card goes. */
+ *  turn running or opening, and not sent to take the running turn's). No steer behind it goes ahead
+ *  of it, though the pressed card goes. */
 async function steersAheadOfSend(
   context: StructuredAgentSessionMutationContext,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
@@ -52,7 +48,7 @@ async function steersAheadOfSend(
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
   row: QueuedMessageRow,
   picksApply: boolean
-): Promise<QueuedMessageRow[]> {
+): Promise<{ card: QueuedMessageRow; takesTurnOptions: boolean }[]> {
   const { queuedMessages } = ctx.journal
   // Busy as the pressed card reads it, so a turn still opening takes them in order too.
   if (!queuedSendBusy(work)) {
@@ -69,7 +65,7 @@ async function steersAheadOfSend(
   const earlier = (await queuedMessages.list())
     .filter((card) => card.position < row.position)
     .sort((a, b) => a.position - b.position)
-  const ahead: QueuedMessageRow[] = []
+  const ahead: { card: QueuedMessageRow; takesTurnOptions: boolean }[] = []
   for (const card of earlier) {
     if (
       card.state !== 'waiting' ||
@@ -88,23 +84,32 @@ async function steersAheadOfSend(
     ) {
       continue
     }
+    const options = queuedSendOptions(context, record, card, false, picksApply)
+    const { child } = steering
+    // As the drain claims it: a message whose sender chose no settings takes the running turn's.
+    const joinedOptions =
+      card.steerWithRunningTurnOptions &&
+      record &&
+      child &&
+      (await codexSteerNeedsNewTurn(record, options, child, async () => work, context.deps.adapter))
+        ? codexRunningTurnOptions(
+            captureCodexSteeringInputs(context.deps, record, child),
+            options
+          )
+        : null
     // A turn still opening is checked as the pressed card is (queued-send-pick).
     const opening =
       record?.provider === 'codex' &&
       work.activeTurnId() === null &&
-      codexChoicesDifferFromOpeningSends(
-        record,
-        queuedSendOptions(context, record, card, false, picksApply),
-        work.queueState().owedSendingSubmissions
-      )
+      codexChoicesDifferFromOpeningSends(record, options, work.queueState().owedSendingSubmissions)
     if (
       queuedCardPicksOtherAgent(record, card, picksApply) ||
-      !canSteerStructuredQueuedMessage(steering, card) ||
+      !canSteerStructuredQueuedMessage(steering, card, joinedOptions ?? undefined) ||
       opening
     ) {
       break
     }
-    ahead.push(card)
+    ahead.push({ card, takesTurnOptions: joinedOptions !== null })
   }
   return ahead
 }
@@ -133,9 +138,13 @@ export async function handOverSteersAheadOfSend(
   const picksApply =
     context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
   let handedOver = 0
-  for (const card of await steersAheadOfSend(context, ctx, record, work, row, picksApply)) {
+  const ahead = await steersAheadOfSend(context, ctx, record, work, row, picksApply)
+  for (const { card, takesTurnOptions } of ahead) {
     const fields = steerAheadHandoverFields(context, record, card, picksApply)
     const clientMessageId = createStructuredAgentSessionOperationId(randomUUID)
+    if (takesTurnOptions) {
+      markPickedSteer(ctx.journal, clientMessageId)
+    }
     try {
       // Only asked whether it may go: a refusal here records no failure, since the person pressed
       // another card. The drain's own hand-off of this steer still records one.

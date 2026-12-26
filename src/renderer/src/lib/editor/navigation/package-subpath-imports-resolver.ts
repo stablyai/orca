@@ -1,7 +1,6 @@
 import {
   collectRuleTargets,
   hasForbiddenSegments,
-  isPlainRecord,
   type PackageSubpathMode
 } from './package-subpath-targets'
 import { createTimedLruCache } from './definition-candidate-ranking'
@@ -11,6 +10,7 @@ import {
   normalizePosixUnderRoot
 } from './import-candidate-paths'
 import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type PackageSubpathRule = {
   prefix: string
@@ -41,8 +41,9 @@ export function clearPackageSubpathImportsCache(): void {
   inFlightReads.clear()
 }
 
+// Node 25.4 and 24.14 accept `#/` subpaths, so `"#/*": "./src/*"` stands in for an `@/*` alias.
 function isValidSubpathKey(key: string): boolean {
-  return key.startsWith('#') && key !== '#' && !key.startsWith('#/')
+  return key.startsWith('#') && key !== '#'
 }
 
 /** Parses Node.js `package.json` `"imports"` subpath rules (`#...`) scoped to `pkgDirRel`. */

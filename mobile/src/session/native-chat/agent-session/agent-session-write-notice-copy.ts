@@ -4,7 +4,7 @@ import type {
   AgentSessionWriteNoticePart,
   AgentSessionWriteNoticeSentence
 } from '../../../../../src/shared/agent-session/failures/agent-session-write-notice-copy'
-import { botFailureText } from '../../../../../src/shared/bots/bot-failure-copy'
+import { botFailureText } from '../../../../../src/shared/bots/core/bot-failure-copy'
 import { joinSentences, sentenceStop } from '../../../../../src/shared/text/sentence-joining'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { mobileAgentSessionFailureSay } from './agent-session-failure-copy'

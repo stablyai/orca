@@ -1,3 +1,6 @@
+import { DECLARED_RPC_CALLERS } from '../callers/declared-rpc-callers.generated'
+import type { RpcMethodListedByHand } from '../callers/rpc-method-callers'
+import { STAGED_FILE_SAVE_METHODS } from '../../../../shared/file-write/staged-file-save'
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
@@ -8,7 +11,8 @@ import { MOBILE_PROJECT_RPC_METHODS } from './runtime-rpc-mobile-project-methods
 import { DEFAULT_SCOPE_HOST_METHODS } from './runtime-rpc-mobile-tracker-methods'
 
 // Execution-host routes follow the configured target; paired-desktop routes stay with the relaying Mac;
-// default-scope-host routes follow the target, else the Mac's default host. This table also defines mobile allowlisting.
+// default-scope-host routes follow the target, else the Mac's default host; provider calls run with the repo host's login.
+// This table also defines mobile allowlisting. It holds each method's declared `callers.phone`, and the lists of domains not moved yet.
 export type MobileRpcMethodRoute = 'execution-host' | 'paired-desktop' | 'default-scope-host'
 
 const taskFileMethods = [
@@ -24,11 +28,10 @@ const taskFileMethods = [
   'files.resolveTerminalPath',
   'files.search',
   'files.searchPaths',
-  // Upload into a workspace folder (files.upload.staged.v1): bytes stage outside the worktree, the commit never replaces a file.
+  // Upload into a workspace folder (files.upload.staged.v1) and oversized text saves (files.mobile-write-staged.v1).
   'files.uploadBegin',
-  'files.saveChunk',
   'files.uploadCommit',
-  'files.saveAbort',
+  ...Object.values(STAGED_FILE_SAVE_METHODS),
   'files.stat',
   'files.writeIfUnchanged',
   // The Files browser's New Folder, Rename, Duplicate and Delete on the workspace's host; no-clobber, and
@@ -58,6 +61,7 @@ export const EXECUTION_HOST_METHODS = [
   'agent.read',
   'agent.send',
   'agent.show',
+  'clientWrite.answer',
   'agent.wait',
   // Read state lives with the host whose worktree.ps reports it.
   'agentActivity.clear',
@@ -128,95 +132,6 @@ export const EXECUTION_HOST_METHODS = [
   'files.statTerminalArtifact',
   // Phone edits of workspace files; the host's disk precondition refuses a save over a newer desktop change.
   'files.writeTerminalArtifact',
-  'git.abortMerge',
-  'git.abortRebase',
-  // Read-only: the delete confirm names ignored files (.env) that removing the worktree would lose.
-  'git.atRiskLocalFiles',
-  'git.branchCompare',
-  'git.branchDiff',
-  'git.bulkStage',
-  'git.bulkUnstage',
-  'git.cancelGenerateCommitMessage',
-  'git.cancelGeneratePullRequestFields',
-  'git.checkIgnored',
-  'git.checkout',
-  'git.commit',
-  'git.commitCompare',
-  'git.commitDiff',
-  'git.completeMerge',
-  'git.diff',
-  'git.discard',
-  'git.discoverCommitMessageModels',
-  'git.fastForward',
-  'git.fetch',
-  'git.forkSync',
-  'git.generateCommitMessage',
-  'git.generatePullRequestFields',
-  'git.history',
-  'git.localBranches',
-  'git.pull',
-  'git.push',
-  'git.rebaseFromBase',
-  'git.remoteCommitUrl',
-  'git.resolveConflict',
-  'git.stage',
-  'git.status',
-  'git.taskFolderStatus',
-  'git.taskFolderMemberDiff',
-  'git.unstage',
-  'git.upstreamStatus',
-  // Repo-scoped provider calls run where the desktop runs them: on the repo's host, with its login.
-  'github.addIssueComment',
-  'github.addPRReviewComment',
-  'github.addPRReviewCommentReply',
-  'github.countWorkItems',
-  'github.createIssue',
-  'github.uploadAttachment',
-  'github.listAssignableUsers',
-  'github.listLabels',
-  'github.listWorkItems',
-  'github.listWorkItemsBatch',
-  'github.markPRDraft',
-  'github.markPRReadyForReview',
-  'github.mergePR',
-  'github.prCheckDetails',
-  'github.prChecks',
-  'github.prComments',
-  'github.prFileContents',
-  'github.prForBranch',
-  'github.removePRReviewers',
-  'github.repoIssueSource',
-  'github.repoSlug',
-  'github.requestPRReviewers',
-  'github.rerunPRChecks',
-  'github.resolveReviewThread',
-  'github.setPRAutoMerge',
-  'github.setPRFileViewed',
-  'github.updateIssue',
-  'github.updatePR',
-  'github.updatePRState',
-  'github.updatePRTitle',
-  'github.workItem',
-  // Cross-repo lookup: lets the mobile Smart picker resolve a pasted github.com URL for a different repo.
-  'github.workItemByOwnerRepo',
-  'github.workItemDetails',
-  'gitlab.addIssueComment',
-  'gitlab.addMRComment',
-  'gitlab.createIssue',
-  'gitlab.jobTrace',
-  'gitlab.listAssignableUsers',
-  'gitlab.listWorkItems',
-  'gitlab.mergeMR',
-  'gitlab.resolveMRDiscussion',
-  'gitlab.retryJob',
-  'gitlab.todos',
-  'gitlab.updateIssue',
-  'gitlab.updateMR',
-  'gitlab.updateMRReviewers',
-  'gitlab.updateMRState',
-  // Mobile Smart picker: resolve a pasted GitLab URL to an exact issue/MR (MR listing reuses gitlab.listWorkItems).
-  'gitlab.workItemByPath',
-  'gitlab.workItemDetails',
   // Shell and agent availability are facts about the machine that spawns the process.
   'host.gitBash.isAvailable',
   'host.platform',
@@ -228,11 +143,6 @@ export const EXECUTION_HOST_METHODS = [
   'preflight.installedAgents',
   'preflight.detectRemoteAgents',
   'preflight.refreshAgents',
-  'hostedReview.create',
-  'hostedReview.createStacked',
-  'hostedReview.detectProvider',
-  'hostedReview.forBranch',
-  'hostedReview.getCreationEligibility',
   'linear.resolveCurrentIssue',
   'markdown.readTab',
   'markdown.saveTab',
@@ -310,27 +220,14 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.subscribe',
   'terminal.unsubscribe',
   'terminal.updateViewport',
-  'terminal.wait',
-  'worktree.activate',
-  'worktree.create',
-  'worktree.forceDeleteBranch',
-  // Read-only: the Bots section lists the workspaces a bot's workers made from its home.
-  'worktree.lineageList',
-  'worktree.list',
-  'worktree.listRetiredNames',
-  'worktree.prefetchCreateBase',
-  'worktree.ps',
-  'worktree.resolveMrBase',
-  'worktree.resolvePrBase',
-  'worktree.rm',
-  'worktree.runApprovedSetup',
-  'worktree.set',
-  'worktree.show',
-  'worktree.sleep'
-] as const
+  'terminal.wait'
+] as const satisfies readonly RpcMethodListedByHand[]
 
 export const MOBILE_RPC_METHOD_ROUTES: ReadonlyMap<string, MobileRpcMethodRoute> = new Map([
   ...PAIRED_DESKTOP_METHODS.map((method) => [method, 'paired-desktop'] as const),
   ...DEFAULT_SCOPE_HOST_METHODS.map((method) => [method, 'default-scope-host'] as const),
-  ...EXECUTION_HOST_METHODS.map((method) => [method, 'execution-host'] as const)
+  ...EXECUTION_HOST_METHODS.map((method) => [method, 'execution-host'] as const),
+  ...Object.entries(DECLARED_RPC_CALLERS).flatMap(([method, { phone }]) =>
+    phone === 'refused' ? [] : [[method, phone] as const]
+  )
 ])
