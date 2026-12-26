@@ -84,9 +84,10 @@ export async function runBundledRipgrepTextSearch({
     const rgArgs = searchesFolder
       ? buildRgArgs(options.query, `./${folder.join('/')}`, {
           ...options,
+          maxResults,
           includePattern: undefined
         })
-      : buildRgArgs(options.query, '.', options)
+      : buildRgArgs(options.query, '.', { ...options, maxResults })
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')
