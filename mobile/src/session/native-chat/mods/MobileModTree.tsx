@@ -33,6 +33,9 @@ export const MobileModEngineContext = createContext<ReactNode>(null)
 /** Inside a `mono` box, as CSS would hand its font down. */
 const ModMonoContext = createContext(false)
 
+/** Inside a box laid over others, where a notice would cover what is drawn. */
+const ModPlacedContext = createContext(false)
+
 type Surface = { paneId: string; act: MobileModAct }
 type NodeProps<K extends ModPaneNode['kind']> = Surface & {
   node: Extract<ModPaneNode, { kind: K }>
@@ -82,6 +85,7 @@ const CONTROLS: ReadonlySet<ModPaneNode['kind']> = new Set(['button', 'select', 
 function ModBox({ node, flow, paneId, act }: NodeProps<'box'>): React.JSX.Element | null {
   const colors = useMobileColors()
   const mono = useContext(ModMonoContext) || node.layout.mono
+  const placed = useContext(ModPlacedContext) || node.layout.place !== null
   // Shown only under a pointer, which a phone has none of.
   if (node.onHover) {
     return null
@@ -93,14 +97,17 @@ function ModBox({ node, flow, paneId, act }: NodeProps<'box'>): React.JSX.Elemen
   const box = (
     <View style={modBoxStyle(layout, { flow, wraps, colors })}>
       <ModMonoContext value={mono}>
-        <ModNodes
-          nodes={children}
-          flow={ownFlow}
-          stretched={
-            ownFlow === 'column' && (layout.alignItems === null || layout.alignItems === 'stretch')
-          }
-          {...{ paneId, act }}
-        />
+        <ModPlacedContext value={placed}>
+          <ModNodes
+            nodes={children}
+            flow={ownFlow}
+            stretched={
+              ownFlow === 'column' &&
+              (layout.alignItems === null || layout.alignItems === 'stretch')
+            }
+            {...{ paneId, act }}
+          />
+        </ModPlacedContext>
       </ModMonoContext>
     </View>
   )
@@ -216,10 +223,11 @@ function ModMarkdown({ node }: { node: NodeProps<'markdown'>['node'] }): React.J
   )
 }
 
-function ModUnsupported(): React.JSX.Element {
+function ModUnsupported(): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  return (
+  const placed = useContext(ModPlacedContext)
+  return placed ? null : (
     <View style={styles.unsupported}>
       <Text style={styles.unsupportedText}>
         {t('chat.modPanes.openOnDesktop', 'Open on desktop to see this part')}

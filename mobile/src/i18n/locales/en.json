@@ -5246,7 +5246,8 @@
     "modPanes": {
       "openOnDesktop": "Open on desktop to see this part",
       "submit": "Submit",
-      "drawFailed": "This pane could not be drawn."
+      "drawFailed": "This pane could not be drawn.",
+      "madeForDesktop": "Made for desktop: some buttons do nothing here"
     },
     "workerApproval": {
       "allowFor": "Allow {{tool}} for {{worker}}?",

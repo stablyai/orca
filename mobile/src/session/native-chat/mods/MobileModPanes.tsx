@@ -1,6 +1,9 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, useWindowDimensions, View } from 'react-native'
-import type { AgentSessionModPane } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
+import type {
+  AgentSessionModPane,
+  AgentSessionModSurface
+} from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
 import { readModPaneTree } from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree'
 import type { ModPaneNode } from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
@@ -10,6 +13,7 @@ import { layout, pressedStyle } from '../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { MobileNativeChatSheetLinks } from '../transcript/message-actions/MobileNativeChatSheetLinks'
 import { MobileModTree } from './MobileModTree'
+import type { MobileModAct } from './mobile-mod-site-store'
 import {
   MobileModPanesContext,
   MobileModSitesContext,
@@ -58,6 +62,30 @@ function ModPaneChips({ panes }: { panes: Panes }): React.JSX.Element {
   )
 }
 
+type PaneDrawing = {
+  tree: ModPaneNode | null
+  failed: boolean
+  /** Whose drawing it is, which its buttons must name. */
+  surface: AgentSessionModSurface
+}
+
+/** The pane as its mod draws it for a phone, or for a desktop where it draws nothing for one. */
+async function drawPane(
+  act: MobileModAct,
+  pane: { paneId: string; columns: number; rows: number }
+): Promise<PaneDrawing> {
+  let failed = false
+  for (const surface of ['mobile', 'desktop'] as const) {
+    const result = await act({ action: 'render', ...pane, surface })
+    failed = result.status !== 'ok'
+    const tree = result.status === 'ok' ? readModPaneTree(result.tree) : null
+    if (failed || tree !== null) {
+      return { tree, failed, surface }
+    }
+  }
+  return { tree: null, failed, surface: 'mobile' }
+}
+
 function ModPane({
   pane,
   revision,
@@ -71,7 +99,7 @@ function ModPane({
   const t = useMobileTranslation()
   const sites = useContext(MobileModSitesContext)?.store ?? null
   const { width, height } = useWindowDimensions()
-  const [drawn, setDrawn] = useState<{ tree: ModPaneNode | null; failed: boolean } | null>(null)
+  const [drawn, setDrawn] = useState<PaneDrawing | null>(null)
   const size = useMemo(
     () => ({
       columns: modColumns(width - 2 * layout.screenInset),
@@ -81,19 +109,31 @@ function ModPane({
   )
   useEffect(() => {
     let current = true
-    void sites?.act({ action: 'render', paneId: pane.id, ...size }).then((result) => {
-      if (current) {
-        setDrawn((previous) =>
-          result.status === 'ok'
-            ? { tree: readModPaneTree(result.tree), failed: false }
-            : { tree: previous?.tree ?? null, failed: true }
-        )
-      }
-    })
+    if (sites) {
+      void drawPane(sites.act, { paneId: pane.id, ...size }).then((next) => {
+        if (current) {
+          setDrawn((previous) => (next.failed && previous ? { ...previous, failed: true } : next))
+        }
+      })
+    }
     return () => {
       current = false
     }
   }, [sites, pane.id, size, revision])
+  const surface = drawn?.surface ?? 'mobile'
+  const act = useCallback<MobileModAct>(
+    (operation) =>
+      sites
+        ? sites.act(
+            operation.action === 'press' ||
+              operation.action === 'input' ||
+              operation.action === 'select'
+              ? { ...operation, surface }
+              : operation
+          )
+        : Promise.resolve({ status: 'not-running' }),
+    [sites, surface]
+  )
   return (
     <>
       <SheetHeader title={pane.title || pane.plugin} subtitle={pane.plugin} onClose={onClose} />
@@ -103,9 +143,12 @@ function ModPane({
             {t('chat.modPanes.drawFailed', 'This pane could not be drawn.')}
           </Text>
         ) : null}
-        {drawn?.tree && sites ? (
-          <MobileModTree tree={drawn.tree} paneId={pane.id} act={sites.act} />
+        {drawn?.tree && surface === 'desktop' ? (
+          <Text style={styles.unsupportedText}>
+            {t('chat.modPanes.madeForDesktop', 'Made for desktop: some buttons do nothing here')}
+          </Text>
         ) : null}
+        {drawn?.tree ? <MobileModTree tree={drawn.tree} paneId={pane.id} act={act} /> : null}
       </View>
     </>
   )

@@ -11,6 +11,7 @@ import {
   type ClaudeControlSurface
 } from '../sdk-transport/claude-agent-sdk-control-requests'
 import type { ClaudeUiRequest } from '../sdk-transport/claude-ui-control-request'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { ClaudeModAsks } from './claude-mod-asks'
 import {
@@ -27,6 +28,7 @@ import {
   claudeModPaneRequest,
   readClaudeModPaneAnswer
 } from './claude-mod-pane-requests'
+import { ClaudeModPaneDrawings } from './claude-mod-pane-drawings'
 import { ClaudeModPlacedRows } from './claude-mod-placed-rows'
 
 const REQUEST_TIMEOUT_MS = 15_000
@@ -73,6 +75,7 @@ export class ClaudeModPaneSurface {
   /** A phone's own surface, attached once one draws here. */
   private mobile: Promise<unknown> | null = null
   readonly placedRows = new ClaudeModPlacedRows()
+  private readonly drawings = new ClaudeModPaneDrawings()
   /** Whether this surface's answers reach the agent, so an attach may offer them. */
   private answersAsks = false
   private readonly asks = new ClaudeModAsks(
@@ -244,9 +247,20 @@ export class ClaudeModPaneSurface {
       if ('surface' in operation && operation.surface === 'mobile') {
         await this.attachMobile(send)
       }
-      const answer = await send(claudeModPaneRequest(operation, pressId), {
-        timeoutMs: REQUEST_TIMEOUT_MS
-      })
+      const ask = (asked: Parameters<typeof claudeModPaneRequest>[0]): Promise<unknown> =>
+        send(claudeModPaneRequest(asked, pressId), { timeoutMs: REQUEST_TIMEOUT_MS })
+      let answer = await ask(operation)
+      if (operation.action === 'render') {
+        this.drawings.add(operation, isPlainRecord(answer) ? answer.tree : null)
+      } else if ('handle' in operation && isPlainRecord(answer) && answer.handled === false) {
+        // Another reader drew the pane since: draw it again and use the same element there.
+        const stale = this.drawings.find(operation.handle)
+        const redrawn = stale && (await ask(stale.render))
+        const handle = stale?.handleIn(isPlainRecord(redrawn) ? redrawn.tree : null) ?? null
+        if (handle !== null) {
+          answer = await ask({ ...operation, handle })
+        }
+      }
       return readClaudeModPaneAnswer(operation.action, answer)
     } catch (error) {
       if (connection.closed || isClaudeQueryClosed(error)) {

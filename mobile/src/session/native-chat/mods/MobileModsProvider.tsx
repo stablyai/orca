@@ -50,12 +50,12 @@ function phoneOperation(
 ): AgentSessionModPaneOperation {
   switch (operation.action) {
     case 'press':
-      return { ...operation, reader, surface: 'mobile' }
+      return { surface: 'mobile', ...operation, reader }
     case 'render':
     case 'render-site':
     case 'input':
     case 'select':
-      return { ...operation, surface: 'mobile' }
+      return { surface: 'mobile', ...operation }
     case 'answer':
     case 'claim':
     case 'client-message':
