@@ -14,19 +14,19 @@ import {
   runBotItemLinkOpen,
   type BotItemLinkHome
 } from '@/components/bots/items/bot-item-open'
-import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
-import { sayBotItemNotOpened } from '@/lib/bot-link-open'
+import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
 import { botItemReferenceNumber } from '../../../../../shared/bots/items/bot-item-references'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 // Hast property sanitize must let through to the span renderer.
 const ITEM_PROPERTY = 'dataOrcaBotItem'

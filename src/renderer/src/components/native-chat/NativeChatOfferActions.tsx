@@ -21,7 +21,7 @@ import {
   RuntimeRpcCallError
 } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { botHostTakes } from '../bots/hosts/bot-host-capability'
-import { botErrorMessage } from '../bots/bot-presentation'
+import { botErrorMessage } from '../bots/core/bot-presentation'
 import { NativeChatCardActions } from './NativeChatCardFrame'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 

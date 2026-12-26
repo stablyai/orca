@@ -8,7 +8,7 @@ import {
 } from './mobile-session-tab-rows'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { Bot } from '../../../../src/shared/bot-types'
-import { isOwnBotHome } from '../../../../src/shared/bots/bot-home-of'
+import { isOwnBotHome } from '../../../../src/shared/bots/chats/bot-home-of'
 import { resolvePreWorkChatTabPresentation } from '../../../../src/shared/agent-session/conversation-naming/agent-session-chat-label'
 import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
