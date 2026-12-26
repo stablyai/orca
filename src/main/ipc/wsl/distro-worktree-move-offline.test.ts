@@ -3,6 +3,7 @@ import type { DistroWorktreeMovePlanDeps } from '../../wsl/filesystem/distro-wor
 
 const FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\me\\one'
 const restart = vi.hoisted(() => vi.fn())
+const wake = vi.hoisted(() => vi.fn())
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/unused' },
@@ -22,8 +23,20 @@ vi.mock('../../git/worktrees/removal/worktree-git-file-link', () => ({
 }))
 vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async () => {
   const { assertWslBridgePathOnline } = await import('../../wsl/host-lifecycle/wsl-bridge-offline')
-  return { assertWslUncPathRunning: async (path: string) => assertWslBridgePathOnline(path) }
+  return {
+    assertWslUncPathRunning: async (path: string) => assertWslBridgePathOnline(path),
+    guardWslUncPathAccess: async (path: string, _access: unknown, options: unknown) => {
+      assertWslBridgePathOnline(path)
+      wake(path, options)
+    }
+  }
 })
+vi.mock('../../workspaces/execution-host/local-project-runtime-resolution', () => ({
+  resolveLocalProjectRuntimeForProject: () => ({
+    status: 'resolved',
+    runtime: { kind: 'wsl', distro: 'Ubuntu' }
+  })
+}))
 vi.mock('../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan', () => ({
   planDistroWorktreeMoves: (deps: DistroWorktreeMovePlanDeps) =>
     deps.checkDistroFolder('Ubuntu', '/home/me/one')
@@ -54,6 +67,7 @@ beforeEach(() => {
   setWslBridgeOfflineProjectRoots(() => [{ path: FOLDER, driveProject: true }])
 })
 afterEach(() => {
+  wake.mockReset()
   resetWslBridgeOfflineForTests()
   Object.defineProperty(process, 'platform', { value: platform })
 })
@@ -76,4 +90,24 @@ it('checks and moves worktrees that are offline, and quits without that access',
     call('wslDriveProject:moveWorktrees', { projectId: 'p', worktrees: [] })
   ).resolves.toBe('readable')
   expect(offlineAtQuit).toBe('Ubuntu')
+})
+
+it('starts the distro only for a click on Start, never for a check of its own', async () => {
+  const handle = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these two here.
+  const store = { getSettings: () => ({}), getProjects: () => [{ id: 'p' }] } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only mocked parts take the runtime.
+  registerWslDriveProjectHandlers(store, {} as never, { handle })
+  const check = (args: object) =>
+    handle.mock.calls.find(([channel]) => channel === 'wslDriveProject:checkWorktreeMoves')?.[1](
+      {},
+      { projectId: 'p', ...args }
+    )
+
+  await check({})
+  await check({ startDistro: false })
+  expect(wake).not.toHaveBeenCalled()
+
+  await check({ startDistro: true })
+  expect(wake.mock.calls).toEqual([['\\\\wsl.localhost\\Ubuntu\\', { wake: true }]])
 })
