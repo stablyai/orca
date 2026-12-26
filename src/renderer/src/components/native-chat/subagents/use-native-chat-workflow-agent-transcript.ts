@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -31,6 +31,10 @@ export function useNativeChatWorkflowAgentTranscript(input: {
   const [read, setRead] = useState<Read | null>(null)
   // A dropped connection must not leave a finished agent unreadable for good.
   const live = working || (read?.key === key && (read.status === 'error' || read.stale === true))
+  const workingRef = useRef(working)
+  useEffect(() => {
+    workingRef.current = working
+  }, [working])
   useEffect(() => {
     if (!isVisible) {
       return undefined
@@ -75,30 +79,44 @@ export function useNativeChatWorkflowAgentTranscript(input: {
       reading = true
       void load().finally(() => {
         reading = false
+        if (workingRef.current) {
+          resetBackoff()
+          return
+        }
         // Half a tick early, so a read's own time does not cost a whole extra tick.
         retryAt = performance.now() + retryMs - LIVE_READ_MS / 2
         retryMs = Math.min(retryMs * 2, MAX_RETRY_MS)
       })
     }
+    const resetBackoff = (): void => {
+      retryMs = LIVE_READ_MS
+      retryAt = 0
+    }
     // A finished agent is only re-read after a failure, which may be permanent.
-    const retry = (): void => {
-      if (performance.now() >= retryAt) {
+    const poll = (): void => {
+      if (workingRef.current || performance.now() >= retryAt) {
         read()
       }
     }
+    // Registered before the interval, whose own focus catch-up then polls at once.
+    window.addEventListener('focus', resetBackoff)
     const stop = live
       ? installWindowVisibilityInterval({
-          run: working ? read : retry,
-          runOnVisible: read,
+          run: poll,
+          runOnVisible: () => {
+            resetBackoff()
+            read()
+          },
           intervalMs: LIVE_READ_MS,
           slowWhileUnfocused: true
         })
       : read()
     return () => {
       stopped = true
+      window.removeEventListener('focus', resetBackoff)
       stop?.()
     }
-  }, [agentId, environmentId, isVisible, key, sessionId, live, working])
+  }, [agentId, environmentId, isVisible, key, sessionId, live])
   return read?.key === key ? read : { key, status: 'loading', messages: [], hasMore: false }
 }
 
