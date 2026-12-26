@@ -29,6 +29,8 @@ export const WorktreeSet = lazyZodSchema(() =>
   WorktreeSelector.extend({
     // Empty clears to branch/folder fallback; OptionalString would drop remote clears and restore the old name.
     displayName: OptionalPlainString,
+    /** Leaves a name someone chose here alone; older hosts strip it. */
+    onlyIfNameAutomatic: z.literal(true).optional(),
     firstAgentMessageRenameError: z.null().optional(),
     // Preserve empty comment updates instead of coercing them to absent.
     comment: OptionalPlainString,
@@ -148,15 +150,15 @@ export const WorktreeRemove = lazyZodSchema(() =>
 )
 
 // An older host can strip unknown fields, but it cannot remove a non-string selector.
+const RuntimeWorktreeSelector = lazyZodSchema(() =>
+  z.object({ selector: z.string().startsWith('id:').min(4), runtimeId: z.string().min(1) })
+)
+
 export const WorktreeRemoveRequest = lazyZodSchema(() =>
   WorktreeRemove.or(
     WorktreeRemove.extend({
       hostId: OptionalExecutionHostId.unwrap(),
-      worktree: z.object({
-        selector: z.string().startsWith('id:').min(4),
-        receiptId: z.uuid().optional(),
-        runtimeId: z.string().min(1)
-      })
+      worktree: RuntimeWorktreeSelector.extend({ receiptId: z.uuid().optional() })
     })
   )
 )
@@ -184,6 +186,9 @@ export const WorktreePreviewNestedRemoval = lazyZodSchema(() =>
 
 export const WorktreeForceDeleteBranch = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    worktree: WorktreeSelector.shape.worktree.or(
+      RuntimeWorktreeSelector.extend({ cleanupId: z.uuid() })
+    ),
     hostId: OptionalExecutionHostId,
     branchName: z
       .unknown()

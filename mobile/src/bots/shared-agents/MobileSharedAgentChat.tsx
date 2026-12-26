@@ -5,7 +5,7 @@ import { useEffect, useMemo } from 'react'
 import { View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { isSharedBotNewChatId } from '../../../../src/shared/bots/shared-bot-hosts'
+import { isSharedBotNewChatId } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
@@ -17,7 +17,7 @@ import {
 import { useMobileSessionKeyboardLift } from '../../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
-import { botSessionStart } from '../bot-sheet-operations'
+import { botSessionStart } from '../core/bot-sheet-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import {
   MobileSharedAgentNavBar,

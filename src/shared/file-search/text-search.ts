@@ -1,4 +1,4 @@
-/** Share pure rg/git-grep construction and parsing across main/SSH relay so result handling cannot drift (docs/design/share-text-search.md).
+/** Share pure rg/git-grep construction and parsing across main/SSH relay so result handling cannot drift.
  * Callers own process execution and transport-specific path translation. */
 import {
   parseRipgrepMatchJson,
@@ -8,12 +8,7 @@ import { normalizeSearchResult } from './search-match-count'
 import { escapeRegex } from '../text/regex-escaping'
 import type { SearchFileResult, SearchOptions, SearchResult } from './code-search-types'
 import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumulator'
-import {
-  splitSearchGlobPatterns,
-  toGitGlobPathspecs,
-  toRgExcludeGlobs,
-  toRgIncludeGlobs
-} from './text-search-glob-patterns'
+import { toRgExcludeGlobs, toRgIncludeGlobs } from './text-search-glob-patterns'
 import {
   joinSearchRoot,
   normalizeRelativePath,
@@ -49,7 +44,7 @@ export type SearchOptionsLike = Pick<
   'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern'
 >
 
-/** Use target . with cwd at the search root so anchored globs match root-relative paths. */
+/** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
 export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
   const args: string[] = [
     '--no-config',
@@ -61,7 +56,11 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     ...(opts.wholeWord ? ['--word-regexp'] : []),
     ...ripgrepPatternModeArgs(query, opts.useRegex),
     ...toRgIncludeGlobs(opts.includePattern ?? '').flatMap((glob) => ['--glob', glob]),
-    ...toRgExcludeGlobs(opts.excludePattern ?? '').flatMap((glob) => ['--glob', glob]),
+    // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
+    ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.').flatMap((glob) => [
+      '--glob',
+      glob
+    ]),
     // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
     '--glob',
     '!{.git,.jj}',
@@ -138,54 +137,6 @@ export function ingestRgJsonLine(
   return 'continue'
 }
 
-export function buildGitGrepArgs(query: string, opts: SearchOptionsLike): string[] {
-  // Disable submodule recursion to avoid its conflict with --untracked; NUL delimiters disambiguate colons in filenames.
-  const gitArgs: string[] = [
-    '-c',
-    'submodule.recurse=false',
-    '-c',
-    'grep.column=false',
-    'grep',
-    '-n',
-    '-I',
-    '--null',
-    '--no-color',
-    '--untracked',
-    '--no-recurse-submodules',
-    ...(!opts.caseSensitive ? ['-i'] : []),
-    ...(opts.wholeWord ? ['-w'] : []),
-    opts.useRegex ? '--extended-regexp' : '--fixed-strings',
-    '-e',
-    query,
-    '--'
-  ]
-
-  let hasPathspecs = false
-  let hasIncludePathspecs = false
-  if (opts.includePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.includePattern, 'git')) {
-      const pathspecs = toGitGlobPathspecs(pat)
-      gitArgs.push(...pathspecs)
-      hasPathspecs ||= pathspecs.length > 0
-      hasIncludePathspecs ||= pathspecs.length > 0
-    }
-  }
-  if (opts.excludePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.excludePattern, 'git')) {
-      const pathspecs = toGitGlobPathspecs(pat, true)
-      gitArgs.push(...pathspecs)
-      hasPathspecs ||= pathspecs.length > 0
-    }
-  }
-  // Why: git grep needs a pathspec to search the working tree; '.' means everything under cwd.
-  if (opts.includePattern && !hasIncludePathspecs) {
-    gitArgs.push(':(top,literal).git')
-  } else if (!hasPathspecs) {
-    gitArgs.push('.')
-  }
-  return gitArgs
-}
-
 /** Locate all columns in git-grep’s line-level hits; incompatible ERE queries return null for whole-line highlighting. */
 export function buildSubmatchRegex(
   query: string,
@@ -221,21 +172,21 @@ export function ingestGitGrepLine(
   if (nullIdx === -1) {
     return 'continue'
   }
-  const relPath = normalizeRelativePath(line.substring(0, nullIdx), rootPath)
-  const rest = line.substring(nullIdx + 1)
+  const relPath = normalizeRelativePath(line.slice(0, nullIdx), rootPath)
+  const rest = line.slice(nullIdx + 1)
   const secondNullIdx = rest.indexOf('\0')
   let lineNumberText: string
   let lineContent: string
   if (secondNullIdx !== -1) {
-    lineNumberText = rest.substring(0, secondNullIdx)
-    lineContent = rest.substring(secondNullIdx + 1).replace(/\n$/, '')
+    lineNumberText = rest.slice(0, secondNullIdx)
+    lineContent = rest.slice(secondNullIdx + 1).replace(/\n$/, '')
   } else {
     const colonIdx = rest.indexOf(':')
     if (colonIdx === -1) {
       return 'continue'
     }
-    lineNumberText = rest.substring(0, colonIdx)
-    lineContent = rest.substring(colonIdx + 1).replace(/\n$/, '')
+    lineNumberText = rest.slice(0, colonIdx)
+    lineContent = rest.slice(colonIdx + 1).replace(/\n$/, '')
   }
   if (!/^\d+$/.test(lineNumberText)) {
     return 'continue'

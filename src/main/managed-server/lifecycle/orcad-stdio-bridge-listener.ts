@@ -24,7 +24,8 @@ type OrcadStdioBridgeChannelFactory = () => Promise<{
 export async function listenOrcadStdioBridge(
   options: PortForwardStartOptions,
   openChannel: OrcadStdioBridgeChannelFactory,
-  maxChannels = ORCAD_STDIO_BRIDGE_MAX_CHANNELS
+  maxChannels = ORCAD_STDIO_BRIDGE_MAX_CHANNELS,
+  onRefused?: (channel: RemoteCommandChannel) => void
 ): Promise<StartedPortForward> {
   const sockets = new Set<Socket>()
   const channels = new Set<RemoteCommandChannel>()
@@ -72,7 +73,7 @@ export async function listenOrcadStdioBridge(
     }
     channels.add(channel)
     channel.once('close', () => channels.delete(channel))
-    pipeSocketThroughBridge(socket, channel, mode, options.connectionId)
+    pipeSocketThroughBridge(socket, channel, mode, options.connectionId, onRefused)
   }
 
   // Why noDelay: bridged orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
@@ -135,7 +136,8 @@ function pipeSocketThroughBridge(
   socket: Socket,
   channel: RemoteCommandChannel,
   mode: OrcadStdioBridgeMode,
-  connectionId: string
+  connectionId: string,
+  onRefused?: (channel: RemoteCommandChannel) => void
 ): void {
   const decoder = new OrcadStdioBridgeDecoder(mode)
   // Refused dials close only their socket, matching forwarding-channel refusal.
@@ -144,6 +146,9 @@ function pipeSocketThroughBridge(
       console.warn(`[ssh] orca stdio bridge refused by host for ${connectionId}: ${signal}`)
       socket.destroy()
       closeChannel(channel)
+      if (signal === 'refused') {
+        onRefused?.(channel)
+      }
     }
   })
   decoder.on('error', (error) => {

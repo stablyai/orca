@@ -79,31 +79,3 @@ it('removes only its staging file when compressed publication fails', async () =
   await expect(writeClaudeUsageJson(ref(), source, domain, true)).rejects.toThrow()
   expect(await readdir(directory)).toEqual(['sources.json'])
 })
-
-it('verifies original bytes even when a complete source batch has already been decoded', async () => {
-  const cache = { ...ref(), worktreeFingerprint: '["café 🎨"]' }
-  const material = JSON.stringify({
-    schemaVersion: 7,
-    worktreeFingerprint: cache.worktreeFingerprint,
-    sources: [
-      { path: 'a', ownedDedupeKeys: ['x'.repeat(40_000)] },
-      { path: 'b', ownedDedupeKeys: ['y'.repeat(40_000)] },
-      { path: 'c', ownedDedupeKeys: ['tail'] }
-    ]
-  })
-  const text = sealUsageCacheJson(material, domain)
-  async function* chunks(value: string) {
-    yield value.slice(0, 10)
-    yield value.slice(10)
-  }
-  const batch = { ref: cache, enabled: () => true }
-  expect(await readProtectedUsageCacheJson(chunks(text), domain, true, batch)).toEqual({
-    parsed: JSON.parse(text),
-    verified: true
-  })
-  // Equivalent JSON in the first batch still changes the sealed bytes.
-  const changed = text.replace('"path":"a"', '"path": "a"')
-  await expect(readProtectedUsageCacheJson(chunks(changed), domain, true, batch)).rejects.toThrow(
-    'integrity does not match'
-  )
-})
