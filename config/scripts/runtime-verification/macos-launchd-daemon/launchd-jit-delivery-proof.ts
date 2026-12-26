@@ -8,7 +8,7 @@ import {
 } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
 import { findReadyMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { removeUnusedMacDaemonJitCopies } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-install'
-import { prestageDaemonJitRuntime } from '../../../../src/main/runtime/daemon-jit-delivery'
+import { prestageDaemonJitRuntime } from '../../../../src/main/bun-runtime/daemon-jit-delivery'
 import {
   fetchJitHelper,
   freshProfile,
