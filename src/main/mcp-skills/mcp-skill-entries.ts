@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { parse as parseYaml } from 'yaml'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { asPlainRecord } from '../../shared/validation/plain-record'
 
 export const MCP_SKILLS_EXTENSION = 'io.modelcontextprotocol/skills'
 const MAX_SKILL_BYTES = 16 * 1024 * 1024
@@ -27,13 +27,11 @@ export class McpSkillVerificationError extends Error {
   override name = 'McpSkillVerificationError'
 }
 
-export function record(value: unknown): Record<string, unknown> | null {
-  return isPlainRecord(value) ? value : null
-}
-
 export function stringRecord(value: unknown): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(record(value) ?? {}).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : []))
+    Object.entries(asPlainRecord(value) ?? {}).flatMap(([k, v]) =>
+      typeof v === 'string' ? [[k, v]] : []
+    )
   )
 }
 
@@ -52,7 +50,7 @@ function uriOf(value: unknown): string | null {
 }
 
 function resourceOf(value: unknown, root: string): McpSkillResource | null {
-  const entry = record(value)
+  const entry = asPlainRecord(value)
   const uri = uriOf(entry?.uri)
   const size = entry?.size
   return uri &&
@@ -108,9 +106,9 @@ function skillNameOf(uri: string, frontmatter: Record<string, unknown>): string 
 }
 
 export function mcpSkillEntryOf(value: unknown): McpSkillEntry | null {
-  const entry = record(value)
+  const entry = asPlainRecord(value)
   const uri = uriOf(entry?.uri)
-  const frontmatter = record(entry?.frontmatter)
+  const frontmatter = asPlainRecord(entry?.frontmatter)
   if (
     !uri ||
     !frontmatter ||
@@ -127,10 +125,11 @@ export function mcpSkillEntryOf(value: unknown): McpSkillEntry | null {
 }
 
 export function declaresMcpSkills(discovered: unknown): boolean {
-  const capabilities = record(record(discovered)?.capabilities)
-  const extensions = record(capabilities?.extensions)
+  const capabilities = asPlainRecord(asPlainRecord(discovered)?.capabilities)
+  const extensions = asPlainRecord(capabilities?.extensions)
   return (
-    record(capabilities?.resources) !== null && record(extensions?.[MCP_SKILLS_EXTENSION]) !== null
+    asPlainRecord(capabilities?.resources) !== null &&
+    asPlainRecord(extensions?.[MCP_SKILLS_EXTENSION]) !== null
   )
 }
 
@@ -143,7 +142,7 @@ function frontmatterOf(markdown: string): Record<string, unknown> | null {
     throw new McpSkillVerificationError('its SKILL.md frontmatter exceeds the 32 KiB size limit')
   }
   try {
-    return record(parseYaml(match[1], { maxAliasCount: 50, logLevel: 'error' }))
+    return asPlainRecord(parseYaml(match[1], { maxAliasCount: 50, logLevel: 'error' }))
   } catch {
     return null
   }

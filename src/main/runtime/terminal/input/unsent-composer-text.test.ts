@@ -42,7 +42,7 @@ class ComposerRuntime extends OrcaRuntimeService {
   async show(ptyId: string, agent: TuiAgent, screen: string): Promise<void> {
     this.registerPty(ptyId, 'wt-1')
     this.parts.records.ptysById.get(ptyId)!.launchAgent = agent
-    this.onPtyData(ptyId, screen, 1)
+    this.parts.ingestion.onPtyData(ptyId, screen, 1)
     await this.parts.screens.headlessTerminals.get(ptyId)!.writeChain
   }
 
@@ -111,7 +111,7 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     ['agy-ready', 'antigravity', capture('antigravity-1-4-11-ready-background-task')],
     ['no-composer', 'claude', 'plain output\r\n']
   ])
-  expect(shown.filter((ptyId) => panes.composerHoldsUnsentText(ptyId))).toEqual([
+  expect(shown.filter((ptyId) => panes.parts.input.composerHoldsUnsentText(ptyId))).toEqual([
     'claude-draft',
     'codex-tall-draft',
     'agy-draft'
@@ -129,7 +129,7 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   const wouldStop: [ptyId: string, stops: boolean][] = []
   vi.spyOn(panes.parts.restarts, 'restartAgentPaneInPlace').mockImplementation(
     async (ptyId, _session, stillCurrent, beforeStop) => {
-      panes.onPtyData(ptyId, ptyId === 'typed' ? CLAUDE_DRAFT : '\x1b[?2026h', 2)
+      panes.parts.ingestion.onPtyData(ptyId, ptyId === 'typed' ? CLAUDE_DRAFT : '\x1b[?2026h', 2)
       const current = await stillCurrent?.()
       wouldStop.push([ptyId, !!current && !!beforeStop?.(panes.parts.records.ptysById.get(ptyId)!)])
       return { ok: false, reason: 'busy' }

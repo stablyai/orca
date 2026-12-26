@@ -34,6 +34,7 @@ import type {
   CaptureStructuredAgentSessionPresentation,
   StructuredAgentSessionMutate
 } from '../session/structured/writes/use-structured-agent-session-mutate'
+import { shownQueuedMessages } from '../../../../../shared/agent-session/view/kept-chat-account-hooks'
 import { createQueueBatchCardSource } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
@@ -42,9 +43,9 @@ type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages
 type OptionalQueueControls = 'reorder' | 'steerInterrupts' | 'mailSteerInterrupts' | 'sendAll'
 export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
-  OptionalQueueControls | 'held' | 'pause'
+  OptionalQueueControls | 'held' | 'shown' | 'pause'
 > &
-  Partial<Pick<QueueController, OptionalQueueControls | 'held'>> & {
+  Partial<Pick<QueueController, OptionalQueueControls | 'held' | 'shown'>> & {
     pause: { reason: string } | null
   }
 
@@ -237,6 +238,11 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     [inFlight]
   )
 
+  const shown = useCallback(
+    (ids: ReadonlySet<string>) => shownQueuedMessages(queuedMessages, ids, sessionId),
+    [queuedMessages, sessionId]
+  )
+
   const clearCapable = !allCards.some(
     (card) => card.hold === 'sending' || inFlight.has(card.messageId)
   )
@@ -305,6 +311,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     ...queuedCommandStop(args, mail.cards, run),
     queueCapable: enabled,
     clearCapable,
+    shown,
     pause: mail.pause,
     resume,
     clear,

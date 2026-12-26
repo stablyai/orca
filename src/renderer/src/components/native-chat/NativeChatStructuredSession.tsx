@@ -2,7 +2,6 @@ import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
-import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
 import { NativeChatStructuredDockFooter } from './pane/dock/NativeChatStructuredDockFooter'
 import { NativeChatOrcaStopContext } from './messages/notices/native-chat-orca-stop-context'
 import { useNativeChatHandOff } from './pane/actions/use-native-chat-hand-off'
@@ -64,6 +63,11 @@ import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-acc
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { NativeChatKeptAccountDock } from '@/components/native-chat/host-access/NativeChatKeptAccountDock'
+import {
+  useKeptChatAccount,
+  useSessionWithoutKeptFailures
+} from '@/components/native-chat/host-access/use-kept-chat-account'
 import { NativeChatHostSetupContext } from '@/components/native-chat/host-access/native-chat-host-setup'
 import {
   NativeChatWorkerChipHost,
@@ -112,6 +116,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
   const hostHeld = hostSendGate.sendBlockedReason !== null
   const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
+  const kept = useKeptChatAccount({
+    target: props.target,
+    agent: activeAgent,
+    sessionId: props.sessionId,
+    queue: submits.queuedMessages
+  })
+  const transcript = useSessionWithoutKeptFailures(session, controller, kept)
   const promptResponse = useStructuredPromptResponseHold(submits.respond)
   const needsFailureFacts =
     submits.queuedMessages.cards.some((card) => card.state === 'returned') ||
@@ -223,7 +234,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
   const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
 
-  const { setup, notices } = useNativeChatStructuredPaneNotices({
+  const { setup, notices: paneNotices } = useNativeChatStructuredPaneNotices({
     props: activeProps,
     ownerWorktreeId,
     provisionalLaunch,
@@ -242,7 +253,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostNotice,
     kickoffSignIn: bot.signInOwed
   })
+  // The message box already speaks for the chat's own account, not the selected one.
+  const notices =
+    kept.covered.size > 0 ? paneNotices.filter(({ key }) => key !== 'availability') : paneNotices
   const usageProviderProps = {
+    kept,
     recovery: controller,
     pane: activeProps,
     directory: fileLinkContext,
@@ -305,7 +320,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   key={transcriptResetCount}
                                   paneKey={paneKey}
                                   ref={submits.messageListRef}
-                                  session={session}
+                                  session={transcript}
                                   journalItems={controller.journalItems}
                                   journalSubmissions={controller.submissions}
                                   journalLatestTurn={controller.latestTurn}
@@ -338,7 +353,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 </NativeChatContextClearFade>
               </NativeChatWorkerChipHost>
             </NativeChatDockTranscript>
-            <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
+            <NativeChatKeptAccountDock {...usageProviderProps}>
               {subagents.dock}
               <NativeChatPairedServerAskStack {...pairedAsks} />
               {composerShown ? null : <NativeChatPromptSlotNotices notices={notices} />}
@@ -374,6 +389,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 {...{ controller, pane: activeProps, transport, focusComposer }}
                 queue={{
                   controller: submits.queuedMessages,
+                  kept,
                   chatWorktreeId: ownerWorktreeId ?? null,
                   agentName: agentLabel,
                   statedFailures: startFailures,
@@ -397,7 +413,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 notices={notices}
                 messages={session.messages}
               />
-            </NativeChatUsageLimitActionsProvider>
+            </NativeChatKeptAccountDock>
           </NativeChatSubagentSheetLayer>
           {handOff.dialog}
           <NativeChatRewindDialogHost controller={controller.rewind.dialogController} />

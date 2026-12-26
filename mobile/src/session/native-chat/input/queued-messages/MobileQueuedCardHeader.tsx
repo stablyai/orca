@@ -17,6 +17,7 @@ export function MobileQueuedCardHeader({
   count,
   unsent,
   paused,
+  notSent = false,
   open,
   foldable,
   attention,
@@ -27,6 +28,8 @@ export function MobileQueuedCardHeader({
   count: number
   unsent?: boolean
   paused: boolean
+  /** No message here can be sent yet. */
+  notSent?: boolean
   open: boolean
   /** An inline editor, or an empty paused queue, keeps the card as it is. */
   foldable: boolean
@@ -64,9 +67,11 @@ export function MobileQueuedCardHeader({
   const reason = shownSendAll?.accessibilityHint
   const state = unsent
     ? t('chat.offlineQueue.unsent', 'Unsent')
-    : paused
-      ? t('chat.queuedMessages.pausedState', 'Paused')
-      : t('chat.queuedMessages.queuedState', 'Queued')
+    : notSent
+      ? t('chat.sharedHeld.notSent', 'Not sent')
+      : paused
+        ? t('chat.queuedMessages.pausedState', 'Paused')
+        : t('chat.queuedMessages.queuedState', 'Queued')
   const countLabel =
     count === 1
       ? t('chat.queuedMessages.queuedCount_one', '{{count}} queued message', { count })
@@ -86,7 +91,7 @@ export function MobileQueuedCardHeader({
           testID="queued-fold-toggle"
           disabled={!foldable}
           accessibilityRole={foldable ? 'button' : undefined}
-          accessibilityLabel={unsent ? `${state}, ${count}` : summary}
+          accessibilityLabel={unsent || notSent ? `${state}, ${count}` : summary}
           accessibilityState={foldable ? { expanded: open } : undefined}
           // react-native-web maps aria-expanded but not accessibilityState.expanded.
           aria-expanded={foldable ? open : undefined}

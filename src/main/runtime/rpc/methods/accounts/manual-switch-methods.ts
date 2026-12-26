@@ -24,6 +24,7 @@ export const ACCOUNT_SELECTION_METHODS = [
   defineMethod({
     name: 'accounts.selectClaude',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: params.SelectClaudeAccountParams,
     handler: async ({ accountId, ...options }, ctx) =>
       desktopSelection(
@@ -36,6 +37,7 @@ export const ACCOUNT_SELECTION_METHODS = [
     // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
     name: 'accounts.selectCodexForTarget',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: params.SelectCodexAccountForTargetParams,
     handler: async (params, ctx) =>
       desktopSelection(
