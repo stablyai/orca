@@ -1,3 +1,10 @@
+import { readCachedRemoteVerbose } from '../../../git/remotes/remote-verbose-cache'
+import {
+  isLocalFilesystemRemote,
+  normalizeGitRemoteUrl,
+  parseGitRemoteVerboseOutput
+} from '#shared/git/remotes/git-remote-identity'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import type {
@@ -179,8 +186,9 @@ export class RuntimeGitHubRepositoryQueryCommands {
   /** The GitHub repo the project's issues live in, by its issue source setting; null when unknown. */
   async getRepoIssueSource(
     repoSelector: RuntimeRepoSelector,
-    preference?: IssueSourcePreference
-  ): Promise<GitHubOwnerRepo | null> {
+    preference?: IssueSourcePreference,
+    confirmNoGitHubRemote = false
+  ): Promise<GitHubOwnerRepo | 'no-github-remote' | null> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const options = { ...this.deps.getLocalGitArgs(repo)[0], admissionTier: 'background' as const }
     await assertWslUncPathRunning(repo.path, options.wslDistro)
@@ -191,6 +199,27 @@ export class RuntimeGitHubRepositoryQueryCommands {
       options,
       { requireVerifiedProbe: true }
     )
+    if (!source && confirmNoGitHubRemote && !getRepoRoutingConnectionId(repo)) {
+      const output = await readCachedRemoteVerbose(repo.path, options)
+      const remotes = parseGitRemoteVerboseOutput(output)
+      const excluded =
+        remotes.length > 0 &&
+        remotes.every(({ url }) => {
+          if (isLocalFilesystemRemote(url) || !url.includes(':') || /^file:\/\//i.test(url)) {
+            return true
+          }
+          // An SSH alias can point at an entirely different host.
+          if (!/^https?:\/\//i.test(url)) {
+            return false
+          }
+          const host = normalizeGitRemoteUrl(url)?.split('/')[0]
+          const forge = host && getPublicForgeProviderForHost(host)
+          return forge && forge !== 'github'
+        })
+      if (!output.trim() || excluded) {
+        return 'no-github-remote'
+      }
+    }
     return source
   }
 

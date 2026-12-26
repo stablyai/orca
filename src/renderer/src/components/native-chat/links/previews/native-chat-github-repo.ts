@@ -51,41 +51,40 @@ function readCachedOriginKey(repo: Repo | null): string | null {
 }
 
 type ReferenceSourceLookup = {
-  originKey: string
+  originKey: string | null
   expiresAt: number
   /** Undefined means the read failed and can be retried. */
   request: Promise<string | null | undefined>
 }
 
-const ISSUE_SOURCE_TTL_MS = 30_000
+export const ISSUE_SOURCE_TTL_MS = 30_000
 const issueSourceLookups = new WeakMap<Repo, ReferenceSourceLookup>()
 
-function resolveReferenceSource(repo: Repo, originKey: string): Promise<string | null | undefined> {
+function requestIssueSource(
+  repo: Repo,
+  originKey: string | null
+): Promise<string | null | undefined> {
   const lookup = issueSourceLookups.get(repo)
   if (lookup?.originKey === originKey && lookup.expiresAt > Date.now()) {
     return lookup.request
   }
   const authority = parseHostAuthorityKey(githubPreviewRepoAuthorityKey(repo))
   if (!authority) {
-    return Promise.resolve(null)
+    return Promise.resolve(undefined)
   }
   const { target, at } = hostRouteForAuthority(authority)
   const request = callRuntimeRpc(
     target,
     'github.repoIssueSource',
-    { repo: `id:${repo.id}`, repoHostId: at, preference: repo.issueSourcePreference ?? 'auto' },
+    { repo: `id:${repo.id}`, repoHostId: at, confirmNoGitHubRemote: true },
     { background: true, timeoutMs: 30_000 }
   )
-    .then((source) => (source ? githubRepoIdentityKey(source) : null))
-    .catch((error: unknown) => {
-      // Older mobile peers may deny an unknown method at their allowlist.
-      if (
-        error instanceof RuntimeRpcCallError &&
-        (error.code === 'method_not_found' || error.code === 'forbidden')
-      ) {
-        return repoUpstreamIdentityKey(repo, originKey) ?? originKey
+    .then((source) => {
+      // A null alone can also mean signed out, including on an older runtime.
+      if (source === 'no-github-remote') {
+        return null
       }
-      return undefined
+      return source ? githubRepoIdentityKey(source) : undefined
     })
     .finally(() => {
       entry.expiresAt = Date.now() + ISSUE_SOURCE_TTL_MS
@@ -93,6 +92,24 @@ function resolveReferenceSource(repo: Repo, originKey: string): Promise<string |
   const entry = { originKey, expiresAt: Infinity, request }
   issueSourceLookups.set(repo, entry)
   return request
+}
+
+// A short link may use only the owning runtime's verified answer, never preview aliases.
+export function verifiedProjectSource(repo: Repo) {
+  return requestIssueSource(repo, readCachedOriginKey(repo)).catch(() => undefined)
+}
+
+function resolveReferenceSource(repo: Repo, originKey: string) {
+  return requestIssueSource(repo, originKey).catch((error: unknown) => {
+    // Older mobile peers may deny an unknown method at their allowlist.
+    if (
+      error instanceof RuntimeRpcCallError &&
+      (error.code === 'method_not_found' || error.code === 'forbidden')
+    ) {
+      return repoUpstreamIdentityKey(repo, originKey) ?? originKey
+    }
+    return undefined
+  })
 }
 
 type NativeChatRepoState = Pick<

@@ -163,22 +163,78 @@ function endsInsideRawAnchor(html: string, inside: boolean): boolean {
   return insideAnchor
 }
 
+export type GitHubProjectReferences = {
+  repos: readonly GitHubRepoReference[]
+  complete: boolean
+  owner?: string | null
+}
+
+type ReferenceOptions = {
+  projectRepos?: GitHubProjectReferences
+  linkQualified?: boolean
+}
+
+const REPO_NAME_CHAR = /[A-Za-z0-9_.-]/
+
+function repoNamed(
+  name: string,
+  defaultRepo: GitHubRepoReference | null,
+  projects: GitHubProjectReferences
+): GitHubRepoReference | null {
+  const key = name.toLowerCase()
+  const owner = (projects.owner === undefined ? defaultRepo?.owner : projects.owner)?.toLowerCase()
+  let match: GitHubRepoReference | null = null
+  let ambiguous = false
+  for (const project of projects.repos) {
+    if (project.repo.toLowerCase() !== key) {
+      continue
+    }
+    // Enterprise hosts count towards ambiguity but aren't targets of short links.
+    if (project.host) {
+      ambiguous = true
+      continue
+    }
+    const candidate = project.owner.toLowerCase()
+    if (candidate === owner) {
+      return project
+    }
+    if (match && candidate !== match.owner.toLowerCase()) {
+      ambiguous = true
+    }
+    match = project
+  }
+  return projects.complete && !ambiguous ? match : null
+}
+
 function splitGitHubReferenceText(
   value: string,
-  defaultRepo: GitHubRepoReference | null
+  defaultRepo: GitHubRepoReference | null,
+  options: ReferenceOptions
 ): MarkdownNode[] {
   const parts: MarkdownNode[] = []
   let cursor = 0
 
   for (const match of value.matchAll(GITHUB_REFERENCE_PATTERN)) {
-    const label = match[0]
-    const index = match.index ?? 0
-    if (isEmbeddedGitHubReference(value, index, index + label.length)) {
+    const end = match.index + match[0].length
+    let index = match.index
+    let target = defaultRepo
+    if (match[1] && options.linkQualified === false) {
+      continue
+    }
+    if (!match[1] && options.projectRepos) {
+      while (index > cursor && REPO_NAME_CHAR.test(value[index - 1] ?? '')) {
+        index--
+      }
+      if (index < match.index) {
+        target = repoNamed(value.slice(index, match.index), defaultRepo, options.projectRepos)
+      }
+    }
+    if (isEmbeddedGitHubReference(value, index, end)) {
       continue
     }
 
-    const owner = match[1] ?? defaultRepo?.owner
-    const repo = match[2] ?? defaultRepo?.repo
+    const owner = match[1] ?? target?.owner
+    const repo = match[2] ?? target?.repo
     const number = match[3]
     if (!owner || !repo || !number) {
       continue
@@ -190,13 +246,15 @@ function splitGitHubReferenceText(
     parts.push({
       type: 'link',
       // A qualified ref names a repo on the project's own host, as on GitHub's own pages.
-      url: createGitHubIssueUrl(owner, repo, number, defaultRepo?.host),
+      url: createGitHubIssueUrl(owner, repo, number, target?.host),
       title: null,
       // Lets chat tell a `#123` it linked from one the author linked.
-      ...(match[1] === undefined ? { data: { hProperties: { dataGithubRef: 'bare' } } } : {}),
-      children: [{ type: 'text', value: label }]
+      ...(match[1] === undefined && index === match.index
+        ? { data: { hProperties: { dataGithubRef: 'bare' } } }
+        : {}),
+      children: [{ type: 'text', value: value.slice(index, end) }]
     })
-    cursor = index + label.length
+    cursor = end
   }
 
   if (cursor === 0) {
@@ -211,7 +269,8 @@ function splitGitHubReferenceText(
 function walkGitHubReferences(
   node: MarkdownNode,
   defaultRepo: GitHubRepoReference | null,
-  insideRawAnchor: boolean
+  insideRawAnchor: boolean,
+  options: ReferenceOptions
 ): boolean {
   if (
     !node.children ||
@@ -229,14 +288,14 @@ function walkGitHubReferences(
     // Text an earlier pass drew as something else, such as a mention chip, stays as drawn.
     if (!insideAnchor && child.type === 'text' && child.value && child.data === undefined) {
       // Agent replies can contain thousands of issue refs; append iteratively to avoid V8’s argument limit.
-      for (const part of splitGitHubReferenceText(child.value, defaultRepo)) {
+      for (const part of splitGitHubReferenceText(child.value, defaultRepo, options)) {
         nextChildren.push(part)
       }
     } else {
       if (trackRawAnchors && child.type === 'html' && child.value !== undefined) {
         insideAnchor = endsInsideRawAnchor(child.value, insideAnchor)
       } else if (INLINE_PHRASING_WRAPPERS.has(child.type)) {
-        insideAnchor = walkGitHubReferences(child, defaultRepo, insideAnchor)
+        insideAnchor = walkGitHubReferences(child, defaultRepo, insideAnchor, options)
       } else if (
         trackRawAnchors &&
         (child.type === 'link' ||
@@ -247,7 +306,7 @@ function walkGitHubReferences(
         insideAnchor = false
       } else {
         // Raw HTML anchors only track within inline phrasing; block containers never inherit across boundaries.
-        walkGitHubReferences(child, defaultRepo, false)
+        walkGitHubReferences(child, defaultRepo, false, options)
       }
       nextChildren.push(child)
     }
@@ -257,11 +316,12 @@ function walkGitHubReferences(
   return insideAnchor
 }
 
-/** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place; a null
+/** Turns `#123`, `owner/repo#123` and known `repo#123` in an mdast tree's text into issue links, in place; a null
  *  `defaultRepo` leaves bare `#123` as text. */
 export function linkGitHubReferences(
   node: MarkdownNode,
-  defaultRepo: GitHubRepoReference | null
+  defaultRepo: GitHubRepoReference | null,
+  options: ReferenceOptions = {}
 ): void {
-  walkGitHubReferences(node, defaultRepo, false)
+  walkGitHubReferences(node, defaultRepo, false, options)
 }

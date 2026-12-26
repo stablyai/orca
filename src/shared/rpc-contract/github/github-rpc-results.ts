@@ -54,7 +54,7 @@ export type GitHubRpcResults = {
   'github.project.viewTable': GetProjectViewTableResult
   'github.rateLimit': GetRateLimitResult
   'github.removePRReviewers': GitHubActionResult
-  'github.repoIssueSource': GitHubRepositoryIdentity | null
+  'github.repoIssueSource': GitHubRepositoryIdentity | 'no-github-remote' | null
   'github.repoSlug': GitHubRepositoryIdentity | null
   'github.requestPRReviewers': GitHubActionResult
   'github.rerunPRChecks': GitHubRerunPRChecksResult

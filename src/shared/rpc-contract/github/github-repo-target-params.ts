@@ -16,7 +16,10 @@ export const RepoWithHost = lazyZodSchema(() =>
 )
 
 export const GitHubRepoIssueSource = lazyZodSchema(() =>
-  RepoWithHost.extend({ preference: z.enum(['auto', 'origin', 'upstream']).optional() })
+  RepoWithHost.extend({
+    preference: z.enum(['auto', 'origin', 'upstream']).optional(),
+    confirmNoGitHubRemote: OptionalBoolean
+  })
 )
 
 /** `repo.issueCommandRead`: `wakeWslDistro` marks a launch, which may start a stopped WSL distro; older hosts drop it. */

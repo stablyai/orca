@@ -4,10 +4,12 @@ import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-r
 import { listCachedRemoteNames, type RemoteNameListingGitOptions } from './remote-name-listing'
 import { readCachedRemoteVerbose } from './remote-verbose-cache'
 
+type StandInOptions = RemoteNameListingGitOptions & { requireVerifiedProbe?: boolean }
+
 async function readOriginStandInRemoteName(
   repoPath: string,
   connectionId: string | null | undefined,
-  localGitOptions: RemoteNameListingGitOptions
+  localGitOptions: StandInOptions
 ): Promise<string | null> {
   if (connectionId) {
     return null
@@ -19,6 +21,9 @@ async function readOriginStandInRemoteName(
     ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {})
   }
   const names = await listCachedRemoteNames(repoPath, connectionId, routedListingOptions)
+  if (!names && localGitOptions.requireVerifiedProbe) {
+    throw new Error('Remote names are unavailable.')
+  }
   if (!names?.some((name) => name !== 'origin' && name !== 'upstream')) {
     return null
   }
@@ -29,6 +34,9 @@ async function readOriginStandInRemoteName(
     })
     return deriveOriginStandInRemoteName(stdout)
   } catch {
+    if (localGitOptions.requireVerifiedProbe) {
+      throw new Error('Remote details are unavailable.')
+    }
     return null
   }
 }
@@ -37,7 +45,7 @@ async function readOriginStandInRemoteName(
 export async function resolveOriginWithStandIn<T>(
   repoPath: string,
   connectionId: string | null | undefined,
-  localGitOptions: RemoteNameListingGitOptions,
+  localGitOptions: StandInOptions,
   resolveRemote: (remoteName: string) => Promise<T | null>
 ): Promise<T | null> {
   const origin = await resolveRemote('origin')
