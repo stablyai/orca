@@ -261,6 +261,10 @@
       "title": "Shared links",
       "bots": "Bots",
       "description": "Links you’ve published."
+    },
+    "nativeChat": {
+      "showContextLeft": "Show remaining context",
+      "contextLeftDescription": "Appears in the message box near the context limit. Saved on this device."
     }
   },
   "common": {

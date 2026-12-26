@@ -30,7 +30,6 @@ export type MobileNativeChatContext = {
   onCompact?: () => void
 }
 
-/** The context line is showing, which keeps the composer whole so its warning and Compact stay in view. */
 export function mobileNativeChatContextNearLimit(
   usage: NativeChatContextUsageSummary | null
 ): boolean {
@@ -114,7 +113,7 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  if (!usage || !mobileNativeChatContextNearLimit(usage)) {
+  if (!usage) {
     return null
   }
   const { filled } = contextUsageRingReadout(usage)

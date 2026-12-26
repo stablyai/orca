@@ -17,6 +17,7 @@ import { MobileNativeChatComposerModeRow } from './field/MobileNativeChatCompose
 import { MobileNativeChatComposerAttachments } from './attachments/MobileNativeChatComposerAttachments'
 import type { PendingNativeChatFile } from './attachments/mobile-native-chat-file-attachment'
 import { MobileNativeChatComposerAttachButton } from './attachments/MobileNativeChatComposerAttachButton'
+import { useShowNativeChatContextLeft } from '../preferences/native-chat-context-left'
 import { useMobileNativeChatPickerPresentation } from '../input/session-options/use-mobile-native-chat-picker-presentation'
 import type { PendingNativeChatImage } from './attachments/mobile-native-chat-image-attachment'
 import { mobileNativeChatComposerPasteHandler } from './attachments/mobile-native-chat-composer-paste'
@@ -254,6 +255,8 @@ export function MobileNativeChatComposer({
     />
   ) : null
   const dictationFailed = useMobileNativeChatDictationFailed()
+  const showContextLine =
+    useShowNativeChatContextLeft() && mobileNativeChatContextNearLimit(modes.context.usage)
   const composerIdle =
     !editSession &&
     value === '' &&
@@ -263,11 +266,7 @@ export function MobileNativeChatComposer({
     suggestions.length === 0
   // Idle and empty, the composer is one pill; focus, a draft, an attachment, an open picker or a context warning keeps it whole.
   const collapsed =
-    composerIdle &&
-    !focused &&
-    !dictationFailed &&
-    pickerState[0] == null &&
-    !mobileNativeChatContextNearLimit(modes.context.usage)
+    composerIdle && !focused && !dictationFailed && pickerState[0] == null && !showContextLine
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
   const fieldPlaceholder =
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
@@ -308,7 +307,7 @@ export function MobileNativeChatComposer({
             style={[styles.barContent, collapsed && styles.barContentPill]}
             onLayout={collapse.onContentLayout}
           >
-            {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
+            {showContextLine ? <MobileNativeChatContextLimitLine {...modes.context} /> : null}
             <MobileNativeChatComposerAttachments
               {...{ images: attachments, files, imageSource }}
               onRemoveImage={readOnly || editSession?.locked ? undefined : onRemoveAttachment}
