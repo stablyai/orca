@@ -64,7 +64,7 @@ export class RuntimeAccountController {
   private services: RuntimeAccountServices | null = null
   readonly onRateLimits = new Set<(service: RateLimitService) => void>()
   private commitMessageAgentEnvironment: CommitMessageAgentEnvironmentResolvers | null = null
-  private readonly hostAccounts = new HostAccountLaunchEnvState(() => this.services !== null)
+  readonly hostAccounts = new HostAccountLaunchEnvState(() => this.services !== null)
 
   constructor(
     private readonly onClaudeAccountSelected: ClaudeAccountSelectedHandler = async () => undefined

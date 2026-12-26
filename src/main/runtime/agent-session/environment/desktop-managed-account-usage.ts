@@ -42,6 +42,8 @@ export class DesktopManagedAccountUsage implements Pick<
 
   constructor(
     private readonly launchEnv: () => HostAccountLaunchEnv | null,
+    /** The desktop's "Check Claude usage" switch covers this host too. */
+    private readonly mayReadClaude: () => boolean,
     private readonly networkProxySettings: () => NetworkProxySettings
   ) {}
 
@@ -82,11 +84,6 @@ export class DesktopManagedAccountUsage implements Pick<
         this.reading.delete(provider)
       })
     return true
-  }
-
-  /** The desktop's "Check Claude usage" switch covers this host too. */
-  private mayReadClaude(): boolean {
-    return this.launchEnv()?.readsClaudeUsage === true
   }
 
   private slot(provider: Provider): Slot | null {

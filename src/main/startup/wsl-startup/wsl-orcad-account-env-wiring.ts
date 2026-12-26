@@ -62,7 +62,6 @@ export function installWslOrcadAccountShim(store: Pick<Store, 'getSettings'>): v
         getSelectedCodexAccountIdForTarget(settings, target)
       )
     },
-    readsClaudeUsage: () => store.getSettings().claudeOAuthUsageEnabled !== false,
     accountNotApplied: oncePerDistro(broadcastAccountNotApplied)
   })
 }

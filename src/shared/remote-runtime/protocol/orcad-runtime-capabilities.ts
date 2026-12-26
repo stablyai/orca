@@ -24,7 +24,7 @@ export const ORCAD_MIGRATION_BLOB_CHANNEL_RUNTIME_CAPABILITY = 'orcad.migration-
 // Push desktop-owned host accounts (WSL) only to hosts supporting accounts.setHostLaunchEnv.
 export const HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY = 'accounts.host-launch-env.v1' as const
 
-// accounts.setHostLaunchEnv accepts readsClaudeUsage; an older host refuses the whole push over it.
+// accounts.setHostClaudeUsageReads exists: the host reads Claude usage only while its desktop allows it.
 export const HOST_CLAUDE_USAGE_READS_RUNTIME_CAPABILITY =
   'accounts.host-claude-usage-reads.v1' as const
 

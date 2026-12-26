@@ -51,9 +51,9 @@ async function limitedChatOnWslHost(readsClaudeUsage: boolean) {
   runtime.setHostAccountLaunchEnv({
     wslDistro: 'Ubuntu',
     claude: { CLAUDE_CONFIG_DIR: HOME },
-    terminal: {},
-    readsClaudeUsage
+    terminal: {}
   })
+  runtime.setHostClaudeUsageReads(readsClaudeUsage)
   const accountHome = () => ({ variable: 'CLAUDE_CONFIG_DIR' as const, path: HOME })
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
@@ -113,13 +113,4 @@ it('never reads Claude usage from a WSL host when its desktop turned that off', 
   await pass(RESET + 20_000)
   await eventually(async () => expect(await pass(RESET + 200_000)).toHaveLength(1))
   expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
-})
-
-it('leaves the usage permission out of what a restarted WSL host starts from', () => {
-  const runtime = new OrcaRuntimeService(partialRuntimeStore())
-  const saved: unknown[] = []
-  runtime.restoreHostAccountLaunchEnv(null, (launchEnv) => saved.push(launchEnv))
-  const accounts = { wslDistro: 'Ubuntu', claude: { CLAUDE_CONFIG_DIR: HOME }, terminal: {} }
-  runtime.setHostAccountLaunchEnv({ ...accounts, readsClaudeUsage: true })
-  expect(saved).toEqual([accounts])
 })

@@ -145,7 +145,11 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
         ? isWslGuestProcessAsync().then((wsl) => (agyHost = !wsl))
         : Promise.resolve(agyHost)
     const pushedAccounts = () => this.accounts.pushedHostAccounts()
-    const desktopManagedUsage = new DesktopManagedAccountUsage(pushedAccounts, settings)
+    const desktopManagedUsage = new DesktopManagedAccountUsage(
+      pushedAccounts,
+      this.accounts.hostAccounts.mayReadClaudeUsage,
+      settings
+    )
     const sources = usageLimitAccountSources({
       rateLimits: () =>
         this.accounts.usageRateLimits() ?? (pushedAccounts() ? desktopManagedUsage : null),

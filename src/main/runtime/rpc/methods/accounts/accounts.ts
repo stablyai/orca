@@ -29,7 +29,7 @@ import {
   HostAccountSignInFlowParams,
   HostAccountSignInCodeParams
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import { HostAccountLaunchEnvParams } from '../../../../../shared/agent-launch/startup/host-account-launch-env'
+import { OWNING_DESKTOP_ACCOUNT_METHODS } from './owning-desktop-account-methods'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
@@ -119,19 +119,6 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     params: ContinueLimitedAgentsParams,
     handler: (params, { runtime }) => usageLimitedAgents(runtime, params, params)
-  }),
-  // Only the owning desktop pushes this host's account launch environment, including WSL.
-  defineMethod({
-    name: 'accounts.setHostLaunchEnv',
-    ...notShared('accounts-admin'),
-    params: HostAccountLaunchEnvParams,
-    handler: async (params, { runtime, clientKind }) => {
-      if (clientKind === 'mobile') {
-        throw new Error('Only the Orca desktop that owns this host can set its accounts.')
-      }
-      runtime.setHostAccountLaunchEnv(params)
-      return {}
-    }
   }),
   // Local only: sign-in opens claude auth login on the execution host.
   defineMethod({
@@ -297,14 +284,12 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   })
 ]
 
-// The desktop's launch-env push and unsubscribes never touch the account services.
-const ACCOUNT_SERVICE_FREE_METHODS: ReadonlySet<string> = new Set([
-  'accounts.setHostLaunchEnv',
-  'accounts.unsubscribe'
-])
-
-export const ACCOUNT_METHODS = ACCOUNT_METHOD_DEFINITIONS.map((method) =>
-  ACCOUNT_SERVICE_FREE_METHODS.has(method.name)
-    ? method
-    : { ...method, requires: ['accounts'] satisfies OrcadFeature[] }
-)
+export const ACCOUNT_METHODS = [
+  ...OWNING_DESKTOP_ACCOUNT_METHODS,
+  // Unsubscribing never touches the account services.
+  ...ACCOUNT_METHOD_DEFINITIONS.map((method) =>
+    method.name === 'accounts.unsubscribe'
+      ? method
+      : { ...method, requires: ['accounts'] satisfies OrcadFeature[] }
+  )
+]

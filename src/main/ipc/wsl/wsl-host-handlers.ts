@@ -45,11 +45,10 @@ import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-con
 import { retireRemovedRuntimeEnvironment } from '../runtime-environments/catalog/runtime-environment-removal-cleanup'
 import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
 import { reconcileWslHostBridgePorts } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import { changesWslHostAccounts } from '../../wsl/orcad/wsl-orcad-host-account-push'
 import {
   addWslHostThenSeedPermission,
-  pushHostAccounts,
-  pushHostChatAutoName,
+  pushChangedDesktopSettings,
+  pushDesktopSettings,
   seedHostPermission
 } from './wsl-host-desktop-settings-push'
 import { wslHostConnectOptions } from '../../wsl/host-lifecycle/wsl-host-connect-request'
@@ -95,8 +94,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       void getRuntimeEnvironmentStatus(args.getUserDataPath(), environmentId, undefined, {
         reconnect: true
       }).catch(() => {})
-      pushHostAccounts(args.getUserDataPath, environmentId, distro)
-      pushHostChatAutoName(args.getUserDataPath, environmentId, args.store)
+      pushDesktopSettings(args.getUserDataPath, { environmentId, distro }, args.store)
       void automationWake?.learn(environmentId)
       void retryWslMoveRewriteOnHostReady(args.getUserDataPath(), environmentId).catch(() => {})
       lookForLegacyWslAuthLater(distro, () => created.isConnected(environmentId))
@@ -167,20 +165,9 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
     wireWslNodeRuntimePrefetch({ store: args.store, userDataPath: args.getUserDataPath() })
   }
   args.store.onSettingsChanged((updates, settings) => {
-    const ready = (): ReturnType<typeof created.getStatuses> =>
-      created.getStatuses().filter((status) => status.state === 'ready')
-    if (changesWslHostAccounts(updates)) {
-      for (const status of ready()) {
-        pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
-      }
-    }
-    if (
-      'nativeChatAutoName' in updates ||
-      'antigravityChatNaming' in updates ||
-      'sourceControlAi' in updates
-    ) {
-      for (const status of ready()) {
-        pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
+    for (const status of created.getStatuses()) {
+      if (status.state === 'ready') {
+        pushChangedDesktopSettings(updates, args.getUserDataPath, status, args.store)
       }
     }
     if ('experimentalWslHosts' in updates) {

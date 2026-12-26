@@ -88,6 +88,7 @@ export type RuntimeServiceCommandSurface = {
   removeDataAccount: RuntimeAccountController['removeData']
   onAccountsChanged: RuntimeAccountController['onChanged']
   setHostAccountLaunchEnv: RuntimeAccountController['setHostLaunchEnv']
+  setHostClaudeUsageReads: RuntimeAccountController['hostAccounts']['setClaudeUsageReads']
   restoreHostAccountLaunchEnv: RuntimeAccountController['restoreHostLaunchEnv']
   listMobileSpeechModels: RuntimeMobileSpeechCatalog['list']
   downloadMobileSpeechModel: RuntimeMobileSpeechCatalog['download']
@@ -226,6 +227,7 @@ export function installRuntimeServiceCommandSurface(
     removeDataAccount: accounts.removeData.bind(accounts),
     onAccountsChanged: accounts.onChanged.bind(accounts),
     setHostAccountLaunchEnv: accounts.setHostLaunchEnv.bind(accounts),
+    setHostClaudeUsageReads: accounts.hostAccounts.setClaudeUsageReads.bind(accounts.hostAccounts),
     restoreHostAccountLaunchEnv: accounts.restoreHostLaunchEnv.bind(accounts),
     listMobileSpeechModels: (params) =>
       speechOwners.loadMobileSpeech().then((speech) => speech.list(params)),
