@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getProxyBypassRulesFromEnvironment, getProxyUrlFromEnvironment } from './network-proxy'
+import {
+  buildConfiguredProxyEnv,
+  getProxyBypassRulesFromEnvironment,
+  getProxyUrlFromEnvironment
+} from './network-proxy'
 
 describe('getProxyUrlFromEnvironment', () => {
   it('reads a scheme-less proxy value as the same HTTP proxy as its http:// spelling', () => {
@@ -24,6 +28,20 @@ describe('getProxyUrlFromEnvironment', () => {
       value: 'http://proxy.corp:3128'
     })
     expect(getProxyUrlFromEnvironment({ HTTPS_PROXY: '   ' })).toEqual({ ok: true, value: '' })
+  })
+})
+
+describe('buildConfiguredProxyEnv', () => {
+  it('names a default port, which curl and git would otherwise read as 1080', () => {
+    for (const [saved, expected] of [
+      ['http://user:pw@proxy.corp:80', 'http://user:pw@proxy.corp:80'],
+      ['http://[::1]', 'http://[::1]:80'],
+      ['https://proxy.corp', 'https://proxy.corp:443'],
+      ['http://proxy.corp:3128', 'http://proxy.corp:3128'],
+      ['socks5://proxy.corp', 'socks5://proxy.corp']
+    ]) {
+      expect(buildConfiguredProxyEnv({ httpProxyUrl: saved }).https_proxy).toBe(expected)
+    }
   })
 })
 

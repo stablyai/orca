@@ -6,7 +6,8 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 import {
   normalizeProxyUrl,
   PROXY_ENV_KEYS,
-  withDefaultHttpProxyScheme
+  withDefaultHttpProxyScheme,
+  withExplicitProxyPort
 } from '../../../shared/network/network-proxy'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import type { WslResult, WslSpec } from '../execution/wsl-runner'
@@ -139,8 +140,9 @@ export function rewriteEnvLoopbackProxyUrls(
   for (const { key, parsed } of loopbackEntries) {
     parsed.hostname = host
     const normalized = normalizeProxyUrl(parsed.toString())
-    if (normalized.ok && normalized.value && normalized.value !== next[key]) {
-      next[key] = normalized.value
+    const proxyUrl = withExplicitProxyPort(normalized.value)
+    if (proxyUrl && proxyUrl !== next[key]) {
+      next[key] = proxyUrl
       changed = true
     }
   }
