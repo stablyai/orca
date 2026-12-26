@@ -14,7 +14,7 @@ import {
   NativeChatViewTabContext
 } from '../pane/ownership/native-chat-view-memory'
 import {
-  aggregateAsyncQuestions,
+  aggregateAsyncQuestionsWithSteps,
   newestShownAsyncQuestionRow,
   scanPendingAsks
 } from '../../../../../shared/native-chat/input/native-chat-ask'
@@ -129,9 +129,9 @@ export function useNativeChatAsyncQuestions({
       ),
     [scan, awaiting, settled, structure, skippedThrough]
   )
-  const promptForQueue = useCallback(
+  const aggregateForQueue = useCallback(
     (texts?: readonly string[]) =>
-      aggregateAsyncQuestions(
+      aggregateAsyncQuestionsWithSteps(
         contributors,
         sourceScope,
         hidden,
@@ -139,7 +139,14 @@ export function useNativeChatAsyncQuestions({
       ),
     [contributors, sourceScope, hidden, heldSteers]
   )
-  const prompt = useMemo(() => promptForQueue(queuedTexts), [promptForQueue, queuedTexts])
+  const promptForQueue = useCallback(
+    (texts?: readonly string[]) => aggregateForQueue(texts).prompt,
+    [aggregateForQueue]
+  )
+  const { prompt, stepForRow } = useMemo(
+    () => aggregateForQueue(queuedTexts),
+    [aggregateForQueue, queuedTexts]
+  )
   useEffect(() => {
     const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors, structure) : ''
     if (text || (scan && !prompt)) {
@@ -170,6 +177,7 @@ export function useNativeChatAsyncQuestions({
     heldSteers,
     blocking: scan?.blocking ?? null,
     dismiss,
+    stepForRow,
     ownerKey: JSON.stringify([scopeKey, viewKey])
   }
 }

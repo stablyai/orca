@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
-/** Without an item: the chat's newest output. */
-export type BotLinkTarget = { sessionId: string; itemId?: string }
+/** Without an item: the chat's newest output. `asyncItemId` is the async question row to open. */
+export type BotLinkTarget = { sessionId: string; itemId?: string; asyncItemId?: string }
 
 /** Scroll once; the selected pending prompt stays selected until it resolves. */
 export const useBotLinkItemTarget = create<{
@@ -10,14 +10,35 @@ export const useBotLinkItemTarget = create<{
   prompt: BotLinkTarget | null
 }>()(() => ({ target: null, prompt: null }))
 
+let manualSelectionGeneration = 0
+
+/** A member picked by hand in the group dock invalidates pending async jumps. */
+export function markBotLinkManualSelection(): void {
+  manualSelectionGeneration += 1
+}
+
+export function botLinkManualSelectionGeneration(): number {
+  return manualSelectionGeneration
+}
+
 export function targetBotLinkItem(sessionId: string, itemId?: string): void {
   const target = itemId ? { sessionId, itemId } : null
   useBotLinkItemTarget.setState({ target, prompt: target })
 }
 
 /** Selects the chat's pending prompt, without scrolling to it. */
-export function selectBotLinkPrompt(sessionId: string, itemId?: string): void {
-  useBotLinkItemTarget.setState({ prompt: { sessionId, itemId } })
+export function selectBotLinkPrompt(
+  sessionId: string,
+  itemId?: string,
+  asyncItemId?: string
+): BotLinkTarget {
+  const prompt: BotLinkTarget = {
+    sessionId,
+    itemId,
+    ...(asyncItemId === undefined ? {} : { asyncItemId })
+  }
+  useBotLinkItemTarget.setState({ prompt })
+  return prompt
 }
 
 /** Back to the chat's newest output, keeping any selected prompt. */
@@ -29,6 +50,16 @@ export function consumeBotLinkItem(target: BotLinkTarget): void {
   if (useBotLinkItemTarget.getState().target === target) {
     useBotLinkItemTarget.setState({ target: null })
   }
+}
+
+/** Clears a selected prompt's one-shot async question jump, keeping the prompt selected. */
+export function consumeBotLinkPromptAsync(target: BotLinkTarget): BotLinkTarget | null {
+  if (useBotLinkItemTarget.getState().prompt !== target || target.asyncItemId === undefined) {
+    return null
+  }
+  const prompt = { sessionId: target.sessionId, itemId: target.itemId }
+  useBotLinkItemTarget.setState({ prompt })
+  return prompt
 }
 
 export function useBotLinkPrompt<T extends { itemId: string }>(
