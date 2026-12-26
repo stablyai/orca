@@ -54,6 +54,17 @@ it('retains new-side discussion ranges and falls back to single-line positions',
               old_line: 13,
               line_range: { start: { new_line: 9 }, end: { new_line: 2 } }
             }
+          },
+          {
+            id: 6,
+            position: {
+              new_path: 'src/app.ts',
+              new_line: 27,
+              line_range: {
+                start: { type: 'new', new_line: 3 },
+                end: { type: 'new', new_line: 7 }
+              }
+            }
           }
         ]
       }
@@ -78,6 +89,7 @@ it('retains new-side discussion ranges and falls back to single-line positions',
     { id: 2, path: 'src/app.ts', line: 10, startLine: undefined },
     { id: 3, path: 'src/app.ts', line: 9, startLine: undefined },
     { id: 4, path: 'src/app.ts', line: 12, startLine: 8 },
-    { id: 5, path: 'removed.ts', line: 13, startLine: undefined }
+    { id: 5, path: 'removed.ts', line: 13, startLine: undefined },
+    { id: 6, path: 'src/app.ts', line: 27, startLine: undefined }
   ])
 })
