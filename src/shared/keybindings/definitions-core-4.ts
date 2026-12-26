@@ -185,6 +185,21 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'bot.newSideChat',
+    title: 'New side chat',
+    group: 'Bots',
+    scope: 'tabs',
+    // Why: global and tab chords run first wherever focus is, so a rebind there would shadow this.
+    conflictGroups: ['global', 'tabs'],
+    searchKeywords: ['shortcut', 'bot', 'side chat', 'new', 'chat', 'conversation'],
+    // Why: macOS ⌘⌥S avoids Option dead keys and system hotkeys; Linux/Windows Alt+Shift+S avoids Ctrl+Alt (AltGr) and editor ⌘⇧S/Ctrl+Shift+S.
+    defaultBindings: {
+      darwin: ['Mod+Alt+S'],
+      linux: ['Alt+Shift+S'],
+      win32: ['Alt+Shift+S']
+    }
+  },
+  {
     id: 'botItem.back',
     title: 'Back to Items',
     group: 'Bots',
