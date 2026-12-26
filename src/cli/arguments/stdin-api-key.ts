@@ -1,4 +1,5 @@
 import { RuntimeClientError } from '../runtime/connection/types'
+import { decodeInputText } from './flag-or-stdin-payload'
 
 /** Reads an API key piped on stdin, keeping it out of argv, shell history and process listings. */
 export async function readApiKeyFromStdin(
@@ -21,7 +22,7 @@ export async function readApiKeyFromStdin(
     }
     chunks.push(buffer)
   }
-  const value = Buffer.concat(chunks).toString('utf8').trim()
+  const value = decodeInputText(Buffer.concat(chunks), 'stdin').trim()
   if (!value) {
     throw new RuntimeClientError('invalid_argument', 'No key on stdin')
   }

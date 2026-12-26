@@ -1,4 +1,4 @@
-// Breakers are host/runtime-scoped; bound accounts share a scope with ambient reset probes.
+// Breakers are host/runtime/account-scoped; bound accounts probe and isolate their own quota.
 import type {
   GetRateLimitResult,
   GitHubRateLimitBucket,
@@ -7,6 +7,7 @@ import type {
 import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import {
   clearGhRateLimitBlock,
@@ -17,6 +18,18 @@ import {
   registerGhRateLimitResetProbe,
   type GhRateLimitBucket
 } from '../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
+import {
+  rejectReleaseApiToken,
+  resolveReleaseApiToken
+} from '../../updater/releases/updater-release-api-token'
+import { registerGitHubReleaseApiAuthHooks } from './github-release-fetch'
+import type { GitHubRestResponse } from './github-rest-response'
+import {
+  currentRateLimitReading,
+  debitRateLimitReading,
+  recordRateLimitReading,
+  type RateLimitBucketKind
+} from './rate-limit-windows'
 
 // GET /rate_limit is quota-exempt; caching avoids a subprocess per refresh.
 const RATE_LIMIT_CACHE_TTL_MS = 30_000
@@ -31,7 +44,7 @@ const SCOPE_PROBE_PRIORITY = 1
 
 async function runRateLimitProbe(
   priority: number,
-  options: { host: string; wslDistro?: string }
+  options: { host: string; wslDistro?: string; ghAccount?: { host: string; user: string } }
 ): Promise<string> {
   const releaseProbe = await probeLimiter.acquire(priority)
   try {
@@ -70,24 +83,12 @@ function parseBucket(
   }
 }
 
-/** @internal — test-only */
-export function _resetRateLimitCache(): void {
-  cached = null
-  probeFailure = null
-  probeInFlight = null
-  forcedFollowUp = null
-  scopeProbeFailureAtMs.clear()
-  scopeRefinementInFlight.clear()
-}
-
 // Circuit-breaker floors: enough budget for one user flow; search paginates by 1, so 2 leaves a safety click under the 30/min cap.
 const MIN_REMAINING_CORE = 50
 const MIN_REMAINING_GRAPHQL = 50
 const MIN_REMAINING_SEARCH = 2
 
-export type RateLimitBucketKind = 'core' | 'graphql' | 'search'
-
-/** Advisory failure envelope; absent snapshots fail open so callers can choose their own UI copy. */
+/** Advisory failure envelope; absent readings fail open so callers can choose their own UI copy. */
 export function rateLimitGuard(bucket: RateLimitBucketKind):
   | { blocked: false }
   | {
@@ -102,48 +103,47 @@ export function rateLimitGuard(bucket: RateLimitBucketKind):
     return {
       blocked: true,
       remaining: 0,
-      limit: cached?.[bucket].limit ?? 0,
+      limit: currentRateLimitReading(bucket)?.limit ?? 0,
       resetAt: Math.ceil(breakerBlockedUntilMs / 1000)
     }
   }
-  if (!cached) {
+  const b = currentRateLimitReading(bucket)
+  if (!b) {
     return { blocked: false }
   }
-  const b = cached[bucket]
   const floor =
     bucket === 'core'
       ? MIN_REMAINING_CORE
       : bucket === 'graphql'
         ? MIN_REMAINING_GRAPHQL
         : MIN_REMAINING_SEARCH
-  // An expired budget window cannot justify blocking new work.
-  if (b.resetAt * 1000 <= Date.now()) {
-    return { blocked: false }
-  }
-  // limit 0 means unknown; malformed snapshots must not block the app.
-  if (b.limit > 0 && b.remaining < floor) {
+  if (b.remaining < floor) {
     return { blocked: true, remaining: b.remaining, limit: b.limit, resetAt: b.resetAt }
   }
   return { blocked: false }
 }
 
-/** Debit successful spawns between probes so bursts cannot overrun the cached budget. */
+/** Debit spawns between readings so bursts cannot overrun the budget. */
 export function noteRateLimitSpend(bucket: RateLimitBucketKind, cost = 1): void {
-  if (!cached) {
-    return
-  }
-  const b = cached[bucket]
-  if (b.remaining > 0) {
-    cached = { ...cached, [bucket]: { ...b, remaining: Math.max(0, b.remaining - cost) } }
-  }
+  debitRateLimitReading(bucket, cost)
 }
 
-// This snapshot covers native github.com only; Enterprise and WSL use scoped breakers.
+type RateLimitExecutionScope = {
+  wslDistro?: string
+  cwd?: string
+  ghAccount?: { host: string; user: string }
+}
+
+// This snapshot covers ambient native github.com only; Enterprise, WSL, and bound accounts use scoped breakers.
 export function spendsSharedGitHubComQuota(
   repository: { host?: string } | null | undefined,
-  executionOptions?: { wslDistro?: string; cwd?: string }
+  executionOptions?: RateLimitExecutionScope
 ): boolean {
-  if (!isDefaultGitHubHost(repository?.host) || executionOptions?.wslDistro) {
+  if (
+    !isDefaultGitHubHost(repository?.host) ||
+    executionOptions?.wslDistro ||
+    executionOptions?.ghAccount
+  ) {
     return false
   }
   // UNC cwd selects distro execution on every host; exclude its distinct quota.
@@ -153,7 +153,7 @@ export function spendsSharedGitHubComQuota(
 export function repositoryRateLimitGuard(
   repository: { host?: string } | null | undefined,
   bucket: RateLimitBucketKind,
-  executionOptions?: { wslDistro?: string; cwd?: string }
+  executionOptions?: RateLimitExecutionScope
 ): ReturnType<typeof rateLimitGuard> {
   return spendsSharedGitHubComQuota(repository, executionOptions)
     ? rateLimitGuard(bucket)
@@ -164,10 +164,26 @@ export function noteRepositoryRateLimitSpend(
   repository: { host?: string } | null | undefined,
   bucket: RateLimitBucketKind,
   cost = 1,
-  executionOptions?: { wslDistro?: string; cwd?: string }
+  executionOptions?: RateLimitExecutionScope
 ): void {
   if (spendsSharedGitHubComQuota(repository, executionOptions)) {
     noteRateLimitSpend(bucket, cost)
+  }
+}
+
+/** Keeps the balance a response reported, which `rate_limit` can miss for other endpoints. */
+export function noteRepositoryRateLimitResponse(
+  repository: { host?: string } | null | undefined,
+  response: GitHubRestResponse,
+  executionOptions?: RateLimitExecutionScope
+): void {
+  // A refused credential reports the anonymous quota.
+  if (
+    response.rateLimit &&
+    response.status < 400 &&
+    spendsSharedGitHubComQuota(repository, executionOptions)
+  ) {
+    recordRateLimitReading(response.rateLimit.bucket, response.rateLimit)
   }
 }
 
@@ -237,10 +253,11 @@ function refineBreakerForScope(scope: string): void {
   }
   const probe = (async () => {
     try {
-      // Query the tripping runtime/host, independently of the shared native snapshot.
+      // Query the tripping runtime/host/account, independently of the shared native snapshot.
       const stdout = await runRateLimitProbe(SCOPE_PROBE_PRIORITY, {
         host: parts.host,
-        ...(parts.runtime === 'wsl' ? { wslDistro: parts.wslDistro } : {})
+        ...(parts.runtime === 'wsl' ? { wslDistro: parts.wslDistro } : {}),
+        ...(parts.accountUser ? { ghAccount: { host: parts.host, user: parts.accountUser } } : {})
       })
       const parsed = JSON.parse(stdout) as GhRateLimitPayload
       scopeProbeFailureAtMs.delete(scope)
@@ -264,6 +281,11 @@ function refineBreakerForScope(scope: string): void {
 }
 
 registerGhRateLimitResetProbe((_bucket, scope) => refineBreakerForScope(scope))
+registerGitHubReleaseApiAuthHooks({
+  resolveToken: resolveReleaseApiToken,
+  rejectToken: rejectReleaseApiToken,
+  noteCoreSpend: () => noteRateLimitSpend('core', 1)
+})
 
 // Share cold probes; TTL caching cannot dedupe calls before the first result.
 let probeInFlight: Promise<GetRateLimitResult> | null = null
@@ -311,10 +333,13 @@ async function fetchRateLimitSnapshot(): Promise<GetRateLimitResult> {
       fetchedAt: Date.now()
     }
     cached = snapshot
+    for (const bucket of ['core', 'search', 'graphql'] as const) {
+      recordRateLimitReading(bucket, snapshot[bucket])
+    }
     probeFailure = null
     return { ok: true, snapshot }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     probeFailure = { at: Date.now(), error: message }
     return { ok: false, error: message }
   }

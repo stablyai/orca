@@ -1,14 +1,46 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
 import { getTerminalTabOwnerWorktreeIds } from '../../ownership/terminal-tab-owner-index'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
-import { findRenamableUnifiedTab } from './renamable-unified-tab'
+import type { TerminalSlice } from '../../terminal-state'
+import { findColorableUnifiedTab, findRenamableUnifiedTab } from './renamable-unified-tab'
 import { captureStructuredChatRename } from '@/runtime/native-chat/naming/structured-chat-rename-action'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
+
+function patchTerminalTabAppearance(
+  set: AppStoreSet,
+  tabId: string,
+  patch: Partial<Pick<TerminalTab, 'customTitle' | 'color'>>
+): boolean {
+  let patched = false
+  set((s) => {
+    const owners = [...getTerminalTabOwnerWorktreeIds(s.tabsByWorktree, tabId)]
+    if (owners.length === 0) {
+      return s
+    }
+    patched = true
+    return {
+      tabsByWorktree: replaceTabBuckets(
+        s.tabsByWorktree,
+        owners.map(
+          (wId) =>
+            [
+              wId,
+              s.tabsByWorktree[wId].map((t) => (t.id === tabId ? { ...t, ...patch } : t))
+            ] as const
+        )
+      )
+    }
+  })
+  return patched
+}
 
 export function createTerminalTabAppearanceActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'setTabCustomTitle' | 'setTabColor'> {
   return {
     setTabCustomTitle: (tabId, title, opts) => {
@@ -17,21 +49,9 @@ export function createTerminalTabAppearanceActions(
       void import('@/runtime/hosted-terminals/actions/web-runtime-terminal-rename').then(
         ({ renameHostTerminalTab }) => renameHostTerminalTab(state, tabId, title)
       )
-      set((s) => {
-        const owners = [...getTerminalTabOwnerWorktreeIds(s.tabsByWorktree, tabId)]
-        if (owners.length === 0) {
-          return s
-        }
-        const replacements = owners.map(
-          (wId) =>
-            [
-              wId,
-              s.tabsByWorktree[wId].map((t) => (t.id === tabId ? { ...t, customTitle: title } : t))
-            ] as const
-        )
+      if (patchTerminalTabAppearance(set, tabId, { customTitle: title })) {
         scheduleRuntimeGraphSync()
-        return { tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, replacements) }
-      })
+      }
       const item = findRenamableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (item?.contentType === 'agent-session') {
         const action = captureStructuredChatRename(get, item)
@@ -42,43 +62,36 @@ export function createTerminalTabAppearanceActions(
               item,
               title,
               opts,
-              () => get().setTabCustomLabel(item.id, title, opts),
+              () => {
+                get().setTabCustomLabel(item.id, title, opts)
+                return true
+              },
               action
             )
           )
+          .catch((error) => {
+            console.warn('[structured-chat-rename] rename did not start', error)
+            toast.error(
+              translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat")
+            )
+          })
           .finally(action.finish)
       } else if (item) {
         get().setTabCustomLabel(item.id, title, opts)
       }
     },
     setTabColor: (tabId, color, opts) => {
-      set((s) => {
-        const owners = [...getTerminalTabOwnerWorktreeIds(s.tabsByWorktree, tabId)]
-        if (owners.length === 0) {
-          return s
-        }
-        return {
-          tabsByWorktree: replaceTabBuckets(
-            s.tabsByWorktree,
-            owners.map(
-              (wId) =>
-                [
-                  wId,
-                  s.tabsByWorktree[wId].map((t) => (t.id === tabId ? { ...t, color } : t))
-                ] as const
-            )
-          )
-        }
-      })
-      const item = findRenamableUnifiedTab(get().unifiedTabsByWorktree, tabId)
+      patchTerminalTabAppearance(set, tabId, { color })
+      const item = findColorableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (item) {
         get().setUnifiedTabColor(item.id, color, opts)
-        // Why: tab color is host-authoritative for remote-server tabs; mirror it so it persists instead of reverting on the next snapshot.
+        // Why: host-authoritative for remote-server tabs, so mirror it; room tabs aren't host rows (tab_not_found).
         const state = get()
         const owningWorktreeId = Object.keys(state.unifiedTabsByWorktree).find((wId) =>
           (state.unifiedTabsByWorktree[wId] ?? []).some((entry) => entry.id === item.id)
         )
         if (
+          item.contentType !== 'room' &&
           owningWorktreeId &&
           resolveTerminalWorktreeRoute(state, owningWorktreeId)?.runtimeEnvironmentId
         ) {

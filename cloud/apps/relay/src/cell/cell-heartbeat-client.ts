@@ -30,7 +30,9 @@ export function startCellHeartbeat(
   config: RelayConfig,
   options: HeartbeatClientOptions
 ): CellHeartbeatClient | null {
-  if (config.role !== 'cell' || !config.directorUrl || !config.heartbeatAudience) return null
+  if (config.role !== 'cell' || !config.directorUrl || !config.heartbeatAudience) {
+    return null
+  }
   const fetchImpl = options.fetch ?? fetch
   const tokenProvider =
     options.identityToken ?? ((audience) => googleMetadataIdentityToken(audience, fetchImpl))
@@ -40,7 +42,9 @@ export function startCellHeartbeat(
   let inFlight = false
 
   const send = async (): Promise<void> => {
-    if (stopped || inFlight) return
+    if (stopped || inFlight) {
+      return
+    }
     inFlight = true
     try {
       const [token, ready] = await Promise.all([
@@ -78,7 +82,9 @@ export function startCellHeartbeat(
           signal: AbortSignal.timeout(10_000)
         }
       )
-      if (!response.ok) throw new Error(`director_heartbeat_${response.status}`)
+      if (!response.ok) {
+        throw new Error(`director_heartbeat_${response.status}`)
+      }
       if (options.regionalRehomeSafety) {
         const statusResponse = await fetchImpl(
           new URL('/v1/admin/cell-rehome-status', config.directorUrl).toString(),

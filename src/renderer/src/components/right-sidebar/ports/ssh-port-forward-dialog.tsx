@@ -1,16 +1,23 @@
-import React, { useCallback, useState } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
+  DialogFooter,
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+import { Input } from '@/components/ui/input'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import {
+  addPortForward,
+  portForwardOwnerKey,
+  updatePortForward,
+  type PortForwardOwner
+} from './port-forward-owner'
 
 // Remap privileged ports to avoid EACCES when binding locally without root.
 function safeLocalPort(remotePort: number): number {
@@ -20,33 +27,29 @@ function safeLocalPort(remotePort: number): number {
   return remotePort
 }
 
+// The owner is pinned when the dialog opens so worktree navigation cannot redirect the forward.
 export type PortForwardDialogState =
   | { mode: 'closed' }
   | {
       mode: 'add'
-      defaults: { remotePort?: number; remoteHost?: string; label?: string; targetId?: string }
+      owner: PortForwardOwner
+      defaults: { remotePort?: number; remoteHost?: string; label?: string }
     }
-  | { mode: 'edit'; entry: PortForwardEntry }
+  | { mode: 'edit'; owner: PortForwardOwner; entry: PortForwardEntry }
 
-function digitsOnly(value: string): string {
-  return value.replace(/\D/g, '')
+function parsePort(value: string): number | null {
+  const number = Number(value)
+  return /^\d+$/.test(value.trim()) && number > 0 && number <= 65535 ? number : null
 }
-
-const INPUT_CLASS =
-  'block w-full mt-0.5 px-2 py-1.5 text-xs rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring'
 
 export function SshPortForwardDialog({
   state,
-  activeConnectionId,
   onClose
 }: {
   state: PortForwardDialogState
-  activeConnectionId: string | null
   onClose: () => void
 }): React.JSX.Element {
-  const t = useTranslate()
   const isOpen = state.mode !== 'closed'
-  const isEdit = state.mode === 'edit'
 
   const initialRemotePort =
     state.mode === 'edit'
@@ -76,14 +79,6 @@ export function SshPortForwardDialog({
         ? (state.defaults.label ?? '')
         : ''
 
-  // Pin the dialog-open target so worktree navigation cannot redirect the SSH forward.
-  const targetId =
-    state.mode === 'edit'
-      ? state.entry.connectionId
-      : state.mode === 'add'
-        ? (state.defaults.targetId ?? activeConnectionId ?? '')
-        : (activeConnectionId ?? '')
-
   return (
     <Dialog
       open={isOpen}
@@ -93,31 +88,13 @@ export function SshPortForwardDialog({
         }
       }}
     >
-      <DialogContent showCloseButton={false} className="max-w-[340px]">
-        <DialogHeader>
-          <DialogTitle className="text-sm">
-            {isEdit
-              ? t('auto.components.right.sidebar.PortsPanel.80206251c8', 'Edit Port Forward')
-              : t('auto.components.right.sidebar.PortsPanel.907eb53ed2', 'Forward a Port')}
-          </DialogTitle>
-          <DialogDescription className="text-xs">
-            {isEdit
-              ? t(
-                  'auto.components.right.sidebar.PortsPanel.10360598a4',
-                  'Update the port forwarding configuration.'
-                )
-              : t(
-                  'auto.components.right.sidebar.PortsPanel.31e80cff2d',
-                  'Forward a remote port to your local machine.'
-                )}
-          </DialogDescription>
-        </DialogHeader>
-        {isOpen && (
+      <DialogContent size="form" scrollable className="grid-rows-[auto_minmax(4rem,1fr)_auto]">
+        {state.mode !== 'closed' && (
           <PortForwardForm
             key={
               state.mode === 'edit'
                 ? `edit-${state.entry.id}`
-                : `add-${targetId}-${initialRemotePort}-${initialRemoteHost}`
+                : `add-${portForwardOwnerKey(state.owner)}-${initialRemotePort}-${initialRemoteHost}`
             }
             mode={state.mode}
             editId={state.mode === 'edit' ? state.entry.id : undefined}
@@ -125,7 +102,7 @@ export function SshPortForwardDialog({
             initialLocalPort={initialLocalPort}
             initialRemoteHost={initialRemoteHost}
             initialLabel={initialLabel}
-            targetId={targetId}
+            owner={state.owner}
             onClose={onClose}
           />
         )}
@@ -141,7 +118,7 @@ function PortForwardForm({
   initialLocalPort,
   initialRemoteHost,
   initialLabel,
-  targetId,
+  owner,
   onClose
 }: {
   mode: 'add' | 'edit'
@@ -150,7 +127,7 @@ function PortForwardForm({
   initialLocalPort: string
   initialRemoteHost: string
   initialLabel: string
-  targetId: string
+  owner: PortForwardOwner
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -158,154 +135,217 @@ function PortForwardForm({
   const [localPort, setLocalPort] = useState(initialLocalPort)
   const [remoteHost, setRemoteHost] = useState(initialRemoteHost)
   const [label, setLabel] = useState(initialLabel)
-  const [error, setError] = useState<string | null>(null)
+  const remoteInput = useRef<HTMLInputElement>(null)
+  const localInput = useRef<HTMLInputElement>(null)
+  const errorId = useId()
+  const [error, setError] = useState<{
+    field: 'remote' | 'local' | 'form'
+    message: string
+  } | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault()
-      setError(null)
+  function portError(field: 'remote' | 'local', message: string): void {
+    setError({ field, message })
+    const input = field === 'remote' ? remoteInput.current : localInput.current
+    input?.focus()
+    input?.select()
+  }
 
-      const rPort = Number.parseInt(remotePort, 10)
-      const lPort = Number.parseInt(localPort || remotePort, 10)
+  async function handleSubmit(e: React.FormEvent): Promise<void> {
+    e.preventDefault()
+    if (submitting) {
+      return
+    }
+    setError(null)
 
-      if (Number.isNaN(rPort) || rPort < 1 || rPort > 65535) {
-        setError(
-          translate(
-            'auto.components.right.sidebar.PortsPanel.remotePortOutOfRange',
-            'Remote port must be 1\u201365535'
-          )
+    const rPort = parsePort(remotePort)
+    const lPort = parsePort(localPort.trim() || remotePort)
+
+    if (rPort === null) {
+      portError(
+        'remote',
+        t(
+          'auto.components.right.sidebar.PortsPanel.remotePortOutOfRange',
+          'Remote port must be 1\u201365535'
         )
-        return
-      }
-      if (Number.isNaN(lPort) || lPort < 1 || lPort > 65535) {
-        setError(
-          translate(
-            'auto.components.right.sidebar.PortsPanel.localPortOutOfRange',
-            'Local port must be 1\u201365535'
-          )
+      )
+      return
+    }
+    if (lPort === null) {
+      portError(
+        'local',
+        t(
+          'auto.components.right.sidebar.PortsPanel.localPortOutOfRange',
+          'Local port must be 1\u201365535'
         )
-        return
-      }
+      )
+      return
+    }
 
-      setSubmitting(true)
-      try {
-        await (mode === 'edit' && editId
-          ? window.api.ssh.updatePortForward({
-              id: editId,
-              targetId,
-              localPort: lPort,
-              remoteHost: remoteHost || 'localhost',
-              remotePort: rPort,
-              label: label || undefined
-            })
-          : window.api.ssh.addPortForward({
-              targetId,
-              localPort: lPort,
-              remoteHost: remoteHost || 'localhost',
-              remotePort: rPort,
-              label: label || undefined
-            }))
+    const submittedForm = e.currentTarget
+    setSubmitting(true)
+    try {
+      const change = {
+        localPort: lPort,
+        remoteHost: remoteHost || 'localhost',
+        remotePort: rPort,
+        label: label || undefined
+      }
+      await (mode === 'edit' && editId
+        ? updatePortForward(owner, editId, change)
+        : addPortForward(owner, change))
+      // A dismissed request can finish after a different forward opens.
+      if (submittedForm.isConnected) {
         onClose()
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        if (msg.includes('EADDRINUSE') || msg.includes('already in use')) {
-          setError(
-            translate(
-              'auto.components.right.sidebar.PortsPanel.localPortInUse',
-              'Port {{port}} is already in use. Choose a different local port.',
-              { port: lPort }
-            )
-          )
-        } else if (msg.includes('EACCES') || msg.includes('permission denied')) {
-          setError(
-            translate(
-              'auto.components.right.sidebar.PortsPanel.localPortRequiresPrivileges',
-              'Port {{port}} requires elevated privileges. Use a local port \u2265 1024.',
-              { port: lPort }
-            )
-          )
-        } else {
-          setError(msg)
-        }
       }
-      setSubmitting(false)
-    },
-    [mode, editId, remotePort, localPort, remoteHost, label, targetId, onClose]
-  )
+    } catch (err) {
+      const msg = readIpcErrorDetail(err) ?? String(err)
+      if (msg.includes('EADDRINUSE') || msg.includes('already in use')) {
+        portError(
+          'local',
+          t(
+            'auto.components.right.sidebar.PortsPanel.localPortInUse',
+            'Port {{port}} is already in use. Choose a different local port.',
+            { port: lPort }
+          )
+        )
+      } else if (msg.includes('EACCES') || msg.includes('permission denied')) {
+        portError(
+          'local',
+          t(
+            'auto.components.right.sidebar.PortsPanel.localPortRequiresPrivileges',
+            'Port {{port}} requires elevated privileges. Use a local port \u2265 1024.',
+            { port: lPort }
+          )
+        )
+      } else {
+        setError({ field: 'form', message: msg })
+      }
+    }
+    setSubmitting(false)
+  }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
-      <div className="space-y-2">
-        <label className="block">
-          <span className="text-[11px] text-muted-foreground">
-            {t('auto.components.right.sidebar.PortsPanel.9e5a4118b0', 'Remote Port')}
+    <form
+      onSubmit={(event) => void handleSubmit(event)}
+      className="contents text-xs"
+      onChange={() => setError(null)}
+    >
+      <DialogHeader>
+        <DialogTitle>
+          {mode === 'edit'
+            ? t('auto.components.right.sidebar.PortsPanel.80206251c8', 'Edit Port Forward')
+            : t('auto.components.right.sidebar.PortsPanel.907eb53ed2', 'Forward a Port')}
+        </DialogTitle>
+        <DialogDescription>
+          <span className="block h-[2lh] overflow-y-auto scrollbar-sleek wrap-anywhere">
+            {error ? (
+              <span role="alert" id={errorId} className="text-destructive">
+                {error.message}
+              </span>
+            ) : (
+              <>
+                {mode === 'edit'
+                  ? t(
+                      'auto.components.right.sidebar.PortsPanel.10360598a4',
+                      'Update the port forwarding configuration.'
+                    )
+                  : t(
+                      'auto.components.right.sidebar.PortsPanel.31e80cff2d',
+                      'Forward a remote port to your local machine.'
+                    )}
+              </>
+            )}
           </span>
-          <ImeInput
-            type="text"
-            inputMode="numeric"
-            value={remotePort}
-            onChange={(e) => {
-              const val = digitsOnly(e.target.value)
-              setRemotePort(val)
-              const prev = Number.parseInt(remotePort, 10)
-              const cur = Number.parseInt(localPort, 10)
-              if (!localPort || cur === prev || cur === safeLocalPort(prev)) {
-                const parsed = Number.parseInt(val, 10)
-                setLocalPort(Number.isNaN(parsed) ? '' : safeLocalPort(parsed).toString())
-              }
-            }}
-            className={INPUT_CLASS}
-            placeholder="3000"
-            autoFocus
-            required
-          />
-        </label>
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid min-w-0 gap-2.5 overflow-y-auto scrollbar-sleek px-1 py-1 -mx-1 -my-1">
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex min-w-0 flex-col justify-end gap-1">
+            <span className="font-medium">
+              {t('auto.components.right.sidebar.PortsPanel.9e5a4118b0', 'Remote Port')}
+            </span>
+            <Input
+              ref={remoteInput}
+              density="compact"
+              variant="code"
+              readOnly={submitting}
+              aria-invalid={error?.field === 'remote'}
+              aria-describedby={error?.field === 'remote' ? errorId : undefined}
+              type="text"
+              inputMode="numeric"
+              value={remotePort}
+              onChange={(e) => {
+                const value = e.target.value
+                setRemotePort(value)
+                const prev = parsePort(remotePort)
+                const cur = parsePort(localPort)
+                if (
+                  !localPort ||
+                  (prev !== null && (cur === prev || cur === safeLocalPort(prev)))
+                ) {
+                  const next = parsePort(value)
+                  setLocalPort(next === null ? '' : safeLocalPort(next).toString())
+                }
+              }}
+              placeholder="3000"
+              autoFocus
+              required
+            />
+          </label>
 
-        <label className="block">
-          <span className="text-[11px] text-muted-foreground">
-            {t('auto.components.right.sidebar.PortsPanel.b950b1948b', 'Local Port')}
-          </span>
-          <ImeInput
-            type="text"
-            inputMode="numeric"
-            value={localPort}
-            onChange={(e) => setLocalPort(digitsOnly(e.target.value))}
-            className={INPUT_CLASS}
-            placeholder={t('auto.components.right.sidebar.PortsPanel.d57545ff92', 'Same as remote')}
-          />
-        </label>
-
-        <label className="block">
-          <span className="text-[11px] text-muted-foreground">
+          <label className="flex min-w-0 flex-col justify-end gap-1">
+            <span className="font-medium">
+              {t('auto.components.right.sidebar.PortsPanel.b950b1948b', 'Local Port')}
+            </span>
+            <Input
+              ref={localInput}
+              density="compact"
+              variant="code"
+              readOnly={submitting}
+              aria-invalid={error?.field === 'local'}
+              aria-describedby={error?.field === 'local' ? errorId : undefined}
+              type="text"
+              inputMode="numeric"
+              value={localPort}
+              onChange={(e) => setLocalPort(e.target.value)}
+              placeholder={t(
+                'auto.components.right.sidebar.PortsPanel.d57545ff92',
+                'Same as remote'
+              )}
+            />
+          </label>
+        </div>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="font-medium">
             {t('auto.components.right.sidebar.PortsPanel.a3721a50b0', 'Remote Host')}
           </span>
-          <ImeInput
+          <Input
+            density="compact"
+            variant="code"
+            readOnly={submitting}
             type="text"
             value={remoteHost}
             onChange={(e) => setRemoteHost(e.target.value)}
-            className={INPUT_CLASS}
             placeholder={t('auto.components.right.sidebar.PortsPanel.17bea6e391', 'localhost')}
           />
         </label>
 
-        <label className="block">
-          <span className="text-[11px] text-muted-foreground">
+        <label className="flex min-w-0 flex-col justify-end gap-1">
+          <span className="font-medium">
             {t('auto.components.right.sidebar.PortsPanel.8dfed0a15c', 'Label (optional)')}
           </span>
-          <ImeInput
+          <Input
+            density="compact"
+            readOnly={submitting}
             type="text"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
-            className={INPUT_CLASS}
             placeholder={t('auto.components.right.sidebar.PortsPanel.4eb801ce93', 'dev-server')}
           />
         </label>
       </div>
-
-      {error && <div className="text-[11px] text-destructive">{error}</div>}
-
-      <div className="flex justify-end gap-2">
+      <DialogFooter className="mt-0">
         <Button type="button" variant="outline" size="sm" onClick={onClose}>
           {t('auto.components.right.sidebar.PortsPanel.3ea4a02a8f', 'Cancel')}
         </Button>
@@ -318,7 +358,7 @@ function PortForwardForm({
               ? t('auto.components.right.sidebar.PortsPanel.9079776663', 'Save')
               : t('auto.components.right.sidebar.PortsPanel.c9d106547a', 'Forward')}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   )
 }

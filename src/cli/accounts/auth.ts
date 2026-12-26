@@ -5,14 +5,15 @@ import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-re
 import {
   ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY,
   ORCA_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY
-} from '../../shared/orca-account-runtime-capabilities'
+} from '#shared/orca-account-runtime-capabilities'
 import {
   isOrcaAccountApprovalPrompt,
   type OrcaAccountServerStatus,
   type OrcaAccountSignInStatus
-} from '../../shared/orca-account-server-sign-in'
+} from '#shared/orca-account-server-sign-in'
 import { type AuthInterruptSource, processInterrupts } from './auth-interrupts'
 import { assertHostCapability, driveHostSignIn } from './host-sign-in-driver'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 function assertHostSupportsSignIn(
   ctx: HandlerContext,
@@ -123,10 +124,8 @@ export async function runAuthLogin(
       )
     },
     interrupted: {
-      finished:
-        'Interrupted, but the sign-in had already finished: this host is signed in. Run `orca auth logout` to undo it.',
-      unconfirmed:
-        "Interrupted, and the host didn't confirm the sign-in stopped. Run `orca auth status` to check."
+      finished: `Interrupted, but the sign-in had already finished: this host is signed in. Run \`${resolveInvokedCliCommand()} auth logout\` to undo it.`,
+      unconfirmed: `Interrupted, and the host didn't confirm the sign-in stopped. Run \`${resolveInvokedCliCommand()} auth status\` to check.`
     }
   })
   if (done.phase === 'waiting' || done.phase === 'starting') {
@@ -150,7 +149,7 @@ export async function runAuthLogin(
     const lines = [formatStatus(status)]
     if (typeof orgFlag !== 'string' && (status.organizations?.length ?? 0) > 1) {
       lines.push(
-        `This account belongs to ${status.organizations?.length} organizations. Pick one with \`orca auth login --switch --org <name>\`.`
+        `This account belongs to ${status.organizations?.length} organizations. Pick one with \`${resolveInvokedCliCommand()} auth login --switch --org <name>\`.`
       )
     }
     return lines.join('\n')

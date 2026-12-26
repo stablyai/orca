@@ -1,7 +1,7 @@
-import type { CliStatusResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { CliStatusResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { launchOrcaApp } from '../launch'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../connection/types'
-import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 type ReadStatus = () => Promise<RuntimeRpcSuccess<CliStatusResult>>
 type OpenWindowInBackground = (options: {
@@ -81,7 +81,7 @@ async function askToOpenWindow(openWindowInBackground: OpenWindowInBackground): 
 function throwDesktopActivationBlocked(): never {
   throw new RuntimeClientError(
     'desktop_activation_blocked',
-    'Orca is running headlessly, but it cannot open a desktop window safely because the persistent terminal provider is unavailable. Quit Orca normally and start the app again; do not use open -n.'
+    'Orca is running headlessly and cannot open a desktop window on this runtime (for example, because it runs on its own virtual display or the persistent terminal provider is unavailable). Quit Orca normally and start the app again; do not use open -n.'
   )
 }
 

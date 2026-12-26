@@ -5,15 +5,16 @@ import {
 } from '@orca/process-host/windows-system-binary'
 import os from 'node:os'
 import { performance } from 'node:perf_hooks'
+import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../shared/shell/launch/powershell-command-encoding'
 import {
   parseTypeperfProcessOutput,
   parseWindowsProcessSample,
   TYPEPERF_COUNTERS,
+  TYPEPERF_START_COUNTER,
   type ParsedWindowsProcessSample,
   type WindowsProcessResourceRow
 } from './windows-process-sample-parsing'
-
-export type { WindowsProcessResourceRow } from './windows-process-sample-parsing'
 
 const PROCESS_QUERY_TIMEOUT_MS = 5_000
 const PROCESS_QUERY_MAX_BUFFER = 10 * 1024 * 1024
@@ -33,12 +34,17 @@ let retryCimAtMs = 0
 /** `trackCpu: false` leaves the resource view's CPU baseline untouched and reports no CPU. */
 export async function enumerateWindowsProcessResources({
   trackCpu = true,
-  withNames = false
-}: { trackCpu?: boolean; withNames?: boolean } = {}): Promise<WindowsProcessResourceRow[]> {
+  withNames = false,
+  withStartTimes = false
+}: {
+  trackCpu?: boolean
+  withNames?: boolean
+  withStartTimes?: boolean
+} = {}): Promise<WindowsProcessResourceRow[]> {
   // Reuse one CIM sweep for resources and identity instead of spawning PowerShell twice per poll.
   if (processBackend === 'typeperf') {
     if (performance.now() < retryCimAtMs) {
-      return enumerateWindowsWithTypeperf(withNames)
+      return enumerateWindowsWithTypeperf(withNames, withStartTimes)
     }
     processBackend = 'cim'
   }
@@ -53,7 +59,7 @@ export async function enumerateWindowsProcessResources({
   if (trackCpu) {
     previousCpuSample = null
   }
-  return enumerateWindowsWithTypeperf(withNames)
+  return enumerateWindowsWithTypeperf(withNames, withStartTimes)
 }
 
 function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessResourceRow[] {
@@ -96,12 +102,14 @@ async function enumerateWindowsWithCim(withNames: boolean): Promise<WindowsProce
   // PageFileUsage includes committed memory hidden by working-set trimming.
   const nameProperty = withNames ? ',Name' : ''
   const nameField = withNames ? ', $_.Name' : ''
+  // Only names can be non-ASCII; the name-less polling sweep skips the encoding switch.
+  const outputEncoding = withNames ? POWERSHELL_UTF8_OUTPUT_PREAMBLE : ''
   const args = [
     '-NoLogo',
     '-NoProfile',
     '-NonInteractive',
     '-Command',
-    "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
+    `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; ${outputEncoding}` +
       `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,CreationDate,PageFileUsage${nameProperty} | ` +
       `ForEach-Object { try { [string]::Join([char]9, @($_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize, [string]$_.KernelModeTime, [string]$_.UserModeTime, $_.CreationDate.ToUniversalTime().Ticks, $_.PageFileUsage${nameField})) } catch {} }`
   ]
@@ -116,12 +124,14 @@ async function enumerateWindowsWithCim(withNames: boolean): Promise<WindowsProce
 }
 
 async function enumerateWindowsWithTypeperf(
-  withNames: boolean
+  withNames: boolean,
+  withStartTimes: boolean
 ): Promise<WindowsProcessResourceRow[]> {
   try {
     // Immediate fallback fits the two-second poll budget without inventing CPU rates.
     const stdout = await execFileText(windowsSystem32Binary('typeperf.exe'), [
       ...TYPEPERF_COUNTERS,
+      ...(withStartTimes ? [TYPEPERF_START_COUNTER] : []),
       '-sc',
       '1',
       '-si',
@@ -139,7 +149,10 @@ async function execFileText(file: string, args: string[]): Promise<string> {
     program: file,
     args,
     timeoutMs: PROCESS_QUERY_TIMEOUT_MS,
-    maxOutputBytes: PROCESS_QUERY_MAX_BUFFER
+    maxOutputBytes: PROCESS_QUERY_MAX_BUFFER,
+    // CreateProcessW blocks its calling thread, for seconds on a busy disk.
+    launch: (spec, outputCapture) =>
+      launchProcessSpecOnWindowsWorker(spec, undefined, () => {}, true, outputCapture)
   })
   if (result.timedOut || result.code !== 0) {
     throw new Error(`${file} exited ${result.code ?? 'on timeout'}`)

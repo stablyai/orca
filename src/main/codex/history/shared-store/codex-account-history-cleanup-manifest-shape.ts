@@ -1,13 +1,10 @@
 import type { CodexHistoryCleanupManifest } from './codex-account-history-cleanup-manifest'
+import { isRecord } from '#shared/validation/record'
 
 export const MANIFEST_VERSION = 1
 
-// The cleanup deletes on these fields, so a manifest missing or mistyping any is rebuilt instead.
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function isFileFacts(value: unknown): boolean {
+// Older builds' cleanup deletes on these fields, so a manifest missing or mistyping any is rebuilt.
+export function isFileFacts(value: unknown): boolean {
   return (
     isRecord(value) &&
     typeof value.path === 'string' &&
@@ -31,7 +28,7 @@ function isContentCheck(value: unknown): boolean {
   )
 }
 
-// Every field a later pass or the cleanup reads; anything else is rebuilt from disk.
+// Every field an older build's pass or cleanup reads; anything else is rebuilt from disk.
 function isLeftBehindRollout(value: unknown): boolean {
   return (
     isFileFacts(value) &&
