@@ -1,5 +1,5 @@
 // A bot automation's own agent flags: --agent, --model, --effort and --bot-fallback.
-import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '../../shared/bot-types'
+import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '#shared/bot-types'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
