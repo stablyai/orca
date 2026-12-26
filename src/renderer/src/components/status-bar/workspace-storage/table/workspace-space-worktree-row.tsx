@@ -1,5 +1,5 @@
 import { AlertTriangle, Folder, GitBranch, Server, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, useEffect, useEffectEvent, useMemo } from 'react'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { cn } from '@/lib/class-names'
@@ -45,6 +45,7 @@ export function WorkspaceSpaceWorktreeRow({
   deleteState,
   onToggleSelected,
   onInspect,
+  onInspectGitStatus,
   onOpenWorkspace,
   onDelete,
   onForceDelete
@@ -58,6 +59,7 @@ export function WorkspaceSpaceWorktreeRow({
   deleteState?: WorkspaceSpaceDeleteState
   onToggleSelected: () => void
   onInspect: () => void
+  onInspectGitStatus: (open: boolean) => void
   onOpenWorkspace: () => void
   onDelete: () => void
   onForceDelete: () => void
@@ -66,6 +68,27 @@ export function WorkspaceSpaceWorktreeRow({
   const intlLocale = useIntlLocale()
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
+  const inspectStatus = useEffectEvent(() => {
+    if (!worktree.isMainWorktree && !gitRefreshState?.error) {
+      return
+    }
+    onInspectGitStatus(true)
+    return () => onInspectGitStatus(false)
+  })
+  const inspectable = worktree.status === 'ok' && !worktree.isFolder
+  const folderOwner = decisionDetails.hasFolderOwner
+  useEffect(() => {
+    return inspectable && !folderOwner && hoverOpen && !contextMenuOpen
+      ? inspectStatus()
+      : undefined
+  }, [contextMenuOpen, hoverOpen, inspectable, folderOwner])
+  const fileCount = useMemo(
+    () =>
+      changedFiles?.length
+        ? new Set(changedFiles.map((entry) => entry.path)).size
+        : decisionDetails.changedFileCount,
+    [changedFiles, decisionDetails.changedFileCount]
+  )
   const isDeleting = deleteState?.isDeleting ?? false
   const BranchIcon = worktree.isFolder ? Folder : GitBranch
   const deleteError = deleteState?.error
@@ -176,10 +199,11 @@ export function WorkspaceSpaceWorktreeRow({
       </div>
 
       <div className="flex items-center justify-end gap-1">
-        {!isDeleting && !deleteState?.error && changedFiles && changedFiles.length > 0 ? (
+        {!hoverOpen && !isDeleting && !deleteState?.error && changedFiles && fileCount ? (
           <WorkspaceSpaceChanges
             worktree={worktree}
             entries={changedFiles}
+            fileCount={fileCount}
             canOpen={decisionDetails.canOpenWorkspace}
           />
         ) : (
@@ -204,8 +228,8 @@ export function WorkspaceSpaceWorktreeRow({
             </HoverCardTrigger>
             <WorkspaceDecisionHoverCard
               worktree={worktree}
-              details={decisionDetails}
-              gitRefreshState={gitRefreshState}
+              details={{ ...decisionDetails, changedFileCount: fileCount }}
+              gitRefreshState={folderOwner ? undefined : gitRefreshState}
               onOpenWorkspace={onOpenWorkspace}
             />
           </HoverCard>

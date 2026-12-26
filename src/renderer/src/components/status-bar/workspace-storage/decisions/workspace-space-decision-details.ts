@@ -1,7 +1,11 @@
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GitStatusResult, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { GitStatusResult } from '#shared/git/status/git-status-types'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -9,7 +13,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import { branchDisplayName } from '../../../sidebar/workspace-card/identity/worktree-branch-display'
-import { findRepoForHost } from '../../../../store/repos/repo-host-identity'
+import { findRepoOfWorktree } from '../../../../store/repos/repo-host-identity'
 import { getHostedReviewCacheKey } from '../../../../store/slices/hosted-review/hosted-review-cache-identity'
 import { issueCacheKey as getIssueCacheKey } from '../../../../store/github/cache/cache-identity'
 import { countWorkspaceSpaceActiveAgents } from '../manager/workspace-space-presentation'
@@ -20,6 +24,14 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
 
+export type WorkspaceSpaceGitStatus = Pick<
+  GitStatusResult,
+  'branch' | 'upstreamStatus' | 'didHitLimit'
+> & {
+  changedFileCount: number
+  entries?: GitStatusResult['entries']
+}
+
 export type WorkspaceDecisionDetails = {
   isActive: boolean
   canOpenWorkspace: boolean
@@ -29,7 +41,9 @@ export type WorkspaceDecisionDetails = {
   openEditorFileCount: number
   dirtyEditorBufferCount: number
   browserTabCount: number
+  hasFolderOwner?: boolean
   changedFileCount: number | null
+  changedFileCountTruncated?: boolean
   branchStatus: string | null
   reviewLabel: string | null
   issueLabel: string | null
@@ -39,10 +53,8 @@ export type WorkspaceDecisionDetails = {
 }
 
 export type WorkspaceDecisionInputs = {
-  repoMap: ReadonlyMap<string, Repo>
-  worktreeMap: ReadonlyMap<string, Worktree>
   worktreeRecord?: Worktree
-  repos?: readonly Repo[]
+  repos: readonly Repo[]
   tabsByWorktree: Record<string, readonly TerminalTab[]>
   ptyIdsByTabId: Record<string, string[]>
   agentStatusByPaneKey: AcceptedAgentStatuses
@@ -51,7 +63,7 @@ export type WorkspaceDecisionInputs = {
   openFiles: readonly { id: string; worktreeId: string; isDirty: boolean }[]
   editorDrafts: Record<string, string>
   browserTabsByWorktree: Record<string, unknown[]>
-  gitStatusByWorktreeIdentity: ReadonlyMap<string, GitStatusResult>
+  gitStatusByWorktreeIdentity: ReadonlyMap<string, WorkspaceSpaceGitStatus>
   hostedReviewCache: Record<
     string,
     {
@@ -83,7 +95,7 @@ function countLiveTerminals(
 }
 
 function getBranchStatus(
-  status: GitUpstreamStatus | undefined,
+  status: GitStatusResult['upstreamStatus'],
   t: Translate = translate
 ): string | null {
   if (!status?.hasUpstream) {
@@ -119,13 +131,9 @@ export function getWorkspaceDecisionDetails(
   inputs: WorkspaceDecisionInputs,
   t?: Translate
 ): WorkspaceDecisionDetails {
-  const candidateWorkspaceRecord =
-    inputs.worktreeRecord ?? inputs.worktreeMap.get(worktree.worktreeId)
-  const workspaceRecord =
-    candidateWorkspaceRecord &&
-    (!worktree.executionHostId || candidateWorkspaceRecord.hostId === worktree.executionHostId)
-      ? candidateWorkspaceRecord
-      : undefined
+  const hostId =
+    worktree.executionHostId ?? (worktree.isRemote ? undefined : LOCAL_EXECUTION_HOST_ID)
+  const workspaceRecord = inputs.worktreeRecord
   const tabs = inputs.tabsByWorktree[worktree.worktreeId] ?? []
   const openFiles = inputs.openFiles.filter((file) => file.worktreeId === worktree.worktreeId)
   const dirtyEditorBufferCount = openFiles.filter(
@@ -137,23 +145,22 @@ export function getWorkspaceDecisionDetails(
   const branch = workspaceRecord
     ? branchDisplayName(workspaceRecord.branch)
     : getWorkspaceSpaceBranchLabel(worktree, t)
-  const repo = inputs.repos
-    ? findRepoForHost(inputs.repos, worktree.repoId, {
-        hostId: worktree.executionHostId,
-        settings: inputs.settings
-      })
-    : inputs.repoMap.get(worktree.repoId)
-  const ownerExecutionHostId = repo?.executionHostId ?? worktree.executionHostId ?? null
-  const reviewCacheKey = getHostedReviewCacheKey(
-    worktree.repoPath,
-    branch,
-    inputs.settings,
-    worktree.repoId,
-    repo?.connectionId,
-    ownerExecutionHostId,
-    repo !== null && repo !== undefined
-  )
-  const cachedHostedReview = inputs.hostedReviewCache[reviewCacheKey]?.data
+  const repo = hostId && findRepoOfWorktree(inputs.repos, { repoId: worktree.repoId, hostId })
+  const ownerExecutionHostId = repo?.executionHostId ?? hostId ?? null
+  const reviewCacheKey = hostId
+    ? getHostedReviewCacheKey(
+        worktree.repoPath,
+        branch,
+        inputs.settings,
+        worktree.repoId,
+        repo?.connectionId,
+        ownerExecutionHostId,
+        repo !== null && repo !== undefined
+      )
+    : null
+  const cachedHostedReview = reviewCacheKey
+    ? inputs.hostedReviewCache[reviewCacheKey]?.data
+    : undefined
   const hostedReview =
     cachedHostedReview?.provider === 'github' &&
     workspaceRecord &&
@@ -220,7 +227,9 @@ export function getWorkspaceDecisionDetails(
     openEditorFileCount: openFiles.length,
     dirtyEditorBufferCount,
     browserTabCount: inputs.browserTabsByWorktree[worktree.worktreeId]?.length ?? 0,
-    changedFileCount: gitStatus?.entries.length ?? null,
+    hasFolderOwner: worktree.isFolder || (!!repo && isFolderRepo(repo)),
+    changedFileCount: gitStatus?.changedFileCount ?? null,
+    changedFileCountTruncated: gitStatus?.didHitLimit,
     branchStatus:
       !worktree.isFolder && gitStatus?.branch === worktree.branch
         ? getBranchStatus(gitStatus.upstreamStatus, t)

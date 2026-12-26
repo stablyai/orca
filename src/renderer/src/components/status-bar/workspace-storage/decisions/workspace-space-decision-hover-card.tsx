@@ -126,7 +126,7 @@ export function WorkspaceDecisionHoverCard({
             'auto.components.status.bar.WorkspaceSpaceManagerPanel.0bc756efaf',
             'Git changes'
           )}
-          value={getGitDecisionLabel(details, gitRefreshState, t)}
+          value={details.hasFolderOwner ? '—' : getGitDecisionLabel(details, gitRefreshState, t)}
           tone={
             (details.changedFileCount ?? 0) > 0 || gitRefreshState?.error ? 'warning' : 'default'
           }
