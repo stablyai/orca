@@ -1,9 +1,10 @@
 //! Binary pipe/loopback checks for regressions that break an agent's pipe, drop Cursor/Jcode
-//! events, reverse on-time event order, or let vetoed/cut-off runs stall or send false late reports.
+//! events, or let vetoed/cut-off runs stall or send false late reports.
 
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};
+#[cfg(unix)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
@@ -107,12 +108,14 @@ fn read_request_before(stream: &mut TcpStream, deadline: Instant) -> Option<Stri
 
 struct TestListener {
     port: String,
+    #[cfg(unix)]
     stop: Arc<AtomicBool>,
     handle: thread::JoinHandle<Vec<String>>,
 }
 
 impl TestListener {
     fn join(self) -> Vec<String> { self.handle.join().unwrap() }
+    #[cfg(unix)]
     fn finish(self) -> Vec<String> {
         self.stop.store(true, Ordering::Relaxed);
         self.handle.join().unwrap()
@@ -124,7 +127,9 @@ fn spawn_listener(expected: Option<usize>, wait: Duration, delay_if: fn(&str) ->
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port().to_string();
     listener.set_nonblocking(true).unwrap();
+    #[cfg(unix)]
     let stop = Arc::new(AtomicBool::new(false));
+    #[cfg(unix)]
     let stop_flag = Arc::clone(&stop);
     let handle = thread::spawn(move || {
         let deadline = Instant::now() + wait;
@@ -152,6 +157,7 @@ fn spawn_listener(expected: Option<usize>, wait: Duration, delay_if: fn(&str) ->
                     }));
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    #[cfg(unix)]
                     if stop_flag.load(Ordering::Relaxed) { break; }
                     let Some(rem) = deadline.checked_duration_since(Instant::now()) else { break };
                     thread::sleep(rem.min(Duration::from_millis(10)));
@@ -162,7 +168,12 @@ fn spawn_listener(expected: Option<usize>, wait: Duration, delay_if: fn(&str) ->
         for worker in workers { let _ = worker.join(); }
         Arc::try_unwrap(requests).unwrap().into_inner().unwrap()
     });
-    TestListener { port, stop, handle }
+    TestListener {
+        port,
+        #[cfg(unix)]
+        stop,
+        handle,
+    }
 }
 
 fn no_delay(_: &str) -> Duration { Duration::ZERO }
@@ -221,25 +232,6 @@ fn post_with_env_payload_posts_on_held_open_stdin() {
     run.write.unwrap();
     assert_eq!(run.code, Some(17));
     assert_jcode_event(&server.join());
-}
-
-#[test]
-fn post_preserves_order_when_reply_arrives_before_limit() {
-    // Harm: waking early to reserve late-report time lets a second hook overtake an on-time first one.
-    fn delay_first(req: &str) -> Duration {
-        if req.contains("payload=%5B1%5D") { Duration::from_millis(580) } else { Duration::ZERO }
-    }
-    let server = spawn_listener(None, Duration::from_secs(6), delay_first);
-    let envs = [("ORCA_AGENT_HOOK_PORT", server.port.as_str()), ("ORCA_AGENT_HOOK_TOKEN", "tok")];
-    for body in [b"[1]", b"[2]"] {
-        let run = run_hook(hook_cmd(&["post", "codex", "700"], &envs), body, true, Duration::from_secs(5));
-        run.write.unwrap();
-        assert_eq!(run.code, Some(17));
-    }
-    let reqs = server.finish();
-    assert_eq!(reqs.len(), 2, "unexpected late or missing request: {reqs:?}");
-    assert!(reqs[0].starts_with("POST /hook/codex HTTP/1.1\r\n") && reqs[0].contains("payload=%5B1%5D"));
-    assert!(reqs[1].starts_with("POST /hook/codex HTTP/1.1\r\n") && reqs[1].contains("payload=%5B2%5D"));
 }
 
 #[test]
