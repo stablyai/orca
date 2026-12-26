@@ -258,6 +258,12 @@ it('refuses --account for an unknown account or one with no sign-in of its own',
   expect(() => assertClaudeLaunchAccountUsable('personal', router)).not.toThrow()
   refused('work', 'signed out')
   refused('missing-account', 'No saved Claude account')
+  // Its folder holds another account's login.
+  await writeFile(
+    claudeStateFile(router.accountHome('work'), root),
+    JSON.stringify({ oauthAccount: { emailAddress: 'personal@example.test' } })
+  )
+  refused('work', 'signed out')
   // Marked signed out while its folder still has the login file.
   settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((account) => ({
     ...account,

@@ -48,7 +48,7 @@ export function assertClaudeLaunchAccountUsable(
   accountId: string,
   router: Pick<
     ClaudeProfileRouter,
-    'savedAccount' | 'accountLogin'
+    'savedAccount' | 'savedAccounts' | 'accountLogin'
   > | null = getClaudeProfileRouter() ?? null
 ): void {
   if (!router) {
