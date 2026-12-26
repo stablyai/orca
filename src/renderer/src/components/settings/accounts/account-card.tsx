@@ -6,6 +6,7 @@ import { Button } from '../../ui/button'
 import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { returnFocusToCard } from './account-card-focus'
+import { AccountCardNameFocus } from './account-card-name-focus'
 import { PausedAccountBadge } from './paused-account-badge'
 
 const TAG_VARIANTS = {
@@ -136,7 +137,7 @@ export function AccountCard({
         {active ? `${currentText} · ${identity}` : null}
       </span>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 @max-[460px]:grid @max-[460px]:grid-cols-[minmax(0,1fr)_auto] @max-[460px]:gap-y-1">
-        <div
+        <AccountCardNameFocus
           className={cn(
             'min-w-0 flex-1 basis-36 [overflow-wrap:anywhere]',
             editing ? 'basis-full @max-[460px]:col-span-2' : '@max-[460px]:contents'
@@ -188,7 +189,7 @@ export function AccountCard({
               {detail}
             </div>
           ) : null}
-        </div>
+        </AccountCardNameFocus>
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1 @max-[460px]:contents">
           {usage ? (
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-2 @max-[460px]:justify-start">
