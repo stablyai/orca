@@ -42,6 +42,7 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-made-up-codex-'))
   vi.stubEnv('HOME', folder)
   vi.stubEnv('CODEX_HOME', undefined)
+  vi.stubEnv('ORCA_USER_DATA_PATH', folder)
   installFakeAppEnvironment({ getPath: () => folder })
 })
 afterEach(() => {
