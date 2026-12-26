@@ -3,7 +3,11 @@ import {
   normalizeProjectHostSetupRow,
   normalizeProjectRow
 } from '../catalog/project-catalog-row-normalization'
-import { normalizeGitHubRemoteHost } from '../../git/remotes/git-remote-host-alias'
+import {
+  isUnresolvedSshHostAlias,
+  normalizeGitHubRemoteHost
+} from '../../git/remotes/git-remote-host-alias'
+import { splitGitRemoteKey } from '../../git/remotes/git-remote-identity'
 import {
   githubRepoIdentityKey,
   isDefaultGitHubHost
@@ -26,9 +30,10 @@ export type ProjectHostSetupProjection = {
 export function getProjectProviderIdentity(
   repo: Pick<Repo, 'upstream' | 'repoIcon' | 'gitRemoteIdentity'>
 ): ProjectProviderIdentity | null {
+  const nonGitHub = isRemoteIdentityNonGitHub(repo)
   const owner = typeof repo.upstream?.owner === 'string' ? repo.upstream.owner.trim() : ''
   const name = typeof repo.upstream?.repo === 'string' ? repo.upstream.repo.trim() : ''
-  if (owner && name) {
+  if (!nonGitHub && owner && name) {
     return {
       provider: 'github',
       owner,
@@ -36,7 +41,7 @@ export function getProjectProviderIdentity(
       ...(repo.upstream?.host ? { host: repo.upstream.host } : {})
     }
   }
-  if (repo.repoIcon?.type === 'image' && repo.repoIcon.source === 'github') {
+  if (!nonGitHub && repo.repoIcon?.type === 'image' && repo.repoIcon.source === 'github') {
     const parts = (repo.repoIcon.label?.trim() ?? '').split('/')
     const iconOwner = parts[0]?.trim()
     const iconRepo = parts[1]?.trim()
@@ -58,6 +63,15 @@ export function getProjectProviderIdentity(
     }
   }
   return getGitRemoteProviderIdentity(repo)
+}
+
+/**
+ * True when the primary remote is confirmed present and names a non-GitHub host;
+ * stale GitHub metadata (upstream stamp, auto avatar label) must not decide identity then.
+ */
+function isRemoteIdentityNonGitHub(repo: Pick<Repo, 'gitRemoteIdentity'>): boolean {
+  const host = splitGitRemoteKey(repo.gitRemoteIdentity?.canonicalKey ?? '', (h) => h)?.host ?? ''
+  return !!host && !isUnresolvedSshHostAlias(host) && !isGitHubRemoteHost(host)
 }
 
 /** The GitHub identity the folder's own primary remote names, ignoring stamped `upstream`. */

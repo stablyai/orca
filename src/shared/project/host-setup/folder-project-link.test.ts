@@ -105,3 +105,71 @@ it('reconciles both project memberships when one host moves out of a stale group
     ['github:org/docs', ['other']]
   ])
 })
+
+it('keeps an authoritative source when filling in another missing setup', () => {
+  const source: Repo = {
+    id: 'source',
+    kind: 'git',
+    path: '/docs',
+    displayName: 'docs',
+    badgeColor: '#000000',
+    addedAt: 1,
+    upstream: { owner: 'org', repo: 'docs' }
+  }
+  const paired: Repo = { ...source, id: 'copy', executionHostId: 'runtime:paired' }
+  const previous = projectHostSetupProjectionFromRepos([source, paired])
+  const result = resolveProjectHostSetupProjection(
+    [source, { ...paired, upstream: undefined }, { ...source, id: 'new', path: '/new' }],
+    previous.projects,
+    previous.setups
+  )
+  expect(
+    result.projects.find((project) => project.id === 'github:org/docs')?.sourceRepoIds
+  ).toEqual(['source', 'new', 'copy'])
+})
+
+it('ignores stale GitHub metadata once the primary remote moves to a non-GitHub host', () => {
+  const stale: Repo = {
+    id: 'mac-old',
+    path: '/code/app',
+    displayName: 'app',
+    kind: 'git',
+    badgeColor: '#000000',
+    addedAt: 1,
+    upstream: { owner: 'owner', repo: 'app' },
+    repoIcon: {
+      type: 'image',
+      source: 'github',
+      src: 'https://avatars.githubusercontent.com/owner/app',
+      label: 'owner/app'
+    },
+    gitRemoteIdentity: {
+      remoteName: 'origin',
+      remoteUrl: 'git@gitlab.example.com:group/app.git',
+      canonicalKey: 'gitlab.example.com/group/app'
+    }
+  }
+  const fresh: Repo = {
+    id: 'linux-new',
+    path: '/home/me/app',
+    displayName: 'app',
+    kind: 'git',
+    badgeColor: '#000000',
+    addedAt: 1,
+    gitRemoteIdentity: stale.gitRemoteIdentity
+  }
+  const { projects } = projectHostSetupProjectionFromRepos([stale, fresh])
+  expect(projects.map((p) => p.id)).toEqual(['git:gitlab.example.com/group/app'])
+  expect(projects.map((p) => p.sourceRepoIds)).toEqual([['mac-old', 'linux-new']])
+
+  const githubRepo: Repo = {
+    ...stale,
+    gitRemoteIdentity: {
+      remoteName: 'origin',
+      remoteUrl: 'git@github.com:owner/app.git',
+      canonicalKey: 'github.com/owner/app'
+    }
+  }
+  const githubProjection = projectHostSetupProjectionFromRepos([githubRepo])
+  expect(githubProjection.projects[0]?.id).toBe('github:owner/app')
+})
