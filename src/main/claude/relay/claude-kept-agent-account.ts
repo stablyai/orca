@@ -38,10 +38,3 @@ export function keptAgentHome(
 ): LegacyAgentSessionAccountHome | null {
   return recipe ? agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, recipe.home) : null
 }
-
-/** The home of keptClaudeAgentAccountRecipe. */
-export function keptClaudeAgentAccountHome(
-  record: AgentSessionRecord
-): LegacyAgentSessionAccountHome | null {
-  return keptAgentHome(keptClaudeAgentAccountRecipe(record))
-}
