@@ -4,7 +4,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
-import { botGroupRequestSequence } from '../../../shared/bots/groups/bot-group-schema'
+import { botGroupRequestSequence } from '#shared/bots/groups/bot-group-schema'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { assertBotRunWanted, type BotRunFields } from '../runs/bot-run-message-body'

@@ -4,7 +4,8 @@ import { translate } from '@/i18n/i18n'
 import {
   parseBotGroupPostLink,
   type BotGroupPostLink
-} from '../../../shared/bots/groups/bot-group-post-link'
+} from '#shared/bots/groups/bot-group-post-link'
+import { errorMessage } from '#shared/errors/error-message'
 import { readBotGroups } from './bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from './bot-group-list'
 import { listBotHosts, type BotOnHost } from './bot-hosts'
@@ -56,8 +57,6 @@ export function openBotGroupPostHref(href: string | undefined): boolean {
   if (!link) {
     return false
   }
-  void openBotGroupPost(link).catch((error: unknown) =>
-    toast.error(error instanceof Error ? error.message : String(error))
-  )
+  void openBotGroupPost(link).catch((error: unknown) => toast.error(errorMessage(error)))
   return true
 }

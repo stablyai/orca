@@ -1,16 +1,16 @@
 // What the owner and a room's members do with its posts beyond sending and answering: a bot's own
 // posts and threads, edits, reactions and search.
-import { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'
-import type { BotGroup, BotGroupMessage, BotGroupTurn } from '../../../shared/bots/groups/bot-group'
-import { botGroupReplyMentions } from '../../../shared/bots/groups/bot-group-mentions'
+import { isQuietBotResult, stripQuietBotMarker } from '#shared/bot-quiet-result'
+import type { BotGroup, BotGroupMessage, BotGroupTurn } from '#shared/bots/groups/bot-group'
+import { botGroupReplyMentions } from '#shared/bots/groups/bot-group-mentions'
 import {
   BOT_GROUP_ROOM_LIMITS,
   type BotGroupActor,
   type BotGroupSearchHit
-} from '../../../shared/bots/groups/bot-group-room-marks'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { blankMarkdown } from '../../../shared/markdown/blank-markdown'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/bots/groups/bot-group-room-marks'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { blankMarkdown } from '#shared/markdown/blank-markdown'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import { deliverTurn, GroupPostUnscheduledError } from './bot-group-delivery'

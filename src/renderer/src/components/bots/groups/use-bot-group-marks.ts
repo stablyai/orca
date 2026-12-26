@@ -5,16 +5,16 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botTarget, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { BOTS_GROUP_ROOM_MARKS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { botGroupRoomConcerned } from '../../../../../shared/bots/core/bot-change-scope'
+import { BOTS_GROUP_ROOM_MARKS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { botGroupRoomConcerned } from '#shared/bots/core/bot-change-scope'
 import {
   withBotGroupTurnAnswer,
   withBotGroupTurnEdit,
   type BotGroup,
   type BotGroupTurn
-} from '../../../../../shared/bots/groups/bot-group'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import type { BotGroupPostMark } from '../../../../../shared/bots/groups/bot-group-room-marks'
+} from '#shared/bots/groups/bot-group'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { BotGroupPostMark } from '#shared/bots/groups/bot-group-room-marks'
 import { botErrorText } from '../core/bot-presentation'
 
 export type BotGroupMarks = {

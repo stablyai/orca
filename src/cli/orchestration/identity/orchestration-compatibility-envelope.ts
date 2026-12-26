@@ -5,7 +5,7 @@ import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/items/bot-items'
-import { BOT_GROUP_ROOM_CALLER_METHOD_NAMES } from '../../../shared/bots/groups/bot-group-room-marks'
+import { BOT_GROUP_ROOM_CALLER_METHOD_NAMES } from '#shared/bots/groups/bot-group-room-marks'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 

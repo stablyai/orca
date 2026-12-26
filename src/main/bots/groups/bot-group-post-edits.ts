@@ -1,4 +1,4 @@
-import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** Room history as it reads now: each edited post and reply in its new words. */

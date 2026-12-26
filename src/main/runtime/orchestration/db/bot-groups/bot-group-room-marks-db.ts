@@ -5,9 +5,9 @@ import type {
   BotGroupActor,
   BotGroupPostMark,
   BotGroupScheduledPost
-} from '../../../../../shared/bots/groups/bot-group-room-marks'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import { BOT_QUIET_MARKER, isQuietBotResult } from '../../../../../shared/bot-quiet-result'
+} from '#shared/bots/groups/bot-group-room-marks'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { BOT_QUIET_MARKER, isQuietBotResult } from '#shared/bot-quiet-result'
 
 /** The owner's rows are stored under a name no bot id can take. */
 const OWNER = '@owner'

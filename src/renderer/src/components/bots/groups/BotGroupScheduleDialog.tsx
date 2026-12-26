@@ -11,7 +11,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botErrorText } from '../core/bot-presentation'
 
 const HOUR_MS = 3_600_000

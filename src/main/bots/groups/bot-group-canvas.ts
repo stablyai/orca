@@ -2,11 +2,11 @@
 // members through the CLI.
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import {
   BOT_GROUP_ROOM_LIMITS,
   type BotGroupCanvas
-} from '../../../shared/bots/groups/bot-group-room-marks'
+} from '#shared/bots/groups/bot-group-room-marks'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { botsRootFolder, localBotHomeFilesystem } from '../workspaces/bot-home'
 import { resolveBotGroupHomeFolder } from '../workspaces/bot-home-workspace'

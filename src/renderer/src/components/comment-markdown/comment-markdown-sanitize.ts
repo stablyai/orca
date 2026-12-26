@@ -1,5 +1,5 @@
 import { defaultUrlTransform, type Options as MarkdownOptions } from 'react-markdown'
-import { parseBotGroupPostLink } from '../../../../shared/bots/groups/bot-group-post-link'
+import { parseBotGroupPostLink } from '#shared/bots/groups/bot-group-post-link'
 import { jiraImageReference } from '../../../../shared/jira/jira-attachment-image'
 
 export function isTrustedCompactImageSrc(src: string | undefined): src is string {

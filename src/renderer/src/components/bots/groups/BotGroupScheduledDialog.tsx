@@ -12,8 +12,8 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import type { BotGroupScheduledPost } from '../../../../../shared/bots/groups/bot-group-room-marks'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { BotGroupScheduledPost } from '#shared/bots/groups/bot-group-room-marks'
 import { botErrorText } from '../core/bot-presentation'
 
 /** Every message the group's rooms hold for later, each removable. */

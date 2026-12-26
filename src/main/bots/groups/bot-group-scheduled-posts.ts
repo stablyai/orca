@@ -1,6 +1,7 @@
 // Posts a room holds for later. Each keeps its id when it posts, so a crash between posting and
 // removing it never posts it twice.
-import type { BotGroupScheduledPost } from '../../../shared/bots/groups/bot-group-room-marks'
+import type { BotGroupScheduledPost } from '#shared/bots/groups/bot-group-room-marks'
+import { errorMessage } from '#shared/errors/error-message'
 import { botWorkAllowed } from '../../runtime/construction/bot-work-allowed'
 import { GroupPostUnscheduledError, sendBotGroupMessage } from './bot-group-delivery'
 import { postAsGroupBot } from './bot-group-room-posts'
@@ -78,10 +79,7 @@ async function postDue(groups: BotGroupRuntime): Promise<void> {
         if (error instanceof GroupPostUnscheduledError) {
           continue
         }
-        groups.db.botGroups.marks.failBotGroupScheduled(
-          post.id,
-          error instanceof Error ? error.message : String(error)
-        )
+        groups.db.botGroups.marks.failBotGroupScheduled(post.id, errorMessage(error))
       }
       groups.changed(post.groupId)
     }

@@ -16,13 +16,13 @@ import {
 import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
   botItemSnoozePresetName,
   botItemSnoozePresets,
   botItemSnoozeTimeFormat
-} from '../../../../../shared/bots/items/bot-item-snooze'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/bots/items/bot-item-snooze'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { readNativeChatReplyTarget } from '../../../store/native-chat/replies/native-chat-reply-target'
 import {
   clearNativeChatComposerDraftIfUnchanged,
@@ -61,17 +61,13 @@ export function BotGroupSendMenu({
     const draft = readNativeChatComposerDraft(draftScope)
     // Until it settles the draft is still here, so a second pick would schedule it twice.
     setPending(true)
-    try {
-      await callBotRpc({ hostId: group.hostId }, 'bots.groups.schedule', {
-        groupId: group.id,
-        threadId,
-        postId: createNonSecureContextUuid(),
-        text: draft.text.trim(),
-        dueAt
-      })
-    } finally {
-      setPending(false)
-    }
+    await callBotRpc({ hostId: group.hostId }, 'bots.groups.schedule', {
+      groupId: group.id,
+      threadId,
+      postId: createNonSecureContextUuid(),
+      text: draft.text.trim(),
+      dueAt
+    }).finally(() => setPending(false))
     clearNativeChatComposerDraftIfUnchanged(draftScope, draft)
     toast.success(
       t('bots.groups.schedule.done', 'Scheduled for {{time}}', { time: timeText(dueAt) }),

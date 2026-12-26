@@ -1,6 +1,6 @@
 // The request a member serves when it posts of its own accord, so a person's Stop ends those posts
 // and whoever they would wake, as it ends the member's replies.
-import { botGroupRequestSequence } from '../../../shared/bots/groups/bot-group-schema'
+import { botGroupRequestSequence } from '#shared/bots/groups/bot-group-schema'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { areGroupSessionsStopped, groupRequestSessions } from './bot-group-request-chain'
 import type { BotGroupRuntime } from './bot-group-runtime'

@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { consumeBotGroupPostTarget, useBotGroupPostTarget } from '@/lib/bot-group-post-target'
-import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 
 const LANDED_MS = 2_000
 const SETTLE_MS = 150

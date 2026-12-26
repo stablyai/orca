@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callBotRpc } from '@/lib/bot-hosts'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botErrorText } from '../core/bot-presentation'
 
 /** Stops one member's turn in this room, or every member's. */

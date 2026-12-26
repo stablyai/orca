@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { loadMarkdownParser } from '../../../shared/markdown/blank-markdown'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { loadMarkdownParser } from '#shared/markdown/blank-markdown'
 import type { OrchestrationEntryCaller } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import { roomCaller } from '../../runtime/rpc/methods/bots/groups/bot-group-room-methods'
 import { room, setup } from './bot-group-recovery.test-fixture'
@@ -19,7 +19,7 @@ import { isGroupTurnStopped } from './bot-group-stopped-turn'
 import { requireGroupThreadRoot } from './bot-group-thread-root'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { updateBotGroup } from './bot-group-membership'
-import { botGroupAudience } from '../../../shared/bots/groups/bot-group-mentions'
+import { botGroupAudience } from '#shared/bots/groups/bot-group-mentions'
 
 const OWNER = { id: null, name: 'Owner' }
 const SCOUT = { id: 'scout', name: 'Scout' }

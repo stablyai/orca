@@ -8,8 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { formatBotGroupPostLink } from '../../../../../shared/bots/groups/bot-group-post-link'
-import { BOT_GROUP_QUICK_REACTIONS } from '../../../../../shared/bots/groups/bot-group-room-marks'
+import { formatBotGroupPostLink } from '#shared/bots/groups/bot-group-post-link'
+import { BOT_GROUP_QUICK_REACTIONS } from '#shared/bots/groups/bot-group-room-marks'
 import { BotGroupMarksContext } from './use-bot-group-marks'
 
 const LazyEditDialog = lazy(() =>

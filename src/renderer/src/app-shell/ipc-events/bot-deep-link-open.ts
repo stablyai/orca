@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -61,9 +62,7 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
   } else if (outcome.kind === 'bot-item') {
     void openBotLinkItem(outcome.botId, outcome.botItem)
   } else if (outcome.kind === 'group-post') {
-    void openBotGroupPost(outcome).catch((error: unknown) =>
-      toast.error(error instanceof Error ? error.message : String(error))
-    )
+    void openBotGroupPost(outcome).catch((error: unknown) => toast.error(errorMessage(error)))
   } else if (outcome.kind === 'missing') {
     toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
   } else if (outcome.kind === 'bot-share') {

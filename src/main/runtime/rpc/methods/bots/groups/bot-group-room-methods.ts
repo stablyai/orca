@@ -1,6 +1,6 @@
 // Reactions, edits, search, scheduled posts and the canvas of group rooms. The owner calls them from
 // a window or phone; a bot only from its member chat, for the group that chat belongs to.
-import type { BotGroupActor } from '../../../../../../shared/bots/groups/bot-group-room-marks'
+import type { BotGroupActor } from '#shared/bots/groups/bot-group-room-marks'
 import {
   BOT_GROUP_ROOM_LIMITS,
   BotGroupCanvasRead,
@@ -14,8 +14,8 @@ import {
   BotGroupSearch,
   BotGroupUnschedule,
   BotGroupView
-} from '../../../../../../shared/bots/groups/bot-group-room-marks'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group-room-marks'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { BotGroupRuntime } from '../../../../../bots/groups/bot-group-runtime'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'

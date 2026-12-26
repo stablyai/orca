@@ -8,7 +8,7 @@ import {
 } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botErrorMessage } from '../core/bot-presentation'
 
 /** The group's rooms, the original first, with the one in front checked. */

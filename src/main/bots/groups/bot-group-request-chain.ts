@@ -1,6 +1,6 @@
 // A bot's own post can wake members in another thread, where a Stop of the room it came from would
 // not reach them. Each such post names the members its request came through; stopping any ends it.
-import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 type RequestLine = Pick<BotGroupMessage, 'id' | 'rootRequestId'>

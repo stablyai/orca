@@ -1,11 +1,7 @@
 // The main-room post a thread was opened from: what names the thread, and what its members read first.
-import type {
-  BotGroup,
-  BotGroupMessage,
-  BotGroupThread
-} from '../../../shared/bots/groups/bot-group'
-import { cutBotGroupThreadTitle } from '../../../shared/bots/groups/bot-group-schema'
-import { stripQuietBotMarker } from '../../../shared/bot-quiet-result'
+import type { BotGroup, BotGroupMessage, BotGroupThread } from '#shared/bots/groups/bot-group'
+import { cutBotGroupThreadTitle } from '#shared/bots/groups/bot-group-schema'
+import { stripQuietBotMarker } from '#shared/bot-quiet-result'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import type { BotGroupRuntime } from './bot-group-runtime'
