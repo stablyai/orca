@@ -63,6 +63,7 @@ function setup() {
     waitForMailHoldVerdict: async () => null,
     getTerminalOrchestrationCliTarget: () => null
   } as unknown as OrcaRuntimeService
+  const holds = new QuestionTakerHolds()
   const { reconciler, stop } = startRestingQuestionReconciler(
     db,
     async (taker) => {
@@ -81,7 +82,8 @@ function setup() {
         return local(notice)
       }
     },
-    { chatRunning: async (sessionId) => running.has(sessionId) }
+    { chatRunning: async (sessionId) => running.has(sessionId) },
+    holds
   )
   onTestFinished(() => {
     stop()
@@ -210,7 +212,7 @@ function setup() {
       await Promise.resolve()
       return { stopped: true, reason: 'evict' }
     },
-    holdQuestions: (sessionId) => reconciler.holdSession(sessionId),
+    holdQuestions: (sessionId) => holds.hold(`session:${sessionId}`),
     handOverRuns: (saved, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, saved, replaced, next, of),
     dropUnreadMail: async () => {},

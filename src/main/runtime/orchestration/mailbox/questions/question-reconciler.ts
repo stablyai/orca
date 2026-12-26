@@ -115,11 +115,6 @@ export class QuestionReconciler {
     this.revisitTerminalTakers((_, terminal) => ptyId === null || terminal.ptyId === ptyId)
   }
 
-  /** Holds decisions for `sessionId`'s taker while a Home Chat replacement is in flight. */
-  holdSession(sessionId: string): () => void {
-    return this.holds.hold(this.deps.sessionParty(sessionId))
-  }
-
   /** Decides this taker's questions, after any decision already running for it. */
   request(taker: string): void {
     if (this.holds.defer(taker) || this.queued.has(taker)) {
