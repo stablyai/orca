@@ -198,6 +198,9 @@ export class WslHostService {
     )
   }
 
+  /** The user's Disconnect, which leaves the server and its liveness watch alone. */
+  readonly disconnectedByUser = (id: string): void => this.board.endUserStart(id)
+
   /** A runtime call (a poll, a fetch) never boots a distro; see ensureWslHostForRuntimeCall. */
   async ensureForRuntimeCall(
     environmentId: string,
