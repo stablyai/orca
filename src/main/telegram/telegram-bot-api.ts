@@ -141,6 +141,7 @@ export class TelegramBotApiClient {
     explicitReply?: boolean
     replyMarkup?: TelegramInlineKeyboardMarkup
     disableWebPagePreview?: boolean
+    disableNotification?: boolean
     signal?: AbortSignal
   }): Promise<TelegramMessage> {
     return this.transport.callJson(
@@ -150,6 +151,7 @@ export class TelegramBotApiClient {
         text: params.text,
         parse_mode: params.parseMode,
         message_thread_id: params.messageThreadId,
+        disable_notification: params.disableNotification,
         reply_parameters: buildTelegramReplyParameters(params),
         reply_markup: params.replyMarkup,
         link_preview_options: params.disableWebPagePreview ? { is_disabled: true } : undefined

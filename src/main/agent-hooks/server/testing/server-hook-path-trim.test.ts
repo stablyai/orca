@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hook-server'
+import type { LateHookReport } from '../rows/status-subscribers'
 import { HOOK_REQUEST_MAX_BYTES, readRequestBody } from '#shared/agent-hook-listener/request-body'
 import { isHookRequestTruncatedError } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
 
@@ -100,5 +101,59 @@ describe('readRequestBody', () => {
       bigDeclaredError = error
     }
     expect(isHookRequestTruncatedError(bigDeclaredError)).toBe(true)
+  })
+})
+
+describe('/hook-late', () => {
+  it('accepts authenticated form reports with valid enums and ignores unknown values', async () => {
+    const reports: LateHookReport[] = []
+    server.setLateHookListener((report) => {
+      reports.push(report)
+    })
+    const env = server.buildPtyEnv()
+    const postLate = (body: string, token = env.ORCA_AGENT_HOOK_TOKEN) =>
+      fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook-late`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Connection: 'close',
+          'X-Orca-Agent-Hook-Token': token
+        },
+        body
+      })
+
+    expect((await postLate('agent=claude&stage=input', 'wrong-token')).status).toBe(403)
+    expect((await postLate('agent=claude&stage=input')).status).toBe(204)
+    expect((await postLate('agent=unknown-agent&stage=input')).status).toBe(204)
+    expect((await postLate('agent=claude&stage=unknown-stage')).status).toBe(204)
+    expect(reports).toEqual([{ agent: 'claude', stage: 'input' }])
+  })
+
+  it('drops /hook-late for refused agents so they cannot consume the telemetry window', async () => {
+    const reports: LateHookReport[] = []
+    server.setLateHookListener((report) => {
+      reports.push(report)
+    })
+    server.setStatusHooksEnabled(true, (agent) => agent === 'codex' || agent === 'openclaude')
+    const env = server.buildPtyEnv()
+    const postLate = (body: string) =>
+      fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook-late`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Connection: 'close',
+          'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN
+        },
+        body
+      })
+
+    expect((await postLate('agent=claude&stage=input')).status).toBe(204)
+    // Extra fields must not override source admission with another agent or pane identity.
+    const spoofed = `agent=claude&stage=input&paneKey=tab:1&payload=${encodeURIComponent(
+      JSON.stringify({ transcript_path: '/home/.openclaude/projects/p' })
+    )}`
+    expect((await postLate(spoofed)).status).toBe(204)
+    expect((await postLate('agent=codex&stage=input')).status).toBe(204)
+    expect(reports).toEqual([{ agent: 'codex', stage: 'input' }])
   })
 })

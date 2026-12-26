@@ -65,13 +65,16 @@ export function isSupportedPosixWorkerSpec(spec: ProcessSpec): boolean {
  * Supports plain piped specs and boolean `terminationBarrier: true` (using the worker's owned POSIX process group).
  * Specs with `'wait-for-posix-group'`, custom barriers, or `onChildTerminated` keep their proven launch on main.
  * Uses spawnWorkerReadyNow() so a cold or broken worker falls back to main rather than rejecting early callers. */
+const WORKER_GROUP_STOP_WAIT_MS = 5_000
+
 export function launchPlainProcessSpecOnPosixWorker(
   spec: ProcessSpec,
   outputCapture: 'head' | 'tail' = 'head',
-  host?: WorkerThreadChildProcessHost
+  host?: WorkerThreadChildProcessHost,
+  onTerminated: () => void = () => {}
 ): LaunchedProcess | null {
   return isSupportedPosixWorkerSpec(spec) && spawnWorkerReadyNow(host)
-    ? launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture, host)
+    ? launchProcessSpecOnWorker(spec, undefined, onTerminated, true, outputCapture, host)
     : null
 }
 
@@ -84,7 +87,14 @@ function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
   let terminated = false
   let stopPromise: Promise<boolean> | undefined
   let settleStop: ((verified: boolean) => void) | undefined
+  let stopTimer: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
+
+  const finishStop = (verified: boolean): void => {
+    clearTimeout(stopTimer)
+    stopTimer = undefined
+    settleStop?.(verified)
+  }
 
   const notifyTerminated = (): void => {
     if (terminated) {
@@ -95,12 +105,12 @@ function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
       listener()
     }
     listeners.clear()
-    settleStop?.(true)
+    finishStop(true)
   }
 
   child.once('group-terminated', notifyTerminated)
   child.once('group-stop-unverified', () => {
-    settleStop?.(false)
+    finishStop(false)
   })
 
   return {
@@ -125,7 +135,10 @@ function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
         settleStop = resolve
       })
       if (!child.stopOwnedGroup()) {
-        settleStop?.(false)
+        finishStop(false)
+      } else {
+        stopTimer = setTimeout(() => finishStop(false), WORKER_GROUP_STOP_WAIT_MS)
+        stopTimer.unref?.()
       }
       return stopPromise
     },
@@ -138,7 +151,7 @@ function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
       if (verified) {
         notifyTerminated()
       } else {
-        settleStop?.(false)
+        finishStop(false)
       }
     }
   }
@@ -279,7 +292,13 @@ function launchProcessSpecOnWorker(
   })
   return {
     child: launched,
-    withdrawPendingLaunch: () => child.cancelPendingSpawn(),
+    withdrawPendingLaunch: () => {
+      if (ownedGroup) {
+        void ownedGroup.stop()
+      } else {
+        child.cancelPendingSpawn()
+      }
+    },
     ...(ownedGroup ? { ownedGroup } : {})
   }
 }

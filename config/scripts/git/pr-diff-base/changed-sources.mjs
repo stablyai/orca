@@ -154,7 +154,7 @@ function readBaseSourceBatch(root, comparisonBase, files) {
   }
 }
 
-function readBaseSources(root, comparisonBase, paths) {
+export function readBaseSources(root, comparisonBase, paths) {
   const records = []
   for (let start = 0; start < paths.length; start += 32) {
     const batch = paths.slice(start, start + 32)
