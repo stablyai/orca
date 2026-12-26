@@ -3,6 +3,7 @@ import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { readMiniMaxCodeComposerDraft } from '../../../../shared/terminal/input/minimax-code-composer'
 import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
+import { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
 import { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
 import { evaluatePtyDeliveryHold } from '../wait/terminal-delivery-hold'
 import { providerVisibleScreenHasComposerDraft } from './agent-composer-draft-reader'
@@ -87,6 +88,7 @@ describe('MiniMax Code delivery hold (#62951)', () => {
     facts.recordInput('pty-1', 'driving', 'x', 5000)
     const state = {
       emulator,
+      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
       outputSequence: 0,
       writeChain: Promise.resolve(),
       ownership: new PtyShellOwnershipMirror(async () => false)
