@@ -20,6 +20,8 @@ const OPTIONAL_MARKS =
   /(?=[\p{Diacritic}\p{Script=Inherited}\p{Script=Arabic}\p{Script=Hebrew}\u0901\u0902])\p{M}/gu
 // On kana the voicing marks spell the word: バス is bus, パス is pass.
 const STARTS_KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}]/u
+// Skips normalizing: a lone kana already folds to itself, and Japanese text is mostly these.
+const LONE_KANA = /^[\u3041-\u3096\u30a1-\u30fa\u30fc]$/
 const KANA_VOICING_MARK = /[\u3099\u309a]/
 // Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
 const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ\u3099\u309a]`
@@ -33,6 +35,9 @@ export function startsUnspacedBotSearchWord(text: string): boolean {
 }
 
 function foldCluster(cluster: string): string {
+  if (LONE_KANA.test(cluster)) {
+    return cluster
+  }
   // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
   const decomposed = cluster.normalize('NFD')
   const kana = STARTS_KANA.test(decomposed)
