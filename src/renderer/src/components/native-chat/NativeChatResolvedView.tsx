@@ -22,7 +22,10 @@ import { NativeChatInteractiveCard } from './prompts/NativeChatInteractiveCard'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { approvalHoldsComposer } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { nativeChatAskRequiresTerminal } from '../../../../shared/native-chat/native-chat-agent-support'
-import { useNativeChatTerminalPromptCard } from './prompts/use-native-chat-interactive-prompt-card'
+import {
+  useNativeChatTerminalPromptCard,
+  useScreenChoiceGuardedSend
+} from './prompts/use-native-chat-interactive-prompt-card'
 import { NativeChatPromptStrip } from './prompts/NativeChatPromptCollapse'
 import { NativeChatEmptyState } from './host-access/NativeChatEmptyState'
 import { useNativeChatInteractiveSend } from './session/terminal/send/use-native-chat-interactive-send'
@@ -68,6 +71,7 @@ export function NativeChatResolvedView({
   terminalTabId,
   ownsTabWideLaunchDraft,
   onSwitchToTerminal,
+  terminalScreen,
   readTerminalDraft,
   contextMenuActions
 }: NativeChatResolvedViewProps): React.JSX.Element {
@@ -195,10 +199,17 @@ export function NativeChatResolvedView({
     transcriptPath: transcriptPath ?? null,
     messages: sessionAfterCommandBoundaries.messages,
     transcriptSettled: session.readPhase === 'ready',
-    canSend
+    canSend,
+    // A hidden pane stops reading its screen.
+    terminalScreen: isVisible ? terminalScreen : undefined
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
+  const promptCardSend = useScreenChoiceGuardedSend(
+    interactiveSend,
+    mountedPromptCard,
+    terminalScreen
+  )
   const composerReady = shownPromptCard === null && targetPtyId !== null && canSend
   const pendingMessages = useMemo(
     () => pendingSendsAsMessages(pending, sessionAfterCommandBoundaries.messages, sendWorkingEpoch),
@@ -339,7 +350,7 @@ export function NativeChatResolvedView({
               <NativeChatInteractiveCard
                 key={actionKey}
                 card={mountedPromptCard}
-                send={interactiveSend}
+                send={promptCardSend}
                 requiresTerminal={nativeChatAskRequiresTerminal(agent)}
                 onAnswerInTerminal={onSwitchToTerminal}
                 onDismiss={promptCardPresentation.dismiss}
