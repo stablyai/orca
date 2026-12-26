@@ -40,7 +40,10 @@ import type { RestoredAgentDialogs } from '../../terminal/wait/restored-agent-di
 import type { TuiIdleEvidenceSource } from '../../terminal/wait/tui-idle-evidence-source'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
-import type { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import type {
+  HookRowSelectionOptions,
+  selectFreshExplicitAgentStatus
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { AgentResume } from '../lifecycle/agent-resume-contract'
 import type { PaneAgentStatuses } from './pane-agent-statuses'
 
@@ -101,7 +104,8 @@ export type PaneAgents = {
   ): ReturnType<typeof selectFreshExplicitAgentStatus>
   getFreshExplicitAgentStatusForPty(
     handle: string,
-    ptyId: string
+    ptyId: string,
+    options?: HookRowSelectionOptions
   ): {
     status: NonNullable<RuntimeTerminalAgentStatus['status']>
     updatedAt: number
