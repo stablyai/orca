@@ -2,6 +2,7 @@ import { listedProviderRelayInfo, ProviderRelayChatIndex } from './provider-rela
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type * as protocol from '../protocol/daemon-provider-relay-protocol'
+import { ProviderRelayError } from '../protocol/provider-relay-error'
 import { ProviderRelay } from './provider-relay'
 import { closeAndLogProviderRelay, countProviderRelayStates } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
@@ -303,7 +304,7 @@ export class ProviderRelayHost {
   private requireRelay(relayId: unknown): ProviderRelay {
     const relay = typeof relayId === 'string' ? this.relays.get(relayId) : undefined
     if (!relay) {
-      throw new Error('Relay not found')
+      throw new ProviderRelayError('relay_not_found')
     }
     return relay
   }
@@ -311,7 +312,7 @@ export class ProviderRelayHost {
   private requireAttached(clientId: string, relayId: unknown): ProviderRelay {
     const relay = this.requireRelay(relayId)
     if (relay.attachedClientId !== clientId) {
-      throw new Error('Relay not attached to this client')
+      throw new ProviderRelayError('relay_not_attached')
     }
     return relay
   }
