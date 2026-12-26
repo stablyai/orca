@@ -106,6 +106,24 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
   ],
   // OMP 19.8.14 src/cli/flag-tables.ts consumes dash-leading values for these string flags.
   omp: OMP_LAUNCH_REQUIRED_VALUES,
+  // oi's parser takes the next word as the value whatever it looks like (`--file --yolo`).
+  oi: [
+    '-p',
+    '--print',
+    '--prompt-file',
+    '--output-format',
+    '--image',
+    '--file',
+    '-s',
+    '--session',
+    '-m',
+    '--model',
+    '--effort',
+    '--sandbox',
+    '--db',
+    '--write-root',
+    '--plugin'
+  ],
   cursor: [
     '--api-key',
     '-H',

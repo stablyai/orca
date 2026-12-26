@@ -165,7 +165,8 @@ describe('withoutFullAccessArgs', () => {
     // oi reads `--` as an ordinary argument, so the bypass flag after it still applies.
     ['oi', '-- --yolo', '--'],
     ['oi', '-- --yolo --model x', '-- --model x'],
-    ['oi', '--model x --yolo', '--model x']
+    ['oi', '--model x --yolo', '--model x'],
+    ['oi', '-- --file --yolo', '-- --file --yolo']
   ])('%s: %s', (agent, text, expected) => {
     expect(withoutFullAccessArgs(agent, text, 'posix')).toBe(expected)
   })
