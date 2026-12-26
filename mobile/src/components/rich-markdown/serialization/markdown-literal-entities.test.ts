@@ -30,3 +30,15 @@ it.each([
 ])('keeps an escaped %s escaped through saves', (_what, markdown) => {
   expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
 })
+
+it.each([
+  ['text before an escaped bracket', 'Use ', 'the <', 'Button> here', 'Use the &lt;Button> here'],
+  ['backticks around an escaped tag', 'Use `', '<', 'Button>` here', 'Use `<Button>` here']
+])('keeps the tag name visible after typing %s', (_what, before, bracket, after, saved) => {
+  const { editor, scope } = surface('Use &lt;Button> here')
+  const span = editor.querySelector('span')!
+  span.previousSibling!.textContent = before
+  span.firstChild!.textContent = bracket
+  span.nextSibling!.textContent = after
+  expect(currentMarkdown(scope)).toBe(saved)
+})

@@ -1,4 +1,9 @@
-import { decodeMarkdownEntities, escapeHtml, escapeLiteralHtml } from './markdown-escaping'
+import {
+  decodeMarkdownEntities,
+  encodeOutsideCode,
+  escapeHtml,
+  escapeLiteralHtml
+} from './markdown-escaping'
 
 /** Holds how the source spelled a `<` or `>` as a reference. Written bare, it could start HTML, a comment, an autolink or a quote. */
 export const SPELLED_ANGLE_ATTRIBUTE = 'data-spelled-angle'
@@ -25,18 +30,20 @@ export function spelledAngleHtml(text: string): string {
 let spellings: string[] = []
 const HELD_SPELLING = /&\0(\d+);/g
 
-/** A text node's text, its leading bracket held for the reference the source spelled it with, unless edited away. */
+/** A text node's text, its bracket held for the reference the source spelled it with, unless edited away. */
 export function holdSpelledAngle(node: Node, text: string): string {
   const span = node.parentElement
   const spelled = span?.firstChild === node ? span.getAttribute(SPELLED_ANGLE_ATTRIBUTE) : null
-  if (!spelled || !text.startsWith(decodeMarkdownEntities(spelled))) {
+  // Text typed at either edge of the bracket can land in its span.
+  const at = spelled ? text.indexOf(decodeMarkdownEntities(spelled)) : -1
+  if (!spelled || at === -1) {
     return text
   }
   spellings.push(spelled)
-  return `&\0${spellings.length - 1};${text.slice(1)}`
+  return `${text.slice(0, at)}&\0${spellings.length - 1};${text.slice(at + 1)}`
 }
 
-/** Runs a write and puts each held bracket back as the reference the source spelled it with. */
+/** Runs a write and puts each held bracket back as the source spelled it, or bare in a code span, where a reference shows as typed. */
 export function keepingSpelledAngles(write: () => string): string {
   const outer = spellings
   spellings = []
@@ -44,7 +51,9 @@ export function keepingSpelledAngles(write: () => string): string {
     const markdown = write()
     const held = spellings
     return held.length
-      ? markdown.replace(HELD_SPELLING, (_, index: string) => held[+index]!)
+      ? encodeOutsideCode(markdown, (plain) =>
+          plain.replace(HELD_SPELLING, (_, index: string) => held[+index]!)
+        ).replace(HELD_SPELLING, (_, index: string) => decodeMarkdownEntities(held[+index]!))
       : markdown
   } finally {
     spellings = outer
