@@ -55,7 +55,7 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
 
   switch (method) {
     case 'capabilities': {
-      return withTreeDiffCapability(await provider.capabilities())
+      return withSidecarObservation(await provider.capabilities())
     }
     case 'listApps': {
       return await provider.listApps()
@@ -110,13 +110,17 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
   }
 }
 
-function withTreeDiffCapability(
+function withSidecarObservation(
   capabilities: ComputerProviderCapabilities
 ): ComputerProviderCapabilities {
   const { supports } = capabilities
   return {
     ...capabilities,
-    supports: { ...supports, observation: { ...supports.observation, treeDiff: true } }
+    supports: {
+      ...supports,
+      // Older helpers claim element frames, but no provider returns any.
+      observation: { ...supports.observation, elementFrames: false, treeDiff: true }
+    }
   }
 }
 

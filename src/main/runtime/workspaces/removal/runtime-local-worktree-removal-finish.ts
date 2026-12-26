@@ -22,7 +22,7 @@ import {
 import {
   runOrcaWorktreeMutation,
   WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
-} from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
+} from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import {
   formatWorktreeRemovalError,
   isOrphanedWorktreeError
@@ -211,6 +211,9 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         // Awaited so the removal result lands only after the host-state purge (and
         // the Codex pretrust deletion inside it) has finished.
         await args.finishRemoval(removalResult, true, refreshed.head)
+        if (removalResult?.preservedBranch && !args.removedPushTarget) {
+          removalResult = { ...removalResult, preservedBranchRefOnly: true }
+        }
       }
     }
     // Omit preservedBranch when a kept path skipped saving its cleanup target so force-delete is not offered.

@@ -22,6 +22,14 @@ pnpm check:ratchets <name> --prune           # drop what you fixed, then commit 
 CI and `pnpm lint` find scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no
 workflow step or `package.json` script.
 
+Locally, `react-compiler-compat` caches per-file results in the clone's Git directory under
+`orca-cache/react-compiler-ratchet-v1/`, shared by its worktrees. CI never uses it; set
+`ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off. `lint:ast-grep-gates` does the same under
+`orca-cache/ast-grep-v1/`; `ORCA_AST_GREP_CACHE=0` turns that off.
+
+`run-ratchets.mjs` and `check:changed` read the tree once into a temporary file. Read sources through
+`readTrackedSources*` in `ratchet-baseline.mjs` to use it; the file is deleted when the run ends.
+
 ## Strict checks
 
 When a list reaches zero, delete it and call `runStrictCheck` so any violation fails. These have no
@@ -30,7 +38,7 @@ list and no `--prune`:
 | Check                                                                                                    | Forbids                                                                                                  |
 | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | [`bot-card-field-reader`](ratchets/native-chat/check-bot-card-field-reader-ratchet.mjs)                  | reading a chat card field directly instead of through the shared card readers                            |
-| [`e2e-typecheck`](../typecheck/e2e-admission/check-e2e-typecheck-ratchet.mjs)                            | type errors under `tests/`                                                                               |
+| [`e2e-typecheck`](../typecheck/e2e-admission/check-e2e-typecheck-ratchet.mjs)                            | type errors under `tests/` or the `src/` it imports                                                      |
 | [`memo-translate-subscription`](ratchets/renderer-state/check-memo-translate-subscription-ratchet.mjs)   | a memoized component that would keep the old language after a switch                                     |
 | [`mobile-react-compiler-hazard`](ratchets/react-compiler/check-mobile-react-compiler-hazard-ratchet.mjs) | mobile code React Compiler would run differently                                                         |
 | [`react-compiler-compat`](ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs) (hazards)     | renderer code React Compiler would run differently, outside `config/react-compiler-uncompiled-files.txt` |
@@ -43,10 +51,12 @@ Each list is `config/<list>-baseline.txt`.
 
 | List                                                                  | Keeps down                                                                                                | Script                                                                         |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `cloud-file-size`                                                     | code lines in `cloud/` files over the size cap                                                            | [script](ratchets/source-budget/check-cloud-file-size-ratchet.mjs)             |
 | `daemon-blocking-call`                                                | blocking calls in the terminal daemon, PTY and orcad code                                                 | [script](ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs)    |
 | `direct-link-open`                                                    | web links that skip the user's link setting                                                               | [script](ratchets/renderer-state/check-direct-link-open-ratchet.mjs)           |
 | `flaky-test-pattern`                                                  | sleeps, wall-clock reads and other flaky-test patterns (checked by `lint:ast-grep-gates`)                 | [script](ratchets/test-quality/check-flaky-test-pattern-ratchet.mjs)           |
 | `focus-setting-read`                                                  | renderer routing by the focused server instead of the row's owner                                         | [script](ratchets/renderer-state/check-focus-read-ratchet.mjs)                 |
+| `hand-typed-rpc-reply`                                                | hand-written `callRuntimeRpc` reply types in domains `RpcResultByMethod` covers; each row needs a why     | [script](ratchets/renderer-state/check-hand-typed-rpc-reply-ratchet.mjs)       |
 | `host-list-render`                                                    | unbounded host lists, which crash with thousands of SSH hosts                                             | [script](ratchets/renderer-state/check-host-list-render-ratchet.mjs)           |
 | `id-only-store-write`                                                 | store writes by bare id, which can edit another host's copy                                               | [script](ratchets/renderer-state/check-id-only-store-write-ratchet.mjs)        |
 | `legacy-relay-compat-tags`, `legacy-relay-importers`                  | code outside the legacy SSH relay folder that its retirement must edit                                    | [script](process-boundaries/check-legacy-relay-fence-ratchet.mjs)              |
@@ -71,13 +81,35 @@ Each list is `config/<list>-baseline.txt`.
 | `worktree-id-composer`                                                | hand-built worktree ids                                                                                   | [script](ratchets/renderer-state/check-worktree-id-composer-ratchet.mjs)       |
 | `zod-prefer-lazy`                                                     | schemas built at startup even when never used                                                             | [script](ratchets/main-startup/check-zod-prefer-lazy-ratchet.mjs)              |
 
-## Function length
+## Function length and complexity
 
 Not a ratchet, so it has no list. The changed-code check
-([script](../preflight/changed-checks/function-length-growth.mjs)) compares the change with its base and
-fails when a function over 200 code lines is new or grew by more than 25. Splitting, shrinking, renaming,
-moving or restoring one passes. Tests, fixtures and generated files are skipped.
+([script](../preflight/changed-checks/function-growth.mjs)) compares the change with its base and fails when
 
-It fails only pull requests opened from the date in
+- a function over 200 code lines is new or grew by more than 25;
+- a function over 40 branches (`if`, loop, `case`, `catch`, `?:`, `&&`, `||`, `??`, `?.`, default value) is new or
+  gained more than 5. A nested function's branches count only for that function.
+
+Splitting, shrinking, renaming, moving or restoring one passes. Tests, fixtures, generated files and `cloud/` are skipped.
+
+## Class chains and upward imports
+
+Also part of the changed-code check, with no list. A change fails when it
+
+- makes an `extends` chain of more than 3 classes longer ([script](../preflight/changed-checks/class-chain-growth.mjs)),
+  in `src/main` and `src/shared`;
+- touches a file in a finished folder of renderer `lib/`, `store/`, `hooks/` or `runtime/` that imports the layer
+  above: `components/` (except `components/ui/`) or `app-shell/app-commands`, `ipc-events` or `window-ownership`.
+  An import that was already there, or that replaced another, fails too;
+- makes the unfinished folders of those layers, or `src/main/runtime` importing `src/main/ipc`, import more modules
+  of the layer above than before.
+
+Upward imports in tests are not checked. The `unfinished` list in the [script](../preflight/changed-checks/upward-import-growth.mjs)
+names the folders that still import up. It may only shrink: delete a folder once nothing in it does.
+
+If there is no better way, put `// class-chain-ok: <reason>` above the class or `// upward-import-ok: <reason>`
+above the import.
+
+These checks and function growth fail only pull requests opened from the date in
 [growth-rule-scope.mjs](../preflight/changed-checks/growth-rule-scope.mjs). Older ones and local runs get
 warnings.

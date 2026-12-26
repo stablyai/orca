@@ -4,7 +4,7 @@ import {
   samePublishingHosts
 } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 import { sameStructuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { readTabMapChanges } from '../../../record-transitions/keyed-record-change-reads'
+import { readTabRowChanges } from '../../../record-transitions/keyed-tab-row-changes'
 import type { AppState } from '../../../types'
 import {
   selectFolderWorkspaces,
@@ -18,21 +18,17 @@ function hasUnifiedAgentSessionTabChange(
   previous: AppState['unifiedTabsByWorktree'],
   current: AppState['unifiedTabsByWorktree']
 ): boolean {
-  if (previous === current) {
+  const changes = readTabRowChanges(current, previous)
+  if (!changes) {
     return false
   }
-  const diff = readTabMapChanges(current, previous)
-  if (diff?.kind !== 'addressed') {
+  // Reordering unchanged tabs can change the sender shown for a shared conversation.
+  if (changes === 'unknown') {
     return true
   }
-  for (const worktreeId of diff.workspaceIds) {
-    for (const tab of previous[worktreeId] ?? []) {
-      if (tab.contentType === 'agent-session' && diff.tabIds.has(tab.id)) {
-        return true
-      }
-    }
-    for (const tab of current[worktreeId] ?? []) {
-      if (tab.contentType === 'agent-session' && diff.tabIds.has(tab.id)) {
+  for (const rows of changes.values()) {
+    for (const { before, after } of rows.values()) {
+      if (before?.contentType === 'agent-session' || after?.contentType === 'agent-session') {
         return true
       }
     }

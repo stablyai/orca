@@ -13,7 +13,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
   isConnectorChatOrigin,
   type BotChatTreeChat
-} from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import {
   MobileConnectorSourceIcon,

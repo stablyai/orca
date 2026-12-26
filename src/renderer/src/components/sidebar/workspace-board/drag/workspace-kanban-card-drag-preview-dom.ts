@@ -1,4 +1,4 @@
-import type { SidebarDragPreview } from '../../worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { CARD_SELECTOR } from './workspace-kanban-card-pointer-drag-dom'
 
 const POINTER_CARD_DRAGGING_ATTR = 'data-workspace-board-card-pointer-dragging'

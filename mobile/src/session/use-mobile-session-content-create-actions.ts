@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useEffect, useRef } from 'react'
 import { createNonSecureContextUuid as createBrowserPageId } from '../../../src/shared/identifiers/non-secure-context-uuid'
 import { isBlankBrowserUrl, normalizeBrowserUrl } from '../browser/pane-view/browser-url'
@@ -16,53 +17,35 @@ import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-mes
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isFileExistsErrorMessage } from '../files/mutation-ownership/file-exists-error'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import type { MobileSessionTerminalCreateActionsModel } from '../terminal/session/creation/use-mobile-session-terminal-create-actions'
 
 const PENDING_BROWSER_FOCUS_TIMEOUT_MS = 15_000
 
-type MobileSessionContentCreateActionsScope = Pick<
-  MobileSessionTerminalCreateActionsModel,
-  | 'worktreeId'
-  | 'client'
-  | 'tabSwitchSeqRef'
-  | 'setCreatingBrowser'
-  | 'creatingMarkdown'
-  | 'setCreatingMarkdown'
-  | 'setCreateError'
-  | 'pendingBrowserFocusPageIdRef'
-  | 'sessionTabsRef'
-  | 'switchSessionTabRef'
-  | 'handleCreateBrowserRef'
-  | 'browserScreencastSupportedRef'
-  | 'scheduleDelayedAction'
-  | 'showToast'
-  | 'fetchSessionTabs'
-  | 'fetchPendingBrowserSessionTabs'
->
-
 export function useMobileSessionContentCreateActions(
-  scope: MobileSessionContentCreateActionsScope
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'creation'
+    | 'selection'
+    | 'hostFeatures'
+    | 'feedback'
+    | 'tabReconciliation'
+  >
 ) {
-  const {
-    worktreeId,
-    client,
-    tabSwitchSeqRef,
-    setCreatingBrowser,
-    creatingMarkdown,
-    setCreatingMarkdown,
-    setCreateError,
-    pendingBrowserFocusPageIdRef,
-    sessionTabsRef,
-    switchSessionTabRef,
-    handleCreateBrowserRef,
-    browserScreencastSupportedRef,
-    scheduleDelayedAction,
-    showToast,
-    fetchSessionTabs,
-    fetchPendingBrowserSessionTabs
-  } = scope
+  const { worktreeId } = scope.route
+  const { client } = scope.connection
+  const { tabSwitchSeqRef, sessionTabsRef } = scope.tabState
+  const { setCreatingBrowser, creatingMarkdown, setCreatingMarkdown, setCreateError } =
+    scope.creation
+  const { pendingBrowserFocusPageIdRef, switchSessionTabRef, handleCreateBrowserRef } =
+    scope.selection
+  const { browserScreencastSupportedRef } = scope.hostFeatures
+  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { fetchSessionTabs, fetchPendingBrowserSessionTabs } = scope.tabReconciliation
   const mountedRef = useRef(true)
   const creatingPageIdRef = useRef<string | null>(null)
+  const waitingForBrowser = useRef<((canRetry: boolean) => void)[]>([])
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -260,12 +243,26 @@ export function useMobileSessionContentCreateActions(
       return false
     } finally {
       creatingPageIdRef.current = null
+      // A transport failure can precede the disconnected render. Leave the sheet open for another choice.
+      for (const release of waitingForBrowser.current) {
+        release(responseReceived)
+      }
+      waitingForBrowser.current.length = 0
       if (mountedRef.current) {
         setCreatingBrowser(null)
       }
     }
   }
-  handleCreateBrowserRef.current = handleCreateBrowser
+  handleCreateBrowserRef.current = (url, onBusy) => {
+    if (creatingPageIdRef.current && onBusy) {
+      onBusy(
+        new Promise((release) => {
+          waitingForBrowser.current.push(release)
+        })
+      )
+    }
+    return handleCreateBrowser(url)
+  }
 
   async function handleBrowserHardReload(tab: Extract<MobileSessionTab, { type: 'browser' }>) {
     if (!client || !tab.browserPageId || tab.browserPageId === creatingPageIdRef.current) {
@@ -303,6 +300,3 @@ export function useMobileSessionContentCreateActions(
     handleBrowserHardReload
   }
 }
-
-export type MobileSessionContentCreateActionsModel = MobileSessionTerminalCreateActionsModel &
-  ReturnType<typeof useMobileSessionContentCreateActions>

@@ -63,7 +63,7 @@ export function createWslHostConnector(options: {
   const { isEnabled } = options
   const refuseUnknown = (distro: string): Error =>
     new Error(`${distro} is no longer a WSL host; Orca will not start anything for it.`)
-  // Assigned below; a holder exit cannot arrive before the first ensure.
+  // Assigned below; a holder exit or refused bridge cannot arrive before the first ensure.
   let supervisor: WslOrcadLivenessSupervisor | null = null
   const unguardedHolder = createWslDistroHolder({
     userDataPath: options.userDataPath,
@@ -85,7 +85,8 @@ export function createWslHostConnector(options: {
     listen: (transport, listenOptions) =>
       listenWslOrcadStdioBridge(transport, {
         ...listenOptions,
-        events: wslHostBridgeEvents(bridgeActivity, listenOptions)
+        events: wslHostBridgeEvents(bridgeActivity, listenOptions),
+        onRefused: (openedAt) => supervisor?.noteBridgeRefused(listenOptions.distro, openedAt)
       }),
     pairingRecovery,
     getPairingOffer: async (environmentId) =>
@@ -198,7 +199,10 @@ export function createWslHostConnector(options: {
       // join an Update/Force (its incumbent is on its way out) or, when booting, a no-boot one
       // (it may refuse, and nothing would arm).
       const ownConnect = Boolean(
-        options.intent || options.freshPairing || options.requireVerifiedIdentity
+        options.intent ||
+        options.setAsideLeftovers ||
+        options.freshPairing ||
+        options.requireVerifiedIdentity
       )
       if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
         // While the pending connect waits out an idle-stopped orcad's exit, `get` still names the

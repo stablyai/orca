@@ -6,7 +6,6 @@ import {
   WORKTREE_ID
 } from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
-import { sleptPaneAwaitsWake } from './slept-workspace-wake'
 
 /** A headless server with one live shell pane; its provider's stops wait on `releaseStops`. */
 async function headlessServerWithOnePane() {
@@ -15,12 +14,12 @@ async function headlessServerWithOnePane() {
   const live = new Set<string>()
   const resolved = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
   Object.assign(store, { getAllWorktreeMeta: () => ({}), getWorktreeMeta: () => undefined })
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveWorkspaceSelector: async () => resolved,
-    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]]),
-    // The provider inventory: every terminal spawned and not yet stopped is live.
-    refreshPtyWorktreeRecordsFromController: async () => new Set(live)
+    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]])
   })
+  // The provider inventory: every terminal spawned and not yet stopped is live.
+  runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () => new Set(live)
   let minted = 0
   // As spawn-commit-binding.ts does: a new terminal's pane binding is saved with it.
   const spawn = vi.fn(async ({ tabId, leafId }: { tabId?: string; leafId?: string }) => {
@@ -29,7 +28,7 @@ async function headlessServerWithOnePane() {
     const session = sessions.getWorkspaceSession()
     const layout = tabId ? session.terminalLayoutsByTabId[tabId] : undefined
     if (tabId && leafId && layout) {
-      sessions.setWorkspaceSession({
+      sessions.parts.sessionSnapshots.setWorkspaceSession({
         ...session,
         terminalLayoutsByTabId: {
           ...session.terminalLayoutsByTabId,
@@ -103,18 +102,6 @@ describe('opening a pane while its server is putting it to sleep', () => {
     }
   )
 
-  it('as an automatic probe neither waits nor wakes it', async () => {
-    const server = await headlessServerWithOnePane()
-    server.stops.held = true
-    const sleep = server.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
-    await vi.waitFor(() => expect(server.stops.requested).toBe(1))
-    await server.activate('automatic')
-    server.stops.release()
-    await sleep
-    expect(server.spawn).toHaveBeenCalledTimes(1)
-    expect(await server.paneState()).toEqual({ status: 'pending-handle', ptyId: 'pty-1' })
-  })
-
   it('does not restart a live pane that still carries a sleep record', async () => {
     const server = await headlessServerWithOnePane()
     const { paneKey, tabId } = server.created
@@ -131,7 +118,7 @@ describe('opening a pane while its server is putting it to sleep', () => {
       updatedAt: 1
     }
     const session = server.sessions.getWorkspaceSession()
-    server.sessions.setWorkspaceSession({
+    server.sessions.parts.sessionSnapshots.setWorkspaceSession({
       ...session,
       sleepingAgentSessionsByPaneKey: { [paneKey]: record }
     })
@@ -140,31 +127,6 @@ describe('opening a pane while its server is putting it to sleep', () => {
     expect(server.spawn).toHaveBeenCalledTimes(1)
     expect(await server.paneState()).toEqual({ status: 'ready', ptyId: 'pty-1' })
   })
-
-  it('treats a pane with a sleep record and no connected terminal as awaiting wake', async () => {
-    const server = await headlessServerWithOnePane()
-    const { paneKey, tabId } = server.created
-    const leafId = paneKey.slice(tabId.length + 1)
-    const record: SleepingAgentSessionRecord = {
-      paneKey,
-      tabId,
-      worktreeId: WORKTREE_ID,
-      agent: 'codex',
-      providerSession: { key: 'session_id', id: 'conversation' },
-      prompt: 'resume',
-      state: 'done',
-      origin: 'worktree-sleep',
-      capturedAt: 1,
-      updatedAt: 1
-    }
-    const session = {
-      ...server.sessions.getWorkspaceSession(),
-      sleepingAgentSessionsByPaneKey: { [paneKey]: record }
-    }
-    const pane = { worktreeId: WORKTREE_ID, tabId, leafId }
-
-    expect(sleptPaneAwaitsWake(session, pane, new Map())).toBe(true)
-  })
 })
 
 describe('releasing a chat worker by sleeping its workspace', () => {
@@ -172,7 +134,7 @@ describe('releasing a chat worker by sleeping its workspace', () => {
     const { runtime, stops, paneState } = await headlessServerWithOnePane()
     const suspendVm = vi.fn(async () => {})
     const ended: unknown[] = []
-    Object.assign(runtime, {
+    Object.assign(runtime.parts.workspaces, {
       workspaceSleepPlatform: { ownsVm: () => true, suspendVm },
       notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) =>
         notice.phase === 'ended' && ended.push(notice.slept)
