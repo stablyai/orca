@@ -246,7 +246,10 @@ function startStreamLoadTurn() {
   streamLoadTimer = interval
 }
 
+const qaWaiting = []
 function startTurn(frame) {
+  // QA: a prompt sent while a timed turn runs waits for its end, as the CLI queues it
+  if (turnTimer) { turnLog(`QUEUED ${qaText(frame.message)}`); qaWaiting.push(frame); return }
   clearActiveTurnTimers()
   // What the agent was sent, beside the launch log, so a spec can read its exact input.
   fs.appendFileSync(
@@ -376,6 +379,7 @@ function finishTurn(text) {
   const qaU = randomUUID(); const qaM = { id: randomUUID(), role: 'assistant', model: 'claude-fake', content: [{ type: 'text', text }] }; qaRow('assistant', qaU, qaM)
   write({ type: 'assistant', uuid: qaU, session_id: sessionId, parent_tool_use_id: null, message: qaM })
   write({ type: 'result', subtype: 'success', uuid: randomUUID(), session_id: sessionId, is_error: false, terminal_reason: 'completed', result: text })
+  if (qaWaiting.length) startTurn(qaWaiting.shift())
 }
 
 let asked = null

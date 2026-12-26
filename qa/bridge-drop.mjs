@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, guest, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 1200) => JSON.stringify(x)?.slice(0, n)
 const up = () => q.running().split(',').includes('qarun'), hosts = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state])`).catch(String)
-const ready = async (n = 60) => { for (let i = 0; i < n; i++) { if (/ready/.test(short(await hosts()))) return true; await sleep(1000) } return false }
+export const ready = async (n = 60) => { for (let i = 0; i < n; i++) { if (/ready/.test(short(await hosts()))) return true; await sleep(1000) } return false }
 const card = (id) => q.click(q.rect(`[...document.querySelectorAll('[data-worktree-id]')].find(e=>e.dataset.worktreeId===${JSON.stringify(id)}&&e.getClientRects().length)`))
 const screen = `[...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('').replace(/\\s+/g,'')`
 const appPid = () => Number(readFileSync(join(q.tmp, 'app.pid'), 'utf8'))
@@ -80,7 +80,7 @@ const cases = {
   }
 }
 /** #83094: how often a stop is undone by Orca's own connection, then one click on the host */
-const hostButton = async () => { await js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(3000);return 1`); const S = `document.querySelector('[data-settings-section="wsl-hosts"]')`; log('host row ' + short(await js(`const s=${S};return [s?.innerText.replace(/\\n+/g,' | ').slice(0,400),[...(s?.querySelectorAll('button')||[])].map(b=>b.innerText.trim()||b.getAttribute('aria-label'))]`))); const c = await q.click(q.rect(`[...${S}.querySelectorAll('button')].find(b=>/^(Connect|Reconnect|Start|Retry|Try again)/.test(b.innerText.trim())&&!b.disabled)`)); await sleep(1500); const d = await js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))`); return { click: c, dialogs: d } }
+export const hostButton = async () => { await js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(3000);return 1`); const S = `document.querySelector('[data-settings-section="wsl-hosts"]')`; log('host row ' + short(await js(`const s=${S};return [s?.innerText.replace(/\\n+/g,' | ').slice(0,400),[...(s?.querySelectorAll('button')||[])].map(b=>b.innerText.trim()||b.getAttribute('aria-label'))]`))); const c = await q.click(q.rect(`[...${S}.querySelectorAll('button')].find(b=>/^(Connect|Reconnect|Start|Retry|Try again)/.test(b.innerText.trim())&&!b.disabled)`)); await sleep(1500); const d = await js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))`); return { click: c, dialogs: d } }
 const recorder = (name) => { log(q.sh('pwsh', ['-NoProfile', '-File', join(q.here, 'process-starts.ps1'), 'on'])); const dir = join(q.out, name), stop = join(dir, 'stop'), from = new Date().toISOString(); mkdirSync(dir, { recursive: true }); spawn(process.execPath, [join(q.here, 'process-record.mjs'), q.out, stop], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return { dir, stop, from } }
 const ms = (hms) => { const [h, m, s] = hms.split(':').map(Number); return (h * 3600 + m * 60 + s) * 1000 }, now = () => new Date().toISOString().slice(11, 23)
 cases.stops = async (tag, w, max = 6) => {
