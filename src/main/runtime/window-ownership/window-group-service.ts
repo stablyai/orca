@@ -147,6 +147,14 @@ export class WindowGroupOwnership {
   /** Every window drawing part of the workspace: its owner first, then its tab windows. */
   windowsDrawing = (ws: WorkspaceIdentity): string[] => windowsDrawing(this.state, ws)
 
+  /** What each of those windows draws; a group no window claimed is its owner's. */
+  viewsOf(ws: WorkspaceIdentity, tab: LayoutClientVisibility['tab'] = () => true) {
+    return this.windowsDrawing(ws).map((windowKey) => ({
+      tab,
+      group: (groupId: string) => this.ownerOfGroup(ws, groupId) === windowKey
+    }))
+  }
+
   /** True while some group of the workspace is in a tab window. */
   isSplitWorkspace(ws: WorkspaceIdentity): boolean {
     return this.state.appliedGroups.has(ws)

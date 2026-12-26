@@ -1,6 +1,7 @@
 // Apply pure layout commands synchronously so runtime arrival order remains authoritative.
 
 import { clientLayoutCommand } from './client-views/workspace-layout-client-command'
+import type { LayoutClientVisibility } from './client-views/workspace-layout-client-visibility'
 import {
   closeBrowserPage,
   openBrowserPage,
@@ -32,6 +33,7 @@ import { renameEditorFiles } from './editor-tabs/workspace-layout-editor-rekey'
 import { clearEditorFileUntitled } from './editor-tabs/workspace-layout-editor-untitled'
 import { openSimulatorTab } from './commands/workspace-layout-simulator-tab'
 import { updateLegacyPersistence } from './persistence/workspace-layout-legacy-persistence'
+import { withChangedGroupsEqualized } from './tab-groups/equalize-changed-groups'
 import { runDroppedLeafStep } from './commands/workspace-layout-dropped-leaves'
 import type { WorkspaceLayoutModel } from './workspace-layout-model'
 import {
@@ -81,7 +83,7 @@ export function renameTabCommandsOf(command: RenameTabsCommand): CommandOf<'rena
 export function applyLayoutCommand(
   model: WorkspaceLayoutModel,
   command: LayoutCommand,
-  context: LayoutContext
+  context: LayoutContext & { equalizeGroups?: boolean | readonly LayoutClientVisibility[] }
 ): Applied {
   const translated = clientLayoutCommand(model, command, context.visibility, context.mintId)
   if (translated.type === 'refused') {
@@ -92,7 +94,13 @@ export function applyLayoutCommand(
   if (!result.ok || result.model === model) {
     return result
   }
-  const next = updateLegacyPersistence(model, result.model)
+  const { equalizeGroups: views, visibility = { tab: () => true } } = context
+  const next = updateLegacyPersistence(
+    model,
+    views
+      ? withChangedGroupsEqualized(model, result.model, views === true ? [visibility] : views)
+      : result.model
+  )
   return {
     ...result,
     model: context.droppedLeafReason

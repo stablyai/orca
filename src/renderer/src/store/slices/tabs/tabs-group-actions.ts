@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { workspaceRootGroupId } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { insertTabIdIntoOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { equalizeDrawnGroups } from './equalize-drawn-groups'
 import { resolveUnifiedTabCreatePlacement } from './tabs-create-placement'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
@@ -21,7 +22,7 @@ import {
   sendEmptyGroupCreated
 } from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 import { isDesktopActiveTrackedBrowserPage } from '../browser/hosts/browser-host-state'
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -30,7 +31,7 @@ type SplitGroupState = Pick<
 
 /** Places `newGroup` beside the target's source group; callers that fill it do so in the same update. */
 export function insertSplitGroup(
-  state: SplitGroupState,
+  state: AppState,
   worktreeId: string,
   target: TabSplitTarget,
   newGroup: TabGroup
@@ -48,7 +49,7 @@ export function insertSplitGroup(
 
 /** insertSplitGroup's values for its one worktree; a null active group id leaves the entry unwritten. */
 export function splitGroupEntries(
-  state: SplitGroupState,
+  state: AppState,
   worktreeId: string,
   target: TabSplitTarget,
   newGroup: TabGroup
@@ -64,7 +65,11 @@ export function splitGroupEntries(
   )
   return {
     groups: [...(state.groupsByWorktree[worktreeId] ?? []), newGroup],
-    layout: replaceLeaf(currentLayout, sourceGroupId, replacement),
+    layout: equalizeDrawnGroups(
+      state,
+      worktreeId,
+      replaceLeaf(currentLayout, sourceGroupId, replacement)
+    ),
     activeGroupId: target.activate === false ? null : newGroup.id
   }
 }
@@ -246,7 +251,8 @@ export function createTabsGroupActions(
           worktreeId,
           groupId,
           remainingGroups[0]?.id ?? null,
-          replaceRecordEntries
+          replaceRecordEntries,
+          (layout) => equalizeDrawnGroups(current, worktreeId, layout)
         )
         const nextGroupsByWorktree = replaceRecordEntries(current.groupsByWorktree, [
           [worktreeId, remainingGroups]

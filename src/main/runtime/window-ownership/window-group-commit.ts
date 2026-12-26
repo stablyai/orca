@@ -45,6 +45,8 @@ export type Committed = { ok: true } | { ok: false; code: 'commit_failed' | 'tar
 export type CommitExtra = {
   /** The sender's share when a client's command runs as a transfer. */
   readonly visibility?: LayoutClientVisibility
+  /** The window whose group a client's command splits; a move between windows names none. */
+  readonly splitsIn?: string
   /** Read inside the commit, after `mutate` ran. */
   readonly targetView?: () =>
     | { readonly windowKey: string; readonly view: WindowOwnershipView }
@@ -240,7 +242,8 @@ export async function runCommit(
       )
       return committed.ok
     },
-    extra.visibility
+    extra.visibility,
+    extra.splitsIn
   )
   if (!reply.ok) {
     return { ok: false, code: committed?.ok === false ? committed.code : 'commit_failed', reply }

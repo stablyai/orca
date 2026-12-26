@@ -21,12 +21,15 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
 export type TerminalSurfaceRetirementsHost = {
   getStore(): RuntimeStore | null
   getSessionHostId(worktreeId: string): WorkspaceSessionPartitionId | null
+  /** What each window draws of a workspace. */
+  viewsOf(worktreeId: string): readonly LayoutClientVisibility[]
   getTerminalHandle(ptyId: string): string | undefined
   getSnapshots(): Map<string, RuntimeMobileSessionTabsSnapshot>
   getTopologyRevisions(): Map<string, number>
@@ -91,7 +94,12 @@ export class TerminalSurfaceRetirements {
         if (
           !this.host
             .getStore()!
-            .parts.sessionSnapshots.retireTerminalSurfaceRows(retire, written, hostId)
+            .parts.sessionSnapshots.retireTerminalSurfaceRows(
+              retire,
+              written,
+              hostId,
+              this.host.viewsOf(surface.worktreeId)
+            )
         ) {
           continue
         }

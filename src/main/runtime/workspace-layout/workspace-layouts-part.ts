@@ -1,7 +1,6 @@
 import type { RemoteLayoutSnapshot } from '#shared/remote-runtime/session-graph/remote-layout-snapshot'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type {
-  LayoutCommandRunOptions,
   RuntimeLayoutApplyRun,
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
@@ -133,7 +132,7 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
 
   private applySplitWorkspaceCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'durable'>
+    run?: RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply> {
     const { mainSurfaces, records, ptyHost, restoredPanes } = this.deps
     return this.applyLayoutCommand(

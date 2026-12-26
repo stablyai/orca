@@ -20,6 +20,7 @@ import {
   paneKeyOf,
   type WorkspaceLayoutModel
 } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { recordCleanCommittedSlice } from './committed-slice-projection'
 import { leafHeldByOtherTab } from '../pane-moves/terminal-leaf-move'
@@ -74,7 +75,7 @@ export type LayoutLiveContext = Pick<
   LayoutContext,
   'isBindingLive' | 'retiresBinding' | 'visibility' | 'isStartConsumed' | 'leadChatOf'
 > &
-  PaneStartGuard
+  PaneStartGuard & { equalizeGroups?: boolean | readonly LayoutClientVisibility[] }
 
 function applyPaneMutation(
   hostId: WorkspaceSessionPartitionId,

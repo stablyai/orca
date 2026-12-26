@@ -131,14 +131,18 @@ export class SessionTabClosingPart implements SessionTabClosing {
 }
 
 function createSurfaceRetirements({
+  window,
   host,
   records,
+  catalog,
   sessions,
   tabs
 }: SessionTabClosingDeps): TerminalSurfaceRetirements {
   return new TerminalSurfaceRetirements({
     getStore: () => host.store,
     getSessionHostId: (worktreeId) => sessions.findSessionHostId(worktreeId),
+    viewsOf: (worktreeId) =>
+      window.windowOwnership.groups.viewsOf(catalog.resolveWorkspaceIdentity(worktreeId)),
     getTerminalHandle: (ptyId) =>
       records.handleByPtyId.get(ptyId) ?? records.terminalHandles.findForPty(ptyId) ?? undefined,
     getSnapshots: () => tabs.mobileSessionTabsByWorktree,

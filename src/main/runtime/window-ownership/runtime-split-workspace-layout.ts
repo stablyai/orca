@@ -40,7 +40,7 @@ export type SplitWorkspaceLayoutDeps = {
   readonly resolveWorkspace: (workspaceKey: string) => WorkspaceIdentity
   readonly apply: (
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'visibility' | 'onApplied' | 'durable'>
+    run?: Pick<LayoutCommandRunOptions, 'visibility' | 'equalizeIn' | 'onApplied' | 'durable'>
   ) => Promise<LayoutApplyReply>
 }
 
@@ -93,11 +93,12 @@ export function splitWorkspaceLayoutPort(
       pureRemoteOf(ws)?.readWorkspaceTabOverview(ws) ??
       buildWorkspaceTabOverview(ws, partitionOf(ws), opts),
     // Paired servers do not know desktop window shares; desktop main enforces group ownership via commit().
-    applyInCommit: (ws, command, commit, visibility) => {
+    applyInCommit: (ws, command, commit, visibility, splitsIn) => {
       const r = pureRemoteOf(ws)
+      const view = splitsIn && senderVisibility(deps, command, splitsIn, visibility)
       return r
         ? r.applyInCommit(ws, command, commit)
-        : deps.apply(command, { onApplied: commit, ...(visibility ? { visibility } : {}) })
+        : deps.apply(command, { onApplied: commit, visibility, equalizeIn: view ? [view] : [] })
     }
   }
 }

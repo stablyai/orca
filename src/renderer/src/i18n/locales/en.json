@@ -2046,7 +2046,10 @@
           "nonOrca": "non-Orca",
           "dotfiles": "dotfiles",
           "sync": "sync",
-          "backup": "backup"
+          "backup": "backup",
+          "even": "even",
+          "balance": "balance",
+          "resize": "resize"
         }
       },
       "cli": {
@@ -2143,6 +2146,10 @@
         "description": "Your preferences, in a file you can sync or keep with your dotfiles. Accounts, folders and commands aren’t in it.",
         "repeated": "{{key}} is listed again on line {{line}}.",
         "mistake": "Check the JSON near line {{line}}."
+      },
+      "equalizeTabGroups": {
+        "title": "Equalize tab groups automatically",
+        "description": "Make every group in a row or column the same size when one is added or closed."
       }
     },
     "openInApp": {

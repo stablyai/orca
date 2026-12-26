@@ -208,6 +208,7 @@ const HOST_OWNED_SETTINGS = {
   experimentalSlackQuestionCards: hostSwitch(false),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
+  autoEqualizeTabGroups: hostSwitch(false),
   giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null)
 } satisfies {
   [K in keyof GlobalSettings]?: HostSetting<z.ZodType<Exclude<GlobalSettings[K], undefined>>>

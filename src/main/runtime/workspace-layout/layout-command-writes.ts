@@ -74,7 +74,7 @@ export class LayoutCommandWrites {
     requested: WindowLayoutCommand,
     run: RuntimeLayoutApplyRun | undefined
   ): Promise<LayoutApplyReply> {
-    const { host, orchestration, sessions, restarts } = this.deps
+    const { catalog, host, orchestration, sessions, restarts, window } = this.deps
     const command = this.keepingOfflineBinding(requested)
     return applyWindowLayoutCommand(
       host.requireStore(),
@@ -87,7 +87,19 @@ export class LayoutCommandWrites {
         ...this.followUps,
         onPaneMoved: (move) => rekeyMovedPaneOwners({ orchestration, restarts: restarts() }, move)
       },
-      { ...this.runs.runFor(command), ...run }
+      {
+        ...this.runs.runFor(command),
+        // A sender with no window of its own can change a row in any of them.
+        ...(!run?.visibility?.group && 'workspace' in command
+          ? {
+              equalizeIn: window.windowOwnership.groups.viewsOf(
+                catalog.resolveWorkspaceIdentity(command.workspace),
+                run?.visibility?.tab
+              )
+            }
+          : {}),
+        ...run
+      }
     )
   }
 
