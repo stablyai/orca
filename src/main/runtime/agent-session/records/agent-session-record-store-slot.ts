@@ -218,6 +218,7 @@ export function retireAgentSessionRecordStore(
   if (!slot.retire) {
     slot.retire = retire
     slot.database?.stopMaintenance()
+    slot.database?.endLockWaits()
     slot.store = undefined
     sessionCrewChanges.notify(new Set(['topology', 'records']))
   }

@@ -1,12 +1,19 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { JournalSqlBatch, JournalSqlBatchError } from './journal-sql-batch'
 
 const databases: Database.Database[] = []
+const directories: string[] = []
 afterEach(() => {
   vi.restoreAllMocks()
   for (const db of databases.splice(0)) {
     db.close()
+  }
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
   }
 })
 
@@ -150,4 +157,37 @@ it('admits later batches after SQLite rolls back a full database before COMMIT',
   vi.restoreAllMocks()
   await batch.run([2], (id) => db.prepare('INSERT INTO writes VALUES (?, ?)').run(id, 'written'))
   expect(db.prepare('SELECT id FROM writes').all()).toEqual([{ id: 2 }])
+})
+
+it('keeps a write refused by another connection until its lock clears or the wait is ended', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'journal-batch-lock-'))
+  directories.push(directory)
+  const filename = join(directory, 'journal.db')
+  const holder = new Database(filename)
+  const db = new Database(filename, { timeout: 0 })
+  databases.push(holder, db)
+  holder.exec('CREATE TABLE writes (id INTEGER PRIMARY KEY, value TEXT NOT NULL)')
+  const batch = new JournalSqlBatch(db)
+  const write = (id: number) =>
+    batch.run(
+      [id],
+      () => {
+        db.prepare('INSERT INTO writes VALUES (?, ?)').run(id, 'written')
+        return id
+      },
+      'normal',
+      true
+    )
+  holder.exec('BEGIN IMMEDIATE')
+  const locked = write(1)
+  holder.exec('ROLLBACK')
+  expect((await locked).outcomes).toEqual([{ committed: true, value: 1 }])
+
+  holder.exec('BEGIN IMMEDIATE')
+  const abandoned = write(2)
+  batch.endLockWaits()
+  await expect(abandoned).rejects.toThrow(expect.objectContaining({ outcome: 'not-dispatched' }))
+  holder.exec('ROLLBACK')
+  await write(3)
+  expect(db.prepare('SELECT id FROM writes ORDER BY id').all()).toEqual([{ id: 1 }, { id: 3 }])
 })

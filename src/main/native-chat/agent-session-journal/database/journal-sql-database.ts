@@ -107,6 +107,9 @@ export class JournalSqlDatabase {
 
   stopMaintenance = (): void => this.maintenance.stop()
 
+  /** A stop, close or quit must not sit out another connection's lock behind a chat's write. */
+  endLockWaits = (): void => this.writer.endLockWaits()
+
   holdActivity = (): (() => void) => this.activity.hold()
 
   setSessionActive(sessionId: string, active: boolean): void {
@@ -332,6 +335,7 @@ export class JournalSqlDatabase {
   private async finishClose(): Promise<void> {
     this.closed = true
     this.maintenance.stop()
+    this.endLockWaits()
     await Promise.allSettled(this.sessions.values())
     await this.conversions.close()
     await this.maintenance.settled()

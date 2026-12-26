@@ -131,7 +131,9 @@ export async function runJournalSqlWorkerWrites(
             return volume ? { ...value, writeVolume: volume } : value
           }
         : apply,
-      journalSqlWriteDurability(list)
+      journalSqlWriteDurability(list),
+      // Startup waits on some maintenance, so that keeps its single try.
+      list.every((request) => request.command.type !== 'maintenance')
     )
     context.forks.acknowledge()
     // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.

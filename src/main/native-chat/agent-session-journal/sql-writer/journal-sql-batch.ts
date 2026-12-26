@@ -1,7 +1,14 @@
 import type Database from '../../../sqlite/sync-database'
 import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
-import { isSqliteDriverError } from '../../../sqlite/sqlite-read-failure'
+import {
+  isSqliteDriverError,
+  isTransientSqliteContention
+} from '../../../sqlite/sqlite-read-failure'
 import { settleJournalLazyOutputs } from '../output/journal-stored-output'
+
+/** Counted from a lock's first refused BEGIN; the last try can add one busy timeout. */
+const LOCK_WAIT_MS = 25_000
+const LOCK_RETRY_MS = 50
 
 export type JournalSqlBatchOutcome<Value> =
   | { committed: true; value: Value }
@@ -36,6 +43,8 @@ function batchFailureMessage(cause: unknown): string {
 /** The worker passes a fixed drain boundary; callbacks and decoded state end with each SAVEPOINT. */
 export class JournalSqlBatch {
   private failure: unknown
+  /** Shared by every batch the same lock refuses, so a stuck lock costs one wait, not one each. */
+  private lockWaitUntil: number | undefined
 
   constructor(
     private readonly db: Database.Database,
@@ -48,11 +57,38 @@ export class JournalSqlBatch {
     return this.failure
   }
 
+  /** Until a BEGIN succeeds, each batch gets a single try, so a close never sits out the wait. */
+  endLockWaits(): void {
+    this.lockWaitUntil = 0
+  }
+
+  /** Only BEGIN may be retried: nothing is written before it. */
+  private async begin(waitsForLock: boolean): Promise<void> {
+    const startedAt = performance.now()
+    while (true) {
+      try {
+        this.db.exec('BEGIN IMMEDIATE')
+        this.lockWaitUntil = undefined
+        return
+      } catch (error) {
+        if (!waitsForLock || !isTransientSqliteContention(error)) {
+          throw error
+        }
+        this.lockWaitUntil ??= startedAt + LOCK_WAIT_MS
+        await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS))
+        if (performance.now() >= this.lockWaitUntil) {
+          throw error
+        }
+      }
+    }
+  }
+
   /** Commands may await only microtasks: the worker owns the connection while one is open. */
   async run<Command, Value>(
     commands: readonly Command[],
     apply: (command: Command) => Value | Promise<Value>,
-    durability: 'normal' | 'full' | 'retirement' = 'normal'
+    durability: 'normal' | 'full' | 'retirement' = 'normal',
+    waitsForLock = false
   ): Promise<JournalSqlBatchResult<Value>> {
     if (this.failure) {
       throw new JournalSqlBatchError('not-dispatched', this.failure)
@@ -80,7 +116,7 @@ export class JournalSqlBatch {
           this.db.pragma('checkpoint_fullfsync=ON')
         }
       }
-      this.db.exec('BEGIN IMMEDIATE')
+      await this.begin(waitsForLock)
       began = true
       for (const command of drain) {
         this.db.exec('SAVEPOINT journal_command')

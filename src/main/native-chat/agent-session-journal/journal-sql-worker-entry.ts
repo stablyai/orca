@@ -46,6 +46,7 @@ setJournalTextTailWrites(workerData.textTailWrites !== false)
 const CONTROL_COMMANDS = new Set([
   'close',
   'promote',
+  'end-lock-waits',
   'stored-output-writes',
   'text-tail-writes',
   'start-deferred-indexes'
@@ -112,6 +113,10 @@ function discardLegacyCustody(): void {
 port.on('message', (request: JournalSqlRequest) => {
   if (request.command.type === 'promote') {
     queue.promote(request.command.sessionId)
+    return
+  }
+  if (request.command.type === 'end-lock-waits') {
+    batch?.endLockWaits()
     return
   }
   if (request.command.type === 'stored-output-writes') {
