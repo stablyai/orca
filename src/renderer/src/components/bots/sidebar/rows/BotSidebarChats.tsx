@@ -18,6 +18,10 @@ import { buildBotSidebarTree, type BotSidebarChatView } from '#shared/bots/sideb
 import type { Worktree } from '#shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from '../../work/use-bot-worker-lines'
 import { BotChatStatusSlot } from '../../chats/BotChatOriginIcon'
+import {
+  BotUsageLimitStopsContext,
+  useBotChatUsageLimitStopIndex
+} from '../../core/use-bot-usage-limit-stops'
 import { BotWorkerPaging } from '../../work/BotWorkerPaging'
 import { useBotChatPress } from '../../chat-tree/BotChatRowControls'
 import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
@@ -105,6 +109,7 @@ export function BotSidebarChats({
     useShallow((s) => foldKeys.map((key) => s.botChatFolds[key]))
   )
   const { hostId } = bot
+  const stopIndex = useBotChatUsageLimitStopIndex(bot, chats, allWorkspaces)
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({
@@ -117,7 +122,8 @@ export function BotSidebarChats({
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
       activeLine,
-      lineLive
+      lineLive,
+      stoppedWorktrees: stopIndex.byWorkspace
     })
   }, [
     chats,
@@ -129,7 +135,8 @@ export function BotSidebarChats({
     folds,
     steps,
     activeLine,
-    lineLive
+    lineLive,
+    stopIndex.byWorkspace
   ])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
@@ -282,22 +289,24 @@ export function BotSidebarChats({
   }
 
   return (
-    // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
-    <div ref={holdRef} className="contents" {...holdHandlers}>
-      {rows}
-      {view.stray.length > 0 ? (
-        <div className="-ml-1 flex flex-col gap-1">
-          <AttachedWorktreeCards
-            roots={view.stray}
-            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-            compactLine
-            lineOwnerHostId={bot.hostId}
-            {...workerLines}
-            onOpen={onOpen}
-          />
-        </div>
-      ) : null}
-    </div>
+    <BotUsageLimitStopsContext.Provider value={stopIndex}>
+      {/* `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus. */}
+      <div ref={holdRef} className="contents" {...holdHandlers}>
+        {rows}
+        {view.stray.length > 0 ? (
+          <div className="-ml-1 flex flex-col gap-1">
+            <AttachedWorktreeCards
+              roots={view.stray}
+              lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+              compactLine
+              lineOwnerHostId={bot.hostId}
+              {...workerLines}
+              onOpen={onOpen}
+            />
+          </div>
+        ) : null}
+      </div>
+    </BotUsageLimitStopsContext.Provider>
   )
 }
 

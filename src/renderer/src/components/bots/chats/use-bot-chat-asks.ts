@@ -42,14 +42,17 @@ export function useBotChatAsks(
       ? counts.waiting - waits.filter(isTheirs).length
       : waits.filter((worker) => (worker.worktreeId ?? home) === home && !isTheirs(worker)).length
     const asks = chat.live === 'needs-you' && !others.hasChat(chat.chatId)
-    waiting = Number(asks) + Math.max(0, workers)
+    const itemAsks = chat.itemNeedsYou === true && !others.hasChat(chat.chatId)
+    waiting = Number(asks) + Number(itemAsks) + Math.max(0, workers)
   }
   // The badge says what waits, which leaves the time when nothing runs.
   const time = chat.lastActiveAt > 0 ? ({ kind: 'time', at: chat.lastActiveAt } as const) : null
   const beside = counts?.running
     ? chatFoldSummary(t, { waiting: 0, running: counts.running })
     : botChatTrailingText(t, counts ? time : trailing, intlLocale)
-  const name = useBotChatLabel(chat.live === 'needs-you' ? { ...chat, live: 'idle' } : chat, title)
+  const name = useBotChatLabel(chat, title, {
+    omitWaiting: waiting > 0 || chat.live === 'needs-you'
+  })
   const label = [name, waiting ? needsYouLabel(t, waiting) : null, beside]
     .filter(Boolean)
     .join(' · ')

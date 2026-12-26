@@ -31,6 +31,7 @@ export const BOT_ITEMS_OPS = [
   'list',
   'chatsHoldingItems',
   'openInChats',
+  'needsYouChatState',
   'needsYou',
   'markFacts',
   'ownerStatusTargets',

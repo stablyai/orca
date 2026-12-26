@@ -10,8 +10,11 @@ import { UsageLimitStopMark } from '../core/BotUsageLimitMark'
 import { usageLimitStopText } from '../../../../../shared/bots/core/bot-usage-limit-stop'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  botChatStoppedWorkers,
+  botChatTreeWorkerHostKey
+} from '../../../../../shared/bots/chat-tree/bot-chat-live'
+import {
   CHAT_TREE_CAPS,
-  botChatTreeWorkerIsWorking,
   chatFoldCounts,
   chatFoldSummary,
   chatRunningCount,
@@ -48,18 +51,15 @@ export function BotChatLine({
   hidePerson?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const stop = useBotUsageLimitStopIndex().bySession.get(chat.chatId)
+  const stopIndex = useBotUsageLimitStopIndex()
+  const stop =
+    stopIndex.bySession.get(chat.liveSessionId ?? chat.chatId) ??
+    stopIndex.bySession.get(chat.chatId)
   if (liveAtEnd) {
     return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
   }
-  if (chat.live === 'replying') {
-    return <>{t('bots.chats.replying', 'Replying…')}</>
-  }
   const place = botChatPlace(chat)
-  if (stop && chat.live === 'idle') {
-    return <>{[place, usageLimitStopText(t, stop)].filter(Boolean).join(' · ')}</>
-  }
-  if (chat.live === 'needs-you') {
+  if (chat.live === 'needs-you' || chat.itemNeedsYou === true) {
     return (
       <>
         {place ? `${place} · ` : null}
@@ -67,9 +67,15 @@ export function BotChatLine({
       </>
     )
   }
-  const counts = folded ? chatFoldCounts(chat) : null
+  if (chat.live === 'replying') {
+    return <>{t('bots.chats.replying', 'Replying…')}</>
+  }
+  const counts = folded ? chatFoldCounts(chat, stopIndex.byWorkspace, stopIndex.hostId) : null
   if (counts) {
     return <>{chatFoldSummary(t, counts)}</>
+  }
+  if (stop && chat.live === 'idle') {
+    return <>{[place, usageLimitStopText(t, stop)].filter(Boolean).join(' · ')}</>
   }
   return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
 }
@@ -132,18 +138,15 @@ const META = 'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground 
 function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | null {
   const t = useTranslate()
   const waiting = chatWaitingCount(chat)
-  const { byWorkspace } = useBotUsageLimitStopIndex()
+  const { byWorkspace, hostId } = useBotUsageLimitStopIndex()
   // A worker stopped on its limit counts as stopped, not running; one asking the owner still waits.
-  const stoppedWorkers = [...chat.running, ...chat.finished].filter(
-    (worker) =>
-      worker.state !== 'needs-you' && worker.worktreeId && byWorkspace.has(worker.worktreeId)
-  )
-  const stopped = stoppedWorkers.map((worker) => byWorkspace.get(worker.worktreeId!)!)
-  const running =
-    chatRunningCount(chat) -
-    stoppedWorkers.filter(
-      (worker) => botChatTreeWorkerIsWorking(worker) && chat.running.includes(worker)
-    ).length
+  const stoppedWorkers = botChatStoppedWorkers(chat, byWorkspace, hostId)
+  const stopped = stoppedWorkers.flatMap((worker) => {
+    const key = botChatTreeWorkerHostKey(worker, hostId)
+    const entry = key ? byWorkspace.get(key) : undefined
+    return entry ? [entry] : []
+  })
+  const running = chatRunningCount(chat, byWorkspace, hostId)
   if (waiting + running + stopped.length > 0) {
     const waitingLabel = t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting })
     const runningLabel = t('bots.chats.runningCount', '{{count}} running', { count: running })
@@ -214,15 +217,17 @@ export function BotChatTreeGroup({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const stopIndex = useBotUsageLimitStopIndex()
-  const stop = stopIndex.bySession.get(chat.chatId)
-  const status =
-    chat.live === 'replying' ? (
-      t('bots.chats.replying', 'Replying…')
-    ) : chat.live === 'needs-you' ? (
-      <span className="text-agent-question-text">{t('bots.chats.waiting', 'Waiting for you')}</span>
-    ) : stop ? (
-      <span className="text-status-warning-text">{usageLimitStopText(t, stop)}</span>
-    ) : null
+  const stop =
+    stopIndex.bySession.get(chat.liveSessionId ?? chat.chatId) ??
+    stopIndex.bySession.get(chat.chatId)
+  const needsYou = chat.live === 'needs-you' || chat.itemNeedsYou === true
+  const status = needsYou ? (
+    <span className="text-agent-question-text">{t('bots.chats.waiting', 'Waiting for you')}</span>
+  ) : chat.live === 'replying' ? (
+    t('bots.chats.replying', 'Replying…')
+  ) : stop ? (
+    <span className="text-status-warning-text">{usageLimitStopText(t, stop)}</span>
+  ) : null
   const foldable = unfolded !== null && chat.runningTotal + chat.finishedTotal > 0
   const open = foldable && unfolded === true
   const { workers, more, read } = chatsTabWorkers(chat, limit)

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { BOT_WORK_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
+import { BOT_CHAT_TREE_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -26,6 +26,7 @@ import {
   type BotHostReadState
 } from '../hosts/use-bot-host-read'
 import { useBotHostReadState } from '../hosts/use-bot-host-read-state'
+import { useBotChatTreeSnoozeWake } from './use-bot-chat-tree-snooze-wake'
 import {
   useBotChatChanges,
   watchChatTreeRead,
@@ -49,8 +50,11 @@ function compactChatTreeWorker(worker: BotChatTreeWorker): BotChatTreeWorker {
   return { ...worker, summary: copyUtf16SuffixToOwnedString(summary, summary.length) }
 }
 
+const readReceivedAt = new WeakMap<BotChatTreeRead, number>()
+
 function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
-  return {
+  const received = readReceivedAt.get(read)
+  const compacted: BotChatTreeRead = {
     ...read,
     chats: read.chats.map((chat) => {
       const count = shownRowCount(chat.finishedTotal, CHAT_TREE_CAPS.finishedShown)
@@ -61,14 +65,21 @@ function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
         : { ...chat, finished }
     })
   }
+  if (received !== undefined) {
+    readReceivedAt.set(compacted, received)
+  }
+  return compacted
 }
 
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
 const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   'bots.chatTree',
-  (result: BotChatTreeRead) => result,
+  (result: BotChatTreeRead) => {
+    readReceivedAt.set(result, Date.now())
+    return result
+  },
   'Failed to read bot chats:',
-  BOT_WORK_KINDS,
+  BOT_CHAT_TREE_KINDS,
   CHAT_TREE_MIN_READ_GAP_MS,
   KEPT_CHAT_TREES,
   {
@@ -173,6 +184,13 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
 
   const hostId = bot?.hostId ?? null
   const botId = bot?.id ?? null
+  useBotChatTreeSnoozeWake(
+    chatTreeRead,
+    hostId,
+    botId,
+    read,
+    read ? readReceivedAt.get(read) : undefined
+  )
   const loadMore = useCallback(
     (chatId: string) => {
       if (!hostId || !botId || loading.current.has(chatId)) {
@@ -207,6 +225,12 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
     ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
     ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
+    ...(read?.itemNeedsYouWakeAt !== undefined
+      ? { itemNeedsYouWakeAt: read.itemNeedsYouWakeAt }
+      : {}),
+    ...(read?.itemNeedsYouWakeInMs !== undefined
+      ? { itemNeedsYouWakeInMs: read.itemNeedsYouWakeInMs }
+      : {}),
     loadMore,
     state,
     refreshFailed,

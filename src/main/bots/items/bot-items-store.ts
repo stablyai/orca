@@ -23,6 +23,7 @@ import { siblingChatOfAsk } from './bot-item-chat-questions'
 import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
+import { readNeedsYouChatState } from './bot-items-open-chat-read'
 import { BotItemsWrites } from './bot-items-writes'
 
 type AnswerChats = { chatId: string; sibling: string | null }
@@ -135,6 +136,9 @@ export class BotItemsStore {
   chatsHoldingItems: BotItemsReads['chatsHoldingItems'] = (...args) =>
     this.reads.chatsHoldingItems(...args)
   openInChats: BotItemsReads['openInChats'] = (...args) => this.reads.openInChats(...args)
+  needsYouChatState(botId: string, now: number) {
+    return readNeedsYouChatState(this.db, botId, now)
+  }
   markFacts: BotItemsReads['markFacts'] = (...args) => this.reads.markFacts(...args)
   closes: BotItemsReads['closes'] = (...args) => this.reads.closes(...args)
   viewRows: BotItemsReads['viewRows'] = (...args) => this.reads.viewRows(...args)

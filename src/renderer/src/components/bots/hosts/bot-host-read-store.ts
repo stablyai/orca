@@ -18,7 +18,9 @@ import {
   botReadPendingApi,
   createBotHostKeptValues,
   createBotReadEntry,
+  disposeBotReadEntry,
   isBotReadPending,
+  settleBotReadWaiters,
   tellBotReadPending,
   type BotReadEntry
 } from './bot-host-read-entry'
@@ -39,7 +41,8 @@ export type BotHostRead<T> = {
   requestSettled: (
     bot: BotRef,
     deadline?: number,
-    canStart?: () => boolean
+    canStart?: () => boolean,
+    options?: { readonly background?: boolean }
   ) => Promise<BotReadSettled<T>>
   /** The parts a notice can have changed in the bot's value; null: read whole. */
   partsOf: (scope: BotChangeScope | undefined, bot: BotRef) => readonly string[] | null
@@ -78,8 +81,16 @@ export function createBotHostRead<T>(
 ): BotHostRead<T> {
   const entries = new Map<string, BotReadEntry<T>>()
   const pendingListeners = new Map<string, Set<() => void>>()
-  const readDefault = (bot: BotRef): Promise<{ result: never; authority: BotReadAuthority }> =>
-    callBotRpcWithAuthority<never>(bot, method, { botId: bot.id })
+  const readDefault = (
+    bot: BotRef,
+    background: boolean
+  ): Promise<{ result: never; authority: BotReadAuthority }> =>
+    callBotRpcWithAuthority<never>(
+      bot,
+      method,
+      { botId: bot.id },
+      background ? { background: true } : undefined
+    )
   // Closed-surface cache only (active entries live in `entries` and never consume the kept budget).
   const keptValues = createBotHostKeptValues<T>(
     keepLast,
@@ -107,6 +118,8 @@ export function createBotHostRead<T>(
     const current = ++entry.latest
     entry.inFlight = true
     entry.missed = false
+    const background = !entry.foregroundAsk
+    entry.foregroundAsk = false
     entry.startedAt = Date.now()
     // Parts only onto a good value: after a failed read, what it missed is unknown.
     const previous = entry.value
@@ -145,21 +158,13 @@ export function createBotHostRead<T>(
     // can't turn a success into a disposal. A result at or past a waiter's deadline is uncertain.
     const settle = (settled: BotReadSettled<T>): void => {
       reportWholeRead?.(settled.ok)
-      if (entry.settled.size === 0) {
-        return
-      }
-      const at = performance.now()
-      for (const waiter of entry.settled) {
-        if (waiter.minSequence <= current) {
-          finish(entry, waiter, at >= waiter.deadline ? { ok: false } : settled)
-        }
-      }
+      settleBotReadWaiters(entry, current, settled)
     }
     const notify = (): void => entry.listeners.forEach((listener) => listener())
     try {
       const value = options?.load
         ? await options.load(entry.bot, previous, ask, show, live, () => entry.again)
-        : await readDefault(entry.bot).then(({ result, authority }) =>
+        : await readDefault(entry.bot, background).then(({ result, authority }) =>
             // A reply no one shows any more is not compared.
             live() ? reuseEqualJson(previous, pick(result, authority)) : previous
           )
@@ -216,6 +221,7 @@ export function createBotHostRead<T>(
       options?.maxParts ?? 0
     )
     if (entry.parts) {
+      entry.foregroundAsk = true
       schedule(botRefKey(bot), entry)
     }
   }
@@ -223,7 +229,8 @@ export function createBotHostRead<T>(
   const requestSettled = (
     bot: BotRef,
     deadline = performance.now() + BOT_READ_SETTLE_MS,
-    canStart?: () => boolean
+    canStart?: () => boolean,
+    settledOptions?: { readonly background?: boolean }
   ): Promise<BotReadSettled<T>> => {
     const key = botRefKey(bot)
     const entry = entries.get(key)
@@ -246,6 +253,9 @@ export function createBotHostRead<T>(
       if (!canStart) {
         entry.parts = 'whole'
       }
+      if (!settledOptions?.background) {
+        entry.foregroundAsk = true
+      }
       schedule(key, entry)
     })
   }
@@ -258,6 +268,7 @@ export function createBotHostRead<T>(
     }
     return new Promise((tell) => {
       entry.more.push(tell)
+      entry.foregroundAsk = true
       schedule(key, entry, true)
     })
   }
@@ -312,20 +323,7 @@ export function createBotHostRead<T>(
       return () => {
         entry.listeners.delete(listener)
         if (entry.listeners.size === 0 && entries.get(key) === entry) {
-          // Nothing lands after the last surface closes.
-          entry.latest += 1
-          if (entry.timer) {
-            clearTimeout(entry.timer)
-          }
-          keptValues.keepClosed(key, entry.value)
-          const inflight = [...entry.inFlightMore]
-          entry.inFlightMore.clear()
-          inflight.forEach((tell) => tell(null))
-          entry.more.splice(0).forEach((tell) => tell(null))
-          for (const waiter of entry.settled) {
-            finish(entry, waiter, { ok: false })
-          }
-          entries.delete(key)
+          disposeBotReadEntry(entries, keptValues, key, entry)
         }
       }
     },

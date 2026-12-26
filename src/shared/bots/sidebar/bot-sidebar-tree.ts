@@ -1,6 +1,12 @@
 // A bot's chats in the left list with the workspaces their workers made: one model the desktop sidebar
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
 import { visibleWithOverflow } from '../../list-overflow'
+import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import {
+  botChatTreeWorkerHostKey,
+  botChatTreeWorkerIsStopped,
+  type BotChatStoppedWorktrees
+} from '../chat-tree/bot-chat-live'
 import {
   botChatTreeWorkerIsWorking,
   CHAT_TREE_CAPS,
@@ -10,6 +16,7 @@ import {
   type BotChatTreeChat,
   type ChatFoldCounts
 } from '../chat-tree/bot-chat-tree'
+import { botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
 import {
   botLiveWorkspaceIds,
   botSidebarLineNotes,
@@ -87,6 +94,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     stepsOf: (chatId: string) => number
     /** The viewer's own live lines; one whose chat is not listed moves under Home Chat. */
     lineLive?: BotLineLive
+    /** Host-qualified (`${hostId}\0${worktreeId}`) workspaces stopped on a usage limit. */
+    stoppedWorktrees?: BotChatStoppedWorktrees
   } & ({ activeLineId: string | null } | { activeLine: T | undefined })
 ): BotSidebarTree<T> {
   const lineLive = input.lineLive ?? EMPTY_LINE_LIVE
@@ -130,7 +139,15 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       trailing: chatTrailing(
         chat,
         foldable && !open,
-        movedCounts(chat, workspaces.filter(moved), lineLive)
+        movedCounts(
+          chat,
+          workspaces.filter(moved),
+          lineLive,
+          input.stoppedWorktrees,
+          input.botHostId
+        ),
+        input.stoppedWorktrees,
+        input.botHostId
       ),
       lines: page.visible,
       paging:
@@ -168,20 +185,35 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
  *  and one a worker the chat already counts runs in are not counted. */
 function movedCounts(
   chat: BotChatTreeChat,
-  lines: readonly { id: string }[],
-  lineLive: BotLineLive
+  lines: readonly Pick<BotSidebarWorkspaceLike, 'id' | 'hostId'>[],
+  lineLive: BotLineLive,
+  stoppedWorktrees?: BotChatStoppedWorktrees,
+  botHostId: string = LOCAL_EXECUTION_HOST_ID
 ): ChatFoldCounts {
   if (lines.length === 0) {
     return { waiting: 0, running: 0 }
   }
   const counted = new Set(
     chat.running
-      .filter((worker) => worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker))
-      .map((worker) => worker.worktreeId)
+      .filter(
+        (worker) =>
+          worker.state === 'needs-you' ||
+          (botChatTreeWorkerIsWorking(worker) &&
+            !botChatTreeWorkerIsStopped(worker, stoppedWorktrees, botHostId))
+      )
+      .flatMap((worker) => {
+        const key = botChatTreeWorkerHostKey(worker, botHostId)
+        return key ? [key] : []
+      })
   )
-  const own = lines.filter((line) => lineLive.has(line.id) && !counted.has(line.id))
+  const lineHostKey = (line: Pick<BotSidebarWorkspaceLike, 'id' | 'hostId'>): string =>
+    botWorkspaceHostKey(line.hostId ?? LOCAL_EXECUTION_HOST_ID, line.id)
+  const own = lines.filter((line) => lineLive.has(line.id) && !counted.has(lineHostKey(line)))
   const waiting = own.filter((line) => lineLive.get(line.id) === 0).length
-  return { waiting, running: own.length - waiting }
+  const running = own.filter(
+    (line) => lineLive.get(line.id) !== 0 && !stoppedWorktrees?.has(lineHostKey(line))
+  ).length
+  return { waiting, running }
 }
 
 /** The lines a chat's next step adds: the open line kept past the cap already shows, and a step that
@@ -202,11 +234,13 @@ function nextStepCount<T>(
 function chatTrailing(
   chat: BotChatTreeChat,
   folded: boolean,
-  moved: ChatFoldCounts
+  moved: ChatFoldCounts,
+  stoppedWorktrees?: BotChatStoppedWorktrees,
+  botHostId?: string
 ): BotSidebarChatTrailing | null {
   const time = chat.lastActiveAt > 0 ? ({ kind: 'time', at: chat.lastActiveAt } as const) : null
   if (folded) {
-    const own = chatFoldCounts(chat) ?? { waiting: 0, running: 0 }
+    const own = chatFoldCounts(chat, stoppedWorktrees, botHostId) ?? { waiting: 0, running: 0 }
     const counts = { waiting: own.waiting + moved.waiting, running: own.running + moved.running }
     return counts.waiting > 0 || counts.running > 0 ? { kind: 'summary', counts } : time
   }

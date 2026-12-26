@@ -142,4 +142,28 @@ describe('read authority', () => {
       pairingRevision: 11
     })
   })
+
+  it('marks background requestSettled reads as background with wake: false unless coalesced with a foreground ask', async () => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-a', createdAt: 1, pairingRevision: 11 }])
+    const read = makeRead()
+    const remote = { hostId: 'runtime:env-a' as const, id: 'b1' }
+    read.subscribe(remote, () => {})
+    void read.requestSettled(remote, undefined, undefined, { background: true })
+    await flush()
+    expect(calls[0].options).toEqual({
+      expectedEnvironmentPairingRevision: 11,
+      background: true,
+      wake: false
+    })
+    calls[0].resolve({ n: 1 })
+    await flush()
+
+    // Foreground request coalesced with a background requestSettled keeps normal foreground options.
+    void read.requestSettled(remote, undefined, undefined, { background: true })
+    read.request(remote)
+    await flush()
+    expect(calls[1].options).toEqual({ expectedEnvironmentPairingRevision: 11 })
+    calls[1].resolve({ n: 2 })
+    await flush()
+  })
 })
