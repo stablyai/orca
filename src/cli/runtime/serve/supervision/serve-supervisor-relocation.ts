@@ -5,11 +5,12 @@ import { cp, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promise
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { cloneMacTree } from '../../../../main/filesystem/macos-tree-clone'
 import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** Relocated supervisors can no longer derive the app root from __dirname. */
 export const SERVE_SUPERVISOR_APP_ROOT_ENV = 'ORCA_SERVE_SUPERVISOR_APP_ROOT'
 
-const PACKAGED_APP_ROOT_NAME = 'app.asar.unpacked'
+export const PACKAGED_APP_ROOT_NAME = 'app.asar.unpacked'
 const COMPLETE_MARKER = '.complete'
 const USERS_DIR = '.users'
 const TEMPORARY_PREFIX = '.tmp-'
@@ -173,7 +174,7 @@ export async function relocateServeSupervisor(
     await removeUnusedSnapshots(root, id, deps.isProcessAlive)
   } catch (error) {
     deps.log(
-      `[serve] Supervising from the app itself; could not copy it aside: ${error instanceof Error ? error.message : String(error)}`
+      `[serve] Supervising from the app itself; could not copy it aside: ${errorMessage(error)}`
     )
     return 'in-place'
   }
@@ -184,7 +185,7 @@ export async function relocateServeSupervisor(
     })
   } catch (error) {
     deps.log(
-      `[serve] Supervising from the app itself; could not restart from the copy: ${error instanceof Error ? error.message : String(error)}`
+      `[serve] Supervising from the app itself; could not restart from the copy: ${errorMessage(error)}`
     )
     return 'in-place'
   }

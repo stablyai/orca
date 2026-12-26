@@ -1,4 +1,10 @@
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import { forgetNativeChatPrompt } from '../../../telemetry/native-chat-prompt-submissions'
+import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
+import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
+import { RestartContinuationSupersededError } from '../recovery/structured-agent-session-restart-continuation'
+import { captureRestartAccount } from '../../../antigravity/accounts/agy-restart-selection'
+import { STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER } from '../recovery/structured-agent-session-restart-resume-wiring'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 // Accept into conversations without provider ownership; delivery starts children after acceptance.
 
@@ -16,7 +22,6 @@ import {
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { ReadyOperationSelection } from './structured-agent-session-operation-child'
 import { operationDidNotRun } from './structured-agent-session-operation-did-not-run'
-import './structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from './structured-agent-session-mutation-refusals'
 import type { AgentSessionMutationSessionPreparation } from './structured-agent-session-mutation-admission'
 import { agentSessionOperationOutcomeUnknown } from './structured-agent-session-replay-outcome'
@@ -128,10 +133,15 @@ export function sendPreparation(
     'openConversation' | 'deps' | 'sessions' | 'publish' | 'now'
   >,
   envelope: AgentSessionMutationEnvelope,
-  arrival: { clearInFlight?: boolean; refusesInRun?: boolean } = {},
+  arrival: {
+    clearInFlight?: boolean
+    refusesInRun?: boolean
+    asked?: (ledger: 'admit' | 'replay') => void
+  } = {},
   selection?: ReadyOperationSelection
 ): (ledger: 'admit' | 'replay') => Promise<AgentSessionMutationSessionPreparation> {
   return async (ledger) => {
+    arrival.asked?.(ledger)
     if (ledger === 'admit' && arrival.clearInFlight) {
       return { ok: false, refusal: conversationCommandInFlight() }
     }
@@ -203,4 +213,51 @@ export async function readStructuredAgentSessionFailureWordsContext(
   return body?.kind === 'message' && body.command?.name === 'compact'
     ? { ...words, command: 'compact' }
     : words
+}
+
+/** The journal never took this send. */
+export function forgetUnadmittedSend(
+  context: Pick<StructuredAgentSessionMutationContext, 'sessions'>,
+  ctx: { sessionId: string; journal: AgentSessionJournal },
+  id: string
+): void {
+  forgetNativeChatPrompt(ctx.journal, id)
+  settleRestartSelection(context.sessions.get(ctx.sessionId), id)
+}
+
+export async function beforeSend(
+  context: StructuredAgentSessionMutationContext,
+  record: AgentSessionRecord | null,
+  params: {
+    continuation?: true
+    restartAccount?: RestartAccountCheck
+    envelope: AgentSessionMutationEnvelope
+    beforeRun?: () => void | Promise<void>
+  },
+  caller: string
+) {
+  const blocked = structuredAgentSessionSendBlock(record)
+  if (blocked) {
+    return blocked
+  }
+  const session =
+    params.continuation &&
+    caller === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER &&
+    record?.provider === 'antigravity'
+      ? context.sessions.get(record.sessionId)
+      : undefined
+  const current = session && (params.restartAccount ?? captureRestartAccount())
+  if (session?.restartSelection) {
+    const { messageId, cardId } = session.restartSelection
+    const card = await session.journal.queuedMessages.get(cardId ?? messageId)
+    const previous = await session.journal.reads.submission(card?.consumedAs ?? messageId)
+    if (card?.state === 'waiting' || previous?.dispatchState === 'pending') {
+      throw new RestartContinuationSupersededError()
+    }
+  }
+  await params.beforeRun?.()
+  if (session && current) {
+    session.restartSelection = { messageId: params.envelope.clientOperationId, current }
+  }
+  return null
 }

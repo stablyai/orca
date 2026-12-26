@@ -3,6 +3,12 @@ import { EmulatorError } from '../emulator-errors'
 import { planEmulatorTextInput } from '../emulator-text-input-plan'
 import { sendScrcpyButton } from './scrcpy-control-input'
 import {
+  claimScrcpyUhidKeyboard,
+  createScrcpyUhidKeyboard,
+  pressScrcpyUhidKey,
+  SCRCPY_UHID_KEYBOARD_READY_MS
+} from './scrcpy-uhid-keyboard'
+import {
   encodeInjectText,
   encodeSetClipboard,
   SCRCPY_CLIPBOARD_TEXT_MAX_BYTES,
@@ -19,8 +25,9 @@ export const SCRCPY_PASTE_SETTLE_MS = 200
 const MAX_QUEUED_PASTES = 4
 
 type Queued = { done: (ok: boolean) => void } & (
-  | { kind: 'text'; text: string; paste: boolean }
+  | { kind: 'text'; text: string; paste: boolean; sensitive: boolean }
   | { kind: 'action'; send: () => boolean }
+  | { kind: 'wait'; ms: number }
 )
 
 /**
@@ -57,6 +64,11 @@ class ScrcpyInputQueue {
       for (let item = this.queued.shift(); item; item = this.queued.shift()) {
         if (item.kind === 'action') {
           item.done(runSafely(item.send))
+          continue
+        }
+        if (item.kind === 'wait') {
+          await sleep(item.ms)
+          item.done(true)
           continue
         }
         // A pasted newline is text; INJECT_TEXT would press Enter and could submit the field.
@@ -119,7 +131,8 @@ function needsClipboard(text: string, paste: boolean): boolean {
 }
 
 function isTypedText(item: Queued | undefined): item is Queued & { kind: 'text' } {
-  return item?.kind === 'text' && !item.paste
+  // Sensitive text must not join a batch that goes through the clipboard.
+  return item?.kind === 'text' && !item.paste && !item.sensitive
 }
 
 function runSafely(send: () => boolean): boolean {
@@ -150,9 +163,10 @@ function queueFor(control: ScrcpyControlTarget): ScrcpyInputQueue {
 export function sendScrcpyText(
   control: ScrcpyControlTarget,
   text: string,
-  options: { paste?: boolean } = {}
+  options: { paste?: boolean; sensitive?: boolean } = {}
 ): Promise<boolean> {
   const paste = options.paste === true
+  const sensitive = options.sensitive === true
   if (
     needsClipboard(text, paste) &&
     Buffer.byteLength(text.replaceAll('\r', ''), 'utf8') > SCRCPY_CLIPBOARD_TEXT_MAX_BYTES
@@ -162,11 +176,32 @@ export function sendScrcpyText(
     )
   }
   return new Promise((done, reject) => {
-    const queued = queueFor(control).enqueue({ kind: 'text', text, paste, done })
+    const queued = queueFor(control).enqueue({ kind: 'text', text, paste, sensitive, done })
     if (!queued) {
       reject(new EmulatorError('emulator_error', 'Too many pastes are waiting for this device.'))
     }
   })
+}
+
+/**
+ * Presses a key on the device's UHID keyboard, in order with other input; devices without one get
+ * `fallback`, which types the same key the older way.
+ */
+export function sendScrcpyHidKey(
+  control: ScrcpyControlTarget,
+  key: { usage: number; shift: boolean },
+  fallback: () => Promise<boolean>
+): Promise<boolean> {
+  if (!control.uhidKeyboard) {
+    return fallback()
+  }
+  if (claimScrcpyUhidKeyboard(control)) {
+    // Created in queue order, so earlier input lands first; input after it waits until Android has it.
+    const queue = queueFor(control)
+    queue.enqueue({ kind: 'action', send: () => createScrcpyUhidKeyboard(control), done: () => {} })
+    queue.enqueue({ kind: 'wait', ms: SCRCPY_UHID_KEYBOARD_READY_MS, done: () => {} })
+  }
+  return sendScrcpyInOrder(control, () => pressScrcpyUhidKey(control, key.usage, key.shift))
 }
 
 export function sendScrcpyKey(

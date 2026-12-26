@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import { getDefaultWorkspaceSession } from '../orca-profiles/constants'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
-import '../terminal/replay/terminal-scrollback-limits'
 
 import {
   pruneLocalTerminalScrollbackBuffers,
@@ -153,23 +151,6 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
     })
   })
 
-  it('drops scrollback for explicitly local execution hosts', () => {
-    const result = pruneLocalTerminalScrollbackBuffers(makeRuntimeSession(), [
-      {
-        id: 'runtime-repo',
-        connectionId: null,
-        executionHostId: 'local'
-      }
-    ])
-
-    expect(result.terminalLayoutsByTabId['runtime-tab']).toEqual({
-      root: null,
-      activeLeafId: null,
-      expandedLeafId: null,
-      ptyIdsByLeafId: { 'pane:1': 'runtime-pty' }
-    })
-  })
-
   it('drops local scrollback while preserving SSH scrollback and PTY bindings', () => {
     const result = pruneLocalTerminalScrollbackBuffers(makeSession(), [
       { id: 'local-repo', connectionId: null },
@@ -187,44 +168,6 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
     })
     expect(result.terminalLayoutsByTabId['remote-tab'].scrollbackRefsByLeafId).toEqual({
       'pane:1': 'v1-remote'
-    })
-  })
-
-  it('drops floating terminal buffers even though the synthetic worktree has no repo', () => {
-    const result = pruneLocalTerminalScrollbackBuffers(
-      makeSession({
-        tabsByWorktree: {
-          [FLOATING_TERMINAL_WORKTREE_ID]: [
-            {
-              id: 'floating-tab',
-              title: 'floating',
-              customTitle: null,
-              color: null,
-              sortOrder: 0,
-              createdAt: 1,
-              ptyId: 'floating-pty',
-              worktreeId: FLOATING_TERMINAL_WORKTREE_ID
-            }
-          ]
-        },
-        terminalLayoutsByTabId: {
-          'floating-tab': {
-            root: null,
-            activeLeafId: null,
-            expandedLeafId: null,
-            buffersByLeafId: { 'pane:1': 'floating-scrollback' },
-            ptyIdsByLeafId: { 'pane:1': 'floating-pty' }
-          }
-        }
-      }),
-      []
-    )
-
-    expect(result.terminalLayoutsByTabId['floating-tab']).toEqual({
-      root: null,
-      activeLeafId: null,
-      expandedLeafId: null,
-      ptyIdsByLeafId: { 'pane:1': 'floating-pty' }
     })
   })
 

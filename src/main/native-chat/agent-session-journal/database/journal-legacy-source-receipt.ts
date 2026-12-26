@@ -1,5 +1,6 @@
 import type { BigIntStats } from 'node:fs'
 import { stat } from 'node:fs/promises'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const JOURNAL_LEGACY_SOURCE_RECEIPT = 'journal.legacy-source-copy.v1'
 export const JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION = {
@@ -98,6 +99,17 @@ export function journalLegacySourceReceiptOf(
   }
 }
 
+/** The original a store last absorbed completely, as its saved receipt and revisions-kept mark. */
+export type JournalLegacyAbsorbedSource = { receipt: string | null; kept: boolean }
+
+/** Every chat in the original as it is now is already in the store. */
+export function journalLegacySourceAbsorbed(
+  saved: JournalLegacyAbsorbedSource,
+  current: JournalLegacySourceReceipt
+): boolean {
+  return saved.kept && sameJournalLegacySource(saved.receipt ?? undefined, current)
+}
+
 /**
  * Whether the original is still as a saved receipt recorded it, compared by meaning. A receipt
  * saved before WAL identity was kept records a nonempty WAL by its size alone, so the fields
@@ -116,7 +128,7 @@ export function sameJournalLegacySource(
   } catch {
     return false
   }
-  if (!isRecord(stored) || !isRecord(stored.wal)) {
+  if (!isPlainRecord(stored) || !isPlainRecord(stored.wal)) {
     return false
   }
   const { wal, ...file } = current
@@ -126,12 +138,8 @@ export function sameJournalLegacySource(
   return sameJson(storedFile, file) && sameJson(storedWal, walFields)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function sameJson(saved: unknown, current: unknown): boolean {
-  if (!isRecord(saved) || !isRecord(current)) {
+  if (!isPlainRecord(saved) || !isPlainRecord(current)) {
     return saved === current
   }
   const keys = Object.keys(current)

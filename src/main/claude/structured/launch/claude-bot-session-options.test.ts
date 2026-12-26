@@ -1,36 +1,57 @@
-import { describe, expect, it } from 'vitest'
-import { BotLaunchTools } from '../../../bots/bot-launch-tools'
-import { claudeBotSessionOptions } from './claude-bot-session-options'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
 
-const basis = { instructions: async () => 'You are Scout.' }
+const roots: string[] = []
 
-async function toolsWithOneServer(): Promise<BotLaunchTools> {
-  return BotLaunchTools.for(
-    { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token' }) },
-    { botId: 'b1', folder: '/bots/scout', agent: 'claude' },
-    [{ name: 'linear', command: 'linear-mcp', args: [] }]
-  )
-}
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
-describe('claudeBotSessionOptions', () => {
-  it('starts without the agent’s tools, and tells it why, when managed settings refuse them', async () => {
-    const tools = await toolsWithOneServer()
+it('keeps look-around runs ephemeral in Claude without stripping tools and still resumes legacy transcripts', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-look-around-'))
+  roots.push(root)
+  const accountHome = join(root, 'claude-home')
+  const repo = join(root, 'repo')
+  const savedSessionId = '11111111-1111-4111-8111-111111111111'
+  const handle = claudeProviderHandle(savedSessionId, 'leaf-1')
+  const resolve = async (readOnly: 'look-around' | null, hasSavedTranscript: boolean) => {
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'claude',
+      providerHandleChain: [
+        { linkId: 'link-1', handle, origin: 'created' as const, mintedAtFence: 1, observedAt: 1 }
+      ],
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: accountHome }
+    }
+    return resolveClaudeLaunchPartFixture(
+      record,
+      { cwd: repo, providerHandle: handle, readOnly },
+      { hasTranscript: async () => hasSavedTranscript }
+    )
+  }
 
-    const allowed = await claudeBotSessionOptions(basis, [], tools, { mcpConfig: false })
-    expect(Object.keys(allowed.mcpServers ?? {})).toEqual(['linear'])
-    expect(allowed.systemPrompt).toEqual({
-      type: 'preset',
-      preset: 'claude_code',
-      append: 'You are Scout.'
-    })
+  const ephemeralLook = await resolve('look-around', false)
+  expect(ephemeralLook.launch.options.persistSession).toBe(false)
+  expect(ephemeralLook.launch.options.tools).toBeUndefined()
+  expect(ephemeralLook.launch.options.strictMcpConfig).toBeUndefined()
+  expect(ephemeralLook.launch.resumesTranscript).toBe(false)
+  expect(ephemeralLook.launch.options.resume).toBeUndefined()
+  expect(ephemeralLook.launch.options.sessionId).toBe(savedSessionId)
 
-    const refused = await claudeBotSessionOptions(basis, [], tools, { mcpConfig: true })
-    expect(refused.mcpServers).toBeUndefined()
-    expect(refused.systemPrompt).toEqual({
-      type: 'preset',
-      preset: 'claude_code',
-      append:
-        "You are Scout.\n\nYour own tools (MCP servers) are off in this session: your organization's Claude Code managed settings refuse them. Don't say you have them or try to use them."
-    })
-  })
+  const legacyLook = await resolve('look-around', true)
+  expect(legacyLook.launch.options.persistSession).toBe(false)
+  expect(legacyLook.launch.resumesTranscript).toBe(true)
+  expect(legacyLook.launch.options.resume).toBe(savedSessionId)
+
+  const normal = await resolve(null, false)
+  expect(normal.launch.options.persistSession).toBeUndefined()
+  expect(normal.launch.resumesTranscript).toBe(true)
+  expect(normal.launch.options.resume).toBe(savedSessionId)
 })

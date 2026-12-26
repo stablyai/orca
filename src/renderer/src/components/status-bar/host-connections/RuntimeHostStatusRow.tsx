@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useCallback, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
@@ -10,7 +11,6 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   isConnectedRuntimeHostState,
   type RuntimeHostConnectionState
@@ -65,7 +65,7 @@ function runtimeStatusTone(state: RuntimeHostConnectionState): string {
     state === 'workspace-window-closed' ||
     state === 'runtime-unavailable'
   ) {
-    return 'text-yellow-500'
+    return 'text-status-warning-text'
   }
   return 'text-muted-foreground'
 }
@@ -192,13 +192,16 @@ export function RuntimeHostStatusRow({
       return
     }
     setBusy(true)
-    try {
-      await transportAction()
-    } finally {
-      if (mountedRef.current) {
-        setBusy(false)
+    await runWithFinally(
+      async () => {
+        await transportAction()
+      },
+      () => {
+        if (mountedRef.current) {
+          setBusy(false)
+        }
       }
-    }
+    )
   }, [mountedRef, onRecover, repairs, transportAction])
 
   const lastConnectedLabel = diagnostics?.lastConnectedAt
@@ -237,7 +240,7 @@ export function RuntimeHostStatusRow({
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12px] font-medium">{label}</div>
         <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
-          <span>
+          <span className="shrink-0">
             {t('auto.components.status.bar.SshStatusSegment.remote_server', 'Remote Server')}
           </span>
           <span aria-hidden="true">·</span>

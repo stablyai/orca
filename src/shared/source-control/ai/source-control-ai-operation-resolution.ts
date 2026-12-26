@@ -20,8 +20,11 @@ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
 import { projectSourceControlAiToLegacyCommitMessageAi as projectLegacySettings } from './settings/source-control-ai-legacy-projection'
 import {
-  getDiscoveredModels,
+  getFreshAccountModelListing,
+  getTextGenerationModels,
+  listsAccountModels,
   resolveThinkingLevel,
+  resolveUnchosenWorkspaceAgent,
   selectPersistedModelId
 } from './settings/source-control-ai-model-selection'
 import {
@@ -41,6 +44,8 @@ import type {
 export type ResolvedSourceControlAiGenerationParams = {
   agentId: TuiAgent | 'custom'
   model: string
+  /** Orca passed its own default (spec.defaultModelId) because no available model was picked. */
+  usesOrcaDefaultModel?: boolean
   thinkingLevel?: string
   customPrompt?: string
   commandInputTemplate?: string
@@ -74,13 +79,9 @@ type ResolveSourceControlAiInput = {
   settings: SourceControlAiSettingsInput
   repo?: Pick<Repo, 'sourceControlAi'> | null
   operation: AiTextOperation
+  /** Agent running in the workspace; replaces the default agent when no agent was chosen. */
+  workspaceAgent?: string
   discoveryHostKey?: string
-  prCreationProductDefaults?: SourceControlAiPrCreationDefaults
-}
-
-export type ResolveSourceControlAiPrCreationDefaultsInput = {
-  settings: Pick<GlobalSettings, 'commitMessageAi' | 'sourceControlAi'>
-  repo?: Pick<Repo, 'sourceControlAi'> | null
   prCreationProductDefaults?: SourceControlAiPrCreationDefaults
 }
 
@@ -154,11 +155,21 @@ export function resolveSourceControlAiForOperation(
     return resolveFailure(textGenerationFailure(COMMAND_TEMPLATE_EMPTY[input.operation]))
   }
   const preferredAgent = hasActionAgentRecipe(actionRecipe) ? actionRecipe.agentId : source.agentId
-  const agentChoice = resolveCommitMessageAgentChoice(
+  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
+  const defaultAgent = resolveCommitMessageAgentChoice(
     preferredAgent,
     input.settings.defaultTuiAgent,
     input.settings.disabledTuiAgents
   )
+  const agentChoice =
+    resolveUnchosenWorkspaceAgent({
+      ...input,
+      source,
+      repoOverrides,
+      hostKey,
+      recipe: actionRecipe,
+      defaultAgent
+    }) ?? defaultAgent
   if (!agentChoice) {
     return agentUnsupported()
   }
@@ -215,7 +226,11 @@ export function resolveSourceControlAiForOperation(
       })
     )
   }
-  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
+  const listing = getFreshAccountModelListing(source, legacy, hostKey, resolvedAgent)
+  const models =
+    listing ?? getTextGenerationModels(spec.models, source, legacy, hostKey, resolvedAgent)
+  // Without a fresh account listing a pick may be newer than Orca knows; Codex's refusal retry covers a bad one.
+  const runsUnlistedPicks = !listing && listsAccountModels(resolvedAgent)
   const persistedModelId = selectPersistedModelId({
     source,
     legacy,
@@ -223,13 +238,21 @@ export function resolveSourceControlAiForOperation(
     operation: input.operation,
     hostKey,
     agentId: resolvedAgent,
-    defaultModelId: spec.defaultModelId
+    // Only an account listing skips a pick; elsewhere the nearest pick stands, as before.
+    isAvailable: (modelId) => !listing || listing.some((candidate) => candidate.id === modelId)
   })
-  const discoveredModels = getDiscoveredModels(source, legacy, hostKey, resolvedAgent)
+  const pickedModel =
+    models.find((candidate) => candidate.id === persistedModelId) ??
+    (runsUnlistedPicks && persistedModelId
+      ? getCommitMessageModel(resolvedAgent, persistedModelId)
+      : undefined)
+  // An account listing without Orca's default runs the listing's own default, else its first model.
   const model =
-    spec.models.find((candidate) => candidate.id === persistedModelId) ??
-    discoveredModels.find((candidate) => candidate.id === persistedModelId) ??
-    getCommitMessageModel(resolvedAgent, spec.defaultModelId)
+    pickedModel ??
+    models.find((candidate) => candidate.id === spec.defaultModelId) ??
+    (listing
+      ? (listing.find((candidate) => candidate.isDefault) ?? listing[0])
+      : getCommitMessageModel(resolvedAgent, spec.defaultModelId))
   if (!model) {
     return resolveFailure(textGenerationFailure('noModelForAgent', { label: spec.label }))
   }
@@ -238,7 +261,8 @@ export function resolveSourceControlAiForOperation(
     source,
     legacy,
     repoOverrides,
-    operation: input.operation
+    operation: input.operation,
+    agentId: resolvedAgent
   })
   const agentCommandOverride = input.settings.agentCmdOverrides?.[resolvedAgent]?.trim()
   return {
@@ -248,6 +272,7 @@ export function resolveSourceControlAiForOperation(
       params: {
         agentId: resolvedAgent,
         model: model.id,
+        ...(pickedModel ? {} : { usesOrcaDefaultModel: true }),
         thinkingLevel,
         ...commonParams,
         ...(customAgentCommand ? { customAgentCommand } : {}),

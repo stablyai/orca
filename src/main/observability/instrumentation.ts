@@ -1,15 +1,9 @@
 import type { PreparedCheckoutOutcome } from '../../shared/worktree/create-types'
 import { withSpan, type ActiveSpan } from './tracer'
 
-export {
-  withGitSpan,
-  startGitSpan,
-  _resetGitSpanSamplingForTests,
-  _gitSpanSamplingBucketCountForTests,
-  type GitSpanArgs
-} from './git-execution-spans'
+export { withGitSpan, startGitSpan } from './git-execution-spans'
 
-export type WorktreeSpanArgs = {
+type WorktreeSpanArgs = {
   readonly stage: 'clone' | 'checkout' | 'install' | 'create' | 'remove'
   readonly path?: string
 }
@@ -97,7 +91,7 @@ export function worktreeCreateUnattributedMs(timing: {
   return Math.max(0, Math.round(timing.totalDurationMs - measuredWallClockMs(timing.phases)))
 }
 
-export type WorktreeRemoveStage =
+type WorktreeRemoveStage =
   | 'archive_hook'
   | 'cache_invalidation'
   | 'git_remove'
@@ -116,7 +110,7 @@ export async function withWorktreeRemoveStageSpan<T>(
   })
 }
 
-export type UpdaterSpanArgs = {
+type UpdaterSpanArgs = {
   readonly stage: 'check' | 'download' | 'install'
 }
 

@@ -1,126 +1,145 @@
-import { describe, expect, it, vi } from 'vitest'
+// Reloading only the written workspaces must give what a whole-partition load gives, or main publishes stale layout.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import {
-  addWorkspace,
-  emptySession,
-  leaf
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
+import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
+import {
+  fleet,
+  key,
+  leaf
+} from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
+import { invalidateCachedSessionRefs } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  invalidateCachedSessionRefs(LOCAL_EXECUTION_HOST_ID)
+  vi.unstubAllEnvs()
+})
 
-const A = 'repo-1::/a'
-const B = 'repo-1::/b'
-const C = 'repo-1::/c'
-const PTY = 'repo-1::/a@@00000001'
+const CASES: [string, LayoutCommand][] = [
+  ['a rename', { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'x' }],
+  [
+    'a split in a workspace sharing a row',
+    { type: 'splitPane', workspace: key(22), tabId: 't22', leafId: leaf(22), direction: 'vertical' }
+  ],
+  ['a tab close', { type: 'closeTabs', workspace: key(5), tabIds: ['t5'] }],
+  [
+    'the first tab of a new workspace',
+    { type: 'createTerminalTab', workspace: key(40), tabId: 'n1', leafId: leaf(800) }
+  ],
+  [
+    'a new tab in a workspace sharing a pane id',
+    { type: 'createTerminalTab', workspace: key(21), tabId: 'n2', leafId: leaf(801) }
+  ]
+]
 
-type Pane = [string, string?]
-
-function session(panes: { a: Pane; b: Pane; c?: Pane }): WorkspaceSessionState {
-  let built = emptySession()
-  for (const [key, id, pane] of [
-    [A, 'tab-a', panes.a],
-    [B, 'tab-b', panes.b],
-    [C, 'tab-c', panes.c ?? [leaf(9)]]
-  ] as const) {
-    built = addWorkspace(built, key, [{ id: `group-${id}`, tabs: [{ id, leaves: [pane] }] }])
-  }
-  return built
+function whole(session: WorkspaceSessionState) {
+  return loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
 }
 
-function reload(before: WorkspaceSessionState, after: WorkspaceSessionState, written: string[]) {
-  const previous = loadWholePartition(LOCAL_EXECUTION_HOST_ID, before, nameBasedLoadContext())
-  const reloaded = reloadWorkspaces(
-    LOCAL_EXECUTION_HOST_ID,
-    previous,
-    after,
-    new Set(written),
-    nameBasedLoadContext()
-  )
-  return { previous, reloaded }
-}
+describe('a partial partition reload', () => {
+  it.each(CASES)('after %s matches a whole load', (_case, command) => {
+    const before = fleet()
+    const previous = whole(before)
+    const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, before, command)
+    expect(change.session).not.toBeNull()
+    const after = change.session!
 
-const paneOf = (loaded: LoadedWorkspaceLayoutRead, key: string) => {
-  const workspace = loaded.layout.workspaces[key]!
-  const tab = workspace.tabs[0]!
-  const leafId =
-    tab.kind === 'terminal' && tab.panes.root?.type === 'leaf' ? tab.panes.root.leafId : ''
-  return { leafId, ptyId: workspace.leaves?.[leafId]?.ptyId }
-}
-
-describe('reloadWorkspaces', () => {
-  it('reloads only the written workspace and keeps every other workspace object', () => {
-    const { previous, reloaded } = reload(
-      session({ a: [leaf(1)], b: [leaf(2)] }),
-      session({ a: [leaf(1), PTY], b: [leaf(2)] }),
-      [A]
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      previous,
+      after,
+      new Set(change.workspaces ?? []),
+      nameBasedLoadContext()
     )
+    const expected = whole(after).loaded
 
-    expect(reloaded?.keys).toEqual([A])
-    expect(paneOf(reloaded!.load.loaded, A)).toEqual({ leafId: leaf(1), ptyId: PTY })
-    expect(reloaded!.load.loaded.layout.workspaces[B]).toBe(previous.loaded.layout.workspaces[B])
+    expect(reloaded).not.toBeNull()
+    const loaded = reloaded!.load.loaded
+    expect(Object.keys(loaded.layout.workspaces)).toEqual(Object.keys(expected.layout.workspaces))
+    expect(loaded.layout.workspaces).toEqual(expected.layout.workspaces)
+    expect(loaded.desktopView).toEqual(expected.desktopView)
+    // Slices leave out partition-wide facts, which partition readers never use.
+    const { tabLabels, terminalRows, scrollback, browserTabs } = expected.facts
+    expect(loaded.facts).toMatchObject({ tabLabels, terminalRows, scrollback, browserTabs })
   })
+})
 
-  it('reloads a workspace whose repeated pane id the written one releases', () => {
-    const after = session({ a: [leaf(3)], b: [leaf(1), PTY] })
-    const { reloaded } = reload(session({ a: [leaf(1)], b: [leaf(1), PTY] }), after, [A])
-
-    expect(reloaded?.keys).toEqual([A, B])
-    // B no longer repeats A's pane id, so it keeps its id and its terminal.
-    expect(paneOf(reloaded!.load.loaded, B)).toEqual({ leafId: leaf(1), ptyId: PTY })
-  })
-
-  it('reloads a workspace whose duplicate terminal the written one releases', () => {
-    const after = session({ a: [leaf(1)], b: [leaf(2), PTY] })
-    const { reloaded } = reload(session({ a: [leaf(1), PTY], b: [leaf(2), PTY] }), after, [A])
-
-    expect(reloaded?.keys).toEqual([A, B])
-    expect(paneOf(reloaded!.load.loaded, B)).toEqual({ leafId: leaf(2), ptyId: PTY })
-  })
-
-  it('reloads the earlier workspace a written one starts repeating a pane id with', () => {
-    const after = session({ a: [leaf(1)], b: [leaf(1)] })
-    const { reloaded } = reload(session({ a: [leaf(1)], b: [leaf(2)] }), after, [B])
-
-    expect(reloaded?.keys).toEqual([A, B])
-    expect(paneOf(reloaded!.load.loaded, B).leafId).not.toBe(leaf(1))
-  })
-
-  it('loads tied workspaces in the order the write left them', () => {
-    const before = session({ a: [leaf(1), PTY], b: [leaf(2), PTY] })
-    // A frozen workspace is re-added after the others.
-    const { [A]: rows, ...others } = before.tabsByWorktree
-    const after = {
-      ...session({ a: [leaf(1), PTY], b: [leaf(2), PTY] }),
-      tabsByWorktree: { ...others, [A]: rows! }
-    }
-    const { reloaded } = reload(before, after, [B])
-
-    expect(reloaded?.keys).toEqual([B, A])
-    expect(paneOf(reloaded!.load.loaded, B)).toEqual({ leafId: leaf(2), ptyId: PTY })
-    expect(paneOf(reloaded!.load.loaded, A)).toEqual({ leafId: leaf(1), ptyId: undefined })
-  })
-
-  it('refreshes partition-wide selections when a write names no workspace', () => {
-    const before = session({ a: [leaf(1)], b: [leaf(2)] })
-    const { previous, reloaded } = reload(before, { ...before, activeWorktreeId: B }, [])
-
-    expect(reloaded?.keys).toEqual([])
-    expect(reloaded!.load.loaded.desktopView.activeWorktreeId).toBe(B)
-    expect(reloaded!.load.loaded.layout.workspaces[A]).toBe(previous.loaded.layout.workspaces[A])
-  })
-
-  it('leaves a new workspace to a whole load', () => {
-    const before = session({ a: [leaf(1)], b: [leaf(2)] })
-    const after = addWorkspace(session({ a: [leaf(1)], b: [leaf(2)] }), 'repo-1::/new', [
-      { id: 'group-new', tabs: [{ id: 'tab-new', leaves: [[leaf(4)]] }] }
-    ])
-
-    expect(reload(before, after, ['repo-1::/new']).reloaded).toBeNull()
-  })
+it('matches a whole load across a multi-command sequence and preserves subsumed-row active tab redirection', () => {
+  let session = fleet()
+  // Seed partition-wide view and record maps plus a subsumed duplicate row redirected in activeTabIdByWorktree.
+  const canonicalRow = session.tabsByWorktree[key(1)]![0]!
+  const canonicalPty =
+    session.terminalLayoutsByTabId[canonicalRow.id]!.ptyIdsByLeafId?.[leaf(1)] ?? 'pty-subsumed'
+  session = {
+    ...session,
+    tabsByWorktree: {
+      ...session.tabsByWorktree,
+      [key(1)]: [
+        ...session.tabsByWorktree[key(1)]!,
+        { ...canonicalRow, id: 'stale-row-1', ptyId: canonicalPty }
+      ]
+    },
+    terminalLayoutsByTabId: {
+      ...session.terminalLayoutsByTabId,
+      [canonicalRow.id]: {
+        ...session.terminalLayoutsByTabId[canonicalRow.id]!,
+        ptyIdsByLeafId: { [leaf(1)]: canonicalPty }
+      },
+      'stale-row-1': {
+        root: { type: 'leaf', leafId: leaf(900) },
+        activeLeafId: leaf(900),
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [leaf(900)]: canonicalPty }
+      }
+    },
+    activeTabId: 'stale-row-1',
+    activeTabIdByWorktree: { [key(1)]: 'stale-row-1', [key(3)]: 't3' },
+    activeFileIdByWorktree: { [key(1)]: null, [key(3)]: null },
+    lastVisitedAtByWorktreeId: { [key(1)]: 100, [key(3)]: 200 },
+    defaultTerminalTabsAppliedByWorktreeId: { [key(1)]: true, [key(3)]: true }
+  }
+  let current = whole(session)
+  const sequence: LayoutCommand[] = [
+    {
+      type: 'splitPane',
+      workspace: key(3),
+      tabId: 't3',
+      leafId: leaf(3),
+      newLeafId: leaf(950),
+      direction: 'vertical'
+    },
+    { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'Renamed' },
+    { type: 'closePane', workspace: key(3), tabId: 't3', leafId: leaf(950) },
+    { type: 'createTerminalTab', workspace: key(4), tabId: 't4-new', leafId: leaf(951) }
+  ]
+  for (const command of sequence) {
+    const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, command)
+    expect(change.session).not.toBeNull()
+    session = change.session!
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      current,
+      session,
+      new Set(change.workspaces ?? []),
+      nameBasedLoadContext()
+    )
+    expect(reloaded).not.toBeNull()
+    current = reloaded!.load
+    const expected = whole(session).loaded
+    expect(Object.keys(current.loaded.layout.workspaces)).toEqual(
+      Object.keys(expected.layout.workspaces)
+    )
+    expect(current.loaded.layout.workspaces).toEqual(expected.layout.workspaces)
+    expect(current.loaded.desktopView).toEqual(expected.desktopView)
+    expect(current.loaded.desktopView.activeTabId).toBe(canonicalRow.id)
+    expect(current.loaded.desktopView.activeTabIdByWorktree?.[key(1)]).toBe(canonicalRow.id)
+  }
 })

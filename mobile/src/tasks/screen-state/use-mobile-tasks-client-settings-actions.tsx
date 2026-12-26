@@ -7,8 +7,7 @@ import {
 } from '../../new-workspace/creation/setup-hook-trust'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { useCallback, useLayoutEffect, useState } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
-import type { GitHubPreset, TaskResumeState } from '../mobile-tasks-view-state-types'
+import type { TaskResumeState } from '../mobile-tasks-view-state-types'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { taskSettingsWrite, taskUiStateWrite } from './mobile-task-runtime-operations'
 import { patchTaskHydration, type TaskHydration } from './task-queries'
@@ -21,8 +20,6 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
     repos,
     githubProjectFieldVisibilityScope,
     hostId,
-    setDefaultGitHubPreset,
-    setGithubCurrentPage,
     setGithubPages,
     setGithubProjectHiddenFieldIdsByView,
     setGithubProjectSettings,
@@ -83,11 +80,15 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
       patchTaskHydration(queryClient, hostId, (kept) => ({ ...kept, ui: { ...kept.ui, ...ui } })),
     [hostId, queryClient]
   )
+  const keepLinearWorkspace = useCallback(
+    (linearWorkspaceId: string | null) =>
+      patchTaskHydration(queryClient, hostId, (kept) => ({ ...kept, linearWorkspaceId })),
+    [hostId, queryClient]
+  )
   // Commit stale-client guards before task-loading passive effects run.
   const resetGitHubItemsState = useCallback(() => {
     setGithubRepoSources({})
     setGithubPages([])
-    setGithubCurrentPage(0)
     setGithubCountedTotalPages(null)
     setGithubSourceErrors([])
     setGithubSourceFallbacks([])
@@ -152,19 +153,6 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
     [githubProjectFieldVisibilityScope, persistTaskResumeState]
   )
 
-  const persistTaskSource = useCallback(
-    (nextProvider: TaskProvider) => {
-      if (!client || !taskUiReady) {
-        return
-      }
-      keepSettings({ defaultTaskSource: nextProvider })
-      void taskSettingsWrite.request(client, { defaultTaskSource: nextProvider }).catch(() => {
-        // Failed preference persistence must not block a view switch.
-      })
-    },
-    [client, keepSettings, taskUiReady]
-  )
-
   const persistRepoSelection = useCallback(
     (selection: Set<string>, allRepos: RepoSummary[]) => {
       if (!client || !taskUiReady) {
@@ -175,20 +163,6 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
       keepSettings({ defaultRepoSelection: nextSelection })
       void taskSettingsWrite.request(client, { defaultRepoSelection: nextSelection }).catch(() => {
         // The local repo picker already reflects the choice.
-      })
-    },
-    [client, keepSettings, taskUiReady]
-  )
-
-  const persistDefaultGitHubPreset = useCallback(
-    (preset: GitHubPreset) => {
-      setDefaultGitHubPreset(preset)
-      if (!client || !taskUiReady) {
-        return
-      }
-      keepSettings({ defaultTaskViewPreset: preset })
-      void taskSettingsWrite.request(client, { defaultTaskViewPreset: preset }).catch(() => {
-        // The selected preset remains usable in this session.
       })
     },
     [client, keepSettings, taskUiReady]
@@ -264,19 +238,19 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
     setSetupPrompt(null)
     setOrcaYamlTrustPrompt(null)
   }, [])
-  return Object.assign(model, {
+  return {
+    ...model,
+    keepLinearWorkspace,
     keepSettings,
     resetGitHubItemsState,
     boundClient,
     persistTaskResumeState,
     toggleGitHubProjectFieldVisibility,
-    persistTaskSource,
     persistRepoSelection,
-    persistDefaultGitHubPreset,
     persistGitHubProjectSettings,
     persistSetupHookTrust,
     resetWorkspaceCreateState
-  })
+  }
 }
 
 export type ClientSettingsActionsModel = ReturnType<typeof useMobileTasksClientSettingsActions>

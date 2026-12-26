@@ -1,6 +1,7 @@
 // ACP has no standard skill delivery; use each agent's per-process configuration.
 
 import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { readOpenCodeInlineConfig } from '../../opencode/opencode-inline-config'
 import type { NativeChatSkillRoot } from '../../native-chat/native-chat-skill-roots'
 
@@ -14,6 +15,8 @@ export type AcpSkillRootsLaunch = {
   /** The roots the agent loads; the rest reach it only through its instructions. */
   loaded: readonly NativeChatSkillRoot[]
   pluginDirs: readonly string[]
+  /** After the agent's own arguments. */
+  args?: readonly string[]
   env?: Record<string, string>
 }
 
@@ -73,7 +76,7 @@ export const loadOpenCodeSkillRoots: AcpSkillRootsLoader = async ({ roots, env, 
     return null
   }
   const content = withOpenCodeSkillsPaths(
-    env.OPENCODE_CONFIG_CONTENT,
+    readEnvironmentVariable(env, 'OPENCODE_CONFIG_CONTENT'),
     roots.map((root) => root.skillsRoot)
   )
   return content === null
@@ -98,10 +101,16 @@ export const loadCopilotSkillRoots: AcpSkillRootsLoader = async ({ roots, env })
     return null
   }
   const dirs = loaded.map((root) => root.skillsRoot).join(',')
-  const inherited = env.COPILOT_SKILLS_DIRS?.trim()
+  const inherited = readEnvironmentVariable(env, 'COPILOT_SKILLS_DIRS')?.trim()
   return {
     loaded,
     pluginDirs: [],
     env: { COPILOT_SKILLS_DIRS: inherited ? `${inherited},${dirs}` : dirs }
   }
 }
+
+// Auggie, like Pi, loads each skills folder `--skill` names, following linked skills.
+export const loadAuggieSkillRoots: AcpSkillRootsLoader = async ({ roots }) =>
+  roots.length > 0
+    ? { loaded: roots, pluginDirs: [], args: roots.flatMap((root) => ['--skill', root.skillsRoot]) }
+    : null

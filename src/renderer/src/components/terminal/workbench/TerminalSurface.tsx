@@ -1,11 +1,20 @@
+import { Suspense, useState } from 'react'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import EditorAutosaveController from '../../editor/autosave/EditorAutosaveController'
 import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/retention/browser-guest-paint-retention'
 import { TerminalTitlebarTabs } from './TerminalTitlebarTabs'
 import { TerminalSplitWorkspaceSurfaces } from './TerminalSplitWorkspaceSurfaces'
-import { TerminalLegacyWorkspaceSurface } from './TerminalLegacyWorkspaceSurface'
 import { TerminalWorkspaceDialogs } from './TerminalWorkspaceDialogs'
 import { WslHostStoppedWorkspaceNotice } from '../../wsl-host-stopped/WslHostStoppedWorkspaceNotice'
+import { WslMoveStayedWorkspaceNotice } from '../../wsl-move/WslMoveStayedWorkspaceNotice'
+import { AllTabsElsewhereSurface } from './AllTabsElsewhereNotice'
 import type { TerminalController } from './use-terminal-controller'
+
+const TerminalLegacyWorkspaceSurface = lazy(() =>
+  import('./TerminalLegacyWorkspaceSurface').then((module) => ({
+    default: module.TerminalLegacyWorkspaceSurface
+  }))
+)
 
 export function TerminalSurface({
   controller
@@ -14,6 +23,16 @@ export function TerminalSurface({
 }): React.JSX.Element {
   const { renderedActiveWorktreeId } = controller
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!renderedActiveWorktreeId)
+  const legacyLayoutFree =
+    !controller.effectiveActiveLayout && !controller.anyMountedWorktreeHasLayout
+  // Latch on the first layout-free active workspace: afterwards the legacy surface stays mounted
+  // through a null active workspace, so background terminals and retained browser guests survive
+  // deselection exactly as the always-rendered surface did.
+  const legacyActiveNow = Boolean(renderedActiveWorktreeId) && legacyLayoutFree
+  const [legacyEverActive, setLegacyEverActive] = useState(false)
+  if (legacyActiveNow && !legacyEverActive) {
+    setLegacyEverActive(true)
+  }
   return (
     <div
       // The workbench already removes hidden content from flow; only keep this ancestor paintable.
@@ -29,8 +48,17 @@ export function TerminalSurface({
       <EditorAutosaveController />
       <TerminalTitlebarTabs controller={controller} />
       <TerminalSplitWorkspaceSurfaces controller={controller} />
-      <TerminalLegacyWorkspaceSurface controller={controller} />
+      {(legacyEverActive || legacyActiveNow) && legacyLayoutFree ? (
+        <Suspense fallback={null}>
+          <TerminalLegacyWorkspaceSurface controller={controller} />
+        </Suspense>
+      ) : null}
       <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+      <WslMoveStayedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+      <AllTabsElsewhereSurface
+        worktreeId={renderedActiveWorktreeId}
+        hasLayout={Boolean(controller.effectiveActiveLayout)}
+      />
       <TerminalWorkspaceDialogs controller={controller} />
     </div>
   )

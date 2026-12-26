@@ -1,4 +1,3 @@
-import type { RuntimeTerminalWait } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'
@@ -24,8 +23,6 @@ import {
   sendPromptWithGuardedPasteAndEnter,
   sendPromptWithLegacyCombinedSend
 } from './active-agent-note-send-delivery'
-
-import './active-agent-note-send-result'
 
 const ACTIVE_AGENT_SEND_TIMEOUT_MS = 8000
 
@@ -95,7 +92,7 @@ async function sendNotesToActiveAgentSessionInternal({
   }
   if (explicitNoteTarget) {
     return reportNoteSendFailure(
-      await sendPromptToExplicitAgentTarget(runtimeTarget, terminal.handle, trimmedPrompt, submit),
+      await sendPromptToExplicitAgentTarget(runtimeTarget, terminal, trimmedPrompt, submit),
       noteTarget
     )
   }
@@ -113,7 +110,7 @@ async function sendNotesToActiveAgentSessionInternal({
     )
   }
   try {
-    const { wait } = await callRuntimeRpc<{ wait: RuntimeTerminalWait }>(
+    const { wait } = await callRuntimeRpc(
       runtimeTarget,
       'terminal.wait',
       { terminal: terminal.handle, for: 'tui-idle', timeoutMs: effectiveTimeoutMs },
@@ -167,7 +164,7 @@ async function sendNotesToActiveAgentSessionInternal({
 
   if (finalAgentStatus.supportsGuardedSend) {
     return reportNoteSendFailure(
-      await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal.handle, trimmedPrompt, {
+      await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, trimmedPrompt, {
         allowLegacyFallback: false,
         submit
       }),
@@ -183,11 +180,11 @@ async function sendNotesToActiveAgentSessionInternal({
 
 async function sendPromptToExplicitAgentTarget(
   runtimeTarget: RuntimeClientTarget,
-  terminalHandle: string,
+  terminal: Parameters<typeof sendPromptWithGuardedPasteAndEnter>[1],
   prompt: string,
   submit: boolean
 ): Promise<ActiveAgentNotesSendResult> {
-  return await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminalHandle, prompt, {
+  return await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, prompt, {
     allowLegacyFallback: false,
     submit
   })

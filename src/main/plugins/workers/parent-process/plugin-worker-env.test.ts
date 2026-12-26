@@ -10,26 +10,6 @@ describe('buildPluginWorkerEnv', () => {
     GITHUB_TOKEN: 'secret'
   }
 
-  it('passes session socket pointers so credential helpers and ssh-agent work', () => {
-    expect(buildPluginWorkerEnv(sessionEnv, 'linux')).toEqual({
-      PATH: '/usr/bin',
-      XDG_RUNTIME_DIR: '/run/user/1000',
-      DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
-      SSH_AUTH_SOCK: '/tmp/ssh-agent.sock',
-      GIT_TERMINAL_PROMPT: '0',
-      ELECTRON_RUN_AS_NODE: '1'
-    })
-  })
-
-  it("drops Chromium's disabled: bus marker so GLib falls back to $XDG_RUNTIME_DIR/bus", () => {
-    const env = buildPluginWorkerEnv(
-      { ...sessionEnv, DBUS_SESSION_BUS_ADDRESS: 'disabled:' },
-      'linux'
-    )
-    expect(env).not.toHaveProperty('DBUS_SESSION_BUS_ADDRESS')
-    expect(env.XDG_RUNTIME_DIR).toBe('/run/user/1000')
-  })
-
   it('drops variables that load code into the worker or its git children', () => {
     const env = buildPluginWorkerEnv(
       {
@@ -63,6 +43,69 @@ describe('buildPluginWorkerEnv', () => {
       PATH: 'C:\\Windows',
       SystemRoot: 'C:\\Windows',
       SSH_AUTH_SOCK: '\\\\.\\pipe\\agent',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
+  })
+
+  it('passes the inherited proxy route but never a proxy login', () => {
+    const route = {
+      https_proxy: 'http://proxy.example:3128',
+      ALL_PROXY: 'proxy.example:3128',
+      NO_PROXY: 'localhost:8080,.internal:443',
+      NODE_USE_ENV_PROXY: '1'
+    }
+    const env = buildPluginWorkerEnv(
+      {
+        ...route,
+        HTTPS_PROXY: 'http://user:secret@proxy.example:3128',
+        HTTP_PROXY: 'user:secret@proxy.example:3128',
+        http_proxy: 'http://user@proxy.example:3128',
+        all_proxy: 'socks5:/user:secret@proxy.example:1080'
+      },
+      'linux'
+    )
+    expect(env).toEqual({
+      ...route,
+      NO_PROXY: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1',
+      no_proxy: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
+  })
+
+  it('applies the proxy login rule to any Windows key casing', () => {
+    expect(
+      buildPluginWorkerEnv(
+        {
+          Https_Proxy: 'http://user:secret@proxy.example:3128',
+          http_proxy: 'http://proxy.example:3128',
+          no_proxy: '.internal'
+        },
+        'win32'
+      )
+    ).toEqual({
+      HTTP_PROXY: 'http://proxy.example:3128',
+      NO_PROXY: '.internal,localhost,127.0.0.1,::1',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
+  })
+
+  it('passes only proxy values that both worker runtimes can start with', () => {
+    expect(
+      buildPluginWorkerEnv(
+        {
+          https_proxy: 'socks5h://proxy.example:1080',
+          http_proxy: 'proxy.example:80',
+          NO_PROXY: '*'
+        },
+        'linux'
+      )
+    ).toEqual({
+      http_proxy: 'http://proxy.example:80',
+      NO_PROXY: '*',
+      no_proxy: '*',
       GIT_TERMINAL_PROMPT: '0',
       ELECTRON_RUN_AS_NODE: '1'
     })

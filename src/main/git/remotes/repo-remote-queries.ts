@@ -1,6 +1,11 @@
 import { snapshotRemoteNames } from '../refs/snapshot/branch-ref-snapshot'
 import { parseGitRevListAheadBehindCounts } from '../../../shared/git/refs/git-rev-list-output'
-import { buildHostedRemoteCommitUrl, buildHostedRemoteFileUrl } from './hosted-remote-url'
+import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
+import {
+  buildHostedRemoteCommitUrl,
+  buildHostedRemoteFileUrl,
+  parseHostedRemote
+} from './hosted-remote-url'
 import { getRemoteFileTarget } from './repo-remote-file-target'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
@@ -9,11 +14,16 @@ import {
   type LocalGitExecOptions
 } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../repository-git-cause'
+import { readRemoteUrl } from './remote-url-read-cache'
+import { resolveFileRepository } from '../source-control/file-repository'
+import { gitReportedPath } from '../source-control/git-pathspec'
+import { readTrackedLetterCase } from '../source-control/tracked-letter-case'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
-    const { stdout } = await gitExecFileAsync(['remote', 'get-url', 'origin'], { cwd: path })
-    return stdout.trim()
+    const stdout = await readRemoteUrl({ repoPath: path }, 'origin')
+    return stdout !== null ? stdout.trim() : null
   } catch {
     return null
   }
@@ -27,12 +37,15 @@ export async function getRemoteDrift(
   options: LocalGitExecOptions = {}
 ): Promise<{ ahead: number; behind: number } | null> {
   try {
-    const { stdout } = await gitExecFileAsync(
-      ['rev-list', '--left-right', '--count', `${localRef}...${remoteRef}`],
-      {
-        ...gitExecOptions(repoPath, options),
-        timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS
-      }
+    const { stdout } = await withRepositoryGitCause(
+      repoPath,
+      options,
+      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+      () =>
+        gitExecFileAsync(['rev-list', '--left-right', '--count', `${localRef}...${remoteRef}`], {
+          ...gitExecOptions(repoPath, options),
+          timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS
+        })
     )
     const counts = parseGitRevListAheadBehindCounts(stdout)
     if (counts.status !== 'ok') {
@@ -52,20 +65,27 @@ export async function getRecentDriftSubjects(
   options: LocalGitExecOptions = {}
 ): Promise<string[]> {
   try {
-    const { stdout } = await gitExecFileAsync(
-      [
-        'log',
-        '--no-show-signature',
-        '--no-color',
-        '--format=%s',
-        '-n',
-        String(limit),
-        `${localRef}..${remoteRef}`
-      ],
-      {
-        ...gitExecOptions(repoPath, options),
-        timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS
-      }
+    const { stdout } = await withRepositoryGitCause(
+      repoPath,
+      options,
+      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+      () =>
+        gitExecFileAsync(
+          [
+            'log',
+            '--no-show-signature',
+            '--no-color',
+            '--encoding=UTF-8',
+            '--format=%s',
+            '-n',
+            String(limit),
+            `${localRef}..${remoteRef}`
+          ],
+          {
+            ...gitExecOptions(repoPath, options),
+            timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS
+          }
+        )
     )
     return stdout.split('\n').filter((subject) => subject.trim().length > 0)
   } catch {
@@ -100,9 +120,15 @@ export async function getDefaultRemote(
 
   if (defaultBranch) {
     try {
-      const { stdout } = await gitExecFileAsync(
-        ['config', '--get', `branch.${defaultBranch}.remote`],
-        gitExecOptions(path, options)
+      const { stdout } = await withRepositoryGitCause(
+        path,
+        options,
+        { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+        () =>
+          gitExecFileAsync(
+            ['config', '--get', `branch.${defaultBranch}.remote`],
+            gitExecOptions(path, options)
+          )
       )
       const value = stdout.trim()
       if (value) {
@@ -137,19 +163,36 @@ export async function getDefaultRemote(
 }
 
 export async function getRemoteFileUrl(
-  repoPath: string,
+  worktreePath: string,
   relativePath: string,
   line: number,
   endLine?: number,
   options: LocalGitExecOptions = {}
 ): Promise<string | null> {
+  const { repoPath, filePath } = await resolveFileRepository(worktreePath, relativePath, options)
   const target = await getRemoteFileTarget(repoPath, options)
-  return target
-    ? buildHostedRemoteFileUrl(target.remoteUrl, relativePath, target.ref, line, endLine)
-    : null
+  if (!target) {
+    return null
+  }
+  // Hosted paths are case-sensitive even where this computer's are not.
+  const trackedPath = await readTrackedLetterCase(repoPath, filePath, options)
+  return buildHostedRemoteFileUrl(
+    target.remote,
+    trackedPath ?? gitReportedPath(filePath, repoPath, options),
+    target.ref,
+    line,
+    endLine,
+    target.atBranch
+  )
 }
 
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
-  const remoteUrl = await getRemoteUrl(repoPath)
-  return remoteUrl ? buildHostedRemoteCommitUrl(remoteUrl, sha) : null
+  const originUrl = await getRemoteUrl(repoPath)
+  const origin =
+    originUrl === null
+      ? null
+      : (parseHostedRemote(originUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, originUrl)))
+  // A repo can keep its web host under any other remote name.
+  const remote = origin ?? (await getRemoteFileTarget(repoPath, {}, sha))?.remote ?? null
+  return buildHostedRemoteCommitUrl(remote, sha)
 }

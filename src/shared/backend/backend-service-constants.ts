@@ -1,0 +1,146 @@
+import type { AutomationRunUsage } from '../automations/history/automation-run'
+import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
+
+export const BACKEND_PORT_REQUEST = 'backend:connect'
+export const BACKEND_PORT_DELIVERY = 'backend:port'
+export const BACKEND_CONNECTION_CHANGED = 'backend:connectionChanged'
+export const BACKEND_STALL_REPORT = 'backend:stallReport'
+export const BACKEND_UTILITY_PROCESS_NAME = 'Orca backend'
+export const BACKEND_PUBLIC_USAGE_METHOD = 'usage.public'
+
+export type BackendConnectionPurpose = 'demand' | 'recovery'
+export type BackendSupervisorRole = 'usage' | 'runtime'
+type BackendConnectionPhase = 'stopped' | 'starting' | 'ready' | 'reconnecting' | 'unavailable'
+export type BackendConnectionState = {
+  connected: boolean
+  unavailable: boolean
+  phase: BackendConnectionPhase
+  incarnation: string | null
+}
+export type BackendStartupProgressMessage = {
+  type: 'startup-progress'
+  incarnation: string
+  stage: string
+}
+export type BackendDocumentRole = 'main' | 'space' | 'popout'
+export type BackendDocumentAdmission = {
+  type: 'client'
+  incarnation: string
+  document: {
+    id: string
+    role: BackendDocumentRole
+    webContentsId: number
+    windowKey: string
+    trust: 'full' | 'companion'
+  }
+}
+export type BackendDocumentBinding = BackendDocumentAdmission['document'] & {
+  incarnation: string
+}
+export type BackendDocumentRetirement = {
+  type: 'retire'
+  document: string
+  reason: 'replaced' | 'closed'
+}
+export type BackendPortDelivery = {
+  token: string
+  incarnation?: string
+  error?: string
+  fatal?: boolean
+}
+export type BackendConnectionStatus = { connected: boolean; unavailable?: boolean }
+type BackendConnectionDetail = { initial?: boolean; unavailable?: boolean }
+export type BackendConnectionListener = (
+  connected: boolean,
+  detail?: BackendConnectionDetail
+) => void
+
+export type UsageProviderKey = 'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage'
+export type UsageCall = {
+  method: string
+  params?: unknown
+}
+type BackendService = 'usage' | 'runtime'
+
+export type BackendDesktopOwner = {
+  pid: number
+  startTicks: string
+  pidNamespace: string
+  socketPath?: string
+}
+
+export type BackendBootstrap = {
+  protocol: 1
+  requiredCapabilities: string[]
+  services: BackendService[]
+  build: string
+  paths: {
+    userData: string
+  }
+  appPath: string
+  isPackaged: boolean
+  agentHookEndpointNamespace?: string
+  desktopLaunchId?: string
+  preferredSystemLanguages?: string[]
+  wslHostsGate?: {
+    state: 'open' | 'serve-only' | 'closed'
+    policy: 'allow' | 'block' | 'missing' | null
+    movedProjects: 'keep' | 'bring-back'
+    bridgeOffline?: boolean
+  }
+  desktopOwner?: BackendDesktopOwner
+}
+
+const BACKEND_USAGE_CAPABILITIES = [
+  'usage',
+  'usage.catalog',
+  'usage.claudeProfileDirs',
+  'usage.openCodeAccountDataDirs',
+  'usage.telemetry'
+] as const
+export const BACKEND_CAPABILITIES = [...BACKEND_USAGE_CAPABILITIES, 'runtime'] as const
+
+export function backendBootstrapRequirements(role: BackendSupervisorRole): {
+  services: BackendService[]
+  requiredCapabilities: string[]
+} {
+  return role === 'runtime'
+    ? { services: ['usage', 'runtime'], requiredCapabilities: [...BACKEND_CAPABILITIES] }
+    : { services: ['usage'], requiredCapabilities: [...BACKEND_USAGE_CAPABILITIES] }
+}
+
+export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
+  // A burst of input must leave room to open a replacement preview.
+  resolveChannel: (method) =>
+    method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
+  channels: { pty: 64, terminalPreview: 32, 'terminalPreview:input': 32 },
+  requestsPerSecond: { pty: 1024, terminalPreview: 512, 'terminalPreview:input': 512 }
+}
+
+/** Isolated per-channel concurrency budgets for the runtime control port so streams never starve unary calls or secrets. */
+export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
+  channels: {
+    'runtime-call': 256,
+    'runtime-subscribe': 256,
+    'runtime-stream': 256,
+    'runtime-cleanup': 64,
+    'runtime-terminal': 256,
+    'runtime-ipc': 256,
+    'runtime-control': 256,
+    secrets: 64
+  },
+  maxWaiting: 4_096,
+  neverWait: ['runtime-subscribe']
+}
+
+export type AutomationUsageInput = {
+  worktreeId: string | null
+  terminalSessionId: string | null
+  /** The chat's provider-native session id (Claude's session id, Codex's thread id), when the run has a structured chat. */
+  providerSessionId?: string | null
+  startedAt: number | null
+  completedAt: number | null
+}
+export type AutomationUsageClient = {
+  getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage>
+}

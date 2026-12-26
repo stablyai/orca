@@ -1,8 +1,11 @@
 // What a Share dialog lists of a bot: every part it could share, ticked or not, and which source
 // automation each shared one came from.
 import { readFile } from 'node:fs/promises'
-import { textLineCount } from '../../../shared/bots/bot-text-scan'
-import type { BotShareAvailable, BotShareCandidateSummary } from '../../../shared/bots/bot-package'
+import { textLineCount } from '../../../shared/bots/sharing/bot-text-scan'
+import type {
+  BotShareAvailable,
+  BotShareCandidateSummary
+} from '../../../shared/bots/sharing/bot-package'
 import type { BotShareSelection } from './bot-package-export'
 import type { BotPackageContent } from './bot-package-content'
 import type { BotShareable } from './bot-share-sources'
@@ -23,10 +26,11 @@ export async function availableParts(
   const shared = (path: string) => content.files.find((file) => file.path === path)?.text
   return {
     soulLines: textLineCount(shared('SOUL.md') ?? shareable.soul),
-    skills: shareable.skills.map(({ name, description, homePath }) => ({
+    skills: shareable.skills.map(({ name, description, homePath, optInFrom, optInKey }) => ({
       name,
       description: sharedDescription(shared(`skills/${name}/SKILL.md`)) ?? description,
-      homePath
+      homePath,
+      ...(optInFrom === undefined ? {} : { optInFrom, optInKey })
     })),
     schedules: shareable.schedules.map(({ automationId, name, rrule, timezone }) => ({
       automationId,
@@ -41,12 +45,16 @@ export async function availableParts(
       event
     })),
     tools: shareable.tools.map(({ name, url }) => ({ name, url })),
-    memory: await Promise.all(
-      shareable.memory.map(async ({ topic, path }) => ({
-        topic,
-        lines: textLineCount(shared(`memory/${topic}.md`) ?? (await readFile(path, 'utf8')))
-      }))
-    )
+    // An unpicked note that can't be read is left off the list, as a picked one is.
+    memory: (
+      await Promise.all(
+        shareable.memory.map(async ({ topic, path }) => {
+          const text =
+            shared(`memory/${topic}.md`) ?? (await readFile(path, 'utf8').catch(() => undefined))
+          return text === undefined ? [] : [{ topic, lines: textLineCount(text) }]
+        })
+      )
+    ).flat()
   }
 }
 

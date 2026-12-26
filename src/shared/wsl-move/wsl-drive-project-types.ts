@@ -1,5 +1,8 @@
-/** A WSL-runtime project on a Windows drive, converted to Windows Git (D1c); desktop-only IPC. */
+/** A WSL-runtime project on a Windows drive, converted to Windows Git; desktop-only IPC. */
 import type { LocalWindowsRuntimePreference } from '../execution-host/project-runtime-preference'
+
+/** `windows-git`: Git on Windows, terminals and agents stay in WSL. `windows`: the whole runtime moves to Windows. */
+export type WslDriveProjectTarget = 'windows-git' | 'windows'
 
 export type WslDriveProjectBlocker =
   /** Its runtime isn't WSL (or already uses Windows Git), so there is nothing to convert. */
@@ -14,6 +17,8 @@ export type WslDriveProjectBlocker =
    * prunable, and the `git worktree prune` after any removal would delete their metadata.
    */
   | { kind: 'wsl-authored-worktrees'; repoId: string; paths: string[] }
+  /** Worktree records could not be read, so Orca could not verify Windows Git can take the repo. */
+  | { kind: 'worktree-links-unreadable'; repoId: string; path: string }
   /** New worktrees would be created inside the distro, where Windows Git is slow. */
   | { kind: 'worktree-folder-in-distro'; repoId: string }
 

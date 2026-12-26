@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { getResetCountdownNextTickDelay } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 // Schedule one wake just after the next label boundary, then reschedule; badge/popover stay live without per-second ticks.
 
@@ -14,29 +17,112 @@ function parseResetTimesKey(key: string): number[] {
   return key.length === 0 ? [] : key.split('|').map((value) => Number(value))
 }
 
-/** Advance now at the soonest resetsAt label boundary; pass it into the countdown formatter. */
-export function useResetCountdownClock(resetTimes: readonly (number | null | undefined)[]): number {
+/** Advance now at the soonest resetsAt label boundary; pauses while disabled or document is hidden. */
+export function useResetCountdownClock(
+  resetTimes: readonly (number | null | undefined)[],
+  enabled = true
+): number {
   const [scheduledNow, setScheduledNow] = useState(() => Date.now())
   const key = useMemo(() => resetTimesKey(resetTimes), [resetTimes])
   const times = useMemo(() => parseResetTimesKey(key), [key])
-  const previousKeyRef = useRef(key)
-  // Refresh before paint when reset windows change to avoid stale intermediate labels.
+  const previousRef = useRef({ key, enabled })
+  // Refresh before paint when reset windows change or the clock re-enables to avoid stale labels.
   useLayoutEffect(() => {
-    if (previousKeyRef.current === key) {
-      return
+    const previous = previousRef.current
+    previousRef.current = { key, enabled }
+    if (previous.key !== key || (!previous.enabled && enabled)) {
+      setScheduledNow(Date.now())
     }
-    previousKeyRef.current = key
-    setScheduledNow(Date.now())
-  }, [key])
+  }, [key, enabled])
 
   useEffect(() => {
-    const delayMs = getResetCountdownNextTickDelay(scheduledNow, times)
-    if (delayMs === null) {
+    if (!enabled || times.length === 0) {
       return
     }
-    const timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
-    return () => window.clearTimeout(timeout)
-  }, [scheduledNow, times])
+    const isHidden = (): boolean => typeof document !== 'undefined' && document.hidden
+    let timeout: number | null = null
+    const schedule = (now: number): void => {
+      if (timeout !== null) {
+        window.clearTimeout(timeout)
+        timeout = null
+      }
+      if (isHidden()) {
+        return
+      }
+      const delayMs = getResetCountdownNextTickDelay(now, times)
+      if (delayMs !== null) {
+        timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
+      }
+    }
+    schedule(scheduledNow)
+    const onVisibilityChange = (): void => {
+      if (isHidden()) {
+        if (timeout !== null) {
+          window.clearTimeout(timeout)
+          timeout = null
+        }
+      } else {
+        const nextNow = Date.now()
+        setScheduledNow(nextNow)
+        schedule(nextNow)
+      }
+    }
+    const doc = typeof document === 'undefined' ? null : document
+    doc?.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      if (timeout !== null) {
+        window.clearTimeout(timeout)
+      }
+      doc?.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [enabled, scheduledNow, times])
 
   return scheduledNow
+}
+
+// Why: a timer pauses during sleep and ignores clock changes, so the time is reread each minute.
+const MAX_RECHECK_MS = 60_000
+
+/** Advance now only when a reset passes, for surfaces that show no countdown. */
+export function useResetExpiryClock(resetTimes: readonly (number | null | undefined)[]): number {
+  const [expiryNow, setExpiryNow] = useState(() => Date.now())
+  const key = useMemo(() => resetTimesKey(resetTimes), [resetTimes])
+  useLayoutEffect(() => {
+    const times = parseResetTimesKey(key)
+    if (times.length === 0) {
+      return
+    }
+    let timeout: number | undefined
+    const wake = (): void => {
+      window.clearTimeout(timeout)
+      if (document.hidden) {
+        return
+      }
+      const now = Date.now()
+      // Both ways, so a corrected computer clock brings limits back.
+      if (times.some((resetAt) => resetAt <= now !== resetAt <= expiryNow)) {
+        setExpiryNow(now)
+        return
+      }
+      const next = times.find((resetAt) => resetAt > now)
+      if (next !== undefined) {
+        timeout = window.setTimeout(() => wake(), Math.min(next - now, MAX_RECHECK_MS))
+      }
+    }
+    wake()
+    document.addEventListener('visibilitychange', wake)
+    return () => {
+      window.clearTimeout(timeout)
+      document.removeEventListener('visibilitychange', wake)
+    }
+  }, [key, expiryNow])
+  return expiryNow
+}
+
+/** A reading as drawn: each limit shows 0% once its reset passes. */
+export function useUsageAfterReset<T extends ProviderRateLimits | null>(
+  reading: T
+): { limits: T; now: number } {
+  const now = useResetExpiryClock(reading ? usageResetTimes(reading) : [])
+  return { limits: reading && usageAfterReset(reading, now), now }
 }

@@ -4,12 +4,22 @@ import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { WslMoveRowRef } from '../../../../../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { showSkippedBatchFoldersToast } from '../completion/add-repo-skipped-folders-toast'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 
+/** What a paused add added; `imported` lists every repo a nested import added, `repo` included. */
+export type PausedLocalPathAdd = { repo: Repo; imported?: readonly WslMoveRowRef[] }
+
 export type LocalPathAddResult =
   | { status: 'completed'; repo: Repo }
-  | { status: 'cancelled' | 'paused' | 'skipped' | 'failed' }
+  | {
+      status: 'paused'
+      /** Set when the add waits on "Open as Folder" or nested review: the project it added, or null. */
+      projectAdded?: Promise<PausedLocalPathAdd | null>
+    }
+  | { status: 'cancelled' | 'skipped' | 'failed' }
 
 export type LocalPathAddMode = 'single' | 'batch'
 
@@ -22,6 +32,7 @@ export async function addLocalPathsForGeneration({
   isCurrentGen,
   activeRuntimeEnvironmentId,
   addLocalPathForGeneration,
+  onFolderReady,
   onGitRepoReady
 }: {
   paths: readonly string[]
@@ -35,13 +46,14 @@ export async function addLocalPathsForGeneration({
     gen: number,
     mode: LocalPathAddMode
   ) => Promise<LocalPathAddResult>
+  onFolderReady?: (repo: Repo) => void
   onGitRepoReady: (
     repoId: string,
     source: AddRepoExistingWorkspaceSource,
     executionHostId?: ExecutionHostId
   ) => Promise<void>
 }): Promise<LocalPathBatchOutcome> {
-  const gitRepoIds: string[] = []
+  let firstProject: Repo | undefined
   const shouldDeferGitRepoReady = paths.length > 1
   let skippedCount = 0
   let sawFailure = false
@@ -66,8 +78,8 @@ export async function addLocalPathsForGeneration({
     if (result.status !== 'completed') {
       return 'paused'
     }
-    if (isGitRepoKind(result.repo)) {
-      gitRepoIds.push(result.repo.id)
+    if (isGitRepoKind(result.repo) || onFolderReady) {
+      firstProject ??= result.repo
     }
   }
   if (!isCurrentGen()) {
@@ -76,17 +88,19 @@ export async function addLocalPathsForGeneration({
   if (skippedCount > 0) {
     showSkippedBatchFoldersToast()
   }
-  if (shouldDeferGitRepoReady && gitRepoIds.length > 0) {
+  if (shouldDeferGitRepoReady && firstProject) {
+    if (!isGitRepoKind(firstProject)) {
+      onFolderReady?.(firstProject)
+      return 'completed'
+    }
     await onGitRepoReady(
-      gitRepoIds[0],
+      firstProject.id,
       source,
       worktreeRefreshOptions(activeRuntimeEnvironmentId ?? null).executionHostId
     )
     return 'completed'
   }
-  return sawFailure || (shouldDeferGitRepoReady && gitRepoIds.length === 0)
-    ? 'unsettled'
-    : 'completed'
+  return sawFailure || (shouldDeferGitRepoReady && !firstProject) ? 'unsettled' : 'completed'
 }
 
 async function runPickedLocalPathsBatch({
@@ -114,7 +128,7 @@ async function runPickedLocalPathsBatch({
       onUnsettled?.()
     }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : String(err))
+    toast.error(errorMessage(err))
     if (isCurrentGen()) {
       onUnsettled?.()
     }

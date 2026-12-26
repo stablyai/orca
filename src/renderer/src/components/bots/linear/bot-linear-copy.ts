@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_LINEAR_OFF } from '../../../../../shared/connector-bot-linear-contract'
-import { HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { hostSetupErrorMessage } from '../bot-host-copy'
+import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
 /** What to tell the owner for a Linear error code, the cloud's or the host's; `hostName` names a server. */
 export function botLinearErrorMessage(code: string, hostName: string | null): string {
@@ -46,7 +46,7 @@ export function botLinearErrorMessage(code: string, hostName: string | null): st
     case 'linear_unavailable':
       return translate('bots.linear.errors.unavailable', 'Linear did not answer. Try again.')
     case 'signed_out':
-      return translate('bots.linear.errors.signedOut', 'Sign in to Orca to connect Linear.')
+      return translate('bots.linear.errors.signedOut', 'Sign in to Orca Cloud to connect Linear.')
     case 'cloud_unreachable':
       return translate(
         'bots.linear.errors.unreachable',

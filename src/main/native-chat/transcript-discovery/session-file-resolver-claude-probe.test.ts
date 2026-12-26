@@ -1,34 +1,48 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { findClaudeSessionFile } from './session-file-resolver-claude-probe'
 
-// chmod can't deny reads on Windows or to root.
-describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-  'findClaudeSessionFile with an unreadable bucket',
-  () => {
-    let projectsDir: string
-    let lockedBucket: string
+vi.mock('../transcript-filesystem/wsl-transcript-fs-access', { spy: true })
 
-    afterEach(async () => {
-      await chmod(lockedBucket, 0o700)
-      await rm(projectsDir, { recursive: true, force: true })
-    })
+const roots: string[] = []
+const restoreModes: string[] = []
 
-    it('looks past it under strict errors', async () => {
-      projectsDir = await mkdtemp(join(tmpdir(), 'claude-probe-'))
-      lockedBucket = join(projectsDir, '-root-owned')
-      await mkdir(lockedBucket)
-      await chmod(lockedBucket, 0o000)
-      await mkdir(join(projectsDir, '-work-repo'))
-      await writeFile(join(projectsDir, '-work-repo', 'saved.jsonl'), '{}\n')
-      const options = { cwd: '/elsewhere', strictErrors: true }
+afterEach(async () => {
+  vi.restoreAllMocks()
+  for (const dir of restoreModes.splice(0)) {
+    await chmod(dir, 0o700).catch(() => undefined)
+  }
+  for (const root of roots.splice(0)) {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
-      await expect(findClaudeSessionFile(projectsDir, 'saved', options)).resolves.toBe(
-        join(projectsDir, '-work-repo', 'saved.jsonl')
-      )
-      await expect(findClaudeSessionFile(projectsDir, 'unsaved', options)).resolves.toBeNull()
-    })
+async function createProjectsFixture() {
+  const projectsDir = await mkdtemp(join(tmpdir(), 'claude-probe-'))
+  roots.push(projectsDir)
+  const lockedBucket = join(projectsDir, '-aaa-root-owned')
+  const readableBucket = join(projectsDir, '-zzz-work-repo')
+  const transcriptPath = join(readableBucket, 'saved.jsonl')
+  await mkdir(lockedBucket)
+  await mkdir(readableBucket)
+  await writeFile(transcriptPath, '{}\n')
+  return { projectsDir, lockedBucket, transcriptPath }
+}
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'skips a real chmod 000 bucket under strictErrors',
+  async () => {
+    const { projectsDir, lockedBucket, transcriptPath } = await createProjectsFixture()
+    await chmod(lockedBucket, 0o000)
+    restoreModes.push(lockedBucket)
+
+    await expect(
+      findClaudeSessionFile(projectsDir, 'saved', { cwd: '/aaa/root/owned', strictErrors: true })
+    ).resolves.toBe(transcriptPath)
+    await expect(
+      findClaudeSessionFile(projectsDir, 'unsaved', { cwd: '/elsewhere', strictErrors: true })
+    ).resolves.toBeNull()
   }
 )
