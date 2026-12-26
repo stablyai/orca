@@ -11,7 +11,7 @@ import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/
 import type { Store } from '../persistence/loading-store/store'
 import { classifySignInError, signInError } from './account-sign-in-telemetry'
 import { validate } from './validator'
-import { initTelemetry, shutdownTelemetry } from './client'
+import { initTelemetry, shutdownTelemetry, track } from './client'
 import { AgyForeignCredentialAuthority } from '../antigravity/credentials/agy-launch-credential-authority'
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/claude-pasted-code-login'
 
@@ -92,10 +92,10 @@ const makeRoot = () => {
 }
 const signInEvents = () => captured.filter((c) => c.event === 'account_sign_in_result')
 
-function makeStore(optedIn: boolean | null): Store {
+function makeStore(optedIn: boolean | null, installId = 'install-sign-in-test'): Store {
   let settings: GlobalSettings = {
     ...getDefaultSettings('/tmp'),
-    telemetry: { installId: 'install-sign-in-test', optedIn, existedBeforeTelemetryRelease: false }
+    telemetry: { installId, optedIn, existedBeforeTelemetryRelease: false }
   }
   const stub = {
     getSettings: () => settings,
@@ -184,6 +184,45 @@ describe('account_sign_in_result telemetry', () => {
     roots.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
+  })
+
+  it('keeps chat limit, attempt and continuation events together across launches', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    for (const [installId, rates] of [
+      ['install-26', [0.1, 0.1, 0.1, undefined]],
+      ['install-0', [undefined]],
+      ['install-26', [0.1, 0.1, 0.1, undefined]]
+    ] as const) {
+      await shutdownTelemetry()
+      captured.length = 0
+      initTelemetry(makeStore(true, installId), () => () => {})
+      const common = { provider: 'codex', surface: 'chat' } as const
+      track('automatic_account_switch_limit_reached', {
+        ...common,
+        runtime: 'local',
+        automatic_switching_enabled: true
+      })
+      track('automatic_account_switch_attempt', {
+        ...common,
+        outcome: 'moved',
+        onward: false,
+        hop: 1,
+        runtime: 'local'
+      })
+      track('automatic_account_switch_continued', { ...common, hop: 1, result: 'limit_again' })
+      track('automatic_account_switch_continued', {
+        ...common,
+        surface: 'terminal',
+        hop: 1,
+        result: 'limit_again'
+      })
+      await shutdownTelemetry()
+      expect(
+        captured
+          .filter(({ event }) => event.startsWith('automatic_account_switch_'))
+          .map(({ properties }) => properties.sample_rate)
+      ).toEqual(rates)
+    }
   })
 
   it('validates schema and classifies by code/type without reading free text', () => {
