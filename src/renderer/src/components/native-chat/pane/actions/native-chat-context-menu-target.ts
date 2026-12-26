@@ -1,11 +1,11 @@
 import type { FileLinkActions } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelectionMarkdown } from '../../selection-quotes/native-chat-transcript-selection'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
-import type { NativeChatReplySource } from '../../composer/reply/native-chat-reply-context'
+import type { NativeChatReplySource } from '@/store/native-chat/replies/native-chat-reply-target'
 
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */

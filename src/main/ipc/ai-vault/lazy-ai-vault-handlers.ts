@@ -29,6 +29,7 @@ export type LazyAiVaultHandlerOptions = {
   ensureStructuredSessionOwnership: () => Promise<void>
   getAdditionalCodexHomePaths?: () => readonly string[]
   getFolderWorkspacePathsById?: () => Readonly<Record<string, string>>
+  getTaskFolderRootsByWorkspaceId?: () => Readonly<Record<string, string>>
   prepareSessionResume?: AiVaultSessionResumePreparation
 }
 
@@ -36,7 +37,8 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
   // Configure sources and remote-delete Trash immediately so headless/paired-client RPC works before first desktop IPC.
   configureAiVaultSessionSources({
     getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
-    getFolderWorkspacePathsById: options.getFolderWorkspacePathsById
+    getFolderWorkspacePathsById: options.getFolderWorkspacePathsById,
+    getTaskFolderRootsByWorkspaceId: options.getTaskFolderRootsByWorkspaceId
   })
   configureRemoteAiVaultSessionDelete({
     removePath: (removal) => shell.trashItem(removal.path)
@@ -104,6 +106,7 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
         ensureStructuredSessionOwnership: options.ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById: options.getFolderWorkspacePathsById,
+        getTaskFolderRootsByWorkspaceId: options.getTaskFolderRootsByWorkspaceId,
         prepareSessionResume: options.prepareSessionResume,
         getActiveRuntimeAiVaultHostInfos: async () =>
           await getSavedRuntimeAiVaultHostInfos(getRuntimeEnvironmentRegistryRoot()),

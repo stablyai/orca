@@ -1,0 +1,338 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+
+import type {
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import {
+  pureClientDraftTabKey,
+  type PureClientDesktopOverlayPatch
+} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import {
+  setFrameDrawnServerWorkspaces,
+  setPureClientServerEnvironment
+} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
+import { serverShowsNoTabs } from './awaited-server-frames'
+import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
+import {
+  CAPABLE,
+  createFakeLayoutStreams,
+  createServerHarness,
+  ENV,
+  LEAF_ID,
+  mirrorSnapshot,
+  NOW,
+  senderSnapshot,
+  serverLayout,
+  serverTerminalTab,
+  sessionTabs,
+  settle,
+  surface,
+  WT
+} from './testing/server-layout-frames.test-fixture'
+
+type LifecycleMocks = {
+  streams: ReturnType<typeof createFakeLayoutStreams> | null
+  owners: Map<string, string>
+  rpcCalls: { method: string; params: unknown }[]
+  resyncCalls: { environmentId: string; worktreeId: string }[]
+}
+
+const mocks = vi.hoisted((): LifecycleMocks => ({
+  streams: null,
+  owners: new Map(),
+  rpcCalls: [],
+  resyncCalls: []
+}))
+
+vi.mock('../frames/runtime-layout-client', () => ({
+  subscribeRuntimeLayout: (
+    ...args: Parameters<ReturnType<typeof createFakeLayoutStreams>['subscribe']>
+  ) => mocks.streams!.subscribe(...args)
+}))
+
+vi.mock('../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner', () => ({
+  mirroredRuntimeEnvironmentIdForWorkspace: (_state: unknown, key: string | null | undefined) =>
+    key ? (mocks.owners.get(key) ?? null) : null
+}))
+
+vi.mock('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces', () => ({
+  resyncMirroredServerWorkspace: async (environmentId: string, worktreeId: string) => {
+    mocks.resyncCalls.push({ environmentId, worktreeId })
+  }
+}))
+
+vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
+    mocks.rpcCalls.push({ method, params })
+    return { ok: true }
+  }
+}))
+
+describe('paired server layout frames lifecycle', () => {
+  const harness = createServerHarness(mocks)
+
+  beforeEach(() => {
+    vi.stubGlobal('window', { api: {} })
+    mocks.streams = createFakeLayoutStreams()
+    mocks.owners.clear()
+    mocks.rpcCalls.length = 0
+    mocks.resyncCalls.length = 0
+    setFrameDrawnServerWorkspaces(ENV, new Set())
+    setPureClientServerEnvironment(ENV, null)
+    resetMirroredTerminalTabsForTests()
+  })
+
+  afterEach(() => {
+    harness.uninstallAll()
+    setFrameDrawnServerWorkspaces(ENV, new Set())
+    setPureClientServerEnvironment(ENV, null)
+    resetMirroredTerminalTabsForTests()
+    vi.unstubAllGlobals()
+  })
+
+  it("tells main at once when a frame takes a file's tab away, and not when it only names a tab", async () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    vi.stubGlobal('window', {
+      api: {
+        session: {
+          savePureClientDesktopOverlay: async (_id: string, patch: PureClientDesktopOverlayPatch) =>
+            void patches.push(patch)
+        }
+      }
+    })
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const terminalTab = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
+    const file = {
+      filePath: '/srv/a.txt',
+      relativePath: 'a.txt',
+      worktreeId: WT,
+      language: 'plaintext'
+    }
+    const fileTab: PublishedTab = {
+      id: 'host-file-1',
+      kind: 'editor',
+      entityId: file.filePath,
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const withFile = { ...serverLayout([terminalTab, fileTab]), editorFiles: [file] }
+    const arriving = {
+      ...withFile,
+      editorDrafts: {
+        [ownedEditorFileId(file.filePath, '', ENV)]: {
+          dirtyDraftContent: 'arrived',
+          strandedDrafts: [{ ...file, dirtyDraftContent: 'stored beside it' }]
+        }
+      }
+    }
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: arriving }, 1))
+    await settle()
+    const [opened] = store.getState().openFiles
+    expect(store.getState().editorDrafts[opened!.id]).toBe('arrived')
+    expect(Object.values(store.getState().strandedEditorDrafts).flat()).toMatchObject([
+      { dirtyDraftContent: 'stored beside it' }
+    ])
+    // Main has no text for the file any more: what arrived stays.
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withFile }, 2))
+    await settle()
+    expect(store.getState().editorDrafts[opened!.id]).toBe('arrived')
+    await vi.waitFor(() => expect(patches.some((patch) => patch.draftsSet)).toBe(true))
+    patches.length = 0
+
+    store.getState().setEditorDraft(opened!.id, 'typed on')
+    const renamed = serverLayout([{ ...terminalTab, customTitle: 'Renamed' }, fileTab])
+    mocks.streams!.send(
+      stream,
+      senderSnapshot(sender, { [WT]: { ...renamed, editorFiles: [file] } }, 3)
+    )
+    await settle()
+    expect(patches.filter((patch) => patch.draftsSet)).toEqual([])
+
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminalTab]) }, 4))
+    await settle()
+    expect(store.getState().openFiles).toEqual([])
+    const removal = patches.find((patch) => patch.draftsRemove)
+    expect(removal?.draftsRemove).toEqual([pureClientDraftTabKey(WT, file.filePath)])
+    expect(removal).not.toHaveProperty('draftsEnded')
+    // The one still to be recovered here must not replace the text that left.
+    expect(Object.values(removal?.draftsSet ?? {})).toMatchObject([
+      { dirtyDraftContent: 'stored beside it', startedHere: true }
+    ])
+  })
+
+  it.each<[string, Record<string, PublishedWorkspaceLayout>, boolean]>([
+    ['no layout of the workspace', {}, true],
+    [
+      'a layout without tabs or groups',
+      { [WT]: { ...serverLayout([]), groups: [], groupLayout: undefined } },
+      true
+    ],
+    [
+      'a layout with a tab',
+      { [WT]: serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')]) },
+      false
+    ]
+  ])('knows from the first frame whether a workspace has tabs: %s', async (_, layouts, noTabs) => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    expect(serverShowsNoTabs(ENV, WT)).toBe(false)
+    mocks.streams!.send(stream, senderSnapshot(mainLayoutFrameSender(), layouts, 1))
+    await settle()
+    expect(serverShowsNoTabs(ENV, WT)).toBe(noTabs)
+  })
+
+  it('shows the text of a tab that comes back to a strip where the file was opened again clean', async () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    vi.stubGlobal('window', {
+      api: {
+        session: {
+          savePureClientDesktopOverlay: async (_id: string, patch: PureClientDesktopOverlayPatch) =>
+            void patches.push(patch)
+        }
+      }
+    })
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const file = {
+      filePath: '/srv/a.txt',
+      relativePath: 'a.txt',
+      worktreeId: WT,
+      language: 'plaintext'
+    }
+    const fileTab = (id: string, entityId: string, createdAt: number): PublishedTab => ({
+      id,
+      kind: 'editor',
+      entityId,
+      executionHostId: 'local',
+      createdAt,
+      customTitle: null,
+      color: null
+    })
+    const terminalTab = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
+    // The server names the file by path for the moved tab and by owned id for the new one, so its strip
+    // takes both and this window draws them as one.
+    const clean = fileTab('opened-again', ownedEditorFileId(file.filePath, WT, undefined), NOW + 1)
+    const returning = fileTab('moved-tab', file.filePath, NOW)
+    const layoutOf = (...tabs: PublishedTab[]) => ({
+      ...serverLayout([terminalTab, ...tabs]),
+      editorFiles: tabs.length > 0 ? [file] : []
+    })
+    const withText = (dirtyDraftContent: string) => ({
+      ...layoutOf(clean, returning),
+      editorDrafts: {
+        [ownedEditorFileId(file.filePath, '', ENV)]: {
+          dirtyDraftContent,
+          strandedDrafts: [{ ...file, dirtyDraftContent: 'stored beside it' }]
+        }
+      }
+    })
+    const layouts = [layoutOf(), layoutOf(clean), withText('typed there')]
+    for (const [index, layout] of layouts.entries()) {
+      mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, index + 1))
+      await settle()
+    }
+    const [shown] = store.getState().openFiles
+    expect(store.getState().openFiles).toHaveLength(1)
+    expect(shown?.isDirty).toBe(true)
+    expect(store.getState().editorDrafts[shown!.id]).toBe('typed there')
+    // The text stored beside it comes along, and main learns at once that this window has both.
+    const stranded = Object.values(store.getState().strandedEditorDrafts).flat()
+    expect(stranded.map((draft) => draft.dirtyDraftContent)).toEqual(['stored beside it'])
+    expect(patches.flatMap((patch) => Object.values(patch.draftsSet ?? {}))).toMatchObject([
+      {
+        dirtyDraftContent: 'typed there',
+        strandedDrafts: [{ dirtyDraftContent: 'stored beside it' }]
+      }
+    ])
+    store.getState().settleRecoveredStrandedEditorDrafts(new Set(stranded))
+
+    // Main may repeat the stored text after this window changed or discarded it.
+    store.getState().setEditorDraft(shown!.id, 'typed on')
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withText('typed there') }, 4))
+    await settle()
+    expect(store.getState().editorDrafts[shown!.id]).toBe('typed on')
+    expect(store.getState().strandedEditorDrafts).toEqual({})
+    store.getState().clearEditorDraft(shown!.id)
+    store.getState().markFileDirty(shown!.id, false)
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withText('typed there') }, 5))
+    await settle()
+    expect(store.getState().editorDrafts[shown!.id]).toBeUndefined()
+
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layoutOf(clean) }, 6))
+    await settle()
+    store.getState().setEditorDraft(shown!.id, 'typed here')
+    store.getState().markFileDirty(shown!.id, true)
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withText('typed there') }, 7))
+    await settle()
+    expect(store.getState().editorDrafts[shown!.id]).toBe('typed here')
+  })
+  it('shows a stored text in a second window whose mirror drew the file before the first frame', async () => {
+    vi.stubGlobal('window', { api: { ownership: { windowKey: 'pop-out' } } })
+    const store = harness.mirroredStore()
+    const tabId = 'host-file-1'
+    const file = {
+      filePath: '/srv/a.txt',
+      relativePath: 'a.txt',
+      worktreeId: WT,
+      language: 'plaintext'
+    }
+    const terminal = surface('host-tab-1', LEAF_ID, 'terminal-1')
+    const mirrored = sessionTabs([terminal], 2)
+    mirrorSnapshot(store, ENV, {
+      ...mirrored,
+      tabs: [
+        ...mirrored.tabs,
+        {
+          type: 'file',
+          id: tabId,
+          title: 'a.txt',
+          filePath: file.filePath,
+          relativePath: file.relativePath,
+          language: file.language,
+          isDirty: false,
+          isActive: false
+        }
+      ]
+    })
+    expect(store.getState().openFiles).toMatchObject([{ isDirty: false }])
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const terminalTab = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
+    const fileTab: PublishedTab = {
+      id: tabId,
+      kind: 'editor',
+      entityId: file.filePath,
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const layout = {
+      ...serverLayout([terminalTab, fileTab]),
+      editorFiles: [file],
+      editorDrafts: { [ownedEditorFileId(file.filePath, '', ENV)]: { dirtyDraftContent: 'stored' } }
+    }
+    mocks.streams!.send(
+      mocks.streams!.openTo(ENV),
+      senderSnapshot(mainLayoutFrameSender(), { [WT]: layout }, 1)
+    )
+    await settle()
+    const [shown] = store.getState().openFiles
+    expect(shown?.isDirty).toBe(true)
+    expect(store.getState().editorDrafts[shown!.id]).toBe('stored')
+  })
+})

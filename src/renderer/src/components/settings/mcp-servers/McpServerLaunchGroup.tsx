@@ -16,7 +16,7 @@ import {
   botToolDraftInput,
   draftFromServer,
   type BotToolDraft
-} from '../../../../../shared/bots/bot-tool-draft'
+} from '../../../../../shared/bots/tools/bot-tool-draft'
 import {
   readMcpServerDetails,
   updateMcpServer,
