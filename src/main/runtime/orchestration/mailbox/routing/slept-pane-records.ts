@@ -9,7 +9,7 @@ const NO_RECORDS: Readonly<Record<string, SleptMailRecord>> = Object.freeze({})
 export class SleptPaneRecords {
   readonly index = new SleepingMailRecordIndex()
   private readonly paneHost = new SleptPaneHost(this.index, (repoId) =>
-    this.getStore()?.getRepoRegistrations?.(repoId)
+    this.getStore()?.getRepoRegistrations(repoId)
   )
 
   constructor(private readonly getStore: () => RuntimeStore | null) {}

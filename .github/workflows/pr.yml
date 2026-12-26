@@ -58,7 +58,6 @@ jobs:
       xterm_build: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.xterm_build }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
       relay_integration: ${{ steps.filter.outputs.relay_integration }}
-      orcad_browser: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.orcad_browser }}
       cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
       managed_hook_node18: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.managed_hook_node18 }}
       package: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.package }}
@@ -471,6 +470,12 @@ jobs:
         run: |
           if [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
           node config/scripts/preflight/changed-checks/check-changed-code-quality.mjs "${{ github.event.pull_request.base.sha }}"
+
+      # The label is read from the event payload, so push again after applying it.
+      - name: Keep the CI jobs of moved files
+        env:
+          ORCA_ALLOW_LOST_CI_JOBS: ${{ contains(github.event.pull_request.labels.*.name, 'allow-lost-ci-jobs') }}
+        run: node config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.mjs "${{ github.event.pull_request.base.sha }}"
 
       - name: Enforce React Doctor on changed lines
         run: node config/scripts/static-analysis/react-doctor/check-react-doctor-changed.mjs "${{ github.event.pull_request.base.sha }}"
