@@ -2,6 +2,8 @@
 //! `{"pid":N,"platform":"win32","startTime":"<creation time, Unix ms>"}`. The host compares
 //! startTime with the creation time it reads for the same PID, so a reused PID never passes.
 
+use std::time::Duration;
+
 /// Shells an agent may run its hook command through; the agent is the first other ancestor.
 const WRAPPERS: &[&str] = &[
     "cmd.exe",
@@ -142,6 +144,11 @@ pub fn identity_json(pid: u32, filetime: u64) -> Option<String> {
     ))
 }
 
+pub fn age_since_filetime(filetime: u64, now_unix_ms: u64) -> Option<Duration> {
+    let started = unix_millis(filetime)?;
+    Some(Duration::from_millis(now_unix_ms.saturating_sub(started)))
+}
+
 #[cfg(windows)]
 pub fn capture(agent: &AgentImages) -> Option<String> {
     let query = ffi::Query::resolve()?;
@@ -153,6 +160,23 @@ pub fn capture(agent: &AgentImages) -> Option<String> {
 
 #[cfg(not(windows))]
 pub fn capture(_agent: &AgentImages) -> Option<String> {
+    None
+}
+
+/// How long ago Windows created this process, through `Query::inspect`.
+#[cfg(windows)]
+pub fn own_age() -> Option<Duration> {
+    let query = ffi::Query::resolve()?;
+    let created = query.inspect(std::process::id(), &[])?.created;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let now_ms = u64::try_from(now.as_millis()).ok()?;
+    age_since_filetime(created, now_ms)
+}
+
+#[cfg(not(windows))]
+pub fn own_age() -> Option<Duration> {
     None
 }
 
@@ -339,8 +363,9 @@ mod ffi {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_agent, identity_json, AgentImages, ProcessInfo};
+    use super::{age_since_filetime, find_agent, identity_json, AgentImages, ProcessInfo};
     use std::collections::HashMap;
+    use std::time::Duration;
 
     const CLAUDE: AgentImages = AgentImages {
         native: &["claude.exe"],
@@ -411,6 +436,14 @@ mod tests {
         assert_eq!(
             identity_json(4242, filetime).as_deref(),
             Some("{\"pid\":4242,\"platform\":\"win32\",\"startTime\":\"1704067200123\"}")
+        );
+        assert_eq!(
+            age_since_filetime(filetime, 1_704_067_203_623),
+            Some(Duration::from_millis(3500))
+        );
+        assert_eq!(
+            age_since_filetime(filetime, 1_704_067_200_000),
+            Some(Duration::ZERO)
         );
     }
 }

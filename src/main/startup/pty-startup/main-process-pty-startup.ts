@@ -276,6 +276,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       agentHookServer.setTransportInterferenceListener((report) => {
         track('agent_hook_transport_blocked', { count: report.count })
       })
+      agentHookServer.setLateHookListener((report) => {
+        track('agent_hook_ran_long', report)
+      })
       const proof = pendingAgentHookBirthProof()
       if (proof) {
         void proof.then(() => {

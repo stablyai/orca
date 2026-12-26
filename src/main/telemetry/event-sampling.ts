@@ -34,6 +34,8 @@ export function isProtectedMilestoneEvent(name: string): boolean {
 // First chat send per client each UTC day stays exact for adoption and active-day counts.
 export type ChatClient = 'desktop' | 'mobile'
 const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
+// Caps `agent_hook_ran_long` at one event per install every two UTC days, seeded once from settings.
+let agentHookRanLongDay: number | null | undefined
 
 function chatClient(props: unknown): ChatClient {
   return props !== null &&
@@ -126,6 +128,12 @@ export function telemetryEventSampleRate(
   if (name === 'agent_hook_unattributed') {
     return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
   }
+  if (name === 'agent_hook_ran_long') {
+    if (agentHookRanLongDay === undefined) {
+      agentHookRanLongDay = savedTelemetry()?.agentHookRanLongDay ?? null
+    }
+    return agentHookRanLongDay !== null && utcDayNumber(now) - agentHookRanLongDay < 2 ? 0 : 1
+  }
   if (isBotOutcomeEvent(name)) {
     return hasBotOutcomeSessionBudget(name) ? 1 : 0
   }
@@ -155,6 +163,22 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (name === 'agent_hook_ran_long') {
+    const day = utcDayNumber(now)
+    agentHookRanLongDay = day
+    const telemetry = store.getSettings().telemetry
+    if (!telemetry) {
+      return
+    }
+    try {
+      store.updateSettings({
+        telemetry: { ...telemetry, agentHookRanLongDay: day }
+      })
+    } catch (err) {
+      console.warn('[telemetry] failed to persist hook late sampling day', err)
+    }
     return
   }
   if (isBotOutcomeEvent(name)) {
@@ -202,6 +226,7 @@ export function noteTelemetryEventQueued(
 
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
+  agentHookRanLongDay = undefined
   unattributedHookReasonsSeen.clear()
   workflowOutcomeSlotsSeen.clear()
   deletedChatsDiscardFailuresSeen.clear()
