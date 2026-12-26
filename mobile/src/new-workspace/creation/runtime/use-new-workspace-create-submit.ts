@@ -290,9 +290,9 @@ export function useNewWorkspaceCreateSubmit(args: {
     } catch (error) {
       // A lost reply may still have created it.
       outcome = isRpcDeliveryUnknown(error) ? 'uncertain' : 'failed'
-      if (folder && outcome === 'uncertain') {
-        // The folder screen refreshes and holds it until its list shows it; sending again could create a second one.
-        args.setError(createCopy.uncertainCreateMessage(true))
+      if (outcome === 'uncertain') {
+        // Sending again could create a second one. The folder screen refreshes and holds it until its list shows it.
+        args.setError(createCopy.uncertainCreateMessage(folder !== undefined))
         return
       }
       if (presenting()) {
