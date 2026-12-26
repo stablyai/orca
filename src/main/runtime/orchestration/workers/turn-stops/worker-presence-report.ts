@@ -263,7 +263,9 @@ function reconcileWorkerReport(
   if (live && db.workerStops.isWorkerStopRequested(dispatchId)) {
     return keep()
   }
-  const hold = live && isDeliberateRest(db, target, rest, deps)
+  // Silence never proves a stop, so a wait on its own Run must not store one to report later.
+  const waits = endInferred ? { ...deps, redirectedMailWaits: undefined } : deps
+  const hold = live && isDeliberateRest(db, target, rest, waits)
   const mailboxes = hold && typeof hold === 'object' ? hold.mailboxes : undefined
   const mail = rest && coordinatorMailAtStop(db, dispatchId, rest, mailboxes)
   if (!rest || mail === 'woken') {
