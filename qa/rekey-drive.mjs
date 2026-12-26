@@ -49,7 +49,7 @@ async function enter(text) {
 async function terminal(name) {
   const id = await open(name); if (!id) setup('no workspace ' + name)
   await js(`if(!(g().tabsByWorktree[A.id]||[]).length)g().createTab(A.id);return 1`, { id })
-  for (let i = 0; i < 40; i++) { if (/u@[^\n]*\$/.test(String(await screen()))) return id; await sleep(1000) }
+  for (let i = 0; i < 40; i++) { if (/u@[^\n]*\$/.test(String(await screen()))) return id; if (i % 5 === 1 && !await screen()) log(`terminal tab in front ${await q.click(q.rect(`[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&!/a\\.txt/.test(e.innerText)&&/@|Terminal|bash/i.test(e.innerText))`))}`); await sleep(1000) }
   await q.shot('no-prompt-' + name); setup('no WSL prompt in ' + name)
 }
 /** an open file with an unsaved edit in the main checkout and in the worktree; names, a note, and a terminal in a subfolder */
