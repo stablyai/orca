@@ -17,6 +17,7 @@ import {
   doubleTildeStrikethrough
 } from '../../../../shared/markdown/comment-markdown-remark-plugins'
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
+import { remarkSpacedFileDestinations } from '../../../../shared/markdown/remark-spaced-file-destinations'
 import { remarkWindowsPaths } from '../../../../shared/markdown/remark-windows-paths'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
@@ -212,7 +213,12 @@ const CommentMarkdown = React.memo(
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough
         ? htmlPlugins
-        : [...htmlPlugins, doubleTildeStrikethrough, remarkWindowsPaths]
+        : [
+            ...htmlPlugins,
+            doubleTildeStrikethrough,
+            remarkSpacedFileDestinations,
+            remarkWindowsPaths
+          ]
       const plugins = fileLinkExists
         ? [
             ...basePlugins,
