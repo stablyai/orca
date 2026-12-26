@@ -7,7 +7,6 @@ import {
 } from './structured-agent-session-at-rest-history-refresh'
 import { createStructuredAgentSessionAtRestHistoryScheduler } from './structured-agent-session-at-rest-history-scheduler'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
-import { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import { recordingStructuredAgentSessionLogger } from './testing/structured-agent-session-logger.test-fixture'
 
 const SETTLE_MS = 350
@@ -65,8 +64,7 @@ it('reveal and subscribe return the saved journal while the provider transcript 
   const { logger } = recordingStructuredAgentSessionLogger()
   const context = {
     deps: {
-      store: { getConversation: () => record, getRecord: () => record },
-      adapter: {},
+      store: { getConversation: () => record },
       logger,
       agents: {
         registration: () => ({
@@ -76,11 +74,7 @@ it('reveal and subscribe return the saved journal while the provider transcript 
     },
     sessions,
     serialize,
-    runtimeState: {
-      startFlights: { has: () => false },
-      acquireAborts: new StructuredAgentSessionAcquireAborts()
-    },
-    trackRefresh: (operation: Promise<void>) => operation,
+    runtimeState: { startFlights: { has: () => false } },
     conversation: async () => session
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reveal and subscribe read only these fields.

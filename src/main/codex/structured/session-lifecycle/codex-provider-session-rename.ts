@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -34,7 +34,7 @@ export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
 
 /** The chat's pinned launch directory when it still exists, else the hidden probe directory. */
 export async function codexProviderProbeCwd(
-  record: AgentSessionRecord,
+  record: Pick<AgentSessionRecord, 'launchDirectory' | 'location'>,
   deps: CodexProviderInvocationDeps,
   passive = false
 ): Promise<string> {
@@ -123,7 +123,7 @@ export async function renameCodexProviderSession(input: {
 /** Runs one short-lived app-server for a chat at rest, launched as the chat is (configured
  *  command, arguments and environment, pinned home and directory) without resuming its thread. */
 export async function runCodexProviderAppServer<T>(
-  record: AgentSessionRecord,
+  record: Pick<AgentSessionRecord, 'launchDirectory' | 'location' | 'accountHome'>,
   invocation: CodexProviderInvocationDeps,
   options: {
     timeoutMs: number

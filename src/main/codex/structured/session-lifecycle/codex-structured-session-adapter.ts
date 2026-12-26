@@ -25,7 +25,7 @@ import { runCodexBackgroundWorkProbes } from '../background-work/codex-backgroun
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
-import { refreshCodexSessionHistory } from './codex-session-history-refresh'
+import { createCodexAtRestHistory } from './codex-session-history-refresh'
 import { approveCodexAutoReviewDenial } from './codex-auto-review-approval'
 import * as codexRewind from '../threads/codex-structured-rewind'
 import { codexQueueBoundaryState } from '../turns/codex-goal-turn'
@@ -49,8 +49,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   constructor(private readonly deps: sessionState.CodexStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     if (deps.providerInvocation) {
-      this.refreshHistory = (input) =>
-        refreshCodexSessionHistory(input, deps.providerInvocation, deps.logger)
+      const history = createCodexAtRestHistory(deps.providerInvocation)
+      this.reconcileAtRestHistory = history.reconcile
+      this.forgetAtRestHistory = history.forget
     }
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
@@ -98,7 +99,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   readonly atRestCommands: sessionState.CodexStructuredSessionAdapterDeps['atRestCommands']
 
-  readonly refreshHistory?: NonNullable<SessionAdapter['refreshHistory']>
+  readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
+  readonly forgetAtRestHistory?: SessionAdapter['forgetAtRestHistory']
 
   renameProviderSession: NonNullable<SessionAdapter['renameProviderSession']> = (input) =>
     renameCodexProviderSession({

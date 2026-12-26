@@ -84,7 +84,6 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
   timeoutMs: number
   rethrowError?: (error: unknown) => boolean
   logger?: StructuredAgentSessionLogger
-  onSkipped?: (reason: string) => void
   readView: (history: StructuredAgentSessionHistoryJournal, signal: AbortSignal) => Promise<View>
   /** Recheck provider-specific admission against the cursor used for each later commit. */
   canContinue?: (initial: View, next: View) => boolean
@@ -113,17 +112,13 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
     }
     input.assertCurrent?.()
   }
-  const warn = (reason: string, error?: unknown) => {
-    input.onSkipped?.(
-      error instanceof Error && error.message === 'too-large' ? 'too-large' : reason
-    )
+  const warn = (reason: string, error?: unknown) =>
     input.logger?.warn(`${input.agentName} chat did not catch up on turns made outside it`, {
       scope: input.scope,
       sessionId: input.sessionId,
       reason,
       ...(error === undefined ? {} : { error })
     })
-  }
   const { sink } = input
   let landed = false
   let committedCursor: AgentJournalCursor | undefined
@@ -208,7 +203,6 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
     check()
     const history = sink.journalHistory?.()
     if (!history || !written.ok || !sink.tryAppendTransition) {
-      input.onSkipped?.('unavailable')
       return 'skipped'
     }
     let planned: Promise<View> | undefined

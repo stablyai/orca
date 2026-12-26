@@ -16,7 +16,7 @@ import {
   StaleHistoryError
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { KeptCodexHelperLeads } from './codex-kept-reopen'
-import * as limits from '../../history/journal-views/codex-history-import-limit'
+import { helperLimit, readWindow } from '../../history/journal-views/codex-history-import-limit'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { createCodexHistoryImportPlan } from '../../history/journal-views/codex-history-import-plan'
@@ -42,7 +42,7 @@ export async function catchUpCodexThread(input: {
   threadId: string
   returnedTurns?: readonly unknown[]
   paginate?: boolean
-  /** Background refresh commits the whole increment or records a skipped import. */
+  /** Never publish a partial read while another client may be writing the rollout. */
   singleBatch?: boolean
   /** The server kept running since the chat last saw it: its running turns are still running. */
   liveTurns?: boolean
@@ -61,13 +61,15 @@ export async function catchUpCodexThread(input: {
   assertCurrent?: () => void
   timeoutMs?: number
   logger?: StructuredAgentSessionLogger
-  onSkipped?: (reason: string) => void
-  onReceipt?: (clientMessageId: string, identity: AgentJournalItemIdentity) => void | Promise<void>
+  onReceipt?: (
+    clientMessageId: string,
+    providerIdentity: AgentJournalItemIdentity
+  ) => void | Promise<void>
 }): Promise<boolean> {
   const { connection, threadId, helper, onHelperCards } = input
   const rebuild = input.onSpawn !== undefined
   const relay = onHelperCards && connection.relay
-  let limit: ReturnType<typeof limits.helperLimit> | undefined
+  let limit: ReturnType<typeof helperLimit> | undefined
   let receiptsRead = false
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
@@ -78,7 +80,6 @@ export async function catchUpCodexThread(input: {
     ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
     timeoutMs: input.timeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
-    ...(input.onSkipped ? { onSkipped: input.onSkipped } : {}),
     readView: (history, signal) =>
       viewOf(history, threadId, signal, !!helper, !!onHelperCards, rebuild, undefined, relay),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn, warn }) => {
@@ -93,8 +94,8 @@ export async function catchUpCodexThread(input: {
           queued: view.helperQueue
         })
       }
-      limit = helper && limits.helperLimit(threadId, view, warn, check, helper, history.reads)
-      const read = limits.readWindow(!!helper, {
+      limit = helper && helperLimit(threadId, view, warn, check, helper, history.reads)
+      const read = readWindow(!!helper, {
         onSummary: limit?.onSummary,
         connection,
         threadId,
@@ -270,8 +271,8 @@ export async function catchUpCodexThread(input: {
         }
         return await staging.finish(expectedCursor, input.assertCurrent)
       } catch (error) {
-        if (input.singleBatch && limits.codexHistoryTooLarge(error)) {
-          throw new Error('too-large', { cause: error })
+        if (input.singleBatch) {
+          throw error
         }
         if (limit) {
           return limit.recover(error)
@@ -288,11 +289,11 @@ export async function catchUpCodexThread(input: {
   return outcome !== 'skipped' && !limit?.limited
 }
 
-type CodexCatchUpInput = Parameters<typeof catchUpCodexThread>[0]
-
 function rejectSplit(): never {
-  throw new Error('too-large')
+  throw new Error('history-import-full')
 }
+
+type CodexCatchUpInput = Parameters<typeof catchUpCodexThread>[0]
 
 /** One open's catch-ups (the chat's thread, then its helpers'), each its own history invocation. */
 export function codexOpenCatchUps(

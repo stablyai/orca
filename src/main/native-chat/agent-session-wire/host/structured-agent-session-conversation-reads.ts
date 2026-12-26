@@ -6,7 +6,7 @@ import {
   createStructuredAgentSessionCatalogReads,
   structuredAgentSessionCatalogScopeOwned
 } from '../options/structured-agent-session-catalog-reads'
-import { createHistoryRefreshingReveal } from './structured-agent-session-reveal'
+import { revealStructuredAgentSession } from './structured-agent-session-reveal'
 import { scheduleOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
@@ -36,7 +36,7 @@ import {
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import type { RemoteServerUpdateStoppedChat } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 
-export type ReadContext = {
+type ReadContext = {
   deps: StructuredAgentSessionHostDeps
   sessions: Map<string, StructuredAgentSessionHostSession> &
     Pick<StructuredAgentSessionConversations, 'observeConversationPublications'>
@@ -49,7 +49,6 @@ export type ReadContext = {
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
   retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
-  trackRefresh: (operation: Promise<void>) => Promise<void>
   runtimeState: Pick<
     StructuredAgentSessionHostRuntimeState,
     'startFlights' | 'currentEventSink' | 'hasDeliveryWork' | 'acquireAborts' | 'hasPendingIngress'
@@ -192,7 +191,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       background: { subscribe: (input: AgentSessionSubscribeInput) => Promise<() => void> }
     ): Promise<() => void> =>
       atRestHistory.subscribe(input, (wrapped) => background.subscribe(wrapped)),
-    revealSession: createHistoryRefreshingReveal(context, openForReveal),
+    revealSession: (id: string) => revealStructuredAgentSession(context().deps, id, openForReveal),
     sessionAgent: (id: string) => context().deps.store.getConversation(id)?.provider ?? null,
     /** After an out-of-turn options write, so an open tab re-reads the chat's options. */
     publishStatus: (id: string) => context().publishStatus(id),
