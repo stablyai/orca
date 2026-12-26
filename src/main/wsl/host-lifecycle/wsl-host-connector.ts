@@ -24,6 +24,7 @@ import type {
   WslOrcadConnectionDependencies
 } from '../orcad/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from '../orcad/wsl-orcad-deploy'
+import { followWslServerSelection } from '../orcad/wsl-orcad-bun-preparation'
 import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
 import type { WslOrcadHostTarget } from '../orcad/wsl-orcad-host-target'
 import {
@@ -98,10 +99,19 @@ export function createWslHostConnector(options: {
     recordedDistroId: async (environmentId) =>
       (await findWslHostDeployment(options.userDataPath, environmentId))?.distroId ?? null,
     onChange: options.onChange,
-    deployAndLaunch: async (distro, deployOptions) =>
-      (await options.isKnownDistro(distro))
-        ? deployAndLaunchWslOrcad(distro, deployOptions)
-        : Promise.reject(refuseUnknown(distro))
+    deployAndLaunch: async (distro, deployOptions) => {
+      if (!(await options.isKnownDistro(distro))) {
+        throw refuseUnknown(distro)
+      }
+      const launch = await deployAndLaunchWslOrcad(distro, deployOptions)
+      if (launch.outcome === 'ready') {
+        const id = deployOptions.environmentId ?? defaultWslOrcadEnvironmentId(distro)
+        followWslServerSelection(distro, id).catch((error: unknown) =>
+          console.warn(`[wsl] The Bun server for ${distro} was not prepared:`, error)
+        )
+      }
+      return launch
+    }
   })
   const liveness = createWslOrcadLivenessSupervisor({
     manager,

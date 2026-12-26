@@ -2,9 +2,9 @@ import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
   CONNECTOR_REPLY_MAX_FILES
-} from '../../shared/connectors/connector-action-metadata'
+} from '#shared/connectors/connector-action-metadata'
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
 export const BOT_REPLY_COMMAND_SPEC: CommandSpec = {

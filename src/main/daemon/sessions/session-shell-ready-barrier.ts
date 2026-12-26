@@ -115,6 +115,11 @@ export class SessionShellReadyBarrier {
     return this._state
   }
 
+  /** The PID the shell printed while starting; null when it printed none. */
+  get startupShellPid(): number | null {
+    return this.shellStartupPid
+  }
+
   /** Keep startup commands queued through the post-marker flush window. */
   get isGatingWrites(): boolean {
     return this._state === 'pending' || this.postReadyFlushGate.isPending

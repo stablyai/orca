@@ -156,6 +156,7 @@ export function CombinedDiffSectionList({
                   sectionHeight={sectionHeights[virtualItem.index]}
                   worktreeId={file.worktreeId}
                   noteSource={file}
+                  draftScope={file.id}
                   newModelLineEnding={newModelLineEnding}
                   loadSection={loadSection}
                   loadDeferredSection={loadDeferredSection}

@@ -7,6 +7,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { blockedAgentText } from './automation-blocked-agent-text'
 import {
   offlineWslDriveProjectText,
+  offlineWslDriveWorkspaceText,
   offlineWslProjectText
 } from './automation-offline-wsl-project-text'
 import type { MobileAutomationRun } from './automation-reply-schema'
@@ -226,6 +227,8 @@ const COPY: Record<
     withParam(params, 'distro', (distro) => offlineWslProjectText(distro, t)),
   wslBridgeOfflineDrive: (params, t) =>
     withParam(params, 'distro', (distro) => offlineWslDriveProjectText(distro, t)),
+  wslBridgeOfflineDriveWorkspace: (params, t) =>
+    withParam(params, 'distro', (distro) => offlineWslDriveWorkspaceText(distro, t)),
   botsOff: (_params, t) => t('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: (_params, t) => t('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: (_params, t) => t('automations.runFailures.botMissing', EN.botMissing),

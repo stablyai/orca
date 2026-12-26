@@ -1,16 +1,8 @@
-import { stat } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { AgentSessionRewindPartlyRestored } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
-import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import {
-  checkpointWslDistro,
-  isGitIndexLockedError,
-  type CheckpointGitTarget
-} from './git-checkpoint-env'
-import { resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
+import { isGitIndexLockedError, type CheckpointGitTarget } from './git-checkpoint-env'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import { hasGitCheckpointRef, restoreGitCheckpoint } from './git-checkpoint-restore'
 import {
@@ -24,6 +16,7 @@ import {
   rewindCheckpointPathOffLetter
 } from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow } from './rewind-checkpoint-storage'
+import { resolveSameDeviceBackupRoot } from './rewind-checkpoint-workspace-device'
 
 // Giving up midway leaves the files half restored, so a missing answer is asked for again first.
 const FOLDER_ANSWER_WAIT_MS = 10_000
@@ -39,37 +32,6 @@ async function readSettledFolder(row: RewindCheckpointRow) {
     }
     await delay(FOLDER_ANSWER_RETRY_MS)
   }
-}
-
-async function resolveSameDeviceBackupRoot(row: RewindCheckpointRow): Promise<string> {
-  const wslDistro = checkpointWslDistro(row.cwd, row.wslDistro)
-  const toHostWsl = (p: string): string =>
-    wslDistro && process.platform === 'win32' && p.startsWith('/')
-      ? toWindowsWslUncPath(p, wslDistro)
-      : p
-  const hostCwd = toHostWsl(row.cwd)
-  const localCommon = wslDistro ? null : await resolveLocalGitCommonDir(row.cwd)
-  const rawCandidates = wslDistro
-    ? [row.gitCommonDir ? toHostWsl(row.gitCommonDir) : null, toHostWsl('/tmp'), tmpdir()]
-    : [localCommon, row.gitCommonDir, tmpdir()]
-  const candidates = rawCandidates.filter(
-    (candidate): candidate is string => typeof candidate === 'string' && candidate.length > 0
-  )
-  try {
-    const cwdDev = (await stat(hostCwd, { bigint: true })).dev
-    for (const candidate of candidates) {
-      try {
-        if ((await stat(candidate, { bigint: true })).dev === cwdDev) {
-          return candidate
-        }
-      } catch {
-        // Try next candidate.
-      }
-    }
-  } catch {
-    // Fall through to first candidate.
-  }
-  return candidates[0] ?? tmpdir()
 }
 
 /** Restore `row` using a scratch index and a raw byte-for-byte rollback backup (never touching `.git/index`). */
@@ -108,7 +70,8 @@ export async function executeRewindCheckpointRestore(input: {
     backup = await RawWorkspaceBackup.create(backupRoot, input.operationId)
     const restored = await restoreGitCheckpoint(target, row.checkpointRef, {
       backup,
-      assertFolderHolds
+      assertFolderHolds,
+      capturedAtMs: row.workspaceClockMs ?? undefined
     })
     if (!restored) {
       throw new Error('checkpoint ref became unavailable during restore')

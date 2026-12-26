@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rmdir,
@@ -80,7 +81,7 @@ function createTestContext(
       closeFileWatchersForRemoval: async () => {},
       stopTerminalsForWorktree: async () => ({ stopped: 0 }),
       clearOptimisticReconcileToken: () => {},
-      publishWorktreeRemovalChange: () => {},
+      parts: { workspaceRemoval: { publishWorktreeRemovalChange: () => {} } },
       releaseRemovedWorktreeHostSessions: () => {}
     },
     worktreeRemovalsInFlight: new Map(),
@@ -212,6 +213,40 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('never delete\n')
   })
+
+  it.runIf(process.platform === 'darwin')(
+    'finishes a markerless leftover whose only remaining file is .DS_Store',
+    async () => {
+      const repoPath = join(scratchDir, 'repo')
+      const worktreePath = join(scratchDir, 'dsstore-recovery')
+      await initRepo(repoPath)
+      await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/dsstore-recovery'], repoPath)
+      const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+      await unlink(join(worktreePath, '.git'))
+      for (const name of await readdir(worktreePath)) {
+        await unlink(join(worktreePath, name))
+      }
+      await writeFile(join(worktreePath, '.DS_Store'), 'x')
+      await git(['worktree', 'prune'], repoPath)
+
+      const result = await recoverPartialLocalWorktreeRemoval({
+        error: new Error('failed to delete worktree: Directory not empty'),
+        force: false,
+        canonicalWorktreePath: worktreePath,
+        repoPath,
+        localWorktreeGitOptions: {},
+        registeredWorktree: { branch: 'refs/heads/feature/dsstore-recovery', head },
+        deleteBranch: true,
+        closeWatcher: async () => {}
+      })
+
+      expect(result).toEqual({
+        branchDeleted: true,
+        branchDeleteOutcome: 'deleted'
+      })
+      expect(existsSync(worktreePath)).toBe(false)
+    }
+  )
 
   it('deletes a gone worktree whose row the scan already dropped, unless its drive may be unplugged', async () => {
     const repoPath = join(scratchDir, 'repo')

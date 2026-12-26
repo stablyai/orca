@@ -7,7 +7,7 @@ import { LarkIcon } from '@/components/icons/LarkIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
@@ -85,17 +85,17 @@ export function BotLarkCard(p: {
   const people = useLarkWhoCanAsk(bot, app)
 
   const copyAdminApprovalLink = async (): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(larkAdminApprovalUrl(app.region, app.appId))
-      toast.success(
-        t('bots.lark.connection.adminLinkCopied', 'Admin approval link copied to clipboard')
+    await copyClipboardText({
+      text: larkAdminApprovalUrl(app.region, app.appId),
+      failureMessage: t(
+        'bots.lark.connection.adminLinkCopyFailed',
+        'Could not copy admin approval link'
+      ),
+      successMessage: t(
+        'bots.lark.connection.adminLinkCopied',
+        'Admin approval link copied to clipboard'
       )
-    } catch (error: unknown) {
-      toast.error(
-        t('bots.lark.connection.adminLinkCopyFailed', 'Could not copy admin approval link'),
-        { description: describeClipboardWriteFailure(error) }
-      )
-    }
+    })
   }
 
   const checkApproval = async (): Promise<void> => {

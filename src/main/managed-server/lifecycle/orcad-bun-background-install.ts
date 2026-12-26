@@ -4,6 +4,7 @@ import {
   mayMoveOrcadToBun,
   mayRunOrcadOnBun
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   BUN_LINUX_SERVER_TARGET,
@@ -12,13 +13,19 @@ import {
   removeBunLinuxServer,
   type BunLinuxServer
 } from '../../orcad/bun-linux-server/bun-linux-server-delivery'
-import { linuxServerSelection } from '../../runtime/linux-server-selection'
-import { BunAotDownloadError } from '../../runtime/bun-aot-runtime-stream'
+import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
+import { BunAotDownloadError } from '../../bun-runtime/bun-aot-runtime-stream'
 import { execCommand, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { track } from '../../telemetry/client'
-import { readOrcadRuntimeFallbackState } from '../activation/orcad-runtime-fallback-store'
+import {
+  readOrcadRuntimeFallbackState,
+  recordOrcadRuntimePair
+} from '../activation/orcad-runtime-fallback-store'
 import { dfAvailableKb } from '../host-state/remote-filesystem-space'
-import { PACKED_SLOT_MISMATCH_EXIT } from '../install/orcad-packed-slot-upload'
+import {
+  PACKED_SLOT_MISMATCH_EXIT,
+  PACKED_SLOT_REFUSED_EXIT
+} from '../install/orcad-packed-slot-upload'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
 import { remoteFreeSpaceProbeCommand } from '../install/remote-install-out-of-space'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
@@ -27,10 +34,9 @@ import { installOrcadSlot } from './orcad-bun-deploy'
 import { syncBunDaemonSwitch } from './orcad-bun-daemon-host-switch'
 import { isBunSlotInstalled } from './orcad-bun-offer'
 import { bundledManagedOrcadVersion } from './orcad-managed-auto-update'
-import {
-  requireManagedOrcadEnvironment,
-  resolveLinkedOrcadContext
-} from './orcad-managed-runtime-context'
+import { isWslOrcadHostTarget, type OrcadHostTarget } from '../install/orcad-host-transport'
+import { managedOrcadSlot } from './orcad-managed-runtime-context'
+import { withReclaimableOrcadFence } from './orcad-managed-wake'
 
 /** Stays free on the host after the install, for its user and for the state copy an update makes. */
 const HOST_RESERVE_KB = 2 * 1024 * 1024
@@ -43,23 +49,30 @@ const running = new Set<string>()
 const failedUploads = new Set<string>()
 const reported = new Set<string>()
 
-export function prepareBunServerInBackground(userDataPath: string, environmentId: string): void {
+type HostContext = OrcadRemoteContext<OrcadHostTarget>
+
+export type BunServerHost = {
+  environmentId: string
+  /** Opened outside the host's action queue: an upload must not hold up updates or a reconnect. */
+  withContext: (run: (context: HostContext) => Promise<void>) => Promise<void>
+  /** A WSL distro's disk is a file on a Windows drive, which can be the fuller of the two. */
+  readBackingDiskFreeKb?: () => Promise<number | null>
+}
+
+export function prepareBunServerInBackground(host: BunServerHost): void {
+  const { environmentId } = host
   if (running.has(environmentId)) {
     return
   }
   running.add(environmentId)
-  void prepare(userDataPath, environmentId)
+  void host
+    .withContext((context) => prepare(host, context))
     .catch((error: unknown) => console.warn('[orcad] Bun server not prepared:', error))
     .finally(() => running.delete(environmentId))
 }
 
-/** Reads the host outside its action queue: an upload must not hold up updates or a reconnect. */
-async function prepare(userDataPath: string, environmentId: string): Promise<void> {
-  const { environment, deployment } = await requireManagedOrcadEnvironment(
-    userDataPath,
-    environmentId
-  )
-  const context = await resolveLinkedOrcadContext(environment, deployment)
+async function prepare(host: BunServerHost, context: HostContext): Promise<void> {
+  const { environmentId } = host
   const { active } = context.activationRecord
   if (context.serverTarget !== BUN_LINUX_SERVER_TARGET || !active) {
     return
@@ -67,21 +80,22 @@ async function prepare(userDataPath: string, environmentId: string): Promise<voi
   await reportServing(context, environmentId, active)
   const terminals = await syncBunDaemonSwitch(context, active)
   if (terminals) {
-    trackOnce(environmentId, { phase: 'terminals', ...terminals })
+    trackOnce(environmentId, { ...hostKind(context), phase: 'terminals', ...terminals })
   }
   // Only beside this app version's Node server, which is its way back and unpacks it.
   if (active !== (await bundledManagedOrcadVersion(context.serverTarget))) {
     return
   }
-  const reason = await installBeside(context, active)
+  const reason = await installBeside(host, context, active)
   if (reason) {
     console.warn(`[orcad] ${context.target.label} keeps its Node server: ${reason}`)
-    trackOnce(environmentId, { phase: 'skipped', reason })
+    trackOnce(environmentId, { ...hostKind(context), phase: 'skipped', reason })
   }
 }
 
 async function installBeside(
-  context: OrcadRemoteContext,
+  host: BunServerHost,
+  context: HostContext,
   nodeVersion: string
 ): Promise<SkipReason | null> {
   const target = { ...context, conn: context.connection }
@@ -136,17 +150,20 @@ async function installBeside(
     context.remoteHome,
     server.version
   )
-  const freeKb = dfAvailableKb(
-    await execCommand(context.connection, remoteFreeSpaceProbeCommand(remoteInstallDir))
-  )
-  if (freeKb === null || freeKb < server.packed.unpackedBytes / 1024 + HOST_RESERVE_KB) {
-    return freeKb === null ? 'disk_unknown' : 'low_disk'
+  const neededKb = server.packed.unpackedBytes / 1024 + HOST_RESERVE_KB
+  const probe = remoteFreeSpaceProbeCommand(remoteInstallDir)
+  const disks = [dfAvailableKb(await execCommand(context.connection, probe))]
+  if (host.readBackingDiskFreeKb) {
+    disks.push(await host.readBackingDiskFreeKb())
+  }
+  if (disks.some((freeKb) => freeKb === null || freeKb < neededKb)) {
+    return disks.includes(null) ? 'disk_unknown' : 'low_disk'
   }
   return await upload(context, server, nodeVersion)
 }
 
 async function upload(
-  context: OrcadRemoteContext,
+  context: HostContext,
   server: BunLinuxServer,
   nodeVersion: string
 ): Promise<SkipReason | null> {
@@ -159,16 +176,26 @@ async function upload(
         remoteHome: context.remoteHome,
         target: context.serverTarget,
         localOrcadDir: server.slotDir,
+        localWslHost: isWslOrcadHostTarget(context.target),
         packed: {
           slot: server.packed,
+          onThisMachine: isWslOrcadHostTarget(context.target),
           nodeSlotDir: computeRemoteInstallDir(ORCAD_INSTALL_MODEL, context.remoteHome, nodeVersion)
         }
       },
       server.version
     )
+    // Known as a pair from here on, or another desktop's cleanup would delete the slot before the switch.
+    const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT)
+    const pair = { bun: server.version, node: nodeVersion, bunRuntime: server.bunVersion }
+    await withReclaimableOrcadFence(
+      slot,
+      () => recordOrcadRuntimePair(slot, pair),
+      () => false
+    )
   } catch (error) {
     // A dropped connection says nothing about the host, so only its own refusal counts.
-    if (isSshCommandExitError(error)) {
+    if (isSshCommandExitError(error) && !mayBeStoppedDistro(context, error.exitCode)) {
       failedUploads.add(context.target.id)
       if (error.exitCode === PACKED_SLOT_MISMATCH_EXIT) {
         await removeBunLinuxServer()
@@ -178,12 +205,22 @@ async function upload(
     return 'install_failed'
   }
   trackOnce(context.target.id, {
+    ...hostKind(context),
     phase: 'installed',
     duration_ms: Date.now() - startedAt,
     bytes: server.packed.packedBytes
   })
   return null
 }
+
+// Stopping a distro ends its commands with exit 1, like a failure would.
+const mayBeStoppedDistro = ({ target }: HostContext, exitCode: number): boolean =>
+  isWslOrcadHostTarget(target) &&
+  exitCode !== PACKED_SLOT_REFUSED_EXIT &&
+  exitCode !== PACKED_SLOT_MISMATCH_EXIT
+
+const hostKind = ({ target }: HostContext): { host?: 'wsl' } =>
+  isWslOrcadHostTarget(target) ? { host: 'wsl' } : {}
 
 function trackOnce(scope: string, event: RuntimeEvent): void {
   const key = `${scope}\0${event.phase}\0${'runtime' in event ? event.runtime : 'reason' in event ? event.reason : ''}`
@@ -195,26 +232,28 @@ function trackOnce(scope: string, event: RuntimeEvent): void {
 
 /** The ready line is the last thing a server writes to its readiness file, so its time dates the start. */
 async function reportServing(
-  context: OrcadRemoteContext,
+  context: HostContext,
   environmentId: string,
   active: string
 ): Promise<void> {
   const dir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, context.remoteHome, active)
   const command = [
     `cd ${quotePosixShell(dir)} || exit 1; [ -x ./orcad ] && r=bun || r=node; p=$(cat .orcad-pid) || exit 1;`,
-    `m=$(awk '/^(Pss|SwapPss):/{s+=$2} END{if(s)print s}' "/proc/$p/smaps_rollup"); [ -n "$m" ] || exit 1; s=$(sed 's/^.*) //' "/proc/$p/stat" | cut -d' ' -f20);`,
+    `m=$(awk '/^(Pss|SwapPss):/{s+=$2} /^(Pss_Anon|SwapPss):/{a+=$2} END{if(s)print int(s/1024), int(a/1024)}' "/proc/$p/smaps_rollup"); [ -n "$m" ] || exit 1; s=$(sed 's/^.*) //' "/proc/$p/stat" | cut -d' ' -f20);`,
     `u=$(cut -d' ' -f1 /proc/uptime); n=$(date +%s.%N); w=$(stat -c %.Y .orcad-readiness);`,
-    `awk -v r="$r" -v m="$m" -v s="$s" -v u="$u" -v n="$n" -v w="$w" 'BEGIN{up=u-s/100; printf "%s %d %d %d\\n", r, m/1024, (up-(n-w))*1000, up/60}'`
+    `awk -v r="$r" -v m="$m" -v s="$s" -v u="$u" -v n="$n" -v w="$w" 'BEGIN{up=u-s/100; printf "%s %s %d %d\\n", r, m, (up-(n-w))*1000, up/60}'`
   ].join(' ')
   const output = await execCommand(context.connection, command).catch(() => '')
-  const match = /^(bun|node) (\d+) (\d+) (\d+)$/u.exec(output.trim())
+  const match = /^(bun|node) (\d+) (\d+) (\d+) (\d+)$/u.exec(output.trim())
   if (match) {
     trackOnce(environmentId, {
+      ...hostKind(context),
       phase: 'serving',
       runtime: match[1] === 'bun' ? 'bun' : 'node',
       memory_mb: Number(match[2]),
-      start_ms: Number(match[3]),
-      uptime_minutes: Number(match[4])
+      private_memory_mb: Number(match[3]),
+      start_ms: Number(match[4]),
+      uptime_minutes: Number(match[5])
     })
   }
 }

@@ -108,7 +108,12 @@ export function holdOpening(
     const failed = vi.spyOn(runtime.parts.workers, 'failActiveDispatchOnExit')
     let drag: Promise<string | null> | undefined
     controller.stopAndWait = (...args) => {
-      drag = runtime.pendingPaneMove(pane.pty.worktreeId, tabId, leafId, pane.pty.ptyId)
+      drag = runtime.parts.restarts.pendingPaneMove(
+        pane.pty.worktreeId,
+        tabId,
+        leafId,
+        pane.pty.ptyId
+      )
       return stop(...args)
     }
     return async () => {
@@ -131,7 +136,7 @@ export function holdOpening(
     await vi.advanceTimersByTimeAsync(scenario === 'opening past deadline' ? 91_000 : 0)
     opening.resolve(ptyId)
     expect(exits).toEqual([])
-    const dispatch = runtime.paneRestartDispatchId(pane.paneKey)
+    const dispatch = runtime.parts.recovery.paneRestartDispatchId(pane.paneKey)
     if (dispatch) {
       expect(runtime.parts.recovery.terminalWorkerRestartResume.isHeld(dispatch)).toBe(false)
     }
@@ -179,13 +184,13 @@ export function restartMover(
     runtime.parts.orchestration.orchestrationDbPath = vi.fn(() => file)
   }
   const mover = new AutomaticPaneMover({
-    paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
-    capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
+    paneRestartDispatchId: (key) => runtime.parts.recovery.paneRestartDispatchId(key),
+    capturePaneRestartWorker: (p) => runtime.parts.recovery.capturePaneRestartWorker(p),
     isSwitchingEnabled: () => true,
     continuesAfterUsageLimit: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+    restartAgentPaneInPlace: (...args) => runtime.parts.restarts.restartAgentPaneInPlace(...args)
   })
   const openAt = (step: (typeof coldCases)[number][0]) => {
     if (scenario === step) {

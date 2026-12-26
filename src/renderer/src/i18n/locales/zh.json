@@ -23269,6 +23269,7 @@
         "start": "启动",
         "unverifiable": "Orca 无法确认 {{distro}} 是否正在运行",
         "startToSend": "请启动 {{distro}} 后再发送",
+        "startToLoad": "启动 {{distro}} 以加载",
         "startDistro": "启动 {{distro}}",
         "connecting": "正在连接到 {{distro}}…",
         "startFailed": "无法启动 {{distro}}，请在“设置 → 远程 Orca 服务器”中查看",
@@ -24554,6 +24555,10 @@
         "phaseTitle": "阶段 {{index}}",
         "phasePosition": "阶段 {{position}}/{{phases}}",
         "notListed": "另有 {{count}} 个未列出"
+      },
+      "movedProjectChat": {
+        "text": "此项目已移到 {{distro}} 主机，因此新聊天会在那里开始",
+        "open": "在那里新建聊天"
       }
     },
     "tab": {
@@ -24792,6 +24797,14 @@
           "morePaths_other": "以及另外 {{count}} 个仅本地路径",
           "incompleteNotice": "检查提前终止；此工作区中可能还有更多仅本地文件会被删除。",
           "listLabel": "将被删除的仅本地文件"
+        },
+        "lostTexts": {
+          "chatDrafts_one": "{{count}} 条未发送的聊天消息将被删除",
+          "chatDrafts_other": "{{count}} 条未发送的聊天消息将被删除",
+          "savedTerminals_one": "{{count}} 个终端中已保存的文本将被删除",
+          "savedTerminals_other": "{{count}} 个终端中已保存的文本将被删除",
+          "keptFiles_one": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}",
+          "keptFiles_other": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}"
         }
       },
       "atRiskLocalFiles": {
@@ -30638,7 +30651,8 @@
       "sharedAutomationBlocked": "它与另一个项目共用一个自动化，而 Orca 暂时无法移动它们的部分已保存数据，因此两者都保留在此电脑上",
       "savedStateClash": "其已保存的数据与此次移动中的另一个项目冲突，因此保留在此电脑上",
       "outsideWorkspaceTabsMore": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}，以及另外 {{more}} 个）。请在 WSL 中挂载对应驱动器，或关闭这些工作区中的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开",
-      "outsideWorkspaceTabs": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}）。请在 WSL 中挂载对应驱动器，或关闭该处的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开"
+      "outsideWorkspaceTabs": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}）。请在 WSL 中挂载对应驱动器，或关闭该处的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开",
+      "folderNotInDistro": "其文件夹不在此发行版中，因此保留在此电脑上"
     },
     "reloadToast": {
       "title": "重新加载以完成移动"
@@ -34101,6 +34115,15 @@
       "handOver": "移交",
       "menu": "交给 bot…"
     },
+    "sendTask": {
+      "menu": "发送给 bot…",
+      "title": "在新聊天中发送给 bot",
+      "note": "它要做什么？",
+      "send": "发送",
+      "moreWorkspaceActions": "更多工作区操作",
+      "notSent": "无法发送给 {{bot}}。请重试",
+      "unavailable": "{{bot}} 目前无法接收此任务。请选择其他 bot"
+    },
     "options": {
       "title": "Bot 选项",
       "activeFilters_one": "Bot 选项（已启用 {{count}} 个筛选条件）",
@@ -36536,6 +36559,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "重启 Orca 才能打开窗口。如果选择“稍后”，Orca 将继续运行，但不会打开窗口。",
     "title": "磁盘上的 Orca 已更新",
     "message": "Orca 在运行期间已在此电脑上更新。",
     "detailWithVersions": "当前已安装版本 {{installedVersion}}，但此窗口仍在运行 {{runningVersion}}。在重启 Orca 之前，部分面板和文件可能无法打开。",

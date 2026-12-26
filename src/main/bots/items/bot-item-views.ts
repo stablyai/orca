@@ -25,7 +25,7 @@ export async function botItemViewsFromRows(
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
   summary: boolean,
   includeDescriptionSnippet = false,
-  workerOptions?: { ownerDetail: true }
+  workerOptions?: { ownerDetail: true; onDeadlineExpired?: () => void }
 ): Promise<BotItem[]> {
   const links = Object.values(rows.links).flat()
   const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
@@ -101,13 +101,24 @@ export async function ownerShowBotItem(
   item: BotItem | null
   events: BotItemEvent[]
   recent: BotItemEvent[]
+  workersTimedOut?: true
 }> {
   const { record, rows, events, recent } = await store.ownerShowRows(query)
   if (!rows) {
     return { record, item: null, events: events.map(eventViewOf), recent: [] }
   }
+  let workersTimedOut = false
   const [view] = await botItemViewsFromRows(deps, [record], rows, false, false, {
-    ownerDetail: true
+    ownerDetail: true,
+    onDeadlineExpired: () => {
+      workersTimedOut = true
+    }
   })
-  return { record, item: view!, events: events.map(eventViewOf), recent: recent.map(eventViewOf) }
+  return {
+    record,
+    item: view!,
+    events: events.map(eventViewOf),
+    recent: recent.map(eventViewOf),
+    ...(workersTimedOut ? { workersTimedOut: true as const } : {})
+  }
 }

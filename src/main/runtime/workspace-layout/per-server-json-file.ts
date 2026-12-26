@@ -85,6 +85,10 @@ export class PerServerJsonFile<Entry> {
     return this.unread
   }
 
+  get isLoaded(): boolean {
+    return this.loaded
+  }
+
   /** `keepsUnread`: what a file that is still unread holds of this server is not removed with it. */
   remove(environmentId: string, keepsUnread = false): boolean {
     this.mutatedEnvs.add(environmentId)

@@ -8,6 +8,7 @@ import type {
   GitHubProjectSummary
 } from '../../../shared/github/projects/project-types'
 import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { noteRepositoryRateLimitSpend } from '../api/rate-limit'
 import { projectGhExecOptions, type ProjectGhExecOptions } from './project-host-execution'
 import { runGraphql, type GraphqlVars } from './project-graphql'
@@ -41,11 +42,13 @@ type RawViewerDiscovery = {
         projectsV2?: {
           pageInfo?: { hasNextPage?: boolean; endCursor?: string | null }
           nodes?: ({ id?: string; number?: number; title?: string; url?: string } | null)[]
-        }
+        } | null
       } | null)[]
     }
   }
 }
+
+type RawOrganizations = NonNullable<NonNullable<RawViewerDiscovery['viewer']>['organizations']>
 
 export async function listAccessibleProjects(
   args?: ListAccessibleProjectsArgs
@@ -158,27 +161,34 @@ export async function listAccessibleProjects(
       vars.orgAfter = orgCursor
     }
     const res = await runGraphql<RawViewerDiscovery>(query, vars, exec)
+    const orgPage = res.ok
+      ? res.data.viewer?.organizations
+      : parsePartialOrganizations(res.raw.stdout)
     if (!res.ok) {
       // Preserve viewer projects and mark the organization-list failure for the partial-results banner.
-      partialFailures.push({ owner: '*', message: discoveryError(res.error, pinnedHost).message })
-      break
-    }
-    const orgs = res.data.viewer?.organizations?.nodes ?? []
-    for (const org of orgs) {
-      if (!org || typeof org.login !== 'string') {
-        continue
+      if (!partialFailures.some((failure) => failure.owner === '*')) {
+        partialFailures.push({ owner: '*', message: discoveryError(res.error, pinnedHost).message })
       }
+      if (!orgPage) {
+        break
+      }
+    }
+    const orgs = orgPage?.nodes ?? []
+    for (const org of orgs) {
       if (orgsSeen >= DISCOVERY_MAX_ORGS) {
         break
       }
       orgsSeen++
+      if (!isPlainRecord(org) || typeof org.login !== 'string') {
+        continue
+      }
       const login = org.login
       // Cache for paste/resolve even when the nested projects query was empty or partially failed.
       rememberOwnerType(login, 'organization', host)
-      const nodes = org.projectsV2?.nodes ?? []
+      const nodes = Array.isArray(org.projectsV2?.nodes) ? org.projectsV2.nodes : []
       let ownerCount = 0
       for (const n of nodes) {
-        if (!n || typeof n.id !== 'string' || typeof n.number !== 'number') {
+        if (!isPlainRecord(n) || typeof n.id !== 'string' || typeof n.number !== 'number') {
           continue
         }
         if (ownerCount >= DISCOVERY_PROJECTS_PER_OWNER) {
@@ -190,15 +200,19 @@ export async function listAccessibleProjects(
           owner: login,
           ownerType: 'organization',
           number: n.number,
-          title: n.title ?? '',
-          url: n.url ?? '',
+          title: typeof n.title === 'string' ? n.title : '',
+          url: typeof n.url === 'string' ? n.url : '',
           source: `org:${login}`
         })
         ownerCount++
       }
     }
-    const pi = res.data.viewer?.organizations?.pageInfo
-    orgMore = pi?.hasNextPage === true && typeof pi.endCursor === 'string'
+    const pi = orgPage?.pageInfo
+    orgMore =
+      pi?.hasNextPage === true &&
+      typeof pi.endCursor === 'string' &&
+      pi.endCursor.length > 0 &&
+      pi.endCursor !== orgCursor
     orgCursor = orgMore ? (pi?.endCursor ?? null) : null
   }
 
@@ -224,4 +238,14 @@ function discoveryError(
   return error.type === 'auth_required' || error.type === 'scope_missing'
     ? { type: error.type, message: projectAuthErrorMessage(error.type, undefined) }
     : error
+}
+
+function parsePartialOrganizations(stdout: string): RawOrganizations | null {
+  try {
+    const parsed: { data?: RawViewerDiscovery } = JSON.parse(stdout)
+    const orgs = parsed?.data?.viewer?.organizations
+    return isPlainRecord(orgs) && Array.isArray(orgs.nodes) ? orgs : null
+  } catch {
+    return null
+  }
 }

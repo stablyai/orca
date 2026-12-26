@@ -11,8 +11,8 @@ export type NativeChatTranscriptScrollOptions = {
   /** Whether the list draws a row after the transcript (live activity or a wait). */
   showsTailRow: boolean
   isVisible: boolean
-  /** Changes when a settled turn opens or closes. */
-  expandedTurnIds?: ReadonlySet<string>
+  /** Changes only when the reader toggles a settled turn. */
+  turnToggleRevision?: number
   alignToViewportTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   isAlignPending: () => boolean
   scrollToEnd: () => void
@@ -22,6 +22,8 @@ export type NativeChatTranscriptScrollOptions = {
   reconcileReaderScroll: (isTakingOver: boolean) => void
   onLeaveEnd?: () => void
   onReturnToEnd?: (reason?: 'send') => void
+  /** A turn toggle, not the reader's own movement, brought back the end. */
+  onToggleResumesFollowing?: () => void
   /** Identifies the transcript shown; changing it resets scroll/follow refs for the incoming chat. */
   transcriptKey?: string
 }

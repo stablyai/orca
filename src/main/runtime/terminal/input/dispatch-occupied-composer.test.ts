@@ -15,13 +15,19 @@ const claude = (text: string): string =>
   `\x1b[?2004h\x1b[2J\x1b[H● Ready.\r\n${RULE}\r\n❯ ${text}\x1b7\r\n${RULE}\r\n  ? for shortcuts\x1b8`
 const opencode = (text: string): string =>
   `\x1b[?2004h\x1b[2J\x1b[H┃\r\n┃  ${text}\x1b7\r\n┃\r\n┃  Build · model\x1b8`
+// pi-zentui frames Pi's editor and draws the model inside it.
+const pi = (text: string): string =>
+  `\x1b[?2004h\x1b[2J\x1b[H● Ready.\r\n${RULE}\r\n| ${text}\x1b7\r\n|\r\n| GPT-5.5\r\n${RULE}\r\n~/repo\x1b8`
+const composers = { claude, opencode, pi }
 const rightOfCursor = (text: string): string => `\x1b7${text}\x1b8`
 
 it.each<{
-  agent: 'claude' | 'opencode'
+  agent: keyof typeof composers
   holds: string
   idleScreen: string
   refuseComposerDraft?: boolean
+  /** What Pi's extension last said of its input box. */
+  reportedDraft?: boolean
   pastes: boolean
 }>([
   { agent: 'claude', holds: 'typed text', idleScreen: claude('/hel'), pastes: false },
@@ -68,17 +74,34 @@ it.each<{
     holds: 'typed text that reads like the placeholder',
     idleScreen: opencode('Ask anything... "Fix broken tests"'),
     pastes: false
+  },
+  {
+    agent: 'pi',
+    holds: "only an extension's own rows, which Pi reports empty",
+    idleScreen: pi(''),
+    reportedDraft: false,
+    pastes: true
+  },
+  {
+    agent: 'pi',
+    holds: 'text pasted after Pi reported it empty',
+    idleScreen: pi('half typed'),
+    reportedDraft: false,
+    pastes: false
   }
 ])(
   'a dispatch into a $agent composer holding $holds pastes=$pastes',
-  async ({ agent, idleScreen, refuseComposerDraft = true, pastes }) => {
-    const composer = agent === 'claude' ? claude : opencode
+  async ({ agent, idleScreen, refuseComposerDraft = true, reportedDraft, pastes }) => {
+    const composer = composers[agent]
     const pane = await startHeldPromptPane({
       agent,
       idleScreen,
       afterPaste: `${composer('Carry out the task.')}\x1b[?25h`,
       onEnter: () => composer('')
     })
+    vi.spyOn(pane.runtime.parts.input.terminalInputHolds, 'readReportedDraft').mockReturnValue(
+      reportedDraft
+    )
     try {
       const sent = pane.send('Carry out the task.', {
         inputKind: 'orchestration',

@@ -1,7 +1,7 @@
 /** Starts a relay on the guest helpers when they are installed, and goes back to today's command when they fail. */
-import type { GuestHelperName } from '../../../shared/runtime/guest-program'
-import { guestHelpersSelection } from '../../runtime/linux-server-selection'
-import { findGuestHelpers, removeAllGuestHelpers } from './guest-program-delivery'
+import type { GuestRelayName } from '../../../shared/runtime/guest-program'
+import { guestHelpersSelection } from '../../bun-runtime/linux-server-selection'
+import { findGuestHelpers, removeUnwantedGuestHelpers } from './guest-program-delivery'
 import type { GuestHelpersChild, GuestHelpersHost } from './guest-program-host'
 import { prepareGuestHelpersInBackground } from './guest-program-host-install'
 import {
@@ -37,18 +37,18 @@ const failed = new Set<string>()
 /** Null, without a wait, when the switch is off. */
 export function startGuestHelperLaunch(
   host: GuestHelpersHost,
-  helper: GuestHelperName
+  helper: GuestRelayName
 ): Promise<GuestHelperLaunch> | null {
-  const selection = guestHelpersSelection()
+  const selection = guestHelpersSelection(helper)
   if (selection === 'leave') {
-    void removeAllGuestHelpers().catch(() => {})
+    removeUnwantedGuestHelpers()
   }
   return selection === 'on' ? createLaunch(host, helper) : null
 }
 
 async function createLaunch(
   host: GuestHelpersHost,
-  helper: GuestHelperName
+  helper: GuestRelayName
 ): Promise<GuestHelperLaunch> {
   const failedKey = `${host.key}\0${helper}`
   const file = await findGuestHelpers()
