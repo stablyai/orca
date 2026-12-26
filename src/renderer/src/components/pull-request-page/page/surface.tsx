@@ -281,7 +281,7 @@ function PullRequestPageItem({
         onUseWorkItem={handleUseWorkItem}
       />
 
-      {(canUseDetailsRepoContext || projectOrigin) && (
+      {workItem.type !== 'pr' && (canUseDetailsRepoContext || projectOrigin) && (
         <GHEditSection
           item={displayWorkItem ?? workItem}
           repoPath={repoPath}

@@ -19,6 +19,23 @@ import type { PullRequestPageProjectOrigin } from '../page-types'
 import { translate } from '@/i18n/i18n'
 import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { appStoreActions } from '@/store/actions'
+
+/** Keeps a search-lagged Tasks refetch from undoing this write. */
+function holdPullRequestState(
+  { item, sourceContext }: { item: GitHubWorkItem; sourceContext?: TaskSourceContext | null },
+  state: GitHubWorkItem['state']
+): ReturnType<typeof assertTaskPageGitHubDialogStateAuthority> {
+  return assertTaskPageGitHubDialogStateAuthority({
+    repoId: item.repoId,
+    itemId: item.id,
+    state,
+    sourceContext,
+    ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+  })
+}
 
 export async function changePullRequestState(args: {
   canMutateState: boolean
@@ -69,6 +86,7 @@ export async function changePullRequestState(args: {
   }
   const previousState = args.localState
   args.setStatePending(true)
+  const authority = holdPullRequestState(args, args.nextState)
   args.applyStatePatch(args.nextState)
   try {
     await runPullRequestStateUpdate({
@@ -80,13 +98,16 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
+    appStoreActions.recordFeatureInteraction('github-tasks')
     args.announce(
       args.nextState === 'closed'
         ? translate('auto.components.PullRequestPage.7aa3b5f706', 'Pull request closed')
         : translate('auto.components.PullRequestPage.710e47aa06', 'Pull request reopened')
     )
   } catch (err) {
-    args.applyStatePatch(previousState)
+    if (authority.revert()) {
+      args.applyStatePatch(previousState)
+    }
     // Why: full sentences per state — interpolating the localized verb into a template mangles other locales.
     toast.error(
       readIpcErrorDetail(err) ??
@@ -172,6 +193,7 @@ export async function mergePullRequest(args: {
       toast.error(codeHostErrorText(result))
       return
     }
+    holdPullRequestState(args, 'merged')
     args.applyStatePatch('merged')
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(
@@ -185,6 +207,7 @@ export async function mergePullRequest(args: {
         { local: false }
       )
     }
+    appStoreActions.recordFeatureInteraction('github-tasks')
     args.announce(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
   } catch (err) {
     toast.error(
@@ -256,6 +279,7 @@ export async function setPullRequestAutoMerge(args: {
         { local: false }
       )
     }
+    appStoreActions.recordFeatureInteraction('github-tasks')
     toast.success(
       enabled
         ? translate('auto.components.PullRequestPage.5edbe7eefa', 'Auto-merge enabled')

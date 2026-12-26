@@ -37,6 +37,7 @@ import type { PRCheckDetail } from '../../../../../shared/github/checks/check-ty
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { buildMentionOptions } from '../mentions/options'
@@ -161,6 +162,7 @@ export function ConversationTab({
           parsedSlug: bodySlug
         })
         onBodyUpdated(draft, representation)
+        appStoreActions.recordFeatureInteraction('github-tasks')
         announce(t('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
       })
     } catch (err) {
