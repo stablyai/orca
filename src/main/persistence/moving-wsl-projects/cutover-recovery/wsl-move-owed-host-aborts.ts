@@ -7,7 +7,7 @@
 import type { OrcadMigrationCatalogReferenceAbortResult } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { createMigrationJournalDirectory } from '../../migrating-orcad-catalog/cutover-journals/migration-journal-directory'
-import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/catalog/orcad-migration-destination-catalog'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { errorMessage } from '../../../../shared/errors/error-message'
 

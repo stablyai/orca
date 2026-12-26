@@ -9,7 +9,7 @@ import {
   type BUN_AOT_HELPER_UPTIME_BUCKETS
 } from '../../shared/telemetry/schemas/telemetry-bun-aot-event-schemas'
 import { onHostMemorySample } from '../memory/host-memory-sample-tick'
-import { isHostQuitPending, isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { isHostQuitPending, isHostShuttingDown } from '../host/host-shutdown-state'
 import { readHelperMemory } from './bun-aot-helper-memory'
 
 export type BunAotRuntimeHealthPayload = EventProps<'bun_aot_runtime_health'>
