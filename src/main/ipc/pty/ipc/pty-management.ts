@@ -16,7 +16,8 @@ import {
 } from '../../../daemon/providers/lifecycle/daemon-host-image-state'
 import {
   getAllDaemonAdapters,
-  getCurrentDaemonAdapter
+  getCurrentDaemonAdapter,
+  inventoriesCurrentDaemon
 } from '../../../daemon/providers/lifecycle/daemon-provider-routing'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import {
@@ -68,12 +69,18 @@ function readCurrentDaemonIdentity(): DaemonEndpointIdentity | null {
   return provider ? getCurrentDaemonAdapter(provider).getDaemonIdentity() : null
 }
 
-// With no adapter (failed startup) or a held newer-build daemon, unlisted sessions can survive.
+// With no adapter or current daemon (failed startup) or a held newer-build daemon, unlisted sessions can survive.
 function listedEveryGeneration(
   adapters: DaemonPtyAdapter[],
   unlistedVersions: Set<number>
 ): boolean {
-  return adapters.length > 0 && unlistedVersions.size === 0 && !isHoldingForNewerProtocolDaemon()
+  const provider = getDaemonProvider()
+  return (
+    adapters.length > 0 &&
+    unlistedVersions.size === 0 &&
+    !isHoldingForNewerProtocolDaemon() &&
+    (!provider || inventoriesCurrentDaemon(provider))
+  )
 }
 
 async function resolveDaemonAdaptersOrProvenEmpty(): Promise<{
@@ -90,7 +97,11 @@ async function resolveDaemonAdaptersOrProvenEmpty(): Promise<{
 
 export async function canStopAllSessions(): Promise<boolean> {
   const { provenEmpty } = await resolveDaemonAdaptersOrProvenEmpty()
-  return !isHoldingForNewerProtocolDaemon() && (Boolean(getDaemonProvider()) || provenEmpty)
+  const provider = getDaemonProvider()
+  return (
+    !isHoldingForNewerProtocolDaemon() &&
+    (provider ? inventoriesCurrentDaemon(provider) : provenEmpty)
+  )
 }
 
 // Kill all counts only its first listing; a session started since (CLI, automation) would outlive the quit.
