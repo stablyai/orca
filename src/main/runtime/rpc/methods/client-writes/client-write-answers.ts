@@ -5,6 +5,9 @@ const MAX_ANSWERS = 256
 type Caller = { runtime: object; pairedDeviceId?: string }
 type Answer = { result: Promise<unknown>; settledAt: number | null }
 
+/** Refusals told to a client that asked, so the dispatcher can mark them as the write's own. */
+export const toldClientWriteRefusals = new WeakSet<Error>()
+
 const answersByRuntime = new WeakMap<object, Map<string, Answer>>()
 
 function answersOf(caller: Caller): Map<string, Answer> {

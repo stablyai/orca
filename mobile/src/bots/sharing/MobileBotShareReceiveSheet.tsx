@@ -57,6 +57,8 @@ export function MobileBotShareReceiveSheet(props: {
   pickerNote: ReactNode
   /** The computer is reachable and has said which agents it has. */
   ready: boolean
+  creating: boolean
+  setCreating: (creating: boolean) => void
   onBack: () => void
   onClose: () => void
   onAfterClose?: () => void
@@ -137,15 +139,17 @@ export function MobileBotShareReceiveSheet(props: {
   }, [client])
 
   // Back walks up: a page, then the review, then the paste field, then New bot.
-  const back = permissionsOpen
-    ? () => setPermissionsOpen(false)
-    : nav.length > 0
-      ? () => setNav((current) => current.slice(0, -1))
-      : step.kind === 'create'
-        ? () => setStep({ kind: 'review', review: step.review, updated: false })
-        : step.kind === 'paste'
-          ? null
-          : () => setStep({ kind: 'paste' })
+  const back = props.creating
+    ? () => {}
+    : permissionsOpen
+      ? () => setPermissionsOpen(false)
+      : nav.length > 0
+        ? () => setNav((current) => current.slice(0, -1))
+        : step.kind === 'create'
+          ? () => setStep({ kind: 'review', review: step.review, updated: false })
+          : step.kind === 'paste'
+            ? null
+            : () => setStep({ kind: 'paste' })
   // Only while shown: a picker over it holds Back, and it claims again when it comes back.
   const claim = props.visible ? back : null
   useBottomDrawerModalHostBackClaim(claim)
@@ -186,7 +190,8 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.fromLink', 'From a link')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
           <View style={styles.loading}>
@@ -236,7 +241,8 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.stopped', 'This link no longer works')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
           <SettingsNote>
@@ -264,6 +270,8 @@ export function MobileBotShareReceiveSheet(props: {
           pickerRows={props.pickerRows}
           pickerNote={props.pickerNote}
           ready={props.ready}
+          creating={props.creating}
+          setCreating={props.setCreating}
           onStep={setStep}
           onReviewAgain={reviewAgain}
           onCreated={props.onCreated}
@@ -274,7 +282,7 @@ export function MobileBotShareReceiveSheet(props: {
   return (
     <BottomDrawer
       visible={props.visible}
-      dismissible={!draft.creating}
+      dismissible={!props.creating}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
       scrollResetKey={`${step.kind}:${nav.length}:${permissionsOpen}`}
@@ -300,6 +308,8 @@ function ReviewSteps(props: {
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
   ready: boolean
+  creating: boolean
+  setCreating: (creating: boolean) => void
   onStep: (step: Step) => void
   onReviewAgain: (shareId: string) => void
   onCreated: (bot: PhoneBot) => void
@@ -330,6 +340,8 @@ function ReviewSteps(props: {
         pickerRows={props.pickerRows}
         pickerNote={props.pickerNote}
         ready={props.ready}
+        creating={props.creating}
+        setCreating={props.setCreating}
         onBack={() => props.onStep({ kind: 'review', review, updated: false })}
         onMoved={(why) =>
           props.onStep(
@@ -368,7 +380,8 @@ function ReviewSteps(props: {
         title={t('bots.share.receive.sharedBot', 'Shared bot')}
         onBack={{
           label: t('bots.share.receive.fromLink', 'From a link'),
-          onPress: () => props.onStep({ kind: 'paste' })
+          onPress: () => props.onStep({ kind: 'paste' }),
+          disabled: props.creating
         }}
       />
       <MobileBotShareReviewOverview
