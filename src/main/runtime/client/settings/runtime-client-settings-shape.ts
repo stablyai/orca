@@ -2,7 +2,7 @@
 
 import type * as z from 'zod'
 import { isBotsEnabled } from '../../../../shared/bots-switch'
-import { hostLookAroundDefault } from '../../../../shared/bots/look-around/bot-look-around'
+import { hostLookAroundDefault } from '#shared/bots/look-around/bot-look-around'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ReportedHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
