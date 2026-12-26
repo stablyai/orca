@@ -94,6 +94,7 @@ export const AGENT_RESUME_API = [
   'retrySleptMailboxWakes',
   'shutdownReconnectFactsFor',
   'sleptAgentHandleForPane',
+  'sleptAgentWakes',
   'sleptAgents',
   'wakeRecordsForWorktree',
   'wakeSleptAgentHandle',
