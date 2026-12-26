@@ -60,6 +60,13 @@ vi.mock('../../mobile-web-shell/generations/removed-host-shell-cache', () => ({
   deleteHostPageCache: async () => {},
   forgetHostUpdateFailures: async () => {}
 }))
+vi.mock('../../mobile-web-shell/page-storage/removed-host-page-storage', () => ({
+  forgetHostPageStorage: async () => {}
+}))
+vi.mock('../../host-descriptors/host-app-version-store', () => ({
+  forgetHostAppVersion: async () => {}
+}))
+vi.mock('../../transport/connection/host-path-memory', () => ({ forgetHostPath: async () => {} }))
 vi.mock('../../query/native-query-persistence', () => ({ forgetNativeHostQueries: () => {} }))
 vi.mock('../../bots/hosts/kept-server-bot-listings', () => ({ forgetKeptBots: () => {} }))
 vi.mock('../../bots/avatars/bot-avatar-uploads', () => ({ forgetBotAvatarClients: () => {} }))

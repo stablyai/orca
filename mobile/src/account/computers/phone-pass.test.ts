@@ -274,6 +274,21 @@ it.each(BOTH)('does not wait long for a sign-in service that hangs, %s', async (
   client.close()
 })
 
+it('does not wait longer when the computer refuses the first pass', async () => {
+  account.freshToken = (refused) =>
+    new Promise((resolve) => {
+      if (!refused) {
+        setTimeout(() => resolve(signedIn('pass-1')), 2_000)
+      }
+    })
+  computer.holds = 'pass-0'
+  computer.takes = () => 'pass_expired'
+  const client = dial.direct(HOST)
+  await vi.advanceTimersByTimeAsync(3_100)
+  expect(client.getState()).toBe('connected')
+  client.close()
+})
+
 it('shows a newer pass as soon as the app is back, one round at a time', async () => {
   const client = dial.direct(HOST)
   const stop = keepPassShown(HOST, client)

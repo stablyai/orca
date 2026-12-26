@@ -57,10 +57,13 @@ async function showNewestPass(
   answered: string | null = null
 ): Promise<string | null> {
   const { phoneAccount } = await import('../phone-account')
+  // One limit for all tries.
+  const waitUntil = performance.now() + RENEWAL_WAIT_MS
   let refusedToken: string | undefined
   for (;;) {
     // Late or without an answer, the pass at hand may still count. The renewal itself goes on.
-    await withTimeout<unknown>(phoneAccount.freshToken(refusedToken), RENEWAL_WAIT_MS, null)
+    const renewal = phoneAccount.freshToken(refusedToken)
+    await withTimeout<unknown>(renewal, Math.max(0, waitUntil - performance.now()), null)
     const held = phoneAccount.heldSession()
     const phonePass = held?.phonePass?.token
     if (!phonePass || held.phoneKey.publicKeyB64 !== openedBy) {
