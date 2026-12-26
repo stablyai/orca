@@ -26,6 +26,10 @@ export const WORKSPACE_GIT_NOT_FOUND_CODE = 'git_not_found'
 const MISSING_GIT_NEXT_STEP =
   "Install Git or add the existing Git executable's directory to PATH, then restart Orca."
 
+export function formatWorkspaceGitNotFoundMessage(repoPath: string, selector: string): string {
+  return `Git was not found on PATH while scanning "${repoPath}" for workspace selector "${selector}". ${MISSING_GIT_NEXT_STEP}`
+}
+
 export class WorkspaceGitNotFoundError extends Error {
   readonly code = WORKSPACE_GIT_NOT_FOUND_CODE
   readonly data: {
@@ -36,9 +40,7 @@ export class WorkspaceGitNotFoundError extends Error {
   }
 
   constructor(selector: string, repo: Pick<Repo, 'id' | 'path'>) {
-    super(
-      `Git was not found on PATH while scanning "${repo.path}" for workspace selector "${selector}". ${MISSING_GIT_NEXT_STEP}`
-    )
+    super(formatWorkspaceGitNotFoundMessage(repo.path, selector))
     this.name = 'WorkspaceGitNotFoundError'
     this.data = {
       selector,

@@ -1,5 +1,8 @@
 import { formatTerminalStartFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import {
+  ellipsizeCodeUnits,
+  sliceAtCodeUnitLimit
+} from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   RuntimeLineageError,
   LINEAGE_PARENT_AMBIGUOUS
@@ -23,7 +26,10 @@ import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/fo
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
 import { WorktreeCreateAgentRefusedError } from '../../../workspaces/creation/worktree-create-agent-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
-import { WorkspaceGitNotFoundError } from '../../../workspaces/catalog/workspace-selector-git-missing'
+import {
+  WorkspaceGitNotFoundError,
+  formatWorkspaceGitNotFoundMessage
+} from '../../../workspaces/catalog/workspace-selector-git-missing'
 
 /** Long enough for every code this path raises, with room for one a later guard adds. */
 const LAUNCH_FAILURE_CODE_MAX_LENGTH = 128
@@ -44,21 +50,53 @@ export function agentLaunchFailureCode(error: unknown): string {
     : 'agent_launch_failed'
 }
 
+function truncateForRefusal(value: string, limit: number): string {
+  if (value.length <= limit) {
+    return value
+  }
+  return limit > 0 ? ellipsizeCodeUnits(value, limit - 1) : ''
+}
+
+function boundWorkspaceGitNotFoundMessage(error: WorkspaceGitNotFoundError): string {
+  if (error.message.length <= REFUSAL_TEXT_MAX_LENGTH) {
+    return error.message
+  }
+  const variableBudget = Math.max(
+    REFUSAL_TEXT_MAX_LENGTH - formatWorkspaceGitNotFoundMessage('', '').length,
+    0
+  )
+  const { repoPath, selector } = error.data
+  const half = Math.floor(variableBudget / 2)
+  const repoPathLimit =
+    selector.length < half ? variableBudget - selector.length : Math.min(half, repoPath.length)
+  const selectorLimit = variableBudget - repoPathLimit
+  return formatWorkspaceGitNotFoundMessage(
+    truncateForRefusal(repoPath, repoPathLimit),
+    truncateForRefusal(selector, selectorLimit)
+  )
+}
+
 /** A coded refusal's own words, kept beside its code so a replay says the same; bounded likewise. */
 export function agentLaunchFailureMessage(
   error: unknown,
   targetKind?: AgentLaunchTarget['kind']
 ): string | undefined {
-  return (
-    formatTerminalStartFailure(error) ??
-    (error instanceof OrchestrationError ||
-    error instanceof WorkspaceGitNotFoundError ||
+  const terminalFailure = formatTerminalStartFailure(error)
+  if (terminalFailure != null) {
+    return terminalFailure
+  }
+  if (error instanceof WorkspaceGitNotFoundError) {
+    return boundWorkspaceGitNotFoundMessage(error)
+  }
+  if (
+    error instanceof OrchestrationError ||
     (error instanceof RuntimeLineageError &&
       error.code === LINEAGE_PARENT_AMBIGUOUS &&
       targetKind === 'create-worktree')
-      ? sliceAtCodeUnitLimit(error.message, REFUSAL_TEXT_MAX_LENGTH)
-      : undefined)
-  )
+  ) {
+    return sliceAtCodeUnitLimit(error.message, REFUSAL_TEXT_MAX_LENGTH)
+  }
+  return undefined
 }
 
 /** Keep a refused folder's full path or only its code; truncating the path would name a different folder. */

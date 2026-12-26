@@ -214,6 +214,34 @@ describe('missing Git selector classification', () => {
     expect(launchFailureWithoutEffectsCode(caught, 'create-worktree', spawn)).toBeNull()
   })
 
+  it('preserves recovery guidance when bounding a long git_not_found replay message', () => {
+    const guidance =
+      "Install Git or add the existing Git executable's directory to PATH, then restart Orca."
+    const longPath = `/repos/${'a'.repeat(2400)}`
+    const longError = new WorkspaceGitNotFoundError(`path:${longPath}`, {
+      id: 'long-path-repo',
+      path: longPath
+    })
+    expect(longError.message.length).toBeGreaterThan(4224)
+
+    const bounded = agentLaunchFailureMessage(longError, 'existing')
+    expect(bounded).toBeDefined()
+    expect(bounded!.length).toBeLessThanOrEqual(4224)
+    expect(bounded).toContain('Install Git')
+    expect(bounded!.endsWith(guidance)).toBe(true)
+
+    const asymmetricPath = `/repos/${'b'.repeat(4500)}`
+    const asymmetricError = new WorkspaceGitNotFoundError('name:my-repo', {
+      id: 'asymmetric-repo',
+      path: asymmetricPath
+    })
+    const boundedAsymmetric = agentLaunchFailureMessage(asymmetricError, 'existing')
+    expect(boundedAsymmetric).toBeDefined()
+    expect(boundedAsymmetric!.length).toBeLessThanOrEqual(4224)
+    expect(boundedAsymmetric).toContain('for workspace selector "name:my-repo"')
+    expect(boundedAsymmetric!.endsWith(guidance)).toBe(true)
+  })
+
   it('keeps selector_not_found for missing folders, unrelated selectors, non-Git errors, and recovery', async () => {
     const repo = makeRepo({ displayName: 'HealthyName' })
     const missingFolderError = Object.assign(
