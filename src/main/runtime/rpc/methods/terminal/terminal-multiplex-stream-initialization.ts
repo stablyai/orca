@@ -96,6 +96,7 @@ export async function initializeMultiplexStream(
     unsubscribeFit: () => {},
     unsubscribeDriver: () => {},
     unregisterBinaryHandler: () => {},
+    releaseHeldScreen: runtime.holdHeadlessTerminalThroughExit(ptyId),
     exitWaiterAbort: new AbortController()
   }
   streams.set(request.streamId, stream)
@@ -146,7 +147,9 @@ export async function initializeMultiplexStream(
   }
 
   if (isMobile && request.client?.id) {
-    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport)
+    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport, {
+      presenceOwner: stream.exitWaiterAbort.signal
+    })
   } else if (request.client?.id && request.viewport) {
     // Subscribe records cleanup/geometry without ownership; later activity claims it.
     stream.registeredRemoteDesktopDriver = true

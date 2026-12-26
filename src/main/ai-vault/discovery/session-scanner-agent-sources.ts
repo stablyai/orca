@@ -1,23 +1,28 @@
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { pathSegments } from './session-file-discovery'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { GROK_AGENT_SOURCE } from '../scanners/grok/session-scanner-grok-sources'
 import {
+  codexArchivedDirForSessionsDir,
+  codexHomeForArchivedDir,
   codexHomeForSessionsDir,
   uniqueCodexSessionsDirs
 } from '../scanners/codex/session-scanner-codex-paths'
+import { isArchivedCodexRolloutName } from '../../codex/history/resume/codex-rollout-layout'
 import { codexSessionRootRank } from '../scanners/codex/codex-session-root-dedup'
 import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
+import { resolveClineSessionsDir } from '../scanners/cline/session-scanner-cline-paths'
 import { cursorChatMetaPath } from '../scanners/cursor/session-scanner-cursor-chat-meta'
 import { DEFAULT_CURSOR_PROJECTS_DIR } from '../scanners/cursor/session-scanner-cursor-desktop-projects'
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { devinSessionsDbDependencyPath } from '../scanners/devin/session-scanner-devin-db'
 import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanner-droid-settings'
 import { droidFactoryDir } from '../../droid/droid-factory-dir'
+import { qoderUserConfigDir } from '../../qoder/qoder-config-dir'
 import { resolveKimiSessionsDir } from '../scanners/kimi/session-scanner-kimi-paths'
 import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/providers/muse/muse-session-log'
 import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources'
@@ -34,12 +39,13 @@ import {
 } from './session-scanner-roots'
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
 import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-transcripts'
-import type { AiVaultScanOptions, FileWithMtime } from '../session-scanner-types'
+import type { AiVaultScanOptions } from '../session-scanner-types'
 import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
   normalizeAgentSessionsDir,
   primeAgentSessionsDirFromEnv
 } from './agent-session-directories'
+import type { AiVaultAgentSource } from './ai-vault-agent-source'
 
 export const DEFAULT_CODEX_HOME_DIR = join(homedir(), '.codex')
 const GEMINI_SESSIONS_DIR = join(homedir(), '.gemini', 'tmp')
@@ -47,7 +53,6 @@ const COPILOT_SESSIONS_DIR = join(
   resolveAbsoluteDirOverride(process.env.COPILOT_HOME, join(homedir(), '.copilot')),
   'session-state'
 )
-const CODEBUDDY_PROJECTS_DIR = join(homedir(), '.codebuddy', 'projects')
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
 export function piSessionHistorySessionsDir(): string {
   return normalizeAgentSessionsDir(
@@ -56,25 +61,6 @@ export function piSessionHistorySessionsDir(): string {
   )
 }
 const PRIME_AGENT_SESSIONS_DIR = primeAgentSessionsDirFromEnv()
-const CLINE_SESSIONS_DIR =
-  process.env.CLINE_SESSION_DATA_DIR?.trim() || join(homedir(), '.cline', 'data', 'sessions')
-
-/** Shared discovery rules constrain which paths the delete validator accepts. */
-export type AiVaultAgentSource = {
-  // Resolve lazily: module-time Grok resolution breaks cross-chunk initialization ordering.
-  rootDirs: (options: AiVaultScanOptions, wslHomeDirs: readonly string[]) => string[]
-  extensions: readonly string[]
-  filePredicate?: (filePath: string) => boolean
-  selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
-  // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
-  contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
-  // Return false to skip a directory; depth 0 is a child of the root.
-  directoryPredicate?: (name: string, depth: number) => boolean
-  // Share the per-agent limit across alternate roots for one install.
-  mergeRootDiscoveries?: boolean
-  // Skip a root that resolves (symlink or junction) to an earlier one.
-  dedupeRealRootDirs?: boolean
-}
 
 type AiVaultAgentSourceTable = Record<
   Exclude<AiVaultFileDeletableAgent, 'antigravity'>,
@@ -100,7 +86,8 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   qoder: {
     rootDirs: (options, wslHomeDirs) =>
       sessionRootDirs(
-        options.qoderProjectsDir ?? join(homedir(), '.qoder', 'projects'),
+        options.qoderProjectsDir ??
+          join(qoderUserConfigDir(process.env, homedir(), '.qoder'), 'projects'),
         wslHomeDirs,
         ['.qoder', 'projects']
       ),
@@ -108,10 +95,19 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
   },
   codebuddy: {
-    rootDirs: (options, wslHomeDirs) => [
-      options.codebuddyProjectsDir ?? CODEBUDDY_PROJECTS_DIR,
-      ...wslHomeDirs.map((homeDir) => join(homeDir, '.codebuddy', 'projects'))
-    ],
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(
+        options.codebuddyProjectsDir ??
+          join(
+            resolveAbsoluteDirOverride(
+              process.env.CODEBUDDY_CONFIG_DIR,
+              join(homedir(), '.codebuddy')
+            ),
+            'projects'
+          ),
+        wslHomeDirs,
+        ['.codebuddy', 'projects']
+      ),
     extensions: ['.jsonl'],
     // Nested subagent transcripts are not independent top-level conversations.
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
@@ -121,17 +117,25 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       const defaultHome = options.defaultCodexHomeDir ?? DEFAULT_CODEX_HOME_DIR
       const rank = (dir: string) => codexSessionRootRank(codexHomeForSessionsDir(dir, defaultHome))
       // Linked roots keep their first spelling, so it must be the home listing prefers.
-      return uniqueCodexSessionsDirs([
+      const liveDirs = uniqueCodexSessionsDirs([
         options.codexSessionsDir ?? codexHomeSessionsDir(),
         ...wslHomeSessionDirs('codex', wslHomeDirs),
         ...(options.additionalCodexSessionsDirs ?? [])
-      ]).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+      ])
+      const archivedDirs = options.includeArchivedCodex
+        ? uniqueCodexSessionsDirs(liveDirs.map(codexArchivedDirForSessionsDir))
+        : []
+      return [...liveDirs, ...archivedDirs].sort(
+        (a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0)
+      )
     },
     // Codex archives rollouts idle 7+ days as .jsonl.zst (#40312); only rollout-named archives.
     extensions: ['.jsonl', '.zst'],
-    filePredicate: (filePath) =>
-      !filePath.toLowerCase().endsWith('.zst') ||
-      /^rollout-.+\.jsonl\.zst$/.test(basename(filePath)),
+    filePredicate: (filePath, rootDir) =>
+      codexHomeForArchivedDir(rootDir)
+        ? isArchivedCodexRolloutName(relative(rootDir, filePath))
+        : !filePath.toLowerCase().endsWith('.zst') ||
+          /^rollout-.+\.jsonl\.zst$/.test(basename(filePath)),
     // Managed account homes link their sessions folder to the shared one.
     dedupeRealRootDirs: true
   },
@@ -252,7 +256,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   cline: {
     rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.clineSessionsDir ?? CLINE_SESSIONS_DIR, wslHomeDirs, [
+      sessionRootDirs(options.clineSessionsDir ?? resolveClineSessionsDir(), wslHomeDirs, [
         '.cline',
         'data',
         'sessions'

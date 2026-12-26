@@ -9,14 +9,17 @@ import {
   BotGroupNewThread,
   BotGroupRenameThread,
   BotGroupReorder
-} from '../../../../shared/bots/bot-group'
-import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
+} from '../../../../shared/bots/groups/bot-group'
+import { discoverStoredBotGroups } from '../../../bots/groups/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
+import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 
 async function botGroups(runtime: OrcaRuntimeService) {
-  return (await loadBotSubsystems()).runtimeBotGroups(runtime)
+  // Room storage may create the orchestration DB synchronously.
+  const [bots] = await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
+  return bots.runtimeBotGroups(runtime)
 }
 
 /** Rooms are run by their human owner, on the desktop or a paired device. */
@@ -41,6 +44,14 @@ function assertRemoteRosterCaller(
   }
 }
 
+/** Paired callers without a desktop tab bar (phones, relayed phones) open the room tab on the host. */
+function opensRoomTabOnHost(
+  context: Pick<RpcContext, 'caller'>,
+  requested: boolean | undefined
+): boolean {
+  return requested ?? context.caller?.kind === 'paired-device'
+}
+
 export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.list',
@@ -61,7 +72,11 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
-      return { group: await groups.create(params) }
+      return {
+        group: await groups.create(params, {
+          openTab: opensRoomTabOnHost(context, params.openTab)
+        })
+      }
     }
   }),
   defineMethod({
@@ -154,7 +169,9 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
-      return groups.newThread(params.groupId)
+      return groups.newThread(params.groupId, {
+        openTab: opensRoomTabOnHost(context, params.openTab)
+      })
     }
   }),
   defineMethod({

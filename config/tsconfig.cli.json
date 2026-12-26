@@ -5,6 +5,7 @@
   "include": [
     "../src/cli/**/*",
     "../src/shared/**/*",
+    "../src/types/undici-agent-subpath.d.ts",
     "../src/shared/editor-language/monaco-language-associations.json",
     "../src/packages/process-host/src/__fixtures__/**/*",
     // Loaded by path beside its launcher, so no import reaches it.
@@ -21,6 +22,7 @@
     "../src/cli/bot-orchestration-eval/**"
   ],
   "compilerOptions": {
+    "noImplicitAny": true,
     // The CLI runs on Node 24; Node20 models synchronous ESM imports from CommonJS.
     "module": "Node20",
     "moduleResolution": "Node16",

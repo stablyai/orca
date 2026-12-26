@@ -14,7 +14,6 @@ import {
   warnStructuredAgentSessionCreateUnsupported,
   type StructuredAgentSessionCreateSupport
 } from '../../../native-chat/agent-launch/structured-agent-session-create-support'
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   resolveAgainAfterRefreshOnMissingProgram,
@@ -28,6 +27,7 @@ import {
   hostShellEnvironment,
   structuredAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
+import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -74,7 +74,16 @@ export async function observeStructuredAgentLaunch(
       ),
     refreshShellOnMiss ? refreshHostAgentBaseEnvironmentAfterMiss : undefined,
     { env: ({ env }) => env, cwd: once }
-  )
+  ).catch((error: unknown) => {
+    // cliMissing: what is here by its name is not the program, so it is missing like one never installed.
+    if (isAgentSessionPreSpawnError(error) && error.reason === 'cliMissing') {
+      return null
+    }
+    throw error
+  })
+  if (!launch) {
+    return { status: 'missing', version: null }
+  }
   return checkAgentCliVersion(
     {
       program: launch.command,
@@ -153,16 +162,19 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
   settings: LaunchEnvironmentSettings,
   cachedOnly = false
 ): Promise<Record<string, string>> {
-  return overlayEnvironmentVariables(
-    cachedOnly
-      ? structuredAgentBaseEnvironment({
-          shellEnv: await hostShellEnvironment(true),
-          policy: nativeChatShellEnvironmentPolicy(settings)
-        })
-      : await resolveHostAgentBaseEnvironment(settings),
+  const base = cachedOnly
+    ? structuredAgentBaseEnvironment({
+        shellEnv: await hostShellEnvironment(true),
+        policy: nativeChatShellEnvironmentPolicy(settings)
+      })
+    : await resolveHostAgentBaseEnvironment(settings)
+  const overlaid = overlayEnvironmentVariables(
+    base,
     structuredAgentSettingsEnv(agent, settings),
     process.platform
   )
+  inheritWindowsDiscoveryPath(base, overlaid)
+  return overlaid
 }
 
 /** What a chat start of `agent` on this host launches from, for a child that serves no chat. */

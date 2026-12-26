@@ -1,10 +1,14 @@
-import { rebindKeptStructuredAgentSessionAgent } from '../startup/structured-agent-session-kept-agent'
+import {
+  rebindKeptStructuredAgentSessionAgent,
+  retryKeptStructuredAgentSessionAgent
+} from '../startup/structured-agent-session-kept-agent'
 import {
   cancelStructuredAgentSessionTurn,
   respondToStructuredAgentSessionPrompt,
   setStructuredAgentSessionOption,
   changeStructuredAgentSessionThreadGoal
 } from '../operations/structured-agent-session-host-mutations'
+import type { ChatStopSurface } from '../operations/structured-agent-session-chat-stop'
 import { setStructuredAgentSessionTargetSelection } from '../operations/structured-agent-session-target-selection'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -12,6 +16,7 @@ import type { RemovedStatusSession } from '../observations/structured-agent-sess
 import type {
   StructuredAgentSessionCaller,
   StructuredAgentSessionHostDeps,
+  StructuredAgentSessionHostSession,
   StructuredAgentSessionConversationLifetime
 } from './structured-agent-session-host-types'
 import { readStructuredAgentSessionOptions } from '../options/structured-agent-session-options-read'
@@ -113,6 +118,7 @@ export function createStructuredAgentSessionHostMutationContext(
     joinChildClose: (sessionId) =>
       joinClosingStructuredAgentSessionChild(input.attachContext(), sessionId),
     readStopping: input.clientDelivery.readStopping,
+    readStatusSummary: input.clientDelivery.readStatusSummary,
     wakeDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
@@ -133,8 +139,9 @@ export function structuredAgentSessionMutationDelegates(
   return {
     cancel: (
       caller: StructuredAgentSessionCaller,
-      params: Parameters<typeof cancelStructuredAgentSessionTurn>[2]
-    ) => cancelStructuredAgentSessionTurn(context(), caller, params),
+      params: Parameters<typeof cancelStructuredAgentSessionTurn>[2],
+      surface?: ChatStopSurface
+    ) => cancelStructuredAgentSessionTurn(context(), caller, params, surface),
     supportsTurnInterrupt: (sessionId: string): boolean => {
       const { deps } = context()
       return structuredSessionSupportsTurnInterrupt(deps.store, deps.adapter, sessionId)
@@ -184,6 +191,18 @@ export function structuredAgentSessionMutationDelegates(
         context().conversation,
         attachContext(),
         sessionId,
+        agentStart.startStructuredAgentSessionAgentForOperation
+      ),
+    reattachKept: (
+      sessionId: string,
+      open: StructuredAgentSessionHostSession,
+      wanted: () => boolean
+    ) =>
+      retryKeptStructuredAgentSessionAgent(
+        attachContext(),
+        sessionId,
+        open,
+        wanted,
         agentStart.startStructuredAgentSessionAgentForOperation
       ),
     // Only in-process readers omit client identity.

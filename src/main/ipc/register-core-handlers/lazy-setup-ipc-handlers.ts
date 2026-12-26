@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { PREFLIGHT_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { Store } from '../../persistence/loading-store/store'
@@ -14,14 +15,7 @@ export const CLI_IPC_CHANNELS = [
   'cli:removeWsl'
 ] as const
 
-export const PREFLIGHT_IPC_CHANNELS = [
-  'preflight:check',
-  'preflight:detectAgents',
-  'preflight:zcodeInteractiveCapability',
-  'preflight:refreshAgents',
-  'preflight:detectRemoteAgents',
-  'preflight:detectRemoteWindowsTerminalCapabilities'
-] as const
+export { PREFLIGHT_IPC_CHANNELS }
 
 export const ONBOARDING_IPC_CHANNELS = [
   'onboarding:get',
@@ -39,6 +33,7 @@ export const SHELL_IPC_CHANNELS = [
   'shell:openInExternalEditor',
   'shell:openForwardedUrl',
   'shell:openUrl',
+  'shell:openMailto',
   'shell:openFilePath',
   'shell:openFileUri',
   'shell:pathsExist',
@@ -69,15 +64,19 @@ export const OAUTH_LOOPBACK_IPC_CHANNELS = [
   'oauthLoopback:cancel'
 ] as const
 
+export function registerLazyCliHandlers(): void {
+  registerLazyIpcHandleGroup(CLI_IPC_CHANNELS, async (ipc) => {
+    const { registerCliHandlers } = await import('../cli')
+    registerCliHandlers(ipc)
+  })
+}
+
 export function registerLazySetupIpcHandlers(
   store: Store,
   codexAccounts: CodexAccountService,
   keybindings?: KeybindingService
 ): void {
-  registerLazyIpcHandleGroup(CLI_IPC_CHANNELS, async (ipc) => {
-    const { registerCliHandlers } = await import('../cli')
-    registerCliHandlers(ipc)
-  })
+  registerLazyCliHandlers()
   registerLazyIpcHandleGroup(PREFLIGHT_IPC_CHANNELS, async (ipc) => {
     const { registerPreflightHandlers } = await import('../preflight/preflight')
     registerPreflightHandlers(store, ipc)

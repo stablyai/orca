@@ -6,6 +6,11 @@ import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { normalizedOmpProfile } from '../../shared/agent-launch/startup/omp-profile'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../shared/shell/launch/environment-overlay'
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import type { AcpOwnMcpServersLoader } from '../acp/launch/acp-launch-contract'
 import { acpMcpServer, type AcpMcpServerSource } from '../acp/launch/acp-mcp-server'
@@ -32,7 +37,7 @@ function stringRecord(value: unknown): Record<string, string> {
 
 async function readJsonObject(path: string): Promise<Record<string, unknown>> {
   try {
-    return record(JSON.parse(await readFile(path, 'utf8')))
+    return record(parseJsonWithoutByteOrderMark(await readFile(path, 'utf8')))
   } catch {
     // Missing or malformed: OMP skips it too.
     return {}
@@ -58,18 +63,31 @@ async function readOmpSettings(agentDir: string): Promise<Record<string, unknown
   return {}
 }
 
+/** OMP's agent folder when neither a profile nor PI_CODING_AGENT_DIR picks one. */
+export function ompDefaultAgentDir(
+  home: string,
+  env: Readonly<Record<string, string | undefined>>
+): string {
+  return join(home, readEnvironmentVariable(env, 'PI_CONFIG_DIR') || '.omp', 'agent')
+}
+
 /** OMP takes a named profile's folder, under its own home, over PI_CODING_AGENT_DIR. */
 export function ompAgentDir(env: Readonly<Record<string, string>>): string | undefined {
-  const profile = normalizedOmpProfile(env.OMP_PROFILE ?? env.PI_PROFILE)
-  return profile
-    ? join(
-        (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir(),
-        env.PI_CONFIG_DIR || '.omp',
-        'profiles',
-        profile,
-        'agent'
-      )
-    : env.PI_CODING_AGENT_DIR
+  const piProfile = readEnvironmentVariable(env, 'PI_PROFILE')
+  const profile = normalizedOmpProfile(readEnvironmentVariable(env, 'OMP_PROFILE') ?? piProfile)
+  const home =
+    readEnvironmentVariable(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') || homedir()
+  const profileAgentDir = (name: string): string =>
+    join(home, readEnvironmentVariable(env, 'PI_CONFIG_DIR') || '.omp', 'profiles', name, 'agent')
+  if (profile) {
+    return profileAgentDir(profile)
+  }
+  const agentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR')
+  const inheritedProfile = normalizedOmpProfile(piProfile)
+  // OMP ignores a folder a parent run derived from the PI_PROFILE that OMP_PROFILE now overrides.
+  return inheritedProfile && agentDir === profileAgentDir(inheritedProfile)
+    ? ompDefaultAgentDir(home, env)
+    : agentDir
 }
 
 /** OMP's string forms of `enabled`; anything else counts as unset. */
@@ -160,7 +178,11 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
   const disabled = new Set(strings(user.disabledServers))
   const forced = new Set(strings(user.enabledServers))
   // OMP points PI_CODING_AGENT_DIR at a named profile's folder before it reads these files.
-  const expansionEnv = { ...env, PI_CODING_AGENT_DIR: agentDir }
+  const expansionEnv = overlayEnvironmentVariables(
+    env,
+    { PI_CODING_AGENT_DIR: agentDir },
+    process.platform
+  )
   const claimed = new Set<string>()
   const servers: McpServer[] = []
   // OMP's order: project files before user files, and the first entry of a name owns it.

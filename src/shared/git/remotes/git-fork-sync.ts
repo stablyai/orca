@@ -1,9 +1,9 @@
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
 } from '../../process-observation/process-output-field-scanner'
-import { normalizeGitHubRemoteHost } from './git-remote-host-alias'
+import { fetchDespiteSubmoduleFailure } from '../fetch/git-fetch-submodule-failure'
+import { foldGitHubWwwRemoteHost } from './git-remote-host-alias'
 import { parseGitRemoteFetchUrls } from './git-remote-url-index'
 import {
   normalizeGitRemoteUrl,
@@ -11,6 +11,7 @@ import {
   type GitRemoteKeyParts
 } from './git-remote-identity'
 import { getPublicForgeProviderForHost } from './public-forge-host'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export type ForkSyncMode = 'ask' | 'safe-auto' | 'off'
 
@@ -88,7 +89,7 @@ export function validateGitForkSyncExpectedUpstream(
     }
     return null
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('Invalid expected upstream.')
   }
   const owner = typeof value.owner === 'string' ? value.owner.trim() : ''
@@ -102,7 +103,7 @@ export function validateGitForkSyncExpectedUpstream(
 
 function forkRemoteKey(key: string | null): GitRemoteKeyParts | null {
   // The shared normalizer keeps an uppercase `.GIT`, which git hosts accept like `.git`.
-  return splitGitRemoteKey(key?.replace(/\.git$/i, ''), normalizeGitHubRemoteHost)
+  return splitGitRemoteKey(key?.replace(/\.git$/i, ''), foldGitHubWwwRemoteHost)
 }
 
 function expectedForkRemoteKey({
@@ -127,14 +128,17 @@ async function fetchRemoteBranch(
   branchName: string
 ): Promise<boolean> {
   try {
-    await runGit([
-      'fetch',
-      '--no-tags',
-      '--prune',
-      '--end-of-options',
-      remote,
-      `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
-    ])
+    await fetchDespiteSubmoduleFailure(
+      [
+        'fetch',
+        '--no-tags',
+        '--prune',
+        '--end-of-options',
+        remote,
+        `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
+      ],
+      runGit
+    )
     return true
   } catch {
     return false
@@ -192,7 +196,7 @@ async function isExpectedForkUpstream(
   // Saved hosts are resolved, so an SSH config alias is compared by the HostName it expands to.
   const effectiveHost = async (remote: ForkRemote): Promise<string> => {
     const resolved = await resolveSshHost?.(remote.url)
-    return resolved ? normalizeGitHubRemoteHost(resolved) : remote.host
+    return resolved ? foldGitHubWwwRemoteHost(resolved) : remote.host
   }
   let upstreamHost: Promise<string> | undefined
   const upstreamMatches = async (target: GitRemoteKeyParts): Promise<boolean> => {

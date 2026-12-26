@@ -11,7 +11,7 @@ import {
   type ClaudeAccountRecipe
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
+import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import { proveAgentSessionOwner } from './agent-session-lease-transitions'
 
 /** Discriminated execution-account proof constructed below acquire from the winning connection. */
@@ -19,6 +19,8 @@ export type AgentSessionLaunchAccountProof =
   | {
       kind: 'kept'
       accountAcquisitionGeneration?: string
+      /** Proven saved-account key from a kept process's launch note (e.g. agy). */
+      keptAccountKey?: string
     }
   | {
       kind: 'fresh'

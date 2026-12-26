@@ -3,7 +3,15 @@ import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { nativeChatNoticeCopy } from '../../transcript/notices/native-chat-notice-copy'
+import { ORCA_SENDER } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { tookOverLabel } from '../../../../../../src/shared/native-chat/took-over-notice'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
+import { structuralValuesEqual } from '../../../../../../src/shared/collections/structural-value-equality'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
   type AgentSessionQueuedMessage
@@ -20,9 +28,13 @@ import {
 export type MobileQueuedMessageCard = QueuedMessageCard & {
   /** The text, or for a card of images alone, the image's name or their count. */
   line: string
+  /** Orca or an automation, above the line; empty when the line itself says it. */
+  sender?: string
   needsAttention: boolean
   // Leave plain waits uncaptioned; the question or queue-pause row already explains the hold.
   caption: string | null
+  /** Set on the switch that only this chat's background commands hold. */
+  stopCommands?: { consent: object; request: () => Promise<boolean> }
 }
 
 function queuedMessageCardCaption(
@@ -80,6 +92,27 @@ function queuedMessageCardCaption(
   }
 }
 
+function queuedMessageCardWords(card: QueuedMessageCard, t: Translate) {
+  const line =
+    card.orca === 'bot-created'
+      ? nativeChatNoticeCopy(t).botCreated
+      : card.orca === 'took-over' && card.text
+        ? tookOverLabel(card.text)
+        : queuedMessageCardLine({
+            ...card,
+            displayText: stripSentImagePromptMarkers(
+              card.displayText ?? card.text,
+              card.images?.length ?? 0
+            )
+          })
+  const sender = card.automationRun
+    ? t('session.queuedMessageCardRow.automation', 'Automation')
+    : card.orca
+      ? ORCA_SENDER
+      : ''
+  return { line: line || sender, sender: line && sender }
+}
+
 export function mobileQueuedMessageCards(
   queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined,
   submissions: readonly AgentJournalSubmission[],
@@ -97,13 +130,7 @@ export function mobileQueuedMessageCards(
 ): MobileQueuedMessageCard[] {
   return projectQueuedMessageCards(queuedMessages, submissions, facts).map((card) => ({
     ...card,
-    line: queuedMessageCardLine({
-      ...card,
-      displayText: stripSentImagePromptMarkers(
-        card.displayText ?? card.text,
-        card.images?.length ?? 0
-      )
-    }),
+    ...queuedMessageCardWords(card, t),
     needsAttention: queuedMessageCardNeedsAttention(card),
     caption: queuedMessageCardCaption(
       card,
@@ -114,4 +141,16 @@ export function mobileQueuedMessageCards(
       facts.agentWorking === true
     )
   }))
+}
+
+const NO_FACTS: readonly AgentSessionFailureFact[] = []
+
+/** A returned card's caption reads the transcript: streamed text keeps the same facts, so the cards stay. */
+export function createStatedFailureFacts() {
+  let last = NO_FACTS
+  return (items: readonly AgentJournalRenderItem[] | undefined) => {
+    const next = items ? agentSessionVisibleFailureFacts(items) : NO_FACTS
+    last = structuralValuesEqual(next, last) ? last : next
+    return last
+  }
 }
