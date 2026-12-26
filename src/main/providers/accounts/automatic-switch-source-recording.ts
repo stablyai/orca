@@ -120,8 +120,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
   }
 ): Promise<T> {
   const handled = readAutomaticAccountSwitchHandledCuts(deps.settings(), provider)
-  const explicitUpdates: Record<string, number> = {}
-  const guessedUpdates: Record<string, number> = {}
+  const upd = codec.emptyCooldownUpdates()
   const skippedHomes = new Map<string, boolean>()
   const ready: [AutomaticAccountSwitchCut, string, string][] = []
   for (const entry of cuts) {
@@ -151,7 +150,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
     ready.push([entry, key, cutId])
   }
   // Recheck synchronously after awaits so a concurrent turn completion cannot be overwritten.
-  const [cur, upd] = [deps.settings(), { explicit: explicitUpdates, guessed: guessedUpdates }]
+  const cur = deps.settings()
   const roster = provider === 'claude' ? cur.claudeManagedAccounts : cur.codexManagedAccounts
   const [live, liveH] = [roster ?? accounts, readAutomaticAccountSwitchHandledCuts(cur, provider)]
   const renewed = renewals(liveH)
@@ -167,23 +166,17 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
       codec.mergeCooldownUpdates(upd, cutMarks(provider, payer, e.cut, now, renewed))
     }
   }
-  const guessedEntries = Object.entries(guessedUpdates)
+  const guessedEntries = Object.entries(upd.guessed)
   if (guessedEntries.length > 0) {
     const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
     const recovered = createProviderRecoveryCheck(provider, obs, now, deps.hasRecoveredAfter)
     for (const [k, u] of guessedEntries) {
       if (recovered(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
-        delete guessedUpdates[k]
+        delete upd.guessed[k]
       }
     }
   }
-  const patch = applyManagedCooldownUpdates(
-    deps.settings(),
-    provider,
-    explicitUpdates,
-    guessedUpdates,
-    now
-  )
+  const patch = applyManagedCooldownUpdates(cur, provider, upd, now)
   if (patch) {
     deps.saveState(patch)
   }
@@ -289,14 +282,15 @@ export function pruneRemovedAgyCooldownsOnStore(
 export function nextManagedSwitchState(
   before: AccountSwitchSettings,
   p: OrderedAccountProvider,
-  cd: { explicit: Record<string, number>; guessed: Record<string, number> },
+  cd: codec.CooldownUpdates,
   handledIds: readonly string[],
   at: number,
   renewed: readonly string[] = []
 ) {
-  const marks = applyManagedCooldownUpdates(before, p, cd.explicit, cd.guessed, at, true)!
+  const marks = applyManagedCooldownUpdates(before, p, cd, at, true)!
   const ids = renewed.map((key) => {
     delete marks.accountCooldowns[p]![key]
+    delete marks.accountFallbackCooldowns[p]![key]
     return `renewed:${at}:${recoveryTrackerKey(p, key)}:${before.accountCooldowns![p]![key]}`
   })
   const h = nextAutomaticAccountSwitchState(before, p, undefined, 0, [...handledIds, ...ids], at)
