@@ -156,6 +156,7 @@ export function computeRenderedSidebarRows(
   // The mounted list's notice inputs: their rows decide which host sections exist.
   const noticeInputs = {
     repos: visibleRepos,
+    allRepos: state.repos,
     detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
     filterRepoIds: getExternalWorktreeNoticeFilterRepoIds(effectiveFilterRepoIds, effectiveRepos),
     settings: state.settings,

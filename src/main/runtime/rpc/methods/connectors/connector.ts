@@ -19,16 +19,16 @@ import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
-import { CONNECTOR_ACT_METHOD } from '../connector-act'
+import { CONNECTOR_ACT_METHOD } from './connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
 import {
   connectorAcknowledgement,
   observeSlackAction
 } from '../../../../external-conversations/connector-acknowledgement'
-import { CONNECTOR_REACT_METHOD } from '../connector-react'
-import { CONNECTOR_TURN_ASKER_METHOD } from '../connector-turn-asker'
+import { CONNECTOR_REACT_METHOD } from './connector-react'
+import { CONNECTOR_TURN_ASKER_METHOD } from './connector-turn-asker'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from './connector-leave-thread'
 import { splitSlackHtmlReply } from '../../../../../shared/connectors/slack-html-reply'
 import type { ConnectorCloudFeature } from '../../../../../shared/connector-cloud-features'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
@@ -43,8 +43,8 @@ import {
 import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
 import { postToOwner } from '../../../../local-connectors/post-to-owner'
 import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
-import { namedOrCallerBot } from '../bots-caller-bot'
-import { localTextOnlyRefusal } from '../connector-act-error'
+import { namedOrCallerBot } from '../bots/access/caller-bot'
+import { localTextOnlyRefusal } from './connector-act-error'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
