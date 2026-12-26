@@ -147,6 +147,7 @@
         "administratorDocumentation": "阅读指南",
         "administratorLabel": "管理员模式",
         "administratorScope": "Orca 应用的权限，现有终端可能有所不同",
+        "wslHostNote": "如需在 WSL 中工作，请使用 WSL 主机上的项目",
         "administratorSearchDescription": "查看 Orca 的 Windows 权限，或通过管理员批准进行重启",
         "administratorStatus": "管理员",
         "cancelAdministratorRestart": "取消",
@@ -730,7 +731,8 @@
       "reasoningEffort": "推理强度",
       "search": {
         "duration": "持续时间"
-      }
+      },
+      "runtimeWhere": "选择 Orca 在哪里查找并启动智能体"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",
@@ -893,7 +895,8 @@
       "iconPickErrors": {
         "notPng": "仓库图标必须是 PNG 文件",
         "tooLarge": "仓库图标图片不得超过 256 KB"
-      }
+      },
+      "projectRuntimeWhere": "选择此项目的终端和智能体在哪里运行"
     },
     "editor": {
       "remoteJsonSchemas": "下载 JSON Schema",
@@ -2395,6 +2398,16 @@
           "cards": "卡片",
           "bots": "机器人",
           "items": "事项"
+        }
+      },
+      "shallowCloneRepack": {
+        "title": "整理浅克隆中的 Git 存储",
+        "description": "当只含部分历史的克隆积累了过多 Git pack 文件时将其合并，让 Git 保持快速。Orca 已对完整克隆执行此操作。需要 Git 2.56 或更高版本",
+        "kw": {
+          "git": "git",
+          "repack": "repack",
+          "maintenance": "维护",
+          "disk": "磁盘"
         }
       },
       "macTerminalHostIdentity": {
@@ -5807,6 +5820,7 @@
             "startOnActiveAccount": "使用当前账户启动",
             "retry": "重试",
             "retrying": "正在重试…",
+            "wslStartRetryHint": "WSL 响应时间过长。WSL 就绪后，点击“重试”会重新启动此终端，并运行仍在等待的命令（如有）。",
             "retryUnavailable": "暂时无法重新连接，请稍后重试",
             "ownerUnaskedDaemon": "较旧的终端服务可能仍在运行此终端，因此 Orca 没有启动第二个副本。请退出并重新打开 Orca 以尝试重新连接。",
             "retryStillHeld": "仍被保留。请退出并重新打开 Orca。",
@@ -5839,7 +5853,8 @@
             "inputClosedDetail": "其中的程序可能仍在运行，但输入已无法传递到该程序。重新启动会结束该程序并在此打开一个新终端",
             "dismiss": "关闭",
             "close": "关闭",
-            "restart": "重新启动"
+            "restart": "重新启动",
+            "inputClosedRestart": "重新启动"
           },
           "TerminalPane": {
             "ac112e9036": "删除标题",
@@ -7279,7 +7294,8 @@
               "33d38e2177": "输出",
               "c2d7b23d57": "输入",
               "9d166247ee": "缓存写入",
-              "cc28cb965e": "缓存读取"
+              "cc28cb965e": "缓存读取",
+              "throughDate": "截至 {{date}}"
             }
           }
         },
@@ -9300,6 +9316,7 @@
           "placeholder": "选择发行版",
           "stoppedHint": "{{value0}} 已停止，添加后会自动启动",
           "unverifiableHint": "WSL 没有报告 {{value0}} 是否正在运行。添加时会按需启动它",
+          "descriptionOffline": "Git、文件和终端在 Linux 中原生运行。从 Windows 打开的 WSL 项目会保持离线，直到你在其项目菜单中选择“移到 … 主机”",
           "addingHint": "正在发行版中安装并启动 Orca 服务器，首次可能需要一分钟",
           "adding": "正在设置…",
           "startAndAdd": "启动并添加",
@@ -16640,6 +16657,11 @@
                 "sendComment": "发送",
                 "commentingRequiresGitHubPrTarget": "发表评论需要指定 GitHub PR 的目标仓库",
                 "selectWorkspaceBeforeAiAction": "启动 AI 操作前请选择工作区",
+                "commentLaunchStillFinishing": "上一次针对评论的启动尚未完成",
+                "commentsStillLoading": "评论仍在加载中",
+                "openReviewBeforeAiAction": "请先打开 PR 或 MR，再启动 AI 操作",
+                "openGitHubPrBeforeResolvingComments": "请先打开 GitHub PR，再解决评论",
+                "openGitLabMrBeforeResolvingComments": "请先打开 GitLab MR，再解决评论",
                 "operation": {
                   "rebase": "变基",
                   "merge": "合并",
@@ -23190,7 +23212,11 @@
         "tooLongToSaveQuoted": "内容太长，无法保存。请缩短内容或移除引用。",
         "sendAll": "全部发送",
         "queuedCount_one": "{{count}} 条排队中",
-        "switchesTo": "将切换到 {{agent}}"
+        "switchesTo": "将切换到 {{agent}}",
+        "stopCommands": "停止所有命令以切换到 {{agent}}",
+        "stopCommandsTitle": "停止所有 {{from}} 后台命令，以便此聊天切换到 {{agent}}？",
+        "stopCommandsWarning": "这包括 Codex 处理请求时正在运行的所有命令，即使是你确认之后才启动的命令。开发服务器可能会停止，且不会自动重启。你的消息仍会保留在队列中",
+        "stopCommandsConfirm": "停止所有命令"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -23208,7 +23234,9 @@
         "startToSend": "请启动 {{distro}} 后再发送",
         "startDistro": "启动 {{distro}}",
         "connecting": "正在连接到 {{distro}}…",
-        "startFailed": "无法启动 {{distro}}，请在“设置 → 远程 Orca 服务器”中查看"
+        "startFailed": "无法启动 {{distro}}，请在“设置 → 远程 Orca 服务器”中查看",
+        "startFailedTitle": "无法启动 {{distro}}",
+        "startFailedNext": "请在“设置 → 远程 Orca 服务器”中查看"
       },
       "interruptedContinue": {
         "continue": "继续",
@@ -24629,6 +24657,7 @@
           "couldntCheck": "无法检查更改",
           "unreachableReconnectOnly": "无法连接到 {{host}}。请重新连接后再删除。",
           "uncommittedFiles_one": "{{count}} 个未提交的文件",
+          "wslNotRunning": "{{distro}} 未运行，因此未检查其 Git 状态。",
           "wslStopped": "WSL 发行版不可用时，无法检查其 Git 状态。"
         },
         "group": {
@@ -24695,6 +24724,7 @@
         "unsavedEdits": {
           "discarded_one": "{{count}} 个文件中未保存的编辑将被放弃：",
           "discarded_other": "{{count}} 个文件中未保存的编辑将被放弃：",
+          "discardedWithServer_one": "此主机上 {{count}} 个文件中未保存的编辑将被放弃",
           "discardedWithServer_other": "此主机上 {{count}} 个文件中未保存的编辑将被放弃",
           "moreFiles": "及另外 {{value}} 个",
           "blocked_one": "请先保存或关闭 {{name}} 中 {{count}} 个未保存的文件",
@@ -24786,6 +24816,10 @@
       "copyPreviousDraft": "复制上一次的聊天草稿"
     },
     "onboarding": {
+      "wslHost": {
+        "title": "在 WSL 中工作？",
+        "description": "将你的发行版添加为主机，之后 Git、文件和终端都会在该发行版内运行"
+      },
       "flow": {
         "stepTooltip": {
           "agent": "默认智能体",
@@ -25440,6 +25474,7 @@
           "unpushedCommits": "未推送的提交",
           "ignoredFiles": "被忽略的文件",
           "gitUnknown": "无法读取 Git 状态",
+          "wslStopped": "WSL 发行版未运行",
           "archiveUnavailable": "无法归档",
           "archiveScript": "有归档脚本",
           "removing": "正在移除中",
@@ -27842,6 +27877,8 @@
     "remoteError": {
       "forcePushDestinationUnverified": "请设置上游分支或明确选择推送目标，然后刷新并检查远程分支",
       "forcePushDestinationChanged": "推送目标已更改。请刷新并检查远程分支",
+      "networkError": "网络错误，请检查网络连接",
+      "noUpstream": "分支没有上游分支，请先发布分支",
       "trackingIncomplete": "推送成功。再次推送前，请检查此分支的上游设置。",
       "submodule": {
         "namedRemoteChanged": "子模块“{{name}}”有远程更改。请在子模块内拉取后重试",
@@ -30398,6 +30435,7 @@
       "blockedOtherRepo": "{{path}}（文件夹中现在是另一仓库的工作树）",
       "blockedWindowsGit": "只有所有工作树都可修复时才能继续。以下工作树无法修复：{{list}}。若工作树的文件夹已不存在，请在项目目录中用 Git for Windows 执行 git worktree remove --force，命令后加上该工作树路径。其他情况请在同一目录查看 git worktree list 的输出。然后再次选择“修复”。",
       "blockedWslGit": "只有所有工作树都可修复时才能继续。以下工作树无法修复：{{list}}。若工作树的文件夹已不存在，请在 WSL 的项目目录中执行 git worktree remove --force，命令后加上该工作树路径。其他情况请在同一目录查看 git worktree list 的输出。然后再次选择“修复”。",
+      "recordsUnreadable": "Orca 无法读取此仓库位于 {{path}} 的工作树记录。请确认该文件夹可以访问，然后再次选择“修复”",
       "partial": "部分工作树链接已修复，但以下链接未修复：{{paths}}。请再次选择“修复”。",
       "done": "工作树链接已修复。",
       "failed": "Orca 无法修复这些工作树。未删除任何内容。请用 git worktree list 检查后重试。"
@@ -30507,7 +30545,9 @@
       "nothingMovable": "这些项目暂时都无法移到 {{distro}} 主机。每个项目都会说明原因",
       "unsavedTextNotKept": "未移动任何内容，因为移动无法保留以下文件中未保存的更改。请保存或撤销这些更改，然后重试。如果文件未打开，请重新打开你编辑它时所用的更改视图，例如“所有更改”。重启 Orca 后也可以移动，但可能会丢弃这些更改。",
       "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试",
-      "windowNotPaused": "未移动任何内容，因为 Orca 无法暂停其窗口“{{window}}”。请重试。如果问题持续出现，请先关闭该窗口"
+      "windowNotPaused": "未移动任何内容，因为 Orca 无法暂停其窗口“{{window}}”。请重试。如果问题持续出现，请先关闭该窗口",
+      "distroReplaced": "自 Orca 上次使用以来，{{distro}} 已被替换、恢复或重新导入，因此未移动任何内容。如需按其当前状态继续，请在设置中对 {{distro}} 主机选择“移到主机”",
+      "distroUnverified": "Orca 无法通过 Windows 确认 {{distro}} 是否仍是同一个发行版，因此未移动任何内容。请重试"
     },
     "step": {
       "preparing": "准备中",
@@ -30627,6 +30667,8 @@
       },
       "earlierMoveWaitsForText": "之前一次移到 {{distro}} 主机的操作正在等待未保存的更改。请保存或撤销你未保存的更改。如果文件未打开，请重新打开你编辑它时所用的更改视图，例如“所有更改”。",
       "unsavedTextNotKept": "未移动任何内容，因为移动无法保留部分未保存的更改。请保存或撤销你未保存的更改。如果文件未打开，请重新打开你编辑它时所用的更改视图，例如“所有更改”。",
+      "finishedEarlierMove": "Orca 已完成之前向 {{distro}} 主机的移动。选择“重新检查”即可立即移动剩余项目",
+      "distroReplacedOrImported": "自 Orca 上次使用以来，{{distro}} 已被替换、恢复或重新导入。如果这就是你要用的发行版，请选择“移到主机”，你的项目将在那里继续。如果不是，请从 Orca 中移除该主机。发行版中的内容不会被删除",
       "autoLeftBehindNotice": "部分 {{distro}} 项目留在此电脑上。",
       "autoMovedNoticeSkipped_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
       "autoMovedNoticeSkipped_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
@@ -30713,6 +30755,7 @@
       "open": "打开",
       "later": "稍后",
       "hide": "不再显示",
+      "handedOver_one": "{{count}} 处编辑现已位于 WSL 主机上其所属的工作区中。如果在那里看不到，请重启 Orca",
       "handedOver_other": "{{count}} 处编辑现已位于 WSL 主机上其所属的工作区中。如果在那里看不到，请重启 Orca"
     },
     "leftOut": {
@@ -35647,7 +35690,8 @@
       "notWindowsDrive": "此项目的某个文件夹不在 Windows 驱动器上",
       "gitMissing": "未安装 Git for Windows，请从 git-scm.com 安装，然后重试",
       "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。选择“Repair”可将它们改为指向 Windows 路径。之后，WSL 终端中的 git 将无法使用这些工作区，就像无法使用 Git for Windows 创建的工作区一样。也可以移除这些工作区，或让此项目继续使用 WSL Git",
-      "worktreeFolder": "此项目的新工作区被设置为创建在 WSL 内，请先在此项目的设置中选择一个位于 Windows 驱动器上的文件夹"
+      "worktreeFolder": "此项目的新工作区被设置为创建在 WSL 内，请先在此项目的设置中选择一个位于 Windows 驱动器上的文件夹",
+      "worktreeLinksUnreadable": "Orca 无法读取此仓库位于 {{path}} 的工作树记录，因此未进行转换。请确认该文件夹可以访问，然后重试"
     },
     "legacyDescription": "Orca 在 Windows 上为此项目运行 Git，但工作区命令会在 {{distro}} 中运行。请为全部操作选择同一套 Git；终端和智能体将保留在 {{distro}} 中。",
     "useWslGit": "使用 WSL Git"
@@ -35661,7 +35705,8 @@
       "useWindows": "使用 Windows",
       "dontAskAgain": "不再询问",
       "movedWorkspace": "{{name}} 在 {{from}} 中的工作区里的智能体将使用 {{to}} 的配置启动；其终端仍在 {{from}} 中启动。",
-      "movedWorkspaceFix": "如果不希望这样，请先在设置中将该项目设为 Windows 或它自己的发行版。"
+      "movedWorkspaceFix": "如果不希望这样，请先在设置中将该项目设为 Windows 或它自己的发行版。",
+      "existingKeep": "现有项目将保持当前使用的运行时"
     },
     "project": {
       "title": "在 Windows 上运行 {{name}}",

@@ -5805,6 +5805,7 @@
             "startOnActiveAccount": "アクティブなアカウントで開始",
             "retry": "再試行",
             "retrying": "再試行中…",
+            "wslStartRetryHint": "WSL の応答に時間がかかりすぎました。WSL の準備ができたら、「再試行」でこのターミナルをもう一度起動し、待機中のコマンドがあれば実行します。",
             "retryUnavailable": "再試行してもまだ再接続できませんでした。しばらくしてからもう一度お試しください。",
             "ownerUnaskedDaemon": "古いターミナルサービスがまだこのターミナルを実行している可能性があるため、Orca は 2 つ目のインスタンスを起動しませんでした。再接続を試すには、Orca を終了してから再度開いてください。",
             "retryStillHeld": "まだ占有されています。Orca を終了してから再度開いてください。",
@@ -5837,7 +5838,8 @@
             "inputClosedDetail": "プログラムはまだ実行中の可能性がありますが、入力はもう届きません。再起動するとそのプログラムが終了し、ここに新しいターミナルが開きます。",
             "dismiss": "閉じる",
             "close": "閉じる",
-            "restart": "再起動"
+            "restart": "再起動",
+            "inputClosedRestart": "再起動"
           },
           "TerminalPane": {
             "ac112e9036": "タイトルを削除",
@@ -24737,6 +24739,7 @@
           "couldntCheck": "変更を確認できませんでした",
           "unreachableReconnectOnly": "{{host}} に接続できません。削除するには再接続してください。",
           "uncommittedFiles_one": "未コミットのファイル {{count}} 個",
+          "wslNotRunning": "{{distro}} が実行されていないため、Git の状態は確認されていません。",
           "wslStopped": "WSL ディストリビューションを利用できないため、Git の状態を確認できません。"
         },
         "group": {
@@ -25467,6 +25470,7 @@
           "archiveScript": "アーカイブスクリプトあり",
           "archiveUnavailable": "アーカイブを利用できません",
           "gitUnknown": "Git の状態を読み取れませんでした",
+          "wslStopped": "WSL ディストリビューションが実行されていません",
           "ignoredFiles": "Git の無視対象ファイル",
           "noRuleMatched": "一致するルールなし",
           "notRemovable": "メインワークスペースまたはフォルダープロジェクト",

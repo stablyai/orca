@@ -131,7 +131,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     cwd?: string,
     passiveWslRestore?: boolean,
     connectionId?: string | null
-  ): Promise<void> | void =>
+  ): ReturnType<typeof assertWorkspaceAcceptsNewPtyImpl> =>
     assertWorkspaceAcceptsNewPtyImpl(
       store,
       worktreeId,
