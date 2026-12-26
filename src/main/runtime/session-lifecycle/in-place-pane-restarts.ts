@@ -1,3 +1,4 @@
+import { isHostStoppingOrShuttingDown } from '../../host/host-shutdown-state'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
@@ -58,6 +59,7 @@ export class InPlacePaneRestarts {
       session,
       beforeStop
     )
+    let restorable = false
     this.admission.restarting.add(key)
     try {
       const starter = restoredPanes.paneStarter()
@@ -86,7 +88,10 @@ export class InPlacePaneRestarts {
       const resumeRecord = await resume.sleepResumeRecords
         .capture(pty.worktreeId, new Set([ptyId]))
         .catch(() => null)
-      if (manual && !retainManualResume(resumeRecord, pty, attempt.paneKey, session)) {
+      restorable =
+        !!(manual || session.sameAccount) &&
+        retainManualResume(resumeRecord, pty, attempt.paneKey, session)
+      if (manual && !restorable) {
         return attempt.refuse('resume_conflict')
       }
       const history = await this.restartHistory(ptyId, !!manual)
@@ -124,6 +129,7 @@ export class InPlacePaneRestarts {
         )
         releaseRestart = stop.release
         attempt.stopped = stop.stopped
+        restorable &&= stop.ok && !stop.keptOldAccount
         if (!stop.ok) {
           attempt.settleFailure(false)
           return stop.stopped ? await leaveSlept() : attempt.stopRefused(stop.refusal)
@@ -162,8 +168,8 @@ export class InPlacePaneRestarts {
         attempt.settleFailure(attempt.dispatched)
         return await leaveSlept()
       } catch (error) {
-        const startedNothing = paneStartRejected(error, !!manual && !attempt.committed)
-        attempt.settleFailure(attempt.dispatched && !startedNothing, error)
+        attempt.dispatched &&= !paneStartRejected(error, !!manual && !attempt.committed)
+        attempt.settleFailure(attempt.dispatched, error)
         warnRestartFailed(ptyId, error)
         if (manual && !manual.stopBegan) {
           return attempt.refuse('preflight_failed')
@@ -190,6 +196,12 @@ export class InPlacePaneRestarts {
     } finally {
       this.admission.restarting.delete(key)
       attempt.releasePane()
+      if (restorable && attempt.stopped && !attempt.dispatched && !isHostStoppingOrShuttingDown()) {
+        await restoredPanes.ensureRestoredPaneStarted(paneRef).catch(() =>
+          // A failed background start must leave the next ordinary open free to retry.
+          this.deps.records.paneStarts.showRestored(attempt.paneKey, 'clear')
+        )
+      }
     }
   }
 
