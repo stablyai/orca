@@ -104,10 +104,12 @@ export default function AiVaultPanel({
     sort,
     searchSort,
     group,
+    sessionKind,
     hideEmptySessions,
     sessionLimit,
     setSort,
     setSearchSort,
+    setSessionKind,
     setGroup,
     setHideEmptySessions,
     setSessionLimit,
@@ -233,6 +235,7 @@ export default function AiVaultPanel({
   const viewAdjustmentCount = countAiVaultViewAdjustments({
     agents,
     group,
+    sessionKind,
     hideEmptySessions: alwaysHideEmptySessions
       ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
       : hideEmptySessions,
@@ -249,6 +252,7 @@ export default function AiVaultPanel({
     sessionProjectById,
     projectLabelByKey,
     hideEmptySessions,
+    sessionKind,
     alwaysHideEmptySessions,
     searchHits,
     titleFallback,
@@ -318,6 +322,8 @@ export default function AiVaultPanel({
         onExecutionHostScopeChange={onExecutionHostScopeChange}
         onAgentEnabledChange={setAgentEnabled}
         onAllAgentsEnabledChange={setAllAgentsEnabled}
+        sessionKind={sessionKind}
+        onSessionKindChange={setSessionKind}
         onGroupChange={setGroup}
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}

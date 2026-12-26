@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   AiVaultAgent,
+  AiVaultSessionKind,
   AiVaultGroup,
   AiVaultScope
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -24,6 +25,7 @@ type AiVaultPanelHeaderProps = {
   executionHostScope: ExecutionHostScope
   hostScopeOptions: readonly AiVaultHostScopeOption[]
   agents: readonly AiVaultAgent[]
+  sessionKind: AiVaultSessionKind
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
@@ -37,6 +39,7 @@ type AiVaultPanelHeaderProps = {
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
   onAgentEnabledChange: (agent: AiVaultAgent, enabled: boolean) => void
   onAllAgentsEnabledChange: (enabled: boolean) => void
+  onSessionKindChange: (kind: AiVaultSessionKind) => void
   onGroupChange: (group: AiVaultGroup) => void
   /** Omitted when the list ignores the empty-session setting. */
   onHideEmptySessionsChange?: (hideEmptySessions: boolean) => void
@@ -68,6 +71,8 @@ export function AiVaultPanelHeader({
   onExecutionHostScopeChange,
   onAgentEnabledChange,
   onAllAgentsEnabledChange,
+  sessionKind,
+  onSessionKindChange,
   onGroupChange,
   onHideEmptySessionsChange,
   onSessionLimitChange,
@@ -109,6 +114,8 @@ export function AiVaultPanelHeader({
           <VaultViewMenu
             searching={searching}
             agents={agents}
+            sessionKind={sessionKind}
+            onSessionKindChange={onSessionKindChange}
             group={group}
             hideEmptySessions={hideEmptySessions}
             sessionLimit={sessionLimit}

@@ -64,6 +64,13 @@ export function SessionMetadata({
         {/* Most finished panes are done; reserve dots for live attention states. */}
         {liveState && liveState !== 'done' ? <AgentStateDot state={liveState} /> : null}
         <span className="min-w-0 shrink-[2] truncate">{agentLabel(session.agent)}</span>
+        {session.subagentSource ? (
+          <Badge variant="outline" className="shrink-0">
+            {session.subagentSource === 'orca'
+              ? t('aiVault.orcaWorker', 'Orca worker')
+              : t('aiVault.codexSubagent', 'Sub-agent')}
+          </Badge>
+        ) : null}
         {sourceHostLabel ? (
           <WorktreeHostContextBadge
             label={sourceHostLabel}

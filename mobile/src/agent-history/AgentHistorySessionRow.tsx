@@ -48,6 +48,13 @@ function SessionRow({
       : count === 1
         ? t('agentHistory.sessionHistoryList.messages_one', '{{count}} message', { count })
         : t('agentHistory.sessionHistoryList.messages_other', '{{count}} messages', { count })
+  const source =
+    session.subagentSource === 'orca'
+      ? t('agentHistory.sessionHistoryList.orcaWorker', 'Orca worker')
+      : session.subagentSource === 'codex'
+        ? t('agentHistory.sessionHistoryList.subagent', 'Sub-agent')
+        : null
+  const title = card.forked ? mobileForkAccessibleName(card.title, t) : card.title
   const detail =
     card.lastMessage || (messages ? `${card.agentLabel} · ${messages}` : card.agentLabel)
   const here = showCurrentWorktreeBadge && card.isCurrentWorktree
@@ -79,7 +86,7 @@ function SessionRow({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled, busy }}
-      accessibilityLabel={card.forked ? mobileForkAccessibleName(card.title, t) : card.title}
+      accessibilityLabel={source ? `${title}, ${source}` : title}
       accessibilityHint={action}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
@@ -98,6 +105,7 @@ function SessionRow({
           ) : null}
         </View>
         <Text style={styles.detail} numberOfLines={1}>
+          {source ? `${source} · ` : null}
           {here ? (
             <Text style={styles.here}>
               {t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')}

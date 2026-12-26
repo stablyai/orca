@@ -15,7 +15,10 @@ import {
   timestampIso,
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
-import { addDecodedSessionMessage } from '../../parsing/session-scanner-messages'
+import {
+  addDecodedSessionMessage,
+  recordSessionOpening
+} from '../../parsing/session-scanner-messages'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { extractFullFirstUserPromptText } from '../../prompts/session-scanner-first-user-prompt'
 import { readOpenCodeDatabase } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
@@ -210,7 +213,7 @@ export function populatePreviewMetadata(args: {
 }): void {
   const { accumulator, decodeRow } = args
   const { header, floorClause, floorParams, messageCount } = args.visible
-  if (!accumulator.title || args.fullFirstUserPrompt) {
+  if (messageCount > 0) {
     const userRows = timedSqliteStatement(args.onSnapshot, () =>
       args.db
         .prepare(
@@ -233,7 +236,8 @@ export function populatePreviewMetadata(args: {
         promptCaptured = true
       }
       // A prompt whose text normalizes away (harness markup) must not end the title search.
-      accumulator.title ??= normalizeTitleText(joined)
+      const task = recordSessionOpening(accumulator, joined)
+      accumulator.title ??= task ?? normalizeTitleText(joined)
       if (accumulator.title) {
         break
       }

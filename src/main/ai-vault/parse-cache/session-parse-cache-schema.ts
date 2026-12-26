@@ -28,6 +28,14 @@ INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');\n`
 }
 
 const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = [
+  [
+    'worker_origin_rows_version',
+    `(rows.session = 'null' AND rows.path GLOB '*rollout-*.jsonl*')
+      OR instr(rows.session, 'You are working inside Orca, a multi-agent IDE.') > 0
+      OR instr(rows.session, 'You are a worker started by Orca') > 0
+      OR instr(rows.session, 'Please carry out this task from my Orca coordinator') > 0
+      OR instr(rows.session, '"previewMessagesTruncated":true') > 0`
+  ],
   ['grok_rows_version', "rows.path GLOB '*[/\\]summary.json'"],
   ['grok_query_unicode_rows_version', "rows.path GLOB '*[/\\]summary.json'"],
   ['pi_title_rows_version', `instr(rows.session, '"agent":"pi"') > 0`],

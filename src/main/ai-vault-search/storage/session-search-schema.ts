@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS sessions(
   created_at TEXT,
   updated_at TEXT,
   message_count INTEGER NOT NULL DEFAULT 0,
+  subagent_source TEXT,
   resume_command TEXT NOT NULL,
   -- Chained digest of the first N messages; only uncapped digests identify a whole transcript.
   content_hash TEXT,
@@ -104,7 +105,18 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> exclud
 const TEXT_TASK_OPENING_MATCH = `user_text: (${TEXT_TASK_PROMPT_OPENINGS.map(
   (opening) => `^${quoteFtsTerm(opening)}`
 ).join(' OR ')})`
+const CODEX_SPAWN_REPAIR_SQL = `UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE session_row_id IS NULL AND path GLOB '*rollout-*.jsonl*'
+    AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'codex_spawn_files_version');
+    INSERT OR IGNORE INTO meta(key, value) VALUES ('codex_spawn_files_version', '1');`
 const FILES_REPAIR_SQL =
+  sessionFilesRepairSql(
+    'worker_origin_files_version',
+    `sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH 'user_text: ("You are working inside Orca" OR "You are a worker started by Orca")'
+  )`
+  ) +
+  CODEX_SPAWN_REPAIR_SQL +
   // Grok transcripts indexed before the synthetic-turn filter.
   filesRepairSql('grok_files_version', 'grok') +
   // Grok transcripts whose prompt was cut by an İ before <user_query>.
@@ -248,23 +260,32 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         PRAGMA analysis_limit = 400;
         PRAGMA optimize = 0x10002;
       `)
-      addSessionSearchPrefixHashColumn(db)
+      ensureSearchColumns(db)
     }
   })
 }
 
-/** Version 8 indexes predate the column; check under the write lock only when missing. */
-export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
-  const tableInfo = db.prepare('PRAGMA table_info(files)')
-  const hasColumn = (): boolean =>
-    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
-  if (hasColumn()) {
+// Older version 8 indexes can lack either column. Recheck under one write lock.
+function ensureSearchColumns(db: SyncDatabase): void {
+  const columns = [
+    ['files', 'prefix_hash'],
+    ['sessions', 'subagent_source']
+  ] as const
+  const missingColumns = () =>
+    columns.filter(
+      ([table, name]) =>
+        !db
+          .prepare(`PRAGMA table_info(${table})`)
+          .all()
+          .some((column) => asRecord(column)?.name === name)
+    )
+  if (missingColumns().length === 0) {
     return
   }
   db.exec('BEGIN IMMEDIATE')
   try {
-    if (!hasColumn()) {
-      db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
+    for (const [table, name] of missingColumns()) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} TEXT`)
     }
     db.exec('COMMIT')
   } catch (error) {

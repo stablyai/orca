@@ -1,6 +1,7 @@
 import {
   AI_VAULT_AGENTS,
   type AiVaultAgent,
+  type AiVaultSessionKind,
   type AiVaultGroup,
   type AiVaultSearchSort,
   type AiVaultSort
@@ -14,11 +15,13 @@ import {
 export const DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS = false
 export const DEFAULT_AI_VAULT_SORT: AiVaultSort = 'updated'
 export const DEFAULT_AI_VAULT_SEARCH_SORT: AiVaultSearchSort = 'relevance'
+export const DEFAULT_AI_VAULT_SESSION_KIND: AiVaultSessionKind = 'all'
 export const DEFAULT_AI_VAULT_GROUP: AiVaultGroup = 'project'
 
 // Sorts are uncounted: the bar shows them, so neither is a hidden adjustment.
 export function countAiVaultViewAdjustments(options: {
   agents: readonly AiVaultAgent[]
+  sessionKind: AiVaultSessionKind
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
@@ -27,6 +30,7 @@ export function countAiVaultViewAdjustments(options: {
   const allAgentsEnabled = AI_VAULT_AGENTS.every((agent) => options.agents.includes(agent))
   return (
     (allAgentsEnabled ? 0 : 1) +
+    (options.sessionKind === DEFAULT_AI_VAULT_SESSION_KIND ? 0 : 1) +
     (options.group === DEFAULT_AI_VAULT_GROUP ? 0 : 1) +
     (options.hideEmptySessions === DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS ? 0 : 1) +
     (options.sessionLimit === DEFAULT_AI_VAULT_SESSION_LIMIT ? 0 : 1)

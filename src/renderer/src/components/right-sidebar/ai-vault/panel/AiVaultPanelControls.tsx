@@ -27,6 +27,7 @@ import { cn } from '@/lib/class-names'
 import {
   AI_VAULT_AGENTS,
   type AiVaultAgent,
+  type AiVaultSessionKind,
   type AiVaultGroup,
   type AiVaultScope
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -228,6 +229,8 @@ export function VaultViewMenu({
   adjustmentCount,
   onAgentEnabledChange,
   onAllAgentsEnabledChange,
+  sessionKind,
+  onSessionKindChange,
   onGroupChange,
   onHideEmptySessionsChange,
   onSessionLimitChange,
@@ -235,12 +238,14 @@ export function VaultViewMenu({
 }: {
   searching?: boolean
   agents: readonly AiVaultAgent[]
+  sessionKind: AiVaultSessionKind
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   adjustmentCount: number
   onAgentEnabledChange: (agent: AiVaultAgent, enabled: boolean) => void
   onAllAgentsEnabledChange: (enabled: boolean) => void
+  onSessionKindChange: (kind: AiVaultSessionKind) => void
   onGroupChange: (group: AiVaultGroup) => void
   onHideEmptySessionsChange?: (hideEmptySessions: boolean) => void
   onSessionLimitChange: (limit: AiVaultSessionLimit) => void
@@ -289,6 +294,26 @@ export function VaultViewMenu({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" sideOffset={6} className="w-56">
+        <DropdownMenuLabel>{t('aiVault.sessionType', 'Session type')}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={sessionKind}
+          onValueChange={(value) => {
+            if (value === 'all' || value === 'main' || value === 'subagents') {
+              onSessionKindChange(value)
+            }
+          }}
+        >
+          <DropdownMenuRadioItem value="all">
+            {t('aiVault.allSessions', 'All sessions')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="main">
+            {t('aiVault.mainSessionsOnly', 'Main sessions only')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="subagents">
+            {t('aiVault.subagentsOnly', 'Sub-agents only')}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
         <div className="flex items-center justify-between px-2 py-1">
           <span className="text-[11px] font-semibold text-muted-foreground">
             {t('auto.components.right.sidebar.AiVaultPanelControls.agents', 'Agents')}

@@ -6,6 +6,7 @@ import type {
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import {
   filterAiVaultSessions,
+  matchesAiVaultSessionKind,
   groupAiVaultSessions,
   isAiVaultSessionEmpty,
   type AiVaultSessionFilterState
@@ -44,6 +45,7 @@ export function useAiVaultPanelSessions(
     activeProjectKey,
     sessionProjectById,
     projectLabelByKey,
+    sessionKind,
     hideEmptySessions,
     alwaysHideEmptySessions = false,
     searchHits,
@@ -72,18 +74,23 @@ export function useAiVaultPanelSessions(
         activeProjectKey,
         sessionProjectById,
         projectLabelByKey,
+        sessionKind,
         hideEmptySessions: alwaysHideEmptySessions || hideEmptySessions
       })
     if (mode !== 'search-hits') {
       return roomRows.fold(titleMatches(sessions))
     }
     const placed = roomRows.place(sessions)
-    const listedHits = hitEvidence
-      ? placed.filter(
-          (session) =>
-            hitEvidence.get(session.id)?.evidence != null || !isAiVaultSessionEmpty(session)
-        )
-      : placed
+    const listedHits =
+      hitEvidence || (sessionKind && sessionKind !== 'all')
+        ? placed.filter(
+            (session) =>
+              matchesAiVaultSessionKind(session, sessionKind) &&
+              (!hitEvidence ||
+                hitEvidence.get(session.id)?.evidence != null ||
+                !isAiVaultSessionEmpty(session))
+          )
+        : placed
     if (!titleFallback) {
       return roomRows.fold(listedHits)
     }
@@ -106,6 +113,7 @@ export function useAiVaultPanelSessions(
     activeProjectKey,
     sessionProjectById,
     projectLabelByKey,
+    sessionKind,
     hideEmptySessions,
     alwaysHideEmptySessions,
     hitEvidence,
