@@ -12,6 +12,7 @@ import 'expo-router/entry'
 providePairedE2EENativeBindings(loadPairedE2EENativeBindings)
 
 if (process.env.EXPO_OS === 'android' && process.env.EXPO_PUBLIC_ORCA_REAR_DISPLAY === '1') {
+  require('./src/rear-display/rear-storage').followHostActions()
   require('react-native').AppRegistry.registerComponent(
     'OrcaBoard',
     () => require('./src/rear-display/RearBoard').RearBoard

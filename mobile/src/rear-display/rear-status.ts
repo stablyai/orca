@@ -36,7 +36,23 @@ function activity(tool: string | null) {
 // Only send known product names and fixed status codes to the outward-facing view.
 export function rearStatus(input: AgentListInput) {
   const sources = input.hosts.map(({ id }) => hostAgents(input, id)).filter((host) => host.live)
-  const agents = sources.flatMap((host) => everyRow(host.roots)).sort(byStatusThenRecent)
+  const counts = sources.map((host) => {
+    const agents = everyRow(host.roots)
+    return {
+      hostId: host.hostId,
+      at: host.seenAt,
+      summary: {
+        kind: 'tasks' as const,
+        total: agents.length,
+        running: agents.filter((row) => row.dotState === 'working' || row.dotState === 'monitoring')
+          .length,
+        waiting: agents.filter(rowNeedsYou).length,
+        done: agents.filter((row) => row.dotState === 'done').length
+      },
+      agents
+    }
+  })
+  const agents = counts.flatMap((host) => host.agents).sort(byStatusThenRecent)
   const rows = agents.map(({ dotState, entry: { agent } }) => ({
     name:
       agent.agentType && Object.hasOwn(TUI_AGENT_DISPLAY_NAMES, agent.agentType)
@@ -49,9 +65,9 @@ export function rearStatus(input: AgentListInput) {
     live: sources.length,
     total: input.hosts.length,
     rows,
-    running: agents.filter((row) => row.dotState === 'working' || row.dotState === 'monitoring')
-      .length,
-    waiting: agents.filter(rowNeedsYou).length,
-    done: agents.filter((row) => row.dotState === 'done').length
+    counts: counts.map(({ hostId, at, summary }) => ({ hostId, at, summary })),
+    running: counts.reduce((sum, host) => sum + host.summary.running, 0),
+    waiting: counts.reduce((sum, host) => sum + host.summary.waiting, 0),
+    done: counts.reduce((sum, host) => sum + host.summary.done, 0)
   }
 }

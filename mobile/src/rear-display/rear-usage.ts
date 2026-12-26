@@ -6,6 +6,17 @@ import { getOtherUsageProviders } from '../accounts/usage/usage-selectors'
 import { selectHomeUsageCards } from '../home/tabs/home-usage-cards'
 
 export type UsageProvider = 'claude' | 'codex' | 'antigravity'
+export const usagePlans = [
+  'free',
+  'plus',
+  'pro',
+  'Pro Lite',
+  'team',
+  'business',
+  'enterprise',
+  'max',
+  'ultra'
+] as const
 export type RearMeter = {
   id: string
   model: 'Gemini' | 'Claude / GPT' | 'Claude' | 'GPT' | 'Fable' | 'MCP' | null
@@ -15,8 +26,8 @@ export type RearMeter = {
 }
 export type RearUsageGroup = {
   provider: UsageProvider
-  plan: string | null
-  state: 'ready' | 'loading' | 'unsupported' | 'unavailable' | 'stale'
+  plan: (typeof usagePlans)[number] | null
+  state: 'ready' | 'loading' | 'unsupported' | 'unavailable' | 'unverified' | 'stale'
   meters: RearMeter[]
 }
 
@@ -39,8 +50,11 @@ function modelName(group: unknown): RearMeter['model'] {
 
 function usageGroup(provider: UsageProvider, limits: ProviderRateLimits | null): RearUsageGroup {
   const group: RearUsageGroup = { provider, plan: null, state: 'unavailable', meters: [] }
-  if (!limits || limits.usageMetadata?.unverifiableOwner) {
+  if (!limits) {
     return group
+  }
+  if (limits.usageMetadata?.unverifiableOwner) {
+    return { ...group, state: 'unverified' }
   }
   if (limits.usageMetadata?.unsupportedUsage) {
     return { ...group, state: 'unsupported' }
@@ -49,13 +63,7 @@ function usageGroup(provider: UsageProvider, limits: ProviderRateLimits | null):
     return group
   }
   const plan = typeof limits.planType === 'string' ? limits.planType.toLowerCase() : ''
-  if (
-    ['free', 'plus', 'pro', 'prolite', 'team', 'business', 'enterprise', 'max', 'ultra'].includes(
-      plan
-    )
-  ) {
-    group.plan = plan === 'prolite' ? 'Pro Lite' : plan
-  }
+  group.plan = usagePlans.find((name) => name.toLowerCase().replace(' ', '') === plan) ?? null
   const occurrences = new Map<string, number>()
   for (const section of getUsageWindowSections(limits)) {
     if (!section.window) {
@@ -93,14 +101,23 @@ function usageGroup(provider: UsageProvider, limits: ProviderRateLimits | null):
 
 export function rearUsage(snapshot: AccountsSnapshot): RearUsageGroup[] {
   // Use the active login's attributed readings, including the host/WSL distinction.
-  const managed = (provider: 'claude' | 'codex') =>
-    selectHomeUsageCards(snapshot, provider).find((card) => card.active)?.limits ?? null
+  const managed = (provider: 'claude' | 'codex'): RearUsageGroup => {
+    const selected = selectHomeUsageCards(snapshot, provider).find((card) => card.active)
+    const group = usageGroup(provider, selected?.limits ?? null)
+    const reported = snapshot.rateLimits[provider]
+    // Older hosts can send numbers without identifying the account that owns them.
+    if (
+      !selected?.limits &&
+      reported &&
+      (reported.usageMetadata?.unverifiableOwner ||
+        getUsageWindowSections(reported).some((section) => section.window))
+    ) {
+      return { ...group, state: 'unverified' }
+    }
+    return group
+  }
   const antigravity = getOtherUsageProviders(snapshot).find((p) => p.provider === 'antigravity')
-  return [
-    usageGroup('claude', managed('claude')),
-    usageGroup('codex', managed('codex')),
-    usageGroup('antigravity', antigravity ?? null)
-  ]
+  return [managed('claude'), managed('codex'), usageGroup('antigravity', antigravity ?? null)]
 }
 
 // Associate windows by model and duration. Missing readings must never inherit a neighbour's value.

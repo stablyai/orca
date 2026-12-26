@@ -45,6 +45,13 @@ async function commitDeviceToken(hostId: string, token: string): Promise<void> {
 // Cache slow keychain reads per host; invalidate on save/remove.
 const tokenCache = new Map<string, string>()
 
+/** A different process committed a pairing change. Retire pending reads as well as settled ones. */
+export function invalidateHostCredentials(): void {
+  tokenCache.clear()
+  evictHostDeviceKeyCache()
+  hostListLoads.dropSharedHostListLoad()
+}
+
 export const loadHosts = async (): Promise<HostProfile[]> => (await loadHostListSnapshot()).profiles
 /** The last host list read this launch, or null before the first; for first-frame titles only. */
 export const peekHosts = (): HostProfile[] | null =>

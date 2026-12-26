@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react-native'
 import { formatResetDuration } from '../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
@@ -11,6 +11,9 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { paletteForScheme, radii, spacing, type } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { PinButton, RearPanel } from './RearPanel'
+import { cachedGroups, readingTime } from './rear-cache'
+import type { RearSource } from './rear-storage'
+import { useRearReadings } from './use-rear-readings'
 import {
   rearUsage,
   antigravityRows,
@@ -128,15 +131,17 @@ function Provider({
   const shown =
     rows && period !== null ? meters.filter((meter) => meter.minutes === period) : meters
   const note =
-    state === 'unavailable'
-      ? t('rear.unavailable', 'Unavailable')
-      : state === 'unsupported'
-        ? t('rear.unsupported', 'Not supported')
-        : state === 'loading'
-          ? t('rear.loading', 'Loading…')
-          : state === 'stale'
-            ? t('rear.stale', 'Last reading')
-            : plan
+    state === 'unverified'
+      ? t('rear.unverified', 'Account unverified')
+      : state === 'unavailable'
+        ? t('rear.unavailable', 'Unavailable')
+        : state === 'unsupported'
+          ? t('rear.unsupported', 'Not supported')
+          : state === 'loading'
+            ? t('rear.loading', 'Loading…')
+            : state === 'stale'
+              ? t('rear.stale', 'Last reading')
+              : plan
   return (
     <View style={[styles.provider, provider !== 'claude' && styles.divider]}>
       <View style={styles.row}>
@@ -233,6 +238,9 @@ function Provider({
 
 export function RearUsageCard({
   isRear,
+  visible,
+  source,
+  rejected,
   host,
   now,
   unavailable,
@@ -240,6 +248,9 @@ export function RearUsageCard({
   waiting
 }: {
   isRear: boolean
+  visible: boolean
+  source: RearSource | undefined
+  rejected: boolean
   host: { hostId: string; client: RpcClient } | undefined
   now: number
   unavailable: string
@@ -247,14 +258,33 @@ export function RearUsageCard({
   waiting: number
 }) {
   const t = useMobileTranslation()
-  const { snapshot, live, refreshing, refresh, error } = useMobileAccountsSnapshot({
-    hostId: host?.hostId ?? '',
-    client: host?.client ?? null,
-    connState: host ? 'connected' : 'disconnected',
-    lastConnectedAt: host?.client.getLastConnectedAt() ?? null
-  })
+  const { snapshot, live, readAt, refreshing, refreshUsage, invalidSnapshot, error } =
+    useMobileAccountsSnapshot({
+      hostId: source?.hostId ?? '',
+      client: host?.client ?? null,
+      connState: host ? 'connected' : 'disconnected',
+      lastConnectedAt: host?.client.getLastConnectedAt() ?? null
+    })
   const [period, setPeriod] = useState<number | null>(null)
-  const groups = useMemo(() => (live && snapshot ? rearUsage(snapshot) : []), [snapshot, live])
+  const sources = useMemo(() => (source ? [source] : []), [source])
+  const { last, remember } = useRearReadings(sources, 'usage', now)
+  const current = useMemo(() => (live && snapshot ? rearUsage(snapshot) : null), [snapshot, live])
+  const invalid = invalidSnapshot || rejected
+  useEffect(() => {
+    if (!source) {
+      return
+    }
+    if (invalid) {
+      remember(source, 0, null)
+    } else if (current && readAt !== null) {
+      remember(source, readAt, { kind: 'usage', groups: current })
+    }
+  }, [current, invalid, readAt, remember, source])
+  if (!visible) {
+    return null
+  }
+  const cached = !invalid && !current && source ? last(source) : null
+  const groups = invalid ? [] : (current ?? cachedGroups(cached?.data, now))
   const codex = groups.find((group) => group.provider === 'codex')?.meters ?? []
   const ag = groups.find((group) => group.provider === 'antigravity')?.meters ?? []
   const active = ag.filter((meter) => meter.minutes === (period ?? 300))
@@ -284,7 +314,9 @@ export function RearUsageCard({
           {t('rear.usage', 'Quota')}
         </Text>
         <Text numberOfLines={1} adjustsFontSizeToFit style={styles.hint} maxFontSizeMultiplier={1}>
-          {t('rear.left', 'Left')}
+          {cached
+            ? t('rear.cached', 'Cached {{time}}', { time: readingTime(cached.at) })
+            : t('rear.left', 'Left')}
         </Text>
         <PinButton />
         <Pressable
@@ -304,7 +336,7 @@ export function RearUsageCard({
           accessibilityLabel={t('rear.refresh', 'Refresh')}
           hitSlop={spacing.xs}
           style={styles.refresh}
-          onPress={() => void refresh()}
+          onPress={() => void refreshUsage()}
         >
           {refreshing ? (
             <ActivityIndicator color={colors.textSecondary} size={15} />
@@ -334,7 +366,7 @@ export function RearUsageCard({
           <Text style={styles.emptyText} maxFontSizeMultiplier={1.1}>
             {!host
               ? unavailable
-              : error
+              : error || invalid
                 ? t('rear.unavailable', 'Unavailable')
                 : t('rear.loading', 'Loading…')}
           </Text>

@@ -30,6 +30,7 @@ import {
 } from './host-client-context-state'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
+import { notifyHostAction } from '../../host-catalog/host-action'
 import {
   RpcClientContext,
   useOptionalRpcClientContext,
@@ -159,6 +160,9 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       if (passive && userDisconnectedRef.current.has(hostId)) {
         return null
       }
+      if (!passive) {
+        notifyHostAction('connect', hostId)
+      }
       userDisconnectedRef.current.delete(hostId)
       void openEntry(hostId)
       return null
@@ -174,6 +178,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const refreshHostClient = useCallback(
     (hostId: string) => {
       // Re-pairing or editing the computer is a Connect.
+      notifyHostAction('replace', hostId)
       userDisconnectedRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: true })
       if ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0) {
@@ -185,6 +190,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forgetHostClient = useCallback(
     (hostId: string) => {
+      notifyHostAction('forget', hostId)
       userDisconnectedRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
       mobileAgentSenderStore.forgetHost(hostId)
@@ -195,6 +201,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const disconnectHostClient = useCallback(
     (hostId: string) => {
       userDisconnectedRef.current.add(hostId)
+      notifyHostAction('disconnect', hostId)
       manualDemandRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: true })
     },
@@ -266,6 +273,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forceReconnect = useCallback(
     async (hostId: string) => {
+      notifyHostAction('connect', hostId)
       userDisconnectedRef.current.delete(hostId)
       const entry = storeRef.current.get(hostId)
       const logical = entry?.client as Partial<StableLogicalRpcClient> | undefined

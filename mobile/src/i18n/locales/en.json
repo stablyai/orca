@@ -10625,6 +10625,7 @@
     }
   },
   "rear": {
+    "unverified": "Account unverified",
     "brand": "Orca",
     "boardName": "Orca Board",
     "agyStatus": "AGY · {{status}}",
@@ -10652,6 +10653,7 @@
     "unsupported": "Not supported",
     "loading": "Loading…",
     "stale": "Last reading",
+    "cached": "Cached {{time}}",
     "tasks": "Tasks",
     "refresh": "Refresh",
     "pinned": "Keep board on",

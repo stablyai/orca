@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import type { AgentListStatus } from '../../../src/shared/agent-status/presentation/agent-list-status'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
 import { rearStatus } from './rear-status'
+import { encodeRearReading, readRearReading, rearReading } from './rear-cache'
 
 function entry(status: AgentListStatus, childOf?: string): HomeAgentEntry {
   return {
@@ -41,6 +42,7 @@ it('exposes only live, public status codes and counts proven completions, includ
     hostId: 'local',
     totalWorktrees: 1,
     activeCount: 1,
+    countsProvenAt: 94,
     agents: [entry('working'), entry('waiting', 'working'), entry('done'), entry('unconfirmed')]
   }
   const result = rearStatus({
@@ -52,6 +54,13 @@ it('exposes only live, public status codes and counts proven completions, includ
   expect(result).toEqual({
     live: 1,
     total: 2,
+    counts: [
+      {
+        hostId: 'local',
+        at: 94,
+        summary: { kind: 'tasks', total: 4, running: 1, waiting: 1, done: 1 }
+      }
+    ],
     running: 1,
     waiting: 1,
     done: 1,
@@ -62,4 +71,17 @@ it('exposes only live, public status codes and counts proven completions, includ
       { name: 'Codex', state: 'done', activity: null }
     ]
   })
+  const { at, summary } = result.counts[0]
+  const withPrivateFields = { ...summary, agents: info.agents }
+  const record = rearReading('paired', at ?? 0, withPrivateFields)
+  expect(JSON.stringify(record)).not.toContain('private')
+  const raw = encodeRearReading(record)
+  expect(readRearReading(raw, 'paired', 'tasks', 100)?.data).toEqual({
+    kind: 'tasks',
+    total: 4,
+    running: 1,
+    waiting: 1,
+    done: 1
+  })
+  expect(readRearReading(raw, 'paired', 'tasks', 900094)).toBeNull()
 })

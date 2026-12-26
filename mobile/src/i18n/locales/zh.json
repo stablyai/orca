@@ -10625,6 +10625,7 @@
     }
   },
   "rear": {
+    "unverified": "无法确认账号",
     "brand": "Orca",
     "boardName": "Orca Board",
     "agyStatus": "AGY · {{status}}",
@@ -10652,6 +10653,7 @@
     "unsupported": "暂不支持",
     "loading": "读取中…",
     "stale": "上次读数",
+    "cached": "上次 {{time}}",
     "tasks": "任务",
     "refresh": "刷新额度",
     "pinned": "背屏常驻中",

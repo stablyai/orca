@@ -1,6 +1,50 @@
 import { expect, it } from 'vitest'
 import { decodeAccountsSnapshot } from '../accounts/accounts-snapshot'
+import { cachedGroups, encodeRearReading, readRearReading, rearReading } from './rear-cache'
 import { antigravityRows, rearUsage, type RearMeter } from './rear-usage'
+
+it('drops private ids, elapsed windows and readings from a previous pairing', () => {
+  const base = { id: 'private-model-id', model: null, minutes: 300, remaining: 0, resetsAt: 2000 }
+  const record = rearReading('paired', 1000, {
+    kind: 'usage',
+    groups: [
+      {
+        provider: 'codex',
+        state: 'ready',
+        plan: 'pro',
+        meters: [base, { ...base, minutes: 10080, remaining: 72, resetsAt: null }]
+      }
+    ]
+  })
+  expect(JSON.stringify(record)).not.toContain('private')
+  const raw = encodeRearReading(record) ?? ''
+  const restored = readRearReading(raw, 'paired', 'usage', 2000)
+  expect(cachedGroups(restored?.data, 2000)).toEqual([
+    {
+      provider: 'codex',
+      state: 'ready',
+      plan: 'pro',
+      meters: [{ id: '0', model: null, minutes: 10080, remaining: 72, resetsAt: null }]
+    }
+  ])
+  expect(readRearReading(raw, 'repaired', 'usage', 2000)).toBeNull()
+  expect(readRearReading(raw, 'paired', 'usage', 999)).toBeNull()
+  expect(readRearReading(raw, 'paired', 'usage', 86401000)).toBeNull()
+  expect(readRearReading(raw.slice(0, -2), 'paired', 'usage', 2000)).toBeNull()
+  expect(
+    rearReading('paired', 1000, {
+      kind: 'usage',
+      groups: [
+        {
+          provider: 'codex',
+          state: 'ready',
+          plan: 'pro',
+          meters: [{ ...base, remaining: 101 }]
+        }
+      ]
+    })
+  ).toBeNull()
+})
 
 it('shows only attributed, allowlisted quota data, using rounded remaining capacity', () => {
   const window = {
@@ -48,7 +92,7 @@ it('shows only attributed, allowlisted quota data, using rounded remaining capac
     }
   })
   expect(rearUsage(snapshot)).toEqual([
-    { provider: 'claude', state: 'unavailable', plan: null, meters: [] },
+    { provider: 'claude', state: 'unverified', plan: null, meters: [] },
     {
       provider: 'codex',
       state: 'ready',

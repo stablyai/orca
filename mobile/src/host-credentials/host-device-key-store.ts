@@ -100,12 +100,17 @@ export async function readHostDeviceKey(hostId: string): Promise<MobileDeviceKey
   }
   const load = readPairingKeychainItem(storageKey(hostId))
     .then((raw) => {
+      if (pendingLoads.get(hostId) !== load) {
+        return null
+      }
       const record = parseRecord(raw)
       keyCache.set(hostId, record)
       return record
     })
     .finally(() => {
-      pendingLoads.delete(hostId)
+      if (pendingLoads.get(hostId) === load) {
+        pendingLoads.delete(hostId)
+      }
     })
   pendingLoads.set(hostId, load)
   return load
@@ -173,8 +178,10 @@ export async function deleteHostDeviceKey(hostId: string): Promise<void> {
 export function evictHostDeviceKeyCache(hostId?: string): void {
   evictReportedDeviceLabelCache(hostId)
   if (hostId === undefined) {
+    pendingLoads.clear()
     keyCache.clear()
   } else {
+    pendingLoads.delete(hostId)
     keyCache.delete(hostId)
   }
 }
