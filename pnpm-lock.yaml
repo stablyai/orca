@@ -204,7 +204,6 @@ packageExtensionsChecksum: sha256-hD4K546rvu3DGnZW5PX8Tqqr4QjRASqsJM/FInqDNGY=
 pnpmfileChecksum: sha256-YKYPSRJBXMuAT8LA5TRsoetc/EOg37LxVs4xRg2anhQ=
 
 patchedDependencies:
-  '@radix-ui/react-collapsible@1.1.20': 0a7d7ed8025eb36c149a62238cb71a4eff052e8f159b60414d5946776e134f62
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@tiptap/extension-details@3.31.3': dfb55ce5073bae587173e606c024536b1fa04194b5d6ef95f88c76a813c8640b
   '@tiptap/extension-list@3.31.3': 2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8
@@ -223,7 +222,6 @@ patchedDependencies:
   pdfjs-dist@6.3.289: 424fde648e16c965ce45c55bdda49ecb3a4aa992c856900714c841c3f13f8415
   picomatch@4.0.4: 76f93480db68f4e3e460f56ccd209911ee596325ff3ae5fcf356a454d36536f8
   picomatch@4.0.7: 7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c
-  prosemirror-view@1.42.3: 3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7
   serve-sim@0.1.50: 9a364f1fb9cb0ab28053784f3cef26e4b0bc3ca59571db7cc21fd5eb74802157
   sprintf-js@1.1.3: 05316a8b01f155fe19a1e0cb4042c81d43d798a76755c407684e1199a18b1e08
   ssh2@1.17.0: def1408158978a9387f38303972030c1962519b7ce563dbf4ca376deb3a308bf
@@ -9574,7 +9572,7 @@ snapshots:
   '@radix-ui/react-accordion@1.2.20(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-collapsible': 1.1.20(patch_hash=0a7d7ed8025eb36c149a62238cb71a4eff052e8f159b60414d5946776e134f62)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@radix-ui/react-collapsible': 1.1.20(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-collection': 1.1.15(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-compose-refs': 1.1.5(@types/react@19.3.4)(react@19.3.1)
       '@radix-ui/react-context': 1.2.2(@types/react@19.3.4)(react@19.3.1)
@@ -9648,7 +9646,7 @@ snapshots:
       '@types/react': 19.3.4
       '@types/react-dom': 19.3.0(@types/react@19.3.4)
 
-  '@radix-ui/react-collapsible@1.1.20(patch_hash=0a7d7ed8025eb36c149a62238cb71a4eff052e8f159b60414d5946776e134f62)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+  '@radix-ui/react-collapsible@1.1.20(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@radix-ui/primitive': 1.1.7
       '@radix-ui/react-compose-refs': 1.1.5(@types/react@19.3.4)(react@19.3.1)
@@ -10868,7 +10866,7 @@ snapshots:
       prosemirror-state: 1.4.4
       prosemirror-tables: 1.8.5
       prosemirror-transform: 1.12.0
-      prosemirror-view: 1.42.3(patch_hash=3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7)
+      prosemirror-view: 1.42.3
 
   '@tiptap/react@3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -14013,20 +14011,20 @@ snapshots:
     dependencies:
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.0
-      prosemirror-view: 1.42.3(patch_hash=3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7)
+      prosemirror-view: 1.42.3
 
   prosemirror-gapcursor@1.4.1:
     dependencies:
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.25.11
       prosemirror-state: 1.4.4
-      prosemirror-view: 1.42.3(patch_hash=3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7)
+      prosemirror-view: 1.42.3
 
   prosemirror-history@1.5.0:
     dependencies:
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.0
-      prosemirror-view: 1.42.3(patch_hash=3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7)
+      prosemirror-view: 1.42.3
       rope-sequence: 1.3.4
 
   prosemirror-inputrules@1.5.1:
@@ -14053,7 +14051,7 @@ snapshots:
     dependencies:
       prosemirror-model: 1.25.11
       prosemirror-transform: 1.12.0
-      prosemirror-view: 1.42.3(patch_hash=3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7)
+      prosemirror-view: 1.42.3
 
   prosemirror-tables@1.8.5:
     dependencies:
@@ -14061,13 +14059,13 @@ snapshots:
       prosemirror-model: 1.25.11
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.0
-      prosemirror-view: 1.42.3(patch_hash=3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7)
+      prosemirror-view: 1.42.3
 
   prosemirror-transform@1.12.0:
     dependencies:
       prosemirror-model: 1.25.11
 
-  prosemirror-view@1.42.3(patch_hash=3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7):
+  prosemirror-view@1.42.3:
     dependencies:
       prosemirror-model: 1.25.11
       prosemirror-state: 1.4.4
@@ -14120,7 +14118,7 @@ snapshots:
       '@radix-ui/react-aspect-ratio': 1.1.15(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-avatar': 1.2.6(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-checkbox': 1.3.11(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
-      '@radix-ui/react-collapsible': 1.1.20(patch_hash=0a7d7ed8025eb36c149a62238cb71a4eff052e8f159b60414d5946776e134f62)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@radix-ui/react-collapsible': 1.1.20(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-collection': 1.1.15(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-compose-refs': 1.1.5(@types/react@19.3.4)(react@19.3.1)
       '@radix-ui/react-context': 1.2.2(@types/react@19.3.4)(react@19.3.1)

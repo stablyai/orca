@@ -123,7 +123,6 @@ overrides:
 
 patchedDependencies:
   '@vscode/tree-sitter-wasm@0.3.1': config/patches/@vscode__tree-sitter-wasm@0.3.1.patch
-  '@radix-ui/react-collapsible@1.1.20': config/patches/@radix-ui__react-collapsible@1.1.20.patch
   node-pty@1.1.0: config/patches/node-pty@1.1.0.patch
   lint-staged@16.4.0: config/patches/lint-staged@16.4.0.patch
   '@vscode/windows-process-tree@0.8.0': config/patches/@vscode__windows-process-tree@0.8.0.patch
@@ -134,7 +133,6 @@ patchedDependencies:
   '@tiptap/markdown@3.31.3': config/patches/@tiptap__markdown@3.31.3.patch
   vitest@5.1.2: config/patches/vitest@5.1.2.patch
   pdfjs-dist@6.3.289: config/patches/pdfjs-dist@6.3.289.patch
-  prosemirror-view@1.42.3: config/patches/prosemirror-view@1.42.3.patch
   picomatch@4.0.4: config/patches/picomatch@4.0.4.patch
   picomatch@4.0.7: config/patches/picomatch@4.0.7.patch
   '@radix-ui/react-menu@2.1.24': config/patches/@radix-ui__react-menu@2.1.24.patch
