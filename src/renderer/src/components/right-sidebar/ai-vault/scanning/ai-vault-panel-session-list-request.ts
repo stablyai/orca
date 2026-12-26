@@ -8,7 +8,7 @@ import { deriveAiVaultScopeSessionPaths } from '../../../../../../shared/ai-vaul
 import { deriveAiVaultWorkspaceScopeOwner } from '../../../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import { buildAiVaultProjectContext } from '../scope/ai-vault-session-projects'
 import { selectAiVaultPanelWorkspace } from '../scope/ai-vault-panel-workspace'
-import type { AiVaultSessionListRequest } from './ai-vault-session-list-request'
+import type { AiVaultSessionListRequest } from '@/lib/agent-session/history/ai-vault-session-list-request'
 import { readAiVaultViewOptions } from '../scope/ai-vault-view-options-persistence'
 import {
   selectFolderWorkspaces,

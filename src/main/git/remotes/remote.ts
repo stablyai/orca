@@ -131,10 +131,10 @@ async function runGitFetch(
         (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
         worktreePath,
         target.remoteName,
-        () =>
-          gitWithDanglingCheckpointRefRecovery(worktreePath, options, targetArgs).then(
-            () => undefined
-          )
+        async (refspecs = []) => {
+          const args = prune ? [...targetArgs, ...refspecs] : targetArgs
+          await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
+        }
       )
       return
     }

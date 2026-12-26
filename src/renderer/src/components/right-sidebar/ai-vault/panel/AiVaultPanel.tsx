@@ -45,7 +45,7 @@ import { useAiVaultResumeCatalogs } from '../session-actions/use-ai-vault-resume
 import { useAiVaultPanelSessionResume } from '../session-actions/use-ai-vault-panel-session-resume'
 import { AiVaultScanProgressStrip } from '../scanning/AiVaultScanProgressStrip'
 import { useAiVaultScanProgress } from '../scanning/ai-vault-scan-progress-store'
-import { aiVaultSessionRefreshLocalScanKey } from '../scanning/ai-vault-session-result-cache'
+import { aiVaultSessionRefreshLocalScanKey } from '@/lib/agent-session/history/ai-vault-session-result-cache'
 import { useAiVaultWorkspaceScopeOwner } from '../session-list/ai-vault-session-worktree'
 import { useAiVaultPanelWorkspace } from '../scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelQuery } from '../scope/use-ai-vault-panel-query'
