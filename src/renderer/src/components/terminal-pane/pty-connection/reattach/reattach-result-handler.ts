@@ -44,6 +44,7 @@ type ReattachResultSession = ReattachPayloadSession &
   Pick<
     ConnectPanePtySession,
     | 'syncPanePtyLayoutBinding'
+    | 'handledExitPtyId'
     | 'startFreshColdRestoreAgentResume'
     | 'setPanePtyFitBinding'
     | 'activePanePtyBindingBoundAt'
