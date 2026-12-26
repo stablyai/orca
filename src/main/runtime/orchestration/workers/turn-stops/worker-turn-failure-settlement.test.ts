@@ -69,7 +69,10 @@ afterEach(async () => {
   lane = rig = db = undefined
 })
 
-function seed(paired = false, stage: 'ready' | 'stopping' | 'agent_starting' = 'ready') {
+function seed(
+  paired = false,
+  stage: 'ready' | 'stopping' | 'starting' | 'agent_starting' = 'ready'
+) {
   const d = (db = new OrchestrationDb(':memory:'))
   const run = d.runs.createRun({
     objective: 'review',
@@ -131,7 +134,7 @@ function seed(paired = false, stage: 'ready' | 'stopping' | 'agent_starting' = '
     })
     if (stage === 'agent_starting') {
       d.workerDispatches.markWorkerStartUnknown(id, stage, 'Waiting for provider readiness')
-    } else {
+    } else if (stage !== 'starting') {
       d.workerDispatches.markWorkerDispatchReady(id)
     }
   }
@@ -271,10 +274,18 @@ async function restartAfterEarlierTurn(current: QueuedMessageTestRig) {
 }
 
 describe('settleFailedWorkerTurn', () => {
-  it.each(['ready', 'agent_starting', 'after idle restart', 'retried', 'reassigned'] as const)(
+  it.each([
+    'ready',
+    'starting',
+    'agent_starting',
+    'after idle restart',
+    'retried',
+    'reassigned'
+  ] as const)(
     'settles only the matching undelivered task on startup expiry (%s)',
     async (scenario) => {
-      const w = seed(false, scenario === 'agent_starting' ? scenario : 'ready')
+      const stage = scenario === 'starting' || scenario === 'agent_starting' ? scenario : 'ready'
+      const w = seed(false, stage)
       const failed = scenario !== 'retried' && scenario !== 'reassigned'
       const failure = deferred<StructuredAgentSessionRequestFailure>()
       rig = await createQueuedMessageTestRig({
@@ -319,6 +330,12 @@ describe('settleFailedWorkerTurn', () => {
       const submission = await rig.submission(brief.id)
       expect(submission?.rejection?.kind).toBe('hostStopped')
       expect(submission?.handedOverAt).toBeUndefined()
+      if (scenario === 'starting') {
+        expect(w.cur().status).toBe('pending')
+        expect(w.d.workerDispatches.getWorkerDispatch(w.id)?.state).toBe('starting')
+        w.d.workerDispatches.failWorkerStart(w.id, 'dispatch_input', 'Provider startup expired')
+        expect(w.cur()).toMatchObject({ status: 'failed', failure_count: 1 })
+      }
       expect(w.cur().status).toBe(failed ? 'failed' : 'dispatched')
       expect(w.d.workerDispatches.getWorkerDispatch(w.id)?.state).toBe(failed ? 'failed' : 'ready')
       expect(w.d.tasks.getTask(w.task.id)?.status).toBe(failed ? 'failed' : 'dispatched')
