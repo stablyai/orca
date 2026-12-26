@@ -275,6 +275,8 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       }
       ctx.runtime.cleanupSubscription(base)
       ctx.runtime.cleanupSubscriptionsByPrefix(`${base}:`)
+      ctx.runtime.cleanupSubscription(`voice:${base}`)
+      ctx.runtime.cleanupSubscriptionsByPrefix(`voice:${base}:`)
       return { unsubscribed: true }
     }
   }),

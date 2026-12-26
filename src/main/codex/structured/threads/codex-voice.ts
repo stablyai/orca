@@ -38,7 +38,6 @@ export function openCodexVoice(
 ): () => void {
   const { connection, threadId } = session
   if (
-    session.voice ||
     session.fence !== fence ||
     session.readOnly ||
     session.ended ||
@@ -48,8 +47,17 @@ export function openCodexVoice(
   ) {
     throw new Error('Codex voice is unavailable for this chat.')
   }
+  if (session.voice) {
+    session.voice.retryStop()
+    throw new Error(
+      'Codex voice is unavailable for this chat. The previous call may need to close first.'
+    )
+  }
   let stopped = false
   let answered = false
+  let stopPending = false
+  let stopInFlight = false
+  let closedDuringStop = false
   const voice = {
     get active() {
       return !stopped
@@ -62,6 +70,10 @@ export function openCodexVoice(
     },
     close() {
       if (session.voice === voice) {
+        if (stopInFlight && !connection.closed && !session.ended) {
+          closedDuringStop = true
+          return
+        }
         delete session.voice
         if (!stopped) {
           emit(null)
@@ -74,15 +86,46 @@ export function openCodexVoice(
         return
       }
       stopped = true
-      // Neither a stop acknowledgement nor a refusal proves the thread is closed.
-      void start.then(stopThread).catch(() => {})
+      requestStop()
       emit(null)
+    },
+    retryStop() {
+      if (stopped) {
+        requestStop()
+      }
     }
   }
-  async function stopThread(): Promise<void> {
-    if (session.voice === voice && !connection.closed) {
-      await connection.request('thread/realtime/stop', { threadId }, { timeoutMs: 5000 })
+  function requestStop(): void {
+    if (stopPending || session.voice !== voice) {
+      return
     }
+    stopPending = true
+    const finish = (): void => {
+      stopPending = false
+      stopInFlight = false
+    }
+    // One bounded stop per explicit attempt; do not overlap a previous stop or release on refusal.
+    void start
+      .then(async () => {
+        if (session.voice !== voice || connection.closed) {
+          return
+        }
+        if (
+          session.fence !== fence ||
+          session.connection !== connection ||
+          session.threadId !== threadId
+        ) {
+          throw new Error('Codex voice ownership changed.')
+        }
+        stopInFlight = true
+        await connection.request('thread/realtime/stop', { threadId }, { timeoutMs: 5000 })
+      })
+      .then(() => {
+        finish()
+        if (closedDuringStop) {
+          voice.close()
+        }
+      }, finish)
   }
   const start = connection
     .request(

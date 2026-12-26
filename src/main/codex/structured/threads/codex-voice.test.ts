@@ -64,23 +64,51 @@ it.each(['hangup', 'error'])('waits for closed after a pending start and %s', as
   send('sdp', 'late')
   expect(open).toThrow('Codex voice is unavailable')
   send('closed')
+  await new Promise<void>((resolve) => setImmediate(resolve))
   const finish = open()
   send('sdp', 'next')
   expect(received).toEqual([null, 'next'])
   finish()
 })
 
-it('retains the voice slot after an unanswered stop until the provider confirms closure', async () => {
+it('retries an unanswered stop without admitting a successor until teardown is confirmed', async () => {
   const connection = await fakeCodex().connect({})
   const stopping = Promise.withResolvers<never>()
-  connection.request = async (method) => (method === 'thread/realtime/stop' ? stopping.promise : {})
+  const retry = Promise.withResolvers<void>()
+  let retryStarted = false
+  let firstStop = true
+  connection.request = async (method) => {
+    if (method === 'thread/realtime/stop') {
+      if (firstStop) {
+        firstStop = false
+        return stopping.promise
+      }
+      retryStarted = true
+      return retry.promise
+    }
+    return {}
+  }
   const session = { threadId: 'current', fence: 3, connection, ended: false }
-  const open = () => openCodexVoice(session, 3, 'offer', () => {})
-  open()()
+  const received: (string | null)[] = []
+  const open = () => openCodexVoice(session, 3, 'offer', (answer) => received.push(answer))
+  const hangUp = open()
+  hangUp()
   await Promise.resolve()
   stopping.reject(new CodexAppServerTimeoutError('stop timed out'))
   await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(() => openCodexVoice(session, 2, 'offer', () => {})).toThrow('Codex voice is unavailable')
+  expect(retryStarted).toBe(false)
+  expect(open).toThrow('Codex voice is unavailable')
+  await Promise.resolve()
+  expect(retryStarted).toBe(true)
   expect(open).toThrow('Codex voice is unavailable')
   routeCodexVoice(session, 'thread/realtime/closed', { threadId: 'current' })
-  expect(() => open()).not.toThrow()
+  expect(open).toThrow('Codex voice is unavailable')
+  retry.resolve()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const finish = open()
+  hangUp()
+  routeCodexVoice(session, 'thread/realtime/sdp', { threadId: 'current', sdp: 'next' })
+  expect(received).toEqual([null, 'next'])
+  finish()
 })

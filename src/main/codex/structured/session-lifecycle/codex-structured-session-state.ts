@@ -176,6 +176,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
     answer: (sdp: string) => void
     close: () => void
     stop: () => void
+    retryStop: () => void
   }
   /** First observed child exit survives rejected settlement admission. */
   exitObservedAt?: number
