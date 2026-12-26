@@ -52,8 +52,8 @@ export function observeUnconfirmedWorkerStart(
   start: UnconfirmedWorkerStart,
   deps: WorkerTurnStopReportDeps
 ): void {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  const worker = db.getWorkerDispatch(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   const chat = dispatch?.assignee_orca_session_id
   const from =
     chat && isOrcaSessionId(chat)
@@ -69,7 +69,7 @@ export function observeUnconfirmedWorkerStart(
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'start_unknown' ||
     !(attachedChat || BRIEF_HANDED_OVER_STAGES.has(worker.stage)) ||
-    db.getFederatedDispatch(dispatchId)
+    db.federatedDispatches.getFederatedDispatch(dispatchId)
   ) {
     return
   }
@@ -110,13 +110,13 @@ export function observeWithheldRestartContinue(
   continued: { screen?: string; evidence: UnconfirmedStartEvidence },
   deps: WorkerTurnStopReportDeps
 ): void {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   const from = dispatch?.assignee_handle
   if (
     !dispatch ||
     !from ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
-    db.getFederatedDispatch(dispatchId)
+    db.federatedDispatches.getFederatedDispatch(dispatchId)
   ) {
     return
   }

@@ -95,9 +95,9 @@ export function resolveStagedHelperBunAotRuntimePath(helper: BunAotStagedHelper)
 }
 
 export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHelper>> = {
-  linux: 'linux-daemon-v2',
-  darwin: 'macos-daemon-v2',
-  win32: 'windows-daemon-v2'
+  linux: 'linux-daemon-v3',
+  darwin: 'macos-daemon-v3',
+  win32: 'windows-daemon-v3'
 }
 
 /** The daemon-only AOT runtime, which only Macs download. */
