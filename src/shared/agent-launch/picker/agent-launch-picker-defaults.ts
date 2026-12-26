@@ -28,7 +28,8 @@ export function agentPickerChoiceSeeds(
   const { model, permissionMode, ...options } =
     structuredLaunchSeedOptions(settings, agent, source) ?? {}
   return {
-    terminal: profile.choices,
+    terminal:
+      agent === 'dsh' ? { permissionMode: profile.choices.permissionMode } : profile.choices,
     structured: {
       ...(model ? { model } : {}),
       options,

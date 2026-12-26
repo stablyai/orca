@@ -258,7 +258,9 @@ export function terminalSessionOptionInputs(args: {
     }
     raw = merged.agentArgs
   }
-  const authored = args.settings?.agentLaunchChoices?.[args.agent]
+  // DSH's saved model and effort belong to ACP chats only.
+  const authored =
+    args.agent === 'dsh' ? undefined : args.settings?.agentLaunchChoices?.[args.agent]
   let defaultValues = {
     ...authored?.options,
     ...(authored?.model ? { model: authored.model } : {})
