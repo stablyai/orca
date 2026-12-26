@@ -1,5 +1,6 @@
 import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-host'
 import type { BranchPrefixStrategy } from '../../../shared/ui-chrome/ui-chrome-types'
+import { isPosixAbsolutePath } from '#shared/file-access/cross-platform-path'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -137,6 +138,17 @@ export async function canCheckoutExistingLocalBranch(
     }
   }
   if (explicitReuse && busy) {
+    // The workspace list hides these, so there is no workspace to open.
+    const isLostLinuxWorkspace =
+      process.platform === 'win32' &&
+      !gitOptions.wslDistro &&
+      busy.prunable === true &&
+      isPosixAbsolutePath(busy.path)
+    if (isLostLinuxWorkspace) {
+      throw new Error(
+        `Branch ${branchName} is reserved by a workspace at ${busy.path}, which Orca can't open from here. To continue from its latest commit, select the local branch ${branchName} and create a new branch instead of using the existing one.`
+      )
+    }
     throw new Error(
       `Branch "${branchName}" is already checked out at "${busy.path}". Open that workspace, or turn off Reuse branch to create a separate branch.`
     )
