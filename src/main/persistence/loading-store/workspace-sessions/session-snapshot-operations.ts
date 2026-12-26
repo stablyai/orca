@@ -4,6 +4,7 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { RecoveredText } from '../../../../shared/workspace-session/recovered-text'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspace-session/workspace-session-browser-history'
@@ -16,6 +17,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import { type SessionHostPartitionOperations, resolveHostId } from './session-host-partitions'
 import { storePartitionSession } from './teammate-tab-list-stamp'
 import { withRequiredWorkspaceSessionMaps } from './workspace-session-required-maps'
+import { withoutRecoveredTexts } from '../../restoring-sessions/missing-workspace-unsaved-texts'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
@@ -145,6 +147,22 @@ export class SessionSnapshotOperations {
       : undefined
     this.publishSession(next, resolved, written, undefined, false, session)
     return true
+  }
+
+  /** Drops saved texts that files of their own hold now. Topology is untouched. */
+  retireRecoveredTexts(recovered: readonly RecoveredText[], hostId?: string | null): void {
+    const resolved = resolveHostId(hostId)
+    const session = this.sessions.getWorkspaceSession(resolved)
+    const left = withoutRecoveredTexts(session, recovered)
+    if (!left) {
+      return
+    }
+    this.assertSnapshotAdmission()
+    let next: WorkspaceSessionState = { ...session, openFilesByWorktree: left.openFilesByWorktree }
+    if (resolved === LOCAL_EXECUTION_HOST_ID) {
+      next = keepWslMoveFrozenSessionsForStore(next, session)
+    }
+    this.publishSession(next, resolved, { workspaces: left.changed }, undefined, false, session)
   }
 
   /** Main's retirement of an exited terminal's surface: `retire` only removes from the stored

@@ -8,8 +8,8 @@ import {
   retireFailedQuestionReplacement
 } from '@/components/bots/items/bot-item-question-chat-target'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'

@@ -16,7 +16,7 @@ import { translate } from '@/i18n/i18n'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { openReviewedBotChat, startAndOpenBotChat } from '@/components/bots/chats/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/panel/bot-settings-open'
-import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import {
   openRoutedBotItemFile,
