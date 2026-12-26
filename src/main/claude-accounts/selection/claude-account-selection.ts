@@ -10,7 +10,7 @@ import {
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { clearUnsharedClaudeHomeHolds } from '../../rate-limits/providers/claude/claude-usage-holds'
-import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
+import { listingFolderLogin, systemDefaultDetails, type ListingMode } from './claude-listing-logins'
 import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
@@ -93,8 +93,9 @@ export class ClaudeAccountSelection {
     (outcome) => this.selectionApplied(outcome)
   )
 
-  list(mode?: 'folders'): ClaudeRateLimitAccountsState {
-    if (!mode) {
+  list(mode?: ListingMode): ClaudeRateLimitAccountsState {
+    const { router } = this.runtimeAuth
+    if (mode !== 'folders') {
       this.pruneSelection()
     }
     const settings = this.store.getSettings()
@@ -109,21 +110,19 @@ export class ClaudeAccountSelection {
         }
       })
       .sort((a, b) => b.updatedAt - a.updatedAt)
-    const { router } = this.runtimeAuth
-    const userConfigDir = router.userConfigDir()
-    const login = mode ? null : readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000)
     return {
       accounts,
       activeAccountId: selection.host,
       activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       ...(accounts.length && { systemDefaultHome: router.systemDefaultHome() }),
-      ...(login && { systemDefaultEmail: login.email }),
-      ...(login?.organizationUuid && { systemDefaultOrganizationUuid: login.organizationUuid }),
-      ...(login && router.copiedLoginIntoSystemDefault() && { systemDefaultMayBeCopied: true })
+      ...systemDefaultDetails(router, mode)
     }
   }
 
-  private summarize(account: ClaudeManagedAccount, mode?: 'folders'): ClaudeManagedAccountSummary {
+  private summarize(
+    account: ClaudeManagedAccount,
+    mode?: ListingMode
+  ): ClaudeManagedAccountSummary {
     if (account.managedAuthRuntime === 'wsl') {
       const summary = this.savedSummary(account)
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
@@ -132,7 +131,7 @@ export class ClaudeAccountSelection {
     if (mode === 'folders') {
       return { ...this.savedSummary(account), home }
     }
-    const login = readClaudeFolderLogin(claudeStateFile(home))
+    const { login, covered } = listingFolderLogin(this.runtimeAuth.router, account, home, mode)
     if (login) {
       const settings = this.store.getSettings()
       return resolveObservedClaudeFolderSummary(account, home, login, {
@@ -144,7 +143,7 @@ export class ClaudeAccountSelection {
       })
     }
     const summary = this.savedSummary(account)
-    return this.runtimeAuth.router.coveredBySystemDefault(account.id)
+    return covered
       ? { ...summary, home, runsOnSystemDefault: true }
       : { ...summary, home, needsSignIn: true }
   }
