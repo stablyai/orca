@@ -153,7 +153,7 @@ export function createOpenFileAction(
     Object.hasOwn(get().editorBufferIdOf, candidate.id)
   const pendingOpens = new Map<string, symbol>()
   return {
-    openFile: (file, options) => {
+    openFile: (file, options, onShown) => {
       const workspaceId = options?.placementWorkspaceId ?? file.worktreeId
       const selects = options?.selection !== 'none'
       if (selects) {
@@ -161,7 +161,7 @@ export function createOpenFileAction(
       }
       const candidates = editorFileAliasCandidates(get(), file, options)
       if (!candidates) {
-        return open(file, options, null).fileId
+        return open(file, options, null, onShown).fileId
       }
       const request = Symbol()
       if (selects) {
@@ -216,7 +216,7 @@ export function createOpenFileAction(
             : undefined,
           ...(background ? { selection: 'none', focusEditor: false, preview: false } : {})
         }
-        const opened = open(file, placement, null, undefined, alias)
+        const opened = open(file, placement, null, onShown, alias)
         if (background && !preview) {
           get().makePreviewFilePermanent(opened.fileId, opened.result?.viewStateId)
         }

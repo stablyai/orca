@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
+import { pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
@@ -14,6 +15,9 @@ import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 /** Provisional release floor for host API 1.7, for plugins that require it in `engines.orca`
  *  instead of checking `host.has`; not a stock-release claim. */
 export const PLUGIN_HOST_API_1_7_SINCE = '1.4.259'
+
+/** Provisional release floor for the optional editor.open selector. */
+export const PLUGIN_HOST_API_1_11_SINCE = '1.4.324'
 
 export const PLUGIN_WORKSPACE_LIST_LIMIT = 500
 export const PLUGIN_PROJECT_LIST_LIMIT = 500
@@ -243,7 +247,8 @@ const editorOpenParams = lazyZodSchema(() =>
       .string()
       .min(1)
       .max(ID_MAX)
-      .refine(isPluginWorkspaceRelativePath, 'path must be relative and inside the workspace')
+      .refine(isPluginWorkspaceRelativePath, 'path must be relative and inside the workspace'),
+    editor: pluginIdSchema.optional()
   })
 )
 const editorOpenResult = lazyZodSchema(() => z.object({ opened: z.literal(true) }))
@@ -334,8 +339,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'editor.open': spec({
     summary:
-      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace.",
+      'Opens a workspace file in a desktop editor tab. On host API 1.11 or later, `editor` requests a matching custom editor from the calling plugin by id as the initial view. Existing tabs, mounted editors and prior view choices are preserved. Orca opens the file as usual on a mismatch or when desktop policy disallows selection. Protected names such as .env.md always keep their normal behavior. Among core file types, only .md and .markdown allow this initial selection. A missing catalog entry fails the call only when selecting the initial view of a new tab. The tab stays open, so a retry can reuse it without selecting an editor. `opened` confirms the tab opened. `workspace.open` shows the workspace.',
     since: 3,
+    paramsSince: { editor: 11 },
     scope: 'any-workspace',
     capability: 'workspace:write',
     mutation: true,
