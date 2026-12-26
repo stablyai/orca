@@ -53,7 +53,8 @@ function* claudePanes(state: AppState, target: CodexAccountSelectionTarget): Gen
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     for (const tab of tabs) {
       const bound = new Set(state.ptyIdsByTabId[tab.id] ?? [])
-      const leaves = Object.entries(state.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {})
+      const layout = state.terminalLayoutsByTabId[tab.id]
+      const leaves = Object.entries(layout?.ptyIdsByLeafId ?? {})
       const launchAgent = leaves.length === 1 ? tab.launchAgent : undefined
       for (const [leafId, ptyId] of leaves) {
         if (
