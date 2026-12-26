@@ -21,7 +21,7 @@ import {
 import { WslDriveLinksUnknown } from './WslDriveLinksUnknown'
 
 /** The worktrees WSL Git linked, and what kept Orca from looking. Never reads a distro share. */
-async function readWslLinkedWorktrees(projectId: string): Promise<WslDriveProjectBlocker[]> {
+export async function readWslLinkedWorktrees(projectId: string): Promise<WslDriveProjectBlocker[]> {
   const preview = await window.api.wslDriveProject.preview(projectId, 'windows')
   return preview.blockers.filter(({ kind }) => kind !== 'not-wsl-runtime')
 }

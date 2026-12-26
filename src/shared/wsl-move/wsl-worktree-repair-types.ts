@@ -3,7 +3,7 @@
  * `windows-git-worktrees` refusal (repaired by the WSL host's Git) and a C:\ project's
  * `wsl-authored-worktrees` blocker (repaired by Git for Windows). Desktop-only IPC.
  */
-/** A worktree record Repair can't fix; while any exists on a drive, Repair changes nothing. */
+/** A worktree record Repair can't fix; unless the project runs on Windows, one on a drive stops them all. */
 export type WslWorktreeRepairBlockedRecord = {
   /** The worktree folder as the Git that wrote the record names it. */
   path: string
@@ -24,6 +24,8 @@ export type WslWorktreeRepairResult =
       remaining?: string[]
       /** Worktrees inside the distro, which Repair leaves alone: only a move brings them to Windows. */
       skipped?: string[]
+      /** On Windows only, where these don't stop the others: worktrees Repair couldn't fix. */
+      notRepaired?: WslWorktreeRepairBlockedRecord[]
     }
   /** All or nothing: some record can't be repaired, so none was touched. */
   | {

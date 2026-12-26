@@ -10,7 +10,9 @@ import type {
 /** True when the caller should check again: the links may have changed. */
 export function reportWslWorktreeRepair(
   result: WslWorktreeRepairResult,
-  t: Translate = translate
+  t: Translate = translate,
+  /** The project has left WSL, maybe because its distro is gone. */
+  isOnWindows = false
 ): boolean {
   if (result.outcome === 'distro-stopped') {
     // The same words the chat and terminal Start offers use; Repair itself never starts it.
@@ -64,22 +66,41 @@ export function reportWslWorktreeRepair(
   }
   const skipped = result.skipped?.length
     ? {
-        description: t(
-          'wslMove.repair.skipped',
-          'Repair left these alone, because they are inside WSL: {{paths}}',
-          { paths: result.skipped.join(', ') }
-        )
+        description: isOnWindows
+          ? t(
+              'wslMove.repair.skippedOnWindows',
+              'Repair left these alone. They are inside WSL, or on a drive WSL had under another path: {{paths}}',
+              { paths: result.skipped.join(', ') }
+            )
+          : t(
+              'wslMove.repair.skipped',
+              'Repair left these alone, because they are inside WSL: {{paths}}',
+              { paths: result.skipped.join(', ') }
+            )
       }
     : undefined
-  if (result.remaining?.length) {
-    toast.warning(
-      t(
+  const partial = result.remaining?.length
+    ? t(
         'wslMove.repair.partial',
         'Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.',
         { paths: result.remaining.join(', ') }
-      ),
-      skipped
-    )
+      )
+    : null
+  if (result.notRepaired?.length) {
+    const others =
+      result.repaired > 0
+        ? t('wslMove.repair.doneExceptSome', 'Some worktree links were repaired')
+        : t('wslMove.repair.blockedTitle', 'Repair changed nothing')
+    toast.warning(partial ?? others, {
+      description: [notRepairedMessage(result.notRepaired, t), skipped?.description]
+        .filter(Boolean)
+        .join(' '),
+      duration: 20_000
+    })
+    return true
+  }
+  if (partial) {
+    toast.warning(partial, skipped)
     return true
   }
   if (result.repaired > 0) {
@@ -109,6 +130,21 @@ function blockedRecordLine(record: WslWorktreeRepairBlockedRecord, t: Translate)
         record
       )
   }
+}
+
+/** Names each record; a drive that is back is the only thing the user can fix. */
+function notRepairedMessage(
+  records: readonly WslWorktreeRepairBlockedRecord[],
+  t: Translate
+): string {
+  const list = records.map((record) => blockedRecordLine(record, t)).join('; ')
+  return records.some(({ reason }) => reason === 'unreadable')
+    ? t(
+        'wslMove.repair.notRepairedUnreadable',
+        'These couldn’t be repaired: {{list}}. For a folder Orca can’t access, connect its drive or check its permissions, then choose Repair again.',
+        { list }
+      )
+    : t('wslMove.repair.notRepaired', 'These couldn’t be repaired: {{list}}.', { list })
 }
 
 /**

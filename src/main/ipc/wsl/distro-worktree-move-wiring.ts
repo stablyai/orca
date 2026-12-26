@@ -122,6 +122,15 @@ export function projectDistro(
     : null
 }
 
+export function isProjectOnWindows(
+  { getProjects, resolveRuntime }: Pick<WslDriveProjectDeps, 'getProjects' | 'resolveRuntime'>,
+  projectId: string
+): boolean {
+  const project = getProjects().find(({ id }) => id === projectId)
+  const runtime = project && resolveRuntime(project)
+  return runtime?.status === 'resolved' && runtime.runtime.kind !== 'wsl'
+}
+
 /** The user's click on Start. One that doesn't come up is then reported as stopped by the check. */
 export async function startProjectDistro(
   deps: Pick<WslDriveProjectDeps, 'getProjects' | 'resolveRuntime'>,
