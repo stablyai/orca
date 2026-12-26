@@ -28,6 +28,7 @@ import { writeHooksJson } from '../../agent-hooks/installation/configuration/hoo
 import { wrapWindowsHookCommand } from '../../agent-hooks/installation/commands/windows-hook-command'
 import { localDiskSftp } from '../../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
 import { AntigravityHookService } from './hook-service'
+import { getAntigravityTuiStateScript } from './tui-state-script'
 
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
 const oldCommand = '/old/.orca/agent-hooks/antigravity-hook.sh'
@@ -332,5 +333,70 @@ describe('Antigravity startup hook refresh', () => {
     } finally {
       Object.defineProperty(process, 'platform', { configurable: true, value: platform })
     }
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('Antigravity TUI state script payload limit', () => {
+  const conversationId = 'a5b30f34-1bce-4a18-83e3-9a8fe817b262'
+  const validPrefix = `{"agent_state":"idle","conversation_id":"${conversationId}"}`
+
+  function runScript(input: string, id: string): boolean {
+    const fakeBin = join(home.dir, 'bin')
+    mkdirSync(fakeBin, { recursive: true })
+    writeFileSync(
+      join(fakeBin, 'curl'),
+      '#!/bin/sh\ncat >/dev/null\nprintf posted >> "$ORCA_CURL_MARKER"\n',
+      { mode: 0o755 }
+    )
+    const marker = join(home.dir, `curl-${id}`)
+    const result = spawnSync('/bin/sh', ['-c', getAntigravityTuiStateScript('posix')], {
+      input,
+      encoding: 'utf8',
+      env: {
+        PATH: `${fakeBin}:/usr/bin:/bin`,
+        HOME: home.dir,
+        ORCA_CURL_MARKER: marker,
+        ORCA_PANE_KEY: `pane-${id}`,
+        ORCA_TAB_ID: 'tab-1',
+        ORCA_WORKTREE_ID: 'wt-1',
+        ORCA_AGENT_HOOK_ENV: 'test',
+        ORCA_AGENT_HOOK_VERSION: '1',
+        ORCA_AGENT_HOOK_ENDPOINT: join(home.dir, 'endpoint.env')
+      }
+    })
+    expect(result.status).toBe(0)
+    return existsSync(marker)
+  }
+
+  beforeEach(() => {
+    writeFileSync(
+      join(home.dir, 'endpoint.env'),
+      'ORCA_AGENT_HOOK_PORT=43123\nORCA_AGENT_HOOK_TOKEN=test-token\n'
+    )
+  })
+
+  it('does not post an oversized payload with one early newline', () => {
+    const input = `\n${validPrefix}${'x'.repeat(65536 - validPrefix.length)}`
+    expect(Buffer.byteLength(input)).toBe(65537)
+    expect(runScript(input, 'early-newline')).toBe(false)
+  })
+
+  it('does not post an oversized payload with many newlines', () => {
+    const input = `${validPrefix}${'x\n'.repeat(32769)}`
+    expect(Buffer.byteLength(input)).toBeGreaterThan(65536)
+    expect(runScript(input, 'many-newlines')).toBe(false)
+  })
+
+  it('still posts a small multiline idle payload', () => {
+    const input = `{"agent_state":\n"idle",\n"conversation_id": "${conversationId}"}`
+    expect(runScript(input, 'small-multiline')).toBe(true)
+  })
+
+  it('accepts a payload at the raw byte limit', () => {
+    const prefix = `{"agent_state":"idle","conversation_id":"${conversationId}","pad":"`
+    const suffix = '"}'
+    const input = `${prefix}${'x'.repeat(65536 - prefix.length - suffix.length)}${suffix}`
+    expect(Buffer.byteLength(input)).toBe(65536)
+    expect(runScript(input, 'at-limit')).toBe(true)
   })
 })
