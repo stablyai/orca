@@ -58,6 +58,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'localOnly', caller: 'from', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunCreateParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -74,6 +75,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'localOnly', caller: 'from', targets: { id: 'run' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunUseParams,
     handler: (
       params,
@@ -145,6 +147,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'reads', caller: 'from', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunCurrentParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -167,6 +170,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunListParams,
     handler: (params, { runtime }) => {
       const listed = runtime.getOrchestrationDb().runs.listRuns(params)
@@ -178,6 +182,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'reads', targets: { id: 'run' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunShowParams,
     handler: (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
