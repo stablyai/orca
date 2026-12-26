@@ -16,6 +16,7 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
+import { resolveWslHostAgentLaunchInputsAsync } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import { WorktreeModelStartupRefusal } from './worktree-model-startup-refusal'
 
 import type { PlanVibeCatalogCheck } from '../../../mistral-vibe/vibe-terminal-model'
@@ -30,7 +31,7 @@ export type WorktreeModelStartupEnvironment = {
 }
 
 export async function prepareWorktreeModelStartupInputs(
-  inputs: AgentStartupPlanInputs,
+  requested: AgentStartupPlanInputs,
   launchRuntime: AgentLaunchRuntime | Error,
   environment: WorktreeModelStartupEnvironment
 ): ReturnType<typeof prepareExecutionHostStartupInputs> {
@@ -39,13 +40,16 @@ export async function prepareWorktreeModelStartupInputs(
   const isRemote = launchScope
     ? Boolean(launchScope.connectionId)
     : getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+  const inputs = await resolveWslHostAgentLaunchInputsAsync(
+    requested.agent === 'mistral-vibe' ? { ...requested, isRemote } : requested
+  )
   const cwd =
     inputs.agent === 'mistral-vibe'
       ? (resolveTerminalStartupCwd(base, startupCwd) ?? base)
       : repo.path
   try {
     return await prepareExecutionHostStartupInputs({
-      inputs: inputs.agent === 'mistral-vibe' ? { ...inputs, isRemote } : inputs,
+      inputs,
       planVibeCatalogCheck: environment.planVibeCatalogCheck,
       accountEnv,
       signal,

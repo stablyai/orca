@@ -115,10 +115,12 @@ export async function planClaudeUsageFile(
     previous.ctimeMs === fileInfo.ctimeMs &&
     (!previousId || !fileInfo.physicalFileId || previousId === fileInfo.physicalFileId)
   const canResume = previous && fileInfo.size > previous.size && resumable.has(previous)
+  // v5 was written both with model splits and with alias attribution. Rebuild old splits on growth.
+  const legacy = previous?.projectionVersion === 4 || previous?.projectionVersion === 5
   const projection =
-    (previous?.projectionVersion === 3 || previous?.projectionVersion === 4) &&
+    (previous?.projectionVersion === 3 || legacy) &&
     previous.projectionTimeZone === timeZone &&
-    (unchanged || canResume) &&
+    unchanged &&
     verified?.preserveV3Ownership &&
     verified.has(previous)
       ? await migrateClaudeUsageAttribution(previous, lookup)
@@ -126,8 +128,18 @@ export async function planClaudeUsageFile(
   const current =
     projection?.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION &&
     projection.projectionTimeZone === timeZone
-  const reusable = Boolean(unchanged && current)
-  const resume = canResume && current ? (projection.parseResumeState ?? null) : null
+  const reusable = Boolean(
+    unchanged && (current || (legacy && previous.projectionTimeZone === timeZone))
+  )
+  // Migrating ownership cannot recover a missing model split from an older checkpoint.
+  const resume =
+    canResume &&
+    current &&
+    projection.sessions.every((session) =>
+      session.locationBreakdown.every((location) => location.byModel !== undefined)
+    )
+      ? (projection.parseResumeState ?? null)
+      : null
   return {
     previous: projection,
     reusable,

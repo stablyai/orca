@@ -21,6 +21,7 @@ import {
 import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/folder-workspace-create-refusal'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
+import { WorktreeCreateAgentRefusedError } from '../../../workspaces/creation/worktree-create-agent-refusal'
 import { WorktreeModelStartupRefusal } from '../../../workspaces/startup/worktree-model-startup-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
 
@@ -84,6 +85,7 @@ export function launchFailureWithoutEffectsCode(
   if (
     targetKind === 'create-worktree' &&
     (error instanceof WorktreeCreateSetupChoiceRefusedError ||
+      error instanceof WorktreeCreateAgentRefusedError ||
       error instanceof WorktreeModelStartupRefusal)
   ) {
     return agentLaunchFailureCode(error)

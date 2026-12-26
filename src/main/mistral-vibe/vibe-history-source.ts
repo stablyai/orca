@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { AiVaultScanOptions } from '../ai-vault/session-scanner-types'
-import type { AiVaultAgentSource } from '../ai-vault/discovery/session-scanner-agent-sources'
+import type { AiVaultAgentSource } from '../ai-vault/discovery/ai-vault-agent-source'
 import { isVibeLegacyMetaPath, vibeLegacyFolderPrefix } from './vibe-legacy-session'
 import { vibeLegacyStoreRevision } from './vibe-legacy-duplicates'
 import { vibeStoreRevision } from './vibe-store-revision'

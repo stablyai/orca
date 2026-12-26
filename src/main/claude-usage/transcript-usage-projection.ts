@@ -21,8 +21,8 @@ import {
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
 import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferred-token-maxima'
 
-/** Bump when a change to projected rows needs saved files reparsed (v5: Fast turns and unavailable worktree aliases). */
-export const CLAUDE_USAGE_PROJECTION_VERSION = 5
+/** Bump when a change to projected rows needs saved files reparsed (v6: per-model tokens and unavailable worktree aliases). */
+export const CLAUDE_USAGE_PROJECTION_VERSION = 6
 
 function retainEncounterOrder(
   order: Map<string, string[]>,

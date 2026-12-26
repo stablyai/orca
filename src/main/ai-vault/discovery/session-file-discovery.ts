@@ -1,6 +1,6 @@
 import { dirname, extname, join, relative } from 'node:path'
 import type { AiVaultScanOptions } from '../session-scanner-types'
-import type { AiVaultAgentSource } from './session-scanner-agent-sources'
+import type { AiVaultAgentSource } from './ai-vault-agent-source'
 
 export function isDiscoverableSessionFile(
   source: AiVaultAgentSource,

@@ -18,6 +18,7 @@ import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree
 import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 
+import { refuseWindowsOnlyCreateAgent } from './worktree-create-agent-refusal'
 import type { ManagedWorktreeCreationHost } from './managed-worktree-creation-host'
 import type { WorktreeStartupPlans } from '../startup/worktree-startup-plans'
 import type { CreatedWorktreeTerminals } from '../startup/created-worktree-terminals'
@@ -102,9 +103,10 @@ export class ManagedWorktreeCreation {
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const startup = await resolveCreatedWorktreeStartup(args, repo, store, (agent) =>
+    const planned = resolveCreatedWorktreeStartup(args, repo, store, (agent) =>
       this.startupPlans.resolveLaunchRuntime(repo, agent)
     )
+    const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),
       args.navigation,

@@ -35,6 +35,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   ['path on an unknown host', undefined, ['cd C:\\', 'dir'], 'cd C:\\; dir'],
   ['operators', undefined, ['a &&', 'b |', 'c ||', 'd &', 'e;', 'f'], 'a && b | c || d & e; f'],
   ['escaped operator', 'linux', ['find . -exec rm {} \\;', 'ls'], 'find . -exec rm {} \\;; ls'],
+  [
+    'escaped operator before a keyword',
+    'linux',
+    ['if a; then', 'echo \\; do', 'echo \\( {', 'echo \\; else', 'echo \\\\; {', 'ls', '}', 'fi'],
+    'if a; then echo \\; do; echo \\( {; echo \\; else; echo \\\\; { ls; }; fi'
+  ],
   ['comments', undefined, ['# first', 'echo a', '  # second', 'echo b'], 'echo a; echo b'],
   ['PowerShell block comment', 'win32', ['<#', 'note', '#>', 'dir'], '<#; note; #>; dir'],
   [
