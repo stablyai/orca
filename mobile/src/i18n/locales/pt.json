@@ -1,7 +1,59 @@
 {
   "account": {
     "delete": {
-      "unsureMessage": "Verifique sua conexão com a Internet e tente novamente ou envie um e-mail para help@stably.ai."
+      "unsureMessage": "Verifique sua conexão com a Internet e tente novamente ou envie um e-mail para help@stably.ai.",
+      "confirmEmail": "Digite seu e-mail para confirmar",
+      "title": "Excluir sua conta do Orca?",
+      "message": "Isso exclui permanentemente {{email}} e os dados na nuvem dele. Projetos e arquivos nos seus computadores permanecem.",
+      "action": "Excluir conta",
+      "manualTitle": "Não conseguimos excluir esta conta automaticamente",
+      "manualMessage": "Envie um e-mail para help@stably.ai e nós a excluiremos.",
+      "unnamedTeam": "uma equipe",
+      "ownerTitle": "Você é dono de {{name}}",
+      "ownerMessage": "Torne outra pessoa dona e peça para ela remover você, ou exclua a equipe.",
+      "memberTitle": "Você está em {{name}}",
+      "memberMessage": "Peça a um administrador da equipe para remover você da equipe e depois exclua sua conta.",
+      "startedTitle": "A exclusão começou, mas encontrou um problema",
+      "startedMessage": "Envie um e-mail para help@stably.ai se precisar de ajuda.",
+      "unsureTitle": "Não foi possível confirmar a exclusão",
+      "failedTitle": "Não foi possível excluir sua conta",
+      "failedMessage": "Nada foi alterado. Tente novamente ou envie um e-mail para help@stably.ai.",
+      "failed": "Não foi possível excluir sua conta. Nada foi alterado. Tente novamente ou envie um e-mail para help@stably.ai."
+    },
+    "title": "Conta",
+    "signedInAs": "Conectado como",
+    "signIn": {
+      "title": "Entrar no Orca",
+      "apple": "Continuar com Apple",
+      "google": "Continuar com Google",
+      "github": "Continuar com GitHub",
+      "email": "Continuar com e-mail",
+      "company": "Entrar com SSO da empresa",
+      "companyRequired": "Sua empresa só permite entrar com SSO.",
+      "unreachable": "Não é possível alcançar o Orca. Verifique sua conexão com a internet.",
+      "failed": "Não foi possível entrar. Tente novamente."
+    },
+    "noComputer": {
+      "message": "Entre lá como {{email}} e ela aparecerá aqui.",
+      "title": "Abra o Orca no\nseu computador",
+      "scan": "Em vez disso, leia o código QR",
+      "waiting": "Aguardando seu computador"
+    },
+    "signOut": {
+      "title": "Sair do Orca?",
+      "message": "Os computadores que você pareou com um código QR continuam neste telefone.",
+      "action": "Sair"
+    },
+    "start": {
+      "scan": "Ler código QR",
+      "or": "ou",
+      "title": "Seus agentes,\nno seu telefone",
+      "message": "Leia o código no Orca do seu computador ou entre."
+    },
+    "workEmail": {
+      "placeholder": "E-mail",
+      "title": "Digite seu e-mail de trabalho",
+      "unknownCompany": "Este e-mail não está configurado para login da empresa."
     }
   },
   "accounts": {
@@ -3460,7 +3512,8 @@
       "ignoredNamesCount": "{{names}} +{{value0}}",
       "ignoredUnchecked": "Não foi possível verificar completamente os arquivos ignorados",
       "removeTitle": "Remover Espaço de Trabalho",
-      "removeFolderMessage": "Remover \"{{name}}\" do Orca? A pasta no disco será mantida."
+      "removeFolderMessage": "Remover \"{{name}}\" do Orca? A pasta no disco será mantida.",
+      "archiveHookOnlyInCheckout": "O script de arquivamento não será executado: ele está no orca.yaml do checkout, mas a raiz do projeto não tem orca.yaml."
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Excluir \"{{name}}\" ({{branch}})?",
@@ -3480,7 +3533,8 @@
       "status": "Status",
       "handOff": "Transferir",
       "handOffToAgent": "Para um agente",
-      "handOffToBot": "Para um bot"
+      "handOffToBot": "Para um bot",
+      "workspaceKept": "Mantido \"{{name}}\""
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Verificações: com falha",
@@ -3595,7 +3649,9 @@
       "removeHostFailed": "Não foi possível remover o host. Tente novamente."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Falha ao confiar no script de arquivamento."
+      "trustArchiveScriptFailed": "Falha ao confiar no script de arquivamento.",
+      "keptUnconfirmed": "Não foi possível verificar com o Git, então o Orca manteve o espaço de trabalho.",
+      "keptListed": "O Git lista um checkout neste caminho, então o Orca manteve o espaço de trabalho."
     }
   },
   "navigation": {
@@ -7104,7 +7160,9 @@
         "approval": "O agente está aguardando você aprovar uma ação.",
         "signIn": "O agente está aguardando você entrar.",
         "prompt": "O agente parou em um prompt que precisa da sua resposta."
-      }
+      },
+      "precheckExitLine": "Saída {{exitCode}} · {{line}}",
+      "agentStoppedOnError": "{{agent}} parou com um erro antes de concluir esta execução."
     },
     "botTarget": {
       "fieldLabel": "Bot ou projeto",
@@ -7293,6 +7351,11 @@
                 "label": "Execute o Vibe para atualizar",
                 "message": "Execute vibe em um terminal no computador em que o Orca está sendo executado. Aguarde a inicialização e consulte o uso novamente."
               }
+            },
+            "copilot": {
+              "cached": {
+                "label": "Uso em cache"
+              }
             }
           },
           "StatusBar": {
@@ -7430,7 +7493,12 @@
           "antigravityCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente (versão encontrada: {{detectedVersion}}). Atualize a agy CLI para mostrar a cota na barra de status.",
           "antigravityCliVersionUnreadable": "O uso do Antigravity não está disponível porque não foi possível ler a versão da agy CLI. Atualize o agy para {{minVersion}} ou mais recente.",
           "antigravityUnifiedSessionCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente para a sessão unificada ativa (versão encontrada: {{detectedVersion}}). Execute `agy update` para mostrar a cota exata.",
-          "zcodeAccountChanged": "A conta do ZCode Coding Plan mudou durante a atualização"
+          "zcodeAccountChanged": "A conta do ZCode Coding Plan mudou durante a atualização",
+          "copilotCachedGhSignedOut": "Mostrando o uso em cache do Copilot CLI. Entre com `gh auth login` para atualizar.",
+          "copilotCachedGhMissing": "Mostrando o uso em cache do Copilot CLI. Instale o GitHub CLI e entre para atualizar.",
+          "copilotCachedGhMismatch": "Mostrando o uso em cache do Copilot CLI para @{{copilotLogin}}. O GitHub CLI está conectado como @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "O GitHub CLI não conseguiu atualizar o uso em cache do Copilot CLI.",
+          "copilotCachedWslGhSetup": "Mostrando o uso em cache do Copilot CLI do WSL ({{distro}}). Entre no GitHub CLI do Windows como @{{login}} para atualizar."
         }
       },
       "codex": {
@@ -7638,7 +7706,8 @@
       "useChatDefaults": "Usar os padrões dos chats",
       "requests_many": "{{count}} pedidos",
       "tidyEveryDayLine": "Todos os dias após {{time}}",
-      "tidyEveryWeekLine": "A cada 7 dias após {{time}}"
+      "tidyEveryWeekLine": "A cada 7 dias após {{time}}",
+      "backToChat": "Voltar ao chat"
     },
     "newHomeChat": {
       "action": "Novo chat principal",
@@ -7685,7 +7754,19 @@
     },
     "connectorOffer": {
       "paused": "Pausado até {{host}} fazer login no Orca.",
-      "connect": "Conectar {{service}}"
+      "connect": "Conectar {{service}}",
+      "slackWhy": "Envie mensagens para {{bot}} pelo Slack.",
+      "googleWhy": "Para que {{bot}} use seu e-mail, calendário e arquivos.",
+      "linearWhy": "Dê ao {{bot}} issues do Linear.",
+      "githubWhy": "Mencione {{bot}} em issues e pull requests.",
+      "ghSignedOut": "O GitHub está desconectado em {{host}}",
+      "ghRunLogin": "Execute gh auth login lá.",
+      "copyCommand": "Copiar comando",
+      "addAccess": "Adicionar acesso",
+      "addMore": "Dê ao {{bot}} mais acesso ao {{service}}",
+      "moreGitHub": "Mais repositórios ou organizações",
+      "moreWorkspaces": "Outro espaço de trabalho",
+      "connectedCapsule": "{{service}} conectado"
     },
     "groups": {
       "manageMembers": "Gerenciar membros",
@@ -8277,7 +8358,8 @@
           "itemsUpdated_one": "{{count}} item atualizado",
           "itemsUpdated_other": "{{count}} itens atualizados",
           "itemsUpdated_many": "{{count}} itens atualizados",
-          "fromChat": "Do chat “{{chat}}”"
+          "fromChat": "Do chat “{{chat}}”",
+          "stateWith": "{{state}} · {{context}}"
         },
         "opensInItems": "Abre em Itens",
         "marked": "Marcou {{items}} como Concluído",
@@ -8504,7 +8586,8 @@
         "heldImagesLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} fotos. Remova algumas e tente novamente.",
         "heldSkillsLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} habilidades. Remova algumas e tente novamente.",
         "heldTextLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} caracteres. Encurte uma resposta e tente novamente.",
-        "sending": "Enviando…"
+        "sending": "Enviando…",
+        "answeredCount": "{{count}} de {{total}} respondidas"
       },
       "wait": {
         "offlineSave": "{{host}} está offline. O que você digitou fica guardado; Salvar volta a funcionar quando ele voltar.",
@@ -9022,7 +9105,8 @@
         "desktopOnly": "Faça login pelo Orca em {{host}}.",
         "denied": "O acesso não foi permitido.",
         "expired": "O login expirou. Tente novamente.",
-        "couldNotSignIn": "Não foi possível fazer login. Tente novamente."
+        "couldNotSignIn": "Não foi possível fazer login. Tente novamente.",
+        "noKeyring": "Este computador não tem chaveiro do sistema, então o Orca não pode salvar um login aqui."
       },
       "trust": "Adicione apenas software em que você confia.",
       "argument": "Argumento",
@@ -10653,5 +10737,17 @@
       "app": "Provocar uma falha fatal no aplicativo"
     },
     "dontSend": "Não enviar"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Comentário de {{author}} marcado como abuso",
+      "duplicate": "Comentário de {{author}} marcado como duplicado",
+      "lowQuality": "Comentário de {{author}} marcado como baixa qualidade",
+      "offTopic": "Comentário de {{author}} marcado como fora do tópico",
+      "outdated": "Comentário de {{author}} marcado como desatualizado",
+      "resolved": "Comentário de {{author}} marcado como resolvido",
+      "spam": "Comentário de {{author}} marcado como spam",
+      "hidden": "Comentário oculto de {{author}}"
+    }
   }
 }
