@@ -59,6 +59,7 @@ function describesStatus(
     current.ahead === compared.ahead &&
     current.behind === compared.behind &&
     compared.headOid !== undefined &&
+    compared.upstreamOid !== undefined &&
     compared.headOid === status.head
   )
 }
@@ -97,12 +98,17 @@ export function useStoppedSyncUpstream(params: Params) {
     (confirmation.isError ||
       (confirmation.data !== undefined && !confirmsComparison(confirmation.data, kept.upstream)))
   // An action reads status before it ends, so until then the status shown predates what it did.
-  if (kept !== null && status !== null && !actionRunning && (refuted || !current)) {
+  const outdated = kept !== null && status !== null && !actionRunning && (refuted || !current)
+  if (stopped !== null && (kept === null || outdated)) {
     setStopped(null)
   }
   const keepStoppedSync = useCallback(
     (upstream: MobileGitUpstreamStatus) => setStopped({ scope, upstream }),
     [scope]
   )
-  return { heldUpstreamStatus: current ? kept.upstream : undefined, keepStoppedSync }
+  return {
+    heldUpstreamStatus: current ? kept.upstream : undefined,
+    heldUpstreamPending: current && (!confirmation.isSuccess || confirmation.isFetching),
+    keepStoppedSync
+  }
 }

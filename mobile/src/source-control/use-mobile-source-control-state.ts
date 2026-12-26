@@ -100,11 +100,11 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
 
   const status = screenState.kind === 'ready' ? screenState.status : null
   // Kept apart from `status`: Create PR prepares from the plain status and must not act on this.
-  const { heldUpstreamStatus, keepStoppedSync } = useStoppedSyncUpstream({
+  const { heldUpstreamStatus, heldUpstreamPending, keepStoppedSync } = useStoppedSyncUpstream({
     hostId,
     client,
     target: { exec: executionHost ?? 'local', worktree: worktreeId },
-    scope: statusIdentityKey,
+    scope: `${statusIdentityKey}\0${executionHost ?? 'local'}`,
     status,
     statusReadAt: loaders.statusReadAt,
     statusFetching: loaders.refreshing,
@@ -275,6 +275,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     upstreamKnown,
     primaryActionArgs,
     heldUpstreamStatus,
+    heldUpstreamPending,
     createPrAction,
     loadStatus,
     rebaseBaseRef: loaders.rebaseBaseRef,

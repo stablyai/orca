@@ -81,6 +81,8 @@ export type MobileSourceControlPrimaryActionArgs = {
   status: MobileGitStatusResult | null
   /** Only the main button and the next-step bar pass this, to offer Force Push after a stopped Sync. */
   heldUpstreamStatus?: MobileGitUpstreamStatus
+  /** The host has not yet confirmed that comparison for the status shown. */
+  heldUpstreamPending?: boolean
   hasUnresolvedConflicts: boolean
   stageablePaths: readonly string[]
   stagedCount: number
@@ -144,7 +146,10 @@ export function buildMobileSourceControlPrimaryAction(
   const forcePushBlockedReason = decision.requiresForceWithLease
     ? getMobileForcePushBlockedReason(args.review, t)
     : undefined
-  const disabled = decision.disabled || ioBusy || forcePushBlockedReason !== undefined
+  const forcePushPending =
+    decision.requiresForceWithLease === true && args.heldUpstreamPending === true
+  const disabled =
+    decision.disabled || ioBusy || forcePushPending || forcePushBlockedReason !== undefined
 
   return {
     kind: decision.kind,
@@ -152,7 +157,7 @@ export function buildMobileSourceControlPrimaryAction(
     accessibilityLabel: getMobilePrimaryActionLabel(decision, args.stagedCount, t),
     accessibilityHint: forcePushBlockedReason ?? getMobilePrimaryActionHint(decision, t),
     disabled,
-    loading: isLoadingDecision(decision, args.busyAction),
+    loading: forcePushPending || isLoadingDecision(decision, args.busyAction),
     requiresForceWithLease: decision.requiresForceWithLease,
     onPress: () => {
       if (disabled) {
