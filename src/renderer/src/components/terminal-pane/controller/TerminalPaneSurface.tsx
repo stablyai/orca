@@ -380,6 +380,8 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
           setTerminalError: groups.errors.setTerminalError,
           setTerminalErrorsByPaneId: groups.errors.setTerminalErrorsByPaneId,
           ptyRecoveryStatesByPaneId: groups.paneProcess.ptyRecoveryStatesByPaneId,
+          wslStartWaitingPaneIds: groups.paneProcess.wslStartWaitingPaneIds,
+          setWslStartWaitingPaneIds: groups.paneProcess.setWslStartWaitingPaneIds,
           managedPanes,
           showSshReconnectOverlay: groups.activeView.showSshReconnectOverlay
         }}

@@ -26,6 +26,7 @@ import { useEmulatorPaneShutdown } from './use-emulator-pane-shutdown'
 import { emulatorStartErrorText, noEmulatorDevicesError } from './emulator-pane-error-copy'
 import {
   SIMULATOR_DEFAULT_TAB_LABEL,
+  SIMULATOR_STARTING_TAB_LABEL,
   formatSimulatorTabLabel
 } from '@/lib/simulator/tabs/simulator-tab-label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -153,7 +154,7 @@ export function useEmulatorPaneSession({
       setSelectionRequired(null)
       setLoading(true)
       setError(null)
-      labelTab(tabId, 'Starting…')
+      labelTab(tabId, SIMULATOR_STARTING_TAB_LABEL)
       let requestedTarget: string | undefined
       try {
         const list = devices.length === 0 ? await refreshDevices() : devices
