@@ -1,4 +1,11 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
+import {
+  isAbsentLocalCleanupWorkspace,
+  isOutsideLocalGitRepository
+} from './git-checkpoint-cleanup'
 import { deleteGitCheckpointRefs } from './git-checkpoint-restore'
 import {
   checkpointScopeRefPrefix,
@@ -54,6 +61,34 @@ export class RewindCheckpointCleaner {
     this.retryAfter.set(key, until)
   }
 
+  /** Without a repo, drop ref-less `missing` rows and requeue the rest as `deleting` debt behind newer debt. */
+  private async retainWithoutRepository(
+    sessionId: string,
+    itemIds: readonly string[],
+    rowsByItemId: ReadonlyMap<string, RewindCheckpointRow>,
+    onlyDeleting: boolean
+  ): Promise<void> {
+    const isRefless = (itemId: string) => rowsByItemId.get(itemId)?.status === 'missing'
+    const refless = itemIds.filter(isRefless)
+    const kept = itemIds.filter((itemId) => !isRefless(itemId))
+    if (refless.length > 0) {
+      await this.storage
+        .write({ kind: 'delete-exact', sessionId, itemIds: refless })
+        .catch(() => {})
+    }
+    if (kept.length > 0) {
+      await this.storage
+        .write({
+          kind: 'mark-deleting',
+          sessionId,
+          itemIds: kept,
+          capturedAt: this.now(),
+          ...(onlyDeleting ? { onlyDeleting: true } : {})
+        })
+        .catch(() => {})
+    }
+  }
+
   scheduleExcessPrune(sessionId: string): void {
     if (
       this.storage.readOnly ||
@@ -76,9 +111,7 @@ export class RewindCheckpointCleaner {
         excess.length > 0 ? this.deleteGroupedRefsAndRows(sessionId, excess) : undefined
       )
       .then(() => (this.isBackedOff(sessionId) ? undefined : this.drainDeletingCheckpoints()))
-      .finally(() => {
-        this.pendingPrunes.delete(sessionId)
-      })
+      .finally(() => this.pendingPrunes.delete(sessionId))
   }
 
   async drainDeletingCheckpoints(): Promise<void> {
@@ -122,7 +155,7 @@ export class RewindCheckpointCleaner {
     await this.deleteGroupedRefsAndRows(sessionId, rows)
   }
 
-  async deleteSessionCheckpoints(sessionId: string): Promise<void> {
+  async deleteSessionCheckpoints(sessionId: string, onLocked?: () => Promise<void>): Promise<void> {
     if (this.storage.readOnly || this.storage.isClosed) {
       return
     }
@@ -132,7 +165,8 @@ export class RewindCheckpointCleaner {
     const scopePrefix = checkpointScopeRefPrefix(sessionId)
     await this.deleteGroupedRefsAndRows(sessionId, rows, {
       removeScopeIndexes: [scopePrefix],
-      sweepScopePrefix: scopePrefix
+      sweepScopePrefix: scopePrefix,
+      onLocked
     })
   }
 
@@ -143,6 +177,7 @@ export class RewindCheckpointCleaner {
       removeScopeIndexes?: readonly string[]
       sweepScopePrefix?: string
       onlyDeleting?: boolean
+      onLocked?: () => Promise<void>
     } = {}
   ): Promise<void> {
     const rowsByItemId = new Map(rows.map((row) => [row.itemId, row]))
@@ -161,6 +196,7 @@ export class RewindCheckpointCleaner {
         continue
       }
       let cleaned = false
+      let noRepository = false
       let skippedBackoff = false
       let activeItemIds = group.itemIds
       const budget = combineCheckpointSignals(undefined, CLEANUP_TIMEOUT_MS)
@@ -173,6 +209,7 @@ export class RewindCheckpointCleaner {
               skippedBackoff = true
               return
             }
+            await waitForPromiseWithSignal(Promise.resolve(options.onLocked?.()), budget.signal)
             let refsToDelete = group.refs
             if (options.onlyDeleting) {
               // Revalidate under the workspace lock; if revalidation fails, abort delete rather than trusting stale IDs.
@@ -190,12 +227,23 @@ export class RewindCheckpointCleaner {
                 .map((row) => row.checkpointRef)
             }
             if (refsToDelete.length > 0 || options.sweepScopePrefix) {
+              if (await isOutsideLocalGitRepository(group)) {
+                if (refsToDelete.length > 0) {
+                  // Ref ownership is unknown without a repo, so keep the rows instead of failing Git on every pass.
+                  noRepository = true
+                  return
+                }
+                // Only ref-less `missing` rows exist and there is no repo to sweep; skip Git and drop them.
+                cleaned = true
+                return
+              }
               await deleteGitCheckpointRefs(
                 {
                   cwd: group.cwd,
                   wslDistro: group.wslDistro,
                   signal: budget.signal,
-                  timeoutMs: CLEANUP_TIMEOUT_MS
+                  timeoutMs: CLEANUP_TIMEOUT_MS,
+                  admissionTier: 'background'
                 },
                 refsToDelete,
                 {
@@ -210,14 +258,32 @@ export class RewindCheckpointCleaner {
           budget.signal
         )
       } catch (error) {
-        this.logger.warn('deleting rewind checkpoint refs failed; retaining cleanup debt', {
-          scope: 'rewind-checkpoint-cleanup',
-          sessionId,
-          cwd: group.cwd,
-          error
-        })
+        if (isNotGitRepositoryError(error) && (await isOutsideLocalGitRepository(group))) {
+          noRepository = true
+        } else if (isDefinitiveAbsence(error) && (await isAbsentLocalCleanupWorkspace(group))) {
+          cleaned = true
+        } else {
+          this.logger.warn('deleting rewind checkpoint refs failed; retaining cleanup debt', {
+            scope: 'rewind-checkpoint-cleanup',
+            sessionId,
+            cwd: group.cwd,
+            error
+          })
+        }
       } finally {
         budget.cleanup()
+      }
+      if (noRepository) {
+        // Back off the folder as well, so other chats there skip the lock, probe and write until the retry.
+        this.noteRetryBackoff(sessionId)
+        this.noteRetryBackoff(wsKey)
+        await this.retainWithoutRepository(
+          sessionId,
+          activeItemIds,
+          rowsByItemId,
+          options.onlyDeleting === true
+        )
+        continue
       }
       if (cleaned) {
         this.retryAfter.delete(sessionId)

@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import { PRE_ZOOM_FLEX_ATTRIBUTE } from '@/lib/pane-manager/pane-layout/pane-split-ratio'
 
 type ExpandCollapseState = {
   expandedPaneIdRef: React.MutableRefObject<number | null>
@@ -36,6 +37,10 @@ export function restoreExpandedLayoutFrom(
   for (const [el, prev] of snapshots.entries()) {
     el.style.display = prev.display
     el.style.flex = prev.flex
+    // An outer zoom layer (expand under activity isolation) still owns a pre-zoom flex that differs.
+    if (el.getAttribute(PRE_ZOOM_FLEX_ATTRIBUTE) === prev.flex) {
+      el.removeAttribute(PRE_ZOOM_FLEX_ATTRIBUTE)
+    }
     el.removeAttribute('data-pane-zoomed')
   }
   snapshots.clear()
@@ -66,7 +71,7 @@ export function applyExpandedLayoutTo(
   const snapshots = state.expandedStyleSnapshotRef.current
   let current: HTMLElement | null = targetPane.container
   while (current && current !== root) {
-    const parent = current.parentElement
+    const parent: HTMLElement | null = current.parentElement
     if (!parent) {
       break
     }
@@ -76,6 +81,9 @@ export function applyExpandedLayoutTo(
       }
       rememberPaneStyle(snapshots, child)
       if (child === current) {
+        if (!child.hasAttribute(PRE_ZOOM_FLEX_ATTRIBUTE)) {
+          child.setAttribute(PRE_ZOOM_FLEX_ATTRIBUTE, child.style.flex)
+        }
         // Preserve inline display:flex because clearing it collapses split layout and breaks FitAddon measurement.
         child.style.flex = '1 1 auto'
       } else {
@@ -174,7 +182,19 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
     applyExpandedLayoutTo(paneId, state)
   }
 
-  const toggleExpandPane = (paneId: number): void => {
+  // Promotion copies the parent's flex, so zoom's override must be lifted while the tree reshapes,
+  // then re-applied before teardown fits the survivors; onLayoutChanged clears a zoom that lost its pane.
+  const restructureWhileUnzoomed = (restructure: () => void): void => {
+    restoreExpandedLayout()
+    restructure()
+    const paneId = state.expandedPaneIdRef.current
+    if (paneId !== null) {
+      applyExpandedLayoutTo(paneId, state)
+    }
+  }
+
+  const toggleExpandPane = (paneId: number, opts?: { focus?: boolean }): void => {
+    const focus = opts?.focus !== false
     const manager = state.managerRef.current
     if (!manager) {
       return
@@ -188,7 +208,7 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
     if (isAlreadyExpanded) {
       setExpandedPane(null)
       restoreExpandedLayout()
-      refreshPaneSizes(true)
+      refreshPaneSizes(focus)
       state.persistLayoutSnapshot()
       return
     }
@@ -200,8 +220,8 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
       state.persistLayoutSnapshot()
       return
     }
-    manager.setActivePane(paneId, { focus: true })
-    refreshPaneSizes(true)
+    manager.setActivePane(paneId, { focus })
+    refreshPaneSizes(focus)
     state.persistLayoutSnapshot()
   }
 
@@ -210,6 +230,7 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   }
 }

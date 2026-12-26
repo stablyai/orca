@@ -14,9 +14,15 @@ import {
 
 export type SidebarProjectCatalogStore = Pick<
   RuntimeStore,
-  'getRepos' | 'getProjectGroups' | 'getFolderWorkspaces' | 'getSshTargets' | 'getProjectHostSetups'
+  | 'getRepos'
+  | 'getProjects'
+  | 'getProjectGroups'
+  | 'getProjectGroup'
+  | 'getFolderWorkspaces'
+  | 'getSshTargets'
+  | 'getProjectHostSetups'
 > &
-  Partial<Pick<RuntimeStore, 'getProjects' | 'onStateWritten' | 'onUIChanged'>> & {
+  Partial<Pick<RuntimeStore, 'onStateWritten' | 'onUIChanged'>> & {
     getUI?: () => Pick<PersistedUIState, 'manualRepoOrder' | 'projectOrderBy'>
   }
 
@@ -25,9 +31,11 @@ type OwnCatalogCacheEntry = {
   cachedRevision: number
   wslFenceVersion: number
   hiddenKey: string
+  servers: readonly PairedServerCatalog[]
   catalog: MobileProjectSectionCatalog | null
 }
 
+const EMPTY_SERVERS: readonly PairedServerCatalog[] = []
 const ownCatalogCache = new WeakMap<SidebarProjectCatalogStore, OwnCatalogCacheEntry>()
 
 /** This host's store as clients may list it, with its paired servers' catalogs. */
@@ -44,7 +52,7 @@ export function readSidebarProjectCatalog(
     {
       repos,
       projectGroups,
-      projects: store.getProjects?.() ?? [],
+      projects: store.getProjects(),
       setups
     },
     servers,
@@ -52,15 +60,16 @@ export function readSidebarProjectCatalog(
   )
 }
 
-/** Own-host catalog cached across polls/clients until catalog, UI, or retained-source visibility changes. */
-export function readOwnSidebarProjectCatalog(
-  store: SidebarProjectCatalogStore
+/** Host + paired-server catalog cached until store, UI, fence, or server catalog refs change. */
+export function readCachedSidebarProjectCatalog(
+  store: SidebarProjectCatalogStore,
+  servers: readonly PairedServerCatalog[]
 ): MobileProjectSectionCatalog {
   const canTrackWrites =
     typeof store.onStateWritten === 'function' &&
     (typeof store.getUI !== 'function' || typeof store.onUIChanged === 'function')
   if (!canTrackWrites) {
-    return readSidebarProjectCatalog(store, [])
+    return readSidebarProjectCatalog(store, servers)
   }
   let entry = ownCatalogCache.get(store)
   if (!entry) {
@@ -69,6 +78,7 @@ export function readOwnSidebarProjectCatalog(
       cachedRevision: -1,
       wslFenceVersion: -1,
       hiddenKey: '',
+      servers: EMPTY_SERVERS,
       catalog: null
     }
     store.onStateWritten?.((domains, options) => {
@@ -85,19 +95,24 @@ export function readOwnSidebarProjectCatalog(
   const hiddenTargets = runtimeHiddenRetainedSourceTargetIds(store)
   const hiddenKey = hiddenTargets.join('\0')
   const wslFence = wslMoveFenceVersion()
+  const sameServers =
+    entry.servers.length === servers.length &&
+    entry.servers.every((server, index) => server === servers[index])
   if (
     entry.catalog !== null &&
     entry.cachedRevision === entry.revision &&
     entry.wslFenceVersion === wslFence &&
-    entry.hiddenKey === hiddenKey
+    entry.hiddenKey === hiddenKey &&
+    sameServers
   ) {
     return entry.catalog
   }
   const revision = entry.revision
-  const catalog = readSidebarProjectCatalog(store, [], hiddenTargets)
+  const catalog = readSidebarProjectCatalog(store, servers, hiddenTargets)
   entry.catalog = catalog
   entry.cachedRevision = revision
   entry.wslFenceVersion = wslFence
   entry.hiddenKey = hiddenKey
+  entry.servers = servers.length === 0 ? EMPTY_SERVERS : [...servers]
   return catalog
 }

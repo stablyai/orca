@@ -8,7 +8,16 @@ import { withDeliveryHoldWarning } from '../messaging/send-delivery-hold'
 import { deliverPeerMailToBot } from './peer-mail-bot-delivery'
 import { workspaceTeammateOf } from '../../../../../bots/team-share/agent-workspace-tracker'
 import { storePeerMailForAgent } from './peer-mail-agent-store'
-import { peerMailSenderSnapshot } from '../../../../orchestration/federation/peer-mail/peer-mail-sender-snapshot'
+import {
+  peerMailSenderSnapshot,
+  stripPeerMailSenderBotIdentity
+} from '../../../../orchestration/federation/peer-mail/peer-mail-sender-snapshot'
+import { getPublishedHostDescriptor } from '../../../../hosts/platform-probe/host-descriptor'
+import {
+  peerWorkerReports,
+  settleReadPeerWorkerReports
+} from '../../../../orchestration/db/peer-runs/peer-worker-reports'
+import { forgetReplacedClientPairing } from '../../../../orchestration/db/federation/replaced-client-pairings-store'
 import { waitForPeerMail } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import {
   PeerMailAckParams,
@@ -30,7 +39,7 @@ const MAX_PULL_WAIT_MS = 25_000
 const PULL_PAGE_SIZE = 50
 
 /** Mail between servers comes only from a paired computer's Orca or a teammate's (over a share's
- *  device, admitted by teammate-method-classes.json), never a phone or this Orca's own clients. */
+ *  device, admitted by `teammateMethodClass`), never a phone or this Orca's own clients. */
 export function requireRuntimePairing(
   ctx: Pick<RpcContext, 'clientKind' | 'pairedDeviceId' | 'authenticatedCallerFingerprint'>
 ): string {
@@ -59,7 +68,7 @@ function pendingReplies(
   holdBack: ReadonlySet<string>,
   clientEnvironment: string | null
 ): FederationRelayItemRow[] {
-  const pending = db
+  const pending = db.peerMail
     .listPeerConversationIdsWithPendingReplies(peerFingerprint, clientEnvironment)
     .filter((id) => !holdBack.has(id))
   const share = Math.max(1, Math.floor(PULL_PAGE_SIZE / pending.length))
@@ -69,13 +78,13 @@ function pendingReplies(
   pullRotation.set(peerFingerprint, (start + PULL_PAGE_SIZE) % Math.max(1, pending.length))
   return [...pending.slice(start), ...pending.slice(0, start)]
     .slice(0, PULL_PAGE_SIZE)
-    .flatMap((id) => db.listPendingFederationRelay(id, relayDirectionOf(db, id), share))
+    .flatMap((id) => db.relayAcks.listPendingFederationRelay(id, relayDirectionOf(db, id), share))
     .slice(0, PULL_PAGE_SIZE)
 }
 
 /** A conversation this Orca opened with a paired computer carries asks to it; any other, replies home. */
-function relayDirectionOf(db: OrchestrationDb, conversationId: string): 'to_home' | 'to_worker' {
-  return db.getPeerMailConversation(conversationId)?.role === 'home' ? 'to_worker' : 'to_home'
+function relayDirectionOf({ peerMail }: OrchestrationDb, id: string): 'to_home' | 'to_worker' {
+  return peerMail.getPeerMailConversation(id)?.role === 'home' ? 'to_worker' : 'to_home'
 }
 
 export const ORCHESTRATION_PEER_MAIL_METHODS = [
@@ -117,11 +126,11 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       }
       // A retry after a lost answer is acknowledged even if the recipient has since gone.
       const delivered = async (): Promise<{ message: { id: string; to: string } } | null> => {
-        const message = db.getPeerMailMessage(params.messageId)
+        const message = db.peerMail.getPeerMailMessage(params.messageId)
         if (!message) {
           return null
         }
-        const conversation = db.getPeerMailConversation(message.conversation_id)
+        const conversation = db.peerMail.getPeerMailConversation(message.conversation_id)
         if (
           message.conversation_id !== params.conversationId ||
           conversation?.peer_fingerprint !== peerFingerprint
@@ -133,9 +142,9 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           )
         }
         const receipt = { message: { id: params.messageId, to: params.to } }
-        const stored = db.getMessageById(params.messageId)
+        const stored = db.inbox.getMessageById(params.messageId)
         // A retry reads the hold again; bot mail reports none, as its first answer did, and read mail is held no longer.
-        return !stored || db.getBotRequest(params.messageId)
+        return !stored || db.botRequests.getBotRequest(params.messageId)
           ? receipt
           : withDeliveryHoldWarning(receipt, runtime, db, stored.to_handle, stored.read !== 0)
       }
@@ -144,13 +153,23 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       if (replayed) {
         return replayed
       }
-      const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, params.sender)
+      const teammate = workspaceTeammateOf(ctx)
+      const senderForSnapshot =
+        teammate !== null ? stripPeerMailSenderBotIdentity(params.sender) : params.sender
+      const runtimeId =
+        typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+      const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, senderForSnapshot, {
+        ownInstallationId: runtimeId
+          ? getPublishedHostDescriptor(runtimeId)?.installationId
+          : undefined,
+        teammate: teammate !== null
+      })
       const routed = await deliverPeerMailToBot(
         runtime,
         params,
         peerFingerprint,
         senderSnapshot,
-        workspaceTeammateOf(ctx)
+        teammate
       )
       if (routed === 'delivered') {
         return { message: { id: params.messageId, to: params.to } }
@@ -198,24 +217,27 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
               asks
             )
           : null
-      if (asks && ctx.pairedDeviceId && asks.previousPairing) {
-        settleReplacedClientPairing(ctx.runtime, {
-          previousPairing: asks.previousPairing,
-          currentFingerprint: peerFingerprint,
-          installationId: asks.installationId,
-          name: asks.name
-        })
-      }
       const seenAs = asks ? { clientAsks: { seenAs: peerFingerprint } } : {}
-      if (asks?.leave) {
-        return { items: [], ...seenAs }
-      }
-      const clientEnvironment =
-        asks && ctx.pairedDeviceId
-          ? clientEnvironmentId(ctx.pairedDeviceId, asks.installationId)
-          : null
       try {
+        if (asks && ctx.pairedDeviceId && asks.previousPairing) {
+          settleReplacedClientPairing(ctx.runtime, {
+            previousPairing: asks.previousPairing,
+            currentFingerprint: peerFingerprint,
+            installationId: asks.installationId,
+            name: asks.name
+          })
+        }
+        if (asks?.leave) {
+          return { items: [], ...seenAs }
+        }
+        const clientEnvironment =
+          asks && ctx.pairedDeviceId
+            ? clientEnvironmentId(ctx.pairedDeviceId, asks.installationId)
+            : null
         const db = ctx.runtime.getOrchestrationDb()
+        if (clientEnvironment && asks) {
+          forgetReplacedClientPairing(db, asks.installationId, peerFingerprint)
+        }
         const holdBack = new Set(params.holdBack)
         let items = pendingReplies(db, peerFingerprint, holdBack, clientEnvironment)
         const waitMs = Math.min(Math.max(params.waitMs ?? 0, 0), MAX_PULL_WAIT_MS)
@@ -231,6 +253,14 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           )
         }
         return {
+          ...(params.checkWorkerReports && !ctx.signal?.aborted
+            ? {
+                workerReports: await peerWorkerReports(
+                  ctx.runtime.getOrchestrationDb(),
+                  peerFingerprint
+                )
+              }
+            : {}),
           items: items.map((item) => ({
             conversationId: item.dispatch_id,
             sequence: item.sequence,
@@ -261,7 +291,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       const peerFingerprint = requireRuntimePairing(ctx)
       const db = ctx.runtime.getOrchestrationDb()
       for (const ack of params.acknowledgments) {
-        const conversation = db.getPeerMailConversation(ack.conversationId)
+        const conversation = db.peerMail.getPeerMailConversation(ack.conversationId)
         if (!conversation || conversation.peer_fingerprint !== peerFingerprint) {
           continue
         }
@@ -271,11 +301,19 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         if (conversation.role !== 'peer' && !asks) {
           continue
         }
-        db.acknowledgeFederationRelay({
+        db.relayAcks.acknowledgeFederationRelay({
           dispatchId: ack.conversationId,
           direction: asks ? 'to_worker' : 'to_home',
           throughSequence: ack.throughSequence
         })
+      }
+      if (params.readReports?.length) {
+        try {
+          settleReadPeerWorkerReports(db, peerFingerprint, params.readReports)
+        } catch (error) {
+          // Delivery is committed. A later pull can retry the read receipt independently.
+          console.warn('[orchestration] Could not settle worker reports:', error)
+        }
       }
       return { acknowledged: params.acknowledgments.length }
     }

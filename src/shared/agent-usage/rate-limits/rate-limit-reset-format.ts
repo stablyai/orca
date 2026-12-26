@@ -1,5 +1,10 @@
 // Share renderer/mobile countdown copy without platform imports.
 
+/** The reset time when it is a representable Date (the range Intl date formatting accepts), else null. */
+export function validResetAt(resetsAt: number | null | undefined): number | null {
+  return resetsAt != null && Number.isFinite(new Date(resetsAt).getTime()) ? resetsAt : null
+}
+
 /** Floor durations to whole units (47m, 3h 54m, 6d 7h); nonpositive values return now for reset-specific copy. */
 export function formatResetDuration(
   ms: number,
@@ -9,7 +14,8 @@ export function formatResetDuration(
   if (ms <= 0) {
     return 'now'
   }
-  const totalMins = Math.floor(ms / 60_000)
+  // The last minute reads 1m: "Resets in 0m" looks like the reset already happened.
+  const totalMins = Math.max(1, Math.floor(ms / 60_000))
   if (totalMins < 60) {
     return formatUnit(totalMins, 'minute')
   }

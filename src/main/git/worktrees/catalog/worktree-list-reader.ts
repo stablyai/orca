@@ -1,9 +1,5 @@
-import {
-  throwIfSignalAborted,
-  waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+import { resolveRuntimePath } from '../../../../shared/file-access/cross-platform-path'
 import { annotateWorktreeLocksFromAdmin } from '../../../../shared/git/worktrees/git-worktree-admin'
-import { stat } from 'node:fs/promises'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { toWslExecutionSpace } from '../../../../shared/file-access/wsl-paths'
 import {
@@ -13,20 +9,22 @@ import {
 } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
+import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
-import {
-  WORKTREE_LIST_TIMEOUT_MS,
-  getErrorCode,
-  gitExecOptions
-} from '../worktree-operation-options'
+import { WORKTREE_LIST_TIMEOUT_MS, gitExecOptions } from '../worktree-operation-options'
 import {
   areWorktreePathsEqual,
   resolveRevParsePath,
   translateWorktreePath
 } from './worktree-path-comparison'
+import { annotatePrunableByExistence } from './worktree-prunable-probe'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-
-const PRUNABLE_EXISTENCE_PROBE_CONCURRENCY = 8
+import {
+  listWorktreesFromRecordsWhileDistroStopped,
+  rememberListedPrunableWorktrees
+} from './worktree-list-from-records'
+import type { GitExecOptions } from '../../command-runner/git-exec-options'
+import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 
 type RepoLocation = { topLevel: string; commonDir: string; gitDir: string }
 
@@ -183,8 +181,11 @@ async function normalizeMainWorktreePath(
     return worktrees
   }
 
-  // Only separate-git-dir/submodule main rows need their common-dir path replaced with the toplevel.
-  if (!areWorktreePathsEqual(mainWorktree.path, location.commonDir)) {
+  // Git strips a trailing /.git from commonDir in `worktree list` and ignores core.worktree (#30726).
+  const matchesCommonDir =
+    areWorktreePathsEqual(mainWorktree.path, location.commonDir) ||
+    areWorktreePathsEqual(resolveRuntimePath(mainWorktree.path, '.git'), location.commonDir)
+  if (!matchesCommonDir || areWorktreePathsEqual(mainWorktree.path, location.topLevel)) {
     return worktrees
   }
   // A linked caller's toplevel is its own folder; using it would duplicate the main row.
@@ -195,6 +196,18 @@ async function normalizeMainWorktreePath(
   const normalized = [...worktrees]
   normalized[mainIndex] = { ...mainWorktree, path: location.topLevel }
   return normalized
+}
+
+/** Removal deletes files between listings, so one held pipe must not strand it; fresh pipes can still reach EOF. */
+async function readWorktreeListOutput(args: string[], options: GitExecOptions): Promise<string> {
+  try {
+    return (await gitExecFileAsync(args, options)).stdout
+  } catch (error) {
+    if (!isIncompleteChildOutput(error) || options.signal?.aborted) {
+      throw error
+    }
+    return (await gitExecFileAsync(args, options)).stdout
+  }
 }
 
 export async function readWorktreeList(
@@ -212,7 +225,7 @@ export async function readWorktreeList(
       capabilities.runWithFallback(
         'worktree-list-z',
         async () => {
-          const { stdout } = await gitExecFileAsync(
+          const stdout = await readWorktreeListOutput(
             ['worktree', 'list', '--porcelain', '-z'],
             execOptions
           )
@@ -224,7 +237,7 @@ export async function readWorktreeList(
         },
         async () => {
           // Git <2.36 rejects -z, which preserves embedded newlines in paths.
-          const { stdout } = await gitExecFileAsync(
+          const stdout = await readWorktreeListOutput(
             ['worktree', 'list', '--porcelain'],
             execOptions
           )
@@ -234,8 +247,12 @@ export async function readWorktreeList(
             options
           )
           // Git <2.31 omits prunable fields; verify linked paths rather than trusting stale registrations.
+          // Each admin read and stat touches a WSL share: a read whose distro stopped since stops.
           return annotatePrunableByExistence(
-            await annotateWorktreeLocksFromAdmin(repoPath, normalized, options),
+            await annotateWorktreeLocksFromAdmin(repoPath, normalized, {
+              ...options,
+              beforeTouch: throwIfWslStopTripped
+            }),
             repoPath,
             options
           )
@@ -245,54 +262,20 @@ export async function readWorktreeList(
   )
 }
 
-async function annotatePrunableByExistence(
-  worktrees: GitWorktreeInfo[],
-  repoPath: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<GitWorktreeInfo[]> {
-  const annotated = [...worktrees]
-  let nextIndex = 0
-
-  async function probeNext(): Promise<void> {
-    while (nextIndex < worktrees.length) {
-      throwIfSignalAborted(options.signal)
-      const index = nextIndex
-      nextIndex += 1
-      const worktree = worktrees[index]
-      // Locked registrations are never prunable; missing main paths are handled at repo level.
-      if (
-        !worktree ||
-        worktree.isMainWorktree ||
-        worktree.isBare ||
-        worktree.locked ||
-        worktree.prunable
-      ) {
-        continue
-      }
-      try {
-        await stat(translateWorktreePath(worktree.path, repoPath, options))
-      } catch (err) {
-        if (getErrorCode(err) === 'ENOENT') {
-          annotated[index] = { ...worktree, prunable: true }
-        }
-      }
-    }
-  }
-
-  const workerCount = Math.min(PRUNABLE_EXISTENCE_PROBE_CONCURRENCY, worktrees.length)
-  await waitForPromiseWithSignal(
-    Promise.all(Array.from({ length: workerCount }, () => probeNext())),
-    options.signal
-  )
-  throwIfSignalAborted(options.signal)
-  return annotated
-}
-
 export async function readTranslatedWorktreeGraph(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  return (await readWorktreeList(repoPath, options)).map((worktree) => {
+  const recorded =
+    options.keepDistrosStopped && process.platform === 'win32'
+      ? await listWorktreesFromRecordsWhileDistroStopped(repoPath, options)
+      : null
+  if (recorded) {
+    return normalizeMainWorktreePath(repoPath, recorded, options)
+  }
+  const listed = await readWorktreeList(repoPath, options)
+  rememberListedPrunableWorktrees(repoPath, listed)
+  return listed.map((worktree) => {
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
   })

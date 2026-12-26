@@ -1,13 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { workflowAgentViewId } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
-import { useWorkerDockFeed } from './dock/worker-dock-feed'
+import { useWorkerDockFeed } from '@/runtime/native-chat/orchestration/worker-dock-feed'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
 import type {
   WorkerDockElsewhereEntry,
   WorkerDockSnapshot
 } from '../../../../../../shared/orchestration/dock/worker-dock'
-import { openWorkerDockElsewhere, openWorkerDockRow } from './dock/worker-dock-open'
+import { openWorkerDockElsewhere, useWorkerDockExpandedDetail } from './dock/worker-dock-open'
 import { useWorkerDockOwnerActions } from './dock/use-worker-dock-owner-actions'
 import { WorkerDockFeedLossesContext, workerDockStopBlock } from './dock/worker-dock-stop-check'
 import {
@@ -23,16 +25,18 @@ import {
 import { pairedHostClientCapabilities } from '@/runtime/rpc/targets/paired-host-client-capabilities'
 import { NativeChatBackgroundTasksStatus } from './NativeChatBackgroundTasksStatus'
 import { workerDockOpenerPane } from './dock/worker-dock-focus-return'
-import { structuredReadOwnerKey } from '../../session/structured/read/structured-agent-session-read-owner-registry'
+import { structuredReadOwnerKey } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import { useStructuredSessionChildRowContext } from './use-structured-session-child-row-context'
 import type { StructuredSessionTaskStop } from './use-structured-session-task-stop'
-import { openNativeChatSubagent } from '../../subagents/native-chat-open-subagent'
+import { openNativeChatSubagent } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
-const WorkerDockProviderDetailsDialog = lazy(() =>
-  import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
-    default: module.WorkerDockProviderDetailsDialog
-  }))
+const WorkerDockProviderDetailsDialog = lazyWithRetry(
+  () =>
+    import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
+      default: module.WorkerDockProviderDetailsDialog
+    })),
+  { reloadKey: 'worker-dock-provider-details-dialog' }
 )
 
 /** An exited worker whose dispatch is still open is not settled: with the feed away it has no Stop. */
@@ -62,7 +66,7 @@ export function NativeChatStructuredSessionStatus(props: {
     props.isVisible && props.backgroundTasks.show && Boolean(props.backgroundTasks.children?.length)
   )
   const { backgroundTasks, stop } = props
-
+  const { children, finishedRuns } = backgroundTasks
   const target = props.target ?? LOCAL
   // A paired host takes Clear and Stop from a client it counts as a person once it says it does; an
   // older host or another client is refused, so its rows keep pointing to the computer they run on.
@@ -74,6 +78,10 @@ export function NativeChatStructuredSessionStatus(props: {
   )
   const ownerActionsAvailable = target.kind === 'local' || pairedOwnerActions
   const expandedHere = expanded?.sessionId === props.sessionId && expanded.expanded
+  const childViews = useMemo(
+    () => (finishedRuns?.length ? [...(children ?? []), ...finishedRuns] : children),
+    [children, finishedRuns]
+  )
   const feed = useWorkerDockFeed(
     target,
     props.sessionId,
@@ -169,10 +177,6 @@ export function NativeChatStructuredSessionStatus(props: {
     setProviderDetails(null)
   }
   const shownDetails = providerDetails?.owner === detailsOwner ? providerDetails : null
-  const workerOpen = useCallback(
-    (row: WorkerDockRowView) => openWorkerDockRow(row, target),
-    [target]
-  )
   // Other chats rows are read-only counts; with the feed lost they could be stale, so none show.
   const elsewhere = feed.available ? feed.snapshot?.elsewhere : undefined
   const elsewhereOpen = useCallback(
@@ -193,6 +197,18 @@ export function NativeChatStructuredSessionStatus(props: {
   const failureFocus = useWorkerDockFailureFocusHandoff()
   const owner = useWorkerDockOwnerActions(target, feed.party, controlledWorkerIdentities, stopBlock)
   const { failure } = owner
+  // A cached detail can lag its identity: its reason belongs only to the settlement that detail
+  // came with. Clicking an already-expanded row collapses it without another host round-trip.
+  const expandedDetail = useWorkerDockExpandedDetail({
+    expanded: expandedHere,
+    target,
+    resolveRow: (id) => {
+      const row = controlledWorkerRows.get(id)
+      return row
+        ? { row, reasonCurrent: feed.rows.get(id)?.settlement === row.settlement }
+        : undefined
+    }
+  })
   // An attempt that ends with no failure line (it succeeded, or was dismissed) hands focus to no
   // line: a later, unrelated failure must not take it.
   const attemptOpen = Boolean(failure) || owner.pending.size > 0
@@ -208,7 +224,8 @@ export function NativeChatStructuredSessionStatus(props: {
         sessionId={props.sessionId}
         workerRows={controlledWorkerRows}
         workerIdentities={controlledWorkerIdentities}
-        onOpenWorker={workerOpen}
+        onOpenWorker={expandedDetail.openOrToggle}
+        expandedWorkerDetail={expandedDetail.active}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
         loadWindow={feed.loadWindow}
@@ -218,9 +235,8 @@ export function NativeChatStructuredSessionStatus(props: {
         unavailable={!feed.available}
         tasks={backgroundTasks.tasks}
         settledTasks={backgroundTasks.settledTasks}
-        {...(backgroundTasks.children
-          ? { childViews: backgroundTasks.children, childRowContext }
-          : {})}
+        {...(childViews ? { childViews, childRowContext } : {})}
+        lastSendAt={backgroundTasks.lastSendAt}
         indicatorActive={backgroundTasks.isMonitoring}
         supportsTaskStop={backgroundTasks.supportsStop}
         offersStopAll={backgroundTasks.offersStopAll}
@@ -228,11 +244,17 @@ export function NativeChatStructuredSessionStatus(props: {
         stoppingAll={stop.stoppingAll}
         expanded={expandedHere}
         onExpandedChange={(value) => {
+          if (!value) {
+            expandedDetail.clear()
+          }
           setExpanded({ sessionId: props.sessionId, expanded: value })
         }}
         onStop={stop.onStop}
         currentAgentId={props.currentAgentId ?? null}
         onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
+        onShowWorkflowAgent={(agentId) =>
+          openNativeChatSubagent(props.paneKey, workflowAgentViewId(agentId))
+        }
         onShowProviderDetails={(row, opener) =>
           setProviderDetails({
             row,

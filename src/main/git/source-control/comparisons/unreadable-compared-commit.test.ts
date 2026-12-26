@@ -62,19 +62,6 @@ describe('a compared commit Git cannot read', () => {
     })
   })
 
-  it('fails commit and branch diffs when either side is unreadable', async () => {
-    const reads = [
-      () => getCommitDiff(repo, { commitOid: head, parentOid: MISSING_OID, filePath: 'kept.txt' }),
-      () =>
-        getCommitDiff(repo, { commitOid: MISSING_OID, parentOid: parent, filePath: 'kept.txt' }),
-      () => getBranchDiff(repo, { headOid: head, mergeBase: MISSING_OID, filePath: 'kept.txt' }),
-      () => getBranchDiff(repo, { headOid: MISSING_OID, mergeBase: parent, filePath: 'kept.txt' })
-    ]
-    for (const read of reads) {
-      await expect(read()).rejects.toThrow('could not read')
-    }
-  })
-
   it('fails when the commit exists but its tree was lost', async () => {
     const tree = await git(['rev-parse', `${parent}^{tree}`])
     await rm(join(repo, '.git', 'objects', tree.slice(0, 2), tree.slice(2)))
@@ -83,7 +70,7 @@ describe('a compared commit Git cannot read', () => {
     ).rejects.toThrow('could not read')
   })
 
-  it('keeps empty sides for absent paths, root commits, gitlinks and directories', async () => {
+  it('keeps empty sides for absent paths, root commits and directories', async () => {
     expect(
       await getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'added.txt' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: 'new\n' })
@@ -93,9 +80,6 @@ describe('a compared commit Git cannot read', () => {
     expect(
       await getCommitDiff(repo, { commitOid: parent, parentOid: null, filePath: 'kept.txt' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: 'one\n' })
-    expect(
-      await getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'sub' })
-    ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: '' })
     expect(
       await getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'dir' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: '' })

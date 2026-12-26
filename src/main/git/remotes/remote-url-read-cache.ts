@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
@@ -9,8 +10,6 @@ import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
 import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { isRemoteListedAbsent } from './remote-name-listing'
 import { isStableMissingGitRemoteError } from './stable-missing-git-remote-error'
-
-export { REMOTE_URL_PROBE_TIMEOUT_MS }
 
 export type RemoteUrlProbeContext = {
   repoPath: string
@@ -46,7 +45,7 @@ function resolveEffectiveContext(context: RemoteUrlProbeContext): RemoteUrlProbe
 }
 
 function remoteUrlCacheKey(context: RemoteUrlProbeContext, remoteName: string): string {
-  return `local:${context.wslDistro ?? 'host'}\0${context.repoPath}\0${remoteName}`
+  return `local:${context.wslDistro ?? 'host'}\0${normalizeRuntimePathForComparison(context.repoPath)}\0${remoteName}`
 }
 
 function pruneRemoteUrlCache(now: number): void {
@@ -100,7 +99,7 @@ export async function readRemoteUrl(
   const key = [
     effective.wslDistro ?? '',
     effective.admissionTier ?? '',
-    effective.repoPath,
+    normalizeRuntimePathForComparison(effective.repoPath),
     remoteName
   ].join('\0')
   let read = scope.reads.get(key)

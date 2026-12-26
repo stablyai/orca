@@ -10,24 +10,21 @@ import {
   ConnectLoginSchema,
   type ConnectLogin
 } from '../../../../cloud/packages/connector-contract/src/connect-login-seal'
-import {
-  ensureOrcaDir,
-  ensureWorkspaceTokenDir,
-  getWorkspaceLoginPath
-} from './linear-credential-paths'
+import { ensureWorkspaceTokenDir, getWorkspaceLoginPath } from './linear-credential-paths'
 import {
   getWorkspaceFile,
   inWorkspaceRegistryOrder,
   workspaceLoginFileCache
 } from './linear-workspace-registry'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import { ensureOrcaUserDir } from '../../credentials/orca-user-directory'
 
 export type LinearLogin = ConnectLogin
 
 async function refreshTokenOnDisk(workspaceId: string): Promise<string | undefined> {
   try {
     const raw = await readFile(getWorkspaceLoginPath(workspaceId))
-    const token = readStoredCredentialToken('Linear', raw)
+    const token = await readStoredCredentialToken('Linear', raw)
     return token ? ConnectLoginSchema.parse(JSON.parse(token)).refreshToken : undefined
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -49,7 +46,7 @@ export async function saveWorkspaceLogin(
     ) {
       return
     }
-    await ensureOrcaDir()
+    await ensureOrcaUserDir()
     await ensureWorkspaceTokenDir()
     await writeEncryptedCredential(
       'Linear',

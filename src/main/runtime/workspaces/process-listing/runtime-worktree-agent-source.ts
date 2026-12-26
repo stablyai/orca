@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionBotRequest } from '../../../../shared/agent-session/requests/structured-agent-session-bot-request'
 import type { StructuredHostStatus } from '../../../../shared/agent-hook-listener/listener-event'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -24,11 +25,18 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   orcaSessionId?: string
   prompt: string
   lastAssistantMessage: string | null
+  /** A bot chat's newest request from a person or automation, from its published summary. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
   toolName: string | null
   toolInput: string | null
   interrupted: boolean
   mainAgent?: AgentMainAgentStatus
   stateStartedAt: number
+  /** A session-boundary idle's turn time (`agentAttentionTurnAt`); absent when it is `stateStartedAt`. */
+  attentionTurnAt?: number
+  restoredUnconfirmed?: true
+  /** True when backed by a sleeping pane (live paneSleep hook row or saved worktree-sleep record). */
+  isSleeping?: true
   updatedAt: number
   /** Projected by the structured session host; `owned` rows stay fresh past the staleness window. */
   structuredHost?: StructuredHostStatus

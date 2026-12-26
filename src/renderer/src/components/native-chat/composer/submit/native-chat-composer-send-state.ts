@@ -1,5 +1,5 @@
 import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { nativeChatImageSendBlock } from '../../attachments/chips/native-chat-image-reattach'
@@ -46,6 +46,7 @@ export function nativeChatComposerSendState(
           | 'sendBlockedReason'
           | 'threadGoal'
           | 'sendFollowUp'
+          | 'harnessSwitch'
           | 'steerInterrupts'
           | 'optionSnapshot'
           | 'mcpPanel'
@@ -61,6 +62,8 @@ export function nativeChatComposerSendState(
     goalMode?: boolean
     /** A picked bot chat that can't take the message, or isn't checked yet: Send waits. */
     mentionHold?: boolean
+    /** Why the picked bot chat holds Send, shown on hover. */
+    mentionHoldReason?: string
     /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
     sideChatOpening?: boolean
     /** The draft is the side question whose Send is opening that fork: Send shows it going out. */
@@ -75,7 +78,6 @@ export function nativeChatComposerSendState(
   const localHold =
     input.pastedTextSaving ||
     input.disabled ||
-    transport?.sendOut === true ||
     imageBlock.holdsSend ||
     input.mentionHold === true ||
     sideChatHold
@@ -97,7 +99,10 @@ export function nativeChatComposerSendState(
       ) &&
       !structuredAgentSessionCommandChangesConversation(input.draft, input.agent))
   const draftHeld = localHold || (hostHold && !runsWhileHostHolds)
-  const hasDraft = input.draft.trim() !== '' || input.imageAttachments.length > 0
+  // A draft left in a read-only chat must not hide Stop.
+  const hasDraft =
+    !(transport && input.disabled) &&
+    (input.draft.trim() !== '' || input.imageAttachments.length > 0)
   // Like Enter, a typed draft sends while the agent works; only an empty one offers Stop.
   const sendButtonDisabled = input.editSession
     ? sendHeld || !input.editSession.canSave
@@ -105,20 +110,34 @@ export function nativeChatComposerSendState(
       ? !input.canStop
       : draftHeld || !hasDraft
   // The send's own resolver, so the hint withdraws wherever Cmd/Ctrl+Enter would send no differently.
-  const followUp = transport?.sendFollowUp
+  const switchesAgent = transport?.harnessSwitch?.pickedTargetSelection !== undefined
+  const followUp = switchesAgent
+    ? { action: 'queue' as const, offersChoice: false }
+    : transport?.sendFollowUp
   const alternateSend: NativeChatFollowUpBehavior | undefined =
     input.messageDelivery && !input.editSession && followUp?.offersChoice
       ? followUp.action === 'queue'
         ? 'steer'
         : 'queue'
       : undefined
+  const translateText = t ?? translate
   return {
     // The host's reason labels Send only while it holds this draft.
     sendBlockedReason:
       (sideChatHold
-        ? (t ?? translate)('components.native-chat.fork.pending', 'Forking this chat…')
+        ? translateText('components.native-chat.fork.pending', 'Forking this chat…')
         : null) ??
       imageBlock.reason ??
+      (input.pastedTextSaving
+        ? translateText('components.native-chat.composer.pasteSaving', 'Saving pasted text…')
+        : null) ??
+      (input.mentionHold === true
+        ? (input.mentionHoldReason ??
+          translateText(
+            'components.native-chat.composer.mentionChecking',
+            "Checking the bot's chat…"
+          ))
+        : null) ??
       (hostHold && !runsWhileHostHolds ? transport?.sendBlockedReason : null) ??
       null,
     sendHeld,
@@ -126,11 +145,11 @@ export function nativeChatComposerSendState(
     hasDraft,
     sendButtonDisabled,
     alternateSend,
-    // Never where the chord queues, or a second press would steer the card the first one just queued.
+    // Steers the head card in either follow-up mode, or when idle (paused queue); off where the chord offers no choice.
     chordSteersHead:
       input.messageDelivery &&
       !input.editSession &&
-      (alternateSend === 'steer' || !input.isWorking),
+      (alternateSend !== undefined || !input.isWorking),
     steerInterrupts: transport?.steerInterrupts === true,
     promptSuggestion:
       input.draft === '' &&

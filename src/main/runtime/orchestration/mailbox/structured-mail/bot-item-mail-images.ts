@@ -4,7 +4,7 @@
 // store images pass, the same admission the comment had.
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../shared/agent-session/agent-session-attachments'
 import { isAgentInlineImagePath } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import { parseAgentSessionAttachmentStorePath } from '../../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { MessageRow } from '../../db/orchestration-records'
@@ -25,7 +25,7 @@ export function botItemMailImageBlocks(
   if (typeof payload !== 'object' || payload === null) {
     return []
   }
-  // A bot request's payload is Orca's own, never the sender's.
+  // A bot request's top-level fields are Orca's own; the sender's are nested under `senderPayload`.
   const orcas = message.from_handle === BOT_ITEM_MAIL_SENDER || 'botRequest' in payload
   const images = orcas && 'images' in payload ? payload.images : null
   return (Array.isArray(images) ? images : [])

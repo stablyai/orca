@@ -1,3 +1,4 @@
+import { trackHostLaunch } from '../host/host-shutdown-state'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
@@ -54,6 +55,7 @@ export class LegacyProviderChild extends EventEmitter implements ProviderChild {
     super()
     this.stdin = raw.stdin ?? new PassThrough()
     this.stdin.on('error', () => {})
+    raw.stdio[4]?.on('error', () => {})
     raw.stdout?.on('error', (error) => this.stdout.destroy(error))
     raw.stderr?.on('error', (error) => this.stderr.destroy(error))
     this.stdout.on('error', () => {})
@@ -66,7 +68,7 @@ export class LegacyProviderChild extends EventEmitter implements ProviderChild {
     }
     this.stderrFilter.pipe(this.stderr, { end: false })
     this.reportEnded = raw.connected
-      ? new Promise((resolve) => raw.once('disconnect', resolve))
+      ? trackHostLaunch(new Promise((resolve) => raw.once('disconnect', resolve)))
       : Promise.resolve()
     raw.once('message', (message: unknown) => this.observeReport(message))
     raw.once('spawn', () => notifyProviderChild(this, 'spawn'))
@@ -213,6 +215,7 @@ export class LegacyProviderChild extends EventEmitter implements ProviderChild {
     await drainDirectProviderOutput(this.raw.stdout, this.stderrFilter, this.stdout, this.stderr)
     this.raw.stderr?.destroy()
     this.stdin.destroy()
+    this.raw.stdio[4]?.destroy()
     this.exitCode = code
     this.signalCode = signal
     if (exited) {

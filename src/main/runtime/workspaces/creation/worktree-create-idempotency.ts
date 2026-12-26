@@ -13,6 +13,7 @@ type LedgerEntry = {
   promise: Promise<unknown>
   settledAt: number | null
   timer: ReturnType<typeof setTimeout> | null
+  worktreeId?: string
 }
 
 type CodedError = Error & {
@@ -48,9 +49,20 @@ function canonicalize(value: unknown): unknown {
   return value
 }
 
+function stripVolatileApprovalFields(payload: unknown): unknown {
+  if (payload !== null && typeof payload === 'object' && !Array.isArray(payload)) {
+    return Object.fromEntries(
+      Object.entries(payload).filter(
+        ([key]) => key !== 'approvedSetupHash' && key !== 'approvedSetupHashes'
+      )
+    )
+  }
+  return payload
+}
+
 function hashPayload(payload: unknown): string {
   return createHash('sha256')
-    .update(JSON.stringify(canonicalize(payload)))
+    .update(JSON.stringify(canonicalize(stripVolatileApprovalFields(payload))))
     .digest('hex')
 }
 
@@ -78,6 +90,7 @@ function worktreeCreateFingerprintPayload(
     clientMutationId: _mutationId,
     clientMutationReplayOnly: _replayOnly,
     creationId: _creationId,
+    manualOrder: _manualOrder,
     cliProvenanceRequest: _cliProvenance,
     callerTerminalHandle: _callerTerminalHandle,
     callerAgentSessionId: _callerAgentSessionId,
@@ -85,6 +98,7 @@ function worktreeCreateFingerprintPayload(
     cwdParentWorktree: _cwdParentWorktree,
     cwdParentAmbiguous: _cwdParentAmbiguous,
     crossStoreParentInferredFrom,
+    botOwner: _botOwner,
     noParent: _noParent,
     ...semantic
   } = params
@@ -160,7 +174,11 @@ export class WorktreeCreateIdempotencyLedger {
     return this.entries.size
   }
 
-  run<T>(options: WorktreeCreateDedupeOptions, create: () => Promise<T>): Promise<T> {
+  run<T>(
+    options: WorktreeCreateDedupeOptions,
+    create: () => Promise<T>,
+    worktreeIdOf?: (result: T) => string
+  ): Promise<T> {
     const { scope, clientMutationId, payload, replayOnly = false } = options
     if (!clientMutationId) {
       return create()
@@ -213,10 +231,11 @@ export class WorktreeCreateIdempotencyLedger {
         this.entries.delete(key)
       }
     }
-    void promise.then(() => {
+    void promise.then((result) => {
       if (this.entries.get(key) !== entry) {
         return
       }
+      entry.worktreeId = worktreeIdOf?.(result)
       entry.settledAt = performance.now()
       // Move to the back so eviction removes oldest-settled entries first.
       this.entries.delete(key)
@@ -225,6 +244,16 @@ export class WorktreeCreateIdempotencyLedger {
       entry.timer.unref?.()
     }, drop)
     return promise
+  }
+
+  /** The workspace was removed, so a later retry of its create makes a new one. */
+  forgetWorktree(worktreeId: string): void {
+    for (const [key, entry] of this.entries) {
+      if (entry.worktreeId === worktreeId) {
+        clearEntryTimer(entry)
+        this.entries.delete(key)
+      }
+    }
   }
 
   dispose(): void {

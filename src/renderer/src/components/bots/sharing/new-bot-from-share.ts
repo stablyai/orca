@@ -9,11 +9,11 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import {
   BOT_SHARE_RECEIVE_ERRORS,
   type BotShareReview
-} from '../../../../../shared/bots/bot-share-received'
+} from '../../../../../shared/bots/sharing/bot-share-received'
 import { reviewBotShare } from './bot-share-rpc'
-import type { BotAgentSetup } from '../BotAgentLaunchPicker'
-import type { BotPermissionIntent } from '../use-bot-agent-setup'
-import type { NewBotPicture } from '../use-new-bot-picture'
+import type { BotAgentSetup } from '../chats/BotAgentLaunchPicker'
+import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
+import type { NewBotPicture } from '../avatars/use-new-bot-picture'
 
 const RECEIVE_CODES = ['updated', 'stopped', 'expired'] as const
 export type BotShareMoved = (typeof RECEIVE_CODES)[number]
@@ -113,7 +113,12 @@ export async function createBotFromShare(
 export async function createNewBotFromShare(
   source: NewBotShareSource,
   hostId: ExecutionHostId,
-  made: { name: string; setup: BotAgentSetup; intent: BotPermissionIntent | undefined },
+  made: {
+    name: string
+    setup: BotAgentSetup
+    intent: BotPermissionIntent | undefined
+    projectId?: string
+  },
   picture: NewBotPicture
 ): Promise<Bot | null> {
   const sharedPng = sharedPicturePng(source.review)
@@ -121,6 +126,7 @@ export async function createNewBotFromShare(
   const bot = await createBotFromShare(source, hostId, {
     name: made.name,
     ...sharedBotSetup(made.setup, made.intent),
+    ...(made.projectId ? { projectId: made.projectId } : {}),
     ...(keepsShared
       ? {}
       : {

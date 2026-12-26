@@ -3,7 +3,9 @@ import {
   JIRA_PAYLOAD_MAX_CHARS
 } from '../../../../../../shared/jira/jira-payload-stream'
 import { notShared, defineMethod, defineStreamingMethod, type RpcContext } from '../../../core'
+import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { JIRA_ATTACHMENT_IMAGE_METHODS } from './jira-attachment-image'
+import { JIRA_PROJECT_METHODS } from './jira-project-methods'
 import { JiraFavouriteFilterParams } from '../../../../../../shared/rpc-contract/jira/jira-favourite-filter-params'
 import {
   AssignableUsers,
@@ -15,9 +17,6 @@ import {
   IssueKey,
   IssueUpdate,
   ListIssues,
-  ProjectIssueTypeFields,
-  ProjectIssueTypes,
-  ProjectStatusOrder,
   SearchIssues,
   SelectSite,
   SiteSelection,
@@ -51,11 +50,16 @@ function generationOwner(context: Pick<RpcContext, 'pairedDeviceId' | 'caller'>)
   throw new Error('A title generation request needs an authenticated connection.')
 }
 
+const JIRA_ACCESS_CHANGE_REFUSAL =
+  "An agent's CLI cannot change this server's Jira access over a pairing. Change Jira access in Orca Settings > Integrations."
+
 export const JIRA_METHODS = [
   ...JIRA_ATTACHMENT_IMAGE_METHODS,
+  ...JIRA_PROJECT_METHODS,
   defineMethod({
     name: 'jira.generateIssueSummary',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GenerateIssueSummary,
     handler: (params, context) =>
       context.runtime.jiraGenerateIssueSummary(params, generationOwner(context), context.signal)
@@ -63,6 +67,7 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.cancelGenerateIssueSummary',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CancelGenerateIssueSummary,
     handler: (params, context) =>
       context.runtime.jiraCancelGenerateIssueSummary(params, generationOwner(context))
@@ -70,48 +75,64 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.connect',
     ...notShared('accounts-admin'),
+    // A phone's Jira setup sheet stores a site token on the tracker host, as linear.connect does.
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: Connect,
-    handler: async (params, { runtime }) =>
-      runtime.jiraConnect({
+    handler: async (params, context) => {
+      assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
+      return context.runtime.jiraConnect({
         siteUrl: params.siteUrl.trim(),
         email: params.email?.trim() ?? '',
         apiToken: params.apiToken.trim(),
         authType: params.authType
       })
+    }
   }),
   defineMethod({
     name: 'jira.disconnect',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SiteSelection,
-    handler: async (params, { runtime }) => runtime.jiraDisconnect(params?.siteId)
+    handler: async (params, context) => {
+      assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
+      return context.runtime.jiraDisconnect(params?.siteId)
+    }
   }),
   defineMethod({
     name: 'jira.selectSite',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SelectSite,
-    handler: async (params, { runtime }) => runtime.jiraSelectSite(params.siteId.trim())
+    handler: async (params, context) => {
+      assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
+      return context.runtime.jiraSelectSite(params.siteId.trim())
+    }
   }),
   defineMethod({
     name: 'jira.status',
     ...notShared('workspace'),
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => runtime.jiraStatus()
   }),
   defineMethod({
     name: 'jira.readStatus',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => runtime.jiraReadStatus()
   }),
   defineMethod({
     name: 'jira.testConnection',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SiteSelection,
     handler: async (params, { runtime }) => runtime.jiraTestConnection(params?.siteId)
   }),
   defineMethod({
     name: 'jira.searchIssues',
     ...notShared('workspace'),
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: SearchIssues,
     handler: async (params, { runtime, signal }) =>
       runtime.jiraSearchIssues(params.jql, params.limit, params.siteId, signal, params.strict)
@@ -119,6 +140,7 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.listIssues',
     ...notShared('workspace'),
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: ListIssues,
     handler: async (params, { runtime }) =>
       runtime.jiraListIssues(
@@ -132,6 +154,7 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.getIssue',
     ...notShared('workspace'),
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: IssueKey,
     handler: async (params, { runtime }) =>
       runtime.jiraGetIssue(params.key.trim(), params.siteId, params.strict, params.mediaFormat)
@@ -139,6 +162,7 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.lookupIssueSummary',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: IssueKey,
     handler: async (params, { runtime, signal }) => {
       if (!params.siteId) {
@@ -150,6 +174,7 @@ export const JIRA_METHODS = [
   defineStreamingMethod({
     name: 'jira.getIssueStream',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: IssueKey,
     handler: async (params, { runtime }, emit) => {
       emitJiraPayload(
@@ -166,6 +191,7 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.createIssue',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CreateIssue,
     handler: async (params, { runtime }) =>
       runtime.jiraCreateIssue({
@@ -181,6 +207,7 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.updateIssue',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: IssueUpdate,
     handler: async (params, { runtime }) =>
       runtime.jiraUpdateIssue(params.key.trim(), params.updates, params.siteId)
@@ -188,6 +215,7 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.addIssueComment',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: IssueComment,
     handler: async (params, { runtime }) =>
       runtime.jiraAddIssueComment(params.key.trim(), params.body.trim(), params.siteId)
@@ -195,6 +223,7 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.issueComments',
     ...notShared('workspace'),
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: IssueKey,
     handler: async (params, { runtime }) =>
       runtime.jiraIssueComments(params.key.trim(), params.siteId, params.strict, params.mediaFormat)
@@ -202,6 +231,7 @@ export const JIRA_METHODS = [
   defineStreamingMethod({
     name: 'jira.issueCommentsStream',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: IssueKey,
     handler: async (params, { runtime }, emit) => {
       emitJiraPayload(
@@ -218,38 +248,15 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.listFavouriteFilters',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: JiraFavouriteFilterParams,
     handler: async (params, { runtime, signal }) =>
       runtime.jiraListFavouriteFilters(params.siteId, signal)
   }),
   defineMethod({
-    name: 'jira.listProjects',
-    ...notShared('workspace'),
-    params: SiteSelection,
-    handler: async (params, { runtime }) => runtime.jiraListProjects(params?.siteId, params?.strict)
-  }),
-  defineMethod({
-    name: 'jira.listIssueTypes',
-    ...notShared('workspace'),
-    params: ProjectIssueTypes,
-    handler: async (params, { runtime }) =>
-      runtime.jiraListIssueTypes(params.projectIdOrKey.trim(), params.siteId, params.strict)
-  }),
-  defineMethod({
-    name: 'jira.listCreateFields',
-    ...notShared('workspace'),
-    params: ProjectIssueTypeFields,
-    handler: async (params, { runtime }) =>
-      runtime.jiraListCreateFields(
-        params.projectIdOrKey.trim(),
-        params.issueTypeId.trim(),
-        params.siteId,
-        params.strict
-      )
-  }),
-  defineMethod({
     name: 'jira.listPriorities',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SiteSelection,
     handler: async (params, { runtime }) =>
       runtime.jiraListPriorities(params?.siteId, params?.strict)
@@ -257,6 +264,7 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.listAssignableUsers',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AssignableUsers,
     handler: async (params, { runtime }) =>
       runtime.jiraListAssignableUsers(params.key.trim(), params.query, params.siteId, params.strict)
@@ -264,21 +272,16 @@ export const JIRA_METHODS = [
   defineMethod({
     name: 'jira.searchUsers',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UserSearch,
     handler: async (params, { runtime }) => runtime.jiraSearchUsers(params.query, params.siteId)
   }),
   defineMethod({
     name: 'jira.listTransitions',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: IssueKey,
     handler: async (params, { runtime }) =>
       runtime.jiraListTransitions(params.key.trim(), params.siteId, params.strict)
-  }),
-  defineMethod({
-    name: 'jira.getProjectStatusOrder',
-    ...notShared('workspace'),
-    params: ProjectStatusOrder,
-    handler: async (params, { runtime }) =>
-      runtime.jiraGetProjectStatusOrder(params.projectKey.trim(), params.siteId)
   })
 ]

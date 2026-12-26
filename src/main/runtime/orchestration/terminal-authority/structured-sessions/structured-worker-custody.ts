@@ -19,16 +19,11 @@ import {
   structuredWorkerRecordIsCurrent
 } from './structured-worker-identity'
 
-type SessionTabReader = Pick<
-  NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
-  'getPersistedVisibleSessionTabIndex'
-> &
-  Partial<
-    Pick<
-      NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
-      'getSessionTabId' | 'isSessionTabVisible' | 'deps'
-    >
-  >
+type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+type SessionTabReader = Partial<Pick<SessionHost, 'deps'>> & {
+  tabs: Pick<SessionHost['tabs'], 'getPersistedVisibleSessionTabIndex'> &
+    Partial<Pick<SessionHost['tabs'], 'getSessionTabId' | 'isSessionTabVisible'>>
+}
 
 type CustodySource =
   | ReturnType<typeof captureStructuredWorkerTabVisibility>
@@ -69,7 +64,7 @@ export function structuredSessionTabRetired(
     if (typeof host.deps?.store?.isSessionTabRetired === 'function') {
       return host.deps.store.isSessionTabRetired(sessionId)
     }
-    const index = host.getPersistedVisibleSessionTabIndex?.()
+    const index = host.tabs.getPersistedVisibleSessionTabIndex?.()
     return index?.present === true && !index.sessionIds.includes(sessionId)
   } catch {
     return false
@@ -110,10 +105,10 @@ function structuredSessionTabListed(
 ): boolean {
   try {
     return (
-      (host.getSessionTabId && host.isSessionTabVisible
-        ? host.getSessionTabId(sessionId) !== null && host.isSessionTabVisible(sessionId)
-        : (host.getPersistedVisibleSessionTabIndex?.().sessionIds.includes(sessionId) ?? false)) ||
-      readTeammateListsChat(host, sessionId, workspaceId)
+      (host.tabs.getSessionTabId && host.tabs.isSessionTabVisible
+        ? host.tabs.getSessionTabId(sessionId) !== null && host.tabs.isSessionTabVisible(sessionId)
+        : (host.tabs.getPersistedVisibleSessionTabIndex?.().sessionIds.includes(sessionId) ??
+          false)) || readTeammateListsChat(host, sessionId, workspaceId)
     )
   } catch {
     return false
@@ -130,8 +125,8 @@ function ownerState(
   row: CustodyRow
 ): WorkerDispatchState | undefined {
   return (
-    db?.getWorkerDispatch?.(row.owner_dispatch_id)?.state ??
-    db?.getRemoteDispatchAttachment?.(row.owner_dispatch_id)?.state
+    db?.workerDispatches.getWorkerDispatch(row.owner_dispatch_id)?.state ??
+    db?.remoteAttachments.getRemoteDispatchAttachment(row.owner_dispatch_id)?.state
   )
 }
 
@@ -175,6 +170,29 @@ export function structuredWorkerOwesWork(
   )
 }
 
+/** Whether this chat currently has an open (pending or dispatched) orchestration task assigned to it, owned or reused. */
+export function structuredChatHasActiveDispatch(
+  db: OrchestrationDb | null,
+  sessionId: string
+): boolean {
+  if (!db || db.isClosed) {
+    return false
+  }
+  const rootSessionId = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+  try {
+    return (
+      db.db
+        .prepare(
+          `SELECT 1 FROM dispatch_contexts
+            WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched') LIMIT 1`
+        )
+        .get(rootSessionId) !== undefined
+    )
+  } catch {
+    return false
+  }
+}
+
 /** The first task this worker still owes, which names its chat. */
 export function structuredWorkerOpenTaskTitle(
   db: OrchestrationDb | null,
@@ -207,24 +225,58 @@ export function structuredWorkerOpenTaskTitle(
     : null
 }
 
+/** Whether this chat belongs to a recorded orchestration worker (active, completed, or released). */
+export function isStructuredWorkerChat(
+  db: OrchestrationDb | null,
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
+): boolean {
+  const worker = workerIncarnationForRecord(record)
+  if (!db || !worker) {
+    return false
+  }
+  return (
+    db.db
+      .prepare(
+        `SELECT 1 FROM worker_terminal_resources
+          WHERE process_incarnation = ? AND host_scope IS ? LIMIT 1`
+      )
+      .get(worker.incarnation, worker.hostScope) !== undefined ||
+    db.dispatchLookup.hasRecordedStructuredWorkerSession(worker.sessionId, worker.incarnation)
+  )
+}
+
 function ownedWorkerIncarnation(
   db: OrchestrationDb,
   record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
 ): string | null {
-  const hostScope = structuredWorkerHostScope(record.location)
-  if (!hostScope) {
+  const worker = workerIncarnationForRecord(record)
+  if (!worker) {
     return null
   }
-  const incarnation = structuredWorkerProcessIncarnation(
-    isOrcaSessionId(record.sessionId) ? canonicalOrcaSessionId(record.sessionId) : record.sessionId
-  )
   const owned = db.db
     .prepare(
       `SELECT 1 FROM worker_terminal_resources
         WHERE process_incarnation = ? AND host_scope IS ? AND ownership_state = 'owned' LIMIT 1`
     )
-    .get(incarnation, JSON.stringify(hostScope))
-  return owned === undefined ? null : incarnation
+    .get(worker.incarnation, worker.hostScope)
+  return owned === undefined ? null : worker.incarnation
+}
+
+function workerIncarnationForRecord(
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
+): { sessionId: string; hostScope: string; incarnation: string } | null {
+  const hostScope = structuredWorkerHostScope(record.location)
+  if (!hostScope) {
+    return null
+  }
+  const sessionId = isOrcaSessionId(record.sessionId)
+    ? canonicalOrcaSessionId(record.sessionId)
+    : record.sessionId
+  return {
+    sessionId,
+    hostScope: JSON.stringify(hostScope),
+    incarnation: structuredWorkerProcessIncarnation(sessionId)
+  }
 }
 
 /** Finite captured membership; unreadable visibility never proves an open released session. */
@@ -236,7 +288,7 @@ export function captureStructuredWorkerTabVisibility() {
     isListed: (sessionId: string, workspaceId: string): boolean => {
       if (!listed) {
         try {
-          listed = new Set(host?.getPersistedVisibleSessionTabIndex?.().sessionIds ?? [])
+          listed = new Set(host?.tabs.getPersistedVisibleSessionTabIndex?.().sessionIds ?? [])
         } catch {
           listed = new Set()
         }

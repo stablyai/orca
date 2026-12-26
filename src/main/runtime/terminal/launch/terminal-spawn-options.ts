@@ -19,6 +19,12 @@ const spawnShellInputs = ({
   ...(launchRuntime ? { launchRuntime } : {})
 })
 
+export function assertCallerConnected(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw new Error('client_disconnected')
+  }
+}
+
 /** Abort disconnected callers, refuse sleeping workspaces, and pass fork intent and the user's act for host validation. */
 function callerSpawnScope(
   opts: Pick<TerminalCreateOptions, 'signal' | 'refuseSleptWorktree' | 'spawnIntent' | 'wslUserAct'>
@@ -82,6 +88,7 @@ export function terminalSpawnOptions({
       : {}),
     ...callerSpawnScope(launchOpts),
     ...(launchOpts.onPtySpawnCommitted ? { onPtySpawnCommitted: commit } : {}),
+    ...(launchOpts.assertManualResume && { assertManualResume: launchOpts.assertManualResume }),
     ...(launchOpts.onBeforeProviderSpawn
       ? { onBeforeProviderSpawn: launchOpts.onBeforeProviderSpawn }
       : {}),
@@ -90,6 +97,7 @@ export function terminalSpawnOptions({
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
+    ...(launchOpts.historySeed ? { historySeed: launchOpts.historySeed } : {}),
     ...BACKGROUND_TERMINAL_SPAWN_FLAGS
   }
 }

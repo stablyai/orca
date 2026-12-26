@@ -4,6 +4,7 @@ import type {
   BrowserClientHostRequestEvent,
   BrowserClientHostRequestResultParams
 } from '../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
+import type { RuntimeKey } from '../../construction/runtime-key'
 
 const REQUEST_TIMEOUT_MS = 30_000
 const DESKTOP_TIMEOUT_MS = 15_000
@@ -86,6 +87,11 @@ export class BrowserHostRequestRegistry {
 
   hasVolunteer(): boolean {
     return this.volunteers.size > 0
+  }
+
+  /** Distinct paired devices currently volunteering to host client browser pages. */
+  volunteerDeviceIds(): Iterable<string> {
+    return this.volunteersByDevice.keys()
   }
 
   /** Concurrent callers share one request so a single desktop takes the lease. */
@@ -182,17 +188,15 @@ export class BrowserHostRequestRegistry {
   }
 }
 
-const registries = new WeakMap<object, BrowserHostRequestRegistry>()
+const registries = new WeakMap<RuntimeKey, BrowserHostRequestRegistry>()
 
-export function peekBrowserHostRequestRegistry(runtime: {
-  getRuntimeId(): string
-}): BrowserHostRequestRegistry | undefined {
+export function peekBrowserHostRequestRegistry(
+  runtime: RuntimeKey
+): BrowserHostRequestRegistry | undefined {
   return registries.get(runtime)
 }
 
-export function getBrowserHostRequestRegistry(runtime: {
-  getRuntimeId(): string
-}): BrowserHostRequestRegistry {
+export function getBrowserHostRequestRegistry(runtime: RuntimeKey): BrowserHostRequestRegistry {
   let registry = registries.get(runtime)
   if (!registry) {
     registry = new BrowserHostRequestRegistry()

@@ -6,12 +6,12 @@ import {
   profileStateRecoveryResponseSchema,
   type ProfileStateRecoveryRequest,
   type ProfileStateRollbackResult
-} from '../../../shared/orca-profiles/profile-state-recovery-command'
+} from '#shared/orca-profiles/profile-state-recovery-command'
 import {
   getExecutableAppArgs,
   resolveAppChildCwd,
   resolveForegroundOrcaExecutable,
-  stripElectronRunAsNode
+  appLaunchEnv
 } from '../orca-app-executable'
 import { RuntimeClientError } from '../connection/types'
 import { canStartOrcaServer } from '../app-launch/serve-app-launcher'
@@ -35,7 +35,7 @@ export async function launchProfileStateRecovery(
     ],
     cwd: resolveAppChildCwd(userDataPath),
     env: {
-      ...stripElectronRunAsNode(process.env),
+      ...appLaunchEnv(),
       ORCA_BACKGROUND_LAUNCH: '1',
       ORCA_USER_DATA_PATH: userDataPath
     },

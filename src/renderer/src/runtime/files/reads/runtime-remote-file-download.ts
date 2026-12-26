@@ -1,18 +1,38 @@
-import type {
-  RuntimeFilePreviewResult,
-  RuntimeFileReadChunkResult
-} from '../../../../../shared/file-content/runtime-file-read'
+import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
 import type { getRemoteFileArgs } from '../runtime-file-routing'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TerminalArtifactGrantTarget } from '../grants/runtime-terminal-artifact-grant'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { translate } from '@/i18n/i18n'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
-const REMOTE_DOWNLOAD_UPDATE_REQUIRED_MESSAGE =
-  'Remote file download requires a newer Orca server. Update the headless server and try again.'
+
+/** Carries no message, so callers show their own "Failed to download" toast. */
+class RemoteFileChangedError extends Error {}
+
+type RemoteFileVersion = Pick<RuntimeFileReadChunkResult, 'size' | 'mtime' | 'ctime'>
+
+/** A file that only grew still counts as the same file, so an active log can be saved. */
+function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileVersion): boolean {
+  if (previous.size === undefined || current.size === undefined) {
+    return false
+  }
+  return (
+    current.size < previous.size ||
+    (current.size === previous.size &&
+      (current.mtime !== previous.mtime || current.ctime !== previous.ctime))
+  )
+}
+
+function remoteDownloadUpdateRequiredMessage(): string {
+  return translate(
+    'auto.runtime.errors.remoteDownloadUpdateRequired',
+    'Remote file download requires a newer Orca server. Update the headless server and try again.'
+  )
+}
 
 export type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
 
@@ -20,7 +40,7 @@ export async function remoteChunkedDownloadAvailable(
   remoteArgs: RemoteFileDownloadArgs
 ): Promise<boolean> {
   try {
-    await callRuntimeRpc<RuntimeFileReadChunkResult>(
+    await callRuntimeRpc(
       remoteArgs.target,
       'files.readChunk',
       {
@@ -46,7 +66,7 @@ export async function readRemoteDownloadChunk(
   offset: number,
   expectedEnvironmentPairingRevision?: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
 ): Promise<RuntimeFileReadChunkResult> {
-  return callRuntimeRpc<RuntimeFileReadChunkResult>(
+  return callRuntimeRpc(
     remoteArgs.target,
     'files.readChunk',
     {
@@ -78,20 +98,16 @@ export async function downloadRemoteRuntimeFile(
 
 /** A host file outside every workspace, paged through the grant the host issued for it. */
 export function downloadGrantedRuntimeFile(
-  grant: {
-    target: RuntimeClientTarget & { kind: 'environment' }
-    worktreeId: string
-    absolutePath: string
-    grantId: string
-  },
+  grant: TerminalArtifactGrantTarget & { grantId: string },
   suggestedName: string
 ): Promise<RuntimeFileDownloadResult> {
   // Why: a grant id names a file only on the pairing that minted it.
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
-    grant.target.environmentId
+    grant.target.environmentId,
+    grant.expectedEnvironmentPairingRevision
   )
   return streamDownloadedFile(suggestedName, (offset) =>
-    callRuntimeRpc<RuntimeFileReadChunkResult>(
+    callRuntimeRpc(
       grant.target,
       'files.readTerminalArtifactChunk',
       {
@@ -119,15 +135,27 @@ export async function streamDownloadedFile(
   let finished = false
   try {
     let offset = 0
+    let previous: RemoteFileVersion | undefined
     for (;;) {
       const chunk = await readChunk(offset)
+      // Each page can reopen the path. Keep only the metadata, never the previous page's payload.
+      const { size, mtime, ctime } = chunk
+      const current = { size, mtime, ctime }
+      const end = offset + chunk.bytesRead
+      if (
+        (previous && remoteFileWasReplaced(previous, current)) ||
+        (size !== undefined && (end > size || (chunk.eof && end !== size)))
+      ) {
+        throw new RemoteFileChangedError()
+      }
+      previous = current
       if (chunk.bytesRead > 0) {
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,
           contentBase64: chunk.contentBase64
         })
       }
-      offset += chunk.bytesRead
+      offset = end
       if (chunk.eof) {
         break
       }
@@ -150,7 +178,7 @@ export async function downloadRemoteFileViaPreview(
   suggestedName: string
 ): Promise<RuntimeFileDownloadResult> {
   try {
-    const result = await callRuntimeRpc<RuntimeFilePreviewResult>(
+    const result = await callRuntimeRpc(
       remoteArgs.target,
       'files.readPreview',
       { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
@@ -158,7 +186,7 @@ export async function downloadRemoteFileViaPreview(
     )
     // Legacy empty metadata-free binary means unsupported; recognized zero-byte previews remain valid.
     if (result.isBinary && !result.content && !result.isImage && !result.mimeType) {
-      throw new Error(REMOTE_DOWNLOAD_UPDATE_REQUIRED_MESSAGE)
+      throw new Error(remoteDownloadUpdateRequiredMessage())
     }
     return await window.api.fs.saveDownloadedFile({
       suggestedName,
@@ -167,7 +195,7 @@ export async function downloadRemoteFileViaPreview(
     })
   } catch (error) {
     if (isUnsupportedRemotePreviewDownload(error)) {
-      throw new Error(REMOTE_DOWNLOAD_UPDATE_REQUIRED_MESSAGE)
+      throw new Error(remoteDownloadUpdateRequiredMessage())
     }
     throw error
   }

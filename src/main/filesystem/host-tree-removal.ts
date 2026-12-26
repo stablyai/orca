@@ -2,16 +2,17 @@
 
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
 import { parseGitdirMarkerPayload } from '../../shared/git/metadata/gitdir-marker-payload'
-import {
-  differentCheckoutAtPathError,
-  unregisteredFolderRefusal
-} from '../../shared/worktree/removal/removal'
+import { differentCheckoutAtPathError } from '../../shared/worktree/removal/removal'
 import { join, win32 } from 'node:path'
 import { lstat, lstatBigInt, readUtf8File, readdir, rm, rmdir, unlink } from './asar-transparent-fs'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
-import { describeRemovalFailure } from './host-tree-removal-failure'
+import {
+  describeRemovalFailure,
+  describeRemovalFailureWithProcesses,
+  handleCheckoutRemovalFailure
+} from './host-tree-removal-failure'
 
 /** Convert a native host filesystem path to the Win32 long-path namespace. */
 export function toHostFilesystemPath(targetPath: string): string {
@@ -23,17 +24,19 @@ export function toHostFilesystemPath(targetPath: string): string {
     : targetPath
 }
 
-export function toHostRemovalPath(targetPath: string): string {
-  // Node deletion uses Win32 long paths even after Git has verified the target.
-  return toHostFilesystemPath(targetPath)
-}
+// Node deletion uses Win32 long paths even after Git has verified the target.
+export const toHostRemovalPath = toHostFilesystemPath
 
 /** Recursively remove a host directory tree, retrying transient Windows locks as whole passes. */
 export async function removeHostTree(
   targetPath: string,
-  options: { signal?: AbortSignal; beforeAttempt?: () => Promise<boolean> } = {}
+  options: {
+    signal?: AbortSignal
+    beforeAttempt?: () => Promise<boolean>
+    identifyBlockingProcesses?: boolean
+  } = {}
 ): Promise<void> {
-  const { signal, beforeAttempt } = options
+  const { signal, beforeAttempt, identifyBlockingProcesses = false } = options
   try {
     await removeTree(toHostRemovalPath(targetPath), {
       signal,
@@ -48,7 +51,9 @@ export async function removeHostTree(
         : rm
     })
   } catch (error) {
-    throw describeRemovalFailure(error)
+    throw identifyBlockingProcesses
+      ? await describeRemovalFailureWithProcesses(error, targetPath, signal)
+      : describeRemovalFailure(error)
   }
 }
 
@@ -152,24 +157,18 @@ export async function removeHostCheckout(
             }
           }
         }
-        if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
+        initialRoot = (await inspectHostDirectoryRoot(root, targetPath, initialRoot)) ?? undefined
+        if (!initialRoot) {
           return
         }
         await removeHostEmptyDirectory(root)
       }
     })
   } catch (error) {
-    if (markerGone && getErrorCode(error) === 'ENOTEMPTY') {
-      throw (await hasAnyCheckoutMarkerEntry(join(root, '.git')))
-        ? differentCheckoutAtPathError(targetPath)
-        : unregisteredFolderRefusal(targetPath)
-    }
-    throw describeRemovalFailure(error)
+    const verifyRoot = async () =>
+      !initialRoot || Boolean(await inspectHostDirectoryRoot(root, targetPath, initialRoot))
+    await handleCheckoutRemovalFailure(root, targetPath, error, markerGone, verifyRoot, signal)
   }
-}
-
-async function hasAnyCheckoutMarkerEntry(markerPath: string): Promise<boolean> {
-  return (await orNullIfMissing(lstat(markerPath))) !== null
 }
 
 // The volume decides case folding: `.GIT` is the marker only if it is the same file `.git` resolves to.
@@ -228,9 +227,11 @@ export async function removeUnregisteredHostCheckout(
     forbidAnyMarker?: boolean
     expectedRoot?: string
     requireMarker?: boolean
+    identifyBlockingProcesses?: boolean
   } = {}
 ): Promise<void> {
   const { expectedMarker, forbidAnyMarker = false, expectedRoot, requireMarker } = markerOptions
+  const identifyProcesses = markerOptions.identifyBlockingProcesses ?? true
   const root = toHostRemovalPath(targetPath)
   const initialRoot = await inspectHostDirectoryRoot(root, targetPath, expectedRoot)
   if (!initialRoot) {
@@ -269,7 +270,7 @@ export async function removeUnregisteredHostCheckout(
     if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
       return false
     }
-    if (await hasAnyCheckoutMarkerEntry(markerPath)) {
+    if ((await orNullIfMissing(lstat(markerPath))) !== null) {
       throw differentCheckoutAtPathError(targetPath)
     }
     return true
@@ -292,16 +293,21 @@ export async function removeUnregisteredHostCheckout(
             return
           }
         }
-        await removeHostEmptyDirectory(root)
+        await removeHostDirectoryHoldingOnlyDsStore(root, assertMarkerlessRoot)
       }
     })
   } catch (error) {
-    if (swept && getErrorCode(error) === 'ENOTEMPTY') {
-      throw requireMarker || (await hasAnyCheckoutMarkerEntry(markerPath))
-        ? differentCheckoutAtPathError(targetPath)
-        : unregisteredFolderRefusal(targetPath)
-    }
-    throw describeRemovalFailure(error)
+    const verifyRoot = async () =>
+      Boolean(await inspectHostDirectoryRoot(root, targetPath, initialRoot))
+    await handleCheckoutRemovalFailure(
+      root,
+      targetPath,
+      error,
+      swept,
+      verifyRoot,
+      signal,
+      identifyProcesses
+    )
   }
 }
 
@@ -315,5 +321,56 @@ export async function removeHostEmptyDirectory(targetPath: string): Promise<void
       return
     }
     throw error
+  }
+}
+
+const DS_STORE_RETRIES = 3
+
+/** Finder can write `.DS_Store` into a folder mid-delete; anything else in it still fails the rmdir. */
+export async function removeHostDirectoryHoldingOnlyDsStore(
+  targetPath: string,
+  assertRoot?: () => Promise<boolean>
+): Promise<void> {
+  const root = toHostRemovalPath(targetPath)
+  for (let retries = 0; ; retries += 1) {
+    try {
+      await removeHostEmptyDirectory(root)
+      return
+    } catch (error) {
+      if (
+        process.platform !== 'darwin' ||
+        getErrorCode(error) !== 'ENOTEMPTY' ||
+        retries >= DS_STORE_RETRIES
+      ) {
+        throw error
+      }
+      if (assertRoot && !(await assertRoot())) {
+        return
+      }
+      if (!(await clearLoneDsStore(root))) {
+        throw error
+      }
+    }
+  }
+}
+
+async function clearLoneDsStore(root: string): Promise<boolean> {
+  try {
+    const names = await readdir(root)
+    if (names.length === 0) {
+      return true
+    }
+    if (names.length > 1 || names[0] !== '.DS_Store') {
+      return false
+    }
+    const dsStorePath = join(root, '.DS_Store')
+    const entry = await orNullIfMissing(lstat(dsStorePath))
+    if (entry && !entry.isFile()) {
+      return false
+    }
+    await orNullIfMissing(unlink(dsStorePath))
+    return true
+  } catch {
+    return false
   }
 }

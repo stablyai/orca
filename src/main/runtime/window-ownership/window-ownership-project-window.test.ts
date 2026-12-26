@@ -1,0 +1,448 @@
+// Invariant tests for project-window ownership (re-created worktrees, bounded row wait, stable window numbers, closing-window guard).
+import { tmpdir } from 'node:os'
+import { describe, expect, it, vi } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  MAIN_WINDOW_KEY,
+  WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+  projectIdentityOf,
+  workspaceIdentityOf
+} from '../../../shared/window-ownership/window-claims'
+import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type {
+  CrossStoreWorkspaceLineage,
+  WorktreeLineage
+} from '../../../shared/worktree/lineage-types'
+import type { Worktree } from '../../../shared/worktree/types'
+import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+  LAYOUT_REMOTE_CLIENT_CAPABILITY
+} from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
+import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
+import { createProjectCatalogTestHosts } from '../mobile-desktop-relay/mobile-relay-server-project-catalogs.test-fixture'
+import { PairedServerRelay } from '../rpc/server/paired-server-relay'
+import type { RemoteLayoutUpstreamCallbacks } from '../workspace-layout/remote-server-layout-client'
+import { OrcaRuntimeService } from '../orca-runtime'
+import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
+import type { WindowOwnershipPorts } from './window-ownership-ports'
+
+const HOST = LOCAL_EXECUTION_HOST_ID
+const REPO_A = 'repo-a'
+const REPO_B = 'repo-b'
+const WS_1 = 'repo-a::/tmp/ws-1'
+const WS_2 = 'repo-a::/tmp/ws-2'
+const WS_B = 'repo-b::/tmp/ws-b'
+const ID_1 = workspaceIdentityOf(HOST, WS_1)
+const ID_2 = workspaceIdentityOf(HOST, WS_2)
+const ID_B = workspaceIdentityOf(HOST, WS_B)
+
+function row(id: string, repoId = REPO_A, overrides: Partial<Worktree> = {}): Worktree {
+  return {
+    id,
+    repoId,
+    instanceId: `${id}-inst`,
+    path: `/tmp/${id}`,
+    head: 'abc',
+    branch: 'refs/heads/feat',
+    isBare: false,
+    isMainWorktree: false,
+    displayName: id,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    hostId: HOST,
+    ...overrides
+  }
+}
+
+function verifiedServerStatus(environmentId: string): RuntimeHostStatusSnapshot {
+  return {
+    environmentId,
+    pairingRevision: 1,
+    sequence: 1,
+    checkedAt: 1,
+    verification: 'verified',
+    transport: 'ready',
+    status: {
+      runtimeId: `rt-${environmentId}`,
+      rendererGraphEpoch: 0,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0,
+      capabilities: [LAYOUT_INTENTS_RUNTIME_CAPABILITY, LAYOUT_REMOTE_CLIENT_CAPABILITY]
+    }
+  }
+}
+
+function makeHarness(
+  initialRows: Worktree[],
+  options?: WindowOwnershipServiceOptions,
+  waitForInitialRows?: () => Promise<void>
+) {
+  const rows = [...initialRows]
+  const lineageById: Record<string, WorktreeLineage> = {}
+  const live = new Set<string>([MAIN_WINDOW_KEY])
+  let releaseMode: 'auto' | 'manual' = 'auto'
+  const pendingReleases: {
+    windowKey: string
+    request: { transferId: string; workspaces: readonly string[] }
+    answer: (r: { transferId: string; heldInput: Record<string, never[]> } | null) => void
+  }[] = []
+  const getMembershipInput = vi.fn(() => ({ rows: [...rows], lineageById: { ...lineageById } }))
+  const ports: Partial<WindowOwnershipPorts> = {
+    windows: {
+      isLive: (key) => live.has(key),
+      isReady: (key) => live.has(key),
+      openWindow: (req) => {
+        live.add(req.windowKey)
+        return true
+      },
+      waitUntilReady: async (key) => live.has(key),
+      destroyWindow: (key) => void live.delete(key),
+      closeWindow: (key) => void live.delete(key),
+      focusWindow: () => true,
+      requestRelease: (windowKey, request) =>
+        releaseMode === 'auto'
+          ? Promise.resolve({ transferId: request.transferId, heldInput: {} })
+          : new Promise((resolve) => {
+              pendingReleases.push({ windowKey, request, answer: resolve })
+            }),
+      notifyReleaseAborted: () => {},
+      broadcastChanged: () => {},
+      sendMoved: () => {},
+      sendMoveFailed: () => {},
+      getBounds: () => null,
+      listRegisteredWindowKeys: () => [...live]
+    },
+    ptys: {
+      movePtyToWindow: (_ptyId, target) => target === MAIN_WINDOW_KEY || live.has(target),
+      bindPtyToWindow: () => {},
+      clearPtyHolder: () => {}
+    },
+    layout: { publishOwnerChange: () => {} },
+    persistence: { setWindowPayload: () => {}, clearWindowPayload: () => {} },
+    catalog: {
+      getMembershipInput,
+      getRestoreCatalogSnapshot: () => ({
+        registeredProjects: new Set([
+          projectIdentityOf(HOST, REPO_A),
+          projectIdentityOf(HOST, REPO_B)
+        ]),
+        existingFolderWorkspaces: new Set()
+      }),
+      hasProject: () => true,
+      findWorkspaceRow: (hostId, key) => {
+        const found = rows.find((r) => (r.hostId ?? HOST) === hostId && r.id === key)
+        return found
+          ? { exists: true, isArchived: false, instanceId: found.instanceId }
+          : { exists: false, isArchived: false }
+      },
+      getMainActiveWorkspace: () => null,
+      getMainActiveRepoId: () => null,
+      ...(waitForInitialRows ? { waitForInitialRows } : {})
+    }
+  }
+  const service = new WindowOwnershipService(ports, options)
+  return {
+    service,
+    windows: ports.windows,
+    rows,
+    lineageById,
+    live,
+    pendingReleases,
+    manualRelease: () => {
+      releaseMode = 'manual'
+    }
+  }
+}
+
+const flushMicrotasks = async (): Promise<void> => {
+  for (let i = 0; i < 20; i += 1) {
+    await Promise.resolve()
+  }
+}
+
+describe('WindowOwnershipService project-window invariants', () => {
+  it('gives a server project window the workspaces the server lists, now and later', async () => {
+    const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
+    runtime.windowOwnership.setPorts({ windows: makeHarness([]).windows })
+    const upstream: RemoteLayoutUpstreamCallbacks[] = []
+    const status = verifiedServerStatus('box')
+    runtime.remoteServerLayouts.attachTransport({
+      getInitialStatuses: () => [status],
+      getStatus: () => status,
+      onStatusChanged: () => () => {},
+      subscribeLayout: async (_environmentId, callbacks) => {
+        upstream.push(callbacks)
+        return { close: () => {} }
+      },
+      applyLayout: async () => null
+    })
+    const send = (result: unknown): void =>
+      upstream[0].onResponse({ id: 'layout', ok: true, result, _meta: { runtimeId: 'rt-box' } })
+    const entry = (key: string) => ({
+      key,
+      layout: { worktreeId: key, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
+    })
+    const owner = (key: string) =>
+      runtime.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
+    send({ type: 'snapshot', seq: 1, epoch: 'e', workspaces: [entry(WS_1), entry(WS_B)] })
+
+    const claimed = await runtime.windowOwnership.claim(
+      { kind: 'project', hostId: 'runtime:box', repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    const windowKey = claimed.ok ? claimed.windowKey : claimed.code
+    expect(owner(WS_1)).toBe(windowKey)
+
+    send({ type: 'workspace', seq: 2, ...entry(WS_2) })
+    await vi.waitFor(() => expect(owner(WS_2)).toBe(windowKey))
+    expect(owner(WS_B)).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('transfers paired project rows and their local children without taking unrelated twins', async () => {
+    const parentId = '00000000-0000-4000-8000-000000000001'
+    let installationId = parentId
+    const childKey = worktreeWorkspaceKey(WS_B)
+    const store = partialRuntimeStore({
+      getAllCrossStoreWorkspaceLineage: () => ({
+        [childKey]: {
+          childWorkspaceKey: childKey,
+          childInstanceId: 'child',
+          parent: {
+            installationId: parentId,
+            workspaceKey: worktreeWorkspaceKey(WS_1),
+            instanceId: 'root'
+          },
+          origin: 'manual',
+          capture: { source: 'manual-action', confidence: 'explicit' },
+          createdAt: 1
+        } satisfies CrossStoreWorkspaceLineage
+      })
+    })
+    const runtime = new OrcaRuntimeService(store)
+    vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue('desktop')
+    const { windowOwnership } = runtime
+    windowOwnership.setPorts({ windows: makeHarness([]).windows })
+    const relay = new PairedServerRelay({
+      runtime,
+      userDataPath: tmpdir(),
+      identity: { deviceRegistry: null },
+      nativeChatDefault: () => false,
+      savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId)
+    })
+    const { hosts, pairingRevisions, watches } = createProjectCatalogTestHosts(['box', 'other'])
+    let runtimeId = 'rt-box'
+    let rowsReply = Promise.withResolvers<void>()
+    rowsReply.resolve()
+    const worktrees = [
+      { worktreeId: WS_1, repoId: REPO_A, worktreeInstanceId: 'root' },
+      { worktreeId: WS_B, repoId: REPO_B }
+    ]
+    relay.setHosts({
+      ...hosts,
+      list: async () => {
+        const listing = await hosts.list()
+        const box = listing.statusByEnvironmentId.get('box')
+        if (box?.status) {
+          box.status = { ...box.status, runtimeId, hostDescriptor: { installationId } }
+        }
+        return {
+          ...listing,
+          environments: listing.environments.map((environment) =>
+            environment.id === 'box' ? { ...environment, runtimeId } : environment
+          )
+        }
+      },
+      resolve: async () => null,
+      hostsBrowserPage: () => false,
+      call: async (host, method, params, options) => {
+        if (method !== 'rpc.callInParts' && method !== 'worktree.ps') {
+          return hosts.call(host, method, params, options)
+        }
+        await rowsReply.promise
+        return { id: method, ok: true, _meta: { runtimeId }, result: { worktrees: [...worktrees] } }
+      },
+      watchChanges: (host, expected, callbacks) => {
+        const watch = hosts.watchChanges(host, expected, callbacks)
+        callbacks.onChange({ catalog: false })
+        return watch
+      }
+    })
+    const hostId = 'runtime:box'
+    const owner = (id: string) => windowOwnership.ownerOf(workspaceIdentityOf(hostId, id))
+    try {
+      const claim = await windowOwnership.claim(
+        { kind: 'project', hostId, repoId: REPO_A },
+        'new-window',
+        { cause: 'user' }
+      )
+      if (!claim.ok) {
+        throw new Error(claim.code)
+      }
+      await vi.waitFor(() => expect(owner(WS_1)).toBe(claim.windowKey))
+      const box = () =>
+        runtime.ownershipRows.peekSnapshot().servers.find((s) => s.hostId === hostId)
+      const listedId = () => box()?.host?.installationId
+      expect(listedId()).toBe(parentId)
+      await runtime.noteWorkspaceCreated(row(WS_B, REPO_B, { instanceId: 'child' }))
+      await vi.waitFor(() => expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey))
+      worktrees.push({ worktreeId: WS_2, repoId: REPO_A })
+      watches.get('box')?.callbacks.onChange({ catalog: false })
+      await vi.waitFor(() => expect(owner(WS_2)).toBe(claim.windowKey))
+      expect(owner(WS_B)).toBe(MAIN_WINDOW_KEY)
+      expect(windowOwnership.ownerOf(workspaceIdentityOf('runtime:other', WS_1))).toBe(
+        MAIN_WINDOW_KEY
+      )
+      expect(windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+
+      const relist = async () => {
+        rowsReply = Promise.withResolvers()
+        await runtime.ownershipRows.sync()
+        await windowOwnership.reconcileMembershipNow()
+      }
+      const answer = async () => {
+        rowsReply.resolve()
+        await runtime.ownershipRows.refresh('box')
+        await windowOwnership.reconcileMembershipNow()
+      }
+      const childOwners: string[] = []
+      const stopOwners = windowOwnership.onStateChanged(() =>
+        childOwners.push(windowOwnership.ownerOf(ID_B))
+      )
+      for (runtimeId of ['rt-restarted', 'rt-restarted-before-answering']) {
+        await relist()
+        expect(box()?.freshness).toBe('unverifiable')
+        expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey)
+      }
+      await answer()
+      stopOwners()
+      expect(box()?.freshness).toBe('live')
+      expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey)
+      expect(childOwners).not.toContain(MAIN_WINDOW_KEY)
+
+      pairingRevisions.set('box', 2)
+      await relist()
+      expect(box()?.rows).toEqual([])
+      expect(windowOwnership.ownerOf(ID_B)).toBe(MAIN_WINDOW_KEY)
+      await answer()
+      expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey)
+
+      installationId = '00000000-0000-4000-8000-000000000002'
+      const notifiedIds: (string | null | undefined)[] = []
+      const stop = runtime.ownershipRows.revision.onChange(() => notifiedIds.push(listedId()))
+      await runtime.ownershipRows.sync()
+      stop()
+      expect(notifiedIds[0]).toBe(installationId)
+      expect(listedId()).toBe(installationId)
+      await vi.waitFor(() => expect(windowOwnership.ownerOf(ID_B)).toBe(MAIN_WINDOW_KEY))
+      expect(owner(WS_1)).toBe(claim.windowKey)
+      await windowOwnership.handleWindowClosing(claim.windowKey, null)
+      expect(owner(WS_1)).toBe(MAIN_WINDOW_KEY)
+      expect(owner(WS_2)).toBe(MAIN_WINDOW_KEY)
+      expect(runtime.ownershipRows.peekSnapshot().servers).toEqual([])
+      expect(watches.has('other')).toBe(false)
+      expect(watches.get('box')?.closed).toBe(true)
+    } finally {
+      relay.setHosts(null)
+    }
+  })
+
+  it('post-scan restore membership refresh serializes behind queued releases and in-flight claim transfers without overwriting applied owners mid-transfer', async () => {
+    // Part A: queued release mid-quiesce must finish before post-scan refresh runs.
+    let resolveRowsA!: () => void
+    const rowsScanA = new Promise<void>((resolve) => {
+      resolveRowsA = resolve
+    })
+    const hA = makeHarness([row(WS_1)], undefined, () => rowsScanA)
+    hA.live.add('win-proj-a')
+    const restoreA = hA.service.beginRestore(
+      Promise.resolve([
+        {
+          windowKey: 'win-proj-a',
+          kind: 'project' as const,
+          payload: {
+            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+            claims: [{ kind: 'project' as const, hostId: HOST, repoId: REPO_A }],
+            view: { activeWorkspace: null, activeRepoId: null }
+          }
+        }
+      ])
+    )
+    await hA.service.claimsReady
+    expect(hA.service.ownerOf(ID_1)).toBe('win-proj-a')
+
+    hA.manualRelease()
+    const releaseRun = hA.service.release('win-proj-a')
+    await flushMicrotasks()
+    expect(hA.pendingReleases).toHaveLength(1)
+
+    // Initial scan finishes while release holds the mutation queue; refresh must wait behind release.
+    hA.rows.push(row(WS_2))
+    resolveRowsA()
+    await flushMicrotasks()
+    expect(hA.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+
+    const relReq = hA.pendingReleases.shift()!
+    relReq.answer({ transferId: relReq.request.transferId, heldInput: {} })
+    await Promise.all([releaseRun, restoreA])
+    expect(hA.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(hA.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+
+    // Part B: in-flight claim transfer holding a workspace lock must finish before post-scan refresh updates that workspace.
+    let resolveRowsB!: () => void
+    const rowsScanB = new Promise<void>((resolve) => {
+      resolveRowsB = resolve
+    })
+    const hB = makeHarness([], { initialRowsWaitTimeoutMs: 5 }, () => rowsScanB)
+    const restoreB = hB.service.beginRestore(
+      Promise.resolve([
+        {
+          windowKey: 'win-proj-b',
+          kind: 'project' as const,
+          payload: {
+            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+            claims: [{ kind: 'project' as const, hostId: HOST, repoId: REPO_A }],
+            view: { activeWorkspace: null, activeRepoId: null }
+          }
+        }
+      ])
+    )
+    await hB.service.claimsReady
+    expect(hB.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+
+    hB.rows.push(row(WS_1))
+    hB.manualRelease()
+    const claimRun = hB.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user' }
+    )
+    await vi.waitFor(() => {
+      expect(hB.pendingReleases).toHaveLength(1)
+    })
+
+    // Scan resolves while claim(WS_1) is mid-quiesce; ID_1 must stay on MAIN until claim commits.
+    hB.rows.push(row(WS_2))
+    resolveRowsB()
+    await flushMicrotasks()
+    expect(hB.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+
+    const claimReq = hB.pendingReleases.shift()!
+    claimReq.answer({ transferId: claimReq.request.transferId, heldInput: {} })
+    const [claimRes] = await Promise.all([claimRun, restoreB])
+    expect(claimRes.ok).toBe(true)
+    const claimedWin = claimRes.ok ? claimRes.windowKey : ''
+    expect(hB.service.ownerOf(ID_1)).toBe(claimedWin)
+    expect(hB.service.ownerOf(ID_2)).toBe('win-proj-b')
+  })
+})

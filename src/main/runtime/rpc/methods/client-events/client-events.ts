@@ -1,3 +1,4 @@
+import { holdPRRefreshForRemoteClient } from '../../../../github/pull-requests/refresh/pr-refresh-ease'
 import {
   getRegisteredSshState,
   listRegisteredSshTargets
@@ -24,13 +25,15 @@ import {
   workspaceTeammateOf
 } from '../../../../bots/team-share/agent-workspace-tracker'
 import { callerTakesTabList } from '../../../session-tabs/person/person-workspace-target'
-import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/journal-legacy-retirement-relay'
+import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-relay'
 import {
+  LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY,
+  LEGACY_JOURNAL_HOST_VERSION_CAPABILITY,
   LEGACY_JOURNAL_RETIREMENT_AVAILABLE,
   LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import type { RpcContext } from '../../core'
-import type { BotNeedsYouCounts } from '../../../../../shared/bots/bot-change-scope'
+import type { BotNeedsYouCounts } from '../../../../../shared/bots/core/bot-change-scope'
 import { needsLegacyBotCounts } from '../bots-list-facts'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
@@ -62,6 +65,8 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    // The Mac republishes host changes it already observes.
+    callers: { phone: 'paired-desktop', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: ClientEventsSubscribeParams,
     handler: async (params, ctx, emit) => {
       const { runtime, connectionId, clientKind, pairedDeviceId, clientCapabilities } = ctx
@@ -84,12 +89,12 @@ export const CLIENT_EVENT_METHODS = [
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
         const unsubscribe = runtime.onClientEvent(
           (event) => {
-            // Only a desktop keeps an agent CLI update list; a phone would search its query cache for nothing.
-            // Phones keep no desktop sidebar lineage either, so a Dispatch write is noise there.
+            // Phones keep no desktop sidebar lineage, so a Dispatch write is noise there.
+            // Phones get agent attention as pushes; only a desktop parks session mirrors.
             if (
-              (event.type === 'agentCliUpdateFinished' ||
-                event.type === 'agentOrchestrationChanged' ||
-                event.type === 'activityMarksChanged') &&
+              (event.type === 'agentOrchestrationChanged' ||
+                event.type === 'activityMarksChanged' ||
+                event.type === 'terminalAgentAttention') &&
               clientKind === 'mobile'
             ) {
               return
@@ -120,6 +125,8 @@ export const CLIENT_EVENT_METHODS = [
           },
           { consumesTerminalSideEffects: clientKind !== 'mobile', tabLists }
         )
+        // In-process callers have no connection.
+        const releasePRRefresh = connectionId ? holdPRRefreshForRemoteClient() : undefined
         // The server asks only the owner's computers to host a page no one placed.
         const unregisterHostVolunteer =
           params.browserHostRequests === true &&
@@ -161,6 +168,7 @@ export const CLIENT_EVENT_METHODS = [
           () => {
             subscribed = false
             unsubscribe()
+            releasePRRefresh?.()
             unregisterHostVolunteer?.()
             unregisterCardRenderer?.()
             unsubscribeTelemetry?.()
@@ -194,6 +202,7 @@ export const CLIENT_EVENT_METHODS = [
           snapshot: {
             // The host's SSH targets are its own, as `sshStateChanged` is.
             sshStates: teammate ? [] : sshStates,
+            botQueueFollowUps: settings.botFollowUps === 'queue',
             nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps,
             nativeChatCiResultLines: settings.nativeChatCiResultLines
           }
@@ -212,6 +221,7 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.claimLegacyJournalRetirement',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ClaimLegacyJournalRetirementParams,
     handler: async ({ consumer, notAccepting, result }, ctx) => {
       const device = legacyJournalRetirementDevice(ctx)
@@ -228,13 +238,30 @@ export const CLIENT_EVENT_METHODS = [
         relay.backOff(device, notAccepting)
         return null
       }
-      return relay.claim(device, owner)
+      const claim = relay.claim(device, owner)
+      if (!claim) {
+        return null
+      }
+      const supportsDiagnostics = ctx.clientCapabilities?.includes(
+        LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY
+      )
+      const supportsHostVersion = ctx.clientCapabilities?.includes(
+        LEGACY_JOURNAL_HOST_VERSION_CAPABILITY
+      )
+      // Older desktops strictly validate the original claim and event shapes.
+      const event = supportsDiagnostics
+        ? claim.event
+        : (({ delete_errno: _errno, delete_step: _step, ...rest }) => rest)(claim.event)
+      return supportsHostVersion
+        ? { receipt: claim.receipt, event, hostAppVersion: claim.hostAppVersion }
+        : { receipt: claim.receipt, event }
     }
   }),
   defineMethod({
     name: 'runtime.clientEvents.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
     params: ClientEventsUnsubscribeParams,
     handler: async (params, { runtime, connectionId }) => {
       const expectedPrefix = `runtime-client-events-${connectionId ?? 'inproc'}-`

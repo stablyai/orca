@@ -12,12 +12,14 @@ import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
 } from './mailbox-pointer-state'
+import type { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
 
 const MAX_UNREADABLE_DEFERRED_RESUMES = 15
 
-/** How a typed notice's Enter is confirmed; see armMailNoticeSubmitCheck. */
+/** How a typed notice's Enter is confirmed; see HeldAgentPromptRetries.armMailNoticeSubmitCheck. */
 export type OrchestrationPointerSubmitCheck = {
   armSubmitCheck: (
     handle: string,
@@ -32,13 +34,17 @@ export type OrchestrationPointerSubmitCheck = {
 type PointerSubmitDependencies = {
   mailboxOwner: OrchestrationMailboxOwner
   state: OrchestrationMailboxPointerState
+  holds: OrchestrationMailboxPointerHolds
+  getRunningTurnStart: (ptyId: string) => number | null
   getDb: () => OrchestrationDb | null
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   isPtyAwaitingUserInput: (ptyId: string) => boolean
   preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
+  confirmForegroundBeforeEnter?: (ptyId: string) => Promise<LaunchedAgentForeground>
   isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
   canResumeDeferredEnter?: (ptyId: string) => boolean
+  readTypedInputRevision?: (ptyId: string) => number
   verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
   armDeliveryRecheck?: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
@@ -76,6 +82,7 @@ export function submitOrchestrationMailboxPointer(
   let finalizeReservation = true
   let preserveAmbiguousDelivery = false
   let deferredUntilIdle = false
+  let queuedInTurn: number | null = null
   let expectedPhase = MAILBOX_POINTER_WRITE_ATTEMPTED
   const messageIds = input.messages.map((message) => message.id)
   const reservationTarget = {
@@ -102,6 +109,11 @@ export function submitOrchestrationMailboxPointer(
           return
         }
       }
+      const foreground = (await deps.confirmForegroundBeforeEnter?.(input.ptyId)) ?? 'agent'
+      if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
+        finalizeReservation = false
+        return
+      }
       const target = deps.resolveSubmitTarget(input.ptyId)
       const terminal =
         target?.terminal.handle === input.expectedTarget.terminal.handle &&
@@ -111,12 +123,18 @@ export function submitOrchestrationMailboxPointer(
       const sameMailbox =
         terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
+      const typedSinceWrite =
+        !input.resumedFromDeferral &&
+        deps.readTypedInputRevision !== undefined &&
+        input.flight.typedInputRevisionAtWrite !== undefined &&
+        deps.readTypedInputRevision(input.ptyId) !== input.flight.typedInputRevisionAtWrite
       const blockedBeforeEnter =
-        input.resumedFromDeferral && deps.canResumeDeferredEnter
+        typedSinceWrite ||
+        (input.resumedFromDeferral && deps.canResumeDeferredEnter
           ? !deps.canResumeDeferredEnter(input.ptyId)
           : deps.isPtyBlockedBeforeEnter
             ? deps.isPtyBlockedBeforeEnter(input.ptyId)
-            : deps.isPtyAwaitingUserInput(input.ptyId)
+            : deps.isPtyAwaitingUserInput(input.ptyId))
       const deferEnter = (unreadableResumes = input.unreadableResumes ?? 0): void => {
         deps.state.deferFlightUntilIdle(input.ptyId)
         input.flight.submitEnter = () =>
@@ -128,8 +146,24 @@ export function submitOrchestrationMailboxPointer(
         deferredUntilIdle = true
         deps.armDeliveryRecheck?.(input.ptyId)
       }
+      const deferUnreadable = (): void => {
+        const nextUnreadableResumes = (input.unreadableResumes ?? 0) + 1
+        if (nextUnreadableResumes >= MAX_UNREADABLE_DEFERRED_RESUMES) {
+          // Permanently wedged screen: release without Enter, stamp, or immediate busy-redrive.
+          clearAndRedrive = true
+          redriveClearedPointer = false
+          return
+        }
+        deferEnter(nextUnreadableResumes)
+      }
       if (!terminal || !sameMailbox) {
         clearAndRedrive = true
+      } else if (foreground === 'shell') {
+        // The agent left after its notice was typed: a shell would run it, so it stays unsent.
+        clearAndRedrive = true
+        redriveClearedPointer = false
+      } else if (foreground === 'unknown') {
+        deferUnreadable()
       } else if (
         (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
         blockedBeforeEnter
@@ -143,14 +177,7 @@ export function submitOrchestrationMailboxPointer(
         if (input.resumedFromDeferral && deps.verifyDeferredPointerInComposer) {
           const composerState = deps.verifyDeferredPointerInComposer(input.ptyId, input.pointer)
           if (composerState === 'unreadable') {
-            const nextUnreadableResumes = (input.unreadableResumes ?? 0) + 1
-            if (nextUnreadableResumes >= MAX_UNREADABLE_DEFERRED_RESUMES) {
-              // Permanently wedged screen: release without Enter, stamp, or immediate busy-redrive.
-              clearAndRedrive = true
-              redriveClearedPointer = false
-              return
-            }
-            deferEnter(nextUnreadableResumes)
+            deferUnreadable()
             return
           }
           if (composerState === 'missing') {
@@ -162,9 +189,9 @@ export function submitOrchestrationMailboxPointer(
         }
         preserveAmbiguousDelivery = true
         const db = deps.getDb()
-        if (db?.markMailboxPointerEnterAttempted(messageIds, reservationTarget)) {
+        if (db?.mailboxPointers.markMailboxPointerEnterAttempted(messageIds, reservationTarget)) {
           expectedPhase = MAILBOX_POINTER_ENTER_ATTEMPTED
-        } else if (db?.areUnreadMessages(input.mailboxHandle, messageIds) !== false) {
+        } else if (db?.inbox.areUnreadMessages(input.mailboxHandle, messageIds) !== false) {
           // Unread mail lost its claim to an earlier Enter or a release; read mail still gets its Enter.
           return
         }
@@ -177,6 +204,7 @@ export function submitOrchestrationMailboxPointer(
             deps.resolveSubmitTarget(input.ptyId)?.processIncarnation ===
               input.expectedTarget.processIncarnation
         )
+        queuedInTurn = deps.getRunningTurnStart(input.ptyId)
         const enterSettlement = await deps.writePty(input.ptyId, '\r')
         submitted = enterSettlement.outcome === 'accepted'
         if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
@@ -216,7 +244,11 @@ export function submitOrchestrationMailboxPointer(
       if (finalizeReservation) {
         if (clearAndRedrive) {
           try {
-            deps.getDb()?.releaseMailboxPointerEnter(messageIds, reservationTarget, [expectedPhase])
+            deps
+              .getDb()
+              ?.mailboxPointers.releaseMailboxPointerEnter(messageIds, reservationTarget, [
+                expectedPhase
+              ])
           } catch {
             // Runtime teardown can close the DB while this delayed submit is settling.
             rollbackPersisted = false
@@ -226,13 +258,28 @@ export function submitOrchestrationMailboxPointer(
             // Submitted, or left in the same terminal with no redrive: that terminal took it.
             deps
               .getDb()
-              ?.settleMailboxPointerEnter(messageIds, reservationTarget, [expectedPhase], {
-                kind: 'terminal',
-                handle: input.expectedTarget.terminal.handle
-              })
+              ?.mailboxPointers.settleMailboxPointerEnter(
+                messageIds,
+                reservationTarget,
+                [expectedPhase],
+                {
+                  taker: { kind: 'terminal', handle: input.expectedTarget.terminal.handle },
+                  // A refused Enter, or one left in the prompt, starts no turn.
+                  inTurn: submitted && !releaseWithoutRedrive
+                }
+              )
           } catch {
             // A surviving pending row is revalidated against live agent state after restart.
           }
+        }
+        if (submitted && !releaseWithoutRedrive) {
+          deps.holds.take(
+            input.ptyId,
+            input.mailboxHandle,
+            input.messages,
+            input.expectedTarget.processIncarnation,
+            queuedInTurn
+          )
         }
         released =
           submitted || clearAndRedrive || releaseWithoutRedrive

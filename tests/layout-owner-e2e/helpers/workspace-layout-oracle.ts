@@ -5,26 +5,38 @@ import type { Page } from '@stablyai/playwright-test'
 import type { RuntimeClient } from '../../../src/cli/runtime/client'
 import type { WorkspaceLayoutModel } from '../../../src/shared/workspace-layout/workspace-layout-model'
 import {
-  checkWorkspaceLayoutModelRules,
-  checkWorkspaceLayoutRules,
   diffOracleLayouts,
   formatViolations,
   toOracleLayout,
-  type OracleLayout,
-  type WorkspaceLayoutPartition
-} from './workspace-layout-oracle-model'
+  type OracleLayout
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-model'
+import { checkWorkspaceLayoutModelRules } from '../../../src/shared/workspace-layout/invariants/workspace-layout-model-rules'
+import { checkWorkspaceLayoutRules } from '../../../src/shared/workspace-layout/invariants/workspace-layout-rules'
+import type { WorkspaceLayoutPartition } from '../../../src/shared/workspace-layout/invariants/workspace-layout-rule-types'
 import {
   liveLayoutModels,
   type LiveLayoutFeed,
   type LiveWorkspace
-} from './workspace-layout-oracle-feed'
-import { compareClientToRuntime, compareDrawnToRuntime } from './workspace-layout-oracle-compare'
-import { readClientView, readDrawnLayout, type ClientView } from './workspace-layout-oracle-views'
-import { expectedDifferences, type ExpectedLayout } from './workspace-layout-oracle-expected'
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-feed'
+import {
+  compareClientToRuntime,
+  compareDrawnToRuntime
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-compare'
+import {
+  readClientView,
+  readDrawnLayout,
+  type ClientView
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-views'
+import {
+  expectedDifferences,
+  type ExpectedLayout
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-expected'
 import { checkLayoutRoundTrip } from '../../../src/shared/workspace-layout/persistence/workspace-layout-round-trip-check'
-import { checkPaneMarkers } from './workspace-layout-oracle-markers'
-import { installRemountCounter, readRemountCounts } from './workspace-layout-oracle-watch'
-import { unexpectedFindings } from '../workspace-layout-oracle-known-on-main'
+import { checkPaneMarkers } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-markers'
+import {
+  installRemountCounter,
+  readRemountCounts
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-watch'
 
 export type OracleCheck =
   | 'rules'
@@ -107,11 +119,7 @@ export class LayoutOracle {
   private readonly frameBreaches: FrameBreaches = new Map()
   private label = 'start'
 
-  constructor(
-    private target: OracleTarget,
-    /** The scenario id the known-on-main list is keyed by. */
-    private readonly scenarioId: string
-  ) {}
+  constructor(private target: OracleTarget) {}
 
   /** The feed's frame callback: the model rules on every published frame. */
   checkFrame(feed: LiveLayoutFeed): void {
@@ -196,12 +204,7 @@ export class LayoutOracle {
       // Quiet only if no frame arrived since the previous read, including during the sleep.
       stableReads = feed.ready && feed.frames === lastFrames ? stableReads + 1 : 0
       lastFrames = feed.frames
-      // A difference main is known to keep never converges, so it does not hold the wait.
-      const agreed =
-        unexpectedFindings(this.scenarioId, [
-          { check: 'view', step: label, details: differences.view },
-          { check: 'client', step: label, details: differences.client }
-        ]).length === 0
+      const agreed = differences.view.length === 0 && differences.client.length === 0
       if ((agreed && stableReads >= QUIET_GAPS) || Date.now() > deadline) {
         break
       }

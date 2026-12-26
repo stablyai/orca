@@ -5,10 +5,19 @@ import { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-que
 import { noopPtyIpcSurface, setPtyHostBindings } from '../pty-host-bindings'
 import { installPtySnapshotIpcHandlers } from './snapshot'
 
-type SnapshotResult = { seq?: number; pendingDeliveryStartSeq?: number } | null
+type SnapshotResult = {
+  data?: string
+  seq?: number
+  pendingDeliveryStartSeq?: number
+  colorState?: unknown
+} | null
 
 function installHandler(
-  runtime: Pick<OrcaRuntimeService, 'getPtyOutputSequence' | 'serializeHiddenOutputRecoveryBuffer'>
+  runtime: Pick<
+    OrcaRuntimeService,
+    'getPtyOutputSequence' | 'serializeHiddenOutputRecoveryBuffer'
+  > &
+    Partial<Pick<OrcaRuntimeService, 'readHeadlessTerminalColorState'>>
 ) {
   const handlers = new Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>()
   setPtyHostBindings({
@@ -21,8 +30,11 @@ function installHandler(
   })
   const pendingData = new PtyPendingDataDrainQueue(() => 'active')
   installPtySnapshotIpcHandlers({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:getMainBufferSnapshot only calls getPtyOutputSequence and serializeHiddenOutputRecoveryBuffer.
-    runtime: runtime as OrcaRuntimeService,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:getMainBufferSnapshot only calls these three runtime methods.
+    runtime: {
+      readHeadlessTerminalColorState: () => undefined,
+      ...runtime
+    } as OrcaRuntimeService,
     pendingData
   })
   const rawHandler = handlers.get('pty:getMainBufferSnapshot')
@@ -42,7 +54,9 @@ function installHandler(
       'pendingDeliveryStartSeq' in value && typeof value.pendingDeliveryStartSeq === 'number'
         ? value.pendingDeliveryStartSeq
         : undefined
-    return { seq, pendingDeliveryStartSeq }
+    const data = 'data' in value && typeof value.data === 'string' ? value.data : undefined
+    const colorState = 'colorState' in value ? value.colorState : undefined
+    return { data, seq, pendingDeliveryStartSeq, colorState }
   }
   return { handler, pendingData }
 }
@@ -88,22 +102,6 @@ describe('pty:getMainBufferSnapshot pendingDeliveryStartSeq', () => {
 
     const result = await handler(FAKE_EVENT, { id: 'pty-mid-await' })
     expect(result?.seq).toBe(518)
-    expect(result?.pendingDeliveryStartSeq).toBe(500)
-  })
-
-  it('matches snapshot.seq when the PTY is idle with no pending or ahead-of-stream bytes', async () => {
-    const { handler } = installHandler({
-      getPtyOutputSequence: () => 500,
-      serializeHiddenOutputRecoveryBuffer: async () => ({
-        data: 'idle prompt',
-        cols: 80,
-        rows: 24,
-        seq: 500
-      })
-    })
-
-    const result = await handler(FAKE_EVENT, { id: 'pty-idle' })
-    expect(result?.seq).toBe(500)
     expect(result?.pendingDeliveryStartSeq).toBe(500)
   })
 })

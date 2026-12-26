@@ -1,19 +1,15 @@
 import { writeSelectiveProfileState } from './profile-state-selective-write'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
-import {
-  canReuseDurableProfileState,
-  markPrimaryStateWriteDurable
-} from './primary-state-write-runtime'
+import { canReuseDurableProfileState } from './primary-state-write-runtime'
 
 export function writeToDiskSync(
   context: PrimaryStateWriteOperationsContext,
   opts: { expectedGeneration?: number } = {}
 ): boolean {
   const { runtime, serialization } = context
-  if (runtime.fatalMutationError) {
-    throw runtime.fatalMutationError
-  }
-  if (runtime.writesFrozen) {
+  const { admission, automationRunsChanges, changes, saveTimer } = runtime
+  admission.assertNoFatalError()
+  if (admission.writesFrozen) {
     return false
   }
   const authority = runtime.profileStateAuthority
@@ -26,19 +22,20 @@ export function writeToDiskSync(
   const isCurrent =
     opts.expectedGeneration === undefined
       ? undefined
-      : () => runtime.writeGeneration === opts.expectedGeneration
+      : () => changes.generation === opts.expectedGeneration
   const currentRuns = runtime.state.automationRuns
+  const committedDomains = changes.dirtyDomains
   let selective: ReturnType<typeof writeSelectiveProfileState>
   try {
     selective = writeSelectiveProfileState(
       authority,
       serialization,
-      runtime.dirtyProfileStateDomains,
+      committedDomains,
       { kind: 'replace', runs: currentRuns },
       isCurrent
     )
   } catch (error) {
-    runtime.automationRunsChanges.markReplace()
+    automationRunsChanges.markReplace()
     throw error
   }
   if (selective.handled) {
@@ -46,14 +43,18 @@ export function writeToDiskSync(
       return false
     }
     if (selective.replacedAutomationRuns !== undefined) {
-      runtime.automationRunsChanges.acknowledgeReplace(
+      automationRunsChanges.acknowledgeReplace(
         selective.replacedAutomationRuns,
         runtime.state.automationRuns
       )
     }
-    runtime.lastWrittenStateHash = null
+    changes.clearDomains()
+    changes.recordSavedStateHash(null)
     runtime.protectedSecrets.commitRetentionUpdates(selective.protectedSecretUpdates)
-    markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+    changes.recordSaved(opts.expectedGeneration ?? changes.generation, committedDomains)
+    if (!isCurrent || isCurrent()) {
+      saveTimer.settle()
+    }
     authority.scheduleBackup?.()
     return true
   }
@@ -66,9 +67,9 @@ export function writeToDiskSync(
   }
   // The authority fences the revision even when the complete state is unchanged.
   if (canReuseDurableProfileState(runtime, stateHash)) {
-    runtime.dirtyProfileStateDomains = new Set()
-    runtime.automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
-    markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+    changes.clearDomains()
+    automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
+    changes.recordSaved(opts.expectedGeneration ?? changes.generation, null)
     return true
   }
   try {
@@ -78,18 +79,19 @@ export function writeToDiskSync(
       authority.writeSerializedState(built.payload)
     }
   } catch (error) {
-    runtime.automationRunsChanges.markReplace()
+    automationRunsChanges.markReplace()
     throw error
   }
-  runtime.dirtyProfileStateDomains = new Set()
-  runtime.automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
+  changes.clearDomains()
+  automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
   if (!isCurrent || isCurrent()) {
-    runtime.lastWrittenStateHash = stateHash
+    changes.recordSavedStateHash(stateHash)
     runtime.protectedSecrets.commitRetentionUpdates(protectedSecretUpdates)
+    saveTimer.settle()
   } else {
-    runtime.lastWrittenStateHash = null
+    changes.recordSavedStateHash(null)
   }
-  markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+  changes.recordSaved(opts.expectedGeneration ?? changes.generation, null)
   authority.scheduleBackup?.()
   return true
 }

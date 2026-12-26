@@ -1,3 +1,9 @@
+import { trailingInlineMarkerCut } from './bot-quiet-inline-marker'
+import {
+  createMarkdownFenceTracker,
+  findMarkdownLineEnd,
+  skipMarkdownLineBreak
+} from './markdown/markdown-fence-scanner'
 import { isTextBlock, type NativeChatBlock } from './native-chat/native-chat-types'
 
 /** A bot's whole final reply can be this marker to stay silent. */
@@ -7,15 +13,22 @@ export const BOT_QUIET_MARKER = 'NO_REPLY'
  *  `NO_REPLY志`): one short glued token is still the marker, but a following word makes it prose and
  *  a leading `_` an identifier like `NO_REPLY_TOKEN`. */
 const MARKER_TAIL = '(?:[`*_.!]*|[^\\s_]\\S{0,15})'
-const ONLY_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}$`, 'u')
+/** The tail is checked in a lookahead (atomic in JS) because its two alternatives overlap (`**`):
+ *  matched directly, a stack of such lines followed by prose backtracks exponentially. */
+const MARKER_LINE = `[\`*_]*${BOT_QUIET_MARKER}(?=${MARKER_TAIL}(?!\\S))\\S*`
+const ONLY_MARKER_LINES = new RegExp(
+  `^\\s*${MARKER_LINE}(?:[^\\S\\n]*\\n\\s*${MARKER_LINE})*\\s*$`,
+  'u'
+)
 
-/** A standalone marker, including the model's usual Markdown dressing. */
+/** A standalone marker, including the model's usual Markdown dressing. A stack of marker-only
+ *  lines (`NO_REPLYgm` over `NO_REPLY`) reads quiet like repeated marker-only blocks; prose
+ *  between marker lines keeps the message non-quiet. */
 export function isQuietBotResult(message: string): boolean {
-  return ONLY_MARKER.test(message.trim())
+  return ONLY_MARKER_LINES.test(message)
 }
 
 const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
-const INLINE_MARKER_END = /[.!?][ \t]+([`*_]*N\S*)$/
 const LEADING_MARKER_LINES = new RegExp(
   `^(?:[ \\t]*[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)*)+`,
   'u'
@@ -27,24 +40,119 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
-function withoutTrailingMarker(message: string, matches: (text: string) => boolean): string {
+const LIST_ITEM_PREFIX = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/
+
+function columnWidth(prefix: string): number {
+  let col = 0
+  for (let i = 0; i < prefix.length; i += 1) {
+    col += prefix.charCodeAt(i) === 9 ? 4 - (col % 4) : 1
+  }
+  return col
+}
+
+const indentWidth = (line: string): number => columnWidth(/^[ \t]*/.exec(line)![0])
+
+// Indented code needs a blank line (or the message's start) above it, and four columns past the
+// text of the list item it is in.
+function isIndentedCodeBlock(message: string, start: number, line: string): boolean {
+  const indent = indentWidth(line)
+  if (indent < 4) {
+    return false
+  }
+  let sawBlank = false
+  for (let pos = start; pos > 0;) {
+    const prevEnd = pos - 1
+    const prevStart = prevEnd > 0 ? message.lastIndexOf('\n', prevEnd - 1) + 1 : 0
+    const prev = message.slice(prevStart, prevEnd).trimEnd()
+    if (!prev) {
+      sawBlank = true
+    } else if (sawBlank) {
+      const itemPrefix = LIST_ITEM_PREFIX.exec(prev)?.[0]
+      const itemColumn = itemPrefix ? columnWidth(itemPrefix) : 0
+      if (itemColumn <= indent && (itemPrefix || indentWidth(prev) === 0)) {
+        return indent >= itemColumn + 4
+      }
+    } else if (indentWidth(prev) < 4) {
+      return false
+    }
+    pos = prevStart
+  }
+  return true
+}
+
+function isLineInCodeBlock(message: string, start: number, line: string): boolean {
+  if (isIndentedCodeBlock(message, start, line)) {
+    return true
+  }
+  if (!message.includes('```') && !message.includes('~~~')) {
+    return false
+  }
+  let fences = createMarkdownFenceTracker()
+  // Text columns of the open list items; a line left of one ends it, and a fence inside it.
+  const itemColumns: number[] = []
+  const endItemsRightOf = (indent: number): void => {
+    while (itemColumns.length > 0 && indent < itemColumns.at(-1)!) {
+      itemColumns.pop()
+      fences = createMarkdownFenceTracker()
+    }
+  }
+  for (let pos = 0; pos < start;) {
+    const end = findMarkdownLineEnd(message, pos)
+    const text = message.slice(pos, end)
+    if (text.trim()) {
+      let indent = indentWidth(text)
+      endItemsRightOf(indent)
+      let content = text.trimStart()
+      const itemPrefix =
+        !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
+          ? LIST_ITEM_PREFIX.exec(text)?.[0]
+          : undefined
+      if (itemPrefix) {
+        indent = columnWidth(itemPrefix)
+        itemColumns.push(indent)
+        content = text.slice(itemPrefix.length)
+      }
+      if (indent < (itemColumns.at(-1) ?? 0) + 4) {
+        fences.consume(content)
+      }
+    }
+    pos = skipMarkdownLineBreak(message, end)
+  }
+  endItemsRightOf(indentWidth(line))
+  return fences.insideFence
+}
+
+function withoutTrailingMarker(message: string, streaming: boolean): string {
   let end = message.trimEnd().length
-  const lastLineMatches = message.includes('\n', end) ? isQuietBotResult : matches
+  const streamLastLine = streaming && !message.includes('\n', end)
   let skippedMarker = false
   while (end > 0) {
     const start = message.lastIndexOf('\n', end - 1) + 1
     const line = message.slice(start, end).trimEnd()
     const words = line.trimStart()
     // A partial marker is only possible on the line the model is still writing.
-    const matchesMarker = skippedMarker ? isQuietBotResult : lastLineMatches
-    if (matchesMarker(words) || (skippedMarker && !words)) {
+    const streamingLine = !skippedMarker && streamLastLine
+    const matchesMarker = streamingLine ? isGrowingMarker : isQuietBotResult
+    // With no words above it the marker is the whole reply, so silent rather than code.
+    if (
+      (matchesMarker(words) &&
+        (skippedMarker ||
+          !message.slice(0, start).trim() ||
+          !isLineInCodeBlock(message, start, line))) ||
+      (skippedMarker && !words)
+    ) {
       skippedMarker = true
       end = start - 1
       continue
     }
-    const inline = INLINE_MARKER_END.exec(line)
-    if (inline && matchesMarker(inline[1]!)) {
-      return message.slice(0, start + inline.index + 1)
+    const cut = trailingInlineMarkerCut(line, {
+      marker: BOT_QUIET_MARKER,
+      streamingLine,
+      matchesMarker,
+      isCodeLine: () => isLineInCodeBlock(message, start, line)
+    })
+    if (cut !== -1) {
+      return message.slice(0, start + cut)
     }
     return skippedMarker ? message.slice(0, start + line.length) : message
   }
@@ -56,7 +164,7 @@ export function stripQuietBotMarker(message: string): string {
   if (!message.includes(BOT_QUIET_MARKER)) {
     return message
   }
-  const cleaned = withoutTrailingMarker(withoutLeadingMarker(message), isQuietBotResult)
+  const cleaned = withoutTrailingMarker(withoutLeadingMarker(message), false)
   return cleaned.trim() && !isQuietBotResult(cleaned) ? cleaned : message
 }
 
@@ -104,7 +212,7 @@ export function quietBotAnswer(
   if (row.streaming) {
     return {
       quiet: false,
-      words: withoutTrailingMarker(withoutLeadingMarker(words), isGrowingMarker),
+      words: withoutTrailingMarker(withoutLeadingMarker(words), true),
       nothingToReport: false
     }
   }
@@ -121,6 +229,21 @@ export function quietBotAnswer(
 /** A text block with words that are not the quiet marker. */
 export function isBotProseBlock(block: NativeChatBlock): boolean {
   return isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
+}
+
+/** Whether a message's text blocks are all quiet markers (matches `quietBotAnswerBlocks`). */
+export function isQuietBotMessageBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  let sawText = false
+  for (const block of blocks) {
+    if (!isTextBlock(block) || !block.text.trim()) {
+      continue
+    }
+    sawText = true
+    if (!isQuietBotResult(block.text)) {
+      return false
+    }
+  }
+  return sawText
 }
 
 /** Keep block order and identity for mobile's paced prose and attachments. */

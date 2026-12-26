@@ -1,19 +1,22 @@
 import { createDetailsMatcher, isEditableDetailsHtmlBlock } from '../details/details-markdown-html'
 import {
   formatMarkdownDocLinkBody,
-  parseMarkdownDocLink
+  parseMarkdownDocLink,
+  type ParsedMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
+import { createInlineHtmlEndFinder } from '../../markdown/source-scanning/markdown-inline-html-scanner'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
-import { matchHtmlSuperscriptLinkSource } from '../citations/rich-markdown-html-superscript-link-source'
+import {
+  matchHtmlSuperscriptLinkSource,
+  type HtmlSuperscriptLinkSource
+} from '../citations/rich-markdown-html-superscript-link-source'
 import {
   hasBacktick,
   hasClosingFenceSuffix,
   skipMarkdownLineBreak
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
-
-const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
 
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
@@ -56,6 +59,66 @@ function matchBlockHtml(content: string, start: number): string | null {
 
 type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
 
+type RawMarkdownAtomScan = {
+  readonly htmlSuperscriptLinks: boolean
+  readonly findInlineHtmlEnd: (index: number) => number | null
+  nextDocLinkClose: number
+}
+
+type RawMarkdownAtom =
+  | { kind: 'html-superscript-link'; end: number; superscriptLink: HtmlSuperscriptLinkSource }
+  | { kind: 'inline-html'; end: number }
+  | { kind: 'document-link'; end: number; link: ParsedMarkdownDocLink }
+
+export function createRawMarkdownAtomScan(
+  source: string,
+  { htmlSuperscriptLinks = false }: RawMarkdownHtmlEncodeOptions
+): RawMarkdownAtomScan {
+  return {
+    htmlSuperscriptLinks,
+    findInlineHtmlEnd: createInlineHtmlEndFinder(source),
+    nextDocLinkClose: 0
+  }
+}
+
+/** Match an inline source the reader encodes as one envelope, so markdown splitting never sees inside it. */
+export function matchRawMarkdownAtomAt(
+  source: string,
+  index: number,
+  scan: RawMarkdownAtomScan
+): RawMarkdownAtom | null {
+  if (source[index] === '<' && !isEscaped(source, index)) {
+    if (scan.htmlSuperscriptLinks) {
+      const superscriptLink = matchHtmlSuperscriptLinkSource(source, index)
+      if (superscriptLink) {
+        return {
+          kind: 'html-superscript-link',
+          end: superscriptLink.end,
+          superscriptLink: superscriptLink.value
+        }
+      }
+    }
+    const end = scan.findInlineHtmlEnd(index)
+    return end === null ? null : { kind: 'inline-html', end }
+  }
+
+  if (source[index] === '[' && source[index + 1] === '[' && !isEscaped(source, index)) {
+    if (scan.nextDocLinkClose !== -1 && scan.nextDocLinkClose < index + 2) {
+      scan.nextDocLinkClose = source.indexOf(']]', index + 2)
+    }
+    const closingIndex = scan.nextDocLinkClose
+    if (closingIndex === -1) {
+      return null
+    }
+    const rawTarget = source.slice(index + 2, closingIndex)
+    const link = parseMarkdownDocLink(rawTarget)
+    return link && !isReservedRichMarkdownTransportBody(rawTarget)
+      ? { kind: 'document-link', end: closingIndex + 2, link }
+      : null
+  }
+  return null
+}
+
 /** Offsets just past one transport envelope; text between envelopes is copied verbatim. */
 type RawMarkdownHtmlEnvelopeEnd = { encoded: number; source: number }
 
@@ -77,17 +140,41 @@ export function encodeRawMarkdownHtmlWithEnvelopeEnds(
   return { encoded: encodeMarkdownSource(content, codec, options, envelopeEnds), envelopeEnds }
 }
 
+function formatRawMarkdownAtomBody(source: string, start: number, atom: RawMarkdownAtom): string {
+  switch (atom.kind) {
+    case 'html-superscript-link':
+      return JSON.stringify(atom.superscriptLink)
+    case 'inline-html':
+      return source.slice(start, atom.end)
+    case 'document-link':
+      return formatMarkdownDocLinkBody(atom.link.target, atom.link.alias)
+  }
+}
+
+// A module function, not a closure: capturing the encoder's loop state would heap-allocate it.
+function findParagraphEnd(
+  source: string,
+  index: number,
+  paragraphBreak: RegExp,
+  paragraphEnd: number
+): number {
+  if (index <= paragraphEnd) {
+    return paragraphEnd
+  }
+  paragraphBreak.lastIndex = index
+  return paragraphBreak.exec(source)?.index ?? source.length
+}
+
 function encodeMarkdownSource(
   source: string,
   codec: RichMarkdownEditorCodec,
-  { htmlSuperscriptLinks = false }: RawMarkdownHtmlEncodeOptions,
+  options: RawMarkdownHtmlEncodeOptions,
   envelopeEnds?: RawMarkdownHtmlEnvelopeEnd[]
 ): string {
   const matchDetails = createDetailsMatcher(source)
-  const lastCommentClose = source.lastIndexOf('-->')
+  const atomScan = createRawMarkdownAtomScan(source, options)
   const { transport } = codec
   let index = 0
-  let nextDocLinkClose = 0
   let activeFence: '`' | '~' | null = null
   let activeFenceLength = 0
   let result = ''
@@ -101,6 +188,8 @@ function encodeMarkdownSource(
     /\n(?:[ \t\r]*(?:\n|$)|[ \t]*(?:[*+-]|\d{1,9}[.)])[ \t]|[ \t]*(?:~{3,}|`{3,}(?![^`\n]*`)))/g
   let paragraphEnd = -1
   let lineEnd = -1
+  // Paragraph end past which each failed run length is known to have no closer.
+  const unclosedRunParagraphEnds = new Map<number, number>()
 
   while (index < source.length) {
     const isLineStart = index === 0 || source[index - 1] === '\n'
@@ -149,6 +238,12 @@ function encodeMarkdownSource(
     }
 
     if (source[index] === '`') {
+      // Like tiptap's table pipe preprocessor and marked, an escaped backtick is literal and opens nothing.
+      if (isEscaped(source, index)) {
+        result += '`'
+        index += 1
+        continue
+      }
       let tickCount = 0
       while (source[index + tickCount] === '`') {
         tickCount += 1
@@ -158,7 +253,9 @@ function encodeMarkdownSource(
         lineEnd = findLineEnd(source, index)
       }
       // CommonMark closes inline code only on an exact-length backtick run in the same paragraph.
-      let searchFrom = index + tickCount
+      // A later opener searches a suffix of a failed same-length search, so skipping keeps escaped runs linear.
+      let searchFrom =
+        index < (unclosedRunParagraphEnds.get(tickCount) ?? -1) ? source.length : index + tickCount
       let closingIndex = -1
       while (searchFrom < source.length) {
         const candidate = source.indexOf('`'.repeat(tickCount), searchFrom)
@@ -166,10 +263,7 @@ function encodeMarkdownSource(
           break
         }
         if (candidate > lineEnd) {
-          if (index > paragraphEnd) {
-            paragraphBreak.lastIndex = index
-            paragraphEnd = paragraphBreak.exec(source)?.index ?? source.length
-          }
+          paragraphEnd = findParagraphEnd(source, index, paragraphBreak, paragraphEnd)
           if (candidate >= paragraphEnd) {
             break
           }
@@ -193,6 +287,8 @@ function encodeMarkdownSource(
         index = closingIndex + tickCount
         continue
       }
+      paragraphEnd = findParagraphEnd(source, index, paragraphBreak, paragraphEnd)
+      unclosedRunParagraphEnds.set(tickCount, paragraphEnd)
       // An unmatched run is literal text; rescanning its tail would pair the wrong backticks.
       result += source.slice(index, index + tickCount)
       index += tickCount
@@ -235,48 +331,13 @@ function encodeMarkdownSource(
       continue
     }
 
-    if (source[index] === '<' && !isEscaped(source, index)) {
-      if (htmlSuperscriptLinks) {
-        const superscriptLink = matchHtmlSuperscriptLinkSource(source, index)
-        if (superscriptLink) {
-          result += transport.create('html-superscript-link', JSON.stringify(superscriptLink.value))
-          index = superscriptLink.end
-          envelopeEnds?.push({ encoded: result.length, source: index })
-          continue
-        }
-      }
-      // An unterminated comment cannot match; later tags must still be encoded.
-      const inlineHtml =
-        source.startsWith('<!--', index) && index + 4 > lastCommentClose
-          ? null
-          : (source.slice(index).match(INLINE_HTML_PATTERN)?.[0] ?? null)
-      if (inlineHtml) {
-        result += transport.create('inline-html', inlineHtml)
-        index += inlineHtml.length
-        envelopeEnds?.push({ encoded: result.length, source: index })
-        continue
-      }
-    }
-
-    // Encode document links only after excluding fenced and inline code from semantic preprocessing.
-    if (source[index] === '[' && source[index + 1] === '[' && !isEscaped(source, index)) {
-      if (nextDocLinkClose !== -1 && nextDocLinkClose < index + 2) {
-        nextDocLinkClose = source.indexOf(']]', index + 2)
-      }
-      const closingIndex = nextDocLinkClose
-      if (closingIndex !== -1) {
-        const rawTarget = source.slice(index + 2, closingIndex)
-        const link = parseMarkdownDocLink(rawTarget)
-        if (link && !isReservedRichMarkdownTransportBody(rawTarget)) {
-          result += transport.create(
-            'document-link',
-            formatMarkdownDocLinkBody(link.target, link.alias)
-          )
-          index = closingIndex + 2
-          envelopeEnds?.push({ encoded: result.length, source: index })
-          continue
-        }
-      }
+    // Match atoms only after excluding fenced and inline code from semantic preprocessing.
+    const atom = matchRawMarkdownAtomAt(source, index, atomScan)
+    if (atom) {
+      result += transport.create(atom.kind, formatRawMarkdownAtomBody(source, index, atom))
+      index = atom.end
+      envelopeEnds?.push({ encoded: result.length, source: index })
+      continue
     }
 
     result += source[index]

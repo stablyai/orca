@@ -13,7 +13,6 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import type { GetStatusOptions } from '../status/get-status-options'
 import { getStatus } from '../status/status-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
@@ -58,7 +57,7 @@ export async function getSubmoduleStatus(
       return { ...workingResult, ...capGitStatusEntries(rangeEntries, limit) }
     }
     const rangePaths = new Set(rangeEntries.map((entry) => entry.path))
-    // Range rows win on overlap so the diff matches getDiff's commit-range route.
+    // Range rows win on overlap: getDiff also compares these paths from the recorded commit.
     const entries = [
       ...rangeEntries,
       ...workingResult.entries.filter((entry) => !rangePaths.has(entry.path))
@@ -80,10 +79,7 @@ async function computeSubmoduleRangeEntries(
   toOid: string,
   options: GitRuntimeOptions = {}
 ): Promise<GitStatusEntry[]> {
-  const gitOptions = {
-    ...gitOptionsForWorktree(submoduleWorktreePath, options),
-    env: gitOptionalLocksDisabledEnv()
-  }
+  const gitOptions = gitOptionsForWorktree(submoduleWorktreePath, options)
   try {
     const { stdout } = await gitExecFileAsync(gitChangeListArgs(fromOid, toOid), gitOptions)
     return parseGitChangeList(stdout).map((entry) => ({ ...entry, area: 'unstaged' }))

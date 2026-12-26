@@ -23,7 +23,6 @@ export type SeveredDaemonController = {
 
 let severedDaemon: SeveredDaemonIncarnation | null = null
 let controller: SeveredDaemonController | null = null
-const listeners = new Set<() => void>()
 
 export function installSeveredDaemonController(next: SeveredDaemonController): void {
   controller = next
@@ -48,6 +47,26 @@ export async function restartSeveredDaemon(
     return { status: 'refused', reason: 'replaced' }
   }
   return controller.restart(expected)
+}
+
+export function parseSeveredDaemonIncarnation(args: unknown): SeveredDaemonIncarnation | null {
+  if (
+    typeof args !== 'object' ||
+    args === null ||
+    !('pid' in args) ||
+    !('linuxStartTicks' in args) ||
+    !('bootId' in args)
+  ) {
+    return null
+  }
+  const { pid, linuxStartTicks, bootId } = args
+  return typeof pid === 'number' &&
+    Number.isSafeInteger(pid) &&
+    pid > 0 &&
+    typeof linuxStartTicks === 'string' &&
+    typeof bootId === 'string'
+    ? { pid, linuxStartTicks, bootId }
+    : null
 }
 
 export function isSameIncarnation(
@@ -75,27 +94,12 @@ export function noteSeveredDaemon(inspection: DaemonHostImageInspection): void {
     linuxStartTicks: inspection.linuxStartTicks,
     bootId: inspection.bootId
   }
-  notify()
 }
 
 export function clearSeveredDaemon(): void {
-  if (severedDaemon) {
-    severedDaemon = null
-    notify()
-  }
+  severedDaemon = null
 }
 
 export function getSeveredDaemon(): SeveredDaemonIncarnation | null {
   return severedDaemon
-}
-
-export function onSeveredDaemonChanged(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
 }

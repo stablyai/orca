@@ -1,4 +1,5 @@
-// Layout-owner build: a main-owned pane's view attaches to the terminal main started; it never starts one.
+// A main-owned pane's view attaches to the terminal main started; it never starts one.
+import type { IpcMainInvokeEvent } from 'electron'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
@@ -6,47 +7,122 @@ import {
   type PaneAttachMiss,
   type PaneAttachReply
 } from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
 import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { getPtyHostBindings } from '../pty-host-bindings'
+import { resolveStablePaneOwner } from '../pane/stable-owner'
+import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
 import { runPtyIpcSpawn } from './spawn-run'
 import type { PtySpawnIpcDeps } from './spawn-types'
 
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
+export function mayAttachPty(
+  deps: PtySpawnIpcDeps,
+  event: IpcMainInvokeEvent | undefined,
+  id: string,
+  pane: Parameters<typeof resolveEarlyPaneKey>[0]
+): boolean {
+  const holders = deps.ptyWindowHolders
+  if (!event || !holders) {
+    return true
+  }
+  if (!holders.resolveSlotForSender(event.sender)) {
+    return false
+  }
+  const ownership = deps.runtime?.windowOwnership
+  // Before the first bind, the main delivery slot says nothing about who owns a saved pane.
+  if (
+    ownership &&
+    !ownership.hasPtyBinding(id) &&
+    holders.resolveSlot(id) === holders.getDefaultSlot()
+  ) {
+    const target = spawnWorktreeTarget(pane.worktreeId, pane.connectionId)
+    const owner = resolveStablePaneOwner(
+      deps.runtime,
+      deps.store,
+      resolveEarlyPaneKey(pane),
+      pane.worktreeId,
+      pane.connectionId
+    )
+    if (target && owner?.ptyId === id) {
+      const ws = workspaceIdentityOf(target.hostId, target.id)
+      return (
+        getPtyHostBindings().windowKeyOfSender?.(event.sender) ===
+        ownership.groups.ownerOfTab(ws, owner.tabId)
+      )
+    }
+  }
+  return holders.isHoldingOrUnheldFullWindowEvent(event, id)
+}
+
 export async function attachPaneView(
   deps: PtySpawnIpcDeps,
-  raw: unknown
+  raw: unknown,
+  event?: IpcMainInvokeEvent
 ): Promise<PaneAttachReply<PtySpawnResult>> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    throw new Error('pane_attach_request_invalid')
-  }
   const request = parsePaneAttachRequest(raw)
   if (!request || !deps.runtime) {
     throw new Error('pane_attach_request_invalid')
   }
-  await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(null))
+  if (
+    event &&
+    deps.ptyWindowHolders &&
+    deps.ptyWindowHolders.resolveSlotForSender(event.sender) === null
+  ) {
+    return { state: 'unknown' }
+  }
+  await deps.getLocalPtyProviderStartupPromise?.()
   const { worktreeId, tabId, leafId, cols, rows, initiallyHidden } = request
   // Waits for any start of the pane in main, so the attach is ordered after it, never a frame.
-  const found = await deps.runtime.settledPaneForAttach({ worktreeId, tabId, leafId })
-  if (found.ptyId === null) {
+  const pane = { worktreeId, tabId, leafId }
+  const mayAttach = (id: string) => mayAttachPty(deps, event, id, pane)
+  let found = await deps.runtime.parts.mobileTerminals.settledPaneForAttach(pane)
+  if (found.ptyId === null || (found.ptyId && !mayAttach(found.ptyId))) {
     return { state: 'unknown' }
+  }
+  if (found.ptyId && found.start?.status !== 'exited') {
+    const sessionId = found.ptyId
+    const ready = deps.getLocalPtyStartupPromise(resolvePtyExecutionHost(sessionId))
+    if (ready) {
+      await ready
+      found = await deps.runtime.parts.mobileTerminals.settledPaneForAttach(pane)
+      if (found.ptyId !== sessionId || !mayAttach(sessionId)) {
+        return { state: 'unknown' }
+      }
+    }
+  }
+  const start = found.start
+  // A main-retained exited pane stays exited until an explicit Restart; skip futile attach attempts.
+  if (start?.status === 'exited') {
+    return {
+      state: 'exited',
+      ...(start.exitCode !== undefined ? { exitCode: start.exitCode } : {})
+    }
   }
   if (found.ptyId) {
     const sessionId = found.ptyId
     const attach = (): Promise<PtySpawnResult> =>
-      runPtyIpcSpawn(deps, {
-        cols,
-        rows,
-        worktreeId,
-        tabId,
-        leafId,
-        sessionId,
-        attachOnlyView: true,
-        ...(initiallyHidden ? { initiallyHidden } : {})
-      })
+      runPtyIpcSpawn(
+        deps,
+        {
+          cols,
+          rows,
+          worktreeId,
+          tabId,
+          leafId,
+          sessionId,
+          attachOnlyView: true,
+          ...(initiallyHidden ? { initiallyHidden } : {})
+        },
+        undefined,
+        mayAttach
+      )
     try {
       const terminal = initiallyHidden
         ? await attach()
@@ -70,23 +146,22 @@ export async function attachPaneView(
       }
     }
   }
-  const start = found.start
-  if (
-    start &&
-    (start.status === 'sleeping' || start.status === 'held' || start.status === 'failed')
-  ) {
+  if (start && (start.status === 'held' || start.status === 'failed')) {
     return { state: start.status, ...(start.reason ? { reason: start.reason } : {}) }
   }
+  if (found.consumed) {
+    return { state: 'exited' }
+  }
   // A slept pane (its terminal stopped, its record kept): the view asks main to wake it.
-  if (found.resumable) {
+  if (start?.status === 'sleeping' || found.resumable || found.ptyId) {
     return { state: 'sleeping' }
   }
-  return found.consumed || found.ptyId ? { state: 'exited' } : { state: 'unstarted' }
+  return { state: 'unstarted' }
 }
 
 /** A close or another owner's start that won the race with this attach: an answer, not an error. */
 function attachRaceMiss(error: unknown): PaneAttachMiss | null {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (isClosedPaneRefusal(message)) {
     return { state: 'unknown' }
   }

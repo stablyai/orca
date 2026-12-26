@@ -1,11 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
+import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { Duplex } from 'node:stream'
+import { StringDecoder } from 'node:string_decoder'
 import type { Socket as NetSocket } from 'node:net'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { isOpenSshConfigBackedTarget } from './system-ssh-args'
+import { createSystemSshEnv } from './system-ssh-env'
 
 // Normalize ProxyJump/jumpHost to the ProxyCommand equivalent so ssh2 has one proxy transport path.
 type EffectiveProxy =
@@ -52,7 +56,7 @@ type ShellSpawnConfig = { file: string; args: string[]; windowsVerbatimArguments
 // ssh2 lacks ProxyCommand; bridge the user snippet's stdin/stdout through config.sock.
 function getShellSpawnConfig(command: string): ShellSpawnConfig {
   if (process.platform === 'win32') {
-    const comspec = process.env.ComSpec || 'cmd.exe'
+    const comspec = windowsComSpec()
     // Match Node shell invocation with /s and verbatim args; cmd does not understand Node's backslash quote escaping.
     return {
       file: comspec,
@@ -90,8 +94,10 @@ export function spawnProxyCommand(
     proxy.kind === 'jump-host'
       ? // Spawn structured ProxyJump argv directly so values cannot escape through a shell.
         spawnProcess({
-          program: 'ssh',
-          args: jumpHostSpawnArgs(proxy.jumpHost, host, port)
+          // Resolved from the inherited PATH, so the merged one cannot select another ssh.
+          program: resolveWindowsPathExecutable('ssh'),
+          args: jumpHostSpawnArgs(proxy.jumpHost, host, port),
+          env: createSystemSshEnv()
         })
       : (() => {
           const escape = process.platform === 'win32' ? cmdEscape : quotePosixShell
@@ -106,7 +112,8 @@ export function spawnProxyCommand(
           return spawn(shell.file, shell.args, {
             stdio: ['pipe', 'pipe', 'pipe'],
             windowsHide: true,
-            windowsVerbatimArguments: shell.windowsVerbatimArguments
+            windowsVerbatimArguments: shell.windowsVerbatimArguments,
+            env: createSystemSshEnv()
           })
         })()
 
@@ -130,8 +137,9 @@ export function spawnProxyCommand(
     }
   }
   // Drain stderr or its full pipe blocks the proxy and looks like hung SSH.
+  const stderrDecoder = new StringDecoder('utf8')
   const onStderrData = (data: Buffer): void => {
-    const text = data.toString('utf-8').trimEnd()
+    const text = stderrDecoder.write(data).trimEnd()
     if (text) {
       console.error(`[ssh-proxy-command] ${text}`)
     }

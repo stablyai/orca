@@ -14,12 +14,12 @@ import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { runtimeWorktreeAgentRowNames } from '../workspaces/process-listing/runtime-worktree-agent-rows'
 import type { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import type { SavedSessionsPart } from '../workspaces/session-hosts/saved-sessions-part'
 
 /** `worktree.ps` agent rows as one flat list of chats and terminal agents, oldest state first. */
 export function projectAgentConversationList(
@@ -35,12 +35,15 @@ export function projectAgentConversationList(
       if (filter.state && row.state !== filter.state) {
         continue
       }
+      // A chat's pane key leads with its tab id.
+      const kind = structuredAgentSessionIdFromTabId(row.paneKey) === null ? 'terminal' : 'chat'
       agents.push({
         orcaSessionId: row.orcaSessionId ?? null,
-        // A chat's pane key leads with its tab id.
-        kind: structuredAgentSessionIdFromTabId(row.paneKey) === null ? 'terminal' : 'chat',
+        kind,
         agent: row.agentType,
         state: row.state,
+        ...(row.mainAgent ? { mainAgentState: row.mainAgent.state } : {}),
+        ...(row.workingMode ? { workingMode: row.workingMode } : {}),
         worktreeId: worktree.worktreeId,
         workspace: worktree.displayName,
         ...(worktree.repo && worktree.workspaceKind !== 'folder-workspace'
@@ -48,6 +51,9 @@ export function projectAgentConversationList(
           : {}),
         ...(worktree.hostId ? { hostId: worktree.hostId } : {}),
         paneKey: row.paneKey,
+        ...(kind === 'terminal' && row.hasLivePty && row.address
+          ? { terminalHandle: row.address }
+          : {}),
         title: agentConversationTitle(row),
         lastAssistantMessage: row.lastAssistantMessage,
         updatedAt: row.updatedAt
@@ -74,16 +80,15 @@ function agentConversationTitle(
  *  of every workspace. A closed chat or a terminal agent with no live or sleeping pane has none. */
 export async function agentConversationPlaces(
   runtime: {
-    getWorkspaceLabel(
-      worktreeId: string,
-      hostId: ExecutionHostId
-    ): { workspace: string; repo?: string } | null
     orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'agentRowNamer'>
     getAgentStatusOrchestrationContextForPaneKey(
       paneKey: string
     ): AgentStatusOrchestrationContext | undefined
+    getTerminalHandleForPaneKey(paneKey: string): string | null
     getTerminalPtyIdForHandle(handle: string): string | null
+    hasLiveTerminalForPaneKey(paneKey: string): boolean
   },
+  sessions: Pick<SavedSessionsPart, 'getWorkspaceLabel'>,
   resolved: ResolvedAgentConversation
 ): Promise<AgentConversationRow[]> {
   const { orcaSessionId } = resolved
@@ -99,6 +104,10 @@ export async function agentConversationPlaces(
     const parent = orchestration?.parentPaneKey
       ? agentHookServer.getPublicStatusSnapshotForPane(orchestration.parentPaneKey)[0]
       : undefined
+    const terminalHandle =
+      resolved.kind === 'terminal' && runtime.hasLiveTerminalForPaneKey(status.paneKey)
+        ? runtime.getTerminalHandleForPaneKey(status.paneKey)
+        : null
     const title = agentConversationTitle(
       runtimeWorktreeAgentRowNames(
         {
@@ -121,10 +130,13 @@ export async function agentConversationPlaces(
       kind: resolved.kind,
       agent: status.agentType ?? null,
       state: status.state,
+      ...(status.mainAgent ? { mainAgentState: status.mainAgent.state } : {}),
+      ...(status.workingMode ? { workingMode: status.workingMode } : {}),
       worktreeId,
-      ...(runtime.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),
+      ...(sessions.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),
       hostId,
       paneKey: status.paneKey,
+      ...(terminalHandle ? { terminalHandle } : {}),
       title,
       lastAssistantMessage: status.lastAssistantMessage ?? null,
       updatedAt: status.evidenceObservedAt ?? status.receivedAt

@@ -1,9 +1,14 @@
+import { verifyMemberProof } from '../panel/verify-member-proof'
+import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folder-member-review'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
+import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
+import type { GitCommitOutcome } from '../../../../../../shared/host-copy/host-copy'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import { translate } from '@/i18n/i18n'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   commitRuntimeGit,
   completeRuntimeGitMerge
@@ -14,6 +19,7 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { recordSentCommit } from './sent-commit'
 
 /** Explicit targets keep Create PR commits on their starting worktree after navigation. */
 export function useSourceControlCommitAction({
@@ -21,13 +27,15 @@ export function useSourceControlCommitAction({
   activeWorktree,
   activeWorktreeId,
   beginGitBranchCompareRequest,
-  commitMessage,
   compareBaseRef,
   operationStore,
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
   refreshGitHistoryRef,
-  stagedCount,
+  head,
+  branchName,
+  entries,
+  displayedUpstream,
   unresolvedConflictCount,
   updateCommitDraft,
   worktreePath
@@ -36,23 +44,27 @@ export function useSourceControlCommitAction({
   activeWorktree: SourceControlWorktreeContext['activeWorktree']
   activeWorktreeId: string | null
   beginGitBranchCompareRequest: SourceControlStoreActions['beginGitBranchCompareRequest']
-  commitMessage: string
   compareBaseRef: string | null
   operationStore: SourceControlWorktreeOperationState['operationStore']
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
   refreshGitHistoryRef: React.RefObject<() => Promise<void>>
-  stagedCount: number
+  head: string | null
+  branchName: string
+  entries: SourceControlWorktreeContext['entries']
+  displayedUpstream: SourceControlWorktreeContext['remoteStatus']
   unresolvedConflictCount: number
   updateCommitDraft: SourceControlWorktreeOperationState['updateCommitDraft']
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
+  const memberReview = useTaskFolderMemberReview()
   const handleCommit = useCallback(
     async (
       messageOverride?: string,
       options?: {
         skipStagedSnapshotCheck?: boolean
+        memberProof?: MemberProof
         skipActiveConflictCheck?: boolean
         target?: SourceControlOperationTarget
       }
@@ -71,10 +83,10 @@ export function useSourceControlCommitAction({
       if (!target) {
         return false
       }
-      const message = (messageOverride ?? commitMessage).trim()
+      const message = (messageOverride ?? operationStore.getState().draft).trim()
       if (
         !message ||
-        (!options?.skipStagedSnapshotCheck && stagedCount === 0) ||
+        (!options?.skipStagedSnapshotCheck && !entries.some((entry) => entry.area === 'staged')) ||
         (!options?.skipActiveConflictCheck && unresolvedConflictCount > 0)
       ) {
         return false
@@ -84,22 +96,50 @@ export function useSourceControlCommitAction({
       if (operationStore.getState().isCommitting) {
         return false
       }
-      operationStore.setState({ isCommitting: true, commitError: null })
+      // Create PR stages and refreshes after this render, so read the status it ended with.
+      const { observedStatus } = operationStore.getState()
+      operationStore.setState({
+        isCommitting: true,
+        commitError: null,
+        sentCommit: observedStatus && recordSentCommit(message, observedStatus)
+      })
       return runWithFinally(
         async () => {
           try {
-            const commitResult = await commitRuntimeGit(
-              {
-                // Route commits through workspace ownership rather than focused runtime.
-                target: requireGitOwnerTarget(target.target),
-                worktreeId: target.worktreeId,
-                worktreePath: target.worktreePath,
-                connectionId: target.connectionId
-              },
-              message
-            )
+            const member =
+              memberReview?.memberRootPath === target.worktreePath ? memberReview : null
+            const proof = options?.memberProof ?? member?.capture?.()
+            if (member && proof && !options?.target) {
+              await verifyMemberProof(
+                proof,
+                target,
+                head,
+                branchName,
+                entries,
+                options?.memberProof
+                  ? { kind: 'commit_push', upstream: displayedUpstream }
+                  : { kind: 'commit' }
+              )
+            }
+            const commitResult = member
+              ? await member.commit(message, proof)
+              : await commitRuntimeGit(
+                  {
+                    // Route commits through workspace ownership rather than focused runtime.
+                    target: requireGitOwnerTarget(target.target),
+                    worktreeId: target.worktreeId,
+                    worktreePath: target.worktreePath,
+                    connectionId: target.connectionId
+                  },
+                  message
+                )
             if (!commitResult.success) {
-              operationStore.setState({ commitError: commitResult.error ?? 'Commit failed' })
+              operationStore.setState({
+                commitError: hostCopyCodedText(
+                  commitResult.errorCode,
+                  commitResult.error ?? 'Commit failed'
+                )
+              })
               return false
             }
 
@@ -126,8 +166,11 @@ export function useSourceControlCommitAction({
             }
             return true
           } catch (error) {
+            if (memberReview && !options?.target) {
+              void refreshActiveGitStatusAfterMutation()
+            }
             operationStore.setState({
-              commitError: error instanceof Error ? error.message : 'Commit failed'
+              commitError: readIpcErrorDetail(error) ?? 'Commit failed'
             })
             return false
           }
@@ -139,17 +182,20 @@ export function useSourceControlCommitAction({
     },
     [
       scope,
+      memberReview,
       activeRepoTarget,
       activeWorktree?.pushTarget,
       activeWorktreeId,
       beginGitBranchCompareRequest,
-      commitMessage,
       compareBaseRef,
       operationStore,
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,
       refreshGitHistoryRef,
-      stagedCount,
+      head,
+      branchName,
+      entries,
+      displayedUpstream,
       updateCommitDraft,
       unresolvedConflictCount,
       worktreePath
@@ -164,7 +210,7 @@ export function useSourceControlCommitAction({
       return
     }
     operationStore.setState({ isCommitting: true })
-    const result = await runWithFinally<{ success: boolean; error?: string }>(
+    const result = await runWithFinally<GitCommitOutcome>(
       async () => {
         try {
           return await completeRuntimeGitMerge({
@@ -174,7 +220,7 @@ export function useSourceControlCommitAction({
             connectionId: sourceControlConnectionId(scope, activeWorktreeId)
           })
         } catch (error) {
-          return { success: false, error: error instanceof Error ? error.message : undefined }
+          return { success: false, error: readIpcErrorDetail(error) }
         }
       },
       () => {
@@ -189,7 +235,7 @@ export function useSourceControlCommitAction({
           'auto.components.right.sidebar.source.control.commit.completeMergeFailed',
           'Complete merge failed'
         ),
-        { description: result.error }
+        { description: result.error && hostCopyCodedText(result.errorCode, result.error) }
       )
       return
     }

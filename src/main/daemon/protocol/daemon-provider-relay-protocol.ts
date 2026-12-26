@@ -3,11 +3,8 @@
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
-export const PROVIDER_RELAY_FLOW_CONTROL_PROTOCOL_VERSION = 68
-
 /** Default per-attachment credit window, refill threshold, ceiling, and fixed record overhead. */
 export const RELAY_FLOW_INITIAL_CREDIT_BYTES = 256 * 1024
-export const RELAY_FLOW_REFILL_THRESHOLD_BYTES = 64 * 1024
 export const RELAY_FLOW_MAX_IN_FLIGHT_BYTES = 512 * 1024
 export const RELAY_FLOW_RECORD_OVERHEAD_BYTES = 64
 export const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
@@ -25,6 +22,8 @@ export type ProviderRelayCapability =
   | 'providerRelayAcks'
   | 'toolRelayFront'
   | 'providerRelayFlowControl'
+  | 'providerRelayTypedDialogs'
+  | 'providerRelayUnendableCap'
 
 /**
  * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
@@ -38,7 +37,22 @@ export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
   65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
-  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  71: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayTypedDialogs'
+  ],
+  74: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayTypedDialogs',
+    'providerRelayUnendableCap'
+  ]
 }
 
 /** What a relaying daemon of this protocol advertises: its newest row at or below it. */
@@ -71,6 +85,11 @@ export type ProviderRelaySpawnSpec = {
    */
   appVersion?: string
   entryPath?: string
+  /**
+   * The chat runs one agent at a time: the daemon answers `refused: 'chat-running'` while another
+   * relay of the chat is still running or starting. Older daemons ignore it and spawn as before.
+   */
+  exclusive?: true
 }
 
 export type ProviderRelayRequest =
@@ -207,7 +226,11 @@ export type ProviderRelaySpawnResult =
       releaseUsersRecorded?: true
     }
   | { spawnError: { code: string; message: string } }
-  | { refused: 'stale-bundle' | 'unavailable' }
+  /** `chat-running` answers only an `exclusive` spawn: nothing was started, and nothing may be. */
+  | {
+      refused: 'stale-bundle' | 'unavailable' | 'chat-running'
+      noSpawn?: 'daemon-pre-spawn-refusal' | 'no-control-socket'
+    }
 
 /**
  * How the daemon may end a detached agent nobody is using: the app's own native-chat idle stop,
@@ -274,6 +297,8 @@ export type ProviderRelayKeepSpec = {
   replies?: Record<string, unknown>
   /** The app's own note on this launch (opaque, short), handed back on each attach. */
   note?: string
+  /** Key kept answers, requests, lines and outstanding requests per ACP sessionId. */
+  perSession?: true
 }
 
 /** A kept line's seq and the name it was kept under (`a:<method>`, `q:<method>` or `l:<marker>`). */
@@ -284,6 +309,7 @@ export type ProviderRelayKeptLine = { seq: number; name: string }
 export type ProviderRelayOutstandingRequest = {
   id: number | string
   method: string
+  sessionId?: string
   answered?: true
   /** Every agent line since the request is in this attach's replay. */
   replayedWhole?: true
@@ -307,6 +333,12 @@ export type ProviderRelayExit = {
   capStopped?: true
   /** The agent's last stderr, so the chat can say why it ended (absent from older daemons). */
   stderrTail?: string
+  /** No code or signal: the agent's owner process ended without reporting them (see `ProviderProcessExit`). */
+  ownerLost?: true
+  /** State of the CLI's input pipe when a real exit status arrived, or if watcher loss ended it. */
+  inputAtExit?: 'watcher-lost' | 'open' | 'closed'
+  /** Stopped by a close request on this relay (chat close, idle/cap stop, lost output, shutdown). */
+  closed?: true
 }
 
 /** One stdout line; `pending` entries are agent requests still unanswered, kept apart from the spool. */
@@ -327,6 +359,8 @@ export type ProviderRelayAttachResult = {
    * view starts empty, so it keeps these until it sees them end, and hands them back at its detach.
    */
   openWork?: Record<string, string[][]>
+  /** Set when `openWork` came from a tracked detach (v73+); absent on untracked fallbacks and older daemons. */
+  openWorkTracked?: true
   /** Tasks the daemon saw end while detached, which the app may still show running: restate them. */
   endedWork?: Record<string, string[][]>
   /**
@@ -371,6 +405,11 @@ export type ProviderRelayInfo = {
   exitDelivered?: true
   /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
   treeCloseUnproven?: true
+  /**
+   * With `treeCloseUnproven`: this daemon can still prove it by a retried close, so it decides
+   * alone. Absent on an older daemon, or one whose agent's tree can never be observed again.
+   */
+  treeCloseRetryable?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
   toolGrants?: true
   /**

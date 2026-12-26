@@ -1,4 +1,7 @@
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import { workspaceRefForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
 import type {
   CtrlTabOrderMode,
   Tab,
@@ -15,10 +18,8 @@ import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-sto
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../store/types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
-import {
-  getActiveTabNavOrder,
-  type VisibleTabRef
-} from '../../../lib/workspace/tabs/order/group-tab-order'
+import type { VisibleTabRef } from '../../../lib/workspace/tabs/order/group-tab-order'
+import { displayedTabNavOrder } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
   type TypeCyclableTab
@@ -28,7 +29,12 @@ export type RecentTabSwitcherItem = TypeCyclableTab & {
   key: string
   label: string
   contentType: TabContentType
-  isDirty: boolean
+  /** True when dirty, false when clean, undefined when dirty state is unavailable for another window. */
+  isDirty?: boolean
+  /** Set when the tab is drawn in another window (e.g. a popped-out tab window). */
+  ownerWindowKey?: string
+  ownerHostId?: ExecutionHostId
+  ownerWorkspaceKey?: string
 }
 
 export type RecentTabSwitcherModel = {
@@ -186,10 +192,49 @@ function orderByMru(
 export function buildRecentTabSwitcherModel(
   state: AppState,
   worktreeId: string,
-  mode: CtrlTabOrderMode
+  mode: CtrlTabOrderMode,
+  otherWindowTabs: readonly OtherWindowTabOverview[] = [],
+  targetHostId?: ExecutionHostId | null
 ): RecentTabSwitcherModel | null {
-  const visibleEntries = getActiveTabNavOrder(state, worktreeId)
-  if (visibleEntries.length <= 1) {
+  const visibleEntries = displayedTabNavOrder(state, worktreeId).refs
+  const targetRef = workspaceRefForRenderer(
+    worktreeId,
+    targetHostId ?? state.activeWorkspaceExecutionHostId
+  )
+  const seenRemoteKeys = new Set(
+    visibleEntries.flatMap((entry) =>
+      entry.tabId ? [`${targetRef.hostId}|${targetRef.workspaceKey}|${entry.tabId}`] : []
+    )
+  )
+  const remoteItems: RecentTabSwitcherItem[] = []
+  for (const entry of otherWindowTabs) {
+    if (entry.hostId !== targetRef.hostId || entry.workspaceKey !== targetRef.workspaceKey) {
+      continue
+    }
+    const qualifiedKey = `${entry.hostId}|${entry.workspaceKey}|${entry.tabId}`
+    if (seenRemoteKeys.has(qualifiedKey)) {
+      continue
+    }
+    seenRemoteKeys.add(qualifiedKey)
+    remoteItems.push({
+      type:
+        entry.contentType === 'terminal'
+          ? 'terminal'
+          : entry.contentType === 'browser'
+            ? 'browser'
+            : 'editor',
+      id: entry.entityId,
+      tabId: entry.tabId,
+      key: qualifiedKey,
+      label: entry.title,
+      contentType: entry.contentType,
+      ...(entry.isDirty !== undefined ? { isDirty: entry.isDirty } : {}),
+      ownerWindowKey: entry.windowKey,
+      ownerHostId: entry.hostId,
+      ownerWorkspaceKey: entry.workspaceKey
+    })
+  }
+  if (visibleEntries.length + remoteItems.length <= 1) {
     return null
   }
 
@@ -222,10 +267,12 @@ export function buildRecentTabSwitcherModel(
   )
   const activeKey = getActiveVisibleTabKey(state, worktreeId, visibleEntries)
   const group = findActiveGroup(state, worktreeId)
-  const orderedItems =
-    mode === 'mru'
+  const orderedItems = [
+    ...(mode === 'mru'
       ? orderByMru(visibleEntries, itemByKey, group, activeKey)
-      : visibleEntries.map((entry) => itemByKey.get(getVisibleTabKey(entry))!).filter(Boolean)
+      : visibleEntries.map((entry) => itemByKey.get(getVisibleTabKey(entry))!).filter(Boolean)),
+    ...remoteItems
+  ]
 
   const activeIndex = activeKey ? orderedItems.findIndex((item) => item.key === activeKey) : -1
   return {

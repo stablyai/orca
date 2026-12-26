@@ -1,4 +1,3 @@
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,
@@ -11,6 +10,7 @@ import {
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
+  codexThreadStuckOnOrcaServer,
   waitForCodexThreadClosings,
   waitForCodexWriterRelease
 } from '../../app-server/codex-thread-closings'
@@ -77,6 +77,19 @@ function isCodexActiveWriterError(
   )
 }
 
+/** Codex 0.174 keeps a thread's writer when saving fails at close, so this server can't reopen it. */
+function isCodexStuckWriterError(
+  error: unknown,
+  threadId: string
+): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    error.code === -32603 &&
+    /\bthread\s+(\S+)\s+already has a live local writer\b/i.exec(error.message)?.[1] === threadId
+  )
+}
+
 /** Set keys merge after Codex's inheritance filter, preserving Orca identity under inherit = core. */
 function shellEnvironmentSetConfig(
   env: Record<string, string> | undefined
@@ -86,8 +99,11 @@ function shellEnvironmentSetConfig(
   )
 }
 
+/** What the opens of one start learned about the saved thread they resume. */
+export type CodexResumeEvidence = { archived: boolean }
+
 export async function openCodexThread(
-  connection: Pick<CodexAppServerConnection, 'request'>,
+  connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
   launch: {
     cwd: string
     resumeThreadId: string | null
@@ -99,6 +115,7 @@ export async function openCodexThread(
     commandEnv?: Record<string, string>
     developerInstructions?: string
     ephemeral?: boolean
+    resumeEvidence?: CodexResumeEvidence
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
@@ -169,14 +186,14 @@ export async function openCodexThread(
         }
         throw error
       })
-    // An archived thread was saved, so it is never replaced by a new one.
-    let archived = false
+    // A retry without a refused MCP server must still protect an archived conversation.
+    const evidence = launch.resumeEvidence ?? { archived: false }
     try {
       opened = await resume().catch(async (error: unknown) => {
         if (!isCodexArchivedThreadError(error, resumeThreadId)) {
           throw error
         }
-        archived = true
+        evidence.archived = true
         throwIfSignalAborted(signal)
         await connection
           .request('thread/unarchive', { threadId: resumeThreadId }, { timeoutMs })
@@ -193,10 +210,19 @@ export async function openCodexThread(
       })
     } catch (error) {
       throwIfSignalAborted(signal)
-      if (isCodexActiveWriterError(error, resumeThreadId)) {
+      const stuckWriter = isCodexStuckWriterError(error, resumeThreadId)
+      if (stuckWriter) {
+        connection.markOutdated?.(resumeThreadId)
+      }
+      if (stuckWriter || isCodexActiveWriterError(error, resumeThreadId)) {
         throw withProviderDiagnostic(
           Object.assign(
-            new AgentSessionAcquisitionRefusal(error.message, 'conversationOpenElsewhere'),
+            new AgentSessionAcquisitionRefusal(
+              error.message,
+              stuckWriter || codexThreadStuckOnOrcaServer(resumeThreadId)
+                ? 'conversationHeldByOrcaServer'
+                : 'conversationOpenElsewhere'
+            ),
             { cause: error }
           ),
           providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
@@ -205,7 +231,7 @@ export async function openCodexThread(
       if (!isCodexNoRolloutError(error, resumeThreadId)) {
         throw error
       }
-      if (!launch.supersedeIfUnsaved || archived) {
+      if (!launch.supersedeIfUnsaved || evidence.archived) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'savedConversationMissing'),

@@ -4,12 +4,15 @@ import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotLark } from '@/lib/bot-lark-state'
+import { useBotTelegram } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
-import { type BotConnector, useBotConnectorState } from '../bot-connectors'
-import { botToolErrorMessage } from '../bot-tools-client'
-import { useBotTools } from '../bot-tool-checks'
+import { localConnectorStartupError } from '../connectors/bot-connector-status'
+import { type BotConnector, useBotConnectorState } from '../connectors/bot-connectors'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
+import { useBotTools } from '../tools/bot-tool-checks'
 import {
   addComposioTool,
   connectComposioApp,
@@ -37,10 +40,11 @@ import { BotAppsAddedButton, type BotAddedSources } from './BotAppsAdded'
 import { BotAppsChips, type BotAppsView } from './BotAppsChips'
 import { BotAppsList } from './BotAppsList'
 import { AppsCatalogFrame } from './AppsCatalogFrame'
+import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
 import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
-import { botMcpAppUrlTag } from '../../../../../shared/bots/bot-mcp-apps'
+import { botMcpAppUrlTag } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { botToolApps } from './bot-tool-apps'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
 /** Where Add leads when it isn't Orca's own connector setup, which opens in its own dialog. */
 export type BotAppsStep =
@@ -71,12 +75,16 @@ export function BotAppsCatalog({
   onOpenChange: (open: boolean) => void
   /** Closes the dialog for the bot's Connectors tab, where every app it has is a row. */
   onManage: () => void
-  onAdd: (connector: BotConnector['id']) => void
+  onAdd: (connector: BotConnector['id'], options?: ConnectorSetupOptions) => void
   step: BotAppsStep | null
   setStep: (step: BotAppsStep | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const state = useBotConnectorState(bot)
+  const lark = useBotLark(bot.hostId)
+  const telegram = useBotTelegram(bot.hostId)
+  const startupErrorOf = (id: BotConnector['id']) =>
+    localConnectorStartupError(id === 'lark' ? lark : id === 'telegram' ? telegram : null)
   const composio = useComposioBot(bot)
   const [view, setView] = useState<BotAppsView>('all')
   const [query, setQuery] = useState('')
@@ -105,8 +113,17 @@ export function BotAppsCatalog({
       return []
     }
     const added = state.added(connector)
+    const startupError = startupErrorOf(connector.id)
     return added || state.available(connector)
-      ? [{ app, connector, name: connector.label, added }]
+      ? [
+          {
+            app,
+            connector,
+            name: connector.label,
+            added,
+            ...(startupError ? { startupError } : {})
+          }
+        ]
       : []
   })
   const signedIn = composioSignedIn(composio)

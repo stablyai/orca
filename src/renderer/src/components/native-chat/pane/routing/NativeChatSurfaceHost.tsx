@@ -10,7 +10,7 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { ActivityPortalContainer } from '@/components/ui/activity-portal-container'
-import { takePendingChatPaneFlash } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { takePendingChatPaneFlash } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { RetainedPaneHost } from '../../../tab-group/retained-pane/RetainedPaneHost'
 import { PaneCard } from '../../../tab-group/panel/PaneCard'
 import { NativeChatComposerEditorOwner } from '../../composer/editor/native-chat-composer-editor-owner'
@@ -25,6 +25,7 @@ import {
   type ShownNativeChatSurfaceEntry,
   type StructuredAgentSessionTab
 } from './native-chat-surface-slots'
+import { appStoreActions } from '@/store/actions'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 
@@ -137,7 +138,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   entry: ShownNativeChatSurfaceEntry
 }): React.JSX.Element | null {
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
-  const focusGroup = useAppStore((state) => state.focusGroup)
+  const focusGroup = appStoreActions.focusGroup
   const focusOwningGroup = useCallback(
     (targetGroupId: string) => focusGroup(worktreeId, targetGroupId),
     [focusGroup, worktreeId]
@@ -168,7 +169,11 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
     >
       <PaneCard>
         <NativeChatViewTabContext value={viewTab}>
-          <NativeChatPaneLifetime isVisible={effectsConnected} conversationKey={conversationKey}>
+          <NativeChatPaneLifetime
+            isVisible={effectsConnected}
+            shown={isActive}
+            conversationKey={conversationKey}
+          >
             <NativeChatHostOutageOwner target={target}>
               <NativeChatComposerEditorOwner>
                 <ActivityPortalContainer visible={isActive}>

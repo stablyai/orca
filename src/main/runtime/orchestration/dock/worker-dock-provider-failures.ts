@@ -36,7 +36,8 @@ export function retainProviderFailures(
         resultId: null,
         stoppable: false
       })
-      changed ||= insert.run(id, source, id, at, JSON.stringify(entry)).changes > 0
+      const result = insert.run(id, source, id, at, JSON.stringify(entry))
+      changed ||= result.changes > 0
     }
   })
   // A failure already kept (a replayed batch) changes nothing anyone reads.
@@ -48,7 +49,7 @@ export function retainProviderFailures(
 
 export function workerDockFailureSink(
   sink: StructuredAgentSessionStatusSink | null,
-  runtime: { getOrchestrationDb: () => OrchestrationDb }
+  runtime: { withOrchestrationDb: (write: (db: OrchestrationDb) => void) => void }
 ): StructuredAgentSessionStatusSink | undefined {
   if (!sink) {
     return undefined
@@ -59,10 +60,9 @@ export function workerDockFailureSink(
       const result = sink.publishChildWork?.(subject, evidence, provider, authority)
       if (result?.failures?.length) {
         // Stored under the chat's /clear root, where its dock reads and clears them.
-        retainProviderFailures(
-          runtime.getOrchestrationDb(),
-          workerDockSourceOfSession(subject.sessionId),
-          result.failures
+        const failures = result.failures
+        runtime.withOrchestrationDb((db) =>
+          retainProviderFailures(db, workerDockSourceOfSession(subject.sessionId), failures)
         )
       }
       return result

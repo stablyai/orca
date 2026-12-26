@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
-import type { CloseTerminalDialogCopyKind } from '../../terminal-pane/layout/close/CloseTerminalDialog'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import {
   isTerminalLeafId,
   makePaneKey
@@ -10,26 +11,35 @@ export function resolveLeafCloseCopyKind(
   tabId: string,
   leafId: string | null | undefined
 ): CloseTerminalDialogCopyKind {
+  return resolveLeafAgentType(tabId, leafId) ? 'agent' : 'command'
+}
+
+function resolveLeafAgentType(tabId: string, leafId: string | null | undefined): AgentType | null {
   // Legacy/mid-attach leaf IDs may fail makePaneKey; confirmation must not break close.
   if (!leafId || !isTerminalLeafId(leafId) || !tabId || tabId.includes(':')) {
-    return 'command'
+    return null
   }
   const agentStatusByPaneKey = useAppStore.getState().agentStatusByPaneKey
   const agentType = agentStatusByPaneKey.get(makePaneKey(tabId, leafId))?.agentType
-  return agentType && agentType !== 'unknown' ? 'agent' : 'command'
+  return agentType && agentType !== 'unknown' ? agentType : null
 }
 
-/** Agent copy wins mixed splits because stopping an agent mid-task is the costlier surprise. */
-export function resolveBusyPtyCloseCopyKind(
+/** Agent copy wins mixed splits because stopping an agent mid-task is the costlier surprise; only a lone busy agent is named. */
+export function resolveBusyPtyCloseSubject(
   tabId: string,
   busyPtyIds: readonly string[]
-): CloseTerminalDialogCopyKind {
+): { copyKind: CloseTerminalDialogCopyKind; agent?: AgentType } {
   const ptyIdsByLeafId =
     useAppStore.getState().terminalLayoutsByTabId?.[tabId]?.ptyIdsByLeafId ?? {}
+  const agents = new Set<AgentType>()
   for (const [leafId, ptyId] of Object.entries(ptyIdsByLeafId)) {
-    if (busyPtyIds.includes(ptyId) && resolveLeafCloseCopyKind(tabId, leafId) === 'agent') {
-      return 'agent'
+    const agent = busyPtyIds.includes(ptyId) ? resolveLeafAgentType(tabId, leafId) : null
+    if (agent) {
+      agents.add(agent)
     }
   }
-  return 'command'
+  if (agents.size === 0) {
+    return { copyKind: 'command' }
+  }
+  return agents.size === 1 ? { copyKind: 'agent', agent: [...agents][0] } : { copyKind: 'agent' }
 }

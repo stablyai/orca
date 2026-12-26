@@ -1,5 +1,5 @@
 import { WslOrcadBridgeActivity, wslHostBridgeEvents } from '../orcad/wsl-orcad-bridge-activity'
-import { waitForIdleStoppedOrcadExit } from './wsl-host-idle-stop'
+import { isWslHostIdleStopped, waitForIdleStoppedOrcadExit } from './wsl-host-idle-stop'
 import { listenWslOrcadStdioBridge } from '../orcad/wsl-orcad-stdio-bridge'
 import { createWslOrcadPairingRecovery } from '../orcad/wsl-orcad-pairing-repair'
 import {
@@ -18,11 +18,13 @@ import { resolveWslDistroName } from '../discovery/wsl-distro-registry-id'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import { readWslDistroOrcadPublicKey } from './wsl-host-ssh-orcad-conflict'
 import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
+import { connectWslHostLiveness } from './wsl-host-liveness-connect'
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
 } from '../orcad/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from '../orcad/wsl-orcad-deploy'
+import { followWslServerSelection } from '../orcad/wsl-orcad-bun-preparation'
 import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
 import type { WslOrcadHostTarget } from '../orcad/wsl-orcad-host-target'
 import {
@@ -36,6 +38,7 @@ import type { WslOrcadLivenessSupervisor } from '../orcad/wsl-orcad-liveness-sup
 import { confirmsRunning } from '../orcad/wsl-orcad-liveness-evidence'
 import { requireConfirmedRunning } from '../orcad/wsl-orcad-connection-errors'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
+import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 
 function targetFor(distro: string): WslOrcadHostTarget {
@@ -55,10 +58,13 @@ export function createWslHostConnector(options: {
   /** False once a distro's host is gone: nothing may be spawned for it again. */
   isKnownDistro: (distro: string) => boolean | Promise<boolean>
   runtime: WslHostRuntimeAccess
+  /** The WSL hosts setting; with the bridge offline, off refuses every connect. */
+  isEnabled: () => boolean
 }): WslHostConnector {
+  const { isEnabled } = options
   const refuseUnknown = (distro: string): Error =>
     new Error(`${distro} is no longer a WSL host; Orca will not start anything for it.`)
-  // Assigned below; a holder exit cannot arrive before the first ensure.
+  // Assigned below; a holder exit or refused bridge cannot arrive before the first ensure.
   let supervisor: WslOrcadLivenessSupervisor | null = null
   const unguardedHolder = createWslDistroHolder({
     userDataPath: options.userDataPath,
@@ -80,7 +86,8 @@ export function createWslHostConnector(options: {
     listen: (transport, listenOptions) =>
       listenWslOrcadStdioBridge(transport, {
         ...listenOptions,
-        events: wslHostBridgeEvents(bridgeActivity, listenOptions)
+        events: wslHostBridgeEvents(bridgeActivity, listenOptions),
+        onRefused: (openedAt) => supervisor?.noteBridgeRefused(listenOptions.distro, openedAt)
       }),
     pairingRecovery,
     getPairingOffer: async (environmentId) =>
@@ -89,11 +96,22 @@ export function createWslHostConnector(options: {
         : null,
     recordedLocalPort: async (environmentId) =>
       (await findWslHostDeployment(options.userDataPath, environmentId))?.localPort ?? null,
+    recordedDistroId: async (environmentId) =>
+      (await findWslHostDeployment(options.userDataPath, environmentId))?.distroId ?? null,
     onChange: options.onChange,
-    deployAndLaunch: async (distro, deployOptions) =>
-      (await options.isKnownDistro(distro))
-        ? deployAndLaunchWslOrcad(distro, deployOptions)
-        : Promise.reject(refuseUnknown(distro))
+    deployAndLaunch: async (distro, deployOptions) => {
+      if (!(await options.isKnownDistro(distro))) {
+        throw refuseUnknown(distro)
+      }
+      const launch = await deployAndLaunchWslOrcad(distro, deployOptions)
+      if (launch.outcome === 'ready') {
+        const id = deployOptions.environmentId ?? defaultWslOrcadEnvironmentId(distro)
+        followWslServerSelection(distro, id).catch((error: unknown) =>
+          console.warn(`[wsl] The Bun server for ${distro} was not prepared:`, error)
+        )
+      }
+      return launch
+    }
   })
   const liveness = createWslOrcadLivenessSupervisor({
     manager,
@@ -107,12 +125,12 @@ export function createWslHostConnector(options: {
     string,
     { promise: Promise<WslOrcadConnection>; noBoot: boolean; intent: boolean }
   >()
-  // Read right before a no-boot reconnect spawns anything in the distro (E9); settled, since a
+  // Read right before a no-boot reconnect spawns anything in the distro; settled, since a
   // list taken while the distro stops still names it.
   const requireRunning = async (distro: string): Promise<boolean> =>
     requireConfirmedRunning(await readSettledConfirmedRunningWslDistros(distro), distro)
   // A ready client can outlive its distro by a moment; only a settled running read lets it skip
-  // the cold check, which never dials a stopped distro (E9). Reads the cache: no probe per call.
+  // the cold check, which never dials a stopped distro. Reads the cache: no probe per call.
   const readyWhileRunning = async (distro: string, environmentId: string): Promise<boolean> =>
     Boolean(await options.runtime.isReady?.(environmentId)) &&
     wasWslDistroLastSeenRunningSettled(distro)
@@ -181,13 +199,29 @@ export function createWslHostConnector(options: {
     readOrcadPublicKey: (distro) => readWslDistroOrcadPublicKey(transportFor(distro)),
     connect: (distro, { noBoot, ...connectOptions } = {}) => {
       const options = noBoot ? { ...connectOptions, requireRunning } : connectOptions
+      // Before the join below, which launches without liveness: every background launch is gated.
+      const held = options.background ? liveness.heldLaunchRefusal(distro) : null
+      if (held) {
+        return Promise.reject(held)
+      }
       const key = wslDistroHolderKey(distro)
       const pending = livenessConnects.get(key)
       // Why join: a second plain connect re-armed the liveness watch (an identity read and a watch
       // channel) and waited for it, which held a pane's first call about 1 s after ready. Never
       // join an Update/Force (its incumbent is on its way out) or, when booting, a no-boot one
       // (it may refuse, and nothing would arm).
-      if (pending && !pending.intent && !options.intent && (noBoot || !pending.noBoot)) {
+      const ownConnect = Boolean(
+        options.intent ||
+        options.setAsideLeftovers ||
+        options.freshPairing ||
+        options.requireVerifiedIdentity
+      )
+      if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
+        // While the pending connect waits out an idle-stopped orcad's exit, `get` still names the
+        // fenced server and no bridge connect runs yet: share that connect's replacement.
+        if (isWslHostIdleStopped(defaultWslOrcadEnvironmentId(distro))) {
+          return pending.promise
+        }
         // While the bridge connect runs, `get` names the server it replaces: wait for the new one.
         return manager.isConnecting(distro)
           ? manager.ensure(distro, options)
@@ -195,7 +229,15 @@ export function createWslHostConnector(options: {
       }
       // Start, a due automation and a wake all wait out an idle-stopped orcad's exit (#46567).
       const connected = waitForIdleStoppedOrcadExit(defaultWslOrcadEnvironmentId(distro))
-        .then(() => liveness.connect(distro, options))
+        .then(() => {
+          // A connect in flight when the switch turned off must not arm a liveness watch after
+          // the switch-off disconnect stopped this distro's.
+          const switchedOff = wslHostSwitchedOffRefusal({ isEnabled })
+          if (switchedOff) {
+            throw new Error(switchedOff.message)
+          }
+          return connectWslHostLiveness(liveness, distro, options, Boolean(noBoot))
+        })
         .finally(() => {
           if (livenessConnects.get(key)?.promise === connected) {
             livenessConnects.delete(key)
@@ -204,15 +246,18 @@ export function createWslHostConnector(options: {
       livenessConnects.set(key, {
         promise: connected,
         noBoot: Boolean(noBoot),
-        intent: Boolean(options.intent)
+        intent: ownConnect
       })
       return connected
     },
     forgetPairingFailures: (environmentId) => pairingRecovery.repairs.forgetFailures(environmentId),
+    forgetLaunchRefusal: (distro) => liveness.forgetLaunchRefusal(distro),
     get: (distro) => manager.get(distro),
     isReachable: async (distro, environmentId) =>
       (await readyWhileRunning(distro, environmentId)) ||
       (await coldReachability(distro, environmentId)) === 'available',
+    isConnecting: (distro) =>
+      livenessConnects.has(wslDistroHolderKey(distro)) || manager.isConnecting(distro),
     isSettling: (distro) => liveness.isSettling(distro),
     reachability: async (distro, environmentId) =>
       (await readyWhileRunning(distro, environmentId))

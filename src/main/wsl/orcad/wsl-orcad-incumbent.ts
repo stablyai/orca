@@ -1,4 +1,4 @@
-/** E1: open a temporary bridge for incumbent census before activation. Unproven state is unverifiable, never zero; WSL has no standing deploy tunnel. */
+/** Open a temporary bridge for incumbent census before activation. Unproven state is unverifiable, never zero; WSL has no standing deploy tunnel. */
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
@@ -29,6 +29,11 @@ import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forw
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { listenWslOrcadStdioBridge } from './wsl-orcad-stdio-bridge'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import {
+  orcadLaunchBlockedCause,
+  type OrcadLaunchBlockedError
+} from '../../managed-server/activation/orcad-launch-blocked'
 
 export type WslOrcadIncumbent = {
   census: OrcadTerminalCensus
@@ -38,6 +43,8 @@ export type WslOrcadIncumbent = {
   recount: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
   /** Reopens the admission `recount` closed, when the incumbent keeps running. */
   releaseAdmission: (admissionFenceId?: string) => Promise<void>
+  /** The slot guard refused to start the incumbent; an update deferred over it carries this. */
+  launchBlocked?: OrcadLaunchBlockedError
 }
 
 type IncumbentArgs = {
@@ -47,6 +54,8 @@ type IncumbentArgs = {
   paired?: PairingOffer | null
   /** The staged candidate, whose runtime can read owner records if the incumbent's broke (#52171). */
   candidateVersion?: string
+  assessChatRestart?: boolean
+  keepRunningTurns?: boolean
 }
 
 const UNREADABLE: WslOrcadIncumbent = {
@@ -57,12 +66,20 @@ const UNREADABLE: WslOrcadIncumbent = {
 }
 
 /** An incumbent never woken has no daemon to ask; say which check stopped it, not that the daemon was silent. */
-function unreadableBecause(because: string): WslOrcadIncumbent {
+function unreadableBecause(
+  because: string,
+  launchBlocked?: OrcadLaunchBlockedError
+): WslOrcadIncumbent {
   const census = {
     ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
     unansweredBecause: because
   }
-  return { ...UNREADABLE, census, recount: async () => census }
+  return {
+    ...UNREADABLE,
+    census,
+    recount: async () => census,
+    ...(launchBlocked ? { launchBlocked } : {})
+  }
 }
 
 function wakeBlockedReason(
@@ -136,13 +153,18 @@ export async function readWslOrcadIncumbent(
       )
     } else {
       const because = wakeBlockedReason(wake, record.active)
-      return because ? unreadableBecause(because) : UNREADABLE
+      const launchBlocked = wake.outcome === 'recovery-refused' ? wake.launchBlocked : undefined
+      return because ? unreadableBecause(because, launchBlocked) : UNREADABLE
     }
   } catch (error) {
     return await stoppedIncumbent(args, record.active, error, dependencies)
   }
   const counts = updateTerminalCounts((options) =>
-    countIncumbentTerminals(args, readiness, activatedAt, dependencies, options)
+    countIncumbentTerminals(args, readiness, activatedAt, dependencies, {
+      ...options,
+      assessChatRestart: args.assessChatRestart && options.closeAdmissionForMs !== 0,
+      keepRunningTurns: args.keepRunningTurns
+    })
   )
   return {
     census: await counts.countFirst(),
@@ -166,21 +188,30 @@ async function stoppedIncumbent(
     : []
   const provenStopped = (): Promise<boolean> =>
     dependencies.provenStopped(args.slot, remoteDir, fallback)
+  // A guard refusal already says the server did not start, and why, in full. Kept even when the
+  // slot can't be proven stopped (another uid's server on the data root), so the deferral holds.
+  const launchBlocked = orcadLaunchBlockedCause(error)
+  const unproven = launchBlocked
+    ? unreadableBecause(launchBlocked.message, launchBlocked)
+    : UNREADABLE
   try {
     if (!(await provenStopped())) {
-      return UNREADABLE
+      return unproven
     }
   } catch {
-    return UNREADABLE
+    return unproven
   }
   const census: OrcadTerminalCensus = {
     ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
     inProcessSessions: 0,
     incumbentStopped: true,
-    unansweredBecause: `orcad ${version} is not running and could not be started: ${launchFailureSummary(error)}`
+    unansweredBecause: launchBlocked
+      ? launchBlocked.message
+      : `orcad ${version} is not running and could not be started: ${launchFailureSummary(error)}`
   }
   return {
     census,
+    ...(launchBlocked ? { launchBlocked } : {}),
     readiness: null,
     // The activation recounts under its fence; another client may have started the slot since.
     recount: async () =>
@@ -195,7 +226,7 @@ const LAUNCH_FAILURE_SUMMARY_MAX_CHARS = 240
 export function launchFailureSummary(error: unknown): string {
   const first = errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
   return first.length > LAUNCH_FAILURE_SUMMARY_MAX_CHARS
-    ? `${first.slice(0, LAUNCH_FAILURE_SUMMARY_MAX_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(first, LAUNCH_FAILURE_SUMMARY_MAX_CHARS - 1)}…`
     : first
 }
 

@@ -1,4 +1,5 @@
 import { isMainThread, parentPort } from 'node:worker_threads'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import { handleOpenCodeSqliteRequest } from './session-scanner-opencode-sqlite-dispatch'
 import type { OpenCodeSqliteWorkerRequest } from './session-scanner-opencode-sqlite-worker-protocol'
@@ -6,6 +7,7 @@ import {
   createOpenCodeSqliteLineDecoder,
   encodeOpenCodeSqliteFrame,
   OPENCODE_SQLITE_PROCESS_MAX_TIMEOUT_MS,
+  OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE,
   OPENCODE_SQLITE_REQUEST_MAX_BYTES,
   OPENCODE_SQLITE_RESPONSE_MAX_BYTES
 } from './session-scanner-opencode-sqlite-process-framing'
@@ -51,6 +53,11 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
           value.beforeMessageRowId >= 0))
     )
   }
+  if (value.kind === 'fork-coverage') {
+    return ['dbPath', 'sessionId', 'sourceSessionId'].every(
+      (key) => typeof Reflect.get(value, key) === 'string'
+    )
+  }
   if (value.kind === 'stored-session-ids') {
     return (
       'dbPath' in value &&
@@ -71,6 +78,15 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   }
   if (value.kind === 'antigravity-summary-workspaces-close') {
     return 'dbPath' in value && typeof value.dbPath === 'string'
+  }
+  if (value.kind === 'antigravity-summary-titles') {
+    return (
+      'dbPath' in value &&
+      typeof value.dbPath === 'string' &&
+      'conversationIds' in value &&
+      Array.isArray(value.conversationIds) &&
+      value.conversationIds.every((id) => typeof id === 'string')
+    )
   }
   if (value.kind === 'list') {
     return (
@@ -129,7 +145,9 @@ if (!isMainThread) {
   })
 } else {
   // Keep stdin and the hard deadline responsive while SQLite blocks its worker.
-  const worker = spawnWorkerThread(__filename, { name: 'orca-opencode-sqlite-reader' })
+  // A compiled Bun program has no `__filename`; its own entry starts this module in a worker.
+  const workerPath = isBunAotExecutable() ? (process.argv[1] ?? __filename) : __filename
+  const worker = spawnWorkerThread(workerPath, { name: 'orca-opencode-sqlite-reader' })
   let activeId: number | null = null
   let deadline: ReturnType<typeof setTimeout> | undefined
   const stop = (code: number): never => process.exit(code)
@@ -147,7 +165,7 @@ if (!isMainThread) {
     }
     activeId = request.id
     deadline = setTimeout(
-      () => stop(124),
+      () => stop(OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE),
       Math.min(request.timeoutMs ?? 30_000, OPENCODE_SQLITE_PROCESS_MAX_TIMEOUT_MS)
     )
     worker.postMessage(request)
