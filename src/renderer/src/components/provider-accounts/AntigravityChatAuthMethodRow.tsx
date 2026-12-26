@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../ui/button'
@@ -10,6 +10,7 @@ import {
 } from '../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { AccountCard } from '../settings/accounts/account-card'
+import { ACCOUNTS_SECTION_IDS } from '../settings/accounts/accounts-search'
 import { joinAccountDetails } from '../settings/accounts/scope/accounts-pane-runtime'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -35,6 +36,23 @@ export function AntigravityChatAuthMethodRow({
   const [failed, setError] = useState<{ on: unknown; message: string } | null>(null)
   const config = auth.config
   const error = failed?.on === config ? failed.message : null
+  const switching = useRef(false)
+  // A saved switch removes this row and any focus in it; focus the user moved elsewhere stays put.
+  useEffect(() => {
+    if (auth.pending || !switching.current) {
+      return
+    }
+    switching.current = false
+    const active = document.activeElement
+    if (config?.method !== 'oauth-personal' || (active && active !== document.body)) {
+      return
+    }
+    const section = document.getElementById(ACCOUNTS_SECTION_IDS.antigravity)
+    const next =
+      section?.querySelector<HTMLElement>('[data-account-card-primary]') ??
+      section?.querySelector<HTMLElement>('button:enabled')
+    next?.focus({ preventScroll: true })
+  }, [auth.pending, config])
   if (auth.editing) {
     return (
       <AntigravityChatAuthMethodForm
@@ -78,6 +96,7 @@ export function AntigravityChatAuthMethodRow({
         ])
   const switchToGoogle = (): void => {
     setError(null)
+    switching.current = true
     auth
       .save({ method: 'oauth-personal' })
       .catch((cause: unknown) => setError({ on: config, message: errorMessage(cause) }))
