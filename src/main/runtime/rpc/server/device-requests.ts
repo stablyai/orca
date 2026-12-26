@@ -47,7 +47,7 @@ export class DeviceRequests {
       dispatchAborts: Pick<WebSocketDispatchAborts, 'register'>
       stagedReplies: Pick<RuntimeRpcStagedReplies, 'stagerFor'>
       sockets: Pick<ClientSockets, 'connectionIdOf'>
-      binaryStreams: Pick<SocketBinaryStreams, 'openChannel' | 'onTerminalFrame' | 'onRawMessage'>
+      binaryStreams: Pick<SocketBinaryStreams, 'openChannel' | 'registrarsFor'>
       relayPairing: Pick<RelayPairingLink, 'provider'>
       buildError: BuildRpcError
     }
@@ -166,10 +166,7 @@ export class DeviceRequests {
         ...paired,
         signal,
         sendBinary: channel?.sendBinary ?? sendBinary,
-        registerBinaryStreamHandler: (streamId, handler) =>
-          this.host.binaryStreams.onTerminalFrame(connectionId, streamId, handler),
-        registerBinaryMessageHandler: (handler) =>
-          this.host.binaryStreams.onRawMessage(connectionId, handler)
+        ...this.host.binaryStreams.registrarsFor(connectionId)
       })
     } finally {
       abortRegistration?.dispose()

@@ -255,6 +255,8 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
 
   serveBrowserPageNavigated(page: ServeBrowserPageState): void {
     this.serveBrowserTabs.navigated(page)
+    // A phone drawing the tab itself gets no screencast; the tab list is how it learns the page's address.
+    this.deps.tabs().notifyMobileSessionTabsChanged(page.worktreeId)
   }
 
   /** A window page's live row fields changed: main's rows of its workspace take them. */

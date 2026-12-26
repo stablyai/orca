@@ -46,7 +46,6 @@ bot-recipient.test-fixture.ts dispatchWorker
 bot-recipient.test-fixture.ts serveLiveChats
 bot-share-chats.ts callerBotHome
 branch-conflict-ref-probes.ts listRemoteNamesViaExec
-bridge-page-route-grants.ts BridgePageRouteGrants
 browser-cookie-import-picker-rows.ts BrowserCookieImportPickerSection
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt
 browser-page-prompt-held-state.ts hasHeldWorktreeBrowserPrompt

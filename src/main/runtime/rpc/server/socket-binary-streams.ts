@@ -42,6 +42,20 @@ export class SocketBinaryStreams {
     return this.router.registerRawMessage(connectionId, handler)
   }
 
+  // One call's registrars, bound to its connection: the router owns the connection these attach to.
+  registrarsFor(connectionId: string | undefined) {
+    return {
+      registerBinaryStreamHandler: (
+        streamId: number,
+        handler: (frame: TerminalStreamFrame) => void
+      ) => this.onTerminalFrame(connectionId, streamId, handler),
+      registerBinaryMessageHandler: (handler: (bytes: Uint8Array<ArrayBufferLike>) => void) =>
+        this.onRawMessage(connectionId, handler),
+      registerBrowserTunnelFrameHandler: (handler: (bytes: Uint8Array<ArrayBufferLike>) => void) =>
+        this.router.registerBrowserTunnel(connectionId, handler)
+    }
+  }
+
   receive(
     bytes: Uint8Array<ArrayBufferLike>,
     ws: WebSocket,
