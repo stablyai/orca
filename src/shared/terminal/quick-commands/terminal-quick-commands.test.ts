@@ -44,10 +44,101 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'claude "don\'t; # Tests; skip"; ls'
   ],
   [
+    'case block',
+    'linux',
+    ['case $x in', 'a|b)', 'y=$(c)', '(d)', ';;', "')')", 'h', ';;', '*) e ;;', 'esac', '(f)', 'g'],
+    "case $x in a|b) y=$(c); (d); ;; ')') h; ;; *) e ;; esac; (f); g"
+  ],
+  [
+    'array',
+    'linux',
+    ['a=(', '"one)"', '$(two)', ')', 'b=(c d)', 'ls'],
+    'a=( "one)" $(two) ); b=(c d); ls'
+  ],
+  [
+    'array with parentheses that are not its own',
+    'linux',
+    ['a=(', '${v//)/}', '${v//(/}', '$(', 'one', 'two', ')', ')', 'ls'],
+    'a=( ${v//)/} ${v//(/} $( one; two; ) ); ls'
+  ],
+  [
+    'function with its brace on the next line',
+    'linux',
+    ['hi()', '{', 'echo hi', '}', 'hi'],
+    'hi() { echo hi; }; hi'
+  ],
+  [
+    'function with a subshell body',
+    'linux',
+    ['hi()', '(', 'echo hi', ')', 'hi'],
+    'hi() ( echo hi; ); hi'
+  ],
+  [
+    'function keyword',
+    'linux',
+    ['function f', '{', 'b', '}', 'function g', '(', 'c', ')'],
+    'function f { b; }; function g; ( c; )'
+  ],
+  [
+    'case block inside a substitution',
+    'linux',
+    ['x=$(case a in', 'a)', 'b', ';;', 'esac)', 'case a in a) c;; esac; echo come in', 'ls'],
+    'x=$(case a in a) b; ;; esac); case a in a) c;; esac; echo come in; ls'
+  ],
+  [
+    'array elements that run several commands',
+    'linux',
+    ['a=(', "$'\\'('", '`b', 'c`', '$(case a in', 'a)', 'd', 'e', ';;', 'esac)', ')', 'ls'],
+    "a=( $'\\'(' `b; c` $(case a in a) d; e; ;; esac) ); ls"
+  ],
+  [
+    'one-line case blocks in array elements',
+    'linux',
+    ['a=(', '$(', 'case a in a) b;; esac', 'c', ')', '`case a in a) d;; esac`', ')', 'ls'],
+    'a=( $( case a in a) b;; esac; c; ) `case a in a) d;; esac` ); ls'
+  ],
+  [
+    'case pattern named end',
+    'linux',
+    ['case $x in', 'start)', 'a', ';;', 'end)', 'b', ';;', 'esac', 'ls'],
+    'case $x in start) a; ;; end) b; ;; esac; ls'
+  ],
+  [
+    'case block as a condition in an array element',
+    'linux',
+    ['a=(', '$(', 'if ! case x in x) b;; esac; then', 'c', 'd', 'fi', ')', ')', 'ls'],
+    'a=( $( if ! case x in x) b;; esac; then c; d; fi; ) ); ls'
+  ],
+  [
+    'empty array before a subshell',
+    'linux',
+    ['a=()', '(b)', 'c+=()', '{ d; }'],
+    'a=(); (b); c+=(); { d; }'
+  ],
+  [
+    'PowerShell method call before an expression',
+    'win32',
+    ['[Console]::Clear()', '(Get-Date).Year', '{ls}.Invoke()', '(a)'],
+    '[Console]::Clear(); (Get-Date).Year; {ls}.Invoke(); (a)'
+  ],
+  [
+    'call that looks like a function header in an open string',
+    'linux',
+    ['python3 -c "a=1', 'print()', '(b, c) = (1, 2)"', 'ls'],
+    'python3 -c "a=1; print(); (b, c) = (1, 2)"; ls'
+  ],
+  ['array text in an open string', 'linux', ['echo " a=(', 'b"', 'ls'], 'echo " a=(; b"; ls'],
+  [
+    'fish blocks',
+    'linux',
+    ['switch x', 'case x in', 'b', 'end', 'function f', '{ c }', 'end', 'echo x=(', 'd', 'e', ')'],
+    'switch x; case x in; b; end; function f; { c }; end; echo x=(; d; e; )'
+  ],
+  [
     'words that only look like syntax',
     'linux',
-    ['echo then', 'echo {', 'ls'],
-    'echo then; echo {; ls'
+    ['echo then', 'echo {', 'echo then case x in', 'ls'],
+    'echo then; echo {; echo then case x in; ls'
   ]
 ])('joins a saved script: %s', (_name, hostPlatform, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
