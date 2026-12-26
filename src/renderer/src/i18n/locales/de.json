@@ -29701,6 +29701,13 @@
       "title": "Neu laden, um das Verschieben abzuschließen"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "Es wurde nichts verschoben. Prüfe in jedem Fenster die nicht gespeicherten Änderungen und bewahre eine Kopie jeder Version auf, bevor du erneut „Auf Host verschieben“ wählst.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} Projekt ({{names}}) blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} Projekte ({{names}}) blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_one": "{{count}} Projekt blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_other": "{{count}} Projekte blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_one": "Auch {{count}} weiteres Projekt blieb auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_other": "Auch {{count}} weitere Projekte blieben auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
       "chatNotOpened": "Orca konnte diesen Chat nicht öffnen. Prüfe erneut, um zu aktualisieren.",
       "showChat": "Chat anzeigen",
       "showTerminal": "Terminal anzeigen",
