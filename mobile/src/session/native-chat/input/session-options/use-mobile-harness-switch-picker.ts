@@ -31,6 +31,8 @@ export type MobileHarnessSwitchPickerContext = {
   client: RpcClient | null
   hostId: string
   worktreeId: string
+  /** Names a terminal chat's agent, which no switch does. */
+  agent: string | null
   connected: boolean
   hostCapabilities?: readonly string[] | null
 }

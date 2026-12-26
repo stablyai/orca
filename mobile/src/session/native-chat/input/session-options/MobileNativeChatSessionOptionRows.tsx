@@ -166,7 +166,7 @@ export function SessionOptionSummaryRow({
   )
 }
 
-type MoreChoices = { shown: boolean; onToggle: () => void }
+type MoreChoices = { shown: boolean; onToggle: () => void; pinned?: readonly string[] }
 
 type SelectRowProps = {
   disabled: boolean
@@ -272,7 +272,7 @@ export function selectListItemKey(item: SelectListItem): string {
   return item === MORE_CHOICES ? MORE_CHOICES : item.value
 }
 
-/** A select's list while browsing: search-only choices stay out; folded ones follow a More models toggle. */
+/** A select's list while browsing: search-only choices stay out, pins lead; folded ones follow a More models toggle. */
 export function browsedSelectItems(
   descriptor: SessionOptionDescriptor,
   moreChoices?: MoreChoices
@@ -288,7 +288,8 @@ export function browsedSelectItems(
   const { rows, legacy } = modelPickerSections({
     models: choices,
     current: [currentValue, kind.currentValue],
-    expanded: moreChoices?.shown ?? false
+    expanded: moreChoices?.shown ?? false,
+    pinned: moreChoices?.pinned
   })
   return legacy && moreChoices ? [...rows, ...legacy.rows, MORE_CHOICES] : rows
 }

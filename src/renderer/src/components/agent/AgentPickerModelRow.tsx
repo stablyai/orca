@@ -1,4 +1,7 @@
-import { Check } from 'lucide-react'
+import { Check, Pin } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import { CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -11,6 +14,8 @@ export function AgentPickerModelRow({
   label,
   detail,
   legacy,
+  pinned,
+  onTogglePin,
   current,
   disabled,
   onSelect
@@ -21,13 +26,19 @@ export function AgentPickerModelRow({
   detail?: string
   /** Marks a searched legacy model row with the shared Legacy tag. */
   legacy?: boolean
+  pinned?: boolean
+  onTogglePin?: () => void
   current: boolean
   disabled?: boolean
   onSelect: () => void
 }) {
   const t = useTranslate()
+  const action = pinned ? t('agentPicker.unpinModel', 'Unpin') : t('agentPicker.pinModel', 'Pin')
   return (
     <CommandItem
+      className="group/model"
+      aria-description={onTogglePin ? action : undefined}
+      aria-keyshortcuts={onTogglePin ? 'Shift+F10' : undefined}
       value={value}
       keywords={detail ? [label, detail] : [label]}
       selection="palette"
@@ -57,6 +68,41 @@ export function AgentPickerModelRow({
         >
           {t('agentPicker.legacyTag', 'Legacy')}
         </span>
+      ) : null}
+      {onTogglePin && !disabled ? (
+        <span
+          className={cn(
+            '-mx-1.5 -my-1 inline-flex',
+            !pinned &&
+              'opacity-0 group-hover/model:opacity-100 group-data-[selected=true]/model:opacity-100 focus-within:opacity-100'
+          )}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost-muted"
+                tabIndex={-1}
+                aria-label={action}
+                aria-pressed={!!pinned}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onTogglePin()
+                }}
+              >
+                <Pin className={cn('size-3', pinned && 'fill-current')} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{action}</TooltipContent>
+          </Tooltip>
+        </span>
+      ) : pinned ? (
+        <Pin
+          role="img"
+          aria-label={t('agentPicker.pinnedModel', 'Pinned')}
+          className="size-3 shrink-0 text-muted-foreground"
+        />
       ) : null}
       {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
       <span className="flex size-3.5 shrink-0 items-center justify-center">

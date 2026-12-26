@@ -26,6 +26,7 @@ import {
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
   newTabSettingsRead,
+  pinnedModelsOf,
   requestServerAgentPolicy,
   withServerAgentPolicy
 } from './mobile-new-tab-settings-operations'
@@ -129,6 +130,46 @@ export function reloadNewTabSettings(
   )
 }
 
+function useNewTabSettings(
+  host: { hostId: string; client: RpcClient | null },
+  exec: HostQueryTarget['exec'],
+  options: { enabled: boolean; subscribed?: boolean }
+) {
+  // The desktop's settings events don't cover a relayed server's agent preferences.
+  const signalled =
+    useHostSettingsChangeSignal(host.hostId, host.client) && !exec.startsWith('runtime:')
+  const settings = useHostQuery(newTabSettingsQuery, host, { exec }, NO_INPUT, {
+    ...options,
+    staleTime: signalled ? Infinity : undefined
+  })
+  return { settings, signalled }
+}
+
+/** The models pinned for a chat's agent on the host that runs it, read as the model sheet opens. */
+export function useMobilePinnedModels(
+  chat:
+    | {
+        hostId: string
+        client: RpcClient | null
+        worktreeId: string
+        agent: string | null
+        connected: boolean
+      }
+    | null
+    | undefined,
+  selectedAgent: string | null,
+  open: boolean
+): readonly string[] | undefined {
+  const { hostId = '', client = null, connected = false } = chat ?? {}
+  // A teammate's shared chat would otherwise read this user's own computer.
+  const shared = chat?.worktreeId.startsWith('shared:')
+  const agent = shared ? undefined : (selectedAgent ?? chat?.agent)
+  const exec = useWorkspaceExecutionHost() ?? 'local'
+  const enabled = open && connected && Boolean(agent)
+  const { data } = useNewTabSettings({ hostId, client }, exec, { enabled }).settings
+  return useMemo(() => (agent ? pinnedModelsOf(data?.settings, agent) : undefined), [agent, data])
+}
+
 type MobileAgentLaunchQueries = {
   detection: UseQueryResult<MobileDetectedAgents>
   settings: UseQueryResult<{ settings: unknown }>
@@ -158,7 +199,6 @@ export function useMobileAgentLaunchQueries(args: {
     () => ({ refusesOtherRuntime, ...(routeExec ? { executionHostId: routeExec } : {}) }),
     [refusesOtherRuntime, routeExec]
   )
-  const settingsTarget = useMemo(() => ({ exec }), [exec])
   // Capabilities pick the detection path and key, so wait for the host's status rather than read twice.
   const statusPending = useOptionalHostProtocolGates()?.statusPending === true
   const enabled = args.enabled && worktreeId !== '' && !statusPending
@@ -194,15 +234,11 @@ export function useMobileAgentLaunchQueries(args: {
     enabled,
     subscribed: observed(detectedAgentsQuery.family, target, input)
   })
-  // The desktop's settings events don't cover a relayed server's agent preferences.
-  const settingsSignalled =
-    useHostSettingsChangeSignal(hostId, client) && !exec.startsWith('runtime:')
-  const settings = useHostQuery(newTabSettingsQuery, { hostId, client }, settingsTarget, NO_INPUT, {
+  const { settings, signalled } = useNewTabSettings({ hostId, client }, exec, {
     enabled,
-    subscribed: observed(newTabSettingsQuery.family, settingsTarget, NO_INPUT),
-    staleTime: settingsSignalled ? Infinity : undefined
+    subscribed: observed(newTabSettingsQuery.family, { exec }, NO_INPUT)
   })
-  return { detection, settings, target, input, settingsSignalled }
+  return { detection, settings, target, input, settingsSignalled: signalled }
 }
 
 export function agentLaunchContextOf({
