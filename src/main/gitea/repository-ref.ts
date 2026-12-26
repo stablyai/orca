@@ -1,8 +1,10 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
 import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host-alias-resolution'
+import { isUnresolvedSshHostAlias } from '../../shared/git/remotes/git-remote-host-alias'
 import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+import { configuredGiteaApiBaseUrlForHost } from './auth-config'
 
 export type GiteaRepoRef = {
   host: string
@@ -120,6 +122,13 @@ async function withSshConfigHostname(
   connectionId: string | null | undefined,
   localGitOptions: LocalGitExecOptions
 ): Promise<GiteaRepoRef | null> {
+  // A real server's HostName can be an SSH-only address, such as a LAN IP.
+  if (
+    getPublicForgeProviderForHost(ref.host) === 'gitea' ||
+    (await configuredGiteaApiBaseUrlForHost(ref.apiBaseUrl))
+  ) {
+    return ref
+  }
   const { hostname } = await resolveSshConfigHostname(ref.host, {
     repoPath,
     connectionId,
@@ -135,12 +144,17 @@ async function withSshConfigHostname(
   }
   const authority = resolvedHost.includes(':') ? `[${resolvedHost}]` : resolvedHost
   const webBaseUrl = `https://${authority}${ref.webBaseUrl.slice(`https://${ref.host}`.length)}`
-  return {
+  const resolvedRef = {
     ...ref,
     host: resolvedHost,
     apiBaseUrl: apiBaseUrlFromWebBase(webBaseUrl),
     webBaseUrl
   }
+  const aliasNamesServer =
+    owner === 'gitea' ||
+    isUnresolvedSshHostAlias(ref.host) ||
+    (await configuredGiteaApiBaseUrlForHost(resolvedRef.apiBaseUrl))
+  return aliasNamesServer ? resolvedRef : ref
 }
 
 export async function getGiteaRepoRefForRemote(

@@ -54,6 +54,9 @@ it('reads an SSH config alias remote from the HostName it stands for', async () 
   sshHostnames.set('gitea-work', 'gitea.example')
   sshHostnames.set('codeberg-work', 'codeberg.org')
   sshHostnames.set('github-work', 'github.com')
+  sshHostnames.set('gitea.example-work', 'gitea.example')
+  sshHostnames.set('gitea.example', '192.168.1.20')
+  sshHostnames.set('other.example', '192.168.1.21')
   setGiteaApiBaseUrlResolver(() => 'http://gitea.example:3000/sub')
   const repoPath = mkdtempSync(join(tmpdir(), 'orca-gitea-alias-'))
   const refFor = async (remote: string) => {
@@ -74,6 +77,15 @@ it('reads an SSH config alias remote from the HostName it stands for', async () 
     })
     expect(await refFor('git@github-work:team/repo.git')).toBeNull()
     expect(await refFor('https://gitea-work/team/repo.git')).toMatchObject({ host: 'gitea-work' })
+    expect(await refFor('git@gitea.example-work:team/repo.git')).toMatchObject({
+      host: 'gitea.example'
+    })
+
+    // A real server name whose HostName is an SSH-only LAN address keeps its web address.
+    const direct = await refFor('git@gitea.example:team/repo.git')
+    expect(direct).toMatchObject({ host: 'gitea.example' })
+    expect(await giteaApiBaseUrlForRepo(direct!)).toBe('http://gitea.example:3000/sub/api/v1')
+    expect(await refFor('git@other.example:team/repo.git')).toMatchObject({ host: 'other.example' })
   } finally {
     rmSync(repoPath, { recursive: true, force: true })
   }
