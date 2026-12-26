@@ -2839,7 +2839,7 @@
       "defaultSurfaceServerDescription": "Agentes iniciados por {{host}} usam este padrão, incluindo CLI e workers de orquestração. Agentes que você abre neste computador usam a configuração deste computador.",
       "cliUpdateCheck": {
         "title": "Atualizações das CLIs dos agentes",
-        "description": "Atualizar CLIs locais compatíveis entre sessões",
+        "description": "Atualizar automaticamente instalações nativas do Claude Code no macOS e Linux; atualize outras CLIs manualmente",
         "keywordCli": "cli",
         "keywordUpdate": "atualizar",
         "keywordUpdates": "atualizações",
@@ -36320,7 +36320,7 @@
     "unconfirmed": "Não confirmado",
     "loading": "Carregando…",
     "choose": "Escolher…",
-    "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticHelp": "Apenas instalações nativas do Claude Code no macOS e Linux são atualizadas automaticamente; atualize outras CLIs manualmente",
     "veto": "Atualização automática indisponível em {{host}}",
     "saved": "Salvo",
     "unchanged": "Sem alterações",

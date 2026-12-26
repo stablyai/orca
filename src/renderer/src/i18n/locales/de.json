@@ -1847,7 +1847,7 @@
       "defaultSurfaceServerDescription": "Von {{host}} gestartete Agenten verwenden diesen Standard, einschließlich CLI und Orchestrierungs-Workern. Agenten, die du von diesem Computer aus öffnest, verwenden dessen Einstellung.",
       "cliUpdateCheck": {
         "title": "Agenten-CLI-Updates",
-        "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
+        "description": "Native Claude-Code-Installationen unter macOS und Linux automatisch aktualisieren; andere CLIs manuell aktualisieren",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",
@@ -35875,7 +35875,7 @@
     "unconfirmed": "Unbestätigt",
     "loading": "Wird geladen…",
     "choose": "Auswählen…",
-    "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "automaticHelp": "Nur native Claude-Code-Installationen unter macOS und Linux werden automatisch aktualisiert; andere CLIs manuell aktualisieren",
     "veto": "Automatische Updates auf {{host}} nicht verfügbar",
     "saved": "Gespeichert",
     "unchanged": "Unverändert",

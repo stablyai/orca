@@ -1848,7 +1848,7 @@
       "defaultSurfaceServerDescription": "由 {{host}} 啟動的代理程式使用此預設值，包括 CLI 與編排工作者。你從這台電腦開啟的代理程式則使用這台電腦的設定。",
       "cliUpdateCheck": {
         "title": "代理程式 CLI 更新",
-        "description": "在工作階段之間更新支援的本機 CLI",
+        "description": "在 macOS 和 Linux 上自動更新原生 Claude Code 安裝；其他 CLI 請手動更新",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -35931,7 +35931,7 @@
     "unconfirmed": "未確認",
     "loading": "載入中…",
     "choose": "選擇…",
-    "automaticHelp": "在工作階段之間更新支援的 CLI",
+    "automaticHelp": "只有 macOS 和 Linux 上的原生 Claude Code 安裝會自動更新；其他 CLI 請手動更新",
     "veto": "{{host}} 無法使用自動更新",
     "saved": "已儲存",
     "unchanged": "未變更",

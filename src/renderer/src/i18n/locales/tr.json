@@ -1809,7 +1809,7 @@
       "defaultSurfaceServerDescription": "CLI ve orkestrasyon işçileri dahil, {{host}} tarafından başlatılan ajanlar bu varsayılanı kullanır. Bu bilgisayardan açtığınız ajanlar bu bilgisayarın ayarını kullanır.",
       "cliUpdateCheck": {
         "title": "Ajan CLI güncellemeleri",
-        "description": "Desteklenen yerel CLI’ları oturumlar arasında güncelle",
+        "description": "macOS ve Linux’ta native Claude Code kurulumlarını otomatik güncelle; diğer CLI’ları elle güncelle",
         "keywordCli": "cli",
         "keywordUpdate": "güncelleme",
         "keywordUpdates": "güncellemeler",
@@ -35635,7 +35635,7 @@
     "unconfirmed": "Doğrulanmadı",
     "loading": "Yükleniyor…",
     "choose": "Seç…",
-    "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "automaticHelp": "Yalnızca macOS ve Linux’taki native Claude Code kurulumları otomatik güncellenir; diğer CLI’ları elle güncelle",
     "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
     "saved": "Kaydedildi",
     "unchanged": "Değişmedi",

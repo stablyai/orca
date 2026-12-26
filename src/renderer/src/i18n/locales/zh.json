@@ -718,7 +718,7 @@
       "showAgentDetails": "显示 {{agent}} 详情",
       "cliUpdateCheck": {
         "title": "智能体 CLI 更新",
-        "description": "在会话间隙更新受支持的本地 CLI",
+        "description": "在 macOS 和 Linux 上自动更新原生安装的 Claude Code；其他 CLI 请手动更新",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -35952,7 +35952,7 @@
     "unconfirmed": "未确认",
     "loading": "加载中…",
     "choose": "选择…",
-    "automaticHelp": "在会话之间更新支持的 CLI",
+    "automaticHelp": "只有 macOS 和 Linux 上原生安装的 Claude Code 会自动更新；其他 CLI 请手动更新",
     "veto": "{{host}} 无法使用自动更新",
     "saved": "已保存",
     "unchanged": "未更改",

@@ -717,7 +717,7 @@
       "defaultSurfaceServerDescription": "{{host}} が起動する Agent は、CLI やオーケストレーションワーカーを含め、この既定値を使います。このコンピュータから開く Agent には、このコンピュータの設定を使います。",
       "cliUpdateCheck": {
         "title": "Agent CLI の更新",
-        "description": "セッションの合間に、対応するローカル CLI を更新",
+        "description": "macOS と Linux のネイティブ版 Claude Code を自動更新。その他の CLI は手動で更新してください",
         "keywordCli": "CLI",
         "keywordUpdate": "更新",
         "keywordUpdates": "アップデート",
@@ -35856,7 +35856,7 @@
     "unconfirmed": "未確認",
     "loading": "読み込み中…",
     "choose": "選択…",
-    "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "automaticHelp": "自動更新の対象は macOS と Linux のネイティブ版 Claude Code のみです。その他の CLI は手動で更新してください",
     "veto": "{{host}} では自動更新を利用できません",
     "saved": "保存済み",
     "unchanged": "変更なし",
