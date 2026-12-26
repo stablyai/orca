@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { USAGE_QUOTA_WINDOWS } from '../../status-bar/status-bar-usage-mode'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { StatusBarItem as StatusBarItemId } from '../../ui-chrome/ui-chrome-types'
 
@@ -56,6 +57,7 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
 const OptionalBoolean = lazyZodSchema(() => z.boolean().optional())
 
 export const ClientUiStatusBarFields = {
+  usageQuotaWindow: lazyZodSchema(() => z.enum(USAGE_QUOTA_WINDOWS).optional()),
   // Drop unknown future item ids element-by-element so newer viewers' toggles on known items still persist,
   // while leaving an all-unknown non-empty list omitted instead of wiping the host's status bar.
   statusBarItems: lazyZodSchema(() =>

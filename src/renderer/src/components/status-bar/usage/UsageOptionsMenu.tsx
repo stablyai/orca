@@ -17,7 +17,10 @@ import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import {
+  normalizeStatusBarUsageMode,
+  type UsageQuotaWindow
+} from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
 
@@ -123,6 +126,7 @@ function UsageOptionsMenuContent(): React.JSX.Element {
     >
       <ViewToggle />
       <DisplayToggle />
+      <QuotaWindowToggle />
     </DropdownMenuContent>
   )
 }
@@ -139,6 +143,23 @@ function ViewToggle(): React.JSX.Element {
       options={[
         ['verbose', t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed')],
         ['compact', t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact')]
+      ]}
+    />
+  )
+}
+
+function QuotaWindowToggle(): React.JSX.Element {
+  const t = useTranslate()
+  const quota = useAppStoreKey('usageQuotaWindow')
+  return (
+    <MenuSegmentedToggle<UsageQuotaWindow>
+      label={t('auto.components.status.bar.UsageOptionsMenu.quotaWindow', 'Summary quota')}
+      value={quota}
+      onChange={appStoreActions.setUsageQuotaWindow}
+      options={[
+        ['auto', t('auto.components.status.bar.UsageOptionsMenu.automatic', 'Auto')],
+        ['5h', t('auto.components.status.bar.UsageOptionsMenu.fiveHours', '5h')],
+        ['weekly', t('auto.components.status.bar.tooltip.252c096536', 'Weekly')]
       ]}
     />
   )
@@ -187,6 +208,9 @@ function MenuSegmentedToggle<T extends string>({
               onChange(match[0])
             }
           }}
+          className={
+            options.length === 3 ? 'grid-cols-[1fr_1fr_minmax(max-content,1fr)]' : undefined
+          }
           variant="segmented-card"
           size="sm"
         >
