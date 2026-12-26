@@ -7,6 +7,7 @@ export function pluginUsageIconMethod(requirePluginService: () => PluginService)
   return defineMethod({
     name: 'plugins.readUsageIcon',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginReadUsageIconParams,
     handler: async ({ pluginKey, revision }): Promise<{ base64: string } | null> => {
       const service = requirePluginService()

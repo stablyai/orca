@@ -8,6 +8,7 @@ import {
 import { BotItemError } from './bot-item-error'
 import type { BotItemLinkInput } from './bot-items-input'
 import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
+import { readBotItemEventsBefore } from './bot-items-view-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 /** The current state and history of one item, as stored, and who may write it. */
@@ -56,8 +57,7 @@ export class BotItemsTables {
 
   /** The newest `limit` events before `beforeId` (0: the newest of all), oldest first. */
   eventsBefore(uid: string, beforeId: number, limit: number): BotItemEventRecord[] {
-    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?`
-    return this.db.prepare(sql).all(uid, beforeId, beforeId, limit).map(eventRecordOf).toReversed()
+    return readBotItemEventsBefore(this.db, this.columns.event, uid, beforeId, limit)
   }
 
   requireItem(uid: string): BotItemRecord {
@@ -78,7 +78,7 @@ export class BotItemsTables {
     if (actor.kind === 'bot' && item.status === 'canceled' && this.canceledByOwner(item.uid)) {
       throw new BotItemError(
         'item_closed',
-        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text '...'\`) before reopening it.`
+        `Your owner canceled item ${item.number}, so only they can reopen it: ask them to reopen it from the item's status menu.`
       )
     }
   }
