@@ -5602,6 +5602,7 @@
         "createWorkspace": "Create workspace"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request added to the merge queue",
         "closeTitle": "Close PR #{{number}}?",
         "mergeLabel": "Create merge commit",
         "mergeTitle": "Merge PR #{{number}} with a merge commit?",

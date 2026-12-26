@@ -5199,6 +5199,7 @@
         "createWorkspace": "Créer un espace de travail"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request ajoutée à la merge queue",
         "closeTitle": "Fermer la PR #{{number}} ?",
         "mergeLabel": "Créer un commit de merge",
         "mergeTitle": "Merger la PR #{{number}} avec un commit de merge ?",

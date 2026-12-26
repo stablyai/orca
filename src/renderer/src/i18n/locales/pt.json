@@ -20986,6 +20986,7 @@
         }
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request adicionado à fila de merge",
         "closeTitle": "Fechar o PR #{{number}}?",
         "mergeLabel": "Criar commit de merge",
         "mergeTitle": "Fazer merge do PR #{{number}} com um commit de merge?",

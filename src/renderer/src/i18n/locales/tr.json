@@ -5525,6 +5525,7 @@
         "createWorkspace": "Çalışma alanı oluştur"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request merge queue'suna eklendi",
         "closeTitle": "PR #{{number}} kapatılsın mı?",
         "mergeLabel": "Merge commit'i oluştur",
         "mergeTitle": "PR #{{number}} merge commit'i oluşturularak merge edilsin mi?",

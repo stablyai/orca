@@ -4456,6 +4456,7 @@
         "createWorkspace": "创建工作区"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "拉取请求已添加到合并队列",
         "closeTitle": "关闭 PR #{{number}}？",
         "mergeLabel": "创建合并提交",
         "mergeTitle": "创建合并提交以合并 PR #{{number}}？",

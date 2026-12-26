@@ -5836,6 +5836,7 @@
         "createWorkspace": "Создать рабочее пространство"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Пул-реквест добавлен в очередь слияния",
         "closeTitle": "Закрыть PR #{{number}}?",
         "mergeLabel": "Создать коммит слияния",
         "mergeTitle": "Слить PR #{{number}} с отдельным коммитом слияния?",
