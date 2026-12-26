@@ -6317,6 +6317,7 @@
     "githubProjectList": {
       "browseProjects": "Parcourir les projets",
       "chooseProject": "Choisissez un projet GitHub",
+      "currentIteration": "Actuel",
       "emptyField": "Vide",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
       "itemSubtitle": "Élément de projet · {{repository}}{{number}}",
