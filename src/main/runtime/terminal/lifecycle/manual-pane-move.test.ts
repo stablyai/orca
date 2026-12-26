@@ -18,6 +18,7 @@ import {
 import { SESSION_ID } from './worker-in-place-replacement.test-fixture'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'
+import { AgentPromptActivities } from '../input/agent-prompt-activities'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
 import { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -86,8 +87,8 @@ it.each([
     const { agent, runtime, store, pane, busy, id, launchConfig, terminal, commands, dragged } =
       fixture
     if (scenario === 'new input') {
-      runtime['_orchestrationDb'] = null
-      runtime['orchestrationDbPath'] = () => file
+      runtime.parts.orchestration.orchestrationDatabase.current = null
+      runtime.parts.orchestration.orchestrationDbPath = () => file
     }
     if (agent === 'claude') {
       const transcriptPath = join(temporaryDirectories[0], 'session.jsonl')
@@ -102,7 +103,8 @@ it.each([
       phaseOf: () => phase,
       paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
       capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
-      restartRefusalBeforeStop: (p) => runtime['restartRefusalBeforeStop'](p),
+      restartRefusalBeforeStop: (p) =>
+        runtime.parts.restarts.paneRestartAdmission.refusalBeforeStop(p),
       restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
     })
     const prompts: string[] = []
@@ -110,7 +112,7 @@ it.each([
       store.getWorkspaceSession?.('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
         ?.providerSession.id
     let checkpoint: string | undefined
-    const controller = runtime['ptyController']!
+    const controller = runtime.parts.ptyHost.ptyController!
     controller.prepareCodexAccountRestart = async ({ stop }) => {
       await stop()
       return { release: () => {}, keptOldAccount: scenario === 'kept' }
@@ -145,16 +147,24 @@ it.each([
       return true
     }
     const gate = Promise.withResolvers<void>()
-    const activity = runtime['getAgentPromptActivity'].bind(runtime)
-    Object.assign(runtime, {
-      getAgentPromptActivity: (handle: string, id: string) => ({
-        ...activity(handle, id),
+    const { agents, launches, screens, startupPrompts } = runtime.parts
+    const readActivity = AgentPromptActivities.prototype.read
+    vi.spyOn(AgentPromptActivities.prototype, 'read').mockImplementation(function (
+      this: AgentPromptActivities,
+      ...args
+    ) {
+      return {
+        ...readActivity.apply(this, args),
         workingSequence: scenario !== 'unconfirmed' && prompts.includes('\r') ? 1 : 0
-      }),
+      }
+    })
+    Object.assign(launches, {
       resolveMobileSessionResumeCommand: () => ({
         command: `${agent} --resume ${SESSION_ID}`,
         launchAgent: agent
-      }),
+      })
+    })
+    Object.assign(screens, {
       captureAgentRestartHistorySeed: async () => {
         if (scenario === 'history throws') {
           throw new Error('history')
@@ -164,14 +174,18 @@ it.each([
         }
         phase = final
         if (scenario === 'lost assignment') {
-          db.completeDispatch(id!)
+          db.dispatchCompletion.completeDispatch(id!)
         }
         return { busy: scenario === 'history' }
-      },
+      }
+    })
+    Object.assign(startupPrompts, {
       waitForFreshWorkerComposer: async () => ({
         satisfied: scenario !== 'dialog',
         status: scenario === 'dialog' ? 'blocked' : 'ready'
-      }),
+      })
+    })
+    Object.assign(agents, {
       readLaunchedAgentForeground: async () => {
         if (scenario === 'new input') {
           runtime.terminalRunFacts.recordInput('new', 'driving', 'my draft')
@@ -190,7 +204,7 @@ it.each([
     }
     if (scenario === 'restarting') {
       const key = paneStartKey({ worktreeId: WORKTREE_ID, leafId: LEAF_ID })
-      runtime['agentPaneRestartsByPaneKey'].add(key)
+      runtime.parts.restarts.paneRestartAdmission.restarting.add(key)
     }
     const offer = await inspectManualPaneMove({
       runtime,
@@ -260,12 +274,12 @@ it.each([
         : []
     )
     if (scenario.startsWith('reassigned')) {
-      const claims = runtime['agentSessionResumeClaims']
+      const claims = runtime.parts.resume.agentSessionResumeClaims
       const retry = claims.claim({ agent, providerSession: pane.session }, SECOND_PANE_KEY)
       expect(!!retry).toBe(scenario === 'reassigned before spawn')
     }
     if (scenario === 'failed create') {
-      const claims = runtime['agentSessionResumeClaims']
+      const claims = runtime.parts.resume.agentSessionResumeClaims
       expect(claims.claim({ agent, providerSession: pane.session }, SECOND_PANE_KEY)).toBeNull()
       await runtime.ensureRestoredPaneStarted({
         worktreeId: WORKTREE_ID,
@@ -277,10 +291,10 @@ it.each([
     if (id) {
       expect(runtime.restartResume.isHeld(id)).toBe(false)
       if (scenario === 'new input') {
-        runtime['_orchestrationDb']?.close()
+        runtime.parts.orchestration.orchestrationDatabase.current?.close()
       }
       if (stage === 'moved') {
-        const dispatch = db.getDispatchContextById(id)!
+        const dispatch = db.dispatches.getDispatchContextById(id)!
         expect(dispatch.process_incarnation).toBe('new:inc')
         const reports = db.db.prepare('SELECT id FROM messages WHERE from_handle = ?')
         expect(reports.all(dispatch.assignee_handle)).toHaveLength(

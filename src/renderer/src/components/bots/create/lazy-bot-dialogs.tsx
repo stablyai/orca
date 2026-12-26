@@ -20,7 +20,7 @@ import {
 } from './bot-dialog-layout'
 import type { Bot } from '#shared/bot-types'
 import type { BotAppsStep } from '../apps/BotAppsCatalog'
-import type { BotGroupMembersDialog } from '../BotGroupMembersDialog'
+import type { BotGroupMembersDialog } from '../groups/BotGroupMembersDialog'
 import type { AddConnectorDialogBody } from '../connectors/AddConnectorDialog'
 
 const NewBot = lazyWithPreload(
@@ -33,7 +33,7 @@ const ImportBot = lazyWithPreload(
 )
 const GroupMembers = lazyWithPreload(
   () =>
-    import('../BotGroupMembersDialog').then((module) => ({
+    import('../groups/BotGroupMembersDialog').then((module) => ({
       default: module.BotGroupMembersDialog
     })),
   { reloadKey: 'bot-group-members-dialog' }

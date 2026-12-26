@@ -39,6 +39,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     nested: ['advanced', 'dev']
   },
   {
+    id: 'appearance',
+    group: 'top',
+    titleKey: 'settings.pages.appearance',
+    titleDefault: 'Appearance',
+    members: ['appearance']
+  },
+  {
     id: 'plugins',
     group: 'top',
     titleKey: 'settings.pages.plugins',
@@ -149,13 +156,6 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     titleKey: 'settings.pages.gitReview',
     titleDefault: 'Git & review',
     members: ['git']
-  },
-  {
-    id: 'appearance',
-    group: 'app',
-    titleKey: 'settings.pages.appearance',
-    titleDefault: 'Appearance',
-    members: ['appearance']
   },
   {
     id: 'notifications',

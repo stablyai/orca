@@ -2,8 +2,8 @@ import type { AgentJournalItemBody } from '../../../shared/agent-session/journal
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import type { BotActingTurnLookups } from '../access/bot-request-asker'
-import { mailIdsOf } from '../bot-turn-window'
-import { readNewestBotActingTurn } from '../bot-acting-turn-read'
+import { mailIdsOf } from '../turns/bot-turn-window'
+import { readNewestBotActingTurn } from '../turns/bot-acting-turn-read'
 
 /** The bot requests a turn answered, as its provider recorded them (journalTurnAnsweredMessages):
  *  its opener and the sends it steered in, never one the host only scoped to it. None when the

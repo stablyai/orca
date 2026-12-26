@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type * as BotChatSession from '../../../bots/bot-chat-session'
+import type * as BotChatSession from '../../../bots/chats/bot-chat-session'
 import type { RpcContext } from '../core'
 import { BOT_OFFER_ANSWER_METHOD } from './bots-offer-answer'
 
@@ -48,7 +48,7 @@ vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-r
 }))
 
 // The real bot chat send, over the host above.
-vi.mock('../../../bots/bot-chat-session', async (actual) => {
+vi.mock('../../../bots/chats/bot-chat-session', async (actual) => {
   const real = await actual<typeof BotChatSession>()
   return {
     ...real,
