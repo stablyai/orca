@@ -1,5 +1,5 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -128,6 +128,7 @@ export async function startRemoteOwnedWorker(
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
   const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
     runtime,
+    runtime.parts.projects,
     params.worktree,
     params.from,
     ctx.orchestrationCaller

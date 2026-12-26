@@ -1,4 +1,7 @@
-import type { ClientHostedPageObservation } from '../../construction/runtime-identity-state'
+import type { MobileSessionTabSubscription } from '../../construction/mobile-session-tab-subscription'
+
+/** Who reads a page list: a subscription, or one reply. */
+export type ClientHostedPageObservation = MobileSessionTabSubscription | symbol
 export const DEFAULT_CLIENT_HOSTED_RECONCILIATION_WINDOW_MS = 45_000
 
 /** A client with no paired-device identity, which no host attach can ever speak for. */

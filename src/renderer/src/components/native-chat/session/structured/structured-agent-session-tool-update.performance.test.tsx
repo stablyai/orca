@@ -16,7 +16,7 @@ import {
   countIo,
   expectIoAtScale
 } from '../../../../../../shared/testing/operation-count.test-support'
-import * as desktopProjection from '../../conversation/projection/structured-agent-session-message-projection'
+import * as desktopProjection from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
 const scanProbe = vi.hoisted(() => ({

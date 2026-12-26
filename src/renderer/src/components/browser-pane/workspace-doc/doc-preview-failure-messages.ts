@@ -68,16 +68,12 @@ export function docPreviewDownloadBlockedNotice(t: Translate = translate): strin
 }
 
 export function docPreviewNotices(
-  isUnavailable: boolean,
   downloadBlocked: boolean,
   assetFailures: DocPreviewFileFailure[],
   t?: Translate
 ): string[] {
-  // Nothing rendered on an unavailable preview, so a notice strip would be a footnote on a blank page.
-  return isUnavailable
-    ? []
-    : [
-        downloadBlocked ? docPreviewDownloadBlockedNotice(t) : null,
-        docPreviewAssetNotice(assetFailures, t)
-      ].filter((notice): notice is string => notice !== null)
+  return [
+    downloadBlocked ? docPreviewDownloadBlockedNotice(t) : null,
+    docPreviewAssetNotice(assetFailures, t)
+  ].filter((notice): notice is string => notice !== null)
 }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -30,7 +30,7 @@ const target = (worktreeId: string): WorkspaceSleepTarget => ({
   chatHosts: []
 })
 
-async function coordinator(opts: { ownsVm?: boolean } = {}) {
+async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean } = {}) {
   const { WorkspaceSleepCoordinator } = await import('./workspace-sleep-runtime')
   const log: string[] = []
   const lifecycle = new WorkspaceLifecycleQueue()
@@ -58,21 +58,34 @@ async function coordinator(opts: { ownsVm?: boolean } = {}) {
       await lookup.promise
       return { id: selector.slice(3), repoId: 'repo-1' }
     },
-    listTerminals: async () => [],
-    sleepTerminalsForWorktree: async (selector) => {
-      log.push(`stop ${selector.slice(3)}`)
-      return { ...stopped, postStopVerified: true }
+    listTerminals: async () => {
+      if (opts.silentHost?.()) {
+        throw new Error('terminal_liveness_unavailable')
+      }
+      return []
     },
     ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
-    notifyWorkspaceSleep: () => {},
-    wakeRecordsForWorktree: () => [],
-    resumeSleptWorkspaceAgents: async (worktreeId) => {
-      log.push(`wake ${worktreeId}`)
-    },
-    ensureRestoredPaneStarted: async () => null,
-    wakeWindowHibernatedAgents: () => {}
+    notifyWorkspaceSleep: () => {}
   }
-  const sleeps = new WorkspaceSleepCoordinator(runtime)
+  const sleeps = new WorkspaceSleepCoordinator(runtime, {
+    restoredPanes: { ensureRestoredPaneStarted: async () => null },
+    stops: {
+      sleepTerminalsForWorktree: async (selector) => {
+        if (selector === `id:${A}` && opts.silentHost?.()) {
+          throw new Error('terminal_liveness_unavailable')
+        }
+        log.push(`stop ${selector.slice(3)}`)
+        return { ...stopped, postStopVerified: true }
+      }
+    },
+    resume: {
+      wakeRecordsForWorktree: () => [],
+      resumeSleptWorkspaceAgents: async (worktreeId) => {
+        log.push(`wake ${worktreeId}`)
+      },
+      wakeWindowHibernatedAgents: () => {}
+    }
+  })
   /** Holds a workspace's queue with an earlier command until released. */
   const holdQueue = (worktreeId: string) => {
     const hold = deferred()
@@ -180,5 +193,30 @@ describe('WorkspaceSleepCoordinator admission', () => {
     // Vitest may report a rejected mocked load under its own message.
     expect(String(rejection)).toMatch(/chunk_load_failed|mocking a module/)
     expect(lifecycle.hints()).toEqual({})
+  })
+  it('fails a project move, and never stops the workspace later, while its queue stays paused', async () => {
+    load.resolve()
+    let silent = true
+    const { sleeps, log, lifecycle } = await coordinator({ silentHost: () => silent })
+    const sleepForMove = (projectMovePauseId: string) =>
+      sleeps.sleep({ targets: [target(A), target(B)], projectMovePauseId })
+    // The first attempt gets no answer about A's terminals, which pauses A's queue.
+    await sleepForMove('attempt-1')
+    log.length = 0
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => void vi.useRealTimers())
+
+    const retried = vi.fn()
+    void sleepForMove('attempt-2').then(retried)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(retried).toHaveBeenCalledWith([
+      expect.objectContaining({ worktreeId: A, failure: 'workspace_sleep_turn_timeout' }),
+      expect.not.objectContaining({ failure: expect.anything() })
+    ])
+
+    silent = false
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(lifecycle.hints()).toEqual({})
+    expect(log).toEqual([`stop ${B}`])
   })
 })

@@ -15,7 +15,10 @@ import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-work
 import { errorMessage } from '../../shared/errors/error-message'
 import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-download-claims'
-import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
+import type {
+  ClientDownloadClaimant,
+  BufferedClientDownloadClaim
+} from '../runtime/browser/downloads/client-download-claims'
 import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
 
@@ -198,7 +201,7 @@ export function googleSetupClientDownloadClaimant(
       maxBytes: GOOGLE_CLIENT_FILE_MAX_BYTES,
       // The desktop shows where it went; the key itself is never saved in the workspace.
       label: GOOGLE_SETUP_DOWNLOAD_LABEL,
-      take: (download) => {
+      take: (download: Parameters<BufferedClientDownloadClaim['take']>[0]) => {
         const file: KeyFile = {
           read: async () => ('bytes' in download ? download.bytes.toString('utf8') : null),
           remove: async () => {}

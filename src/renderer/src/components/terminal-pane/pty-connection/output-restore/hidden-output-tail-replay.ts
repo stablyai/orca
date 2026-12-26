@@ -6,7 +6,10 @@ import { isXtermInstanceDisposed } from '@/lib/pane-manager/terminal-output/xter
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
 import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
-import { isPaneReplaying, waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
+import {
+  isPaneReplaying,
+  waitForTerminalReplayWritesParsed
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -40,7 +43,7 @@ export type HiddenOutputTailReplaySession = PaneSessionBase &
     | 'isForegroundRestoreBackpressureContext'
     | 'hiddenRendererStateDirty'
     | 'hiddenStartupRendererQueryPending'
-    | 'deferredReattachLiveData'
+    | 'reattachDeferral'
     | 'pendingReplayData'
     | 'shouldProtectNativeWindowsSynchronizedOutput'
     | 'synchronizedForegroundOutputActive'
@@ -66,7 +69,7 @@ function canContinueFromHiddenTail(
     session.hiddenRendererStateDirty ||
     session.hiddenStartupRendererQueryPending ||
     hasHiddenGraphicsOutputGap(session.transport, ptyId) ||
-    session.deferredReattachLiveData !== null ||
+    session.reattachDeferral.active ||
     session.pendingReplayData !== null ||
     isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) ||
     isTerminalWritePipelineCertifiedDead(terminal) ||

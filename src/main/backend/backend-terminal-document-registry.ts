@@ -13,6 +13,7 @@ import type {
   PtyWindowDeliverySlot,
   MainHeldPtyInputSegment
 } from '../ipc/pty/delivery/pty-window-holder'
+import type { BackendAdoptedPtys } from './backend-adopted-ptys'
 import type { WindowOwnershipPtyPort } from '../runtime/window-ownership/window-ownership-ports'
 
 type Entry = {
@@ -26,7 +27,10 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
   private readonly windowsByKey = new Map<string, Entry>()
   private readonly bySender = new Map<number, Entry>()
 
-  constructor(private readonly session: PtyIpcSession) {
+  constructor(
+    private readonly session: PtyIpcSession,
+    private readonly adopted?: BackendAdoptedPtys
+  ) {
     session.runtime?.setDesktopTerminalConsumerAvailable(false)
   }
 
@@ -71,6 +75,10 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       }
       holders.removeSlot(previous.slot)
     }
+    if (windowKey !== MAIN_WINDOW_KEY) {
+      this.session.runtime?.windowOwnership.syncWindowPtyHolders(windowKey)
+    }
+    this.adopted?.recordAll()
   }
 
   onRetire(binding: BackendDocumentBinding, reason: BackendDocumentRetirement['reason']): void {
@@ -122,6 +130,13 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     return slot?.webContents === sender ? slot.window : null
   }
 
+  isHeldBy(id: string, windowKey: string): boolean {
+    const entry = this.windowsByKey.get(windowKey)
+    return Boolean(
+      entry && !entry.retired && this.session.ptyWindowHolders.resolveLiveSlot(id) === entry.slot
+    )
+  }
+
   movePtyToWindow(
     id: string,
     key: string,
@@ -129,21 +144,25 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
   ): boolean {
     const opts = heldInput && heldInput.length > 0 ? { heldInput } : undefined
     const entry = this.windowsByKey.get(key)
-    if (entry && !entry.retired) {
-      return this.session.movePtyToWindow(id, entry.slot.window, opts)
+    const moved =
+      entry && !entry.retired
+        ? this.session.movePtyToWindow(id, entry.slot.window, opts)
+        : key === MAIN_WINDOW_KEY &&
+          this.session.movePtyToWindow(id, null, { ...opts, allowUnheldFallback: true })
+    if (moved) {
+      this.adopted?.record(id)
     }
-    if (key === MAIN_WINDOW_KEY) {
-      return this.session.movePtyToWindow(id, null, { ...opts, allowUnheldFallback: true })
-    }
-    return false
+    return moved
   }
 
   bindPtyToWindow(id: string, key: string): void {
     this.movePtyToWindow(id, key)
   }
-
   clearPtyHolder(id: string): void {
     this.session.ptyWindowHolders.clearHolder(id)
+  }
+  onOwnersSettled(): void {
+    this.adopted?.noteWindowsSettled()
   }
 
   dispose(): void {

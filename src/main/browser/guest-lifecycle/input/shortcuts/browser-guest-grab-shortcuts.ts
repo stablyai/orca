@@ -3,7 +3,7 @@ import {
   GRAB_CHORD_POLICY,
   GRAB_CHORD_REPORT
 } from '../../../../../shared/browser/element-grab/browser-grab-native-keys'
-import { shortcutProducesText } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import { copyPageUrlNeedsGuestCheck } from './browser-guest-page-chords'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { getEffectiveKeybindingsForAction } from '../../../../../shared/keybindings/effective'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
@@ -200,7 +200,7 @@ class GrabChordSession {
       renderer.send('browser:grabModeToggle', browserTabId, 'copy')
     } else if (
       this.args.browserPage &&
-      shortcutProducesText(input, process.platform) &&
+      copyPageUrlNeedsGuestCheck(input) &&
       keybindingMatchesAction('browser.copyPageUrl', input, process.platform, keybindings)
     ) {
       renderer.send('ui:copyBrowserPageUrl', { browserPageId: browserTabId })

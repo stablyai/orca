@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, moved, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
+import type { WslMovePresence } from './wsl-move-orchestrator-ports'
 import { WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS } from './wsl-move-orchestrator-away'
 import { WSL_MOVE_ORCHESTRATOR_BACKOFF_MS } from './wsl-move-orchestrator-transitions'
 
@@ -53,6 +54,33 @@ describe("Stage 2's own moves", () => {
     expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })
 
+  it('wait for a relayed phone, reported the day a wait for the user was; Retry still moves', async () => {
+    let presence: WslMovePresence = 'active'
+    vi.mocked(ports.presence).mockImplementation(() => presence)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    presence = 'relayed-phone'
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    const waits = vi
+      .mocked(ports.track)
+      .mock.calls.flatMap(([, , , event]) => (event?.kind === 'away-wait' ? [event.presence] : []))
+    expect(waits).toEqual(['active', 'relayed-phone'])
+    expect(ports.prepareHost).not.toHaveBeenCalled()
+    expect(ports.start).not.toHaveBeenCalled()
+    await orchestrator.userAction('Ubuntu', 'retry')
+    await orchestrator.whenIdle()
+    expect(ports.start).toHaveBeenCalledTimes(1)
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
+  })
+
+  it('leave a move an interruption left in doubt to settle while a phone holds new ones', async () => {
+    vi.mocked(ports.presence).mockReturnValue('relayed-phone')
+    vi.mocked(ports.unsettledMove).mockReturnValue('in-doubt')
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.settleMove).toHaveBeenCalledTimes(1)
+    expect(ports.start).not.toHaveBeenCalled()
+  })
+
   it('sleep nothing when the user comes back while the window gathers its panes', async () => {
     away = true
     // The port asks just before the driver claims the run, after its wait on the window.
@@ -93,5 +121,40 @@ describe("Stage 2's own moves", () => {
     await orchestrator.trigger('Ubuntu', 'connect')
     await ports.advance(7 * DAY)
     expect(ports.start).toHaveBeenCalledTimes(3)
+  })
+
+  it('try a first undone pause again after 2 minutes, a later one after 6 hours', async () => {
+    away = true
+    vi.mocked(ports.start).mockResolvedValue(pauseFailed)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(2 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(2)
+    expect(orchestrator.list()[0]?.attempts).toBe(2)
+    await ports.advance(2 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(2)
+    await ports.advance(6 * 60 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(3)
+  })
+
+  it('wait half an hour after a run that threw once it had paused: nothing proves it undone', async () => {
+    away = true
+    vi.mocked(ports.start).mockResolvedValue({ ...pauseFailed, detail: 'threw-after-pause' })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(2 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('look again every minute while a terminal is still starting, and spend no attempt', async () => {
+    away = true
+    vi.mocked(ports.start).mockResolvedValue({
+      outcome: 'refused',
+      code: 'wsl_move_terminals_blocked',
+      blockers: [{ kind: 'unverifiable', ids: ['repo-1::/r'], actions: ['wait'] }]
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(60_000)
+    await ports.advance(60_000)
+    expect(ports.start).toHaveBeenCalledTimes(3)
+    expect(orchestrator.list()[0]?.attempts).toBe(0)
   })
 })

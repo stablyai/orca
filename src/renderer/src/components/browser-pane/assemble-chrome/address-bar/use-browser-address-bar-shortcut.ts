@@ -1,4 +1,4 @@
-import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import { useEffect, useEffectEvent } from 'react'
 import { translate } from '@/i18n/i18n'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
@@ -7,11 +7,12 @@ import { getLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-reg
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import {
   shortcutProducesText,
   textInputOwnsComposition
-} from '../../../../../../shared/keybindings/text-input-shortcut-policy'
+} from '#shared/keybindings/text-input-shortcut-policy'
 import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
 import { isEditableKeyboardTarget } from '../../host-guest/input/browser-keyboard'
 import { browserChromeShortcutOwnsEvent } from '../../describe-page/browser-overlay-shortcut-target'
@@ -25,7 +26,7 @@ export function useBrowserAddressBarShortcut({
   chromeShortcutScope,
   focusAddressBarNow
 }: {
-  browserTab: Pick<BrowserPage, 'id' | 'url' | 'loading'>
+  browserTab: Pick<BrowserPage, 'id' | 'url' | 'loading' | 'loadError'>
   flashFeedback: (label: string) => void
   isActive: boolean
   workspaceId: string
@@ -36,9 +37,12 @@ export function useBrowserAddressBarShortcut({
   const keybindings = useAppStoreKey('keybindings')
 
   const copyPageUrl = useEffectEvent(async () => {
-    // The live URL still belongs to the previous document until navigation commits.
+    // Until navigation commits, the live URL can still belong to the previous page.
+    const { loading, loadError } = browserTab
     const url = toDisplayUrl(
-      browserTab.loading ? browserTab.url : (getLiveBrowserUrl(browserTabId) ?? browserTab.url)
+      loading || loadError
+        ? (loadError?.validatedUrl ?? browserTab.url)
+        : (getLiveBrowserUrl(browserTabId) ?? browserTab.url)
     )
     if (url && (await copyLinkText(url))) {
       flashFeedback(translate('components.native-chat.webhookSetup.copiedReceipt', '✓ URL copied'))
@@ -85,7 +89,8 @@ export function useBrowserAddressBarShortcut({
         }
         const target = event.target
         if (
-          shortcutProducesText(event, shortcutPlatform) &&
+          (shortcutProducesText(event, shortcutPlatform) ||
+            keybindingMatchesInput('Mod+C', event, shortcutPlatform)) &&
           (isEditableKeyboardTarget(target) ||
             (target instanceof Element && target.matches(BROWSER_KEYBOARD_PROXY_SELECTOR)))
         ) {

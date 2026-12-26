@@ -15,7 +15,7 @@ import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/pr
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
+import { antigravityOrcaHomeFolder } from '../../antigravity/orca-home/antigravity-agy-orca-home'
 import { inSessionFileTurn } from '../../hermes/hermes-session-file-queue'
 import { isRemovableOrcaSessionFile, normalizeHomePath } from './agent-home-session-file-ownership'
 import type {

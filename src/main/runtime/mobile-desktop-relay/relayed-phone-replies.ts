@@ -153,7 +153,7 @@ export class RelayedPhoneReplies {
     this.finishHooks.set(requestId, hook)
   }
 
-  takeOpenRequests(): [string, { redemption?: RelayRedemption }][] {
+  takeOpenRequests(): [string, { redemption?: RelayRedemption; method?: string }][] {
     const requests = [...this.openRequests].filter(([, open]) => !open.swallow)
     for (const open of this.openRequests.values()) {
       open.cancel?.()

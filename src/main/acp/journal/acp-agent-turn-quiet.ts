@@ -17,7 +17,8 @@ type AcpAgentTurnLane = {
   sessionLost?(error: Error): void
 }
 
-/** Unprompted agent work has no end of its own; quiet, Stop or the next send ends it. */
+/** Unprompted agent work rarely reports its end (`usageEndsAgentTurn`); else quiet, Stop or the
+ *  next send ends it. */
 export class AcpAgentTurnQuiet {
   private timer: ReturnType<typeof setTimeout> | null = null
   private asking = false
@@ -79,6 +80,13 @@ export class AcpAgentTurnQuiet {
       this.lane.agentTurnEnded?.()
     }
     return events.length > 0
+  }
+
+  /** The agent reported its own turn over. */
+  finish(): void {
+    if (this.end()) {
+      this.retireLostSession()
+    }
   }
 
   /** When the agent's own turn reported session loss, end that turn and retire the child so no

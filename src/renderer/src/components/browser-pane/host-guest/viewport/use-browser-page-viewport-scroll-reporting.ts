@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { readBrowserPageViewportScrollState } from './browser-page-viewport'
+import { readBrowserPageViewportScrollState } from '@/lib/browser/guest/browser-page-viewport'
 
 export function useBrowserPageViewportScrollReporting(
   browserPageId: string,

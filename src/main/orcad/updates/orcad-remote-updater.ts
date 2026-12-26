@@ -44,8 +44,6 @@ import {
   watchOrcadEmergencyFloor
 } from './orcad-update-team-policy'
 
-export type { OrcadRemoteUpdaterController } from './orcad-remote-updater-eligibility'
-
 const ADVERTISES_CAPABILITY = true
 const INSTALL_SHUTDOWN_DELAY_MS = 150
 const SUPPORT: RemoteServerUpdateSupport = {

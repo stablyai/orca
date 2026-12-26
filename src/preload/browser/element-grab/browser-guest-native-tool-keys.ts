@@ -158,9 +158,10 @@ export function installBrowserGuestNativeToolKeys(port: {
         }
         const matchesInput = (binding: string): boolean =>
           keybindingMatchesInput(binding, input, currentChord.platform)
-        // Why: the grab chord is Copy, so a page text selection keeps it; other shortcuts do not need the selection.
+        // Native Copy keeps the selection even when rebound to Copy Page URL.
         if (
-          currentChord.outsideFieldBindings.some(matchesInput) ||
+          (currentChord.outsideFieldBindings.some(matchesInput) &&
+            (!matchesInput('Mod+C') || window.getSelection()?.isCollapsed !== false)) ||
           (currentChord.grabBindings.some(matchesInput) && !pageHasTextSelection())
         ) {
           event.preventDefault()

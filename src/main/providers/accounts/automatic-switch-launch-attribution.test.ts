@@ -12,7 +12,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { cutCooldownResetAt } from '../../../shared/settings/host-owned-settings'
-import { antigravityBillingAccountId } from '../../antigravity/agy-usage-limit-accounts'
+import { antigravityBillingAccountId } from '../../antigravity/accounts/agy-usage-limit-accounts'
 import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
 import { CODEX_STRUCTURED_AGENT } from '../../codex/structured/launch/codex-structured-agent-definition'
 import { codexRunAccount } from '../../codex/structured/launch/codex-structured-launch-resolution'
@@ -302,7 +302,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
             relay: {
               reattached: true,
               ownServer: true,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -319,7 +319,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
               reattached: false,
               rebuilt: true,
               ownServer: false,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -356,7 +356,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
               reattached: false,
               rebuilt: true,
               ownServer: false,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -369,7 +369,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
             relay: {
               reattached: true,
               ownServer: false,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }

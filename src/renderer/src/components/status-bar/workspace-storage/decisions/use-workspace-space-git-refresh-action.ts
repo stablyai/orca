@@ -78,7 +78,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
             return
           }
           const nextStatus = new Map(gitStatusByWorktreeIdentityRef.current)
-          nextStatus.set(identity, status.entries)
+          nextStatus.set(identity, status)
           gitStatusByWorktreeIdentityRef.current = nextStatus
           setGitStatusByWorktreeIdentity(nextStatus)
           setGitRefreshStateByWorktreeId((current) => ({

@@ -84,7 +84,7 @@ export class OrchestrationMailboxPointerHolds {
     }
     if (
       hold.processIncarnation !== this.deps.resolveSubmitTarget(ptyId)?.processIncarnation ||
-      !this.deps.getDb()?.areUnreadMessages(mailboxHandle, hold.messageIds)
+      !this.deps.getDb()?.inbox.areUnreadMessages(mailboxHandle, hold.messageIds)
     ) {
       this.drop(ptyId, mailboxHandle)
       return undefined

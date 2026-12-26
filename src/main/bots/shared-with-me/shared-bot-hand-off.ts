@@ -3,7 +3,7 @@
 import type { ConnectorFailure } from '../../connector-cloud/connector-cloud-request'
 import nacl from 'tweetnacl'
 import { MAX_HELD_MESSAGE_CHARS } from '../../../shared/connector-share-contract'
-import { sealBotTeamShareHeldMessage } from '../../../shared/bots/bot-team-share-seal'
+import { sealBotTeamShareHeldMessage } from '../../../shared/bots/sharing/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { SharedBotHeldMessage, SharedBotHostEntry } from './shared-bot-host-store'
 import type { SharedBotsCloud } from './shared-bots-cloud'

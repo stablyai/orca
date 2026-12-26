@@ -30,7 +30,7 @@ export class LocalChatTabs {
     const host = getStructuredAgentSessionHost()
     if ('open' in change) {
       return (
-        !!host?.isSessionTabVisible(change.open.sessionId) &&
+        !!host?.tabs.isSessionTabVisible(change.open.sessionId) &&
         chatTabId(change.open.sessionId) === change.open.tabId
       )
     }

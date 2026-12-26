@@ -31,6 +31,7 @@ import {
   REMOTE_STAGE_PREFIX,
   STAGE_MUTEX_BUSY_EXIT_CODE
 } from './orcad-remote-stage-commands'
+import { uploadPackedOrcadSlot, type PackedSlotSource } from './orcad-packed-slot-upload'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { ORCAD_INSTALL_MODEL, type RemoteInstallModel } from './remote-install-model'
@@ -92,6 +93,7 @@ type PublishOptions = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   localOrcadDir: string
+  packed?: PackedSlotSource
   remoteDir: string
   target: NodeRuntimeTarget
   installModel: RemoteInstallModel
@@ -194,7 +196,7 @@ export async function publishStagedRemotePosixInstall(options: PublishOptions): 
       owner
     )
     // WSL payloads never cross a network, and macOS hosts keep the plain upload.
-    const mayReuse = host.os === 'linux' && !conn.uploadPrivatePayload
+    const mayReuse = host.os === 'linux' && !conn.uploadPrivatePayload && !options.packed
     const prepared = await execWithStealMutexRetry(
       conn,
       mayReuse ? `${prepare}; ${listNewestOtherSlotStatement(remoteDir)}` : prepare,
@@ -202,10 +204,13 @@ export async function publishStagedRemotePosixInstall(options: PublishOptions): 
     )
     stageCreated = true
     const payload = conn.uploadPrivatePayload ? joinRemotePath(host, stageDir, 'payload') : stageDir
+    const { packed } = options
     const upload = (localDir: string): Promise<void> =>
-      conn.uploadPrivatePayload
-        ? conn.uploadPrivatePayload(localDir, payload, signal)
-        : uploadRemoteInstallDirectory(conn, localDir, payload, host, { signal })
+      packed
+        ? uploadPackedOrcadSlot({ conn, host, source: packed, stageDir: payload, signal })
+        : conn.uploadPrivatePayload
+          ? conn.uploadPrivatePayload(localDir, payload, signal)
+          : uploadRemoteInstallDirectory(conn, localDir, payload, host, { signal })
     const installedSlot = mayReuse ? parseNewestOtherSlot(prepared) : null
     await (installedSlot
       ? uploadReusingInstalledSlot({

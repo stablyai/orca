@@ -9,9 +9,9 @@ import {
 } from '../discovery/wsl-user-act-scope'
 import {
   noteWslDistroWoken,
-  noteWslDistrosRunning,
   wasWslDistroMayHaveStoppedSince
 } from '../discovery/wsl-background-distro-gate'
+import { releaseWslDistroWorkAfterAct } from '../discovery/wsl-distro-act-release'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
   recheckWslMappedDriveFromGate,
@@ -153,9 +153,7 @@ export function noteWslDistroWokenForPath(
   const distros = wslDistrosForPath(path, wslDistro)
   for (const distro of distros) {
     noteWslDistroWoken(distro, actStartedAt)
-  }
-  if (distros.length > 0) {
-    noteWslDistrosRunning(distros)
+    releaseWslDistroWorkAfterAct(distro, actStartedAt)
   }
 }
 

@@ -19,11 +19,11 @@ import {
 } from '@/lib/pane-manager/terminal-input/terminal-linkifier-hover-reset'
 import { focusActivePane } from '../../input/focus/mounted-pane-focus'
 import { useAppStore } from '@/store/index'
-import { auditPaneWeightParity } from '../../render-health/terminal-render-desync-weight-probe'
+import { auditPaneWeightParity } from '@/lib/pane-manager/render-health/terminal-render-desync-weight-probe'
 import { flushDeferredPaneMetricOptionsIfMeasurable } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
-import { getWindowVisibilityState } from './stale-document-visibility-state'
+import { getWindowVisibilityState } from '@/lib/window-activity/stale-document-visibility-state'
 
 const VISIBLE_RESUME_FLUSH_CHARS = 256 * 1024
 const WINDOW_WAKE_FLUSH_CHARS = 64 * 1024

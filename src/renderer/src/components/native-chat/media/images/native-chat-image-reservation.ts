@@ -1,7 +1,7 @@
 import { getLocalImageCacheKey } from '@/components/editor/document-images/useLocalImageSrc'
 import { isGitHubUserAttachmentUrl } from '@/components/comment-markdown/comment-markdown-github-attachment-media'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
-import { setWithLRU } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import {
   classifyRemoteChatImageUrl,

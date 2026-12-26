@@ -12,9 +12,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
-
-export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
 
 const NO_PENDING_TABS: readonly React.ReactElement[] = []
 
