@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Globe } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useClientOnlyBrowserPlacement } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -14,7 +16,7 @@ import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'
 
-/** No guest exists here to retry; offer reopening on a capable server when hosting is unavailable or belongs to another desktop. */
+/** Reclaim a missing guest here or offer a new server page when the caller can create one. */
 export function ClientHostedBrowserUnavailableNotice({
   browserPageId,
   runtimeEnvironmentId,
@@ -31,22 +33,34 @@ export function ClientHostedBrowserUnavailableNotice({
   const t = useTranslate()
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
-  // Why: a runtime known to have no browser of its own (orcad) cannot take the page back.
-  const runtimeCanHostPage = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) => {
-    const capabilities = entry?.status?.capabilities
+  // An unprobed host can still offer server placement, but has no contact to reclaim yet.
+  const hostBrowser = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) => {
+    if (!entry) {
+      return 'unprobed'
+    }
+    const capabilities = entry.status?.capabilities
     return !capabilities || capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
+      ? 'available'
+      : 'browserless'
   })
+  const statusListed = hostBrowser !== 'unprobed'
+  const clientOnly = useClientOnlyBrowserPlacement(runtimeEnvironmentId)
+  const runtimeCanHostPage = !clientOnly && hostBrowser !== 'browserless'
   const ownHostClientId = readBrowserClientHostId()
   const onOtherDesktop = Boolean(
     placementHostClientId && ownHostClientId && placementHostClientId !== ownHostClientId
   )
-  // Reclaim hosting on mount too; a failed lease reconnect after contact returns has no later contact edge.
+  // A view's first status can arrive after mount. Subsequent offline-to-online transitions
+  // on paired hosts already reclaim through the runtime status store.
   useEffect(() => {
-    const state = useAppStore.getState()
-    if (!onOtherDesktop && readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status) {
-      void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
+    if (
+      statusListed &&
+      !onOtherDesktop &&
+      readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status
+    ) {
+      void ensureBrowserClientHostOnRuntimeContact(useAppStore.getState(), runtimeEnvironmentId)
     }
-  }, [onOtherDesktop, runtimeEnvironmentId])
+  }, [onOtherDesktop, runtimeEnvironmentId, statusListed])
   const teammateName = useViewedTeammateName(worktreeId)
   // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
   if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
@@ -68,7 +82,9 @@ export function ClientHostedBrowserUnavailableNotice({
             ? t('browser.clientHosted.runsOnServerTitle', 'This tab runs on your server')
             : t('browser.clientHosted.noBrowserTitle', 'Can’t open this tab here')}
         </div>
-        {!runtimeCanHostPage ? (
+        {clientOnly ? (
+          <RetryBrowserHost environmentId={runtimeEnvironmentId} />
+        ) : !runtimeCanHostPage ? (
           <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
             {t('browser.clientHosted.noBrowserBody', 'This server has no browser.')}
           </div>
@@ -107,5 +123,26 @@ export function ClientHostedBrowserUnavailableNotice({
         ) : null}
       </div>
     </div>
+  )
+}
+
+function RetryBrowserHost({ environmentId }: { environmentId: string }): React.JSX.Element {
+  const t = useTranslate()
+  const [pending, setPending] = useState(false)
+  return (
+    <Button
+      className="mt-4"
+      size="sm"
+      disabled={pending}
+      aria-busy={pending}
+      onClick={() => {
+        setPending(true)
+        void ensureBrowserClientHostOnRuntimeContact(useAppStore.getState(), environmentId).finally(
+          () => setPending(false)
+        )
+      }}
+    >
+      {t('common.retry', 'Retry')}
+    </Button>
   )
 }

@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import { useClientOnlyBrowserPlacement } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { moveBrowserPageAcrossDevices } from '../device-move/browser-page-device-move'
@@ -44,7 +45,8 @@ export function ReopenBrowserPageOnServerButton({
   variant?: 'default' | 'secondary'
   /** Off where the caveat already sits behind its own disclosure. */
   caveatTooltip?: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const clientOnly = useClientOnlyBrowserPlacement(environmentId)
   const t = useTranslate()
   const [pending, setPending] = useState(false)
   const [showPending, setShowPending] = useState(false)
@@ -90,6 +92,9 @@ export function ReopenBrowserPageOnServerButton({
       })
   }, [browserPageId, clearPendingTimer, environmentId, reopenUrl, worktreeId])
 
+  if (clientOnly) {
+    return null
+  }
   return (
     <Button
       size="sm"
