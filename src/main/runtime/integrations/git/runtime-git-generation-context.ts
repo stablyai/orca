@@ -1,13 +1,15 @@
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import type { getPullRequestDraftContext } from '../../../text-generation/pull-request-context'
+import type { getPullRequestDraftContext } from '../../../text-generation/pull-request-context/pull-request-context'
 import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '../../../../shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
 import type {
   SourceControlAiSettingsInput,
   ResolvedSourceControlAiGenerationParams
 } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import type { SourceControlAiOperation } from '../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { CommitMessageAgentRuntimeTarget } from '../../../text-generation/commit-message-agent-environment'
+import type { CommitMessageAgentRuntimeTarget } from '../../../text-generation/execution/commit-message-agent-environment'
 import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
 import type { PullRequestLinkedIssueMeta } from '../../../source-control/pull-request-linked-issue'
 import {
@@ -61,6 +63,17 @@ export function getRuntimeGitGenerationSettings(
   return mergedSettings
 }
 
+/** Discovery accepts folder workspaces that lack a repo row, so also detect Windows WSL UNC paths. */
+export function localWslDistroForModelDiscovery(target: RuntimeGitTarget): string | undefined {
+  if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return undefined
+  }
+  return (
+    localGitOptionsForTarget(target).wslDistro ??
+    (process.platform === 'win32' ? parseWslUncPath(target.worktree.path)?.distro : undefined)
+  )
+}
+
 export function localAgentRuntimeTargetForTarget(
   target: RuntimeGitTarget
 ): CommitMessageAgentRuntimeTarget {
@@ -102,6 +115,7 @@ export function linkedIssueMetaForTarget(
   return {
     linkedIssue: liveGitHubIssue === undefined ? target.worktree.linkedIssue : liveGitHubIssue,
     linkedGitLabIssue: target.worktree.linkedGitLabIssue,
-    linkedWorkItem: target.worktree.linkedWorkItem
+    linkedWorkItem: target.worktree.linkedWorkItem,
+    linkedItems: target.worktree.linkedItems
   }
 }

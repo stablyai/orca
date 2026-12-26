@@ -1,11 +1,10 @@
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { getWorkItemCountedTotalPages } from '../../../../../shared/work-items/work-item-pagination'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
-import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items-query-bounds'
-import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
+import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
+import { workItemsCacheKey } from '../cache/cache-identity'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,
   inflightWorkItemsRequests,
@@ -16,11 +15,12 @@ import {
   getGitHubWorkItemRequestContext,
   findGitHubWorkItemRepo,
   getGitHubWorkItemSourceCacheScope,
-  getGitHubSourceTarget
+  getGitHubSourceTarget,
+  getWorkItemsInflightKey
 } from './work-item-routing'
 
 export const createWorkItemCountActions = (
-  get: Parameters<StateCreator<AppState>>[1]
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'countWorkItemsAcrossRepos'> => ({
   countWorkItemsAcrossRepos: async (repos, query, perRepoLimit, options) => {
     if (isGitHubWorkItemsQueryTooLarge(query)) {
@@ -40,6 +40,9 @@ export const createWorkItemCountActions = (
     )
     const counts = await Promise.all(
       repos.map(async (r, index) => {
+        if (r.hostUnreachable) {
+          return undefined
+        }
         const requestState = get(),
           attempt = attempts[index]
         const requestContext = getGitHubWorkItemRequestContext(
@@ -60,7 +63,12 @@ export const createWorkItemCountActions = (
               : undefined,
           attempt.repo && githubTaskBinding(attempt.repo)
         )
-        const inflightKey = `${workItemsInflightRequestKey(cacheKey, requestContext.target)}::${attempt.binding ? requestState.githubTaskCache.bindingIdentity(attempt.binding) : ''}`
+        const inflightKey = getWorkItemsInflightKey(
+          requestState,
+          cacheKey,
+          requestContext.target,
+          attempt
+        )
         const discovery = () => inflightWorkItemsRequests.get(inflightKey)?.promise
         let count: number
         await acquireWorkItemSlot()
@@ -103,7 +111,7 @@ export const createWorkItemCountActions = (
       totalPages: getWorkItemCountedTotalPages(valid, perRepoLimit)
     }
     return attempts.every((attempt) => attempt.binding)
-      ? owner.answer(key, attempts, answer, query, perRepoLimit)
+      ? owner.answer(key, attempts, { answer, counts: valid, query, limit: perRepoLimit })
       : answer
   }
 })

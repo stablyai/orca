@@ -4,6 +4,7 @@ import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatTurnDiffs } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatTurnDiffFile } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 
 const messages: NativeChatMessage[] = [
   {
@@ -79,6 +80,52 @@ export const hideShown = defineFixture({
   }
 })
 
+const [greeting] = diff.files
+export const singleFile = defineFixture({
+  width: 560,
+  render: () => (
+    <NativeChatTurnDiffRollup
+      diff={{
+        files: [greeting],
+        added: greeting.added,
+        removed: greeting.removed,
+        truncated: false
+      }}
+    />
+  )
+})
+
+function mockFile(
+  path: string,
+  added: number,
+  removed: number,
+  deleted = false
+): NativeChatTurnDiffFile {
+  return { ...greeting, path, added, removed, deleted }
+}
+const manyFiles = [
+  mockFile('mobile/src/home/more/MobileHomeMoreTabSettingsSectionHeader.tsx', 134, 0),
+  mockFile('src/legacy/OldHomeTabs.tsx', 0, 58, true),
+  mockFile('mobile/src/i18n/locales/en.json', 4, 0),
+  ...Array.from({ length: 21 }, (_, index) =>
+    mockFile(`mobile/src/home/tabs/HomeTab${index + 1}.tsx`, 12 + index, index % 3)
+  )
+]
+const manyDiff = {
+  files: manyFiles,
+  added: manyFiles.reduce((sum, file) => sum + file.added, 0),
+  removed: manyFiles.reduce((sum, file) => sum + file.removed, 0),
+  truncated: false
+}
+export const twentyFourFiles = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={manyDiff} />
+})
+export const twentyFourFilesNarrow = defineFixture({
+  width: 320,
+  render: () => <NativeChatTurnDiffRollup diff={manyDiff} />
+})
+
 const session: NativeChatLiveSession = {
   messages,
   agent: 'claude',
@@ -106,8 +153,21 @@ export const completedTranscript = defineFixture({ width: 560, render: () => <Tr
 export const completedTranscriptOpened = defineFixture({
   width: 560,
   render: () => <Transcript />,
-  interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[title$="greeting.ts"]')?.click()
+  interact: async (frame) => {
+    const toggle = frame.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Show diff:"][aria-label$="greeting.ts"]'
+    )
+    if (!toggle) {
+      throw new Error('The greeting.ts diff toggle is missing')
+    }
+    toggle.click()
+    const deadline = performance.now() + 3000
+    while (toggle.getAttribute('aria-expanded') !== 'true') {
+      if (performance.now() > deadline) {
+        throw new Error('The greeting.ts diff never expanded')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
   }
 })
 export const liveTranscript = defineFixture({ width: 560, render: () => <Transcript working /> })

@@ -14,13 +14,16 @@ import {
 import type {
   AgentSessionOperationOutcome,
   AgentSessionOperationRefusalCode
-} from '../../../../../shared/agent-session/lifecycle/agent-session-operation-ledger'
+} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { resolveAgentSessionReplayOutcome } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-replay-outcome'
-import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
+import type {
+  TerminalSpawnDispatch,
+  WorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
-import { rpcCallerOperationKey } from '../../rpc-caller-identity'
+import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { agentLaunchFailureMessage } from './agent-launch-failure-code'
-import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch-params'
+import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 
 /** Partition the ledger by transport-proven caller; an unnamed caller gets no replay safety or shared namespace. */
 export function agentLaunchOperationCallerKey(context: Pick<RpcContext, 'caller'>): string {
@@ -38,6 +41,7 @@ export type ReplaySafeLaunch = {
   attachOperationId: string
   callerKey: string
   terminalSpawn: TerminalSpawnDispatch
+  worktreeCreate: WorktreeCreateRefusal
   /** Queue provisional surface/prompt recording without awaiting it; ordered ledger transactions keep final settlement after it. */
   recordSurface: (provisional: AgentLaunchResult) => void
 }
@@ -177,14 +181,12 @@ export async function admitAgentLaunchOperation(
   const callerKey = agentLaunchOperationCallerKey(context)
   // The ledger alone: admitting a terminal launch has no use for the chat host.
   const store = await context.runtime.openAgentSessionRecordStore()
-  const { decision: admitted, claim } = await store.admitAndClaimOperation(
-    { callerKey, operationId, fingerprint, now },
-    // A fresh row, or a replayed one no one has answered yet, leaves the right to run open.
-    (decision) =>
-      decision.decision === 'admit' ||
-      (decision.decision === 'replay' &&
-        answerFromRecordedRow(operationId, decision.row.outcome) === null)
-  )
+  const { decision: admitted, claim } = await store.admitAndClaimOperation({
+    callerKey,
+    operationId,
+    fingerprint,
+    now
+  })
   if (admitted.decision === 'refused') {
     return refusal(operationId, admitted.code, `was refused: ${admitted.code}`)
   }

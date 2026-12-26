@@ -1,14 +1,14 @@
-import type { Repo } from '../../../../shared/repo-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
   GhAccountBindingInventory,
   GhAccountBindingValidationResult
-} from '../../../../shared/github/auth-types'
+} from '../../../../shared/github/accounts/auth-types'
 import {
   type GhAccountBinding,
   ghAccountBindingsEqual
-} from '../../../../shared/github/account-binding'
+} from '../../../../shared/github/accounts/account-binding'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const LOCAL_GH_ACCOUNT_IPC_TIMEOUT_MS = 30_000
 
@@ -37,7 +37,7 @@ export function listRepositoryGhBindableAccounts(
   options: { refreshCapability?: boolean } = {}
 ): Promise<GhAccountBindingInventory> {
   if (runtimeTarget.kind === 'environment') {
-    return callRuntimeRpc<GhAccountBindingInventory>(
+    return callRuntimeRpc(
       runtimeTarget,
       'github.listBindableAccounts',
       { repo: repo.id, refreshCapability: options.refreshCapability },
@@ -61,7 +61,7 @@ export function validateRepositoryGhAccountBinding(
   binding: GhAccountBinding
 ): Promise<GhAccountBindingValidationResult> {
   if (runtimeTarget.kind === 'environment') {
-    return callRuntimeRpc<GhAccountBindingValidationResult>(
+    return callRuntimeRpc(
       runtimeTarget,
       'github.validateAccountBinding',
       { repo: repo.id, host: binding.host, user: binding.user },

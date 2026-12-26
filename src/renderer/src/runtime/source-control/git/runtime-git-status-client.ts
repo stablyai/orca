@@ -3,13 +3,16 @@ import type {
   GitHistoryOptions,
   GitHistoryResult
 } from '../../../../../shared/git/history/git-history-types'
+import { GIT_CHECK_IGNORE_RPC_PATH_LIMIT } from '../../../../../shared/git/paths/git-check-ignore-stdio'
 import type { GitMutationInFlight } from '../../../../../shared/git/commands/git-mutation-in-flight'
 import type {
   GitConflictOperation,
   GitStagingArea,
   GitStatusResult
 } from '../../../../../shared/git/status/git-status-types'
+import type { WorktreeAtRiskLocalFiles } from '../../../../../shared/worktree/removal/at-risk-local-files'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
+import { captureRuntimeTargetPairing } from '../../rpc/environment-revisions/runtime-target-pairing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -19,6 +22,7 @@ export async function getRuntimeGitStatus(
     admissionTier?: 'interactive' | 'status' | 'background'
     includeIgnored?: boolean
     includeLineStats?: boolean
+    includeUpstreamStatus?: boolean
     bypassEffectiveUpstreamNegativeCache?: boolean
     reuseLineStats?: boolean
     branchLineTotalMergeBase?: string
@@ -28,44 +32,37 @@ export async function getRuntimeGitStatus(
   }
 ): Promise<GitStatusResult> {
   const target = context.target
-  const includeIgnoredArgs = options?.includeIgnored ? { includeIgnored: true } : {}
-  const admissionTierArgs = options?.admissionTier ? { admissionTier: options.admissionTier } : {}
-  const includeLineStatsArgs =
-    options?.includeLineStats === false ? { includeLineStats: false } : {}
-  const upstreamCacheBypassArgs = options?.bypassEffectiveUpstreamNegativeCache
-    ? { bypassEffectiveUpstreamNegativeCache: true }
-    : {}
-  const lineStatsReuseArgs = options?.reuseLineStats ? { reuseLineStats: true } : {}
-  const branchLineTotalArgs = options?.branchLineTotalMergeBase
-    ? { branchLineTotalMergeBase: options.branchLineTotalMergeBase }
-    : {}
+  const commonArgs = {
+    ...(options?.admissionTier ? { admissionTier: options.admissionTier } : {}),
+    ...(options?.includeIgnored ? { includeIgnored: true } : {}),
+    ...(options?.includeLineStats === false ? { includeLineStats: false } : {}),
+    ...(options?.includeUpstreamStatus === false ? { includeUpstreamStatus: false } : {}),
+    ...(options?.bypassEffectiveUpstreamNegativeCache
+      ? { bypassEffectiveUpstreamNegativeCache: true }
+      : {}),
+    ...(options?.reuseLineStats ? { reuseLineStats: true } : {}),
+    ...(options?.branchLineTotalMergeBase
+      ? { branchLineTotalMergeBase: options.branchLineTotalMergeBase }
+      : {})
+  }
   if (target.kind === 'local' || !context.worktreeId) {
     return callLocalGitStatus(
       {
         worktreePath: resolveLocalWorktreePath(context),
         connectionId: context.connectionId,
-        ...admissionTierArgs,
-        ...includeIgnoredArgs,
-        ...includeLineStatsArgs,
-        ...upstreamCacheBypassArgs,
-        ...lineStatsReuseArgs,
-        ...branchLineTotalArgs,
+        ...commonArgs,
         ...(options?.wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
       },
       options?.signal
     )
   }
-  return callRuntimeRpc<GitStatusResult>(
+  return callRuntimeRpc(
     target,
     'git.status',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...admissionTierArgs,
-      ...includeIgnoredArgs,
-      ...includeLineStatsArgs,
-      ...upstreamCacheBypassArgs,
-      ...lineStatsReuseArgs,
-      ...branchLineTotalArgs
+      ...commonArgs,
+      ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
     },
     {
       timeoutMs: 15_000,
@@ -95,8 +92,8 @@ export async function setRuntimeGitStatusUpstreamRefWatch(
 
 let nextGitStatusRequestToken = 0
 
-function createGitStatusAbortError(): Error {
-  const error = new Error('Git status request aborted')
+function createGitRequestAbortError(): Error {
+  const error = new Error('Git request aborted')
   error.name = 'AbortError'
   return error
 }
@@ -109,7 +106,7 @@ async function callLocalGitStatus(
     return window.api.git.status(args)
   }
   if (signal.aborted) {
-    throw createGitStatusAbortError()
+    throw createGitRequestAbortError()
   }
   const requestToken = `git-status-${Date.now()}-${++nextGitStatusRequestToken}`
   const cancel = (): void => {
@@ -120,7 +117,7 @@ async function callLocalGitStatus(
     const status = await window.api.git.status({ ...args, requestToken })
     // Why: best-effort cancellation must not publish a late result as fresh.
     if (signal.aborted) {
-      throw createGitStatusAbortError()
+      throw createGitRequestAbortError()
     }
     return status
   } finally {
@@ -142,7 +139,7 @@ export async function getRuntimeGitSubmoduleStatus(
       area
     })
   }
-  return callRuntimeRpc<GitStatusResult>(
+  return callRuntimeRpc(
     target,
     'git.submoduleStatus',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), submodulePath, area },
@@ -152,7 +149,8 @@ export async function getRuntimeGitSubmoduleStatus(
 
 export async function getRuntimeGitIgnoredPaths(
   context: RuntimeGitContext,
-  paths: string[]
+  paths: string[],
+  signal?: AbortSignal
 ): Promise<string[]> {
   const target = context.target
   if (paths.length === 0) {
@@ -165,12 +163,76 @@ export async function getRuntimeGitIgnoredPaths(
       paths
     })
   }
-  return callRuntimeRpc<string[]>(
-    target,
-    'git.checkIgnored',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), paths },
-    { timeoutMs: 15_000 }
+  const worktree = toRuntimeWorktreeSelector(context.worktreeId)
+  const check = (batch: string[], owner = target) =>
+    callRuntimeRpc(
+      owner,
+      'git.checkIgnored',
+      { worktree, paths: batch },
+      { timeoutMs: 15_000, admissionSignal: signal }
+    )
+  const limit = GIT_CHECK_IGNORE_RPC_PATH_LIMIT
+  if (paths.length <= limit) {
+    return check(paths)
+  }
+
+  const pairing = captureRuntimeTargetPairing(target)
+  const ignored: string[] = []
+  // Start with the smallest batch so superseded refreshes send fewer paths.
+  const firstSize = paths.length % limit || limit
+  let start = 0
+  for (let end = firstSize; end <= paths.length; end += limit) {
+    const batch = await check(paths.slice(start, end), pairing.target)
+    ignored.push(...batch)
+    start = end
+  }
+  pairing.assertCurrent()
+  return ignored
+}
+
+export async function getRuntimeWorktreeAtRiskLocalFiles(
+  context: RuntimeGitContext,
+  signal?: AbortSignal
+): Promise<WorktreeAtRiskLocalFiles> {
+  if (context.target.kind === 'local' || !context.worktreeId) {
+    const args = {
+      worktreePath: resolveLocalWorktreePath(context),
+      connectionId: context.connectionId
+    }
+    return signal ? callLocalAtRiskLocalFiles(args, signal) : window.api.git.atRiskLocalFiles(args)
+  }
+  return callRuntimeRpc(
+    context.target,
+    'git.atRiskLocalFiles',
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
+    { timeoutMs: 15_000, ...(signal ? { signal } : {}) }
   )
+}
+
+let nextAtRiskLocalFilesRequestToken = 0
+
+async function callLocalAtRiskLocalFiles(
+  args: { worktreePath: string; connectionId?: string },
+  signal: AbortSignal
+): Promise<WorktreeAtRiskLocalFiles> {
+  if (signal.aborted) {
+    throw createGitRequestAbortError()
+  }
+  const requestToken = `git-at-risk-${Date.now()}-${++nextAtRiskLocalFilesRequestToken}`
+  // Why: a closed preview must stop main's queued git ls-files and file comparisons, not just drop the result.
+  const cancel = (): void => {
+    void window.api.git.cancelAtRiskLocalFiles({ requestToken }).catch(() => {})
+  }
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    const files = await window.api.git.atRiskLocalFiles({ ...args, requestToken })
+    if (signal.aborted) {
+      throw createGitRequestAbortError()
+    }
+    return files
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
 }
 
 export async function getRuntimeGitRefs(
@@ -194,7 +256,7 @@ export async function getRuntimeGitRefs(
 
 export async function getRuntimeGitHistory(
   context: RuntimeGitContext,
-  /** `wakeWslDistro`: Refresh, a user act that may start a stopped WSL distro. Local only. */
+  /** `wakeWslDistro`: Refresh, a user act that may start a stopped WSL distro. */
   { wakeWslDistro, ...options }: GitHistoryOptions & { wakeWslDistro?: boolean } = {}
 ): Promise<GitHistoryResult> {
   const target = context.target
@@ -206,16 +268,21 @@ export async function getRuntimeGitHistory(
       ...(wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
     })
   }
-  return callRuntimeRpc<GitHistoryResult>(
+  return callRuntimeRpc(
     target,
     'git.history',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...options },
+    {
+      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      ...options,
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+    },
     { timeoutMs: 15_000 }
   )
 }
 
 export async function getRuntimeGitConflictOperation(
-  context: RuntimeGitContext
+  context: RuntimeGitContext,
+  options?: { background?: boolean }
 ): Promise<GitConflictOperation> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -224,11 +291,11 @@ export async function getRuntimeGitConflictOperation(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitConflictOperation>(
+  return callRuntimeRpc(
     target,
     'git.conflictOperation',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, background: options?.background }
   )
 }
 
@@ -242,7 +309,7 @@ export async function getRuntimeGitMutationInFlight(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitMutationInFlight>(
+  return callRuntimeRpc(
     target,
     'git.mutationInFlight',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },

@@ -2,11 +2,11 @@ import { translate } from '@/i18n/i18n'
 import {
   CODE_HOST_FAILURE_COPY as EN,
   type CodeHostFailureCode
-} from '../../../../../shared/code-host-failure-copy'
+} from '../../../../../shared/source-control/code-host-failure-copy'
 import {
   REVIEW_START_POINT_FAILURE_COPY as START_EN,
   type ReviewStartPointFailureCode
-} from '../../../../../shared/review-start-point-failure-copy'
+} from '../../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
 
 // null = required detail missing; caller shows the host's English `error`.
 const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null> = {
@@ -112,6 +112,14 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
     detail === null
       ? null
       : translate('codeHost.errors.github.rerunFailed', EN['github.rerunFailed'], { detail }),
+  'github.reviewBodyRequired': () =>
+    translate('codeHost.errors.github.reviewBodyRequired', EN['github.reviewBodyRequired']),
+  'github.reviewHeadChanged': () =>
+    translate('codeHost.errors.github.reviewHeadChanged', EN['github.reviewHeadChanged']),
+  'github.reviewOwnPullRequest': () =>
+    translate('codeHost.errors.github.reviewOwnPullRequest', EN['github.reviewOwnPullRequest']),
+  'github.reviewPendingElsewhere': () =>
+    translate('codeHost.errors.github.reviewPendingElsewhere', EN['github.reviewPendingElsewhere']),
   'gitlab.projectUnresolved': () =>
     translate('codeHost.errors.gitlab.projectUnresolved', EN['gitlab.projectUnresolved']),
   'gitlab.unexpectedResponse': () =>

@@ -8,6 +8,7 @@ export type TerminalOscCwdTitleScannerOptions = {
   pathFlavor?: 'posix' | 'win32'
   remotePosixAuthority?: boolean
   wslDistro?: string
+  uncHost?: string | null
 }
 
 export class TerminalOscCwdTitleScanner {
@@ -18,6 +19,27 @@ export class TerminalOscCwdTitleScanner {
 
   constructor(options: TerminalOscCwdTitleScannerOptions = {}) {
     this.parseOptions = options
+  }
+
+  /** Reuse a pre-scanned OSC title when no incomplete OSC tail is open from an earlier chunk. */
+  applyPreScannedTitle(title: string | null): boolean {
+    if (this.scanTail.length > 0) {
+      return false
+    }
+    if (title !== null) {
+      this.lastTitle = title
+    }
+    return true
+  }
+
+  scanOrApplyPreScanned(
+    data: string,
+    preScanned?: { title: string | null; cleanTail: boolean }
+  ): void {
+    if (preScanned?.cleanTail && this.applyPreScannedTitle(preScanned.title)) {
+      return
+    }
+    this.scan(data)
   }
 
   scan(data: string): void {
@@ -32,7 +54,8 @@ export class TerminalOscCwdTitleScanner {
       const parsed = parseFileUriPath(uri, {
         pathFlavor: this.parseOptions.pathFlavor,
         remotePosixAuthority: this.parseOptions.remotePosixAuthority,
-        wslDistro: this.parseOptions.wslDistro
+        wslDistro: this.parseOptions.wslDistro,
+        uncHost: this.parseOptions.uncHost
       })
       if (parsed) {
         this.cwd = parsed

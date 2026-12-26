@@ -2,9 +2,9 @@
  * The WSL host's key for a renderer-stored entry of a moved local workspace, or null when the entry
  * is not one: another host's, another distro's, or a project the move did not take.
  */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/cross-platform-path'
-import type { PythonEnvironment } from '../../../../../shared/notebook-kernel-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import type { PythonEnvironment } from '../../../../../shared/editor/notebooks/notebook-kernel-types'
 import type { WslMoveRendererRewriteScope } from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-scope'
 
 function parseArray(value: string): unknown[] | null {
@@ -94,6 +94,6 @@ export function hostNotebookEnvironment(
   if (hostFilePath === null || !move.inMovedRoot(hostFilePath)) {
     return null
   }
-  const interpreter = move.hostPath(environment.path)
+  const interpreter = move.hostDistroPath(environment.path)
   return interpreter === null ? null : [hostFilePath, { ...environment, path: interpreter }]
 }

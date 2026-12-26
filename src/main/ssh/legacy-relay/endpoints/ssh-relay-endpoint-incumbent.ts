@@ -1,4 +1,4 @@
-/** Probe this endpoint only: unlinking a refusing live socket strands its relay/PTYs (#8585). Exit requires refused connect, complete no-holder evidence and local storage; shared-home sockets may live on another kernel. Missing tools or ambiguous failures stay unverifiable and never authorize cleanup (docs/reference/ssh-execution-boundary.md). */
+/** Probe this endpoint only: unlinking a refusing live socket strands its relay/PTYs (#8585). Exit requires refused connect, complete no-holder evidence and local storage; shared-home sockets may live on another kernel. Missing tools or ambiguous failures stay unverifiable and never authorize cleanup (docs/agents-md-refs/ssh-execution-boundary.md). */
 import { RELAY_LSOF_PROBE_JS } from '@orca/process-host/posix-lsof-probe'
 import type { SshConnection } from '../../connection/ssh-connection'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
@@ -12,7 +12,7 @@ import {
   isUnconfirmedSshCommandTermination
 } from '../../remote-exec/remote-exec-command'
 import { isWindowsRemoteHost, type RemoteHostPlatform } from '../../remote-host/ssh-remote-platform'
-import { filesystemTypeIsLocalDisk } from '../../../orcad/orcad-data-root-locality'
+import { filesystemTypeIsLocalDisk } from '../../../orcad/instance-lock/orcad-data-root-locality'
 
 type RelayEndpointVerdict = 'live' | 'unverifiable' | 'exited'
 

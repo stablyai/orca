@@ -19,13 +19,23 @@ export type SeenJtis = Record<string, number>
 export type ReplayRefusal = { outcome: 'replay' | 'jti_full' }
 export type JtiAdmission = { outcome: 'fresh' | ReplayRefusal['outcome']; seen: SeenJtis }
 
-export function admitJti(stored: SeenJtis | undefined, guard: AdminReplayGuard, now: number): JtiAdmission {
+export function admitJti(
+  stored: SeenJtis | undefined,
+  guard: AdminReplayGuard,
+  now: number
+): JtiAdmission {
   const seen: SeenJtis = {}
   for (const [jti, until] of Object.entries(stored ?? {})) {
-    if (until > now) { seen[jti] = until }
+    if (until > now) {
+      seen[jti] = until
+    }
   }
-  if (Object.hasOwn(seen, guard.jti)) { return { outcome: 'replay', seen } }
-  if (Object.keys(seen).length >= ADMIN_JTI_MAX) { return { outcome: 'jti_full', seen } }
+  if (Object.hasOwn(seen, guard.jti)) {
+    return { outcome: 'replay', seen }
+  }
+  if (Object.keys(seen).length >= ADMIN_JTI_MAX) {
+    return { outcome: 'jti_full', seen }
+  }
   seen[guard.jti] = guard.expiresAt + ADMIN_JTI_SLACK_MS
   return { outcome: 'fresh', seen }
 }

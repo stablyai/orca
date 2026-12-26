@@ -14,8 +14,6 @@ const TRANSPORT_FIELDS: Record<keyof RpcRequest, true> = {
   params: true
 }
 
-export const RPC_TRANSPORT_FIELDS: readonly string[] = Object.keys(TRANSPORT_FIELDS)
-
 // Caller-facing frame; the physical sender adds the credential.
 export type RpcRequestFrame = Omit<RpcRequest, 'deviceToken'> & { envelope?: RpcEnvelopeFields }
 
@@ -33,10 +31,13 @@ export function withRpcEnvelopeFields(
   return { ...extra, ...request }
 }
 
-// Preserve the direct transport’s established wire key order.
+// Preserve the direct transport’s established wire key order; keyed sockets omit deviceToken.
 export function buildDirectRpcWireRequest(
   { id, method, params, envelope }: RpcRequestFrame,
-  deviceToken: string
+  deviceToken: string | undefined
 ): RpcRequest {
-  return withRpcEnvelopeFields({ id, deviceToken, method, params }, envelope)
+  return withRpcEnvelopeFields(
+    deviceToken === undefined ? { id, method, params } : { id, deviceToken, method, params },
+    envelope
+  )
 }

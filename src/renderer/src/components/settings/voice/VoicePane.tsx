@@ -1,11 +1,12 @@
+import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
-import type { SecretAtRestProtection } from '../../../../../shared/secret-at-rest-protection'
+import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import { getDefaultVoiceSettings } from '../../../../../shared/constants'
-import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
+import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
@@ -14,6 +15,8 @@ import {
   voiceDictationPermissionToasts
 } from './voice-dictation-toggle'
 import { VoiceWordsSettings } from './VoiceWordsSettings'
+import { VoiceCleanupSettings } from './VoiceCleanupSettings'
+import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { VoiceInputSettings } from './VoiceInputSettings'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { VoiceDictationSettings } from './VoiceDictationSettings'
@@ -25,26 +28,39 @@ import { VoiceSpeechGpuSetting } from './VoiceSpeechGpuSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { speechModelRatingLanguage } from '../../../../../shared/speech-model-quality'
-import { suggestSpeechModel } from '../../../../../shared/speech-model-suggestion'
+import { speechModelRatingLanguage } from '../../../../../shared/speech/models/speech-model-quality'
+import {
+  favorsAccurateSpeechModel,
+  suggestSpeechModel
+} from '../../../../../shared/speech/models/speech-model-suggestion'
+import { appStoreActions } from '@/store/actions'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 
 type VoicePaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
 }
 
-export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.JSX.Element {
+export function VoicePane({
+  settings,
+  updateSettings,
+  writeSourceControlAiSettings
+}: VoicePaneProps): React.JSX.Element {
   const t = useTranslate()
   // Keep fallback identity stable so parent renders cannot repeat fetch effects.
   const [defaultVoiceSettings] = useState(getDefaultVoiceSettings)
   const voiceSettings = settings.voice ?? defaultVoiceSettings
-  const modelStates = useAppStore((s) => s.modelStates)
-  const refreshModelStates = useAppStore((s) => s.refreshModelStates)
-  const markFeatureTipsSeen = useAppStore((s) => s.markFeatureTipsSeen)
+  const modelStates = useAppStoreKey('modelStates')
+  const refreshModelStates = appStoreActions.refreshModelStates
+  const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
   const systemLanguageTag = useLanguageReadiness((s) => s.detection?.detectedTag)
   // null until main answers, so the status and list never show a state the catalog would contradict.
   const [loadedCatalog, setCatalog] = useState<SpeechModelManifest[] | null>(null)
-  const catalog = loadedCatalog ?? []
+  const cloudBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.cloudVoice)
+  const catalog = (loadedCatalog ?? []).filter((m) => !cloudBlocked || m.provider === 'local')
+  const permission = useInlineSuccess()
   const [permissionPending, setPermissionPending] = useState(false)
   const [openAiDialogOpen, setOpenAiDialogOpen] = useState(false)
   const [openAiApiKeyDraft, setOpenAiApiKeyDraft] = useState('')
@@ -114,6 +130,7 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
   }, [refreshModelStates])
 
   const toggleVoiceDictation = async (alongside?: Partial<VoiceSettings>): Promise<void> => {
+    permission.clear()
     await handleVoiceDictationToggle({
       voiceEnabled: voiceSettings.enabled,
       markFeatureTipsSeen,
@@ -122,13 +139,19 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
         window.api.developerPermissions.request({ id: 'microphone' }),
       setPermissionPending,
       isMounted: () => mountedRef.current,
+      notifyPermissionGranted: () =>
+        permission.confirm(
+          t('auto.components.settings.VoicePane.cd9fe37556', 'Microphone permission granted')
+        ),
       ...voiceDictationPermissionToasts
     })
   }
 
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
 
-  const compatibleModel = catalog.find((m) => m.provider === 'openai-compatible')
+  // Unfiltered: a saved provider stays removable while the team blocks cloud models.
+  const selectedProvider = loadedCatalog?.find((m) => m.id === voiceSettings.sttModel)?.provider
+  const compatibleModel = loadedCatalog?.find((m) => m.provider === 'openai-compatible')
   const compatibleConfigured =
     compatibleModel !== undefined &&
     modelStates.some((s) => s.id === compatibleModel.id && s.status === 'ready')
@@ -163,7 +186,7 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
   const removeCompatibleProvider = async (): Promise<void> => {
     try {
       await window.api.speech.clearOpenAiCompatibleProvider()
-      if (selectedModel?.provider === 'openai-compatible') {
+      if (selectedProvider === 'openai-compatible') {
         updateVoiceSettings({ sttModel: '' })
       }
       refreshModelStates()
@@ -209,7 +232,7 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
       await window.api.speech.clearOpenAiApiKey()
       updateVoiceSettings({
         openAiApiKeyConfigured: false,
-        sttModel: selectedModel?.provider === 'openai' ? '' : voiceSettings.sttModel
+        sttModel: selectedProvider === 'openai' ? '' : voiceSettings.sttModel
       })
       await refreshModelStates()
       setOpenAiDialogOpen(false)
@@ -218,9 +241,8 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
       toast.success(t('auto.components.settings.VoicePane.37aba8bb63', 'OpenAI API key cleared'))
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : t('auto.components.settings.VoicePane.62d2a84d31', 'Failed to clear OpenAI API key')
+        readIpcErrorMessage(err) ??
+          t('auto.components.settings.VoicePane.62d2a84d31', 'Failed to clear OpenAI API key')
       )
     } finally {
       if (mountedRef.current) {
@@ -229,18 +251,19 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
     }
   }
 
-  const selectedState = modelStates.find((s) => s.id === voiceSettings.sttModel)
+  const selectedState = selectedModel
+    ? modelStates.find((s) => s.id === selectedModel.id)
+    : undefined
   const ratingLanguage =
-    speechModelRatingLanguage(voiceSettings.dictationLanguage, systemLanguageTag ?? undefined) ??
-    'en'
+    speechModelRatingLanguage(
+      voiceSettings.dictationLanguage,
+      systemLanguageTag ?? undefined,
+      settings.uiLanguage
+    ) ?? 'en'
   const platform = window.api.platform?.get()
   const suggestedModel = suggestSpeechModel(catalog, ratingLanguage, {
     selectedModelId: voiceSettings.sttModel,
-    // Metal runs the large models fast; other machines get the small, quick ones.
-    favorAccuracy:
-      platform?.platform === 'darwin' &&
-      platform.arch === 'arm64' &&
-      voiceSettings.speechGpu !== 'off'
+    favorAccuracy: favorsAccurateSpeechModel(platform, voiceSettings.speechGpu)
   })
 
   const setUpDictation = (): void => {
@@ -266,12 +289,13 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
       : suggestedModel?.id
 
   return (
-    <div ref={handlePaneRef} className="flex flex-col gap-8">
+    <div ref={handlePaneRef} className="flex flex-col gap-10">
       <VoiceDictationSettings
         voiceSettings={voiceSettings}
         catalogLoaded={loadedCatalog !== null}
         selectedModel={selectedModel}
         selectedState={selectedState}
+        permissionStatus={permission.statusRegion}
         permissionPending={permissionPending}
         onToggleVoiceDictation={() => void toggleVoiceDictation()}
         onUpdateVoiceSettings={updateVoiceSettings}
@@ -285,6 +309,7 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
           ratingLanguage={ratingLanguage}
           setUpModelId={setUpModelId}
           setUpPending={permissionPending}
+          cloudBlocked={cloudBlocked}
           onSetUp={setUpDictation}
           onUpdateVoiceSettings={updateVoiceSettings}
           onOpenCloudSetup={openCloudSetup}
@@ -293,7 +318,7 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
             <>
               {voiceSettings.openAiApiKeyConfigured ? (
                 <>
-                  <div data-settings-row="" className="px-5 py-3 empty:hidden">
+                  <div data-settings-row="" className="py-3 empty:hidden">
                     <UnsealedCredentialNotice
                       protection={openAiKeyProtection}
                       credentialName={t(
@@ -303,21 +328,19 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
                     />
                   </div>
                   <OpenAiTranscriptionSettingsRow
-                    className="px-5"
                     configured
                     disabled={openAiKeyPending}
-                    onConfigure={() => openOpenAiDialog(null)}
+                    onConfigure={cloudBlocked ? undefined : () => openOpenAiDialog(null)}
                     onClear={() => void clearOpenAiApiKey()}
                   />
                 </>
               ) : null}
               {compatibleConfigured ? (
                 <OpenAiTranscriptionSettingsRow
-                  className="px-5"
                   variant="compatible"
                   configured
                   disabled={false}
-                  onConfigure={() => openCompatibleDialog(null)}
+                  onConfigure={cloudBlocked ? undefined : () => openCompatibleDialog(null)}
                   onClear={() => void removeCompatibleProvider()}
                 />
               ) : null}
@@ -336,6 +359,15 @@ export function VoicePane({ settings, updateSettings }: VoicePaneProps): React.J
         voiceSettings={voiceSettings}
         onUpdateVoiceSettings={updateVoiceSettings}
       />
+
+      {cloudBlocked ? null : (
+        <VoiceCleanupSettings
+          settings={settings}
+          voiceSettings={voiceSettings}
+          onUpdateVoiceSettings={updateVoiceSettings}
+          writeSourceControlAiSettings={writeSourceControlAiSettings}
+        />
+      )}
 
       <SettingsGroup title={t('components.settings.voice.advanced.title', 'Advanced')}>
         <VoiceSpeechGpuSetting

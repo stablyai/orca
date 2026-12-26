@@ -21,7 +21,11 @@ A plugin adds highlighting for a language through `contributes.syntaxes` in `orc
   include of a scope outside the plugin (for example an embedded `source.js`) is allowed but
   resolves to nothing, so that region stays plain.
 - `configuration` (optional, at most 64 KiB) sets comment markers, brackets, auto-closing and
-  surrounding pairs.
+  surrounding pairs. Every marker is printable text on one line. Auto-closing and surrounding
+  pairs are at most 8 characters, because the editor types them as you type. Comment markers and
+  brackets can be up to 128. `validate:plugin` refuses an entry that breaks these limits; Orca
+  skips just that entry and loads the rest. Without `autoClosingPairs`, Orca auto-closes only the
+  brackets that fit in 8 characters.
 - A plugin can contribute up to 16 syntaxes. Scope names must be unique within the plugin.
 
 ## How Orca uses it
@@ -33,8 +37,10 @@ A plugin adds highlighting for a language through `contributes.syntaxes` in `orc
   Orca maps but has no grammar for.
 - The exception is a file Orca opens as TypeScript, JavaScript, JSON, CSS, SCSS, Less, HTML or
   Markdown: those keep Orca's language, because it also drives completions, diagnostics, or
-  Markdown features that a plugin grammar would turn off. JSP (`.jsp`, `.jspf`) is not covered by
-  this exception; Orca shows it as HTML only until a real grammar is available.
+  Markdown features. A plugin can supply colors for a more specific compound extension such
+  as `.component.ts` or `.component.html` while Orca keeps the underlying language and its editing
+  rules. Broad extensions and exact names cannot override these languages. JSP (`.jsp`, `.jspf`)
+  still allows full replacement because Orca shows it as HTML only until a grammar is available.
 - When several enabled syntaxes claim a file, an exact file name wins over an extension, a longer
   extension wins over a shorter one, and an exact tie goes to the lower syntax id
   (`plugin:...`), so the winner does not depend on load order. There is no per-file language

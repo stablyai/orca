@@ -34,15 +34,15 @@ export function getWorktreePaletteCreateActionState({
  */
 export function isWorktreePaletteCreateActivationAllowed(args: {
   hasTaskUrlIntent: boolean
-  hasCreateName: boolean
   selectionMovedByUser: boolean
 }): boolean {
-  return args.hasTaskUrlIntent || args.hasCreateName || args.selectionMovedByUser
+  return args.hasTaskUrlIntent || args.selectionMovedByUser
 }
 
 type WorktreePaletteSelectionCandidateEntry = {
   id: string
   type: string
+  result?: object
 }
 
 // Include every rendered item type or keyboard navigation’s includes guard snaps its highlight to top, leaving mouse-only rows.
@@ -50,12 +50,14 @@ const SELECTABLE_ENTRY_TYPES = [
   'worktree',
   'create-worktree',
   'settings',
+  'task',
   'quick-action',
   'browser-page',
   'workspace-tab',
   'simulator-tab',
   'project-target',
   'extra',
+  'bot-scope-action',
   'hint'
 ] as const
 
@@ -68,13 +70,15 @@ export function isSelectableWorktreePaletteEntry(
 ): entry is WorktreePaletteSelectionCandidateEntry & {
   type: WorktreePaletteSelectableEntryType
 } {
+  if (entry.type === 'quick-action' && entry.result && 'disabled' in entry.result) {
+    return !entry.result.disabled
+  }
   return SELECTABLE_ENTRY_TYPE_SET.has(entry.type)
 }
 
 export function getWorktreePaletteSelectionItemIds<
   T extends WorktreePaletteSelectionCandidateEntry
 >(entries: readonly T[], renderKeys: readonly string[] = []): string[] {
-  // Keyboard order must include synthetic actions and skip only headers.
   // Prefer deduplicated renderKeys; bare IDs omit duplicate rows and snap keyboard highlight to top.
   return entries
     .map((entry, index) => ({ entry, id: renderKeys[index] ?? entry.id }))
@@ -87,12 +91,15 @@ export function getNextWorktreePaletteSelection({
   queryChanged,
   selectableItemIds,
   showCreateAction,
+  defaultSelectableItemId = null,
   autoSelectCreateAction = false
 }: {
   currentSelectedItemId: string
   queryChanged: boolean
   selectableItemIds: readonly string[]
   showCreateAction: boolean
+  /** Lands here instead of the first row, e.g. below a section that leads without taking Enter. */
+  defaultSelectableItemId?: string | null
   /**
    * Only a recognized task URL may land on Create by default. Free text must
    * never arm Enter to create, no matter how empty the result list is.
@@ -100,9 +107,11 @@ export function getNextWorktreePaletteSelection({
   autoSelectCreateAction?: boolean
 }): string {
   const defaultSelectableId =
+    defaultSelectableItemId ??
     (autoSelectCreateAction
       ? selectableItemIds[0]
-      : selectableItemIds.find((id) => id !== CREATE_WORKTREE_ITEM_ID)) ?? null
+      : selectableItemIds.find((id) => id !== CREATE_WORKTREE_ITEM_ID)) ??
+    null
   const fallbackId =
     defaultSelectableId ??
     (showCreateAction && autoSelectCreateAction ? CREATE_WORKTREE_ITEM_ID : '')

@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import type { WorktreeSortOrderUpdate } from '../../../../../../shared/worktree/sort-order-update'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { WorktreeSortOrderUpdate } from '../../../../../../shared/worktree/metadata/sort-order-update'
 import type { AppState } from '../../../types'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
@@ -8,16 +8,6 @@ export type WorktreeSortOrderPatch = {
   repoId: string
   hostId: ExecutionHostId
   sortOrders: readonly WorktreeSortOrderUpdate[]
-}
-
-/** Apply host order saves via sortOrderEpoch; sortEpoch would schedule another live Smart save (#27268). */
-export function patchWorktreeSortOrders(
-  state: AppState,
-  repoId: string,
-  hostId: ExecutionHostId,
-  sortOrders: readonly WorktreeSortOrderUpdate[]
-): Pick<AppState, 'worktreesByRepo' | 'sortOrderEpoch'> | AppState {
-  return patchWorktreeSortOrderBatch(state, [{ repoId, hostId, sortOrders }])
 }
 
 /** One publication for many repo buckets; later patches win for a row patched twice. */

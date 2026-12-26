@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../../ui/label'
 import { EphemeralVmsPane } from './EphemeralVmsPane'
@@ -33,7 +33,7 @@ export function EphemeralVmsExperimentalSetting({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.ephemeralVmsExperimentalSetting.description',
-              'Shows setup controls and workspace run targets for repo-owned, on-demand environments.'
+              'Configure on-demand environments from the repository and use them for workspaces.'
             )}
           </p>
         </div>

@@ -1,4 +1,4 @@
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/agent-session-account-home'
+import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   runCodexAppServerSession,
@@ -6,10 +6,11 @@ import {
 } from '../../app-server/codex-app-server-session'
 import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
-import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host'
+import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definition'
 import { codexStructuredLaunchArgs } from '../launch/codex-structured-launch-args'
@@ -20,9 +21,10 @@ import {
 import {
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
-} from '../../../native-chat/native-chat-visuals-delivery'
+} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import type { CodexSession } from './codex-structured-session-state'
+import { sleep } from '#shared/timers/sleep'
 
 export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -32,14 +34,16 @@ export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
 /** The chat's pinned launch directory when it still exists, else the hidden probe directory. */
 export async function codexProviderProbeCwd(
   record: AgentSessionRecord,
-  deps: CodexProviderInvocationDeps
+  deps: CodexProviderInvocationDeps,
+  passive = false
 ): Promise<string> {
   const cwd = resolve(
     agentSessionPinnedLaunchDirectory(record) ??
       (await deps.resolveWorkspacePath(record.location.workspaceId))
   )
   try {
-    if ((await stat(cwd)).isDirectory()) {
+    const asleep = passive && (await blockedWslDistroForPath(cwd)) !== null
+    if (!asleep && (await stat(cwd)).isDirectory()) {
       return cwd
     }
   } catch (error) {
@@ -56,8 +60,6 @@ const RENAME_TIMEOUT_MS = 15_000
 const EMPTY_ROLLOUT = /\brollout at .+ is empty\b/i
 const EMPTY_ROLLOUT_RETRY_DELAYS_MS = [50, 200] as const
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
 async function setThreadName(
   request: CodexAppServerRpc['request'],
   threadId: string,
@@ -71,7 +73,7 @@ async function setThreadName(
       if (!(error instanceof Error) || !EMPTY_ROLLOUT.test(error.message)) {
         throw error
       }
-      await wait(delay)
+      await sleep(delay)
     }
   }
   await request('thread/name/set', { threadId, name }, { timeoutMs: RENAME_TIMEOUT_MS })
@@ -90,6 +92,10 @@ export async function renameCodexProviderSession(input: {
   const { session, providerSessionId, name } = input
   const live = session && !session.ended && !session.connection.closed ? session : null
   if (live?.threadId === providerSessionId) {
+    // Ephemeral threads reject metadata updates in Codex and never appear in its history.
+    if (live.ephemeral) {
+      return
+    }
     await setThreadName(
       (method, params, options) => live.connection.request(method, params, options),
       providerSessionId,
@@ -118,11 +124,23 @@ export async function renameCodexProviderSession(input: {
 export async function runCodexProviderAppServer<T>(
   record: AgentSessionRecord,
   invocation: CodexProviderInvocationDeps,
-  options: { timeoutMs: number; signal?: AbortSignal; experimentalApi?: boolean },
+  options: {
+    timeoutMs: number
+    signal?: AbortSignal
+    experimentalApi?: boolean
+    /** Another home than the chat's, e.g. the source of a mirrored home's config. */
+    codexHome?: string
+    /** A read nobody asked for: runs outside the chat's folder rather than boot its distro. */
+    passive?: boolean
+  },
   body: (rpc: CodexAppServerRpc, cwd: string) => Promise<T>
 ): Promise<T> {
-  const codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
-  const cwd = await codexProviderProbeCwd(record, invocation)
+  const {
+    codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path,
+    passive,
+    ...session
+  } = options
+  const cwd = await codexProviderProbeCwd(record, invocation, passive)
   const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
     ...invocation,
     ...(options.signal ? { signal: options.signal } : {}),
@@ -142,7 +160,7 @@ export async function runCodexProviderAppServer<T>(
       cliPath: command,
       env: { ...env, CODEX_HOME: codexHome },
       envToDelete: [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV],
-      ...options
+      ...session
     },
     (rpc) => body(rpc, cwd)
   )

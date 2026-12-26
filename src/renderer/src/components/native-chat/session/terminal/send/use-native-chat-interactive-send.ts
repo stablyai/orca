@@ -6,23 +6,22 @@ import type { AgentType } from '../../../../../../../shared/agent-status/contrac
 import {
   nativeChatAskRequiresTerminal,
   nativeChatStopSendsSecondEscape,
-  resolveNativeChatTranscriptAgent,
   shouldStepNativeChatAskAnswer
 } from '../../../../../../../shared/native-chat/native-chat-agent-support'
+import { buildAskAnswerKeysForAgent } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
 import {
-  buildAskAnswerKeys,
-  buildCodexAskAnswerKeys,
   formatAskAnswer,
   hasAskAnswer,
   type AskAnswerSelection
-} from '../../../../../../../shared/native-chat/input/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../../../../shared/native-chat/input/native-chat-ask-types'
+} from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import {
   sendNativeChatAskAnswer,
   sendNativeChatMessage,
   type NativeChatSendHandle
 } from './native-chat-runtime-send'
 import { inferQuestionAnsweredFromCurrentStatus } from '../../../../terminal-pane/agent-status/input-inference/agent-question-answered-inference'
+import { createAgentInterruptInference } from '../../../../terminal-pane/agent-status/input-inference/agent-interrupt-inference'
 
 // Agent TUIs use Escape to cancel questions or deny approvals.
 const ESC = '\x1b'
@@ -36,8 +35,8 @@ export type NativeChatInteractiveSend = {
   ) => { settleAfterMs: number }
   /** Send a raw control string (e.g. an approval option number or ESC) as-is. */
   sendRaw: (raw: string) => void
-  /** `sendRaw` that resolves to whether the write was acknowledged; unknown delivery is false. */
-  sendRawVerified: (raw: string) => Promise<boolean>
+  /** `sendRaw` that resolves to whether the write was acknowledged; unknown delivery is false. A startup-dialog choice names its card so the host can refuse a stale one. */
+  sendRawVerified: (raw: string, requireStartupDialog?: string) => Promise<boolean>
   /** Stop delayed writes without interrupting the agent. */
   cancelPending: () => void
   /** Reject the question without interrupting the session; resolve true only for acknowledged Escape. */
@@ -71,10 +70,11 @@ export function useNativeChatInteractiveSend(
   )
 
   const sendRawVerified = useCallback(
-    (raw: string): Promise<boolean> =>
+    (raw: string, requireStartupDialog?: string): Promise<boolean> =>
       targetPtyId
         ? sendRuntimePtyInputVerified(targetPtyId, raw, 'driving', {
-            requireWriteSettlement: true
+            requireWriteSettlement: true,
+            ...(requireStartupDialog !== undefined ? { requireStartupDialog } : {})
           }).catch(() => false)
         : Promise.resolve(false),
     [targetPtyId]
@@ -97,10 +97,9 @@ export function useNativeChatInteractiveSend(
       cancelInFlight()
       // Selector TUIs ignore pasted labels; Codex uses a different key sequence.
       const stepsAnswer = !prompt.replyAsMessage && shouldStepNativeChatAskAnswer(agent)
-      const buildsCodexAnswer = resolveNativeChatTranscriptAgent(agent) === 'codex'
       // Capture the question baseline before paced/remote delivery so late settlement cannot clear a replacement question’s wait.
       const questionStatusBaseline = stepsAnswer
-        ? useAppStore.getState().agentStatusByPaneKey[paneKey]
+        ? useAppStore.getState().agentStatusByPaneKey.get(paneKey)
         : undefined
       let settledHandle: NativeChatSendHandle | null = null
       const onSettled = (delivered: boolean): void => {
@@ -124,9 +123,7 @@ export function useNativeChatInteractiveSend(
       const handle: NativeChatSendHandle = stepsAnswer
         ? sendNativeChatAskAnswer(
             targetPtyId,
-            buildsCodexAnswer
-              ? buildCodexAskAnswerKeys(prompt, selections)
-              : buildAskAnswerKeys(prompt, selections),
+            buildAskAnswerKeysForAgent(agent, prompt, selections),
             onSettled
           )
         : sendNativeChatMessage(targetPtyId, formatAskAnswer(prompt, selections), {
@@ -157,8 +154,23 @@ export function useNativeChatInteractiveSend(
       inFlightRef.current = sendNativeChatAskAnswer(targetPtyId, [{ raw: ESC }, { raw: ESC }])
       return
     }
-    sendRaw(ESC)
-  }, [agent, cancelInFlight, sendRaw, targetPtyId])
+    // Why: this Escape bypasses xterm.onData; infer like an acknowledged typed Escape, from the status before it.
+    const statusBeforeEscape = useAppStore.getState().agentStatusByPaneKey.get(paneKey) ?? null
+    void sendRawVerified(ESC).then((accepted) => {
+      if (!accepted) {
+        return
+      }
+      void createAgentInterruptInference({
+        paneKey,
+        getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
+        inferInterrupt: (request) =>
+          window.api.agentStatus.inferInterrupt(request).catch((err) => {
+            console.warn('[agent-interrupt] native-chat inference failed:', err)
+            return false
+          })
+      }).observeInputIntent('plain-escape', statusBeforeEscape)
+    })
+  }, [agent, cancelInFlight, paneKey, sendRawVerified, targetPtyId])
 
   return { sendAnswer, sendRaw, sendRawVerified, cancelPending: cancelInFlight, cancelAsk, cancel }
 }

@@ -1,4 +1,4 @@
-import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { commitRuntimeAttachedPtySize, type PtyGrid } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
@@ -17,7 +17,7 @@ export function seedAttachedRuntimeTerminal(
   if (!resizeLanded) {
     commitRuntimeAttachedPtySize(result, runtime?.reflowHeadlessTerminalToPtyGrid.bind(runtime))
   }
-  seedHeadlessTerminalFromSpawnResult(runtime, result, null)
+  seedHeadlessTerminalFromSpawnResult(runtime, result)
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   if (resizeLanded && sizeNow) {
     runtime?.resizeHeadlessTerminalToPtyGrid(result.id, sizeNow.cols, sizeNow.rows)

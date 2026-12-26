@@ -3,9 +3,9 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../execution-host'
+} from './execution-host'
 import type { ExecutionHostRegistryEntry } from './execution-host-registry-entry'
-import type { SshConnectionState } from '../ssh-types'
+import type { SshConnectionState } from '../remote-runtime/ssh/ssh-types'
 
 /** The deployment fields host pairing reads; a WSL distro has no SSH host row to merge with. */
 export type ManagedOrcadDeploymentSummary = { kind?: 'ssh'; sshTargetId: string } | { kind: 'wsl' }
@@ -26,7 +26,7 @@ export type MergedExecutionHost = {
 
 /** The SSH target this environment is the managed Orca server for; null for any other server. */
 export function getManagedOrcadSshTargetId(
-  environment: ManagedOrcadEnvironmentSummary
+  environment: Pick<ManagedOrcadEnvironmentSummary, 'orcadDeployment'>
 ): string | null {
   const deployment = environment.orcadDeployment
   return (deployment?.kind !== 'wsl' && deployment?.sshTargetId.trim()) || null

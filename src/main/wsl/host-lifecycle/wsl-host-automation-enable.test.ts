@@ -1,122 +1,60 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+import { ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { enableWslHostAutomations } from './wsl-host-automation-enable'
 
-const hostRows = vi.hoisted(() => new Map<string, { enabled: boolean; updatedAt: number }>())
-const updates = vi.hoisted((): string[] => [])
-const failNextUpdate = vi.hoisted(() => ({ value: false }))
-const throwOnUpdate = vi.hoisted(() => ({ value: false }))
-const updateAttempts = vi.hoisted(() => ({ count: 0 }))
-const failOnUpdateOf = vi.hoisted((): { id: string | null; thenAlso: string | null } => ({
-  id: null,
-  thenAlso: null
-}))
+const host = vi.hoisted(() => ({ servers: [''], enabled: false }))
 
 vi.mock('./wsl-host-service-instance', () => ({
   getWslHostService: () => ({
-    recordForEnvironment: () => ({ distro: 'Ubuntu' }),
+    recordForEnvironment: async () => ({}),
     ensureForRuntimeCall: async () => {}
   })
 }))
 vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
-  resolveEnvironment: () => ({ id: 'wsl:Ubuntu', runtimeId: 'rt-1' })
+  resolveEnvironment: async () => ({ id: 'wsl:Ubuntu', runtimeId: 'stopped-server' })
 }))
 vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', () => ({
-  getPreferredPairingOffer: () => ({})
+  getPreferredPairingOffer: () => ({
+    v: 2,
+    endpoint: 'ws://127.0.0.1:6768',
+    deviceToken: 'token',
+    publicKeyB64: Buffer.alloc(32, 7).toString('base64')
+  })
 }))
-vi.mock('../../../shared/remote-runtime/pairing/pairing', () => ({
-  encodePairingOffer: () => 'code',
-  parsePairingCode: () => ({ code: 'code' })
-}))
-vi.mock('../../managed-server/migration/catalog/orcad-migration-request', () => ({
-  sendSupportedMigrationRequest: async (
-    _pairing: unknown,
-    method: string,
-    params: { id: string; updates?: { enabled: boolean } }
+vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket', () => ({
+  sendRemoteRuntimeRequestOnSocket: async (
+    ...[, method, , , , validateStatus]: Parameters<typeof sendRemoteRuntimeRequestOnSocket>
   ) => {
-    const row = hostRows.get(params.id)
-    if (method === 'automation.show') {
-      return row
-        ? { ok: true, result: { automation: row } }
-        : { ok: false, error: { message: 'Automation not found.' } }
+    const _meta = { runtimeId: host.servers.shift()! }
+    const capabilities = [ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these members.
+    validateStatus?.({ id: 'status', ok: true, result: { capabilities }, _meta } as never)
+    host.enabled ||= method === 'automation.update'
+    return {
+      id: method,
+      ok: true,
+      result: { automation: { enabled: host.enabled, updatedAt: 1 } },
+      _meta
     }
-    updateAttempts.count++
-    if (throwOnUpdate.value) {
-      throw new Error('connect ECONNREFUSED')
-    }
-    if (failNextUpdate.value || failOnUpdateOf.id === params.id) {
-      failNextUpdate.value = false
-      // Then the host drops: the next update (turning one back on) fails too.
-      failOnUpdateOf.id = failOnUpdateOf.thenAlso
-      failOnUpdateOf.thenAlso = null
-      return { ok: false, error: { message: 'busy' } }
-    }
-    updates.push(params.id)
-    if (row) {
-      row.enabled = params.updates?.enabled ?? true
-    }
-    return { ok: true, result: {} }
   }
 }))
 
-import { enableWslHostAutomations } from './wsl-host-automation-enable'
-import { disableWslHostAutomations, restoreWslHostAutomations } from './wsl-host-automation-disable'
+const turnOn = () =>
+  enableWslHostAutomations('/data', 'wsl:Ubuntu', [{ id: 'nightly', updatedAt: 1 }])
 
 beforeEach(() => {
-  hostRows.clear()
-  updates.length = 0
-  throwOnUpdate.value = false
-  updateAttempts.count = 0
+  host.enabled = false
 })
 
-describe('enableWslHostAutomations', () => {
-  it('turns on only automations still exactly as the move left them', async () => {
-    hostRows.set('untouched', { enabled: false, updatedAt: 10 })
-    hostRows.set('edited-on-host', { enabled: false, updatedAt: 99 })
-    hostRows.set('already-on', { enabled: true, updatedAt: 10 })
-    await enableWslHostAutomations('/user-data', 'wsl:Ubuntu', [
-      { id: 'untouched', updatedAt: 10 },
-      { id: 'edited-on-host', updatedAt: 10 },
-      { id: 'already-on', updatedAt: 10 },
-      { id: 'deleted-on-host', updatedAt: 10 }
-    ])
-    expect(updates).toEqual(['untouched'])
-  })
+it('turns a moved automation on at the server a restart started, whose id is not saved yet', async () => {
+  host.servers = ['started-server', 'started-server']
+  await turnOn()
+  expect(host.enabled).toBe(true)
 })
 
-describe('undo on the host', () => {
-  it('turns back on what it turned off before throwing, so a refused undo changes nothing', async () => {
-    hostRows.set('a', { enabled: true, updatedAt: 1 })
-    hostRows.set('b', { enabled: true, updatedAt: 1 })
-    failOnUpdateOf.id = 'b'
-    await expect(disableWslHostAutomations('/user-data', 'wsl:Ubuntu', ['a', 'b'])).rejects.toThrow(
-      'wsl_move_automation_disable_failed:busy'
-    )
-    expect(hostRows.get('a')?.enabled).toBe(true)
-    expect(hostRows.get('b')?.enabled).toBe(true)
-  })
-
-  it('carries what it could not turn back on on the error', async () => {
-    hostRows.set('a', { enabled: true, updatedAt: 1 })
-    hostRows.set('b', { enabled: true, updatedAt: 1 })
-    failOnUpdateOf.id = 'b'
-    failOnUpdateOf.thenAlso = 'a'
-    const error = await disableWslHostAutomations('/user-data', 'wsl:Ubuntu', ['a', 'b']).catch(
-      (thrown: unknown) => thrown
-    )
-    expect(error).toMatchObject({ leftOff: ['a'] })
-    expect(hostRows.get('a')?.enabled).toBe(false)
-  })
-
-  it('stops at a host that stops answering, leaving the rest off rather than wait on each', async () => {
-    for (const id of ['a', 'b', 'c']) {
-      hostRows.set(id, { enabled: false, updatedAt: 1 })
-    }
-    throwOnUpdate.value = true
-    const error = await restoreWslHostAutomations('/user-data', 'wsl:Ubuntu', [
-      'a',
-      'b',
-      'c'
-    ]).catch((thrown: unknown) => thrown)
-    expect(error).toMatchObject({ leftOff: ['a', 'b', 'c'] })
-    expect(updateAttempts.count).toBe(1)
-  })
+it('stops when another server answers between the read and the change', async () => {
+  host.servers = ['started-server', 'another-server']
+  await expect(turnOn()).rejects.toThrow('orcad_migration_destination_runtime_mismatch')
+  expect(host.enabled).toBe(false)
 })

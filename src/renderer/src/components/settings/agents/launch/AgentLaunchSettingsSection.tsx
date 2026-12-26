@@ -11,7 +11,7 @@ import {
   projectAgentLaunchSettings,
   type AgentLaunchSettingsMutation
 } from '../../../../../../shared/agent-launch/choices/agent-launch-settings'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
   AgentLaunchSettingsCatalog,
   type AgentPermissionsRenderer
@@ -19,7 +19,7 @@ import {
 import { AgentLaunchSettingsLoading } from './AgentLaunchSettingsLoading'
 import { HostAgentLaunchSettings } from './HostAgentLaunchSettings'
 import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -45,7 +45,7 @@ export function AgentLaunchSettingsSection({
     environmentId ? state.runtimeEnvironments.find((entry) => entry.id === environmentId) : null
   )
   return (
-    <section className="space-y-8">
+    <section className="space-y-10">
       {!environmentId ? (
         <LocalAgentLaunchSettings
           settings={settings}

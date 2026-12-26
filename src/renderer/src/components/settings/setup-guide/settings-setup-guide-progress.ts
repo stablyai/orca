@@ -3,7 +3,7 @@ import {
   FEATURE_WALL_SETUP_STEPS,
   getFirstIncompleteFeatureWallSetupStepId,
   type FeatureWallSetupStepId
-} from '../../../../../shared/feature-wall-setup-steps'
+} from '../../../../../shared/feature-education/explore/feature-wall-setup-steps'
 import { useSetupGuideProgress } from '../../setup-guide/use-setup-guide-progress'
 
 export type SettingsSetupGuideProgress = {
@@ -31,10 +31,8 @@ export function getSettingsSetupGuideProgress(progress: {
   }
 }
 
-export function useSettingsSetupGuideProgress(
-  shouldRefreshCoreState: boolean
-): SettingsSetupGuideProgress {
-  const fullProgress = useSetupGuideProgress(shouldRefreshCoreState, false, false)
+export function useSettingsSetupGuideProgress(): SettingsSetupGuideProgress {
+  const fullProgress = useSetupGuideProgress(true, false, false)
 
   return useMemo(() => getSettingsSetupGuideProgress(fullProgress), [fullProgress])
 }

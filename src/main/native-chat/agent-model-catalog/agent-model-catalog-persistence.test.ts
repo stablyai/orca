@@ -1,9 +1,12 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { commitGitHubCacheRows } from '../../persistence/loading-store/github-cache/github-cache-writer-commit'
+import { agentModelCatalogEntry, type AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
-import { AgentModelCatalogStore } from './agent-model-catalog-store'
+import { catalogRowKey, encodeCatalogRow } from './agent-model-catalog-row-codec'
+import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-model-catalog-store'
 
 const directories: string[] = []
 afterEach(() => {
@@ -12,41 +15,221 @@ afterEach(() => {
   }
 })
 
-it("imports an older build's catalog file once and keeps later listings", async () => {
+function tempDir(): string {
   const directory = mkdtempSync(join(tmpdir(), 'orca-model-catalog-'))
   directories.push(directory)
-  const legacyPath = join(directory, 'agent-model-catalog.json')
-  writeFileSync(
-    legacyPath,
-    JSON.stringify({
-      version: 3,
-      entries: [
+  return directory
+}
+
+function makeEntry(
+  fingerprint: string,
+  modelId: string,
+  description?: string
+): AgentModelCatalogEntry {
+  const entry = agentModelCatalogEntry(
+    'claude',
+    fingerprint,
+    {
+      models: [
         {
-          agent: 'grok',
-          fingerprint: 'fp',
-          discovered: {
-            origin: 'probe',
-            at: 1,
-            models: [{ id: 'A', label: 'A', efforts: [], isDefault: true }]
-          },
-          live: null
+          id: modelId,
+          label: modelId,
+          ...(description ? { description } : {}),
+          isDefault: true,
+          efforts: []
         }
-      ]
+      ],
+      origin: 'probe',
+      at: 1000,
+      complete: true
+    },
+    null,
+    null,
+    `stamp-${fingerprint}`,
+    undefined,
+    1000
+  )
+  if (!entry) {
+    throw new Error(`failed to construct catalog entry ${fingerprint}`)
+  }
+  return entry
+}
+
+describe('agent model catalog off-main persistence', () => {
+  it('saves a changed list through the writer while keeping other lists and their order', async () => {
+    const dir = tempDir()
+    const dbPath = join(dir, 'agent-model-catalog.db')
+    const a = makeEntry('fp-a', 'model-a')
+    const b = makeEntry('fp-b', 'model-b-1')
+    const c = makeEntry('fp-c', 'model-c')
+    const bUpdated = makeEntry('fp-b', 'model-b-2')
+
+    const emptyPatch = commitGitHubCacheRows({
+      id: 1,
+      kind: 'row-cache',
+      path: dbPath,
+      schemaVersion: 3,
+      changes: [[catalogRowKey(bUpdated), (await encodeCatalogRow(bUpdated)).json]],
+      reinsertKeys: [catalogRowKey(bUpdated)]
     })
-  )
-  const store = new AgentModelCatalogStore()
-  await store.attachPersistence(createAgentModelCatalogFilePersistence(directory))
-  expect(store.get('fp')?.models[0]?.id).toBe('A')
-  expect(existsSync(legacyPath)).toBe(false)
+    expect(emptyPatch).toEqual({ id: 1, ok: true, needsFullRows: true })
 
-  store.recordSuccess(
-    'fp',
-    'grok',
-    { origin: 'probe', models: [{ id: 'B', label: 'B', efforts: [], isDefault: true }] },
-    'discovery'
-  )
-  await store.flushPersistence()
+    const first = createAgentModelCatalogFilePersistence(dir)
+    first.save(() => [a, b, c], [b])
+    await first.flush()
+    await first.close()
 
-  const restarted = await createAgentModelCatalogFilePersistence(directory).load()
-  expect(restarted.map((entry) => entry.models[0]?.id)).toEqual(['B'])
+    const patchResult = commitGitHubCacheRows({
+      id: 2,
+      kind: 'row-cache',
+      path: dbPath,
+      schemaVersion: 3,
+      changes: [[catalogRowKey(bUpdated), (await encodeCatalogRow(bUpdated)).json]],
+      reinsertKeys: [catalogRowKey(bUpdated)]
+    })
+    expect(patchResult).toEqual({ id: 2, ok: true })
+
+    const reopened = createAgentModelCatalogFilePersistence(dir)
+    try {
+      const loaded = await reopened.load()
+      expect(loaded.map((entry) => [entry.fingerprint, entry.models[0]?.id])).toEqual([
+        ['fp-a', 'model-a'],
+        ['fp-c', 'model-c'],
+        ['fp-b', 'model-b-2']
+      ])
+    } finally {
+      await reopened.close()
+    }
+  })
+
+  it('waits for an in-flight legacy import before flushing a concurrent save so both survive', async () => {
+    const dir = tempDir()
+    const legacyPath = join(dir, 'agent-model-catalog.json')
+    // Exceed MIN_COMPRESS_BYTES so encodeCatalogRow yields asynchronously during the import.
+    const legacyEntry = makeEntry('fp-legacy', 'model-legacy', 'x'.repeat(800))
+    writeFileSync(
+      legacyPath,
+      JSON.stringify({
+        version: 3,
+        entries: [
+          {
+            agent: legacyEntry.agent,
+            fingerprint: legacyEntry.fingerprint,
+            discovered: legacyEntry.discovered,
+            live: null,
+            inputStamp: legacyEntry.inputStamp,
+            verifiedAt: legacyEntry.verifiedAt
+          }
+        ]
+      })
+    )
+
+    const store = new AgentModelCatalogStore({ now: () => 2000 })
+    const persistence = createAgentModelCatalogFilePersistence(dir)
+    try {
+      const attaching = store.attachPersistence(persistence)
+      store.recordSuccess(
+        'fp-live',
+        'claude',
+        {
+          models: [{ id: 'model-live', label: 'model-live', isDefault: true, efforts: [] }],
+          origin: 'probe',
+          complete: true
+        },
+        'discovery'
+      )
+      const flushing = persistence.flush()
+      await Promise.all([attaching, flushing])
+    } finally {
+      await persistence.close()
+    }
+
+    expect(existsSync(legacyPath)).toBe(false)
+    const reopened = createAgentModelCatalogFilePersistence(dir)
+    try {
+      const loaded = await reopened.load()
+      expect(loaded.map((entry) => [entry.fingerprint, entry.models[0]?.id])).toEqual([
+        ['fp-legacy', 'model-legacy'],
+        ['fp-live', 'model-live']
+      ])
+    } finally {
+      await reopened.close()
+    }
+  })
+
+  const listing = (ids: string[]) => ({
+    models: ids.map((id) => ({ id, label: id, isDefault: false, efforts: [] })),
+    origin: 'probe' as const,
+    complete: true
+  })
+  const unavailable = { reason: 'notSignedIn', account: 'system' } as const
+  const start = async (dir: string) => {
+    const persistence = createAgentModelCatalogFilePersistence(dir)
+    const store = new AgentModelCatalogStore({ now: () => 2000 })
+    await store.attachPersistence(persistence)
+    store.observeInputs('list', 'setup')
+    const check = (success: AgentModelCatalogSuccess) => {
+      store.recordSuccess('list', 'claude', success, 'discovery')
+      return store.get('list')?.models.map(({ id }) => id)
+    }
+    return { persistence, store, check }
+  }
+
+  it.each([
+    ['nothing else changed', undefined, ['opus', 'gateway']],
+    ['the account settings changed', 'expireScopes', ['opus']],
+    ['the command changed', 'expireAgent', ['opus']]
+  ] as const)(
+    'answers a signed-out Claude check after a restart when %s',
+    async (_name, notice, expected) => {
+      const dir = tempDir()
+      const first = await start(dir)
+      // How a macOS Keychain login reports: saved, never as verified.
+      first.check({ ...listing(['opus', 'gateway']), canPersistVerification: false })
+      await first.persistence.flush()
+      if (notice) {
+        first.store[notice]('claude')
+      }
+      await first.persistence.close()
+
+      const second = await start(dir)
+      try {
+        expect(second.check({ ...listing(['opus']), unavailable })).toEqual(expected)
+        expect(second.check({ ...listing(['opus', 'newer']), unavailable })).toEqual([
+          'opus',
+          'newer'
+        ])
+      } finally {
+        await second.persistence.close()
+      }
+    }
+  )
+
+  it('reopens with the signed-out reason a half-finished Claude check changed, still due for a check', async () => {
+    const dir = tempDir()
+    const halfFinished = { ...listing(['opus']), complete: false }
+    const first = await start(dir)
+    first.check(listing(['opus', 'gateway']))
+    await first.persistence.flush()
+    first.check({ ...halfFinished, unavailable })
+    await first.persistence.close()
+
+    const signedOut = await start(dir)
+    expect(signedOut.store.get('list')?.unavailable).toBe(true)
+    signedOut.check(halfFinished)
+    await signedOut.persistence.close()
+
+    const signedIn = await start(dir)
+    try {
+      expect(signedIn.store.get('list')?.unavailable).toBeUndefined()
+      expect(signedIn.store.probeDue('list')).toBe(true)
+      expect(signedIn.check({ ...listing(['opus']), unavailable })).toEqual(['opus', 'gateway'])
+      expect(signedIn.check({ ...listing(['opus', 'newer']), unavailable })).toEqual([
+        'opus',
+        'newer'
+      ])
+    } finally {
+      await signedIn.persistence.close()
+    }
+  })
 })

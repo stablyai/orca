@@ -1,7 +1,10 @@
-import { realpathSync } from 'node:fs'
+import { readTrustDirectoryId } from './workspace-trust-directory'
+import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
+import { markQwenWorkspaceTrusted } from '../../qwen-code/workspace-trust'
 import {
   type AgentTrustPreset,
   markAntigravityWorkspaceTrusted,
@@ -11,10 +14,13 @@ import {
   markKimiWorkspaceTrusted
 } from './agent-trust-presets'
 import { awaitAgentTrustWriteWithinDeadline } from './agent-trust-write-deadline'
+import { getAntigravityTrustLedgerPath } from './antigravity-workspace-trust-ownership'
+import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import {
   type ClaudeTrustConfigTarget,
   grantClaudeWorkspaceTrust
-} from '../../claude/claude-folder-trust-file'
+} from '../../claude/configuration/claude-folder-trust-file'
+import { resolveClaudeGitTrustRoot } from '../../claude/configuration/claude-git-trust-root'
 import { isTooBroadToPreTrust } from '../../../shared/agent-launch/permissions/workspace-pretrust-scope'
 
 /** Resolve trust on the agent’s execution host, including WSL guests and SSH relays. */
@@ -24,13 +30,15 @@ export type WorkspaceTrustHost = {
   /** The home the launched agent resolves `~` to, where the per-user trust files live. */
   agentHome: string
   /** The config Claude reads on this host, or null when this host cannot tell. */
-  claudeConfig: () => ClaudeTrustConfigTarget | null
-  /** Every config.toml the launched Codex may read, in the hook installer's lock order. */
+  claudeConfig: () => ClaudeTrustConfigTarget | null | Promise<ClaudeTrustConfigTarget | null>
+  /** The config.toml the launched Codex reads, then the ~/.codex one it mirrors. */
   codexConfigFiles: () => readonly string[]
   /** The workspace as a WSL agent sees it, when it differs from the host path. */
   guestWorkspacePath?: string
   /** KIMI_CODE_HOME for the launched Kimi; unset means `<agentHome>/.kimi-code`. */
   kimiHome?: string
+  /** The launched agent's env, for agents whose config root an env var moves (Copilot, Qoder, Qwen). */
+  agentEnv?: Record<string, string | undefined>
   deadlineMs: number
 }
 
@@ -38,7 +46,13 @@ export type WorkspaceTrustHost = {
 export function launchedAgentHome(
   launchEnv: Record<string, string | undefined> | undefined
 ): string {
-  return (process.platform === 'win32' ? launchEnv?.USERPROFILE : launchEnv?.HOME) || homedir()
+  return (
+    readEnvironmentVariable(
+      launchEnv ?? {},
+      process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
+      process.platform
+    ) || homedir()
+  )
 }
 
 /** Never prewrite home/root trust for agents whose trust lookup includes descendants. */
@@ -49,6 +63,7 @@ export const AGENT_TRUST_INHERITS_FROM_A_HOME: Record<AgentTrustPreset, boolean>
   copilot: true,
   qoder: true,
   'qoder-cn': true,
+  'qwen-code': true,
   antigravity: false,
   kimi: false
 }
@@ -64,50 +79,80 @@ export const AGENT_TRUST_KEYED_BY_START_FOLDER: Record<AgentTrustPreset, boolean
   copilot: false,
   qoder: false,
   'qoder-cn': false,
+  'qwen-code': false,
   antigravity: false,
   kimi: true
 }
 
 // Claude stores resolved paths; resolve also collapses .. when realpath fails.
-function withResolvedForm(path: string): string[] {
+async function withResolvedFormAsync(path: string): Promise<string[]> {
   try {
-    return [path, resolve(path), realpathSync.native(path)]
+    return [path, resolve(path), await realpath(path)]
   } catch {
     return [path, resolve(path)]
   }
 }
 
 /** Compare raw and resolved forms because writers store realpaths. */
-function wouldTrustAHome(storedPath: string, homes: readonly string[]): boolean {
-  const homeForms = homes.flatMap(withResolvedForm)
-  return withResolvedForm(storedPath).some((form) => isTooBroadToPreTrust(form, homeForms))
+async function wouldTrustAHomeAsync(
+  storedPath: string,
+  homes: readonly string[]
+): Promise<boolean> {
+  const [storedForms, ...homeFormLists] = await Promise.all([
+    withResolvedFormAsync(storedPath),
+    ...homes.map(withResolvedFormAsync)
+  ])
+  const homeForms = homeFormLists.flat()
+  return storedForms.some((form) => isTooBroadToPreTrust(form, homeForms))
 }
 
 async function writePreset(
   preset: AgentTrustPreset,
   storedPath: string,
-  host: WorkspaceTrustHost
+  host: WorkspaceTrustHost,
+  homes: readonly string[]
 ): Promise<void> {
   switch (preset) {
     case 'claude': {
-      const target = host.claudeConfig()
+      const target = await host.claudeConfig()
       if (target) {
-        await grantClaudeWorkspaceTrust(target, storedPath)
+        const gitRoot = await resolveClaudeGitTrustRoot(storedPath)
+        const extraPaths =
+          gitRoot && gitRoot !== storedPath && !(await wouldTrustAHomeAsync(gitRoot, homes))
+            ? [gitRoot]
+            : []
+        await grantClaudeWorkspaceTrust(target, storedPath, extraPaths)
       }
       return
     }
-    case 'codex':
-      return markCodexProjectTrusted(storedPath, host.codexConfigFiles())
+    case 'codex': {
+      const directoryId = await readTrustDirectoryId(storedPath)
+      if (directoryId) {
+        await markCodexProjectTrusted(storedPath, host.codexConfigFiles(), directoryId)
+      }
+      return
+    }
     case 'cursor':
       return markCursorWorkspaceTrusted(storedPath, host.agentHome)
     case 'copilot':
-      return markCopilotFolderTrusted(storedPath, host.agentHome)
+      return markCopilotFolderTrusted(storedPath, host.agentHome, host.agentEnv)
     case 'qoder-cn':
-      return markQoderWorkspaceTrusted(storedPath, host.agentHome, '.qoder-cn')
+      return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder-cn')
     case 'qoder':
-      return markQoderWorkspaceTrusted(storedPath, host.agentHome)
-    case 'antigravity':
-      return markAntigravityWorkspaceTrusted(storedPath, host.agentHome, host.guestWorkspacePath)
+      return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder')
+    case 'qwen-code':
+      return markQwenWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
+    case 'antigravity': {
+      const directoryId = await readTrustDirectoryId(storedPath)
+      if (!directoryId) {
+        return
+      }
+      return runExclusivelyForCodexTrustConfig(getAntigravityTrustLedgerPath(), async () => {
+        if ((await readTrustDirectoryId(storedPath)) === directoryId) {
+          markAntigravityWorkspaceTrusted(storedPath, host.agentHome, host.guestWorkspacePath)
+        }
+      })
+    }
     case 'kimi':
       return markKimiWorkspaceTrusted(
         storedPath,
@@ -124,13 +169,14 @@ export async function applyWorkspaceTrustOnThisHost(
 ): Promise<void> {
   try {
     const host = describeHost()
-    if (AGENT_TRUST_INHERITS_FROM_A_HOME[preset] || AGENT_TRUST_UNSAFE_AT_A_HOME.has(preset)) {
-      const homes = host.homes.filter((home): home is string => Boolean(home))
-      if (homes.length === 0 || wouldTrustAHome(workspacePath, homes)) {
-        return
-      }
+    const homes = host.homes.filter((home): home is string => Boolean(home))
+    if (
+      (AGENT_TRUST_INHERITS_FROM_A_HOME[preset] || AGENT_TRUST_UNSAFE_AT_A_HOME.has(preset)) &&
+      (homes.length === 0 || (await wouldTrustAHomeAsync(workspacePath, homes)))
+    ) {
+      return
     }
-    await awaitAgentTrustWriteWithinDeadline(writePreset(preset, workspacePath, host), {
+    await awaitAgentTrustWriteWithinDeadline(writePreset(preset, workspacePath, host, homes), {
       preset,
       workspacePath,
       deadlineMs: host.deadlineMs

@@ -1,9 +1,9 @@
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import { normalizeExecutionHostId } from '../../../../../../shared/execution-host'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal'
+import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 
 export type WorktreeBatchDeleteOptions = {
   forceConfirm?: boolean
@@ -29,6 +29,14 @@ export type WorktreeDeleteWithToastOptions = {
   confirmedDiscards?: ConfirmedUnsavedDiscards
   /** Throws when the confirmed workspace is gone; runs before every destructive send. */
   assertBeforeDispatch?: () => void
+}
+
+/** False only on proof of a replacement: rows can gain an instance id after discovery or migration. */
+export function isSameWorktreeInstance(
+  current: string | undefined,
+  expected: string | undefined
+): boolean {
+  return !current || !expected || current === expected
 }
 
 export function toWorktreeDeleteIdentities(

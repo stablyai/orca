@@ -5,6 +5,7 @@ import {
   AccordionItem,
   AccordionTrigger
 } from '@/components/ui/accordion'
+import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import {
   getPRCommentGroupCount,
   getPRCommentGroupId,
@@ -13,8 +14,9 @@ import {
   type PRCommentGroup
 } from '../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubOwnerRepo, GitHubPRFile } from '../../../../../shared/github/pull-request-types'
-import type { PRComment } from '../../../../../shared/github/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { MentionOption } from '../page-types'
 import { ConversationCommentCard } from './comment-card'
@@ -79,15 +81,15 @@ export function ConversationCommentGroup({
         ]
       : [<ConversationCommentCard key={group.comment.id} comment={group.comment} {...cardProps} />]
 
-  if (!isResolvedPRCommentGroup(group)) {
+  const root = getPRCommentGroupRoot(group)
+  if (root.hiddenReason || !isResolvedPRCommentGroup(group)) {
     return (
-      <div key={getPRCommentGroupId(group)} className="flex min-w-0 flex-col gap-3">
-        {cards}
-      </div>
+      <HiddenCommentFold hiddenReason={root.hiddenReason} author={root.author}>
+        <div className="flex min-w-0 flex-col gap-3">{cards}</div>
+      </HiddenCommentFold>
     )
   }
 
-  const root = getPRCommentGroupRoot(group)
   const count = getPRCommentGroupCount(group)
   return (
     <Accordion key={getPRCommentGroupId(group)} type="single" collapsible>

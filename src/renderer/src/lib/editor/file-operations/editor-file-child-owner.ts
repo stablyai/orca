@@ -1,17 +1,17 @@
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../shared/repo-types'
-import type { HostAuthority } from '../../../../../shared/host-authority'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   parseExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import { getFolderFileConnectionOwnerFromState } from '../../workspace/ownership/connection-owner-resolution'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   assertEditorFileOperationCurrent,
   getExpectedSshConnectionGeneration,
-  OWNER_CHANGED_MESSAGE,
+  getOwnerChangedMessage,
   type EditorFileOperationProvenance
 } from './editor-file-operation-provenance'
 import {
@@ -94,13 +94,13 @@ export function assertEditorFileOwnerCurrent(
       ? getFolderFileConnectionOwnerFromState(state, scope.folderWorkspaceId, file.filePath)?.repo
       : undefined
   if (!child || child.id !== provenance.childRepo.id || child.path !== provenance.childRepo.path) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   const route = assertWorktreeOperationGenerationSnapshotCurrent(
     () => state,
     file.worktreeId,
     provenance.generation,
-    () => new Error(OWNER_CHANGED_MESSAGE),
+    () => new Error(getOwnerChangedMessage()),
     () => editorFileChildRoute(child),
     () => editorFileChildAuthority(child)
   )
@@ -108,7 +108,7 @@ export function assertEditorFileOwnerCurrent(
     getExpectedSshConnectionGeneration(state, route, provenance.generation.authority) !==
     provenance.expectedSshConnectionGeneration
   ) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   return route
 }

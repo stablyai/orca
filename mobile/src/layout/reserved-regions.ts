@@ -7,10 +7,9 @@ let current = NO_REGIONS
 const listeners = new Set<() => void>()
 let observing = false
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  // Why: one app-lifetime native subscription; restarting it would report no regions until the
-  // next layout pass.
+// Why: one app-lifetime native subscription; restarting it would report no regions until the
+// next layout pass.
+function observeRegions(): void {
   if (!observing && OrcaReservedRegions) {
     observing = true
     OrcaReservedRegions.addListener('onChange', (regions) => {
@@ -20,12 +19,17 @@ function subscribe(listener: () => void): () => void {
       }
     })
   }
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  observeRegions()
   return () => {
     listeners.delete(listener)
   }
 }
 
-/** Active fold and camera regions in window points; none off iPhone Duo or before iOS 27.1. */
+/** The window's active reserved regions in window points; none before iOS 27.1. */
 export function useReservedRegions(): ReservedRegions {
   return useSyncExternalStore(
     subscribe,
@@ -34,9 +38,20 @@ export function useReservedRegions(): ReservedRegions {
   )
 }
 
-/** Future native geometry only; cached frames must not overwrite a newer keyboard event. */
-export function subscribeReservedRegionChanges(
-  listener: (regions: ReservedRegions) => void
-): () => void {
-  return subscribe(() => listener(current))
+/**
+ * What a header may share the top strip beside: only a fold-division device's (iPhone Duo) camera.
+ * Keeps out the status-bar-edge rect iPadOS 27.1 appears to report (inferred from a screenshot).
+ */
+export function useTopChromeOcclusions(): ReservedRegions['occlusions'] {
+  const { hasFoldDivision, occlusions } = useReservedRegions()
+  return hasFoldDivision ? occlusions : NO_REGIONS.occlusions
+}
+
+/** App-lifetime: the window's keyboard overlap whenever it changes, including while an iPad window is resized. */
+export function subscribeKeyboardInset(listener: (keyboardInset: number) => void): void {
+  // Why: any listener starts the native probes, and the regions are first reported only once.
+  observeRegions()
+  OrcaReservedRegions?.addListener('onKeyboardInsetChange', ({ keyboardInset }) =>
+    listener(keyboardInset)
+  )
 }

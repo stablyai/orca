@@ -19,6 +19,7 @@ import {
 } from '../../app-server/codex-structured-thread-facts'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { codexAuthenticationFailure } from '../session-lifecycle/codex-authentication-failure'
+import { noteCodexSessionTurnSucceeded } from '../launch/codex-auth-retirement'
 // Turn ends release execution holds; only a user-message receipt confirms delivery.
 
 export function codexDispatchRejection(
@@ -97,8 +98,41 @@ export function noteCodexTurnOpened(
   }
 }
 
+export function publishCodexTurnOpened(
+  session: CodexSession,
+  frame: { sessionId: string; method: string; params: unknown },
+  sessions: ReadonlyMap<string, CodexSession>
+): void {
+  const { method, params } = frame
+  const turnId = method === 'turn/started' ? readCodexTurnId(params) : null
+  if (!turnId || (readCodexThreadId(params) ?? session.threadId) !== session.threadId) {
+    return
+  }
+  const publish = (): void => {
+    if (!session.ended && sessions.get(frame.sessionId) === session) {
+      session.dispatchEchoes.published(session.threadId, turnId)
+    }
+  }
+  const written = session.events?.written?.()
+  if (written) {
+    void written.then(
+      (result) => {
+        if (result.ok) {
+          publish()
+        }
+      },
+      () => {}
+    )
+  } else {
+    publish()
+  }
+}
+
 export function settleCodexSendsInEndedTurn(
-  session: Pick<CodexSession, 'threadId' | 'dispatchEchoes' | 'account'>,
+  session: Pick<
+    CodexSession,
+    'threadId' | 'dispatchEchoes' | 'account' | 'codexHome' | 'ended' | 'connection' | 'auth'
+  >,
   frame: { sessionId: string; method: string; params: unknown }
 ): void {
   const turnId = readCodexTurnId(frame.params)
@@ -112,6 +146,9 @@ export function settleCodexSendsInEndedTurn(
     (readCodexThreadId(frame.params) ?? session.threadId) !== session.threadId
   ) {
     return
+  }
+  if (end.status === 'completed') {
+    noteCodexSessionTurnSucceeded(session)
   }
   session.dispatchEchoes.endTurn(session.threadId, turnId, end)
 }

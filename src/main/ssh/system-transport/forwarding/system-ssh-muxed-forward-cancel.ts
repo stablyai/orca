@@ -2,7 +2,7 @@
 import { runProcess } from '@orca/process-host'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
-import type { SshTarget } from '../../../../shared/ssh-types'
+import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 
 const SYSTEM_SSH_MUXED_FORWARD_CANCEL_TIMEOUT_MS = 5_000
 
@@ -63,7 +63,7 @@ export async function cancelMuxedLocalForward(
   options?: SystemSshBuildArgsOptions
 ): Promise<boolean> {
   // Why: Win32-OpenSSH has no multiplexing, so no master there can hold the port.
-  const sshPath = process.platform === 'win32' ? null : findSystemSsh()
+  const sshPath = process.platform === 'win32' ? null : (options?.sshPath ?? findSystemSsh())
   if (!sshPath) {
     return false
   }

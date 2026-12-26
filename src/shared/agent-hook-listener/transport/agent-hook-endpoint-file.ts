@@ -1,16 +1,8 @@
-export const AGENT_HOOK_ENDPOINT_FILE_NAMES = ['endpoint.env', 'endpoint.cmd'] as const
-
-export type AgentHookEndpointFileName = (typeof AGENT_HOOK_ENDPOINT_FILE_NAMES)[number]
-
 export type AgentHookEndpoint = {
   port: string
   token: string
   env: string
   version: string
-}
-
-export function isAgentHookEndpointFileName(name: string): name is AgentHookEndpointFileName {
-  return AGENT_HOOK_ENDPOINT_FILE_NAMES.some((fileName) => fileName === name)
 }
 
 export function parseAgentHookEndpointFile(contents: string): AgentHookEndpoint {

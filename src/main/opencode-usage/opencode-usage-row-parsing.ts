@@ -1,4 +1,5 @@
-import { ensureNumber, extractString } from '../usage/usage-record-coercion'
+import { ensureNumber } from '../usage/source-input/usage-record-coercion'
+import { extractString } from '../../shared/text/trimmed-string'
 import type { OpenCodeUsageRow } from './opencode-usage-row-queries'
 import type { OpenCodeUsageParsedEvent } from './types'
 
@@ -89,7 +90,8 @@ export function parseOpenCodeUsageRow(row: OpenCodeUsageRow): OpenCodeUsageParse
     inputTokens + outputTokens + reasoningOutputTokens
   )
 
-  if (inputTokens + outputTokens + reasoningOutputTokens + cachedInputTokens + totalTokens <= 0) {
+  const cost = ensureNumber(data.cost)
+  if (totalTokens <= 0 && cost <= 0) {
     return null
   }
 
@@ -103,7 +105,7 @@ export function parseOpenCodeUsageRow(row: OpenCodeUsageRow): OpenCodeUsageParse
     timestamp,
     cwd: extractCwd(data, row),
     model: extractModelLabel(data, row.session_model),
-    estimatedCostUsd: ensureNumber(data.cost) > 0 ? ensureNumber(data.cost) : null,
+    estimatedCostUsd: cost > 0 ? cost : null,
     inputTokens,
     cachedInputTokens,
     cacheWriteInputTokens,

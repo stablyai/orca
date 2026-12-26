@@ -3,8 +3,10 @@ import {
   parseDocPreviewUrl,
   type DocPreviewExternalLink
 } from '../../../shared/document-preview/doc-preview-scheme'
-import { normalizeExternalBrowserUrl } from '../../../shared/browser-url'
+import { normalizeExternalBrowserUrl } from '../../../shared/browser/navigation/browser-url'
 import { enforceBrowserRouteWebRtcPolicy } from '../network/egress/browser-route-webrtc-policy'
+import { getBrowserPageIdleDiscard } from '../guest-lifecycle/browser-page-idle-discard'
+import { trackDocPreviewCommit } from './doc-preview-retention'
 import { getDocPreviewGrant } from './doc-preview-grant-registry'
 
 type PreviewHostRenderer = {
@@ -66,6 +68,12 @@ export function readDocPreviewGuestBoundGrantId(guest: Electron.WebContents): st
   return previewGuests.get(guest)?.readBoundGrantId() ?? null
 }
 
+/** Browser page of the guest's live grant; null before the grant binds or once it is revoked. */
+export function readDocPreviewGuestBoundPageId(guest: Electron.WebContents): string | null {
+  const grantId = readDocPreviewGuestBoundGrantId(guest)
+  return (grantId && getDocPreviewGrant(grantId)?.browserPageId) || null
+}
+
 /** URL of the guest's committed document; unlike getURL(), pushState cannot rewrite it. */
 export function readDocPreviewGuestDocumentUrl(guest: Electron.WebContents): string {
   return previewGuests.get(guest)?.readDocumentUrl() ?? ''
@@ -104,10 +112,12 @@ export function installDocPreviewGuestPolicy(
     readDocumentUrl: () => documentUrl
   })
   const forgetGuest = (): void => {
+    trackDocPreviewCommit(guest, null)
     previewGuests.delete(guest)
     // A replacement can register under this page before the old guest's teardown runs.
     if (boundPageId !== null && docGuestsByPageId.get(boundPageId)?.guest === guest) {
       docGuestsByPageId.delete(boundPageId)
+      getBrowserPageIdleDiscard().close(boundPageId)
     }
   }
   guest.once('destroyed', forgetGuest)
@@ -143,6 +153,7 @@ export function installDocPreviewGuestPolicy(
   const latchFromCommittedUrl = (_event: Electron.Event, url: string): void => {
     documentUrl = url
     latchGrantFromUrl(url)
+    trackDocPreviewCommit(guest, url)
   }
   // will-navigate excludes subframes, so guard them separately.
   const frameNavigationGuard = (details: {

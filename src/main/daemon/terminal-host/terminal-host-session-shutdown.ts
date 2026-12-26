@@ -27,7 +27,7 @@ export async function shutdownOwnedTerminalProcess(owner: {
     await killWithDescendantSweep(owner.pid, () => {}, {
       ownsRoot: owner.isAlive,
       terminateOwnedTree: owner.terminateOwnedTree,
-      terminateDescendants: terminateShutdownDescendants,
+      terminateDescendants: (snapshot) => terminateShutdownDescendants(snapshot, false),
       awaitEscalation: true
     })
   } finally {
@@ -89,7 +89,7 @@ async function disposeTerminalHostSessions(
 }
 
 export async function shutdownTerminalHostSessions(
-  sessions: Map<string, Session>,
+  sessions: ReadonlyMap<string, Session>,
   onFinalCheckpoint?: (
     sessionId: string,
     snapshot: TerminalSnapshot,
@@ -99,5 +99,4 @@ export async function shutdownTerminalHostSessions(
 ): Promise<void> {
   checkpointTerminalHostSessions(sessions, onFinalCheckpoint)
   await disposeTerminalHostSessions(sessions.values(), isAlreadyTracked)
-  sessions.clear()
 }

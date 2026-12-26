@@ -1,10 +1,9 @@
-import type { ExecutionHostId } from '../../../src/shared/execution-host'
-import type {
-  ProviderCheckSummary,
-  GitHubOwnerRepo,
-  RpcClient,
-  LinearMobileIssue
-} from './mobile-tasks-dependencies'
+import type { GitLabProjectRef } from '../../../src/shared/gitlab/gitlab-types'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { GitRemoteIdentity } from '../../../src/shared/git/remotes/git-remote-identity'
+import type { ProviderCheckSummary } from '../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../src/shared/github/repositories/repository-identity'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostedReviewDecision } from '../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 
 export type RepoSummary = {
@@ -17,6 +16,8 @@ export type RepoSummary = {
   executionHostId?: ExecutionHostId | null
   issueSourcePreference?: IssueSourcePreference
   upstream?: { owner: string; repo: string; host?: string } | null
+  gitRemoteIdentity?: GitRemoteIdentity | null
+  hiddenAt?: number
 }
 
 export type IssueSourcePreference = 'upstream' | 'origin' | 'auto'
@@ -30,6 +31,7 @@ export type GitHubWorkItem = {
   url: string
   labels: string[]
   updatedAt: string
+  createdAt?: string
   author: string | null
   branchName?: string
   baseRefName?: string
@@ -41,12 +43,16 @@ export type GitHubWorkItem = {
   repoId: string
   repoName: string
   prRepo?: GitHubOwnerRepo
+  apiHost?: string
   reviewDecision?: string | null
   reviewRequests?: GitHubAssignableUser[]
   latestReviews?: GitHubPRReviewSummary[]
   checksSummary?: ProviderCheckSummary
   mergeable?: GitHubPRMergeableState
   mergeStateStatus?: string | null
+  autoMergeEnabled?: boolean
+  autoMergeAllowed?: boolean | null
+  mergeQueueRequired?: boolean | null
 }
 
 export type GitHubAssignableUser = {
@@ -61,7 +67,7 @@ export type GitHubPRReviewSummary = {
   avatarUrl?: string | null
 }
 
-export type GitHubPRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
+type GitHubPRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
 
 export type GitHubPRReviewerRow = {
   login: string
@@ -73,11 +79,8 @@ export type GitHubPRReviewerRow = {
 export type GitHubRepoSources = {
   issues: GitHubOwnerRepo | null
   prs: GitHubOwnerRepo | null
+  originCandidate?: GitHubOwnerRepo | null
   upstreamCandidate: GitHubOwnerRepo | null
-}
-
-export type TaskRuntimeStatus = {
-  capabilities?: string[]
 }
 
 export type TasksSupportState =
@@ -93,12 +96,13 @@ export type GitLabWorkItem = {
   state: 'opened' | 'closed' | 'merged' | 'locked' | 'draft'
   url: string
   labels: string[]
+  createdAt?: string
   updatedAt: string
   author: string | null
   branchName?: string
   baseRefName?: string
   isCrossRepository?: boolean
-  projectRef?: { host: string; path: string }
+  projectRef?: GitLabProjectRef
   checksSummary?: ProviderCheckSummary
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
   reviewDecision?: HostedReviewDecision
@@ -121,27 +125,11 @@ export type GitLabTodo = {
   state?: 'pending' | 'done'
 }
 
-export type GitPushTarget = {
-  remoteName: string
-  branchName: string
-  remoteUrl?: string
-}
-
 export type SetupDecision = 'inherit' | 'run' | 'skip'
 
 export type SetupRunPolicy = 'ask' | 'run-by-default' | 'skip-by-default'
 
-export type RepoHooksResponse = {
-  hooks: { scripts?: { setup?: string } } | null
-  source: string | null
-  setupRunPolicy?: SetupRunPolicy
-  setupTrust?: {
-    contentHash: string
-    scriptContent: string
-  }
-}
-
-export type LinearProject = {
+type LinearProject = {
   id: string
   name: string
   url?: string
@@ -154,8 +142,6 @@ export type LinearIssueChild = {
   title: string
   url: string
 }
-
-export type LinearIssue = LinearMobileIssue
 
 export type LinearState = {
   id: string
@@ -193,6 +179,8 @@ export type DetailComment = {
   startLine?: number
   threadId?: string
   isResolved?: boolean
+  /** GitHub's reason for hiding it; absent from older hosts. */
+  hiddenReason?: string
 }
 
 // Unknown viewed states must reach equality checks unchanged; status stays closed because it round-trips to host validation.
@@ -228,6 +216,7 @@ export type DetailPayload =
       provider: 'github'
       targetKey?: string
       body: string
+      bodyUnavailable?: boolean
       comments: DetailComment[]
       labels: string[]
       assignees: string[]
@@ -246,6 +235,7 @@ export type DetailPayload =
       comments: DetailComment[]
       labels: string[]
       assignees: string[]
+      headSha?: string
       pipelineJobs: {
         id?: number
         name: string
@@ -275,6 +265,8 @@ export type DetailPayload =
       issueTypeName: string
       priorityName?: string
     }
+
+export type GitHubDetailPayload = Extract<DetailPayload, { provider: 'github' }>
 
 export function detailPayloadBody(payload: DetailPayload): string {
   return payload.provider === 'linear' || payload.provider === 'jira'

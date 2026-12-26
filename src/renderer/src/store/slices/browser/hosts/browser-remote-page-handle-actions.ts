@@ -1,19 +1,17 @@
-import type {
-  BrowserSlice,
-  BrowserSliceSet,
-  RemoteBrowserPageHandle
-} from '../browser-slice-contract'
+import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
+import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
+import type { AppStoreSet } from '../../../types'
 
 export function createBrowserRemotePageHandleActions(
-  set: BrowserSliceSet
+  set: AppStoreSet
 ): Pick<BrowserSlice, 'setRemoteBrowserPageHandle' | 'removeRemoteBrowserPageHandle'> {
   return {
     setRemoteBrowserPageHandle: (pageId, handle) => {
       set((s) => ({
-        remoteBrowserPageHandlesByPageId: {
-          ...s.remoteBrowserPageHandlesByPageId,
-          [pageId]: handle
-        }
+        remoteBrowserPageHandlesByPageId: Object.assign(
+          copyBrowserPageHandles(s.remoteBrowserPageHandlesByPageId, [pageId]),
+          { [pageId]: handle }
+        )
       }))
     },
     removeRemoteBrowserPageHandle: (pageId, remotePageId) => {
@@ -24,9 +22,10 @@ export function createBrowserRemotePageHandleActions(
           return s
         }
         removedHandle = current
-        const nextRemoteBrowserPageHandlesByPageId = {
-          ...s.remoteBrowserPageHandlesByPageId
-        }
+        const nextRemoteBrowserPageHandlesByPageId = copyBrowserPageHandles(
+          s.remoteBrowserPageHandlesByPageId,
+          [pageId]
+        )
         delete nextRemoteBrowserPageHandlesByPageId[pageId]
         return { remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId }
       })

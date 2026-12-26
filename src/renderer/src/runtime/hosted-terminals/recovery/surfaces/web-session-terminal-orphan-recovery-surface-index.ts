@@ -1,13 +1,14 @@
 import type {
   RuntimeMobileSessionRetiredTerminalSurface,
   RuntimeMobileSessionTabsResult
-} from '../../../../../../shared/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../../shared/runtime-mobile-session-tab-contracts'
+} from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
 } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { resolveRootlessTerminalLayoutLeafId } from '../../../../../../shared/workspace-layout/terminal-pane-tree'
+import { dropClosedSurfacesOfListedTabs } from '../../../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+import { resolveRootlessTerminalLayoutLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export function surfaceKey(tabId: string, leafId: string): string {
   return `${tabId}\0${leafId}`
@@ -40,6 +41,28 @@ export function latestTerminalRetirementProof(
     }
   }
   return null
+}
+
+type ClosedTabsFrame = Pick<RuntimeMobileSessionTabsResult, 'closedTerminalSurfaces' | 'tabs'>
+
+/** Host tabs this frame records as closed and does not list. A record settles stale local panes too. */
+export function closedHostTabIds(snapshot: ClosedTabsFrame): ReadonlySet<string> {
+  return new Set(
+    dropClosedSurfacesOfListedTabs(snapshot.closedTerminalSurfaces ?? [], snapshot.tabs).map(
+      (closed) => closed.parentTabId
+    )
+  )
+}
+
+/** The closed tabs whose saved agents end with them. An exit, or a reason this build does not know,
+ *  is no intentional close, so those agents stay resumable. */
+export function intentionallyClosedHostTabIds(snapshot: ClosedTabsFrame): ReadonlySet<string> {
+  return closedHostTabIds({
+    ...snapshot,
+    closedTerminalSurfaces: snapshot.closedTerminalSurfaces?.filter(
+      ({ reason }) => reason === 'user' || reason === 'cleanup'
+    )
+  })
 }
 
 export function isRemovedSnapshot(snapshot: RuntimeMobileSessionTabsResult): boolean {

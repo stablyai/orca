@@ -1,5 +1,5 @@
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionLaunchView } from '../../host-access/use-native-chat-provisional-launch'
 import type { NativeChatRewindHost } from '../../messages/actions/use-native-chat-rewind-host'
 
@@ -8,6 +8,10 @@ export type StructuredAgentSessionViewArgs = {
   target: RuntimeClientTarget
   agent: AgentType
   isVisible: boolean
+  /** A room draws its own transcript without the individual chat's message rail. */
+  readRailOutline?: boolean
+  /** Group members share a transcript but only the addressed bot supplies composer controls. */
+  readComposerOptions?: boolean
   transportEnabled?: boolean
   /** The host has published the session but its provider has not answered startup yet. */
   providerStarting?: boolean

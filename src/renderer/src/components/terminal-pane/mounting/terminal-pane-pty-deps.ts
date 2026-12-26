@@ -6,6 +6,7 @@ import {
 import type { PtyConnectionDeps } from '../pty-connection/pty-connection-deps'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
 import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs'
+import { clearRetainedInlineScrollback } from '../snapshots/terminal-scrollback-ref-hydration'
 
 export function createTerminalPanePtyDeps(args: {
   deps: UseTerminalPaneLifecycleDeps
@@ -34,12 +35,17 @@ export function createTerminalPanePtyDeps(args: {
     cwd: startupCwd,
     startup: deps.startup,
     mountFollowsTerminalPark,
+    invalidateRetainedInlineScrollback: (leafId) => {
+      deps.initialLayoutRef.current = clearRetainedInlineScrollback(
+        deps.initialLayoutRef.current,
+        leafId
+      )
+    },
     paneTransportsRef: deps.paneTransportsRef,
     paneMode2031Ref: deps.paneMode2031Ref,
     paneKittyKeyboardModesRef: deps.paneKittyKeyboardModesRef,
     paneLastThemeModeRef: deps.paneLastThemeModeRef,
     replayingPanesRef: deps.replayingPanesRef,
-    restoredViewportBlankingPanesRef: refs.restoredViewportBlankingPanesRef,
     isActiveRef: deps.isActiveRef,
     isVisibleRef: deps.isVisibleRef,
     onPtyExitRef: deps.onPtyExitRef,
@@ -47,6 +53,7 @@ export function createTerminalPanePtyDeps(args: {
     onPtyErrorRef: deps.onPtyErrorRef,
     onPtyErrorClearedRef: deps.onPtyErrorClearedRef,
     onPaneProcessDied: deps.onPaneProcessDied,
+    clearPaneProcessExit: deps.clearPaneProcessExit,
     onPtyRecoveryStateRef: deps.onPtyRecoveryStateRef,
     clearTabPtyId: deps.clearTabPtyId,
     consumeSuppressedPtyExit: deps.consumeSuppressedPtyExit,

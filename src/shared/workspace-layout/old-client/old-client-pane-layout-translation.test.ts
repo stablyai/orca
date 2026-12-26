@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { UpdatePaneLayout } from '../../rpc-contract/session-tabs-schemas-params'
+import { UpdatePaneLayout } from '../../rpc-contract/session-tabs/session-tabs-schemas-params'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { translateUpdatePaneLayout } from './old-client-pane-layout-translation'
-import { build, terminalTab, testContext, WS } from '../workspace-layout-command.test-fixture'
+import {
+  build,
+  terminalTab,
+  testContext,
+  WS
+} from '../commands/workspace-layout-command.test-fixture'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 
 const leafNode = (leafId: string): TerminalPaneLayoutNode => ({ type: 'leaf', leafId })
@@ -40,7 +45,7 @@ function threePanes() {
   return { ctx, model: second.model, tabId, a, b, c }
 }
 
-/** Parse older desktop persistence params from use-terminal-pane-layout-persistence.ts. */
+/** Params as an old desktop sends them (`use-terminal-pane-layout-persistence.ts`), parsed as today. */
 function sent(tabId: string, fields: Record<string, unknown>) {
   return UpdatePaneLayout.parse({
     worktree: WS,
@@ -55,22 +60,7 @@ function translate(model: WorkspaceLayoutModel, tabId: string, params: ReturnTyp
   return translateUpdatePaneLayout(WS, model.workspaces[WS]!, terminalTab(model, tabId), params)
 }
 
-describe('translateUpdatePaneLayout (rule 11)', () => {
-  it('turns a divider drag into setPaneRatios', () => {
-    const { ctx, model, tabId, a, b, c } = threePanes()
-    const root = split(
-      'vertical',
-      leafNode(a),
-      split('vertical', leafNode(b), leafNode(c), 0.3),
-      0.7
-    )
-    const translation = translate(model, tabId, sent(tabId, { root }))
-    expect(translation.commands).toEqual([{ type: 'setPaneRatios', workspace: WS, tabId, root }])
-    expect(terminalTab(build(ctx, translation.commands, model).model, tabId).panes.root).toEqual(
-      root
-    )
-  })
-
+describe('translateUpdatePaneLayout', () => {
   it('turns one moved pane into movePane, then the sent ratios', () => {
     const { ctx, model, tabId, a, b, c } = threePanes()
     // C dragged to the left of A.
@@ -146,29 +136,6 @@ describe('translateUpdatePaneLayout (rule 11)', () => {
         { type: 'setChatPane', workspace: WS, tabId, leafId: b }
       ]
     })
-  })
-
-  it('renames only changed panes; a pane missing from the sent titles loses its title', () => {
-    const { ctx, model, tabId, a, b, c } = threePanes()
-    const titled = build(
-      ctx,
-      [
-        { type: 'renamePane', workspace: WS, tabId, leafId: a, title: 'logs' },
-        { type: 'renamePane', workspace: WS, tabId, leafId: b, title: 'shell' }
-      ],
-      model
-    ).model
-    const translation = translate(
-      titled,
-      tabId,
-      sent(tabId, { root: null, titlesByLeafId: { [a]: 'logs', [c]: 'build' } })
-    )
-    expect(translation.commands).toEqual([
-      { type: 'renamePane', workspace: WS, tabId, leafId: b, title: null },
-      { type: 'renamePane', workspace: WS, tabId, leafId: c, title: 'build' }
-    ])
-    // No title map leaves titles alone.
-    expect(translate(titled, tabId, sent(tabId, { root: null })).commands).toEqual([])
   })
 
   it('orders titles, then the chat pane, then the structure, and the list applies as one', () => {

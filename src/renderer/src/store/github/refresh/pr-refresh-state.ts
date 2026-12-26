@@ -3,8 +3,7 @@ import type {
   GitHubPRRefreshSkippedReason,
   PRRefreshErrorType,
   PRRefreshOutcome
-} from '../../../../../shared/github/pull-request-refresh-types'
-import '../cache/cache-policy'
+} from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 export type PRRefreshState = {
   status: 'queued' | 'in-flight' | 'paused' | 'skipped' | 'error'

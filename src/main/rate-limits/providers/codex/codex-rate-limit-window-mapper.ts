@@ -1,5 +1,10 @@
-import type { RateLimitWindow } from '../../../../shared/rate-limit-types'
-import type { CodexRateWindowSnapshot } from './codex-rate-limit-window-classification'
+import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  CODEX_MONTHLY_WINDOW_MINUTES,
+  type CodexRateLimitWindowsSnapshot,
+  type CodexRateWindowSnapshot
+} from './codex-rate-limit-window-classification'
 
 export function mapCodexRateLimitWindow(
   raw: CodexRateWindowSnapshot | null | undefined,
@@ -16,15 +21,9 @@ export function mapCodexRateLimitWindow(
     const date = new Date(raw.resetsAt * 1000)
     if (!Number.isNaN(date.getTime())) {
       resetsAt = date.getTime()
-      const now = new Date()
-      const isToday = date.toDateString() === now.toDateString()
-      resetDescription = isToday
-        ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-        : date.toLocaleDateString(undefined, {
-            weekday: 'short',
-            hour: 'numeric',
-            minute: '2-digit'
-          })
+      resetDescription = formatUsageLimitResetClock(resetsAt, Date.now(), undefined, {
+        short: true
+      })
     }
   }
 
@@ -35,4 +34,16 @@ export function mapCodexRateLimitWindow(
     resetsAt,
     resetDescription
   }
+}
+
+export function mapCodexIndividualLimitWindow(
+  raw: CodexRateLimitWindowsSnapshot['individualLimit']
+): RateLimitWindow | null {
+  if (typeof raw?.remainingPercent !== 'number' || !Number.isFinite(raw.remainingPercent)) {
+    return null
+  }
+  return mapCodexRateLimitWindow(
+    { usedPercent: 100 - raw.remainingPercent, resetsAt: raw.resetsAt },
+    CODEX_MONTHLY_WINDOW_MINUTES
+  )
 }

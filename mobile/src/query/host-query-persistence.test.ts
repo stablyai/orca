@@ -1,46 +1,45 @@
 import { hashKey, QueryClient } from '@tanstack/react-query'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { OrcaQueryStoreBackend } from '../device-store/query-storage'
-import { hostWorktreeCatalogKey, hostWorktreeCatalogQuery } from '../host-screen/host-list-queries'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as z from 'zod'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../device-store/device-store-value-codec'
+import { orcaQueryStoreKey, type OrcaQueryStoreBackend } from '../device-store/query-storage'
+import { hostQueryKey, type HostQueryKey } from './host-query-key'
 import {
   createHostQueryPersistence,
   holdsRestoredHostQueryData,
-  persistedHostQueryKey
+  persistedHostQueryKey,
+  type HostQueryPersist,
+  type PersistedHostFamily
 } from './host-query-persistence'
 
-vi.mock('react-native', () => ({ AppState: {} }))
+type SampleData = { label: string }
 
-const SAVED_AT = 1_794_000_000_000
-const key = hostWorktreeCatalogKey('host-a')
-const firstPaint = [persistedHostQueryKey(hostWorktreeCatalogQuery, key)!]
-
-const liveRow = {
-  worktreeId: 'repo-1::/w/mobile-redesign',
-  repoId: 'repo-1',
-  repo: 'orca',
-  branch: 'kelvin/mobile-redesign',
-  displayName: 'Mobile redesign',
-  path: '/w/mobile-redesign',
-  liveTerminalCount: 2,
-  hasAttachedPty: true,
-  unread: true,
-  isPinned: false,
-  linkedPR: { number: 38983, state: 'open' },
-  status: 'permission' as const,
-  sidebarStatus: 'permission',
-  hasHostSidebarActivity: true,
-  workingMode: 'default' as const,
-  agents: []
+const SAMPLE_PERSIST: HostQueryPersist<SampleData> = {
+  version: 1,
+  dataSchema: z.object({ label: z.string() })
 }
 
-function memoryStore(hostId: string) {
+const STREAM_FAMILY: PersistedHostFamily<SampleData> = {
+  family: 'tasks.stream',
+  persist: SAMPLE_PERSIST
+}
+
+function makeQueryKey(family: string, id: string): HostQueryKey {
+  return hostQueryKey('host-1', family, { exec: 'local' }, { id })
+}
+
+function createMemoryBackend(hostId: string, options?: { delayRead?: () => Promise<void> }) {
   const rows = new Map<string, string>()
-  let readGate: Promise<void> = Promise.resolve()
   const backend: OrcaQueryStoreBackend = {
     hostId,
     read: async (keys) => {
-      await readGate
-      return { status: 'ok', values: keys.map((storeKey) => rows.get(storeKey) ?? null) }
+      if (options?.delayRead) {
+        await options.delayRead()
+      }
+      return { status: 'ok', values: keys.map((key) => rows.get(key) ?? null) }
     },
     write: async (ops) => {
       for (const op of ops) {
@@ -53,114 +52,254 @@ function memoryStore(hostId: string) {
       return { written: true }
     }
   }
-  return {
-    backend,
-    rows,
-    holdReads: () => {
-      let release = (): void => {}
-      readGate = new Promise((resolve) => {
-        release = resolve
-      })
-      return release
+  return { backend, rows }
+}
+
+function seedStoredRecord(
+  rows: Map<string, string>,
+  family: string,
+  queryKey: HostQueryKey,
+  data: SampleData,
+  updatedAt: number
+): string {
+  const queryHash = hashKey(queryKey)
+  rows.set(
+    orcaQueryStoreKey(`q1|${family}@1-${queryHash}`),
+    encodeDeviceStoreValue({
+      queryKey,
+      queryHash,
+      buster: '',
+      state: {
+        data,
+        dataUpdatedAt: updatedAt,
+        dataUpdateCount: 1,
+        error: null,
+        errorUpdatedAt: 0,
+        errorUpdateCount: 0,
+        fetchFailureCount: 0,
+        fetchFailureReason: null,
+        fetchMeta: null,
+        isInvalidated: false,
+        status: 'success',
+        fetchStatus: 'idle'
+      }
+    })
+  )
+  return queryHash
+}
+
+function createTrackedPersistence(queryClient: QueryClient, backend: OrcaQueryStoreBackend) {
+  const OriginalMap = globalThis.Map
+  const OriginalSet = globalThis.Set
+  const maps: Map<unknown, unknown>[] = []
+  const sets: Set<unknown>[] = []
+  class TrackedMap<K, V> extends OriginalMap<K, V> {
+    constructor(entries?: readonly (readonly [K, V])[] | null) {
+      super(entries)
+      maps.push(this)
     }
+  }
+  class TrackedSet<T> extends OriginalSet<T> {
+    constructor(values?: readonly T[] | null) {
+      super(values)
+      sets.push(this)
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only instrumentation around constructor calls to count retained collection entries without production seams.
+  globalThis.Map = TrackedMap as typeof Map
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only instrumentation around constructor calls to count retained collection entries without production seams.
+  globalThis.Set = TrackedSet as typeof Set
+  try {
+    const persistence = createHostQueryPersistence(queryClient, backend)
+    return {
+      persistence,
+      totalMapEntries: () => maps.reduce((sum, map) => sum + map.size, 0),
+      totalSetEntries: () => sets.reduce((sum, set) => sum + set.size, 0)
+    }
+  } finally {
+    globalThis.Map = OriginalMap
+    globalThis.Set = OriginalSet
   }
 }
 
-// What one document leaves on disk for the next: the catalog it last read, flushed.
-async function storeFromEarlierLaunch(
-  store: ReturnType<typeof memoryStore>,
-  worktrees: readonly Record<string, unknown>[]
-) {
-  const earlier = new QueryClient()
-  const persistence = createHostQueryPersistence(earlier, store.backend)
-  // A fetch's success is what the write-behind sees; setQueryData lands the same way.
-  earlier.getQueryCache().build(earlier, {
-    queryKey: key,
-    meta: { persist: hostWorktreeCatalogQuery.persist }
-  })
-  earlier.setQueryData(key, { snapshotId: 'snap-7', worktrees }, { updatedAt: SAVED_AT })
-  await vi.runAllTimersAsync()
-  await persistence.flush()
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve()
+  }
 }
 
-describe('createHostQueryPersistence', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ now: SAVED_AT + 60_000 })
-  })
+describe('host-query-persistence lifecycle & race safety (STA-32919 / STA-32755)', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('never shows a stored record that fails its data check, and removes it', async () => {
-    const store = memoryStore('host-a')
-    const { branch: _branch, ...rowWithoutBranch } = liveRow
-    await storeFromEarlierLaunch(store, [rowWithoutBranch])
-    expect(store.rows.size).toBe(1)
-
-    const relaunched = new QueryClient()
-    const persistence = createHostQueryPersistence(relaunched, store.backend)
-    const restoring = persistence.restore(firstPaint)
-    await vi.runAllTimersAsync()
-    await restoring
-    await persistence.flush()
-
-    expect(relaunched.getQueryData(key)).toBeUndefined()
-    expect(store.rows.size).toBe(0)
-  })
-
-  it('keeps the live rows when the stored ones arrive after the host answered', async () => {
-    const store = memoryStore('host-a')
-    await storeFromEarlierLaunch(store, [liveRow])
-
-    const relaunched = new QueryClient()
-    const release = store.holdReads()
-    const restoring = createHostQueryPersistence(relaunched, store.backend).restore(firstPaint)
-    const live = { snapshotId: 'snap-8', worktrees: [{ ...liveRow, unread: false }] }
-    relaunched.setQueryData(key, live)
-    release()
-    await vi.runAllTimersAsync()
-    await restoring
-
-    expect(relaunched.getQueryData(key)).toBe(live)
-  })
-
-  it.each([
-    { replaceOnHearing: false, expected: [true, false] },
-    { replaceOnHearing: true, expected: [true, false, false] }
-  ])(
-    "marks restored data as an earlier launch's before anyone hears of it, until this launch's own answer (a listener's replacement: $replaceOnHearing)",
-    async ({ replaceOnHearing, expected }) => {
-      const store = memoryStore('host-a')
-      await storeFromEarlierLaunch(store, [liveRow])
-
-      const relaunched = new QueryClient()
-      const persistence = createHostQueryPersistence(relaunched, store.backend)
-      relaunched.getQueryCache().build(relaunched, {
-        queryKey: key,
-        meta: { persist: hostWorktreeCatalogQuery.persist }
+  it('blocks in-flight persistQuery after evict() and survives throwing strip() without dropping the next write', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-23T00:00:00Z'))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { backend, rows } = createMemoryBackend('host-1')
+    const tracked = createTrackedPersistence(queryClient, backend)
+    try {
+      const queryKey = makeQueryKey('tasks.stream', 'race-persist')
+      queryClient.getQueryCache().build(queryClient, {
+        queryKey,
+        meta: { persist: SAMPLE_PERSIST }
       })
-      const heard: boolean[] = []
-      const replacement = { snapshotId: 'snap-8', worktrees: [liveRow] }
-      relaunched.getQueryCache().subscribe((event) => {
-        if (event.type === 'updated' && event.action.type === 'success') {
-          heard.push(holdsRestoredHostQueryData(relaunched, hashKey(key)))
-          // A listener replacing the restored rows as it hears of them.
-          if (replaceOnHearing && heard.length === 1) {
-            relaunched.setQueryData(key, replacement, { updatedAt: SAVED_AT - 2 })
+
+      // 1. Write starts an async persistQuery microtask; synchronous evict() must drop it.
+      queryClient.setQueryData<SampleData>(queryKey, { label: 'stale' }, { updatedAt: 1_000 })
+      tracked.persistence.evict(queryKey, SAMPLE_PERSIST)
+      await flushMicrotasks()
+      await tracked.persistence.flush()
+      expect(rows.size).toBe(0)
+
+      // 2. Concurrent writes -> synchronous evict() -> same-millisecond re-write: prior writes dropped, latest kept.
+      queryClient.setQueryData<SampleData>(queryKey, { label: 'evicted-v1' }, { updatedAt: 2_000 })
+      queryClient.setQueryData<SampleData>(queryKey, { label: 'evicted-v2' }, { updatedAt: 2_001 })
+      tracked.persistence.evict(queryKey, SAMPLE_PERSIST)
+      queryClient.setQueryData<SampleData>(queryKey, { label: 'fresh-v3' }, { updatedAt: 2_001 })
+      await flushMicrotasks()
+      await tracked.persistence.flush()
+      expect(rows.size).toBe(1)
+      expect(decodeDeviceStoreValue([...rows.values()][0] ?? '')).toMatchObject({
+        state: { data: { label: 'fresh-v3' } }
+      })
+
+      // 3. Throwing persist.strip on Write #1 must NOT steal/poison the token for synchronous Write #2.
+      let shouldThrow = true
+      const throwingPersist: HostQueryPersist<SampleData> = {
+        version: 2,
+        dataSchema: z.object({ label: z.string() }),
+        strip: (data) => {
+          if (shouldThrow) {
+            shouldThrow = false
+            throw new Error('strip boom')
           }
+          return data
+        }
+      }
+      const throwingKey = makeQueryKey('tasks.stream', 'strip-throw')
+      queryClient.getQueryCache().build(queryClient, {
+        queryKey: throwingKey,
+        meta: { persist: throwingPersist }
+      })
+      queryClient.setQueryData<SampleData>(throwingKey, { label: 'bad-1' }, { updatedAt: 3_000 })
+      queryClient.setQueryData<SampleData>(throwingKey, { label: 'good-2' }, { updatedAt: 3_001 })
+      await flushMicrotasks()
+      await tracked.persistence.flush()
+      const throwingHash = hashKey(throwingKey)
+      const storedThrowing = rows.get(orcaQueryStoreKey(`q1|tasks.stream@2-${throwingHash}`))
+      expect(storedThrowing).toBeDefined()
+      expect(decodeDeviceStoreValue(storedThrowing!)).toMatchObject({
+        state: { data: { label: 'good-2' } }
+      })
+
+      // Removing queries and pruning storage leaves zero per-query tracking entries.
+      queryClient.removeQueries({ queryKey, exact: true })
+      queryClient.removeQueries({ queryKey: throwingKey, exact: true })
+      await vi.advanceTimersByTimeAsync(65_000)
+      await tracked.persistence.flush()
+      expect(tracked.totalSetEntries()).toBe(0)
+      // 1 byHost + 2 family persister versions
+      expect(tracked.totalMapEntries()).toBeLessThanOrEqual(3)
+    } finally {
+      tracked.persistence.stop()
+      queryClient.clear()
+    }
+  })
+
+  it('blocks in-flight restoreOne on evict() or stop(), and settles even if a QueryCache listener throws', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-23T00:00:00Z'))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    let releaseRead!: () => void
+    let readBlocked = new Promise<void>((resolve) => {
+      releaseRead = resolve
+    })
+    const { backend, rows } = createMemoryBackend('host-1', { delayRead: () => readBlocked })
+    const evictKey = makeQueryKey('tasks.stream', 'race-restore-evict')
+    const evictHash = seedStoredRecord(
+      rows,
+      'tasks.stream',
+      evictKey,
+      { label: 'from-disk' },
+      Date.now() - 1_000
+    )
+
+    const tracked = createTrackedPersistence(queryClient, backend)
+    try {
+      // 1. evict() before afterRestoreMacroTask fires blocks resurrection and releases in-flight guard.
+      const restorePromise = tracked.persistence.restore([
+        persistedHostQueryKey(STREAM_FAMILY, evictKey)!
+      ])
+      releaseRead()
+      await flushMicrotasks()
+      tracked.persistence.evict(evictKey, SAMPLE_PERSIST)
+      await vi.advanceTimersByTimeAsync(10)
+      await restorePromise
+
+      expect(queryClient.getQueryData(evictKey)).toBeUndefined()
+      expect(holdsRestoredHostQueryData(queryClient, evictHash)).toBe(false)
+      await tracked.persistence.flush()
+      expect(rows.size).toBe(0)
+      expect(tracked.totalMapEntries()).toBeLessThanOrEqual(2)
+
+      // 2. A throwing QueryCache subscriber during restoreOne still settles and releases guards.
+      const throwKey = makeQueryKey('tasks.stream', 'restore-listener-throw')
+      seedStoredRecord(rows, 'tasks.stream', throwKey, { label: 'disk-throw' }, Date.now() - 500)
+      readBlocked = Promise.resolve()
+      const unsubThrow = queryClient.getQueryCache().subscribe((event) => {
+        if (event.type === 'updated' && event.query.queryHash === hashKey(throwKey)) {
+          throw new Error('listener boom')
         }
       })
-      const restoring = persistence.restore(firstPaint)
-      await vi.runAllTimersAsync()
-      await restoring
-      // A live answer timed before the stored one, as after a clock correction, is still this launch's.
-      relaunched.setQueryData(
-        key,
-        { snapshotId: 'snap-8', worktrees: [liveRow] },
-        { updatedAt: SAVED_AT - 1 }
-      )
+      try {
+        const throwRestore = tracked.persistence.restore([
+          persistedHostQueryKey(STREAM_FAMILY, throwKey)!
+        ])
+        let caughtTimerError: unknown = null
+        try {
+          await vi.advanceTimersByTimeAsync(10)
+        } catch (err) {
+          caughtTimerError = err
+        }
+        expect(caughtTimerError).toBeInstanceOf(Error)
+        await throwRestore
+      } finally {
+        unsubThrow()
+      }
+      queryClient.removeQueries({ queryKey: throwKey, exact: true })
+      expect(tracked.totalMapEntries()).toBeLessThanOrEqual(2)
 
-      expect(heard).toEqual(expected)
+      // 3. stop() before afterRestoreMacroTask fires prevents writing back into queryClient or restoredKeys.
+      const stopKey = makeQueryKey('tasks.stream', 'race-restore-stop')
+      const stopHash = seedStoredRecord(
+        rows,
+        'tasks.stream',
+        stopKey,
+        { label: 'from-disk-stop' },
+        Date.now() - 1_000
+      )
+      readBlocked = new Promise<void>((resolve) => {
+        releaseRead = resolve
+      })
+      const stopRestore = tracked.persistence.restore([
+        persistedHostQueryKey(STREAM_FAMILY, stopKey)!
+      ])
+      releaseRead()
+      await flushMicrotasks()
+      tracked.persistence.stop()
+      await vi.advanceTimersByTimeAsync(10)
+      await stopRestore
+
+      expect(queryClient.getQueryData(stopKey)).toBeUndefined()
+      expect(holdsRestoredHostQueryData(queryClient, stopHash)).toBe(false)
+      expect(tracked.totalSetEntries()).toBe(0)
+      // After stop(), byHost dropped this host, leaving only the 1 family persister entry.
+      expect(tracked.totalMapEntries()).toBeLessThanOrEqual(1)
+    } finally {
+      tracked.persistence.stop()
+      queryClient.clear()
     }
-  )
+  })
 })

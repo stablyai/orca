@@ -1,11 +1,13 @@
 /** Offer one ephemeral unmanaged SSH session per blocked-migration host; no workspace persistence, agent/status or connected-host state. End on SSH exit, window close/reload or app quit. */
 import { randomUUID } from 'node:crypto'
 import type * as pty from 'node-pty'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type {
   PlainSshTerminalEvent,
   PlainSshTerminalOpenResult
-} from '../../../shared/plain-ssh-terminal'
+} from '../../../shared/terminal/runtime/plain-ssh-terminal'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/local-pty-spawn-environment'
 import { spawnPtyExecutable } from '../../providers/local-pty/local-pty-executable-spawn'
 import { destroyPtyProcess } from '../../providers/local-pty/local-pty-termination'
@@ -145,7 +147,10 @@ export async function openPlainSshTerminal(
   )
   let proc: pty.IPty
   try {
-    const ptySpawn = await deps.loadPtySpawn()
+    const [ptySpawn, vsCodeGitAskpassDead] = await Promise.all([
+      deps.loadPtySpawn(),
+      isInheritedVsCodeGitAskpassDead()
+    ])
     // Reload, replacement or quit revoked this claim during await; never spawn.
     if (!stillClaimed()) {
       return { ok: false, reason: 'cancelled' }
@@ -156,7 +161,7 @@ export async function openPlainSshTerminal(
       cols: clampSize(request.cols, 80),
       rows: clampSize(request.rows, 24),
       cwd: deps.homeDir(),
-      env: buildInheritedLocalPtyEnvironment(undefined),
+      env: buildInheritedLocalPtyEnvironment(undefined, [], vsCodeGitAskpassDead),
       ptySpawn
     })
   } catch (error) {
@@ -164,7 +169,7 @@ export async function openPlainSshTerminal(
     return {
       ok: false,
       reason: 'spawn-failed',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
   let markExited: () => void = () => {}
@@ -272,6 +277,16 @@ export function closePlainSshTerminalsOwnedBy(owner: number): void {
   }
 }
 
+/** SSH targets with a plain terminal open or opening: what quit's closeAllPlainSshTerminals would end. */
+export function plainSshTerminalTargetIds(): string[] {
+  return [...slots.keys()]
+}
+
+/** Whether any plain SSH terminal is open or opening in this process (quit would end it). */
+export function hasPlainSshTerminalSessions(): boolean {
+  return slots.size > 0 || [...sessions.values()].some((session) => !session.hungUp)
+}
+
 /** Kill ephemeral sessions on quit and wait for their exits. */
 export async function closeAllPlainSshTerminals(): Promise<void> {
   quitting = true
@@ -281,11 +296,4 @@ export async function closeAllPlainSshTerminals(): Promise<void> {
     hangUp(session, QUIT_FORCE_KILL_AFTER_MS)
   }
   await Promise.all(pending.map((session) => session.exited))
-}
-
-/** Test seam: quit is one-way in a real app. */
-export function resetPlainSshTerminalsForTests(): void {
-  quitting = false
-  slots.clear()
-  sessions.clear()
 }

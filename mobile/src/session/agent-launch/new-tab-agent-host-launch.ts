@@ -1,15 +1,17 @@
-import type { MobileQuickCommandLaunch } from '../../terminal/quick-commands'
+import type { MobileQuickCommandLaunch } from '../../terminal/quick-commands/quick-commands'
 import type { MobileSessionTab } from '../tabs/mobile-session-tabs'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../platform/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import {
-  launchAgentInExistingWorkspace,
-  reserveMobileAgentLaunch
+  AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE,
+  launchAgentInExistingWorkspace
 } from './mobile-existing-agent-launch'
-import { agentPromptNotSentMessage } from '../../source-control/review/pr-ai-triage-launch'
-import { readAgentLaunchNotice } from '../../tasks/agent-launch-request'
+import { reserveMobileAgentLaunch } from './mobile-agent-launch-reservation'
+import { randomV4Uuid } from '../../platform/random-v4-uuid'
+import { agentPromptNotSentMessage } from './mobile-prompted-agent-launch'
+import { readAgentLaunchNotice } from './agent-launch-request'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   isLaunchedSurfaceListed,
@@ -19,13 +21,11 @@ import {
   type PendingSessionSelection
 } from '../tabs/pending-session-selection'
 
-export const PROMPT_UNCONFIRMED_MESSAGE =
-  "The agent started, but couldn't confirm the prompt was sent."
-export const NOTES_UNCONFIRMED_MESSAGE =
-  "The agent started, but couldn't confirm the notes were sent."
-
 export type NewTabAgentLaunchOptions = MobileQuickCommandLaunch['options'] & {
   onPromptSent?: () => void
+  /** Show the tab as a terminal even when the agent it runs would open as a chat. */
+  terminalView?: boolean
+  chatOnly?: boolean
 }
 
 // Shell commands and unsent drafts require plain terminals rather than agent.launch.
@@ -52,6 +52,8 @@ export async function launchNewTabAgentThroughHost(args: {
   worktreeId: string
   agent: TuiAgent
   options: NewTabAgentLaunchOptions | undefined
+  /** Chat or CLI from the New Tab sheet; a chat that can't open here starts the CLI. */
+  nativeChatDefault?: boolean
   lock: string
   activeSessionTabId?: string | null
   pendingSelectionRef: { current: PendingSessionSelection | null }
@@ -63,17 +65,22 @@ export async function launchNewTabAgentThroughHost(args: {
 }): Promise<boolean> {
   const { options, pendingSelectionRef, showToast } = args
   const prompt = options?.agentPrompt ?? options?.initialPrompt
-  const reservation = reserveMobileAgentLaunch(args.agent)
+  const reservation = reserveMobileAgentLaunch(args.agent, args.hostCapabilities, randomV4Uuid)
   const afterTabId = args.hostCapabilities?.includes(AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY)
     ? hostTabIdOf(args.getSessionTabs(), args.activeSessionTabId)
     : undefined
   // Arm selection before requesting: tabs publish before prompt delivery settles, and later user picks must win.
-  pendingSelectionRef.current = launchedSelection(args.lock, reservation, null)
+  pendingSelectionRef.current = {
+    ...launchedSelection(args.lock, reservation, null),
+    terminalView: options?.terminalView
+  }
   const launched = await launchAgentInExistingWorkspace({
     client: args.client,
     hostCapabilities: args.hostCapabilities,
     worktreeId: args.worktreeId,
     agent: args.agent,
+    surface: options?.chatOnly ? 'chat' : undefined,
+    nativeChatDefault: args.nativeChatDefault,
     reservation,
     ...(afterTabId ? { placement: { afterTabId } } : {}),
     ...(prompt?.trim() ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
@@ -85,6 +92,10 @@ export async function launchNewTabAgentThroughHost(args: {
   })
   if (launched.kind === 'unsupported') {
     pendingSelectionRef.current = withoutUnansweredLaunch(pendingSelectionRef.current, args.lock)
+    if (options?.chatOnly) {
+      args.reportCreateFailure(AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE)
+      return true
+    }
     return false
   }
   if (launched.kind === 'failed') {
@@ -144,7 +155,6 @@ export async function launchNewTabAgentThroughHost(args: {
       2400
     )
   } else if (launched.promptDelivered && options?.initialPrompt) {
-    triggerSuccess()
     showToast(
       options.successToast ?? translate('session.newTabAgentHostLaunch.notesSent', 'Notes sent')
     )

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { BundledSkillPlan } from '../../../../../shared/bundled-skill-plan'
-import { BUNDLED_ORCA_SKILL_UPDATE_REQUIRED_MESSAGE } from '../../../../../shared/skill-install-capability'
+import type { BundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-plan'
+import { BUNDLED_ORCA_SKILL_UPDATE_REQUIRED_MESSAGE } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import {
   bundledSkillTargetKey,
   type BundledSkillTarget
 } from '@/lib/skills/runtime/bundled-skill-target'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { planBundledSkillsOnTarget } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 
 type ReviewedPlan = { plan: BundledSkillPlan | null; loading: boolean; error: string | null }
@@ -45,7 +46,7 @@ export function useReviewedSkillPlan(
           setResult({
             request,
             plan: null,
-            error: error instanceof Error ? error.message : String(error)
+            error: readIpcErrorDetail(error) ?? String(error)
           })
         }
       }

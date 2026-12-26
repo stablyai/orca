@@ -3,9 +3,21 @@ import { translate } from '@/i18n/i18n'
 
 export type TerminalDropWriteFailureReason = 'operation-timeout' | 'target-stale' | 'write-rejected'
 
-export function showTerminalDropWriteFailure(
-  reason: TerminalDropWriteFailureReason | undefined
-): void {
+export function showTerminalDropWriteFailure({
+  skippedControlPaths,
+  failureReason: reason
+}: {
+  skippedControlPaths: boolean
+  failureReason?: TerminalDropWriteFailureReason
+}): void {
+  if (skippedControlPaths) {
+    toast.message(
+      translate(
+        'terminal.fileDrop.skippedControlPaths',
+        'This Windows terminal skipped paths containing control characters.'
+      )
+    )
+  }
   if (!reason || reason === 'target-stale') {
     return
   }

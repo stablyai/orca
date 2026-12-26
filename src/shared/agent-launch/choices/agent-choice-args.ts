@@ -5,7 +5,7 @@ import { analyzeChoiceArgs, type ChoiceOccurrence } from './agent-choice-args-an
 import {
   composeAgentLaunchModel,
   type ResolvedSessionOptionLaunch
-} from '../../agent-session/options/agent-session-option-launch'
+} from '../../agent-session/options/launch/agent-session-option-launch'
 import type { AgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
 
 export type AgentChoicePublicationContext = {
@@ -72,4 +72,16 @@ export function analyzeAgentChoiceArgs(
     occurrences,
     publishedKeys: new Set(emitted.map((entry) => entry.key))
   }
+}
+
+/** The value raw args give `key` when their source text names it exactly once. */
+export function uniqueSourceArgValue(
+  agent: TuiAgent,
+  agentArgs: string,
+  key: 'model' | 'effort'
+): string | undefined {
+  const values = analyzeAgentChoiceArgs(agent, agentArgs).occurrences.filter(
+    (entry) => entry.key === key && entry.source
+  )
+  return values.length === 1 ? values[0].value : undefined
 }

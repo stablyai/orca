@@ -5,7 +5,7 @@ import type {
   OrcadMigrationManifestSource,
   OrcadMigrationSshManifestSource
 } from './orcad-migration-manifest'
-import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../orcad-runtime-capabilities'
+import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../remote-runtime/protocol/orcad-runtime-capabilities'
 
 export const ORCAD_MIGRATION_SSH_RELAY_SOURCE_KIND = 'ssh-relay' as const
 
@@ -20,6 +20,9 @@ export type OrcadMigrationSourceKind =
   | OrcadMigrationNonSshSourceKind
 
 export const ORCAD_MIGRATION_SOURCE_KIND_UNKNOWN = 'orcad_migration_source_kind_unknown'
+
+/** A host that cannot prove it serves the manifest's own distro refuses to stage it. */
+export const ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST = 'orcad_migration_source_not_this_host'
 
 /** A manifest source as it travels: this build may not know every field a newer peer signed. */
 export type OrcadMigrationWireSource = Readonly<Record<string, unknown>>

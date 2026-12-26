@@ -11,10 +11,13 @@ import {
 } from '../tunnels/browser-network-tunnel-outbound-memory-budget'
 import { PairedRuntimeBrowserNetworkTransport } from './paired-runtime-browser-network-transport'
 import { RemoteBrowserSocksServer } from '../tunnels/remote-browser-socks-server'
+import { browserNetworkTunnelAttach } from './browser-network-tunnel-attach'
+import { toError } from '#shared/errors/to-error'
 
 const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
 
 type PairedRuntimeBrowserNetworkRouteOptions = {
+  environmentId?: string
   connection: PairedRuntimeConnection
   lease: BrowserHostLeaseAuthority
   executionHostRevision: number
@@ -118,7 +121,7 @@ export class PairedRuntimeBrowserNetworkRoute {
       this.started = true
       return address
     } catch (error) {
-      const routeError = asError(error)
+      const routeError = toError(error)
       try {
         await this.close(routeError)
       } catch (closeError) {
@@ -136,14 +139,18 @@ export class PairedRuntimeBrowserNetworkRoute {
     if (!outboundMemory) {
       throw new Error('Browser network route memory lease is unavailable')
     }
+    const { lease, environmentId, connection, executionHost, executionHostRevision } = this.options
     const transport = new PairedRuntimeBrowserNetworkTransport({
-      connection: this.options.connection,
-      lease: this.options.lease,
-      executionHost: this.options.executionHost ?? {
-        kind: 'native',
-        runtimeId: this.options.lease.authorityRuntimeId,
-        revision: this.options.executionHostRevision
-      },
+      environmentId,
+      connection,
+      attach: browserNetworkTunnelAttach(
+        lease,
+        executionHost ?? {
+          kind: 'native',
+          runtimeId: lease.authorityRuntimeId,
+          revision: executionHostRevision
+        }
+      ),
       timeoutMs: this.options.timeoutMs ?? 15_000,
       subscription: this.options.subscription,
       outboundMemory,
@@ -251,7 +258,7 @@ export class PairedRuntimeBrowserNetworkRoute {
         () => undefined,
         (recoveryError: unknown) => {
           if (!abort.signal.aborted && !this.closed) {
-            this.reportUnavailable(asError(recoveryError), error)
+            this.reportUnavailable(toError(recoveryError), error)
           }
         }
       )
@@ -291,13 +298,12 @@ export class PairedRuntimeBrowserNetworkRoute {
     try {
       await this.socks.close()
     } catch (closeError) {
-      failures.push(asError(closeError))
+      failures.push(toError(closeError))
     }
-    if (failures.length === 1) {
-      throw failures[0]
-    }
-    if (failures.length > 1) {
-      throw new AggregateError(failures, 'Browser network route cleanup failed')
+    if (failures.length > 0) {
+      throw failures.length === 1
+        ? failures[0]
+        : new AggregateError(failures, 'Browser network route cleanup failed')
     }
   }
 
@@ -316,8 +322,4 @@ export class PairedRuntimeBrowserNetworkRoute {
     }
     return tunnel
   }
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

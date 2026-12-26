@@ -1,18 +1,15 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
-import { PANE_NOT_LIVE_ERROR } from '../../../../shared/pane-attach-only-view'
+import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
   consumeHiddenRendererPtyDropMemory,
   hiddenRendererPtyDropEpisode,
+  hiddenRendererPtyOwesInlineImage,
   isRuntimeOwnedHiddenRendererPty,
   markRuntimeOwnedHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
 import { attachingRendererViewPtys } from '../delivery/visibility-state'
-import type {
-  IPtyProvider,
-  PtySpawnOptions,
-  PtySpawnResult
-} from '../../../providers/pty-provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 
 /** A view with no recorded owner may attach only to its named terminal; main owns fresh starts. */
 export async function attachViewWithoutOwner(
@@ -35,7 +32,7 @@ export async function attachViewWithoutOwner(
 }
 
 export function attachOnlyViewOf(args: { attachOnlyView?: unknown }): true | undefined {
-  return ORCA_LAYOUT_OWNER_IS_MAIN && args.attachOnlyView === true ? true : undefined
+  return args.attachOnlyView === true ? true : undefined
 }
 
 /** Visible attaches keep main-started PTYs unhidden before snapshot capture, covering dropped bytes in one paint. */
@@ -78,7 +75,9 @@ export async function attachViewAfterHiddenStart<T extends object>(
     'id' in attached &&
     attached.id === ptyId &&
     'snapshot' in attached &&
-    typeof attached.snapshot === 'string'
+    typeof attached.snapshot === 'string' &&
+    // This snapshot carries no images; the mounted pane's reveal marker asks the program for them.
+    !hiddenRendererPtyOwesInlineImage(ptyId)
   ) {
     // Retires only the episode the snapshot covers; a drop after a re-mark opened a new one.
     consumeHiddenRendererPtyDropMemory(ptyId, episode)

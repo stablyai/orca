@@ -3,7 +3,7 @@ import { useAppStore } from '@/store/index'
 import type {
   TerminalLeafMoveRequest,
   TerminalLeafMoveResult
-} from '../../../../../../shared/workspace-layout/terminal-leaf-move'
+} from '../../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 
 /** Ask the layout-owning main to move the pane and name its tab; use paired main only when its frames draw the workspace. Fall back to window moves for unowned or legacy tab/pane identities main lacks. */
 export function moveLeafThroughLayoutOwner(
@@ -11,7 +11,7 @@ export function moveLeafThroughLayoutOwner(
   placement: { groupId: string; index: number | undefined },
   /** The pane's folder, where main starts an unbound pane's new shell. */
   paneCwd?: string
-): Promise<TerminalLeafMoveResult> {
+): Promise<TerminalLeafMoveResult | null> {
   const asToday = (): Promise<TerminalLeafMoveResult> => window.api.pty.moveLeafToNewTab(request)
   return new Promise((resolve, reject) => {
     const fallBack = (): void => void asToday().then(resolve, reject)
@@ -42,15 +42,19 @@ export function moveLeafThroughLayoutOwner(
           ),
         asToday: fallBack,
         refused: (code) =>
-          resolve({
-            status: 'refused',
-            reason:
-              code === 'pty_mismatch'
-                ? 'pty_mismatch'
-                : code === 'pane_in_other_tab'
-                  ? 'leaf_in_other_tab'
-                  : 'invalid_request'
-          })
+          resolve(
+            code === 'call_failed'
+              ? null
+              : {
+                  status: 'refused',
+                  reason:
+                    code === 'pty_mismatch'
+                      ? 'pty_mismatch'
+                      : code === 'pane_in_other_tab'
+                        ? 'leaf_in_other_tab'
+                        : 'invalid_request'
+                }
+          )
       }
     )
     if (!sent) {

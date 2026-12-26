@@ -1,20 +1,22 @@
 import { useEffect } from 'react'
 import { createTerminalPanePasteExecution } from './terminal-pane-paste-execution'
 import { registerTerminalPanePasteListeners } from './terminal-pane-paste-listeners'
-import type { TerminalPaneCloseController } from '../../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
-export function useTerminalPanePasteListeners(controller: TerminalPaneCloseController): void {
-  const {
-    containerRef,
-    forceBracketedMultilineTextPaste,
-    isActive,
-    keybindings,
-    tabId,
-    worktreeId
-  } = controller
+export function useTerminalPanePasteListeners({
+  tabSurface,
+  paneHost,
+  errors,
+  config,
+  mount
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'errors' | 'config' | 'mount'>): void {
+  const { isActive, tabId, worktreeId } = tabSurface
+  const { containerRef } = paneHost
+  const { forceBracketedMultilineTextPaste, keybindings } = config
+  const { terminalManager } = mount
 
   useEffect(() => {
-    if (!isActive) {
+    if (!isActive || !terminalManager) {
       return
     }
     const container = containerRef.current
@@ -27,14 +29,20 @@ export function useTerminalPanePasteListeners(controller: TerminalPaneCloseContr
       : navigator.userAgent.includes('Windows')
         ? 'win32'
         : 'linux'
-    const execution = createTerminalPanePasteExecution(controller, shortcutPlatform)
+    const execution = createTerminalPanePasteExecution(
+      { tabSurface, paneHost, errors, config },
+      shortcutPlatform
+    )
     return registerTerminalPanePasteListeners({
+      tabSurface,
+      paneHost,
+      errors,
+      config,
       container,
-      controller,
       execution,
       isMac,
       shortcutPlatform
     })
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-  }, [isActive, worktreeId, keybindings, forceBracketedMultilineTextPaste, tabId])
+  }, [terminalManager, isActive, worktreeId, keybindings, forceBracketedMultilineTextPaste, tabId])
 }

@@ -4,12 +4,13 @@ import type {
   DaemonEvidenceSource,
   DaemonAuditFailureTrigger,
   DaemonAuditGoneReason
-} from '../../../shared/daemon-audit-eligibility'
+} from '../../../shared/terminal/daemon/daemon-audit-eligibility'
 import type {
   DaemonEvidenceSources,
   DaemonProcessEvidence,
   ExactDaemonIncarnation
 } from '../endpoint/identity/daemon-incarnation-evidence-types'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export type DaemonAuditContext = {
   protocolGeneration: number
@@ -183,7 +184,7 @@ async function inspectDaemonEndpointState(
     const stats = await lstat(context.endpoint)
     return stats.isSocket() ? 'socket' : 'non-socket'
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT') ? 'missing' : 'unknown'
+    return isFileMissing(error) ? 'missing' : 'unknown'
   }
 }
 
@@ -207,8 +208,4 @@ function combineEvidenceSources(
     DaemonEvidenceSource,
     ...DaemonEvidenceSource[]
   ]
-}
-
-function hasErrorCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }

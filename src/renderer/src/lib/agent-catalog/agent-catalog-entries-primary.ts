@@ -51,7 +51,8 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
     {
       id: 'opencode2',
       label: translate('auto.lib.agent.catalog.opencode2_label', 'OpenCode 2'),
-      cmd: 'opencode2',
+      cmd: getTuiAgentLaunchCommand(TUI_AGENT_CONFIG.opencode2, getCatalogPlatform()),
+      searchCmd: TUI_AGENT_CONFIG.opencode2.detectCmd,
       homepageUrl: 'https://opencode.ai/v2/docs/'
     },
     {
@@ -65,6 +66,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.mimo_code_label', 'MiMo Code'),
       cmd: 'mimo',
       homepageUrl: 'https://mimo.xiaomi.com/coder'
+    },
+    {
+      id: 'minimax-code',
+      label: translate('auto.lib.agent.catalog.minimax_code_label', 'MiniMax Code'),
+      cmd: 'mcode',
+      faviconDomain: 'agent.minimax.io',
+      homepageUrl: 'https://agent.minimax.io/download'
     },
     {
       id: 'ante',
@@ -141,7 +149,8 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       id: 'antigravity',
       label: translate('auto.lib.agent.catalog.691dd11789', 'Antigravity'),
       cmd: 'agy',
-      homepageUrl: 'https://antigravity.google/docs/cli-overview'
+      searchAliases: ['agy'],
+      homepageUrl: 'https://antigravity.google/docs/getting-started?tab=cli'
     }
   ]
 }

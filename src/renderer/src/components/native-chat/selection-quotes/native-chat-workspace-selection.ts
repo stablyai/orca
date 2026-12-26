@@ -1,5 +1,5 @@
 // "Add to chat" from a file, preview or terminal: the selection goes, unsent, to the agent the user picks.
-import type { Tab } from '../../../../../shared/tab-types'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import {
   isTerminalLeafId,
@@ -13,8 +13,8 @@ import type { ActiveAgentNotesSendResult } from '@/lib/agent-session/messaging/t
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
-import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { appendQuoteToChatDraft } from '../drafts/native-chat-selection-quote-draft'
 
 type WorkspaceChatState = Pick<AppState, 'unifiedTabsByWorktree' | 'terminalLayoutsByTabId'>

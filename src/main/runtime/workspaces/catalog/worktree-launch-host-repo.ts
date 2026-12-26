@@ -1,13 +1,14 @@
 import {
-  createRepoRowExecutionHostLookup,
+  createRepoExecutionHostLookup,
   resolveWorktreeExecutionHost,
-  type ExecutionHostOwnerRow
+  type ExecutionHostOwnerRow,
+  type ExecutionHostOwnerLookup
 } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import {
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
-import type { Repo } from '../../../../shared/repo-types'
+} from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
 
 export type LaunchHostRepo = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 
@@ -27,7 +28,9 @@ export type WorktreeHostRouting<T extends LaunchHostRepo> =
 export function resolveWorktreeHostRouting<T extends LaunchHostRepo & ExecutionHostOwnerRow>(
   repos: readonly T[],
   worktree: { repoId: string; hostId?: string | null },
-  lookup = createRepoRowExecutionHostLookup(repos)
+  lookup: ExecutionHostOwnerLookup<T> = createRepoExecutionHostLookup((repoId) =>
+    repos.filter((repo) => repo.id === repoId)
+  )
 ): WorktreeHostRouting<T> {
   const resolution = resolveWorktreeExecutionHost(lookup, worktree)
   if (resolution.kind === 'unresolved') {

@@ -1,9 +1,15 @@
 import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND } from '../../../../shared/native-chat/native-chat-provider-frame-summary'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import {
+  codexModelRerouteText,
+  readCodexModelReroute
+} from '../../../../shared/native-chat/transcript/notices/codex-model-reroute'
+import { CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import {
   boundPayload,
+  CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS,
   PROVIDER_FRAME_PAYLOAD_LIMITS,
   type JournalPayloadLimits
 } from '../../agent-session-journal/item-lifecycle/journal-payload-bounds'
@@ -11,9 +17,11 @@ import {
   codexGoalRowText,
   codexThreadGoalState
 } from '../../../codex/structured/journal/codex-goal-journal-rows'
-import { isProviderRecord } from '../../../provider-process/provider-json-record'
+import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { classifyProviderFrame } from './provider-frame-disposition'
 import { hookOutcomeRowBody } from '../../../../shared/agent-session/journal/agent-session-hook-outcome'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem
@@ -32,7 +40,7 @@ function serializeProviderPayload(payload: unknown): string {
     const serialized = JSON.stringify(payload)
     return serialized === undefined ? String(payload) : serialized
   } catch (error) {
-    return `[unserializable payload: ${error instanceof Error ? error.message : String(error)}]`
+    return `[unserializable payload: ${errorMessage(error)}]`
   }
 }
 
@@ -85,51 +93,14 @@ function hookText(value: unknown): string | null {
 
 /** Prompt-hook refusals need rows; other hooks already surface through tool results. */
 function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | null {
-  const run = isProviderRecord(payload) && isProviderRecord(payload.run) ? payload.run : null
+  const run = isPlainRecord(payload) && isPlainRecord(payload.run) ? payload.run : null
   const status = run?.eventName === 'userPromptSubmit' ? run.status : null
   const entries: unknown[] = Array.isArray(run?.entries) ? run.entries : []
   const details = entries.flatMap((entry) => {
-    const text = isProviderRecord(entry) && entry.kind !== 'context' ? hookText(entry.text) : null
+    const text = isPlainRecord(entry) && entry.kind !== 'context' ? hookText(entry.text) : null
     return text ? [text] : []
   })
   return status === 'blocked' || status === 'stopped' ? hookOutcomeRowBody(status, details) : null
-}
-
-function hookFailureFrameText(
-  provider: string,
-  kind: string,
-  payload: unknown,
-  fallback: string | null
-): string | null {
-  if (!isProviderRecord(payload)) {
-    return null
-  }
-  if (provider === 'codex' && kind === 'notification:hook/completed') {
-    const run = isProviderRecord(payload.run) ? payload.run : null
-    const event = hookText(run?.eventName)
-    const name = event ? ` ${event.charAt(0).toUpperCase()}${event.slice(1)}` : ''
-    const errors = Array.isArray(run?.entries)
-      ? run.entries.flatMap((entry: unknown) => {
-          const text =
-            isProviderRecord(entry) && entry.kind === 'error' ? hookText(entry.text) : null
-          return text ? [text] : []
-        })
-      : []
-    const detail = errors.join('\n') || fallback
-    return `Codex${name} hook failed${detail ? `: ${detail}` : '.'}`
-  }
-  if (provider === 'claude' && kind === 'message:system:hook_response') {
-    const name = hookText(payload.hook_name) ?? hookText(payload.hook_event)
-    const code = payload.exit_code
-    const exit =
-      typeof code === 'number' && Number.isSafeInteger(code) && code !== 0
-        ? ` (exit code ${code})`
-        : ''
-    const detail =
-      hookText(payload.stderr) ?? hookText(payload.output) ?? hookText(payload.stdout) ?? fallback
-    return `Claude${name ? ` ${name}` : ''} hook failed${exit}${detail ? `: ${detail}` : '.'}`
-  }
-  return null
 }
 
 /** Keep readable fallback text whole; clients render only frames carrying a sentence. */
@@ -164,25 +135,44 @@ export function unhandledProviderFrameJournalItem(
   ) {
     return null
   }
-  const serialized = serializeProviderPayload(payload)
-  const bounded = boundPayload(serialized, limits)
   // Lead with the provider sentence; raw opcodes are unreadable protocol noise.
   const method = kind.startsWith('notification:') ? kind.slice('notification:'.length) : kind
+  const isModelReroute = provider === 'codex' && method === 'model/rerouted'
+  const modelReroute = isModelReroute ? readCodexModelReroute(payload) : null
+  if (isModelReroute && !modelReroute) {
+    return null
+  }
+  const denial =
+    provider === 'codex' && method === 'item/autoApprovalReview/completed'
+      ? readCodexAutoReviewDenial(payload)
+      : null
+  const serialized = serializeProviderPayload(payload)
+  const bounded = boundPayload(
+    serialized,
+    denial?.event ? CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS : limits
+  )
   const compaction =
     provider === 'codex' && (method === 'thread/compacted' || method === 'item:contextCompaction')
+  const presentation = compaction
+    ? 'compaction'
+    : modelReroute
+      ? AGENT_SESSION_TURN_NOTICE_PRESENTATION
+      : undefined
   const noticeTone =
     provider === 'codex'
-      ? method === 'deprecationNotice'
+      ? method === 'deprecationNotice' || modelReroute !== null
         ? 'notice'
-        : ['warning', 'guardianWarning', 'configWarning'].includes(method)
+        : [
+              'warning',
+              'guardianWarning',
+              'configWarning',
+              'item/autoApprovalReview/completed'
+            ].includes(method)
           ? 'warning'
           : undefined
       : undefined
   const tone = noticeTone ?? (classification === 'error-surface' ? 'error' : undefined)
   let message = readableProviderFrameText(payload)
-  if (classification === 'error-surface') {
-    message = hookFailureFrameText(provider, kind, payload, message) ?? message
-  }
   if (
     provider === 'codex' &&
     (method === 'configWarning' || method === 'deprecationNotice') &&
@@ -202,13 +192,21 @@ export function unhandledProviderFrameJournalItem(
         : null
     message = typeof content === 'string' && content.trim() ? content.trim() : message
   }
+  if (denial) {
+    message = `Codex's automatic review denied: ${denial.summary}${denial.rationale ? `\n\n${denial.rationale}` : ''}`
+  }
   const goalText = provider === 'codex' ? codexGoalRowText(method, payload) : null
   const threadGoal = provider === 'codex' ? codexThreadGoalState(method, payload) : null
   return {
     body: {
       kind: 'status',
-      text: compaction ? 'Context compacted' : goalText || message || `${provider} · ${kind}`,
-      ...(compaction ? { presentation: 'compaction' } : {}),
+      text: compaction
+        ? 'Context compacted'
+        : goalText ||
+          (modelReroute ? codexModelRerouteText(modelReroute) : null) ||
+          message ||
+          `${provider} · ${kind}`,
+      ...(presentation ? { presentation } : {}),
       ...(tone ? { tone } : {}),
       providerFrame: { provider, kind, payload: bounded },
       ...(threadGoal ? { threadGoal } : {})

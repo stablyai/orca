@@ -5,8 +5,11 @@ import {
   readNativeChatTranscriptTailFile,
   type NativeChatLineDecoder
 } from '../../../../native-chat/transcript-tail-reader'
-import { TAIL_CHUNK_BYTES } from '../../../../native-chat/transcript-tail-boundary'
-import { transcriptFallbackId } from '../../../../native-chat/transcript-fallback-id'
+import { TAIL_CHUNK_BYTES } from '../../../../native-chat/transcript-watching/transcript-tail-boundary'
+import type { nativeChatTurnEvidenceObserverForAgent } from '../../../../native-chat/transcript-decoding/transcript-turn-evidence'
+import { nativeChatDecodedMessages } from '../../../../native-chat/transcript-decoding/transcript-decoded-line'
+import { wholeLineCount } from '../../../../native-chat/transcript-decoding/transcript-line-groups'
+import { transcriptFallbackId } from '../../../../native-chat/transcript-streaming/transcript-fallback-id'
 import {
   localTranscriptOffsetStartsInsideRecord,
   readLocalTranscriptHandleBoundaryCheckpoint,
@@ -15,42 +18,41 @@ import {
 } from './worker-transcript-local-checkpoint'
 import {
   localWorkerTranscriptSourceIdentity,
+  workerTranscriptForwardCursorInvalid,
   workerTranscriptSourceChanged,
   type WorkerTranscriptSourceIdentity
 } from './worker-transcript-source-identity'
+import type {
+  LocalTranscriptPage,
+  LocalTranscriptReadResult
+} from './worker-transcript-local-read-types'
 
 const MAX_TRANSCRIPT_SCAN_BYTES = 8 * 1024 * 1024
-
-type LocalTranscriptReadSuccess = {
-  ok: true
-  filePath: string
-  sourceFingerprint: string
-  boundaryCheckpoint: string
-  messages: NativeChatMessage[]
-  nextOffset: number
-  limited: boolean
-  clipping: string[]
-  warnings: string[]
-}
-
-type LocalTranscriptPage = Omit<LocalTranscriptReadSuccess, 'boundaryCheckpoint'>
-
-type LocalTranscriptReadResult =
-  | { ok: false; reason: 'source_changed' | 'transcript_unreadable'; warnings: string[] }
-  | LocalTranscriptReadSuccess
 
 export async function readInitialLocalWorkerTranscriptPage(
   filePath: string,
   limit: number,
-  decode: NativeChatLineDecoder
+  decode: NativeChatLineDecoder,
+  turnObserver: ReturnType<typeof nativeChatTurnEvidenceObserverForAgent>
 ): Promise<LocalTranscriptReadResult> {
   const before = await readLocalTranscriptSourceIdentity(filePath)
   if (!before) {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
-  const page = await readNativeChatTranscriptTailFile(filePath, limit, decode, false)
+  const page = await readNativeChatTranscriptTailFile(
+    filePath,
+    limit,
+    decode,
+    false,
+    undefined,
+    null,
+    undefined,
+    undefined,
+    false,
+    turnObserver?.observe
+  )
   const after = await readLocalTranscriptSourceIdentity(filePath)
-  if (workerTranscriptSourceChanged(before, after, page.consumedTo)) {
+  if (workerTranscriptSourceChanged(before, after, page.consumedTo, filePath)) {
     return sourceChanged()
   }
   const boundaryCheckpoint = await readLocalTranscriptPathBoundaryCheckpoint(
@@ -61,6 +63,10 @@ export async function readInitialLocalWorkerTranscriptPage(
   if (!boundaryCheckpoint) {
     return sourceChanged()
   }
+  const turn =
+    page.malformedRecordCount || page.oversizedRecordCount
+      ? undefined
+      : turnObserver?.result(page.messageOffsets ?? [])
   return {
     ok: true,
     filePath,
@@ -70,7 +76,8 @@ export async function readInitialLocalWorkerTranscriptPage(
     nextOffset: page.consumedTo,
     limited: page.hasMore,
     clipping: [],
-    warnings: recordWarnings(page.malformedRecordCount, page.oversizedRecordCount)
+    warnings: recordWarnings(page.malformedRecordCount, page.oversizedRecordCount),
+    ...(turn ? { turn } : {})
   }
 }
 
@@ -79,14 +86,16 @@ export async function readForwardLocalWorkerTranscriptPage(
   startOffset: number,
   limit: number,
   decode: NativeChatLineDecoder,
-  expectedBoundaryCheckpoint?: string
+  expectedBoundaryCheckpoint: string | undefined,
+  /** How many of a page's leading messages fit its response; the cursor resumes after the last one. */
+  fits: (messages: readonly NativeChatMessage[]) => number
 ): Promise<LocalTranscriptReadResult> {
   const sourceIdentity = await readLocalTranscriptSourceIdentity(filePath)
   if (!sourceIdentity) {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
   const fileSize = sourceIdentity.size
-  if (startOffset > fileSize) {
+  if (workerTranscriptForwardCursorInvalid(filePath, startOffset, fileSize)) {
     return sourceChanged()
   }
   const scanEnd = Math.min(fileSize, startOffset + MAX_TRANSCRIPT_SCAN_BYTES)
@@ -115,7 +124,8 @@ export async function readForwardLocalWorkerTranscriptPage(
             scanEnd,
             fileSize,
             limit,
-            decode
+            decode,
+            fits
           })
     const afterCheckpoint = await readLocalTranscriptHandleBoundaryCheckpoint(handle, startOffset)
     const boundaryCheckpoint = await readLocalTranscriptHandleBoundaryCheckpoint(
@@ -124,13 +134,12 @@ export async function readForwardLocalWorkerTranscriptPage(
     )
     const handleAfter = localWorkerTranscriptSourceIdentity(await handle.stat({ bigint: true }))
     const pathAfter = await readLocalTranscriptSourceIdentity(filePath)
-    const minimumSize = page.nextOffset
     return !afterCheckpoint ||
       (expectedBoundaryCheckpoint !== undefined &&
         afterCheckpoint !== expectedBoundaryCheckpoint) ||
       !boundaryCheckpoint ||
-      workerTranscriptSourceChanged(sourceIdentity, handleAfter, minimumSize) ||
-      workerTranscriptSourceChanged(sourceIdentity, pathAfter, minimumSize)
+      workerTranscriptSourceChanged(sourceIdentity, handleAfter, page.nextOffset, filePath) ||
+      workerTranscriptSourceChanged(sourceIdentity, pathAfter, page.nextOffset, filePath)
       ? sourceChanged()
       : { ...page, boundaryCheckpoint }
   } finally {
@@ -147,8 +156,10 @@ async function scanForwardPage(args: {
   fileSize: number
   limit: number
   decode: NativeChatLineDecoder
+  fits: (messages: readonly NativeChatMessage[]) => number
 }): Promise<LocalTranscriptPage> {
   const messages: NativeChatMessage[] = []
+  const messageEnds: number[] = []
   let pendingChunks: Buffer[] = []
   let pendingBytes = 0
   let pendingStart = args.startOffset
@@ -174,7 +185,7 @@ async function scanForwardPage(args: {
       retainPart(chunk.subarray(segmentStart, newline))
       const lineEnd = absoluteOffset + newline + 1
       if (!droppingOversizedRecord) {
-        decodeLine()
+        decodeLine(lineEnd)
       }
       resetLine(lineEnd)
       nextOffset = lineEnd
@@ -215,7 +226,7 @@ async function scanForwardPage(args: {
     pendingStart = nextStart
   }
 
-  function decodeLine(): void {
+  function decodeLine(lineEnd: number): void {
     let line = Buffer.concat(pendingChunks).toString('utf8')
     if (line.endsWith('\r')) {
       line = line.slice(0, -1)
@@ -229,20 +240,29 @@ async function scanForwardPage(args: {
       malformedRecordCount++
       return
     }
-    const message = args.decode(line, transcriptFallbackId(args.filePath, pendingStart))
-    if (message) {
+    const decoded = args.decode(line, transcriptFallbackId(args.filePath, pendingStart))
+    for (const message of nativeChatDecodedMessages(decoded)) {
       messages.push(message)
+      messageEnds.push(lineEnd)
     }
   }
 
   function successfulPage(limited: boolean, scanLimited = false): LocalTranscriptPage {
+    // Messages past the response budget are left for the next page, not skipped by the cursor.
+    // The cursor is a line end, so a page never keeps only part of one line's messages.
+    const kept = wholeLineCount(messageEnds, args.fits(messages))
     return {
       ok: true,
       filePath: args.filePath,
       sourceFingerprint: args.sourceIdentity.fingerprint,
-      messages,
-      nextOffset,
-      limited,
+      messages: messages.slice(0, kept),
+      nextOffset:
+        kept < messages.length
+          ? kept > 0
+            ? messageEnds[kept - 1]!
+            : args.startOffset
+          : nextOffset,
+      limited: limited || kept < messages.length,
       clipping: [],
       warnings: recordWarnings(malformedRecordCount, oversizedRecordCount, scanLimited)
     }

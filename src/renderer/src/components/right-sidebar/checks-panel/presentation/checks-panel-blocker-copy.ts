@@ -8,7 +8,7 @@ import {
   type ChecksPanelRecoveryAction,
   type ChecksPanelReviewState,
   type ChecksPanelReviewStateInput
-} from '../checks-panel-review-state-model'
+} from '../review-state/checks-panel-review-state-model'
 import { concurrentLookupDetail } from './checks-panel-review-copy'
 
 type KeyedCopy = { key: string; fallback: string }
@@ -199,6 +199,53 @@ export function branchBlockerState(
       detail,
       composerMode: blocked ? 'hidden' : 'needs_push_open',
       workflowAction: blocked ? null : 'push_and_create',
+      recovery: lookupRecovery,
+      openReviewUrl,
+      ...schedule
+    }
+  }
+
+  if (reason === 'needs_sync' && input.divergedTwins) {
+    const { action, upstream } = input.divergedTwins
+    return {
+      renderReview: false,
+      title: t('checksPanel.diverged.title', 'Branch has diverged'),
+      description:
+        action === 'force_push'
+          ? t(
+              'checksPanel.diverged.afterRebase',
+              'Force Push to update {{upstream}} after rebasing.',
+              { upstream }
+            )
+          : t(
+              'checksPanel.diverged.body',
+              '{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.',
+              { upstream }
+            ),
+      detail,
+      composerMode: 'hidden',
+      workflowAction: action === 'force_push' ? 'force_push_branch' : 'pull_branch',
+      recovery: lookupRecovery,
+      openReviewUrl,
+      ...schedule
+    }
+  }
+
+  if (reason === 'needs_sync' && input.requiresForcePushWithLease === true) {
+    return {
+      renderReview: false,
+      title: t(
+        'auto.components.right.sidebar.checks.panel.review.needs_force_push.title',
+        'Branch needs force push'
+      ),
+      description: t(
+        'auto.components.right.sidebar.checks.panel.review.needs_force_push.body',
+        'Review the diverged branches, then force push before creating a {{reviewLabel}}.',
+        { reviewLabel }
+      ),
+      detail,
+      composerMode: 'hidden',
+      workflowAction: 'force_push_branch',
       recovery: lookupRecovery,
       openReviewUrl,
       ...schedule

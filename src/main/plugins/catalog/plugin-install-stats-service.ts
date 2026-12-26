@@ -4,10 +4,11 @@ import {
   parsePluginInstallStats,
   type PluginInstallStats
 } from '../../../shared/plugins/catalog/plugin-install-stats'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
 
-export const PLUGIN_INSTALL_STATS_URL = 'https://onorca.dev/plugins/stats.json'
+export const PLUGIN_INSTALL_STATS_URL = 'https://orca.dev/plugins/stats.json'
 const PLUGIN_INSTALL_STATS_MAX_BYTES = 2 * 1024 * 1024
 const PLUGIN_INSTALL_STATS_FETCH_TIMEOUT_MS = 30_000
 // Why 6h: the file is rebuilt daily; counts are display-only, so staleness costs nothing.
@@ -152,7 +153,7 @@ function isOlderSnapshot(fetched: PluginInstallStats, current: PluginInstallStat
 }
 
 export async function fetchPluginInstallStats(
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = mainSessionFetch,
   url = PLUGIN_INSTALL_STATS_URL
 ): Promise<PluginInstallStats> {
   const json = await fetchBoundedJson(fetcher, url, {

@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { webContents } from 'electron'
-import { abortWhenRendererGone } from '../../ipc/renderer-lifetime-abort'
+import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 
 import type {
   BrowserWebAuthnAccountRequest,
   BrowserWebAuthnAccountResponse
-} from '../../../shared/browser-webauthn-account'
+} from '../../../shared/browser/prompts/browser-webauthn-account'
 import { browserManager } from '../guest-lifecycle/manager/browser-manager'
 
 export const BROWSER_WEBAUTHN_ACCOUNT_PICKER_TIMEOUT_MS = 60_000
@@ -146,11 +146,5 @@ export function cancelBrowserWebAuthnAccountRequestsForSession(
     if (request.browserSession === browserSession) {
       request.settle(null)
     }
-  }
-}
-
-export function cancelAllBrowserWebAuthnAccountRequests(): void {
-  for (const request of pendingAccountRequests.values()) {
-    request.settle(null)
   }
 }

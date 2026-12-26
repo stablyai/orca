@@ -5,7 +5,7 @@ on:
     paths:
       - 'src/shared/source-control/ai/generation/commit-message-agent-specs-primary.ts'
       - 'tests/tools/pi-provider-runtime-smoke.mjs'
-      - 'src/main/pi/rpc-history-*.ts'
+      - 'src/main/pi/rpc/history/rpc-history-*.ts'
       - '.github/workflows/pi-provider-runtime.yml'
 permissions:
   contents: read
@@ -27,6 +27,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: |
+            .github/actions
+            config
+            native
+            src/main/pi
+            src/packages
+            src/shared
+            tests/tools
       - uses: ./.github/actions/install-node-dependencies
       - name: Install pinned Pi runtime
         run: npm install --prefix .cache/pi-provider --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@0.84.2

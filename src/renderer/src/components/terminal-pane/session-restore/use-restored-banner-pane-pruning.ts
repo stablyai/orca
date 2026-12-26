@@ -1,23 +1,23 @@
 import { useEffect } from 'react'
 import { pruneSessionRestoredBannerPaneIds } from './session-restored-banner-pane-state'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useRestoredBannerPanePruning({
-  managerRef,
-  paneCount,
-  setSessionRestoredBannerPaneIds
-}: Pick<
-  TerminalPaneCloseController,
-  'managerRef' | 'paneCount' | 'setSessionRestoredBannerPaneIds'
->): void {
+  paneHost,
+  restoredBanner,
+  mount
+}: Pick<TerminalPaneGroups, 'paneHost' | 'restoredBanner' | 'mount'>): void {
+  const { managerRef, paneCount } = paneHost
+  const { setSessionRestoredBannerPaneIds } = restoredBanner
+  const { terminalManager } = mount
   useEffect(() => {
     const manager = managerRef.current
-    if (!manager) {
+    if (!terminalManager || manager !== terminalManager) {
       return
     }
     setSessionRestoredBannerPaneIds((previous) => {
       const next = pruneSessionRestoredBannerPaneIds(previous, manager.getPanes())
       return next === previous ? previous : next
     })
-  }, [paneCount, managerRef, setSessionRestoredBannerPaneIds])
+  }, [terminalManager, paneCount, managerRef, setSessionRestoredBannerPaneIds])
 }

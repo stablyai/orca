@@ -1,13 +1,23 @@
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
+import type {
+  AgentCliChannelLag,
+  AgentCliManualUpdate,
+  AgentCliModelRequirement,
+  AgentCliUpdateAgent
+} from '../../agent-launch/installation/agent-cli-update'
 
 export type SessionOptionValue = string | boolean
 
 export type SessionOptionSelectChoice = {
   value: string
   label: string
+  /** Text for a compact segment; `label` stays its accessible name. */
+  shortLabel?: string
   description?: string
-  /** An alias of a listed versioned row: listed only for a matching search. */
-  searchOnly?: true
+  /** Folded under More models; a matching search still lists it. */
+  legacy?: true
+  /** Listed only by a matching search; never set on the current choice. */
+  hidden?: true
 }
 
 /** default describes catalog display, never running-agent evidence. dispatched is sent but unread and may be corrected by reports.
@@ -21,6 +31,8 @@ export type NativeChatLiveOptionTransport = 'catalog' | 'agent-session'
 export type SessionOptionDisabledReason =
   | 'available-after-session-start'
   | 'set-when-session-starts'
+  | 'models-loading'
+  | 'sign-in-for-models'
 
 export type SessionOptionDescriptor = {
   id: string
@@ -32,6 +44,12 @@ export type SessionOptionDescriptor = {
         type: 'select'
         currentValue?: string
         choices: SessionOptionSelectChoice[]
+        /** Presentation when no value is known; never an input selection. */
+        placeholder?: string
+        /** What the running agent reports when currentValue delegates to it; presentation only. */
+        reportedValue?: string
+        /** The agent whose own settings an Own permission choice follows; presentation only. */
+        settingsAgent?: string
       }
     /** Switches require values or unset renders false against the catalog default; confirmation remains valueSource’s responsibility. */
     | {
@@ -39,12 +57,14 @@ export type SessionOptionDescriptor = {
         currentValue: boolean
       }
   valueSource: SessionOptionValueSource
-  /** Model-pill display only; currentValue remains the accepted selection. */
-  reportedModel?: string
   /** Explicit lane is required: dispatched cannot distinguish PTY from structured transports. */
   transport: NativeChatLiveOptionTransport
   settable: boolean
   disabledReason?: SessionOptionDisabledReason
+  /** Active value when a saved selection intentionally waits for a later input. */
+  activeValue?: string
+  /** Model-pill display only: a provider fallback runs in place of currentValue, which stays the selection. */
+  fallbackModel?: string
   /** Picker-only/flip-only PTY commands need action rows rather than invented absolute control states. */
   action?: { type: 'agent-picker' | 'toggle-command' }
 }
@@ -85,14 +105,14 @@ export type SessionOptionSetResult = {
   snapshot: SessionOptionDescriptor[]
 }
 
+type SavedSessionOptions = {
+  model?: string
+  valuesByModel?: Record<string, Record<string, SessionOptionValue>>
+}
+
+// Keep interactive picks separate from dormant model and effort records left by older releases.
 export type PersistedNativeChatSessionOptions = Partial<
-  Record<
-    string,
-    {
-      model?: string
-      valuesByModel?: Record<string, Record<string, SessionOptionValue>>
-    }
-  >
+  Record<string, SavedSessionOptions & { interactive?: SavedSessionOptions }>
 >
 
 export type NativeChatSessionOptionSettingsMutation =
@@ -105,11 +125,34 @@ export type NativeChatSessionOptionSettingsMutation =
         value: SessionOptionValue
         adoptModelAsLaunchDefault?: boolean
       }[]
+      /** The chat the picks were made in; picks in a bot's conversation are kept on that bot. */
+      sessionId?: string
     }
   | { type: 'clear-model-if-missing'; agent: AgentType; availableModelIds: readonly string[] }
 
+/** The user's own CLI on the chat's host, too old for models on Orca's list. */
+export type SessionOptionsCliUpdate = {
+  agent: AgentCliUpdateAgent
+  /** Newest first; models brought by the available update (empty when only channelLag applies). */
+  models: readonly AgentCliModelRequirement[]
+  /** False when the user runs the update themselves. */
+  runnable: boolean
+  /** Set when `runnable` is false and an update is available: command to copy or URL to open. */
+  manual?: AgentCliManualUpdate | null
+  /** Models that even the newest release on this install channel does not yet bring. */
+  channelLag?: AgentCliChannelLag | null
+  phase: 'idle' | 'running' | 'failed'
+  start: () => void
+  /** Opens the failed run's output; its Try again runs `start`. */
+  openFailure: () => void
+}
+
 export type SessionOptionsSurface = {
   demandModelCatalog?: () => void
+  /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
+  checkCliUpdate?: () => void
+  /** Absent for Orca's own CLI copy and a Command override, and while no listed model needs an update. */
+  cliUpdate?: SessionOptionsCliUpdate
   /** Live local admission for a structured action, before consuming its composer trigger. */
   admits?: (id: string, value: SessionOptionValue) => boolean
   getSnapshot(): SessionOptionDescriptor[]

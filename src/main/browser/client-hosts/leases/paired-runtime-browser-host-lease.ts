@@ -6,7 +6,6 @@ import {
   BrowserClientAutomationResult as BrowserClientHostCommandResult,
   type BrowserClientAutomationResult as BrowserClientHostCommandResultType
 } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import { BROWSER_CLIENT_PAGE_METADATA_METHOD } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import { assertBrowserClientHostAttachOptions } from '../lifecycle/browser-client-host-attach-request'
 import {
   BrowserHostReconnectDelay,
@@ -26,6 +25,7 @@ import {
   attachBrowserHostWithInitialAdmissionRetry,
   isRecoverableBrowserHostLeaseError
 } from './browser-host-admission-recovery'
+import { toError } from '#shared/errors/to-error'
 
 export class PairedRuntimeBrowserHostLease {
   private connection: PairedRuntimeBrowserHostLeaseConnection | null = null
@@ -79,12 +79,12 @@ export class PairedRuntimeBrowserHostLease {
   }
 
   /** Unversioned, unlike the file channel: an older runtime answers with a reportable error. */
-  sendPageMetadataRequest(params: unknown, timeoutMs: number) {
+  sendHostRequest(method: string, params: unknown, timeoutMs: number, idlePassive?: boolean) {
     // close drops the connection synchronously.
     return requireBrowserHostLeaseSendRequest(
       this.connection?.sendRequest,
       'Remote runtime browser host lease is unavailable.'
-    )(BROWSER_CLIENT_PAGE_METADATA_METHOD, params, timeoutMs)
+    )(method, params, timeoutMs, idlePassive)
   }
 
   sendFileChannelRequest(method: string, params: unknown, timeoutMs: number) {
@@ -118,7 +118,7 @@ export class PairedRuntimeBrowserHostLease {
         timeoutMs: this.options.timeoutMs ?? 15_000
       })
     } catch (error) {
-      const leaseError = asError(error)
+      const leaseError = toError(error)
       this.failTerminal(leaseError)
       await this.closePromise?.catch(() => undefined)
       throw leaseError
@@ -172,13 +172,13 @@ export class PairedRuntimeBrowserHostLease {
     try {
       this.options.onTransportLost?.(error)
     } catch (callbackError) {
-      this.failTerminal(asError(callbackError))
+      this.failTerminal(toError(callbackError))
       return
     }
     const reconnecting = this.reconnectUntil(Date.now() + this.reconnectGraceMs)
     this.reconnectPromise = reconnecting
     void reconnecting
-      .catch((reconnectError) => this.failTerminal(asError(reconnectError)))
+      .catch((reconnectError) => this.failTerminal(toError(reconnectError)))
       .finally(() => {
         if (this.reconnectPromise === reconnecting) {
           this.reconnectPromise = null
@@ -212,7 +212,7 @@ export class PairedRuntimeBrowserHostLease {
     }
     const closing = this.close(error)
     this.reportError(error)
-    void closing.catch((closeError) => this.reportError(asError(closeError)))
+    void closing.catch((closeError) => this.reportError(toError(closeError)))
   }
 
   private handlePageCommand(
@@ -251,18 +251,18 @@ export class PairedRuntimeBrowserHostLease {
       if (!duplicate) {
         this.commandResultSettler.release(admission)
       }
-      this.failTerminal(asError(error))
+      this.failTerminal(toError(error))
       return
     }
     if (duplicate) {
-      void handled.catch((error) => this.failTerminal(asError(error)))
+      void handled.catch((error) => this.failTerminal(toError(error)))
       return
     }
     void handled
       .then((result) => this.enqueuePageCommandResult(admission, command, result, rejectReady))
       .catch((error) => {
         this.commandResultSettler.release(admission)
-        this.failTerminal(asError(error))
+        this.failTerminal(toError(error))
       })
   }
 
@@ -319,8 +319,4 @@ export class PairedRuntimeBrowserHostLease {
       this.options.onError?.(error)
     } catch {}
   }
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

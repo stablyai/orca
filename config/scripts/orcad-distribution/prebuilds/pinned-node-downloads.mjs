@@ -8,7 +8,7 @@ import {
   nodeRuntimeExecutablePath,
   nodeRuntimeHeadersUrl,
   nodeRuntimeReleaseUrl
-} from '../../../../src/shared/node-runtime-pin.ts'
+} from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 import {
   download,
@@ -116,7 +116,7 @@ export async function ensurePinnedNodeExecutable({ target, cacheDir = pinnedNode
   return executable
 }
 
-// Usage: node config/scripts/pinned-node-downloads.mjs <target>... — warms the cache before packaging.
+// Usage: node config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs <target>... — warms the cache before packaging.
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
   for (const target of process.argv.slice(2)) {
     console.log(await ensurePinnedNodeExecutable({ target }))

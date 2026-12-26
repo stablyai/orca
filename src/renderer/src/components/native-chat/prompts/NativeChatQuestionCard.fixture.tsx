@@ -6,7 +6,7 @@ import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-
 import { useState } from 'react'
 import { NativeChatFileLinkExistenceContext } from '../links/actions/native-chat-file-link-existence'
 import { NativeChatStructuredAsyncQuestion } from './NativeChatStructuredAsyncQuestion'
-import { projectStructuredAgentSessionMessages } from '../conversation/projection/structured-agent-session-message-projection'
+import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -79,6 +79,95 @@ export const multiline = defineFixture({
       }
       description={'Use this computer.\nKeeps the current workspace.'}
     />
+  )
+})
+
+export const multiStep = defineFixture({
+  width: 560,
+  render: () => (
+    <div
+      className="native-chat-appearance bg-chat-canvas p-4"
+      style={nativeChatAppearanceStyle({})}
+    >
+      <NativeChatQuestionCard
+        prompt={{
+          questions: [
+            {
+              question: 'Where should this run?',
+              header: 'Location',
+              multiSelect: false,
+              options: [{ label: 'Local' }, { label: 'Remote' }]
+            },
+            {
+              question: 'Which connection should it use?',
+              header: 'Connection',
+              multiSelect: false,
+              options: [{ label: 'Current host' }, { label: 'Another host' }]
+            }
+          ]
+        }}
+        onAnswer={() => {}}
+        onCancel={() => {}}
+      />
+    </div>
+  )
+})
+
+export const narrowMultiStep = defineFixture({
+  width: 360,
+  render: () => (
+    <div
+      className="native-chat-appearance bg-chat-canvas p-4"
+      style={nativeChatAppearanceStyle({})}
+    >
+      <NativeChatQuestionCard
+        prompt={{
+          questions: [
+            {
+              question: 'Which connection should the new workspace use before it starts?',
+              multiSelect: false,
+              options: [{ label: 'Current host' }, { label: 'Another host' }]
+            },
+            {
+              question: 'Which connection should it use next?',
+              multiSelect: false,
+              options: [{ label: 'Current host' }, { label: 'Another host' }]
+            }
+          ]
+        }}
+        onAnswer={() => {}}
+        onCancel={() => {}}
+      />
+    </div>
+  )
+})
+
+export const veryNarrowMultiStep = defineFixture({
+  width: 220,
+  render: () => (
+    <div
+      className="native-chat-appearance bg-chat-canvas p-2"
+      style={nativeChatAppearanceStyle({})}
+    >
+      <NativeChatQuestionCard
+        prompt={{
+          questions: [
+            {
+              question: 'Which connection should the new workspace use before it starts?',
+              multiSelect: false,
+              options: [{ label: 'Current host' }, { label: 'Another host' }]
+            },
+            {
+              question: 'Which connection should it use next?',
+              multiSelect: false,
+              options: [{ label: 'Current host' }, { label: 'Another host' }]
+            }
+          ]
+        }}
+        onAnswer={() => {}}
+        onCancel={() => {}}
+      />
+    </div>
   )
 })
 
@@ -173,7 +262,7 @@ export const pendingAnswer = defineFixture({
     option.click()
     await new Promise(requestAnimationFrame)
     ;[...frame.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent === 'Submit')
+      .find((button) => button.textContent?.startsWith('Submit'))
       ?.click()
     await new Promise(requestAnimationFrame)
   }
@@ -269,6 +358,48 @@ export const previews = defineFixture({
   ),
   interact: async (frame) => {
     frame.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[0]?.click()
+    await new Promise(requestAnimationFrame)
+  }
+})
+
+export const previewsFocused = defineFixture({
+  width: 560,
+  render: () => (
+    <div
+      className="native-chat-appearance bg-chat-canvas p-4"
+      style={nativeChatAppearanceStyle({})}
+    >
+      <NativeChatQuestionCard
+        prompt={{
+          questions: [
+            {
+              question: 'Which layout should the settings page use?',
+              multiSelect: false,
+              options: [
+                {
+                  label: 'Sidebar',
+                  description: 'Sections listed on the left.',
+                  preview:
+                    '┌──────────┬───────────────────────────┐\n│ General  │ Theme      [ Dark     ▾ ] │\n│ Editor   │ Font size  [ 13         ] │\n│ Terminal │                           │\n└──────────┴───────────────────────────┘'
+                },
+                {
+                  label: 'Tabs',
+                  description: 'Sections as tabs across the top.',
+                  preview:
+                    '┌─────────┬────────┬──────────┐\n│ General │ Editor │ Terminal │\n├─────────┴────────┴──────────┤\n│ Theme  [ Dark ▾ ]           │\n└─────────────────────────────┘'
+                }
+              ]
+            }
+          ]
+        }}
+        onAnswer={() => {}}
+        onCancel={() => {}}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    frame.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[0]?.click()
+    frame.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[0]?.focus()
     await new Promise(requestAnimationFrame)
   }
 })

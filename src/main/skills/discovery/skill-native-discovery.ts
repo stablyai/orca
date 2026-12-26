@@ -1,15 +1,16 @@
-import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
-import { realpath, stat } from 'node:fs/promises'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, relative, sep } from 'node:path'
-import type { Repo } from '../../../shared/repo-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type {
   DiscoveredSkill,
   SkillDiscoveryResult,
   SkillDiscoverySource,
   SkillSourceKind
-} from '../../../shared/skills'
+} from '../../../shared/skills/discovery/skills'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
+import { resolveRelocatedHomes } from './skill-relocated-home-roots'
 import {
   sortDiscoveredSkills,
   sortSkillDiscoverySources,
@@ -19,8 +20,8 @@ import {
 } from './skill-discovery-classification'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
 import {
-  isOnStoppedWslDistro,
   splitStoppedWslDistroRoots,
+  stoppedPluginMetadataDirs,
   stoppedPluginRoot,
   stoppedRootReader,
   unavailableSkillSource,
@@ -28,8 +29,11 @@ import {
 } from './skill-discovery-stopped-wsl-roots'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { buildRemoteRepoSkillSources } from './skill-remote-repo-sources'
-import { discoverClaudePluginSkillSources } from './claude-plugin-skill-sources'
+import { discoverPluginSkillSources } from './plugin-skill-sources'
+import { resolveClaudeConfigDir } from './claude-plugin-skill-sources'
+import { resolveEnvironmentSkillProviderRoots } from '../providers/skill-provider-runtime-roots'
 import { findSkillFiles } from './skill-root-file-walk'
+import { skillRootExists } from './skill-root-unreadable'
 import { runSkillCandidateTasks } from '../filesystem/skill-candidate-concurrency'
 import {
   isSkillRootUnavailableError,
@@ -37,14 +41,17 @@ import {
   type SkillScanOutcome
 } from './skill-scan-coalescer'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
-import { skillDirectoryMaxDepth } from '../../../shared/skill-discovery-depth'
+import { skillDirectoryMaxDepth } from '../../../shared/skills/discovery/skill-discovery-depth'
 import { withoutBundledSkillCompatibilityCopies } from './bundled-skill-discovery-name'
-import { readSkillSummary } from './skill-discovery-summary'
-import { bundledSkillNames, requestedBundledSkillName } from '../../../shared/bundled-skill-names'
+import { readSharedSkillSummary, type SkillSummaryReads } from './skill-summary-shared-reads'
+import {
+  bundledSkillNames,
+  requestedBundledSkillName
+} from '../../../shared/skills/bundled/bundled-skill-names'
 
 // Share fixed home-root scans across workspace panes to bound repeated filesystem walks.
 export const SKILL_ROOT_SCAN_TTL_MS = 10_000
-// A scan builds 17 fixed roots + 7/repo + cwd/plugin roots; the cache must hold whole scans or evict itself. Beyond capacity LRU degrades to repeated repo walks.
+// A scan builds 26 fixed roots (+1 per relocated home others read) + 17/repo + cwd/plugin roots; the cache must hold whole scans or evict itself. Beyond capacity LRU degrades to repeated repo walks.
 const MAX_CACHED_SKILL_ROOTS = 1_024
 // Cap logged root ids as repos grow; hashed ids avoid exposing names and paths.
 export const MAX_LOGGED_ROOT_IDS = 12
@@ -93,20 +100,16 @@ function readLastKnownRootScan(key: string): ScannedSkill[] {
   return retained.skills
 }
 
-async function pathExists(pathValue: string): Promise<boolean> {
-  try {
-    await stat(pathValue)
-    return true
-  } catch {
-    return false
-  }
-}
-
 type ScannedSkill = DiscoveredSkill & { canonicalSkillFilePath: string }
 
-async function scanRoot(root: SkillScanRoot, signal: AbortSignal): Promise<ScannedSkill[]> {
+async function scanRoot(
+  root: SkillScanRoot,
+  signal: AbortSignal,
+  rejectUnreadableRoot: boolean,
+  summaryReads: SkillSummaryReads
+): Promise<ScannedSkill[]> {
   const maxDepth = skillDirectoryMaxDepth(root.sourceKind)
-  const skillFiles = await findSkillFiles(root.path, maxDepth, signal)
+  const skillFiles = await findSkillFiles(root.path, maxDepth, signal, { rejectUnreadableRoot })
   // Bound per-package metadata fan-out so one large root cannot occupy every core.
   const skills = await runSkillCandidateTasks(
     skillFiles.map((skillFilePath) => async (): Promise<ScannedSkill | null> => {
@@ -115,7 +118,11 @@ async function scanRoot(root: SkillScanRoot, signal: AbortSignal): Promise<Scann
       // Canonicalize on the scanning host so symlinked roots cannot duplicate picker rows.
       const canonicalSkillFilePath = await realpath(skillFilePath).catch(() => skillFilePath)
       const directoryPath = dirname(skillFilePath)
-      const summary = await readSkillSummary(skillFilePath)
+      const summary = await readSharedSkillSummary(
+        summaryReads,
+        canonicalSkillFilePath,
+        skillFilePath
+      )
       if (!summary) {
         return null
       }
@@ -129,6 +136,7 @@ async function scanRoot(root: SkillScanRoot, signal: AbortSignal): Promise<Scann
         providers: [...root.providers],
         sourceKind,
         sourceLabel: sourceLabelForSkill(root, sourceKind),
+        ...(root.pluginName ? { pluginName: root.pluginName } : {}),
         rootPath: root.path,
         directoryPath,
         skillFilePath,
@@ -148,7 +156,8 @@ function rootScanKey(root: SkillScanRoot): string {
 
 async function scanRootShared(
   root: SkillScanRoot,
-  refresh: boolean
+  refresh: boolean,
+  summaryReads: SkillSummaryReads
 ): Promise<SkillScanOutcome<RootScan>> {
   const key = rootScanKey(root)
   try {
@@ -156,8 +165,10 @@ async function scanRootShared(
       key,
       { ttlMs: SKILL_ROOT_SCAN_TTL_MS, refresh },
       async (signal) => {
-        const exists = await pathExists(root.path)
-        return { exists, skills: exists ? await scanRoot(root, signal) : [] }
+        // Why: only a root still serving retained skills reads strictly, so a permanently unreadable root cannot leave install checks unverifiable.
+        const strict = readLastKnownRootScan(key).length > 0
+        const exists = await skillRootExists(root.path, strict)
+        return { exists, skills: exists ? await scanRoot(root, signal, strict, summaryReads) : [] }
       }
     )
     recordLastKnownRootScan(key, outcome.value)
@@ -214,6 +225,7 @@ export async function discoverSkills(args: {
   cwd?: string
   includeCwd?: boolean
   providerRootOverrides?: SkillProviderRootOverrides
+  linkedSkillsFolder?: string
   refresh?: boolean
   names?: string[]
   sourceKinds?: SkillSourceKind[]
@@ -228,39 +240,44 @@ export async function discoverSkills(args: {
   const startedAt = Date.now()
   const homeDir = args.homeDir ?? homedir()
   const refresh = args.refresh === true
-  // Plugin inventory belongs to explicit workspaces; untargeted Settings scans retain their existing scope/cost.
-  const pluginCwd =
-    args.cwd &&
-    args.includeCwd !== false &&
-    (!args.sourceKinds?.length || args.sourceKinds.includes('plugin'))
-      ? args.cwd
-      : undefined
+  const includePlugins = !args.sourceKinds?.length || args.sourceKinds.includes('plugin')
+  // Project/local plugin installs belong to explicit workspaces; global user plugins still scan without cwd.
+  const pluginCwd = args.cwd && args.includeCwd !== false && includePlugins ? args.cwd : undefined
   const gateStopped = args.readStoppedWslRootsFor !== 'all'
   const mayReadStopped = stoppedRootReader(args.readStoppedWslRootsFor)
-  const pluginCwdStopped =
-    gateStopped &&
-    pluginCwd !== undefined &&
-    !mayReadStopped(pluginCwd) &&
-    wslDistroForPath(pluginCwd) !== null &&
-    (await isOnStoppedWslDistro(pluginCwd))
+  const providerRootOverrides = args.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+  // CLAUDE_CONFIG_DIR may relocate Claude's plugin metadata into a WSL distro.
+  const claudeConfigDir = resolveClaudeConfigDir(homeDir, providerRootOverrides.claude)
+  const stoppedMetadata = await stoppedPluginMetadataDirs(
+    includePlugins ? [pluginCwd, claudeConfigDir] : [],
+    mayReadStopped
+  )
+  // Filter before the WSL gate: a home-only scan must not ask wsl.exe about repo roots it drops.
   const candidateRoots = [
-    ...buildSkillDiscoverySources({ ...args, homeDir }),
-    ...(pluginCwd && !pluginCwdStopped
+    ...buildSkillDiscoverySources({ ...args, homeDir, providerRootOverrides }),
+    ...(includePlugins
       ? await waitForPromiseWithSignal(
-          discoverClaudePluginSkillSources({ homeDir, cwd: pluginCwd, signal: args.signal }),
+          discoverPluginSkillSources({
+            homeDir,
+            claudeConfigDir: stoppedMetadata.has(claudeConfigDir) ? null : claudeConfigDir,
+            ...(pluginCwd && !stoppedMetadata.has(pluginCwd) ? { cwd: pluginCwd } : {}),
+            signal: args.signal
+          }),
           args.signal
         )
       : [])
-  ]
+  ].filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
   // Host-only root sets never await the WSL gate.
   const { readable, unavailable } =
     gateStopped && candidateRoots.some((root) => wslDistroForPath(root.path))
       ? await splitStoppedWslDistroRoots(candidateRoots, mayReadStopped)
       : { readable: candidateRoots, unavailable: [] }
-  const roots = readable.filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
+  // Resolve only roots that may be touched, so a relocated home in a stopped distro stays down.
+  const roots = await waitForPromiseWithSignal(resolveRelocatedHomes(readable), args.signal)
   args.signal?.throwIfAborted()
+  const summaryReads: SkillSummaryReads = new Map()
   const scans = await waitForPromiseWithSignal(
-    Promise.all(roots.map((root) => scanRootShared(root, refresh))),
+    Promise.all(roots.map((root) => scanRootShared(root, refresh, summaryReads))),
     args.signal
   )
   const sources: SkillDiscoverySource[] = [
@@ -277,7 +294,7 @@ export async function discoverSkills(args: {
     ...(!args.sourceKinds?.length || args.sourceKinds.includes('repo')
       ? buildRemoteRepoSkillSources(args.repos ?? [])
       : []),
-    ...[...unavailable, ...(pluginCwd && pluginCwdStopped ? [stoppedPluginRoot(pluginCwd)] : [])]
+    ...[...unavailable, ...[...stoppedMetadata].map(stoppedPluginRoot)]
       .filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
       .map(unavailableSkillSource)
   ]

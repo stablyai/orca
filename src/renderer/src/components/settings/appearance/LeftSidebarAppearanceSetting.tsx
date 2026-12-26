@@ -1,11 +1,11 @@
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { LeftSidebarAppearanceMode } from '../../../../../shared/ui-chrome-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { LeftSidebarAppearanceMode } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import {
   DEFAULT_LEFT_SIDEBAR_TINT_COLOR,
   DEFAULT_LEFT_SIDEBAR_TINT_OPACITY,
   MAX_LEFT_SIDEBAR_TINT_OPACITY
-} from '../../../../../shared/left-sidebar-appearance'
+} from '../../../../../shared/sidebar-list/appearance/left-sidebar-appearance'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   ColorField,
@@ -30,11 +30,11 @@ export function LeftSidebarAppearanceSetting({
         alignTop
         label={t(
           'auto.components.settings.AppearancePane.leftSidebarAppearance.fcc653abee',
-          'Left sidebar appearance'
+          'Sidebar appearance'
         )}
         description={t(
           'auto.components.settings.AppearancePane.leftSidebarAppearance.tintDescription',
-          'Keep the left sidebar default or tint it. To follow the terminal, pick Match Terminal as the Light or Dark theme.'
+          'To follow terminal colors, choose Match Terminal for the light or dark theme.'
         )}
         control={
           <SettingsSegmentedControl<LeftSidebarAppearanceMode>
@@ -43,7 +43,7 @@ export function LeftSidebarAppearanceSetting({
             onChange={(leftSidebarAppearanceMode) => updateSettings({ leftSidebarAppearanceMode })}
             ariaLabel={t(
               'auto.components.settings.AppearancePane.leftSidebarAppearance.fcc653abee',
-              'Left sidebar appearance'
+              'Sidebar appearance'
             )}
             options={[
               {
@@ -73,7 +73,7 @@ export function LeftSidebarAppearanceSetting({
             )}
             description={t(
               'auto.components.settings.AppearancePane.leftSidebarAppearance.tintColorDescription',
-              'The color mixed into the left sidebar surface.'
+              'Color added to the sidebar background.'
             )}
             value={settings.leftSidebarTintColor ?? DEFAULT_LEFT_SIDEBAR_TINT_COLOR}
             fallback={DEFAULT_LEFT_SIDEBAR_TINT_COLOR}
@@ -86,14 +86,18 @@ export function LeftSidebarAppearanceSetting({
             )}
             description={t(
               'auto.components.settings.AppearancePane.leftSidebarAppearance.tintOpacityDescription',
-              'Controls how strongly the tint is mixed into the sidebar.'
+              'Adjust the sidebar tint intensity.'
             )}
             value={settings.leftSidebarTintOpacity ?? DEFAULT_LEFT_SIDEBAR_TINT_OPACITY}
             defaultValue={DEFAULT_LEFT_SIDEBAR_TINT_OPACITY}
             min={0}
             max={MAX_LEFT_SIDEBAR_TINT_OPACITY}
             step={0.01}
-            suffix={`0 to ${MAX_LEFT_SIDEBAR_TINT_OPACITY}`}
+            suffix={t(
+              'auto.components.settings.AppearancePane.leftSidebarAppearance.tintOpacityRange',
+              '0 to {{max}}',
+              { max: MAX_LEFT_SIDEBAR_TINT_OPACITY }
+            )}
             onChange={(leftSidebarTintOpacity) => updateSettings({ leftSidebarTintOpacity })}
           />
         </div>

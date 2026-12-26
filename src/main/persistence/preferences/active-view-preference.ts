@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { TopLevelView } from '../../../shared/ui-chrome-types'
-import { isTopLevelView } from '../../../shared/top-level-view'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import type { TopLevelView } from '../../../shared/ui-chrome/ui-chrome-types'
+import { isTopLevelView } from '../../../shared/ui-chrome/top-level-view'
 
 const ACTIVE_VIEW_FILE_NAME = 'active-view.json'
 const SAVE_DEBOUNCE_MS = 100
@@ -118,9 +119,13 @@ export class ActiveViewPreference {
       }
       this.inFlightTmpFile = tmpFile
       try {
-        await rename(tmpFile, this.file)
-        renamed = true
-        if (generation === this.writeGeneration) {
+        // Rechecked before every Windows retry: a backoff can span a sync flush that wrote a fresher view.
+        renamed = await renameFileWithWindowsRetryAsync(
+          tmpFile,
+          this.file,
+          () => generation === this.writeGeneration
+        )
+        if (renamed && generation === this.writeGeneration) {
           this.persistedActiveView = activeView
         }
       } catch (err) {

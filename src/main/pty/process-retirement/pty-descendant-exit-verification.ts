@@ -95,6 +95,9 @@ type VerificationDeps = TerminateDeps & {
   keepAlive?: boolean
   /** Revalidate identities before signaling; used by Claude's close proof. */
   requireIdentityBeforeSignal?: boolean
+  /** An interactive shell ignores SIGTERM, so once nothing else from the snapshot lives it gets the SIGHUP a closing
+   * terminal sends. Needs requireIdentityBeforeSignal, which records the fresh absences that wait relies on. */
+  shellPid?: number
 }
 
 /** live requires an identity match; unverifiable means the available observations cannot prove exit or liveness. */
@@ -119,6 +122,7 @@ export async function terminateDescendantSnapshotWithVerdict(
   const deadline = Date.now() + verifyMs
   const forced = new Set<number>()
   const signalled = new Set<number>()
+  let shellHungUp = false
   const missingObservations = new Map(snapshot.descendants.map((row) => [row.pid, 0]))
   // Absence counts only from reads started after the last sighting; older in-flight scans can miss new forks.
   const lastSeenAtMs = new Map(
@@ -131,9 +135,10 @@ export async function terminateDescendantSnapshotWithVerdict(
     capture: ProcessTableCapture,
     live: readonly ProcessTableRow[]
   ): void => {
+    const observed = new Set(live.map((current) => current.pid))
     for (const row of snapshot.descendants) {
       const lastSeen = lastSeenAtMs.get(row.pid) ?? Infinity
-      if (live.some((current) => current.pid === row.pid)) {
+      if (observed.has(row.pid)) {
         missingObservations.set(row.pid, 0)
         // A read that started earlier but resolved later must not move the sighting back.
         lastSeenAtMs.set(row.pid, Math.max(lastSeen, capture.capturedAtMs))
@@ -142,8 +147,20 @@ export async function terminateDescendantSnapshotWithVerdict(
       }
     }
   }
-  const provenAbsent = (): boolean =>
-    snapshot.descendants.every((row) => (missingObservations.get(row.pid) ?? 0) >= 2)
+  const exitedExcept = (
+    matches: readonly ProcessTableRow[],
+    freshAbsences: number,
+    exceptPid?: number
+  ): boolean => {
+    // An identity-matched zombie has exited; its PID and group still need independent reaping.
+    const zombies = new Set(matches.filter((row) => row.zombie).map((row) => row.pid))
+    return snapshot.descendants.every(
+      (row) =>
+        row.pid === exceptPid ||
+        zombies.has(row.pid) ||
+        (missingObservations.get(row.pid) ?? 0) >= freshAbsences
+    )
+  }
   if (!deps.requireIdentityBeforeSignal) {
     for (const row of snapshot.descendants) {
       sendSignal(row.pid, 'SIGTERM')
@@ -162,13 +179,14 @@ export async function terminateDescendantSnapshotWithVerdict(
         await waitForDelay(50, deps.keepAlive)
         continue
       }
-      const live = matchingSnapshotRows(snapshot, capture.rows, deps.requireIdentityBeforeSignal)
+      const matches = matchingSnapshotRows(snapshot, capture.rows, deps.requireIdentityBeforeSignal)
+      const live = matches.filter((row) => !row.zombie)
       if (deps.requireIdentityBeforeSignal) {
-        recordIdentityObservation(capture, live)
+        recordIdentityObservation(capture, matches)
       }
       if (live.length === 0) {
         // Require two fresh absences per identity before declaring exit without signalling stale PIDs.
-        if (deps.requireIdentityBeforeSignal && !provenAbsent()) {
+        if (deps.requireIdentityBeforeSignal && !exitedExcept(matches, 2)) {
           await waitForDelay(50, deps.keepAlive)
           continue
         }
@@ -179,6 +197,17 @@ export async function terminateDescendantSnapshotWithVerdict(
           sendSignal(row.pid, 'SIGTERM')
           signalled.add(row.pid)
         }
+      }
+      // The shell forwards SIGHUP to its jobs, so wait until a fresh read shows the rest gone; they keep their grace.
+      // One absence suffices: only macOS login(1) shells get a shellPid, and macOS ps reads one sysctl snapshot.
+      if (
+        !shellHungUp &&
+        live.length === 1 &&
+        live[0].pid === deps.shellPid &&
+        exitedExcept(matches, 1, deps.shellPid)
+      ) {
+        sendSignal(live[0].pid, 'SIGHUP')
+        shellHungUp = true
       }
       if (Date.now() >= deadline - verifyMs + graceMs) {
         const pending = live.filter((row) => !forced.has(row.pid))
@@ -223,17 +252,17 @@ export async function terminateDescendantSnapshotWithVerdict(
   if (deps.requireIdentityBeforeSignal && hasDuplicateSnapshotPids(snapshot, finalCapture.rows)) {
     return 'unverifiable'
   }
-  const finalLive = matchingSnapshotRows(
+  const finalMatches = matchingSnapshotRows(
     snapshot,
     finalCapture.rows,
     deps.requireIdentityBeforeSignal
   )
-  if (finalLive.length > 0) {
+  if (finalMatches.some((row) => !row.zombie)) {
     return 'live'
   }
   if (deps.requireIdentityBeforeSignal) {
-    recordIdentityObservation(finalCapture, finalLive)
-    return provenAbsent() ? 'exited' : 'unverifiable'
+    recordIdentityObservation(finalCapture, finalMatches)
+    return exitedExcept(finalMatches, 2) ? 'exited' : 'unverifiable'
   }
   return 'exited'
 }

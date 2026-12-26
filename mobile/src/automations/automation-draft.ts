@@ -1,10 +1,12 @@
+import { automationCreateLaunchFields, type UpdateFields } from './automation-draft-launch'
 import { translate } from '../i18n/mobile-i18n'
-import { assertAutomationExtraAgentArgs } from '../../../src/shared/automations/launch/automation-extra-agent-args-record'
 import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { assertAutomationExtraAgentArgs } from '../../../src/shared/automations/launch/automation-extra-agent-args-record'
 import type { RpcSendParams } from '../../../src/shared/rpc-contract/rpc-send-params'
 import type { MobileAutomation } from './automation-reply-schema'
 import type { AutomationTargets } from './automation-target-inventory'
 import { AutomationDraftValidationError } from './automation-error'
+import { automationSetupRedecided } from './automation-setup-redecision'
 import {
   automationTargetContext,
   automationTargetDestination,
@@ -29,6 +31,8 @@ export type AutomationDraft = {
   timezone: string
   baseBranch: string
   setupDecision: 'inherit' | 'run' | 'skip'
+  /** Set only by an approval that can't trust the repo; the host runs only this setup content. */
+  setupTrustHash?: string
   reuseSession: boolean
   extraAgentArgs: string
   precheckCommand: string
@@ -171,7 +175,6 @@ export function validateAutomationDraft(
   return null
 }
 
-type UpdateFields = RpcSendParams<'automation.update'>['updates']
 function editableFields(draft: AutomationDraft): UpdateFields {
   return {
     name: draft.name.trim(),
@@ -182,6 +185,9 @@ function editableFields(draft: AutomationDraft): UpdateFields {
     timezone: draft.timezone,
     baseBranch: draft.baseBranch || null,
     setupDecision: draft.setupDecision,
+    ...(draft.setupDecision === 'run' && draft.setupTrustHash
+      ? { setupTrustHash: draft.setupTrustHash }
+      : {}),
     reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession,
     extraAgentArgs: draft.extraAgentArgs,
     precheck: draft.precheckCommand.trim()
@@ -197,7 +203,15 @@ export function automationDraftPatch(
 ): UpdateFields {
   const fields: Record<string, unknown> = editableFields(draft)
   const before: Record<string, unknown> = editableFields(original)
-  const patch: UpdateFields = {}
+  // The host keeps the saved pin unless a write names the decision, so a re-decided save always names it.
+  const patch: UpdateFields = automationSetupRedecided(draft, original)
+    ? {
+        setupDecision: draft.setupDecision,
+        ...(draft.setupDecision === 'run' && draft.setupTrustHash
+          ? { setupTrustHash: draft.setupTrustHash }
+          : {})
+      }
+    : {}
   for (const key of new Set([...Object.keys(before), ...Object.keys(fields)])) {
     if (fields[key] !== before[key]) {
       if (
@@ -209,7 +223,7 @@ export function automationDraftPatch(
       Object.assign(patch, { [key]: fields[key] })
     }
   }
-  return patch
+  return patch.timezone === undefined ? patch : { ...patch, timezoneExplicit: true }
 }
 
 type AutomationTarget = Pick<
@@ -259,7 +273,7 @@ export function automationCreateParams(
     throw new AutomationDraftValidationError('project')
   }
   return {
-    ...editableFields(draft),
+    ...automationCreateLaunchFields(draft.surface, editableFields(draft)),
     baseBranch: draft.baseBranch || undefined,
     name: draft.name.trim(),
     prompt: draft.prompt.trim(),
@@ -269,7 +283,9 @@ export function automationCreateParams(
     rrule: draft.rrule,
     dtstart: Date.now(),
     enabled: true,
-    timezone: draft.timezone
+    ...(draft.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone
+      ? { timezoneExplicit: true }
+      : {})
   }
 }
 

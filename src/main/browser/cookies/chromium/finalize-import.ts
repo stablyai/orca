@@ -1,7 +1,7 @@
 import type {
   BrowserCookieImportResult,
   BrowserCookieImportSummary
-} from '../../../../shared/browser-workspace-types'
+} from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { summarizePartitionSkips } from '../browser-cookie-partition-summary'
 import { openCookieClearStore } from '../browser-cookie-clear-store'
@@ -38,27 +38,35 @@ export async function finalizeChromiumCookieImport(
   const cookieClearStore = openCookieClearStore(context.targetSession)
   try {
     const writable: SourceCookieToWrite[] = []
+    const protectedSlots = [...context.protectedSlots]
     for (const cookie of context.decryptedCookies) {
       const url = deriveUrl(cookie.domain, cookie.secure)
       if (!url) {
         context.memoryFailed++
+        protectedSlots.push({
+          name: cookie.name,
+          domain: cookie.domain,
+          path: cookie.path,
+          partition: cookie.partition
+        })
         continue
       }
       writable.push({ ...cookie, url })
     }
     // Rejections leave other coordinates available for the remaining live writes.
     const phase = await writeImportedCookies(cookieClearStore, writable, {
-      log: diag
+      log: diag,
+      protectedSlots
     })
     context.memoryLoaded = phase.importedCount
     context.domainSet = phase.domains
     context.memoryFailed += phase.writeRejected
-    context.skipped += phase.expired
+    context.skipped += phase.expired + phase.slotCollisions
   } finally {
     cookieClearStore.dispose()
+    // Even a degraded or partial write must clear a legacy pending stage so it cannot overwrite later.
+    await browserSessionRegistry.clearPendingCookieImport(targetPartition).catch(() => {})
   }
-
-  browserSessionRegistry.clearPendingCookieImport(targetPartition)
 
   diag(
     `  memory load: ${context.memoryLoaded} OK, ${context.memoryFailed} failed, ${context.partitionSkipped} partition-unreadable`
@@ -72,6 +80,7 @@ export async function finalizeChromiumCookieImport(
       context.integritySkipped +
       context.nonTransplantableSkipped +
       context.memoryFailed,
+    ...(context.memoryFailed > 0 ? { writeRejectedCookies: context.memoryFailed } : {}),
     ...(context.googleCookiesSkipped > 0
       ? { googleCookiesSkipped: context.googleCookiesSkipped }
       : {}),

@@ -2,43 +2,37 @@ import {
   filterAiVaultSessions,
   groupAiVaultSessions
 } from '../../../src/shared/ai-vault/session-display/ai-vault-session-filters'
-import {
-  AI_VAULT_AGENTS,
-  type AiVaultScope,
-  type AiVaultSession
+import type {
+  AiVaultAgent,
+  AiVaultScope,
+  AiVaultSession,
+  AiVaultSort
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 
-import {
-  buildMobileAgentHistoryCard,
-  type MobileAgentHistoryCard
-} from './agent-history-session-card'
-
-// SectionList requires data field; naming it cards renders no rows.
 export type MobileAgentHistorySection = {
   key: string
   label: string
-  data: MobileAgentHistoryCard[]
+  data: AiVaultSession[]
 }
 
 // Host scopePaths only widen discovery, so narrow Workspace/Project by cwd prefix client-side (desktop's scope paths); All stays unfiltered.
-// Mobile lacks project-key metadata; hideEmptySessions matches desktop default.
 export function buildMobileAgentHistorySections(
   sessions: readonly AiVaultSession[],
   options: {
     query: string
+    agents: readonly AiVaultAgent[]
+    sort: AiVaultSort
     scope: AiVaultScope
     scopeFilterPaths: readonly string[]
-    activeWorktreePath: string | null
-    now: number
   }
 ): MobileAgentHistorySection[] {
   // Until worktree.ps supplies prefixes, leave scoped tabs unfiltered rather than flash empty; memo reruns when paths arrive.
   const narrowByPath = options.scope !== 'all' && options.scopeFilterPaths.length > 0
   const filtered = filterAiVaultSessions(sessions, {
     query: options.query,
-    agents: AI_VAULT_AGENTS,
+    agents: options.agents,
     scope: narrowByPath ? 'workspace' : 'all',
-    sort: 'updated',
+    sort: options.sort,
     activeWorktreePaths: narrowByPath ? options.scopeFilterPaths : [],
     hideEmptySessions: true
   })
@@ -47,8 +41,6 @@ export function buildMobileAgentHistorySections(
   return groups.map((group) => ({
     key: group.key,
     label: group.label,
-    data: group.sessions.map((session) =>
-      buildMobileAgentHistoryCard(session, options.activeWorktreePath, options.now)
-    )
+    data: group.sessions
   }))
 }

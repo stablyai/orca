@@ -4,8 +4,11 @@ import {
   summarizeProviderChecks,
   type CheckOutcomeInput
 } from './provider-check-summary'
-import type { PRCheckDetail } from '../../github/check-types'
-import type { CheckStatus, ProviderCheckSummary } from '../../github/pull-request-types'
+import type { PRCheckDetail } from '../../github/checks/check-types'
+import type {
+  CheckStatus,
+  ProviderCheckSummary
+} from '../../github/pull-requests/pull-request-types'
 
 export function derivePRCheckStatus(checks: readonly PRCheckDetail[]): CheckStatus {
   const { state } = summarizeProviderChecks(checks)
@@ -42,11 +45,6 @@ export function summarizePRCheckRollup(rollup: unknown): ProviderCheckSummary {
   return summarizeProviderChecks(rollup.map(normalizeRollupCheck))
 }
 
-export function derivePRCheckStatusFromRollup(rollup: unknown): CheckStatus {
-  const { state } = summarizePRCheckRollup(rollup)
-  return state === 'none' ? 'neutral' : state
-}
-
 export type PRCheckRollupResult = {
   final: boolean
   /** Set only when final: cancellation alone, neutral and empty results report nothing. */
@@ -73,11 +71,8 @@ export function classifyPRCheckRollupResult(
     const name = rollupCheckName(row)
     return name && classifyCheckOutcome(checks[index]!) === 'failed' ? [name] : []
   })
-  // A suite waiting for approval has not run, so it can neither fail nor pass the head yet.
-  const awaitingApproval = rollup.some(
-    (row) => !!row && typeof row === 'object' && 'pendingApproval' in row && row.pendingApproval
-  )
-  const final = readComplete && summary.total > 0 && summary.pending === 0 && !awaitingApproval
+  // A suite waiting for approval counts as pending, so it can neither fail nor pass the head yet.
+  const final = readComplete && summary.total > 0 && summary.pending === 0
   const outcome = final ? getProviderChecksOutcome(summary) : null
   return {
     final,

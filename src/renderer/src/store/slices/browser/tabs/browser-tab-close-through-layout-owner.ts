@@ -1,18 +1,20 @@
+import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 // Main frames drop tab/record before reply; then run window cleanup from captured drawn state for reopen history, host pages and document grants.
 
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../../shared/browser-workspace-types'
-import { dedupeTabOrder } from '../../../../../../shared/workspace-layout/tab-order'
-import type { AppState } from '../../../types'
+} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { dedupeTabOrder } from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
+import type { AppState, AppStoreGet } from '../../../types'
+import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import { pickNextActiveTab } from '../../tabs/tab-selection-history'
 import {
   getRecentlyClosedTabPosition,
   type RecentlyClosedTabPosition
 } from '../../tabs/recently-closed-tab-position'
 import { closeContentTabThroughLayoutOwner } from '../../tabs/content-tab-close-through-layout-owner'
-import type { BrowserSliceGet, RemoteBrowserPageHandle } from '../browser-slice-contract'
+import type { RemoteBrowserPageHandle } from '../browser-slice-contract'
 
 /** A browser tab as the window drew it when it asked main to close it. */
 export type DrawnBrowserTab = {
@@ -33,16 +35,17 @@ export function withDrawnBrowserPages(state: AppState, drawn: DrawnBrowserTab): 
       ...state.browserPagesByWorkspace,
       [record.id]: state.browserPagesByWorkspace[record.id] ?? drawn.pages
     },
-    remoteBrowserPageHandlesByPageId: {
-      ...drawn.handles,
-      ...state.remoteBrowserPageHandlesByPageId
-    }
+    remoteBrowserPageHandlesByPageId: annotateBrowserPageHandles(
+      { ...drawn.handles, ...state.remoteBrowserPageHandlesByPageId },
+      Object.keys(drawn.handles),
+      state.remoteBrowserPageHandlesByPageId
+    )
   }
 }
 
 /** Send close and run closeHere with captured state after frame removal. Return false without a unified entry or for paired-owned layouts so caller closes directly. */
 export function closeBrowserTabThroughLayoutOwner(
-  get: BrowserSliceGet,
+  get: AppStoreGet,
   browserTabId: string,
   reason: 'user' | 'cleanup',
   closeHere: (drawn?: DrawnBrowserTab) => void,
@@ -77,9 +80,13 @@ export function closeBrowserTabThroughLayoutOwner(
     group?.activeTabId === entry.id
       ? pickNextActiveTab(dedupeTabOrder(group.tabOrder), group.recentTabIds, entry.id, tabs)
       : (group?.activeTabId ?? null)
+  const shownPageUrl = (pages.find((page) => page.id === record.activePageId) ?? pages[0])?.url
   return closeContentTabThroughLayoutOwner(get, entry, {
     nextActiveTabId,
     recordClose: reason,
+    ...(shownPageUrl && shownPageUrl.length <= MAX_CLOSED_PAGE_URL_LENGTH
+      ? { closedPageUrl: shownPageUrl }
+      : {}),
     closeHere: () => closeHere(),
     closed: () => closeHere(drawn),
     ...(landIfEmptied ? { landIfEmptied } : {})

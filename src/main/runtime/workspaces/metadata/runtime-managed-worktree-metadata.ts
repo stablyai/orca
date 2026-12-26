@@ -1,15 +1,18 @@
-import { getRepoRegistrationHostIds } from '../../../../shared/repo-host-identity'
-import type { GitPushTarget, Worktree } from '../../../../shared/worktree/types'
+import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
+import type { WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace-scope'
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
-import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/sort-order-update'
+import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
+import { botOwnerUnderParent, pairedBotOwner } from './bot-owner-after-move'
+import type { RequestedWorktreeMetadata } from './requested-worktree-metadata'
+import { withoutNameOnceChosen } from './name-only-while-automatic'
 import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-meta'
 import {
   writeWorktreeSortOrder,
@@ -21,25 +24,14 @@ import {
   isWslMoveWorkspaceBlocked,
   shouldDropWslMoveProjectUpdate,
   wslMoveProjectRefForWorkspace
-} from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
+} from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { RuntimeLineageError, explicitParentError } from '../lineage/runtime-lineage-error'
 import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
-import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
+import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 
-type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
-  pushTarget?: GitPushTarget | null
-  lineage?: {
-    parentWorktree?: string
-    /** path: and name: in parentWorktree may name a folder workspace. */
-    matchFolderWorkspaces?: boolean
-    crossStoreParent?: CrossStoreParentRef
-    noParent?: boolean
-  }
-}
-
-type Ports = {
+export type RuntimeManagedWorktreeMetadataPorts = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
   /** The parent by its real kind; throws `selector_not_found` when absent. */
   resolveParent: (
@@ -56,17 +48,18 @@ type Ports = {
 
 export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
-  updates: Updates
+  updates: RequestedWorktreeMetadata
   store: RuntimeStore
-  ports: Ports
+  ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
-  const { lineage, ...metaUpdates } = args.updates
+  const { lineage, handedOverBotOwner, onlyIfNameAutomatic, ...metaUpdates } = args.updates
   const folderParent = lineage?.parentWorktree ? folderParentKey(lineage.parentWorktree) : undefined
   const previousParentRepoId = lineage
-    ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
+    ? splitWorktreeId(args.store.getWorktreeLineage(worktree.id)?.parentWorktreeId ?? '')?.repoId
     : undefined
   let nextParentRepoId: string | undefined
+  let homeOwner: WorkspaceBotOwner | undefined
   const executionHostId = worktree.identity?.executionHostId ?? worktree.hostId
   if (
     isWslMoveSourceHost(executionHostId) &&
@@ -88,9 +81,12 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   const clearPushTarget =
     Object.hasOwn(metaUpdates, 'pushTarget') && metaUpdates.pushTarget === null
-  const normalized: Partial<WorktreeMeta> = clearPushTarget
-    ? { ...metaUpdates, pushTarget: undefined }
-    : (metaUpdates as Partial<WorktreeMeta>)
+  const clearBaseRef = metaUpdates.baseRef === null
+  const normalized: Partial<WorktreeMeta> = {
+    ...metaUpdates,
+    pushTarget: metaUpdates.pushTarget ?? undefined,
+    baseRef: metaUpdates.baseRef ?? undefined
+  }
   const persisted: Partial<WorktreeMeta> = omitUndefinedProperties(
     normalized.displayName !== undefined
       ? {
@@ -103,27 +99,44 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   if (clearPushTarget) {
     persisted.pushTarget = undefined
   }
+  if (clearBaseRef) {
+    persisted.baseRef = undefined
+  }
+  // Checked just before each write, with no await between, so nothing moves it in between.
+  const assertParentUnchanged = (): void => {
+    if (
+      lineage?.ifParentWorkspace !== undefined &&
+      currentParentWorkspaceKey(args.store, worktree.id) !== lineage.ifParentWorkspace
+    ) {
+      throw new Error(`${LINEAGE_PARENT_CHANGED}: the workspace was moved since.`)
+    }
+  }
   if (lineage?.noParent === true) {
-    args.store.removeWorktreeLineage?.(target)
+    assertParentUnchanged()
+    args.store.removeWorktreeLineage(target)
   } else if (lineage?.crossStoreParent) {
     // Trusted like any paired mutation, unverified here: a forged ref only nests falsely and readers drop cycles.
     await assertParentInAnotherStore(
       lineage.crossStoreParent,
       async () => await args.ports.readStoreInstallationId?.()
     )
-    if (!worktree.instanceId || !args.store.setCrossStoreWorkspaceLineage) {
+    if (!worktree.instanceId) {
       throw new RuntimeLineageError(
         'LINEAGE_PARENT_CONTEXT_MISSING',
         'Worktree instance identity or lineage storage was unavailable.'
       )
     }
+    assertParentUnchanged()
     const recorded = args.store.setCrossStoreWorkspaceLineage(
       {
         childWorkspaceKey: worktreeWorkspaceKey(worktree.id),
         childInstanceId: worktree.instanceId,
         parent: lineage.crossStoreParent,
         origin: 'manual',
-        capture: { source: 'manual-action', confidence: 'explicit' },
+        capture: {
+          source: lineage.crossStoreParentIsBotHome ? 'bot-hand-over' : 'manual-action',
+          confidence: 'explicit'
+        },
         createdAt: Date.now()
       },
       target.hostId
@@ -142,6 +155,12 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       .catch((error: unknown) => {
         throw explicitParentError(error)
       })
+    const installationId =
+      parent.type === 'folder' && lineage.takeBotOwnership
+        ? await args.ports.readStoreInstallationId?.()
+        : undefined
+    assertParentUnchanged()
+    homeOwner = botOwnerUnderParent(args.store, target, parent, installationId)
     const recorded =
       parent.type === 'folder'
         ? recordFolderParent(args.store, target, worktree, parent)
@@ -157,11 +176,20 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     }
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
+  const botOwner = handedOverBotOwner
+    ? pairedBotOwner(args.store, target, handedOverBotOwner, lineage)
+    : homeOwner
+  if (botOwner || lineage?.noParent === true) {
+    metadataUpdates.botOwner = botOwner
+  }
   // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
     throw new Error('selector_not_found')
   }
-  args.store.setWorktreeMeta(target, metadataUpdates)
+  const written = onlyIfNameAutomatic
+    ? withoutNameOnceChosen(args.store, target, worktree.branch, metadataUpdates)
+    : metadataUpdates
+  args.store.setWorktreeMeta(target, written)
   // Push explicitly for CLI mutations outside renderer optimistic updates.
   args.ports.invalidateResolved()
   args.ports.notifyChanged(worktree.repoId)
@@ -183,12 +211,14 @@ export function persistRuntimeManagedWorktreeSortOrder(args: {
   /** `sortOrders` omitted: the repo has same-id copies, which an id-keyed patch cannot tell apart. */
   notifyChanged: (repoId: string, sortOrders?: WorktreeSortOrderUpdate[]) => void
 }): { updated: number } {
+  const repos = createRepoRowExecutionHostLookup(args.store.getRepos())
   // Skip moving projects but save/publish the rest; report only written orders.
   const updates = writeWorktreeSortOrder(
     args.store,
     { orderedIds: args.orderedIds, hostIds: args.hostIds },
     (worktreeId) => isWslMoveWorkspaceBlocked(args.store, worktreeId),
-    Date.now()
+    Date.now(),
+    repos
   )
   if (updates.length === 0) {
     return { updated: 0 }
@@ -202,7 +232,7 @@ export function persistRuntimeManagedWorktreeSortOrder(args: {
     }
   }
   for (const [repoId, sortOrders] of updatesByRepo) {
-    const isTwin = getRepoRegistrationHostIds(args.store.getRepos(), repoId).size > 1
+    const isTwin = repos.registrationHostsFor(repoId).size > 1
     args.notifyChanged(repoId, isTwin ? undefined : sortOrders)
   }
   return { updated: updates.length }
@@ -217,7 +247,7 @@ function recordFolderParent(
   worktree: ResolvedWorktree,
   parent: Extract<ResolvedWorkspaceParent, { type: 'folder' }>
 ): unknown {
-  if (!worktree.instanceId || !store.setFolderParentLineage) {
+  if (!worktree.instanceId) {
     throw new RuntimeLineageError(
       'LINEAGE_PARENT_CONTEXT_MISSING',
       'Worktree instance identity or lineage storage was unavailable.'
@@ -235,7 +265,7 @@ function recordFolderParent(
 }
 
 function recordWorktreeParent(
-  args: { store: RuntimeStore; ports: Ports },
+  args: { store: RuntimeStore; ports: RuntimeManagedWorktreeMetadataPorts },
   target: HostTarget,
   worktree: ResolvedWorktree,
   parent: ResolvedWorktree
@@ -245,12 +275,6 @@ function recordWorktreeParent(
     throw new RuntimeLineageError(
       'LINEAGE_PARENT_CONTEXT_MISSING',
       'Worktree instance identity was unavailable.'
-    )
-  }
-  if (!args.store.setWorktreeLineage) {
-    throw new RuntimeLineageError(
-      'LINEAGE_PARENT_CONTEXT_MISSING',
-      'Worktree lineage storage was unavailable.'
     )
   }
   return args.store.setWorktreeLineage(target, {
@@ -274,4 +298,19 @@ function omitUndefinedProperties<T extends Record<string, unknown>>(value: T): P
 function folderParentKey(selector: string): string | undefined {
   const raw = selector.startsWith('id:') ? selector.slice(3) : selector
   return parseWorkspaceKey(raw)?.type === 'folder' ? raw : undefined
+}
+
+/** The workspace key of a worktree's parent in this store, by whichever record holds it. */
+function currentParentWorkspaceKey(store: RuntimeStore, worktreeId: string): string | null {
+  const childKey = worktreeWorkspaceKey(worktreeId)
+  const crossStore = store.getCrossStoreWorkspaceLineage(childKey)
+  if (crossStore) {
+    return crossStore.parent.workspaceKey
+  }
+  const folder = store.getWorkspaceLineage(childKey)
+  if (folder) {
+    return folder.parentWorkspaceKey
+  }
+  const parent = store.getWorktreeLineage(worktreeId)?.parentWorktreeId
+  return parent ? worktreeWorkspaceKey(parent) : null
 }

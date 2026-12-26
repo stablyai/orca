@@ -2,7 +2,10 @@ import {
   createMarkdownDocumentListingBudget,
   retainMarkdownDocument
 } from './markdown-document-listing-limits'
-import { isWindowsAbsolutePathLike } from '../cross-platform-path'
+import {
+  getRuntimePathBasename,
+  isWindowsAbsolutePathLike
+} from '../file-access/cross-platform-path'
 import { normalizeRelativePath } from '../file-search/text-search-paths'
 import { basename as pathBasename, extname, isAbsolute, posix, relative, resolve } from 'node:path'
 import type { FileDocument, MarkdownDocument } from './file-document'
@@ -13,10 +16,6 @@ export function isMarkdownDocumentName(name: string): boolean {
 function isMarkdownExtension(extension: string): boolean {
   const normalized = extension.toLowerCase()
   return normalized === '.md' || normalized === '.mdx' || normalized === '.markdown'
-}
-
-function basenameFromRelativePath(relativePath: string): string {
-  return relativePath.slice(relativePath.lastIndexOf('/') + 1)
 }
 
 function isSafeRelativePath(relativePath: string): boolean {
@@ -67,7 +66,7 @@ export function markdownDocumentFromRelativePath(
   if (!isSafeRelativePath(normalizedRelativePath)) {
     return null
   }
-  const basename = basenameFromRelativePath(normalizedRelativePath)
+  const basename = getRuntimePathBasename(normalizedRelativePath, 'posix')
   // Remote separators are already normalized; a POSIX backslash stays part of the name.
   const extension = posix.extname(basename)
   if (!isMarkdownExtension(extension)) {

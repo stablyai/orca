@@ -1,6 +1,12 @@
-import type { CodexUsageRange, CodexUsageScope } from '../../shared/codex-usage-types'
+import type {
+  CodexUsageRange,
+  CodexUsageScope
+} from '../../shared/agent-usage/analytics/codex-usage-types'
 import type { CodexUsagePersistedState } from './types'
-import { filterUsageDaily, filterUsageSessions } from '../usage/usage-scope-filters'
+import {
+  filterUsageDaily,
+  filterUsageSessions
+} from '../usage/reporting/range-query/usage-scope-filters'
 
 export type ScopedCodexUsageModelRow = {
   modelKey: string
@@ -64,18 +70,4 @@ export function getScopedSessionModels(
     rows.set(entry.modelKey, existing)
   }
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
-}
-
-export function getScopedSessionPrimaryModel(
-  session: CodexUsagePersistedState['sessions'][number],
-  scope: CodexUsageScope
-): string | null {
-  const scopedModels = getScopedSessionModels(session, scope)
-  if (scopedModels.length === 0) {
-    return session.primaryModel
-  }
-  if (scopedModels.length === 1) {
-    return scopedModels[0]?.modelLabel ?? null
-  }
-  return 'Mixed models'
 }

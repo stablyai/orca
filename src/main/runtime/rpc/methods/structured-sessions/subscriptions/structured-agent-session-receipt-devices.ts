@@ -1,4 +1,4 @@
-import { isNativeChatLocalResolver } from '../../../../../../shared/native-chat/native-chat-resolution-receipt'
+import { isNativeChatLocalResolver } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type {
   AgentJournalRenderItem,
   AgentJournalResolution
@@ -31,7 +31,7 @@ function resolverDevice(
   if (resolvedBy === caller || (local && isNativeChatLocalResolver(caller))) {
     return { kind: 'current' }
   }
-  const name = local ? ctx.runtime.readMachineName() : ctx.runtime.readPairedDeviceName(resolvedBy)
+  const name = local ? ctx.runtime.readMachineName() : ctx.runtime.pairedDeviceName(resolvedBy)
   return name?.trim() ? { kind: 'named', name } : undefined
 }
 

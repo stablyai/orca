@@ -1,5 +1,5 @@
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   getEligiblePane,
@@ -8,6 +8,7 @@ import {
   type EligiblePane
 } from './agent-hibernation-pane-eligibility'
 import type { AgentHibernationPlannerSnapshot } from './agent-hibernation-planner-snapshot'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export const DEFAULT_AGENT_HIBERNATION_IDLE_MS = 30 * 60 * 1000
 export const MIN_AGENT_HIBERNATION_IDLE_MS = 60 * 1000
@@ -76,7 +77,7 @@ function getAgentEntriesByTabId(
   agentStatusByPaneKey: AgentHibernationPlannerSnapshot['agentStatusByPaneKey']
 ): Map<string, AgentStatusEntry[]> {
   const entriesByTabId = new Map<string, AgentStatusEntry[]>()
-  for (const entry of Object.values(agentStatusByPaneKey)) {
+  for (const entry of Array.from(agentStatusByPaneKey.values())) {
     if (!entry) {
       continue
     }
@@ -108,7 +109,7 @@ export function planAgentHibernationCandidates(
   )
   const agentEntriesByTabId = getAgentEntriesByTabId(snapshot.agentStatusByPaneKey)
   const candidates: AgentHibernationCandidate[] = []
-  for (const [worktreeId, tabs] of Object.entries(snapshot.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(snapshot.tabsByWorktree)) {
     // Protect the foreground tab and recently left tabs individually; excluding the entire active worktree prevents reclaim there (#16211).
     if (!worktreeId || tabs.length === 0) {
       continue

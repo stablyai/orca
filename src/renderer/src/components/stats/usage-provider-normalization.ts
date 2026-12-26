@@ -1,6 +1,6 @@
-import type { CodexUsageSummary } from '../../../../shared/codex-usage-types'
-import type { OpenCodeUsageSummary } from '../../../../shared/opencode-usage-types'
-import type { MuseUsageSummary } from '../../../../shared/muse-usage-types'
+import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
+import type { OpenCodeUsageSummary } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
+import type { MuseUsageSummary } from '../../../../shared/agent-usage/analytics/muse-usage-types'
 import { countActiveDays, getClaudeDailyTotal } from './usage-overview-daily-series'
 import type { UsageOverviewInput, UsageProviderOverview } from './usage-overview-types'
 import { translate } from '@/i18n/i18n'
@@ -117,7 +117,8 @@ export function createOpenCodeProvider(
     activityCount: summary?.events ?? 0,
     totalTokens: summary?.totalTokens ?? 0,
     newInputTokens: getOpenCodeNewInputTokens(summary),
-    outputTokens: summary?.outputTokens ?? 0,
+    // OpenCode reports reasoning apart from output; Codex output already includes it.
+    outputTokens: summary ? summary.outputTokens + summary.reasoningOutputTokens : 0,
     cacheTokens: summary?.cachedInputTokens ?? 0,
     reasoningTokens: summary?.reasoningOutputTokens ?? 0,
     estimatedCostUsd: summary?.estimatedCostUsd ?? null,

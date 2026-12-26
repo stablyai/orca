@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { runPsInProcess } from '../../libproc-process-table'
+import { runPsInProcess } from '../../process-observation/darwin/libproc-process-table'
 import type { AgentProcessIdentity, AgentProcessVerdict } from './agent-process-presence'
 
 export type AgentProcessObservation =
@@ -77,7 +77,7 @@ export async function readAgentProcess(pid: number): Promise<AgentProcessObserva
   } catch {
     return { verdict: 'unverifiable' }
   }
-  // Windows hooks capture no comparable process identity yet.
+  // Windows identities are read by the host's own reader (readHostAgentProcess in main).
   return { verdict: 'unverifiable' }
 }
 

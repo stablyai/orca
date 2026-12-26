@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
-import { psLocaleEnvironment } from '../../../../shared/ps-locale-environment'
-import { readPsStdoutInProcess } from '../../../../shared/libproc-process-table'
+import { psLocaleEnvironment } from '../../../../shared/process-observation/tables/ps-locale-environment'
+import { readPsStdoutInProcess } from '../../../../shared/process-observation/darwin/libproc-process-table'
 import { parseLinuxBootTimeSeconds, parseLinuxProcStartTicks } from './daemon-process-start-time'
 import type {
   LinuxStatEvidence,
@@ -15,6 +15,7 @@ import {
   readWindowsProcessTableFresh,
   type WindowsProcessRow
 } from '../../../windows/windows-process-table'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 const execFileAsync = promisify(execFile)
 
@@ -78,7 +79,7 @@ export async function readLinuxStat(pid: number): Promise<LinuxStatEvidence> {
   try {
     return { status: 'present', value: await readFile(`/proc/${pid}/stat`, 'utf8') }
   } catch (error) {
-    return { status: hasErrorCode(error, 'ENOENT') ? 'missing' : 'unavailable' }
+    return { status: isFileMissing(error) ? 'missing' : 'unavailable' }
   }
 }
 
@@ -217,8 +218,4 @@ async function runInspectionCommand(
     windowsHide: true
   })
   return stdout
-}
-
-export function hasErrorCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }

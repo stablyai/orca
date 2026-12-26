@@ -3,7 +3,10 @@ import type { EmulatorBridge } from './emulator-bridge'
 import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { BackendAvailability, EmulatorDevice } from './backends/emulator-backend'
 import { emulatorErrorCodedMessage } from './emulator-errors'
-import { emulatorCodedMessage, type EmulatorCodedMessage } from '../../shared/emulator-failure-copy'
+import {
+  emulatorCodedMessage,
+  type EmulatorCodedMessage
+} from '../../shared/emulator/emulator-failure-copy'
 
 type ToolchainCheck = { ok: boolean } & Partial<EmulatorCodedMessage>
 
@@ -53,6 +56,19 @@ function toSimulatorRow(device: EmulatorDevice): SimulatorDevice {
     state: device.state === 'booted' ? 'Booted' : 'Shutdown',
     runtime: 'Android',
     isAvailable: device.isAvailable
+  }
+}
+
+/** Answered without probing: a disabled emulator must not start adb or simctl. */
+export function disabledEmulatorAvailability(): EmulatorAvailability {
+  return {
+    platform: platform(),
+    available: false,
+    devices: [],
+    simctl: { ok: false },
+    serveSim: { ok: false },
+    android: { sdkFound: false, message: '' },
+    ...emulatorCodedMessage('disabled')
   }
 }
 

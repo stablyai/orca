@@ -1,4 +1,7 @@
-import { throwIfAiVaultScanCancelled, waitForAiVaultScan } from '../ai-vault-scan-cancellation'
+import {
+  throwIfAiVaultScanCancelled,
+  waitForAiVaultScan
+} from '../scan-lifecycle/ai-vault-scan-cancellation'
 import {
   hasTranscriptConsumers,
   transcriptConsumers,
@@ -97,6 +100,10 @@ export class TranscriptMessageChannel implements TranscriptMessageSink {
     } finally {
       this.muted = previous
     }
+  }
+
+  markIncomplete(): void {
+    this.finishRead({ session: null, byteOffset: 0, incomplete: true })
   }
 
   finishRead(outcome: TranscriptReadOutcome): void {

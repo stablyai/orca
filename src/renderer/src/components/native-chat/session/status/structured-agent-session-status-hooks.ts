@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getStructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusFeedOwner
 } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
-import { structuredAgentSessionOptionStamp } from '../../../../../../shared/agent-session/options/structured-agent-session-option-state'
-import { runtimePermissionReport } from '../../../../../../shared/agent-session/options/structured-agent-session-permission-option'
+import { structuredAgentSessionOptionStamp } from '../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
+import { runtimePermissionReport } from '../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import type { StructuredAgentSessionViewArgs } from '../structured/structured-agent-session-view-contract'
 
 /** The host feed plus a subscription that wakes only for this chat's updates. */
-function useSessionFeed(
+export function useSessionFeed(
   sessionId: string,
   target: RuntimeClientTarget
 ): {
@@ -32,6 +34,8 @@ export function useStructuredAgentSessionPermissionStatus(
   fence: number | null
 ): {
   permissionReport: ReturnType<typeof runtimePermissionReport>
+  launchPermissionMode: string | undefined
+  runningPermissionMode: string | undefined
   observation: 'live' | 'unverifiable'
 } {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
@@ -45,19 +49,17 @@ export function useStructuredAgentSessionPermissionStatus(
     () => feed.getSessionObservation(sessionId),
     () => 'unverifiable' as const
   )
-  return { permissionReport, observation }
-}
-
-export function useStructuredAgentSessionOptionStamp(
-  sessionId: string,
-  target: RuntimeClientTarget
-): string {
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  return useSyncExternalStore(
+  const launchPermissionMode = useSyncExternalStore(
     subscribe,
-    () => structuredAgentSessionOptionStamp(feed.getSnapshot().get(sessionId)),
-    () => ''
+    () => feed.getSnapshot().get(sessionId)?.launchPermissionMode,
+    () => undefined
   )
+  const runningPermissionMode = useSyncExternalStore(
+    subscribe,
+    () => feed.getSnapshot().get(sessionId)?.runningPermissionMode,
+    () => undefined
+  )
+  return { permissionReport, launchPermissionMode, runningPermissionMode, observation }
 }
 
 /** Subscribe only to startup phase changes, avoiding unrelated status renders. */
@@ -73,32 +75,60 @@ export function useStructuredAgentSessionHostExecutionPhase(
   )
 }
 
-/** Whether the host says this chat runs a program the host already has; an older host never does. */
-export function useStructuredAgentSessionHostProgram(
+/** Which of these chats the host says are starting their agent; wakes only for their updates. */
+export function useStructuredAgentSessionsStarting(
+  sessionIds: readonly string[],
+  target: RuntimeClientTarget
+): ReadonlySet<string> {
+  const feed = useMemo(() => getStructuredAgentSessionStatusFeed(target), [target])
+  useEffect(() => feed.activate(), [feed])
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const unsubscribes = sessionIds.map((id) => feed.subscribeSession(id, listener))
+      return () => unsubscribes.forEach((unsubscribe) => unsubscribe())
+    },
+    [feed, sessionIds]
+  )
+  // A joined key keeps the snapshot stable between unrelated updates.
+  const key = useSyncExternalStore(
+    subscribe,
+    () =>
+      sessionIds
+        .filter((id) => feed.getSnapshot().get(id)?.hostExecutionPhase === 'starting')
+        .join('\n'),
+    () => ''
+  )
+  return useMemo(() => new Set(key ? key.split('\n') : []), [key])
+}
+
+/** Whether the host says this chat runs on its program's own login; an older host never does. */
+export function useStructuredAgentSessionOwnLogin(
   sessionId: string,
   target: RuntimeClientTarget
 ): boolean {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   return useSyncExternalStore(
     subscribe,
-    () => feed.getSnapshot().get(sessionId)?.hostProgram === true,
+    () => feed.getSnapshot().get(sessionId)?.ownLogin === true,
     () => false
   )
 }
 
-/** Whether the host says a person's Stop is still ending the work; an older host never does. */
-export function useStructuredAgentSessionHostStopping(
-  sessionId: string,
-  target: RuntimeClientTarget
-): boolean {
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  return useSyncExternalStore(
-    subscribe,
-    () => feed.getSnapshot().get(sessionId)?.stopping === true,
-    () => false
-  )
+function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): string {
+  if (!summary) {
+    return ''
+  }
+  return JSON.stringify([
+    summary.hostExecutionPhase ?? null,
+    summary.stopping ? 1 : 0,
+    structuredAgentSessionOptionStamp(summary),
+    summary.agent ?? null,
+    summary.stagedTargetSelection ?? null,
+    summary.startingMcpServers ?? null
+  ])
 }
 
+/** One feed subscription per chat covering startup phase, stopping, options, active agent and staged target. */
 export function useStructuredAgentSessionHostExecution(
   sessionId: string,
   target: RuntimeClientTarget
@@ -106,11 +136,67 @@ export function useStructuredAgentSessionHostExecution(
   phase: ReturnType<typeof useStructuredAgentSessionHostExecutionPhase>
   stopping: boolean
   optionStamp: string
+  agent: string | null
+  stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
+  /** The servers an agent that is still starting was handed; null once it answered, or on an older host. */
+  startingMcpServers: readonly string[] | null
 } {
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const key = useSyncExternalStore(
+    subscribe,
+    () => hostExecutionKey(feed.getSnapshot().get(sessionId)),
+    () => ''
+  )
+  return useMemo(() => {
+    if (!key) {
+      return {
+        phase: null,
+        stopping: false,
+        optionStamp: '',
+        agent: null,
+        stagedTargetSelection: undefined,
+        startingMcpServers: null
+      }
+    }
+    const [
+      phaseRaw,
+      stoppingRaw,
+      optionStamp,
+      agentRaw,
+      stagedTargetSelection,
+      startingMcpServers
+    ]: [
+      string | null,
+      number,
+      string,
+      string | null,
+      StructuredAgentSessionTargetSelection | null,
+      string[] | null
+    ] = JSON.parse(key)
+    return {
+      phase: phaseRaw === 'starting' || phaseRaw === 'ready' ? phaseRaw : null,
+      stopping: stoppingRaw === 1,
+      optionStamp: optionStamp ?? '',
+      agent: agentRaw || null,
+      stagedTargetSelection: stagedTargetSelection ?? null,
+      startingMcpServers
+    }
+  }, [key])
+}
+
+/** Every structured session reader passes the host's execution state, so options and catalog track the host's start. */
+export function structuredAgentSessionHostExecutionArgs(
+  hostExecution: ReturnType<typeof useStructuredAgentSessionHostExecution>
+): Pick<
+  StructuredAgentSessionViewArgs,
+  'hostStopping' | 'hostOptionStamp' | 'providerStarting' | 'providerRunning'
+> {
   return {
-    phase: useStructuredAgentSessionHostExecutionPhase(sessionId, target),
-    stopping: useStructuredAgentSessionHostStopping(sessionId, target),
-    optionStamp: useStructuredAgentSessionOptionStamp(sessionId, target)
+    hostStopping: hostExecution.stopping,
+    hostOptionStamp: hostExecution.optionStamp,
+    providerStarting: hostExecution.phase === 'starting',
+    // A start's own verdict (a signed-out agent) exists only once that start is proven.
+    providerRunning: hostExecution.phase === 'ready'
   }
 }
 

@@ -4,7 +4,7 @@ import {
   type OrchestrationPeerCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { parseOrcaSessionAddress } from '../../../../../../shared/orca-session-address'
+import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type { RpcContext } from '../../../core'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import type {
@@ -24,10 +24,10 @@ const ID_KINDS: ReadonlySet<OrchestrationSubjectKind> = new Set([
 ])
 
 /**
- * A paired Orca acts only inside the Run it coordinates here: every subject a call names must be in
- * that Run, and a collection read is narrowed to it before its query runs, so counts and cursors
- * stay right. Calls that act on this Orca as a whole are this Orca's own. Returns the params the
- * method runs with.
+ * A paired Orca changes only the Run it coordinates here: every subject a write names must be in
+ * that Run. Reads are not fenced, since the pairing already reads all of this Orca; a collection
+ * that names no Run reads the paired Orca's own, as a coordinator's does. Calls that act on this
+ * Orca as a whole are this Orca's own. Returns the params the method runs with.
  */
 export function checkPeerAccess<P>(
   access: OrchestrationMethodAccessDeclaration,
@@ -45,7 +45,7 @@ export function checkPeerAccess<P>(
   }
   const values: Record<string, unknown> =
     params && typeof params === 'object' ? { ...(params as Record<string, unknown>) } : {}
-  for (const [field, kind] of Object.entries(access.targets)) {
+  for (const [field, kind] of access.kind === 'reads' ? [] : Object.entries(access.targets)) {
     for (const subject of subjectsOf(values[field])) {
       const subjectRunId = kind && resolveSubjectRunId(db, kind, subject, peer)
       if (kind && subjectRunId !== runId && !(subjectRunId === undefined && ID_KINDS.has(kind))) {
@@ -57,15 +57,11 @@ export function checkPeerAccess<P>(
       }
     }
   }
-  if (access.collection) {
-    const runField = Object.entries(access.targets).find(([, kind]) => kind === 'run')?.[0]
-    if (!runField) {
-      throw new OrchestrationError(
-        'forbidden',
-        `This list spans every Run on this server, so ${label} cannot read it. No effects were applied.`,
-        NO_EFFECTS
-      )
-    }
+  const runField = access.collection
+    ? Object.entries(access.targets).find(([, kind]) => kind === 'run')?.[0]
+    : undefined
+  // The paired Orca's forwarded lists drop its own Run ID, which names nothing here.
+  if (runField && values[runField] === undefined) {
     values[runField] = runId
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same params with at most the declared Run field set to a string, which every Run field accepts.
@@ -108,13 +104,13 @@ export function resolveSubjectRunId(
     case 'run':
       return subject
     case 'dispatch':
-      return db.getDispatchContextById(subject)?.run_id
+      return db.dispatches.getDispatchContextById(subject)?.run_id
     case 'task':
-      return db.getTask(subject)?.run_id
+      return db.tasks.getTask(subject)?.run_id
     case 'message':
-      return db.getMessageById(subject)?.run_id
+      return db.inbox.getMessageById(subject)?.run_id
     case 'gate':
-      return db.getGate(subject)?.run_id
+      return db.decisionGates.getGate(subject)?.run_id
     case 'request':
       // Receipts are keyed by the pairing, so they are its own; the same paired Orca may read another of its Runs' receipts.
       return peer.peerRun.run_id
@@ -140,7 +136,7 @@ function partyRunId(
     return address.slice('run:'.length)
   }
   if (address.startsWith('dispatch:')) {
-    return db.getDispatchContextById(address.slice('dispatch:'.length))?.run_id
+    return db.dispatches.getDispatchContextById(address.slice('dispatch:'.length))?.run_id
   }
   // A group spans Runs, so it never resolves into one.
   return address.startsWith('@') ? undefined : assigneeRunId(db, address)
@@ -184,7 +180,7 @@ export function refuseServerCallFromPeerRun(
   const peerRun =
     caller?.kind === 'peer'
       ? caller.peerRun
-      : db.hasPeerRuns()
+      : db.peerRuns.hasPeerRuns()
         ? peerRunOfCallerWork(ctx, db, callerHandle)
         : undefined
   if (peerRun) {
@@ -200,9 +196,9 @@ function peerRunOfCallerWork(
   ctx: RpcContext,
   db: OrchestrationDb,
   callerHandle: string | undefined
-): ReturnType<OrchestrationDb['getPeerRun']> {
+): ReturnType<OrchestrationDb['peerRuns']['getPeerRun']> {
   const creator = resolveDispatchCreator(ctx.runtime, callerHandle, ctx.orchestrationCaller)
-  const dispatchId = db.resolveCreatorDispatchId(creator)
-  const runId = dispatchId ? db.getDispatchContextById(dispatchId)?.run_id : undefined
-  return runId ? db.getPeerRun(runId) : undefined
+  const dispatchId = db.dispatchDepth.resolveCreatorDispatchId(creator)
+  const runId = dispatchId ? db.dispatches.getDispatchContextById(dispatchId)?.run_id : undefined
+  return runId ? db.peerRuns.getPeerRun(runId) : undefined
 }

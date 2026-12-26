@@ -1,4 +1,4 @@
-import { STAR_NAG_INITIAL_THRESHOLD } from '../../shared/constants'
+import { STAR_NAG_INITIAL_THRESHOLD } from '../../shared/feature-education/star-nag/star-nag-threshold'
 import type { Store } from '../persistence/loading-store/store'
 import type { StatsCollector } from '../stats/collector'
 
@@ -27,7 +27,11 @@ export function shouldShowStarNagThresholdPrompt(input: ThresholdPromptInput): b
     return false
   }
   const ui = input.store.getUI()
-  if (ui.starNagCompleted || input.isCooldownActive(ui.starNagDeferredUntil)) {
+  if (
+    ui.starNagCompleted ||
+    ui.onboardingSettled === false ||
+    input.isCooldownActive(ui.starNagDeferredUntil)
+  ) {
     return false
   }
   if (ui.starNagBaselineAgents == null) {

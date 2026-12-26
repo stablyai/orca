@@ -1,4 +1,4 @@
-import type { WorkspaceKey } from '../workspace-scope'
+import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 
 export type WorktreeLineageOrigin = 'orchestration' | 'cli' | 'manual'
 export type WorktreeLineageCaptureConfidence = 'explicit' | 'inferred'
@@ -10,6 +10,8 @@ export type WorktreeLineageCaptureSource =
   | 'orchestration-context'
   | 'active-workspace'
   | 'manual-action'
+  /** A workspace moved under a bot's home: the bot's task, not part of a folder's work. */
+  | 'bot-hand-over'
 
 /** The caller's own context that implied a parent for a create on another machine. */
 export type CrossStoreInferredSource = Extract<
@@ -73,6 +75,8 @@ export type CrossStoreParentRef = {
   installationId: string
   workspaceKey: WorkspaceKey
   instanceId: string
+  /** Set when the parent on its own store is a bot home or sits beneath one. */
+  botOwned?: true
 }
 
 /** Owned by the child's store; maintenance acts on it only through the child. */

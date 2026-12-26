@@ -1,26 +1,24 @@
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../../../../runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getEnvironmentSshStateGeneration } from '../../ssh/runtime-environment-ssh'
 import { getRuntimeEnvironmentConnectionGeneration } from '../../runtime-status/runtime-status-connection-generation'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import type { RuntimeWorktreeListResult } from '../../../../../../shared/runtime-types'
 import type {
   HostQualifiedDetectedWorktreeResult,
   ListDetectedWorktreesArgs
-} from '../../../../../../shared/detected-worktree-provider-contract'
+} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { REMOTE_WORKTREE_LIST_PARITY_LIMIT } from './worktree-slice-constants'
 import type {
   BackgroundRuntimeRefreshOptions,
   DetectedWorktreeRefreshOptions
 } from './worktree-slice-types'
 import { isRuntimeMethodNotFoundError } from './runtime-worktree-rpc-errors'
-import { toLegacyDetectedWorktreeResult } from './worktree-host-ownership'
-import { isWorktreeScanFailureKind } from '../../../../../../shared/worktree-scan-failure'
+import { isWorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
 
 /** The listing host is the one the caller asked about, never the focused one. */
 export function detectedWorktreeTarget(executionHostId: ExecutionHostId): RuntimeClientTarget {
@@ -37,10 +35,10 @@ export async function listDetectedWorktreesForRepo(
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<DetectedWorktreeListResult> {
   try {
-    return await callRuntimeRpc<DetectedWorktreeListResult>(
+    return await callRuntimeRpc(
       target,
       'worktree.detectedList',
-      { repo: repoId },
+      { repo: repoId, acceptRepoCatalogKind: true },
       {
         timeoutMs: 15_000,
         reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
@@ -50,7 +48,7 @@ export async function listDetectedWorktreesForRepo(
     if (!isRuntimeMethodNotFoundError(error)) {
       throw error
     }
-    const legacy = await callRuntimeRpc<RuntimeWorktreeListResult>(
+    const legacy = await callRuntimeRpc(
       target,
       'worktree.list',
       { repo: repoId, limit: REMOTE_WORKTREE_LIST_PARITY_LIMIT },
@@ -59,7 +57,17 @@ export async function listDetectedWorktreesForRepo(
         reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
       }
     )
-    return toLegacyDetectedWorktreeResult(repoId, legacy)
+    return {
+      repoId,
+      authoritative: true,
+      source: 'session-fallback',
+      worktrees: legacy.worktrees.map((worktree) => ({
+        ...worktree,
+        ownership: 'orca-managed',
+        selectedCheckout: false,
+        visible: true
+      }))
+    }
   }
 }
 
@@ -73,6 +81,7 @@ export function detectedWorktreeRefreshKey(
     repoId,
     options.executionHostId,
     targetKey,
+    options.repoKind ?? 'git',
     options.requireAuthoritative === true ? 'authoritative' : 'best-effort'
   ]
   // Remote foreground refresh must re-probe instead of joining cached-failure background scans; local has no preflight and still coalesces.
@@ -92,6 +101,7 @@ export function isDetectedWorktreeListResult(value: unknown): value is DetectedW
   return (
     typeof result.repoId === 'string' &&
     typeof result.authoritative === 'boolean' &&
+    (result.repoKind === undefined || result.repoKind === 'git' || result.repoKind === 'folder') &&
     (result.source === 'git' ||
       result.source === 'metadata-fallback' ||
       result.source === 'session-fallback') &&

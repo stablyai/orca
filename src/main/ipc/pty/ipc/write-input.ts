@@ -1,67 +1,53 @@
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
-import type { PtyRendererDelivery } from '../session'
+import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { IPtyProvider } from '../../../providers/pty-provider-contract'
-import { isPtyWriteUnavailableError } from '../../../providers/pty-write-unavailable-error'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import { isPtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   iterateTerminalInputChunks
 } from '../../../../shared/terminal/input/terminal-input'
-import { ptyOwnership } from '../provider/ownership-state'
-import { tryGetProviderForPty } from '../provider/registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import { interactiveOutputCharsByPty, lastInputAtByPty } from '../delivery/visibility-state'
 import {
   isSettledWrite,
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-
-export function isMainWindowPtyIpcEvent(
-  event: IpcMainEvent | IpcMainInvokeEvent,
-  mainWindow: PtyRendererDelivery | undefined
-): boolean {
-  const mainWebContents = mainWindow?.webContents
-  return (
-    !!mainWindow &&
-    !!mainWebContents &&
-    event.sender === mainWebContents &&
-    !mainWindow.isDestroyed() &&
-    !(typeof mainWebContents.isDestroyed === 'function' && mainWebContents.isDestroyed())
-  )
-}
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export type PtyWritePayload = {
   id: string
   data: string
   inputKind: TerminalInputKind
   requireWriteSettlement?: true
+  /** The startup-dialog card this choice was clicked on; refused unless the screen still reads as it. */
+  requireStartupDialog?: string
 }
 export type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
 
 export function createPtyWriteInput(deps: {
-  mainWindow?: PtyRendererDelivery
+  ptyWindowHolders: PtyWindowHolderRegistry
   runtime?: OrcaRuntimeService
 }): {
   writePtyInput: (args: PtyWritePayload) => boolean | Promise<boolean>
   writePtyInputAccepted: (args: PtyWritePayload) => boolean | Promise<boolean>
   isPtyWritePayload: (value: unknown) => value is PtyWritePayload
   isPtyViewportClaimPayload: (value: unknown) => value is PtyViewportClaimPayload
-  isPtyWriteEventFromMainWindow: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean
+  isHoldingWindowForPty: (event: IpcMainEvent | IpcMainInvokeEvent, ptyId: string) => boolean
+  isTrustedPtyWindowEvent: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean
 } {
-  const { mainWindow, runtime } = deps
+  const { ptyWindowHolders, runtime } = deps
 
   const sendPtyWriteUnavailable = (id: string): void => {
-    if (
-      !mainWindow ||
-      mainWindow.isDestroyed() ||
-      (typeof mainWindow.webContents.isDestroyed === 'function' &&
-        mainWindow.webContents.isDestroyed())
-    ) {
+    const slot = ptyWindowHolders.resolveLiveSlot(id)
+    if (!slot || !windowHearsPty(id)) {
       return
     }
-    mainWindow.webContents.send('pty:writeUnavailable', { id })
+    slot.webContents.send('pty:writeUnavailable', { id })
   }
 
   const reportUnavailablePtyWrite = (id: string, error: unknown): void => {
@@ -77,6 +63,12 @@ export function createPtyWriteInput(deps: {
   ): boolean | Promise<boolean> => {
     const { id, data } = args
     if (runtime && isTerminalInputPaused(runtime, id, 'desktop')) {
+      return false
+    }
+    if (
+      args.requireStartupDialog !== undefined &&
+      !runtime?.claimStartupDialogChoice(id, args.requireStartupDialog)
+    ) {
       return false
     }
     noteRendererPtyInput(args)
@@ -193,7 +185,10 @@ export function createPtyWriteInput(deps: {
     value !== null &&
     typeof (value as { id?: unknown }).id === 'string' &&
     (value as { id: string }).id.length > 0 &&
-    typeof (value as { data?: unknown }).data === 'string'
+    typeof (value as { data?: unknown }).data === 'string' &&
+    (!('requireStartupDialog' in value) ||
+      value.requireStartupDialog === undefined ||
+      typeof value.requireStartupDialog === 'string')
 
   const isPtyViewportClaimPayload = (value: unknown): value is PtyViewportClaimPayload =>
     typeof value === 'object' &&
@@ -207,8 +202,13 @@ export function createPtyWriteInput(deps: {
     (value as { cols: number }).cols > 0 &&
     (value as { rows: number }).rows > 0
 
-  const isPtyWriteEventFromMainWindow = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
-    isMainWindowPtyIpcEvent(event, mainWindow)
+  const isHoldingWindowForPty = (
+    event: IpcMainEvent | IpcMainInvokeEvent,
+    ptyId: string
+  ): boolean => ptyWindowHolders.isHoldingWindowEvent(event, ptyId)
+
+  const isTrustedPtyWindowEvent = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
+    ptyWindowHolders.resolveSlotForSender(event.sender) !== null
 
   const noteRendererPtyInput = (args: PtyWritePayload): void => {
     lastInputAtByPty.set(args.id, performance.now())
@@ -228,7 +228,11 @@ export function createPtyWriteInput(deps: {
         args.inputKind === 'driving' &&
         ptyOwnership.get(args.id) === LOCAL_EXECUTION_HOST_ID
       ) {
-        runtime?.observeClaudeTerminalEvidence?.(args.id, { kind: 'input', data: args.data })
+        runtime?.observeClaudeTerminalEvidence?.(args.id, {
+          kind: 'input',
+          data: args.data,
+          fromUser: true
+        })
       }
       return accepted
     }
@@ -283,6 +287,7 @@ export function createPtyWriteInput(deps: {
     writePtyInputAccepted,
     isPtyWritePayload,
     isPtyViewportClaimPayload,
-    isPtyWriteEventFromMainWindow
+    isHoldingWindowForPty,
+    isTrustedPtyWindowEvent
   }
 }

@@ -1,5 +1,5 @@
 import {
-  readPtyForegroundGroup,
+  readPtyForegroundGroupLive,
   resolvePtyForegroundMembers
 } from '../../pty/process-retirement/pty-master-foreground-observation'
 import { readPtsName } from '../../pty/process-retirement/node-pty-pts-name'
@@ -12,26 +12,29 @@ import { isShellProcess } from '../../../shared/agent-status/process/shell-proce
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
-} from '../../../shared/command-token-scanner'
+} from '../../../shared/shell/command-resolution/command-token-scanner'
 import {
   collectDescendantsFromIndex,
   getProcessTableIndex
-} from '../../../shared/process-table-index'
-import { hasControllingTty } from '../../../shared/posix-controlling-terminal'
-import { unreadableArgvName, type ProcessTableRow } from '../../../shared/process-table-snapshot'
+} from '../../../shared/process-observation/tables/process-table-index'
+import { hasControllingTty } from '../../../shared/terminal/pty/native-process/posix-controlling-terminal'
+import {
+  unreadableArgvName,
+  type ProcessTableRow
+} from '../../../shared/process-observation/tables/process-table-snapshot'
 import {
   getFreshProcessTableSnapshot,
   getProcessTableSnapshot
-} from '../../../shared/process-table-snapshot-reader'
-import { selectForegroundProcessCandidate } from '../../../shared/foreground-process-selection'
-import { resolveOuterWrapperForegroundProcess } from '../../../shared/foreground-wrapper-agent'
+} from '../../../shared/process-observation/tables/process-table-snapshot-reader'
+import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
+import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
 import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import {
   resolveAgentForegroundProcessWithAvailability,
-  type AgentForegroundProcessResolution,
-  type AgentForegroundResolutionOptions
-} from '../../providers/agent-foreground-process'
-import { readWindowsPtyJobProcessIds } from '../../providers/windows-pty-job-membership'
+  type AgentForegroundProcessResolution
+} from '../../providers/foreground/agent-process'
+import type { AgentForegroundResolutionOptions } from '../../providers/foreground/windows/agent-process'
+import { readWindowsPtyJobProcessIdsAsync } from '../../providers/foreground/windows/pty-job-membership'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import {
   readWindowsProcessIdentityTable,
@@ -52,9 +55,9 @@ export function createPtyForegroundResolver(
   if (process.platform === 'win32') {
     return resolveFromRoot
   }
-  return (pid, fallback, options = {}) => {
+  return async (pid, fallback, options = {}) => {
     // Undefined: the native image cannot report the group, so the root-pid reader decides as before.
-    const group = readPtyForegroundGroup(proc)
+    const group = await readPtyForegroundGroupLive(proc)
     return group === undefined
       ? resolveFromRoot(pid, fallback, options)
       : resolveMasterGroupForegroundProcess(proc, group, fallback, options)
@@ -158,7 +161,7 @@ export async function resolveSpawnFileForegroundProcess(
     if (!resolution.available || recognizeAgentProcess(resolution.processName)) {
       return resolution
     }
-    const members = readWindowsPtyJobProcessIds(proc)
+    const members = await readWindowsPtyJobProcessIdsAsync(proc)
     const shellPid = ptyShellProcessId(proc)
     if (!members || shellPid === undefined) {
       return { available: false, processName: null }
@@ -177,7 +180,14 @@ export async function resolveSpawnFileForegroundProcess(
       return resolution
     }
     return candidate
-      ? { available: true, processName: candidate.name, processId: candidate.pid }
+      ? {
+          available: true,
+          processName: candidate.name,
+          processId: candidate.pid,
+          ...(candidate.creationTimeMs !== undefined
+            ? { processCreationTimeMs: candidate.creationTimeMs }
+            : {})
+        }
       : { available: false, processName: null }
   } catch {
     return { available: false, processName: null }

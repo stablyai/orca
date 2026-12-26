@@ -3,7 +3,8 @@ import {
   dispatchAssigneeCoordinatorKey,
   selectRunBoundDispatchRecipient
 } from '../../rpc/methods/orchestration/messaging/recipient-routing'
-import { federatedControlMailRefusal } from '../legacy-remote-home/legacy-remote-home'
+import { dispatchReadsMail } from '../db/dispatch-mailbox-selection'
+import { federatedControlMailRefusal } from '../legacy-remote-home/send-control-mail'
 import type { createLineageRunningSessionResolver } from '../addressing/session-lineage/structured-session-lineage'
 import type { DispatchInput } from './crew-recipient-owner-queries'
 import type { CrewRecipientTerminal } from './crew-recipient-inputs'
@@ -54,8 +55,8 @@ export function crewDispatchRecipientAvailable(
       () => row.worker_state ?? undefined
     )
   }
-  // The command rejects a settled explicit mailbox before considering its nested redirect.
-  if (row.status !== 'pending' && row.status !== 'dispatched') {
+  // The command rejects a settled or stopped explicit mailbox before considering its nested redirect.
+  if (!dispatchReadsMail(row)) {
     return false
   }
   const redirected = selectRunBoundDispatchRecipient(row, boundRun)

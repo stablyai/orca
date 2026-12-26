@@ -7,11 +7,15 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type BranchPrefixFeedbackProps = {
   rawPrefix: string
+  hostPlatform: NodeJS.Platform | null
 }
 
-export function BranchPrefixFeedback({ rawPrefix }: BranchPrefixFeedbackProps): ReactNode {
+export function BranchPrefixFeedback({
+  rawPrefix,
+  hostPlatform
+}: BranchPrefixFeedbackProps): ReactNode {
   const t = useTranslate()
-  const issue = getBranchPrefixIssue(rawPrefix)
+  const issue = getBranchPrefixIssue(rawPrefix, hostPlatform)
   const normalized = normalizeBranchPrefix(rawPrefix)
 
   let message: ReactNode = null

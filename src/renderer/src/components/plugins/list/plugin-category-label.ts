@@ -1,14 +1,20 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { pluginDisplayNameFromKey } from './plugin-display-name'
-import { isPluginFilterKind, pluginFilterKinds, type PluginFilterKind } from './plugin-list-filter'
+import { pluginFilterKinds } from './plugin-list-filter'
+import {
+  isPluginFilterKind,
+  type PluginFilterKind
+} from '@/store/plugins/navigation/plugin-filter-kind'
 
 function kindLabel(kind: PluginFilterKind, t: Translate = translate): string {
   switch (kind) {
     case 'themes':
       return t('auto.components.settings.PluginFilterPopover.themes', 'Themes')
     case 'languages':
-      return t('auto.components.settings.PluginFilterPopover.languages', 'Languages')
+      return t('auto.components.settings.PluginFilterPopover.codeLanguages', 'Languages')
+    case 'translations':
+      return t('auto.components.settings.PluginFilterPopover.translations', 'Translations')
     case 'icons':
       return t('auto.components.settings.PluginFilterPopover.icons', 'Icons')
     case 'editors':

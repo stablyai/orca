@@ -7,6 +7,10 @@ const { AndroidConfig, withAndroidManifest, withMainActivity } = require('expo/c
 // scale. MainActivity re-seeds it from its own resources after React Native does.
 const MARKER = 'orca: window density'
 
+// Android also counts a keyboard with arrow keys as a D-pad, so connecting or switching one changes
+// `navigation`, which recreates MainActivity and closes the session the same way (#55527).
+const CONFIG_CHANGES = ['density', 'navigation']
+
 const CLASS_HEADER = 'class MainActivity : ReactActivity() {'
 const IMPORTS = [
   'android.content.res.Configuration',
@@ -55,7 +59,6 @@ const METHODS = `
       densityDpi = pane.densityDpi
       scaledDensity = pane.scaledDensity
     }
-    DisplayMetricsHolder.setWindowDisplayMetrics(pane)
     DisplayMetricsHolder.setScreenDisplayMetrics(screen)
   }
 `
@@ -85,8 +88,9 @@ module.exports = function withAndroidWindowDensity(config) {
   config = withAndroidManifest(config, (cfg) => {
     const activity = AndroidConfig.Manifest.getMainActivityOrThrow(cfg.modResults)
     const changes = (activity.$['android:configChanges'] ?? '').split('|').filter(Boolean)
-    if (!changes.includes('density')) {
-      activity.$['android:configChanges'] = [...changes, 'density'].join('|')
+    const missing = CONFIG_CHANGES.filter((change) => !changes.includes(change))
+    if (missing.length > 0) {
+      activity.$['android:configChanges'] = [...changes, ...missing].join('|')
     }
     return cfg
   })

@@ -1,4 +1,4 @@
-import type { PtyBackgroundStreamEvent } from '../../../providers/pty-provider-contract'
+import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
 import { combineUnsubscribes } from './combine-unsubscribes'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type {
@@ -29,8 +29,18 @@ export class DaemonPtyAdapterSubscriptionFanout {
         }),
         adapter.onExit((payload) => {
           onAdapterExit(payload.id, adapter)
-          for (const listener of this.exitListeners) {
-            listener(payload)
+          const exitEvent: DaemonPtyRouterExitEvent = payload
+          const isolate = exitEvent.replacedByRestart === true || exitEvent.hostLost === true
+          for (const listener of Array.from(this.exitListeners)) {
+            if (!isolate) {
+              listener(exitEvent)
+              continue
+            }
+            try {
+              listener(exitEvent)
+            } catch {
+              // Keep restart teardown fanout best-effort across remaining listeners.
+            }
           }
         }),
         ...(onAdapterIdentityChanged && typeof adapter.onDaemonIdentityChanged === 'function'

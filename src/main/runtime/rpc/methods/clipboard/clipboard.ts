@@ -1,14 +1,14 @@
 import { defineMethod, type RpcContext } from '../../core'
-import { saveClipboardImageBufferAsTempFile } from '../../../../window/clipboard-image-temp-file'
+import { saveClipboardImageBufferAsTempFile } from '../../../../window/clipboard/clipboard-image-temp-file'
 import { randomUUID } from 'node:crypto'
-import { recordMobileClipboardImagePath } from '../../mobile-clipboard-image-provenance'
+import { recordMobileClipboardImagePath } from '../../clipboard/mobile-clipboard-image-provenance'
 import {
   AbortImageUpload,
   AppendImageUploadChunk,
   CommitImageUpload,
   SaveImageAsTempFile,
   StartImageUpload
-} from '../../../../../shared/rpc-contract/clipboard-params'
+} from '../../../../../shared/rpc-contract/clipboard/clipboard-params'
 import { decodeClipboardImageUpload } from './clipboard-image-upload-decoding'
 export const CLIPBOARD_IMAGE_UPLOAD_MAX_CONCURRENT = 8
 const CLIPBOARD_IMAGE_UPLOAD_TTL_MS = 5 * 60 * 1000
@@ -106,6 +106,8 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.saveImageAsTempFile',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: SaveImageAsTempFile,
     handler: async (params, ctx) => {
       const clientId = mobileClientId(ctx)
@@ -124,6 +126,9 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.startImageUpload',
     permission: 'workspace',
+    share: 'not-shared',
+    // Pasted images must land on the host whose terminal reads the path.
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: StartImageUpload,
     handler: (params, ctx) => {
       pruneExpiredUploads()
@@ -147,6 +152,8 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.appendImageUploadChunk',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AppendImageUploadChunk,
     handler: (params, ctx) => {
       const upload = getUpload(params.uploadId)
@@ -167,6 +174,8 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.commitImageUpload',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: CommitImageUpload,
     handler: async (params, ctx) => {
       const upload = getUpload(params.uploadId)
@@ -195,6 +204,8 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.abortImageUpload',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AbortImageUpload,
     handler: (params, ctx) => {
       pruneExpiredUploads()
@@ -207,9 +218,3 @@ export const CLIPBOARD_METHODS = [
     }
   })
 ]
-
-export function resetClipboardImageUploadsForTest(): void {
-  for (const uploadId of clipboardImageUploads.keys()) {
-    deleteUpload(uploadId)
-  }
-}

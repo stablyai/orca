@@ -1,5 +1,5 @@
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { JiraIssueKeyCasing } from '../../../../../shared/ui-chrome-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { JiraIssueKeyCasing } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
@@ -15,13 +15,13 @@ export const JIRA_ISSUE_KEY_CASING_KEYWORDS = [
 ]
 
 export function getJiraIssueKeyCasingTitle(t: Translate = translate): string {
-  return t('auto.components.settings.GitPane.8cdbaf4b03', 'Jira key casing')
+  return t('auto.components.settings.GitPane.8cdbaf4b03', 'Jira issue key case')
 }
 
 export function getJiraIssueKeyCasingDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GitPane.jiraIssueKeyCasingDescription',
-    'Casing of the Jira issue key in the workspace and branch names Orca suggests for new Jira-linked workspaces, such as PROJ-123-fix-login instead of proj-123-fix-login. Existing workspaces and names you type are never changed.'
+    'Choose PROJ-123 or proj-123 in suggested workspace and branch names. Existing and manually entered names stay unchanged.'
   )
 }
 

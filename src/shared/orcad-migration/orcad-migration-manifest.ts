@@ -2,12 +2,12 @@ import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-type
 import type { Automation } from '../automations/automation-definition'
 import type { AutomationRun } from '../automations/history/automation-run'
 import type { OrcadMigrationManifestVersion } from './orcad-migration-manifest-validation'
-import type { ProjectGroup } from '../project-group-types'
-import type { Repo } from '../repo-types'
+import type { ProjectGroup } from '../project/groups/project-group-types'
+import type { Repo } from '../repository/repo-types'
 import type { SparsePreset } from '../worktree/create-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../worktree/lineage-types'
 import type { WorktreeMeta } from '../worktree/meta-types'
-import type { RetiredNameRegistry } from '../worktree/retired-name-registry'
+import type { RetiredNameRegistry } from '../worktree/naming/retired-name-registry'
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
 import type { OrcadMigrationClientStatePayload } from './orcad-migration-client-state'
 import type {
@@ -16,7 +16,7 @@ import type {
 } from './orcad-migration-scrollback'
 import type { OrcadMigrationBlobUploadState } from './orcad-migration-blob-transfer'
 
-import { isRecord } from './orcad-migration-manifest-fields'
+import { isPlainRecord } from '../validation/plain-record'
 
 /** The relay-era SSH source: on the wire it never carries `kind` (see orcad-migration-source-kind). */
 export type OrcadMigrationSshManifestSource = {
@@ -183,7 +183,7 @@ function canonicalizeJsonValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(canonicalizeJsonValue)
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return value
   }
   return Object.fromEntries(

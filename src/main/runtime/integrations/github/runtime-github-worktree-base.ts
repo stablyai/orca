@@ -1,21 +1,21 @@
 import type { GitHubPrStartPoint } from '../../../../shared/worktree/types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   fetchPrHeadTrackingRef,
   fetchGitHubPullRequestHeadRef
-} from '../../../github/pr-head-tracking-ref'
-import { resolveGitHubPrStartPoint } from '../../../github/pr-start-point'
-import { resolvePrStartPointUnlessWslStopped } from '../../../github/pr-start-point-wsl-gate'
-import { resolveGitHubReviewHeadRemote } from '../../../github/review-head-remote'
+} from '../../../github/pull-requests/start-points/pr-head-tracking-ref'
+import { resolveGitHubPrStartPoint } from '../../../github/pull-requests/start-points/pr-start-point'
+import { resolvePrStartPointUnlessWslStopped } from '../../../github/pull-requests/start-points/pr-start-point-wsl-gate'
+import { resolveGitHubReviewHeadRemote } from '../../../github/pull-requests/start-points/review-head-remote'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import {
   getLocalProjectGitExecOptions,
   getLocalProjectGhExecOptions
 } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { isFolderRepo } from '../../../../shared/repo-kind'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { requireRepoLocalGitRoute } from '../../../workspaces/execution-host/repo-execution-host'
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
-import { reviewStartPointFailure } from '../../../../shared/review-start-point-failure-copy'
+import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
 
 export type RuntimeGitHubWorktreeBaseArgs = {
   repoSelector: string
@@ -59,13 +59,13 @@ export async function resolveRuntimeGitHubWorktreeBase(
       localGitOptions: localGhOptions,
       gitExec
     })
-  const fetchRemoteTrackingRef = (remote: string, branch: string): Promise<void> =>
-    fetchPrHeadTrackingRef(repo, remote, branch, { localGitExecOptions })
-  const fetchPullRequestHeadRef = (remote: string, prNumber: number): Promise<string> =>
-    fetchGitHubPullRequestHeadRef(repo, remote, prNumber, {
+  const fetchRemoteTrackingRef = (remote: string, branch: string, targetBranch: string) =>
+    fetchPrHeadTrackingRef(repo, remote, branch, targetBranch, { localGitExecOptions })
+  const fetchPullRequestHeadRef = (remote: string, prNumber: number, targetBranch: string) =>
+    fetchGitHubPullRequestHeadRef(repo, remote, prNumber, targetBranch, {
       localGitExecOptions
     })
-  // A paired client's push-target ensure asks unprompted; it must not start a stopped distro (E9).
+  // A paired client's push-target ensure asks unprompted; it must not start a stopped distro.
   return resolvePrStartPointUnlessWslStopped(
     { path: repo.path, wslDistro: localGitExecOptions.wslDistro },
     { wakeWslDistro: args.wakeWslDistro },

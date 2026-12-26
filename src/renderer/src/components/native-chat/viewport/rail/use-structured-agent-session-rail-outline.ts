@@ -1,17 +1,37 @@
 // Fetch outlines only for visible panes with unloaded history and host support; key stale requests by epoch to avoid streaming churn, retry with backoff and fall back to loaded rows.
 
 import { useEffect, useState } from 'react'
-import type { AgentSessionConversationOutline } from '../../../../../../shared/agent-session/agent-session-conversation-outline'
+import type { AgentSessionConversationOutline } from '../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
 import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentSessionContextFloorSequence } from '../../../../../../shared/agent-session/agent-session-context-clear'
-import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/structured-agent-session-reducer'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import { agentSessionContextFloorSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readStructuredAgentSessionConversationOutline } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import type { NativeChatRailOutlineEntry } from './native-chat-message-rail-items'
 import { selectStructuredRailOutline } from './structured-agent-session-rail-outline'
 
 export const RAIL_OUTLINE_READ_RETRIES = 3
 export const RAIL_OUTLINE_READ_RETRY_BASE_MS = 2_000
+/** Defer cold outline reads past initial chat paint so opening a huge chat never blocks on rail history. */
+const RAIL_OUTLINE_DEFER_MS = 250
+const MAX_CACHED_RAIL_OUTLINES = 32
+
+const cachedRailOutlines = new Map<string, AgentSessionConversationOutline>()
+
+function readCachedRailOutline(key: string): AgentSessionConversationOutline | null {
+  return cachedRailOutlines.get(key) ?? null
+}
+
+function rememberRailOutline(key: string, outline: AgentSessionConversationOutline): void {
+  cachedRailOutlines.delete(key)
+  cachedRailOutlines.set(key, outline)
+  if (cachedRailOutlines.size > MAX_CACHED_RAIL_OUTLINES) {
+    const oldest = cachedRailOutlines.keys().next().value
+    if (oldest !== undefined) {
+      cachedRailOutlines.delete(oldest)
+    }
+  }
+}
 
 export function useStructuredAgentSessionRailOutline({
   sessionId,
@@ -27,15 +47,36 @@ export function useStructuredAgentSessionRailOutline({
   contextFloor?: AgentJournalCursor
   enabled: boolean
 }): readonly NativeChatRailOutlineEntry[] | null {
-  const [outline, setOutline] = useState<AgentSessionConversationOutline | null>(null)
-  const current = outline?.sessionId === sessionId ? outline : null
+  const hostKey = target.kind === 'environment' ? target.environmentId : 'local'
+  const cacheKey = state.epoch !== null ? `${hostKey}:${sessionId}:${state.epoch}` : null
+  const [stored, setStored] = useState<{
+    key: string
+    outline: AgentSessionConversationOutline
+  } | null>(() => {
+    const cached = cacheKey !== null ? readCachedRailOutline(cacheKey) : null
+    return cached && cacheKey !== null ? { key: cacheKey, outline: cached } : null
+  })
+  const cachedForKey = cacheKey !== null ? readCachedRailOutline(cacheKey) : null
+  const current = stored && stored.key === cacheKey ? stored.outline : cachedForKey
+  // Refresh LRU order on cache hit outside render.
+  useEffect(() => {
+    if (cacheKey !== null && cachedForKey) {
+      rememberRailOutline(cacheKey, cachedForKey)
+    }
+  }, [cacheKey, cachedForKey])
   const view = selectStructuredRailOutline(current, {
     epoch: state.epoch,
     oldestLoadedSequence: state.items[0]?.sequence ?? null,
     hasOlder: state.hasOlder,
     contextFloor: agentSessionContextFloorSequence(contextFloor, state.epoch)
   })
-  const requestKey = enabled && view.kind === 'stale' ? `${sessionId}:${state.epoch}` : null
+  const [revalidatedKey, setRevalidatedKey] = useState<string | null>(null)
+  const requestKey =
+    enabled &&
+    cacheKey !== null &&
+    (view.kind === 'stale' || (view.kind === 'fresh' && revalidatedKey !== cacheKey))
+      ? cacheKey
+      : null
   const [retry, setRetry] = useState<{ key: string | null; attempt: number }>({
     key: null,
     attempt: 0
@@ -48,26 +89,39 @@ export function useStructuredAgentSessionRailOutline({
     }
     let cancelled = false
     let retryTimer: ReturnType<typeof setTimeout> | undefined
-    void readStructuredAgentSessionConversationOutline(target, sessionId).then(
-      (result) => {
-        if (!cancelled && result) {
-          setOutline(result)
-        }
-      },
-      () => {
-        if (!cancelled && attempt < RAIL_OUTLINE_READ_RETRIES) {
-          retryTimer = setTimeout(
-            () => setRetry({ key: requestKey, attempt: attempt + 1 }),
-            RAIL_OUTLINE_READ_RETRY_BASE_MS * 2 ** attempt
-          )
-        }
+    const deferTimer = setTimeout(() => {
+      if (cancelled) {
+        return
       }
-    )
+      void readStructuredAgentSessionConversationOutline(target, sessionId).then(
+        (result) => {
+          if (!cancelled && result) {
+            const resultKey = `${hostKey}:${sessionId}:${result.cursor.epoch}`
+            if (result.humanMessagesOnly === true) {
+              rememberRailOutline(resultKey, result)
+            }
+            if (resultKey === requestKey) {
+              setStored({ key: resultKey, outline: result })
+              setRevalidatedKey(resultKey)
+            }
+          }
+        },
+        () => {
+          if (!cancelled && attempt < RAIL_OUTLINE_READ_RETRIES) {
+            retryTimer = setTimeout(
+              () => setRetry({ key: requestKey, attempt: attempt + 1 }),
+              RAIL_OUTLINE_READ_RETRY_BASE_MS * 2 ** attempt
+            )
+          }
+        }
+      )
+    }, RAIL_OUTLINE_DEFER_MS)
     return () => {
       cancelled = true
+      clearTimeout(deferTimer)
       clearTimeout(retryTimer)
     }
-  }, [attempt, requestKey, sessionId, target])
+  }, [attempt, hostKey, requestKey, sessionId, target])
 
   return view.kind === 'fresh' ? view.entries : null
 }

@@ -1,12 +1,14 @@
-import type { Tab } from '../../../../../shared/tab-types'
-import { isAgentSessionConversationName } from '../../../../../shared/agent-session/agent-session-conversation-name'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
 } from '../session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionStatusFeed } from '../status/structured-agent-session-status-feed'
+import { structuredChatShownName } from './structured-chat-shown-name'
 
 type ChatTabNameSource = Pick<
   Tab,
@@ -22,14 +24,20 @@ export function resolveStructuredChatTabName(
 ): StructuredChatTabName {
   const owner = structuredAgentSessionOwnerForTab(state, tab)
   const target = structuredAgentSessionTargetForHost(owner)
-  const name = target
-    ? getStructuredAgentSessionStatusFeed(target).getNamingSnapshot().get(tab.entityId)
-        ?.conversationName
-    : undefined
+  const feed = target ? getStructuredAgentSessionStatusFeed(target) : null
+  const note = feed?.getNamingSnapshot().get(tab.entityId)
+  const name = feed ? structuredChatShownName(feed, tab.entityId) : undefined
+  const conversationName = isAgentSessionConversationName(name) ? name : null
   return {
     owner,
     sessionId: tab.entityId,
-    savedName: tab.customLabel?.trim() || (isAgentSessionConversationName(name) ? name : null)
+    savedName:
+      structuredChatDisplayName(
+        tab.customLabel,
+        conversationName,
+        '',
+        note?.conversationNameSource
+      ) || null
   }
 }
 
@@ -59,4 +67,19 @@ export function readStructuredChatTabSavedName(
 /** The chat tab's shown label: its name, else the tab's default label. */
 export function readStructuredChatTabName(tab: ChatTabNameSource, state: AppState): string {
   return readStructuredChatTabSavedName(tab, state) ?? tab.label
+}
+
+/** Another chat's shown name and fork mark on this tab's host, read once (a fork tab's source,
+ *  when its card opens): name null while unnamed; undefined when the host has said nothing of it. */
+export function readStructuredChatSessionNamingOnTabHost(
+  tab: ChatTabNameSource,
+  sessionId: string,
+  state: AppState
+): { name: string | null; forked: boolean } | undefined {
+  const target = structuredAgentSessionTargetForHost(structuredAgentSessionOwnerForTab(state, tab))
+  const feed = target ? getStructuredAgentSessionStatusFeed(target) : null
+  const note = feed?.getNamingSnapshot().get(sessionId)
+  return feed && note
+    ? { name: structuredChatShownName(feed, sessionId), forked: !!note.forkedFrom }
+    : undefined
 }

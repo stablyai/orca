@@ -2,12 +2,12 @@
  * Which relay-era leases the bridge may serve.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
-import { toAppSshPtyId } from '../../../../shared/ssh-pty-id'
-import type { SshRemotePtyLease } from '../../../../shared/ssh-types'
-import type { LegacyRelayBridgedPane } from '../../../../shared/legacy-relay-bridge-contract'
+import { toAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import type { SshRemotePtyLease } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { LegacyRelayBridgedPane } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { LegacyRelayClient, LegacyRelayPty } from './legacy-relay-client'
-import { isEpochScopedRelayPtyId } from '../../../../shared/ssh-pending-pty-kill'
+import { isEpochScopedRelayPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pending-pty-kill'
 import type { LegacyRelayPaneOwners } from './legacy-relay-pane-owners'
 
 /** A relay's listing row: the endpoint that answered, and the connection the answer came on. */
@@ -122,7 +122,7 @@ export function relistedPane(
   listedRows: readonly ListedRow[],
   owners: LegacyRelayPaneOwners,
   complete: boolean
-): Pane | { exited: number | null } {
+): Pane | { exited: number | null; endpoint?: string } {
   const rows = listedRows.filter((row) => row.relayPtyId === relayPtyId)
   if (owners.owner(relayPtyId) === undefined && rows.length > 1) {
     owners.claimContested(relayPtyId)
@@ -146,7 +146,10 @@ export function relistedPane(
   const exitedFirst = exitEndpoint ? owners.exitBeforeListing(relayPtyId, exitEndpoint) : undefined
   if (exitedFirst !== undefined || (!listed && complete && ownerSilent)) {
     owners.forget(relayPtyId)
-    return { exited: exitedFirst ?? null }
+    return {
+      exited: exitedFirst ?? null,
+      ...(exitedFirst !== undefined && exitEndpoint ? { endpoint: exitEndpoint } : {})
+    }
   }
   if (listed) {
     owners.bind(relayPtyId, listed)

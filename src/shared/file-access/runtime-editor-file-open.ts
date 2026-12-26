@@ -1,4 +1,4 @@
-import type { RuntimeNavigationTarget } from '../runtime-navigation'
+import type { RuntimeNavigationTarget } from '../remote-runtime/session-graph/runtime-navigation'
 
 export type RuntimeFileOpenResult = {
   worktree: string
@@ -12,7 +12,7 @@ export type RuntimeFileOpenPosition = {
   column?: number
 }
 
-/** A file main opened itself, which a window shows: layout-owner builds, local window only. */
+/** A file main opened itself, which a window shows: local window only. */
 export type RuntimeEditorFileOpen = {
   worktreeId: string
   filePath: string

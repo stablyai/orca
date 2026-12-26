@@ -1,12 +1,15 @@
 import type { NativeChatSubagentState } from '../../../../shared/native-chat/native-chat-types'
+import type { CodexChildLaunch } from './codex-subagent-activity'
 import {
   MAX_SUBAGENT_FIELD_CHARS,
   canReplaceSubagentState
-} from '../../../../shared/native-chat/transcript/native-chat-subagent-summary'
+} from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 
 const MAX_SETTLED_TURNS = 256
 /** Evicted turn ordinals fall back to first-run attribution. */
 const MAX_TURN_ORDINALS_PER_CHILD = 64
+// Codex's resolve_reasoning_effort maps Persistent to the Responses API alias "disabled" on spawn.
+const CODEX_AMBIGUOUS_SPAWN_EFFORT = 'disabled'
 
 export type CodexChildExecution = {
   turnId: string
@@ -20,6 +23,9 @@ export type CodexExecutionChild = {
   label: string | null
   /** Spawn announcements arrive on the parent's thread. */
   spawnerThreadId: string | null
+  model: string | null
+  effort: string | null
+  unresolvedEffort: string | null
   execution: CodexChildExecution | null
   turnOrdinals: Map<string, number>
   turnCount: number
@@ -37,12 +43,25 @@ export class CodexSubagentExecutions {
   register(
     agentThreadId: string,
     label: string | null,
-    spawnerThreadId?: string
+    spawnerThreadId?: string,
+    launch?: CodexChildLaunch
   ): CodexExecutionChild {
     const child = this.child(agentThreadId)
-    const previousLabel = child.label
+    const previous = [child.label, child.model, child.effort]
     // Keep the original spawner across duplicate announcement frames.
     child.spawnerThreadId ??= spawnerThreadId ?? null
+    child.model ??= launch?.model ?? null
+    const launchEffort = launch?.effort ?? null
+    if (launchEffort !== null) {
+      if (launchEffort === CODEX_AMBIGUOUS_SPAWN_EFFORT) {
+        if (child.effort === null && child.unresolvedEffort === null) {
+          child.unresolvedEffort = launchEffort
+        }
+      } else {
+        child.effort ??= launchEffort
+        child.unresolvedEffort = null
+      }
+    }
     child.registered = true
     // Retain one overflow unit so the journal can append its per-row truncation marker.
     child.label ??=
@@ -51,7 +70,9 @@ export class CodexSubagentExecutions {
         .replace(/\s+/g, ' ')
         .slice(0, MAX_SUBAGENT_FIELD_CHARS + 1) || null
     this.updateWorking(child)
-    if (previousLabel !== child.label) {
+    if (
+      [child.label, child.model, child.effort].some((value, index) => value !== previous[index])
+    ) {
       this.changed.add(agentThreadId)
     }
     return child
@@ -181,6 +202,21 @@ export class CodexSubagentExecutions {
     )
   }
 
+  /** Settles a withheld ambiguous spawn effort from the child thread's configured settings. */
+  settleEffort(agentThreadId: string, configuredEffort: string | null): boolean {
+    const child = this.children.get(agentThreadId)
+    if (!child || child.unresolvedEffort === null) {
+      return false
+    }
+    const fallback = child.unresolvedEffort
+    child.unresolvedEffort = null
+    if (child.effort !== null) {
+      return false
+    }
+    child.effort = configuredEffort ?? fallback
+    return true
+  }
+
   takeChangedThreads(): string[] {
     const threads = [...this.changed]
     this.changed.clear()
@@ -210,6 +246,9 @@ export class CodexSubagentExecutions {
       observationOrder: this.children.size,
       registered: false,
       label: null,
+      model: null,
+      effort: null,
+      unresolvedEffort: null,
       spawnerThreadId: null,
       execution: null,
       turnOrdinals: new Map(),

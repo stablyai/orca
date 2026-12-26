@@ -1,8 +1,8 @@
 import type {
   ClaudeManagedAccountSummary,
   CodexManagedAccountSummary
-} from '../../../../../../shared/managed-account-types'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/cross-platform-path'
+} from '../../../../../../shared/agent-accounts/managed-account-types'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { accountRuntimeScope, type NativeAccountBinding } from './ai-vault-account-binding'
 import {
@@ -16,7 +16,6 @@ import {
 import {
   AccountDisplayPeers,
   emptyAccountDisplayPeers,
-  resolveNativeAccountDisplay,
   type NativeAccountDisplay
 } from './ai-vault-account-display'
 
@@ -193,12 +192,4 @@ export function nativeAccountDisplay(
         keyGroup
       ) ?? emptyAccountDisplayPeers
   }
-}
-
-export function nativeAccountLabel(
-  binding: NativeAccountBinding,
-  inputs: NativeAccountInputs,
-  evidence: NativeAccountEvidence | null
-): string | null {
-  return resolveNativeAccountDisplay(nativeAccountDisplay(binding, inputs, evidence))
 }

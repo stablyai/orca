@@ -66,6 +66,13 @@ function isLayoutComposedCharacter(
   )
 }
 
+// US/ABC Option layer keeps readline word motion when Option is not Meta (#696).
+const READLINE_OPTION_WORD_KEYS = new Map([
+  ['KeyB', { optionCharacter: '∫', data: '\x1bb' }],
+  ['KeyF', { optionCharacter: 'ƒ', data: '\x1bf' }],
+  ['KeyD', { optionCharacter: '∂', data: '\x1bd' }]
+])
+
 function isImeOwnedKey(event: TerminalOptionShortcutEvent): boolean {
   return (
     event.isComposing === true ||
@@ -76,7 +83,7 @@ function isImeOwnedKey(event: TerminalOptionShortcutEvent): boolean {
   )
 }
 
-function kittyEncodesModifiedTextKeys(flags: number): boolean {
+export function kittyEncodesModifiedTextKeys(flags: number): boolean {
   return (
     kittyReportsAllKeysAsEscapeCodes(flags) ||
     (flags & (KITTY_DISAMBIGUATE_ESCAPE_CODES | KITTY_REPORT_EVENT_TYPES)) !== 0
@@ -100,20 +107,27 @@ export function resolveTerminalOptionShortcutAction(
     context.macOptionAsAlt === 'false' ||
     (context.macOptionAsAlt === 'left' && !isLeftOption && isRightOption) ||
     (context.macOptionAsAlt === 'right' && isLeftOption && !isRightOption)
-  const configuredSideOwnsDeadKey =
-    event.key === 'Dead' && context.macOptionAsAlt !== 'true' && shouldActAsMeta && !event.shiftKey
+  // Why: with Option fully set to Alt, xterm already sends dead letter keys but drops dead symbols.
+  const leavesDeadKeyToXterm =
+    context.macOptionAsAlt === 'true' &&
+    (event.isComposing === true || event.code?.startsWith('Key') === true)
+  const metaOwnsDeadKey =
+    event.key === 'Dead' && shouldActAsMeta && !event.shiftKey && !leavesDeadKeyToXterm
   const flags = context.getKittyKeyboardFlags()
-  if (event.key === 'Dead' && context.macOptionAsAlt !== 'true' && !configuredSideOwnsDeadKey) {
+  if (event.key === 'Dead' && context.macOptionAsAlt !== 'true' && !metaOwnsDeadKey) {
     return (flags & KITTY_REPORT_EVENT_TYPES) === 0 ? null : { type: 'trackNativeOptionDeadKey' }
   }
-  if (isImeOwnedKey(event) && !configuredSideOwnsDeadKey) {
+  if (isImeOwnedKey(event) && !metaOwnsDeadKey) {
     return null
   }
 
-  if (context.macOptionAsAlt === 'true' && flags === 0) {
+  if (context.macOptionAsAlt === 'true' && flags === 0 && !metaOwnsDeadKey) {
     return null
   }
-  if (event.key !== 'Dead' && kittyEncodesModifiedTextKeys(flags)) {
+  if (
+    (event.key !== 'Dead' || context.macOptionAsAlt === 'true') &&
+    kittyEncodesModifiedTextKeys(flags)
+  ) {
     const isNumpad = event.code?.startsWith('Numpad') === true
     const primaryCharacterFallback = optionKittyPrimaryCharacterFallback(event)
     const baseCharacter =
@@ -152,30 +166,26 @@ export function resolveTerminalOptionShortcutAction(
   }
 
   if (!event.shiftKey) {
-    if (shouldActAsMeta) {
-      const character =
-        (event.code ? context.layoutCharacterForCode?.(event.code, false) : undefined) ??
-        pc101CharacterForCode(event.code)
-      if (character) {
-        return {
-          type: 'sendInput',
-          data: `\x1b${character}`,
-          ...(configuredSideOwnsDeadKey && (flags & KITTY_REPORT_EVENT_TYPES) !== 0
-            ? { consumeOptionKeyUp: true }
-            : {})
-        }
+    const character =
+      (event.code ? context.layoutCharacterForCode?.(event.code, false) : undefined) ??
+      pc101CharacterForCode(event.code)
+    if (shouldActAsMeta && character) {
+      return {
+        type: 'sendInput',
+        data: `\x1b${character}`,
+        ...(metaOwnsDeadKey && (flags & KITTY_REPORT_EVENT_TYPES) !== 0
+          ? { consumeOptionKeyUp: true }
+          : {})
       }
     }
-    if (!shouldActAsMeta) {
-      if (event.code === 'KeyB') {
-        return { type: 'sendInput', data: '\x1bb' }
-      }
-      if (event.code === 'KeyF') {
-        return { type: 'sendInput', data: '\x1bf' }
-      }
-      if (event.code === 'KeyD') {
-        return { type: 'sendInput', data: '\x1bd' }
-      }
+    const wordKey = event.code ? READLINE_OPTION_WORD_KEYS.get(event.code) : undefined
+    // Non-US Option characters (Croatian-PC `[` `{` `“`) are text.
+    if (
+      !shouldActAsMeta &&
+      wordKey &&
+      (event.key === wordKey.optionCharacter || !isLayoutComposedCharacter(event.key, character))
+    ) {
+      return { type: 'sendInput', data: wordKey.data }
     }
   }
   if (

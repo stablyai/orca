@@ -1,6 +1,11 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  readObservedFileSync as readFileSync,
+  observedExistsSync as existsSync,
+  observeFilePublication
+} from '../../../filesystem/file-content-observation'
+import { rmSync, writeFileSync } from 'node:fs'
+import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/definitive-filesystem-absence'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
@@ -11,7 +16,8 @@ import {
 import {
   readHookTrustEntries,
   upsertHookTrustEntries,
-  type CodexTrustEntry
+  type CodexEventLabel,
+  type CodexHookTrustWrite
 } from '../toml/config-toml-trust'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
@@ -22,8 +28,8 @@ import {
 } from '../identity/codex-trust-identity'
 import {
   CODEX_EVENT_NAME_BY_LABEL,
-  createCodexHookTrustEntry,
-  getCodexHookTrustSignature,
+  createCodexUserHookEntry,
+  getCodexUserHookMirrorSignature,
   getCodexManagedScriptFileName
 } from '../../hooks/definitions/codex-hook-identity'
 
@@ -35,18 +41,21 @@ type HookTrustProvenanceEntry = {
 }
 
 type HookTrustProvenanceFile = {
-  version: 1
+  version: 1 | 2
   entries: Record<string, HookTrustProvenanceEntry>
 }
 
-function getProvenancePath(runtimeHomePath: string): string {
+type HookTrustProvenance = { version: number; entries: Map<string, HookTrustProvenanceEntry> }
+
+// Version 1 snapshots could not record these events, so a missing entry there proves nothing.
+const EVENTS_UNRECORDED_BY_PROVENANCE_V1: ReadonlySet<CodexEventLabel> = new Set(['session_end'])
+
+export function getProvenancePath(runtimeHomePath: string): string {
   return join(runtimeHomePath, '.orca-hook-trust-provenance.json')
 }
 
 /** Missing, unreadable or malformed provenance cannot establish an approval's origin. */
-function readHookTrustProvenance(
-  runtimeHomePath: string
-): Map<string, HookTrustProvenanceEntry> | null {
+function readHookTrustProvenance(runtimeHomePath: string): HookTrustProvenance | null {
   const provenancePath = getProvenancePath(runtimeHomePath)
   let rawProvenance: string
   try {
@@ -72,30 +81,30 @@ function readHookTrustProvenance(
         })
       }
     }
-    return result
+    const version = (parsed as HookTrustProvenanceFile).version
+    return { version: typeof version === 'number' ? version : 1, entries: result }
   } catch {
     return null
   }
 }
 
-/** Preserve unreadable provenance so later snapshots cannot misclassify user approvals as Orca writes. */
-function provenanceIsUnreadable(provenancePath: string): boolean {
-  try {
-    readFileSync(provenancePath, 'utf-8')
-    return false
-  } catch (error) {
-    return !isDefinitiveAbsence(error)
-  }
+/** Call before a pass rewrites runtime hooks or trust, so a pass stopped before its snapshot leaves no stale provenance. */
+export function invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath: string): void {
+  const provenancePath = getProvenancePath(runtimeHomePath)
+  // Why: an approval saved since promotion must conflict now, so the retry still has provenance to promote it.
+  assertGuardedFileCurrent(join(runtimeHomePath, 'config.toml'))
+  assertGuardedFileCurrent(provenancePath)
+  rmSync(provenancePath, { force: true })
+  observeFilePublication(provenancePath, null)
 }
 
 /** Snapshot after all trust writes to distinguish Orca changes from later user approvals. */
 export function snapshotCodexRuntimeHookTrustProvenance(
   runtimeHomePath: string = getOrcaManagedCodexHomePath()
-): void {
-  if (provenanceIsUnreadable(getProvenancePath(runtimeHomePath))) {
-    return
-  }
+): boolean {
   try {
+    // Why: a snapshot of another writer's edit would later pass for Orca's own output.
+    assertGuardedFileCurrent(join(runtimeHomePath, 'config.toml'))
     const runtimeHooksPath = join(runtimeHomePath, 'hooks.json')
     const canonicalRuntimeHooksPath = getCodexExplicitHomeHookSourcePath(runtimeHooksPath)
     const entries: Record<string, HookTrustProvenanceEntry> = {}
@@ -109,25 +118,32 @@ export function snapshotCodexRuntimeHookTrustProvenance(
         ...(state.enabled !== undefined ? { enabled: state.enabled } : {})
       }
     }
-    const file: HookTrustProvenanceFile = { version: 1, entries }
-    writeFileSync(getProvenancePath(runtimeHomePath), `${JSON.stringify(file, null, 2)}\n`, {
+    const file: HookTrustProvenanceFile = { version: 2, entries }
+    const serialized = `${JSON.stringify(file, null, 2)}\n`
+    assertGuardedFileCurrent(getProvenancePath(runtimeHomePath))
+    writeFileSync(getProvenancePath(runtimeHomePath), serialized, {
       encoding: 'utf-8',
       mode: 0o600
     })
+    observeFilePublication(getProvenancePath(runtimeHomePath), serialized)
+    return true
   } catch (error) {
     console.warn('[codex-hook-promotion] failed to snapshot hook trust provenance', error)
+    return false
   }
 }
 
 /** Promote user approvals into canonical config before the mirror replaces runtime trust. */
 export function promoteCodexRuntimeHookApprovalsToSystem(
   runtimeHomePath: string = getOrcaManagedCodexHomePath()
-): void {
+): boolean {
   try {
     promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath)
+    return true
   } catch (error) {
     // Promotion failures must not block hook installation or Codex launch.
     console.warn('[codex-hook-promotion] failed to promote runtime hook approvals', error)
+    return false
   }
 }
 
@@ -160,7 +176,7 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
   }
   const isManagedCommand = createManagedCommandMatcher(getCodexManagedScriptFileName())
 
-  const promotions: CodexTrustEntry[] = []
+  const promotions: CodexHookTrustWrite[] = []
   for (const [key, state] of runtimeTrust) {
     if (!state.trustedHash) {
       continue
@@ -169,7 +185,15 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
     if (!parsed || !codexHookSourcePathsEqual(parsed.sourcePath, canonicalRuntimeHooksPath)) {
       continue
     }
-    const previous = provenance.get(normalizeHookTrustKeyForLookup(key))
+    const previous = provenance.entries.get(normalizeHookTrustKeyForLookup(key))
+    if (
+      !previous &&
+      provenance.version < 2 &&
+      EVENTS_UNRECORDED_BY_PROVENANCE_V1.has(parsed.eventLabel)
+    ) {
+      // Why: may predate the snapshot, and promoting it could re-enable a hook disabled in ~/.codex.
+      continue
+    }
     if (
       previous &&
       previous.trustedHash === state.trustedHash &&
@@ -187,10 +211,10 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
       ? definition.hooks[parsed.handlerIndex]
       : undefined
     // Keep managed-hook trust confined to the runtime home.
-    if (!definition || !hook?.command || isManagedCommand(hook.command)) {
+    if (!definition || !hook || isManagedCommand(hook.command)) {
       continue
     }
-    const runtimeEntry = createCodexHookTrustEntry(
+    const runtimeEntry = createCodexUserHookEntry(
       canonicalRuntimeHooksPath,
       eventName,
       parsed.groupIndex,
@@ -206,7 +230,7 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
       systemHooksPath,
       systemConfig.hooks,
       eventName,
-      getCodexHookTrustSignature(runtimeEntry),
+      getCodexUserHookMirrorSignature(runtimeEntry),
       isManagedCommand,
       state.trustedHash,
       state.enabled ?? true
@@ -219,7 +243,7 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
 
 // Match by content because runtime positions differ; promote to every identical system hook.
 function collectSystemPromotionTargets(
-  promotions: CodexTrustEntry[],
+  promotions: CodexHookTrustWrite[],
   systemHooksPath: string,
   systemHooks: Record<string, HookDefinition[]>,
   eventName: string,
@@ -238,7 +262,7 @@ function collectSystemPromotionTargets(
       if (isManagedCommand(systemHook.command)) {
         return
       }
-      const systemEntry = createCodexHookTrustEntry(
+      const systemEntry = createCodexUserHookEntry(
         systemHooksPath,
         eventName,
         groupIndex,
@@ -246,7 +270,7 @@ function collectSystemPromotionTargets(
         systemDefinition,
         systemHook
       )
-      if (!systemEntry || getCodexHookTrustSignature(systemEntry) !== signature) {
+      if (!systemEntry || getCodexUserHookMirrorSignature(systemEntry) !== signature) {
         return
       }
       promotions.push({ ...systemEntry, trustedHash, enabled })

@@ -1,0 +1,10 @@
+import { ipcRenderer } from 'electron'
+import type { PreloadApi } from '../../api-types'
+import { WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-installed-refusal'
+
+export const wslApi = {
+  confirmUnregisteredDistro: (distro: string): Promise<boolean> =>
+    ipcRenderer.invoke(WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL, distro),
+  resolveMappedDrivePath: (path: string): Promise<string | null> =>
+    ipcRenderer.invoke('wsl:resolveMappedDrivePath', path)
+} satisfies PreloadApi['wsl']

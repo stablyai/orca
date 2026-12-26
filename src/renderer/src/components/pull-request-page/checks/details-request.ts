@@ -5,21 +5,21 @@ import { normalizeCheckRunDetailsLogTails } from '@/lib/source-control/checks/ch
 import {
   GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE,
   isGitHubCheckDetailsTimeout
-} from '../../../../../shared/github/check-details-deadline'
+} from '../../../../../shared/github/checks/check-details-deadline'
 import {
   beginGitHubChecksTabDetails,
   settleGitHubChecksTabDetails,
   type CheckDetailsLoadState,
   type GitHubChecksTabState
-} from '@/components/github-checks-tab-state'
+} from '@/components/github/github-checks-tab-state'
 import {
   getGitHubRuntimeRepoId,
   type GitHubRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { translate } from '@/i18n/i18n'
-import type { GitHubOwnerRepo } from '../../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/check-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
 export function requestPullRequestCheckDetails(args: {
@@ -54,7 +54,7 @@ export function requestPullRequestCheckDetails(args: {
   args.setChecksState((current) => beginGitHubChecksTabDetails(current, args.key, requestId))
   const detailsRequest = withGitHubCheckDetailsTimeout((signal) =>
     args.runtimeHost
-      ? callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.prCheckDetails>>>(
+      ? callRuntimeRpc(
           { kind: 'environment', environmentId: args.runtimeHost.environmentId },
           'github.prCheckDetails',
           {
@@ -63,7 +63,9 @@ export function requestPullRequestCheckDetails(args: {
             workflowRunId: args.check.workflowRunId,
             checkName: args.check.name,
             url: args.check.url,
-            prRepo: args.prRepo
+            prRepo: args.prRepo,
+            // Only a click or Retry asks: the user's act may start a stopped WSL distro.
+            wakeWslDistro: true
           },
           { timeoutMs: 30_000, signal }
         )
@@ -75,7 +77,8 @@ export function requestPullRequestCheckDetails(args: {
           workflowRunId: args.check.workflowRunId,
           checkName: args.check.name,
           url: args.check.url,
-          prRepo: args.prRepo
+          prRepo: args.prRepo,
+          wakeWslDistro: true
         })
   )
   void detailsRequest
