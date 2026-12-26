@@ -1,5 +1,9 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getCodexStatusWslKey } from '../accounts/status-bar-runtime-targets'
+import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
+
+type UsageOwner = Pick<OwnerUsageRateLimits, 'accounts' | 'owner' | 'rateLimits' | 'remoteOwner'>
 
 export function getUsageProviderAccountsSectionId(
   provider: ProviderRateLimits['provider']
@@ -36,28 +40,49 @@ export function getUsageProviderAccountsSectionId(
   }
 }
 
+type SavedAccountSettings = Pick<
+  GlobalSettings,
+  'claudeManagedAccounts' | 'codexManagedAccounts'
+> | null
+
+/** Whether the computer whose usage is shown has saved accounts that the provider's menu can list. */
+function ownerHasSavedAccounts(
+  provider: ProviderRateLimits['provider'],
+  { accounts, owner, rateLimits, remoteOwner }: UsageOwner,
+  settings: SavedAccountSettings
+): boolean {
+  if (provider === 'antigravity') {
+    return Boolean(rateLimits.antigravityAccounts?.length)
+  }
+  if (provider !== 'claude' && provider !== 'codex') {
+    return false
+  }
+  // Why: this desktop keeps a WSL host's accounts beside its own; any other host lists its own.
+  const distro = owner?.wslHostDistro ?? null
+  if (remoteOwner && !distro) {
+    return Boolean(accounts?.[provider].accounts.length)
+  }
+  const inDistro = (runtime: string | undefined, wslDistro: string | null | undefined): boolean =>
+    !distro ||
+    (runtime === 'wsl' && getCodexStatusWslKey(wslDistro) === getCodexStatusWslKey(distro))
+  return provider === 'claude'
+    ? Boolean(
+        settings?.claudeManagedAccounts?.some((a) => inDistro(a.managedAuthRuntime, a.wslDistro))
+      )
+    : Boolean(
+        settings?.codexManagedAccounts?.some((a) => inDistro(a.managedHomeRuntime, a.wslDistro))
+      )
+}
+
 /** Whether a signed-out usage row is a Sign in shortcut to Settings instead of the provider's menu. */
 export function usageRowSignInOpensSettings(
   provider: ProviderRateLimits['provider'],
-  settings: Pick<
-    GlobalSettings,
-    'activeRuntimeEnvironmentId' | 'claudeManagedAccounts' | 'codexManagedAccounts'
-  > | null,
-  hasAntigravityAccounts: boolean
+  owner: UsageOwner,
+  settings: SavedAccountSettings
 ): boolean {
-  if (getUsageProviderAccountsSectionId(provider) === null) {
-    return false
-  }
   // Why: with saved accounts the menu lists them, so another one can be picked while this one is signed out.
-  if (provider === 'antigravity') {
-    return !hasAntigravityAccounts
-  }
-  const saved =
-    provider === 'claude'
-      ? settings?.claudeManagedAccounts
-      : provider === 'codex'
-        ? settings?.codexManagedAccounts
-        : undefined
-  // Remote rosters are absent from local settings and keep the shortcut.
-  return !(!settings?.activeRuntimeEnvironmentId?.trim() && (saved?.length ?? 0) > 0)
+  return (
+    getUsageProviderAccountsSectionId(provider) !== null &&
+    !ownerHasSavedAccounts(provider, owner, settings)
+  )
 }
