@@ -1396,7 +1396,8 @@
 1 src/main/runtime/rpc/methods/orchestration/messaging/client-ask-card.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/client-ask-send.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/mailbox-message-receipt.ts
-4 src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts
+5 src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts
+3 src/main/runtime/rpc/methods/orchestration/messaging/message-progress.ts # one lookup per `inbox --id`: two small reads beside the already synchronous store reads of the same message
 3 src/main/runtime/rpc/methods/orchestration/messaging/peer-mail-reply.ts # one savepoint around orchestration DB writes that were already synchronous, so an answer or notice and its mail commit together
 4 src/main/runtime/rpc/methods/orchestration/messaging/peer-mail-send.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/recipient-routing.ts
