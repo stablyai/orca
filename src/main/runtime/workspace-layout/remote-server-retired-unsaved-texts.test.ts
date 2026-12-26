@@ -529,6 +529,45 @@ describe('on a server that went back to an older Orca while the file with its te
     await expectOffered(typed, 'typed before')
   })
 
+  it('keeps the newest text over several starts that could not read the file', async () => {
+    /** What this run held goes beside the file, which stays unreadable. */
+    const restartLocked = async (copy: string): Promise<void> => {
+      layouts.partitions.dispose()
+      const aside = readdirSync(profileDir).find((name) => name.endsWith('.unreadable'))
+      if (aside) {
+        rmdirSync(join(profileDir, aside))
+        renameSync(file(), `${file()}.${copy}.unsaved`)
+        mkdirSync(file())
+      }
+      await launch()
+    }
+    const update = (): void => {
+      layouts.partitions.onPureClientActivated(ENV)
+      settle()
+    }
+    await save(draft('A'))
+    await restartLocked('1')
+    update()
+    downgrade()
+    await save(draft('A'))
+    await restartLocked('2')
+    update()
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('C') })
+    unlock()
+    await restart()
+    update()
+    await restart()
+    expect(storedTexts()).toEqual(expect.arrayContaining(['typed before', 'A', 'C']))
+  })
+
+  it('deletes the unread texts of a removed server', async () => {
+    downgrade()
+    layouts.partitions.onEnvironmentRemoved(ENV)
+    unlock()
+    await restart()
+    expect(storedTexts()).toEqual([])
+  })
+
   it('brings back no text discarded after the server was updated', async () => {
     downgrade()
     await save(draft(typed))
