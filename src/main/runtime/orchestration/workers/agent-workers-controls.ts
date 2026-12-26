@@ -125,6 +125,7 @@ function createSetupTerminals(
     getPtyIdForHandle: (handle) => records.getTerminalPtyIdForHandle(handle),
     completionTokens,
     readRecentOutput: (ptyId) => output.recentPtyOutputs.read(ptyId),
+    readRecordedExitCode: (ptyId) => records.ptysById.get(ptyId)?.lastExitCode ?? null,
     subscribeToTerminalData: (ptyId, listener) => output.subscribeToTerminalData(ptyId, listener),
     waitForTerminal: (handle, options) => input.waitForTerminal(handle, options)
   })
