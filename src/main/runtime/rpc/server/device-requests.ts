@@ -95,13 +95,14 @@ export class DeviceRequests {
       relayed
     )
     // A desktop opts in per diff. Its other calls and streams still share a single-frame socket.
-    const caps =
+    const stagedDiff =
       device.scope === 'runtime' &&
       device.parentDeviceId === undefined &&
       request.binaryChannel === undefined &&
       readsStagedGitDiff(request.method, negotiated)
-        ? [...(negotiated ?? []), RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY]
-        : negotiated
+    const caps = stagedDiff
+      ? [...(negotiated ?? []), RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY]
+      : negotiated
 
     // Older pairings lack scope metadata; stamp authenticated scope on status.get.
     const boundedReply = limitRuntimeRpcReplySize(
@@ -109,12 +110,13 @@ export class DeviceRequests {
       reply,
       this.host.buildError,
       device.stager
-        ? device.stager(caps, relayed, abortRegistration?.signal, ws)
+        ? device.stager(caps, relayed, abortRegistration?.signal, ws, stagedDiff)
         : this.host.stagedReplies.stagerFor(
             caps,
             request.id,
             device.deviceId,
-            abortRegistration?.signal
+            abortRegistration?.signal,
+            stagedDiff ? { socket: ws } : undefined
           )
     )
     const replyForRequest =
