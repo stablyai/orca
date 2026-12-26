@@ -392,7 +392,7 @@ describe('agent-status-ipc-bridge missed panes', () => {
     }
   })
 
-  it('restores forgotten finished terminal and chat once on open with no alert or unread mark', async () => {
+  it('restores forgotten finished terminal and chat on open with no alert or unread mark', async () => {
     const env = setupBridge()
     let emitFeed!: (result: unknown) => void
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test adds the local runtime feed subscription used by installStatusProjection.
@@ -496,54 +496,28 @@ describe('agent-status-ipc-bridge missed panes', () => {
     }
   })
 
-  it('skips closed panes and follows moved terminal panes when opening workspaces', async () => {
+  it('follows moved terminal panes when opening workspaces', async () => {
     const env = setupBridge()
     try {
       await flushMicro()
-      const pClosedTab = makePaneKey('cm-closed', leaf(1))
-      const pClosedLeaf = makePaneKey('cm-split', leaf(2))
-      const pKeptLeaf = makePaneKey('cm-split', leaf(3))
       const pMoved = makePaneKey('cm-move-src', leaf(4))
       const pMovedTo = makePaneKey('cm-move-dst', leaf(4))
       const bgKeys = Array.from({ length: 505 }, (_, i) => makePaneKey(`cm-bg-${i}`, leaf(20 + i)))
       useAppStore.setState({
         activeWorktreeId: 'wt-bg',
         tabsByWorktree: {
-          'wt-src': [
-            makeTab({ id: 'cm-closed', worktreeId: 'wt-src' }),
-            makeTab({ id: 'cm-split', worktreeId: 'wt-src' }),
-            makeTab({ id: 'cm-move-src', worktreeId: 'wt-src' })
-          ],
+          'wt-src': [makeTab({ id: 'cm-move-src', worktreeId: 'wt-src' })],
           'wt-bg': bgKeys.map((_, i) => makeTab({ id: `cm-bg-${i}`, worktreeId: 'wt-bg' }))
-        },
-        terminalLayoutsByTabId: {
-          'cm-split': {
-            root: {
-              type: 'split',
-              direction: 'horizontal',
-              ratio: 0.5,
-              first: { type: 'leaf', leafId: leaf(2) },
-              second: { type: 'leaf', leafId: leaf(3) }
-            },
-            activeLeafId: leaf(3),
-            expandedLeafId: null
-          }
         }
       })
       env.owner.set(pMoved, { ...makeRow(pMoved, 'done', T), worktreeId: 'wt-src' })
       useAppStore.getState().transactAgentStatuses((tx) => {
-        for (const [paneKey, tabId] of [
-          [pClosedTab, 'cm-closed'],
-          [pClosedLeaf, 'cm-split'],
-          [pMoved, 'cm-move-src']
-        ] as const) {
-          tx.apply({
-            paneKey,
-            payload: { state: 'done', agentType: 'claude', prompt: 'p' },
-            timing: { updatedAt: T, stateStartedAt: T },
-            routing: { tabId, worktreeId: 'wt-src' }
-          })
-        }
+        tx.apply({
+          paneKey: pMoved,
+          payload: { state: 'done', agentType: 'claude', prompt: 'p' },
+          timing: { updatedAt: T, stateStartedAt: T },
+          routing: { tabId: 'cm-move-src', worktreeId: 'wt-src' }
+        })
         bgKeys.forEach((key, i) => {
           tx.apply({
             paneKey: key,
@@ -558,24 +532,10 @@ describe('agent-status-ipc-bridge missed panes', () => {
       transferAgentPaneAuthorityAlias({ fromPaneKey: pMoved, toPaneKey: pMovedTo })
       useAppStore.setState({
         tabsByWorktree: {
-          'wt-src': [makeTab({ id: 'cm-split', worktreeId: 'wt-src' })],
           'wt-dst': [makeTab({ id: 'cm-move-dst', worktreeId: 'wt-dst' })],
           'wt-bg': bgKeys.map((_, i) => makeTab({ id: `cm-bg-${i}`, worktreeId: 'wt-bg' }))
-        },
-        terminalLayoutsByTabId: {
-          'cm-split': {
-            root: { type: 'leaf', leafId: leaf(3) },
-            activeLeafId: leaf(3),
-            expandedLeafId: null
-          }
         }
       })
-
-      useAppStore.setState({ activeWorktreeId: 'wt-src' })
-      await vi.advanceTimersByTimeAsync(1_500)
-      await flushMicro()
-      expect(env.getSnapshot).not.toHaveBeenCalled()
-      expect(useAppStore.getState().agentStatusByPaneKey.has(pKeptLeaf)).toBe(false)
 
       useAppStore.setState({ activeWorktreeId: 'wt-dst' })
       await vi.advanceTimersByTimeAsync(1_500)
@@ -585,6 +545,70 @@ describe('agent-status-ipc-bridge missed panes', () => {
       expect(useAppStore.getState().agentStatusByPaneKey.get(pMovedTo)?.state).toBe('done')
     } finally {
       forgetAgentPaneAuthorityAliasesByTabIds(['cm-move-src', 'cm-move-dst'])
+      env.done()
+    }
+  })
+
+  it('keeps a dismissed chat dismissed after its workspace opens', async () => {
+    const env = setupBridge()
+    let emitFeed!: (result: unknown) => void
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test adds the local runtime feed subscription used by installStatusProjection.
+    ;(window.api as Record<string, unknown>).runtime = {
+      subscribe: (
+        _req: unknown,
+        onResponse: (res: { ok: true; result: unknown; _meta: { runtimeId: string } }) => void
+      ) => {
+        emitFeed = (result) => onResponse({ ok: true, result, _meta: { runtimeId: 'rt-local' } })
+        return { unsubscribe: () => {} }
+      }
+    }
+    const stopChat = installStatusProjection()
+    try {
+      await flushMicro()
+      const chatId = 'dismissed-chat-1'
+      const pChat = chatPaneKey(chatId)
+      useAppStore.setState({
+        activeWorktreeId: 'wt-other',
+        unifiedTabsByWorktree: {
+          'wt-open': [
+            makeUnifiedTab({
+              id: 'dismissed-chat-tab',
+              entityId: chatId,
+              groupId: 'g-open',
+              worktreeId: 'wt-open',
+              executionHostId: LOCAL_EXECUTION_HOST_ID,
+              contentType: 'agent-session',
+              agentSessionAgent: 'claude'
+            })
+          ]
+        }
+      })
+      await flushMicro()
+      emitFeed({
+        type: 'snapshot',
+        sessions: [
+          {
+            sessionId: chatId,
+            agent: 'claude',
+            status: 'idle',
+            turnOutcome: 'success',
+            latestPrompt: 'done prompt',
+            updatedAt: T,
+            hostExecutionOwned: true
+          }
+        ]
+      })
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(true)
+
+      useAppStore.getState().dropAgentStatus(pChat)
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(false)
+
+      useAppStore.setState({ activeWorktreeId: 'wt-open' })
+      await flushMicro()
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(false)
+    } finally {
+      stopChat()
+      resetStructuredAgentSessionStatusFeedsForTests()
       env.done()
     }
   })

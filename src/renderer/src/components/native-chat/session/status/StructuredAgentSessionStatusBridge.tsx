@@ -309,14 +309,25 @@ export function installStatusProjection(): () => void {
     }
   }
   const restoreWorkspace = (worktreeId: string): void => {
-    const missing = membership.missingInWorkspace(
-      worktreeId,
-      useAppStore.getState().agentStatusByPaneKey
-    )
-    for (const member of missing) {
-      burst.forget(member)
-      member.status = undefined
-      member.captured = undefined
+    const statuses = useAppStore.getState().agentStatusByPaneKey
+    const forgotten = statuses.projection.forgotten(true)
+    if (forgotten.size === 0) {
+      return
+    }
+    const missing: Member[] = []
+    for (const paneKey of forgotten) {
+      const member = members.get(paneKey)
+      if (!member || statuses.has(paneKey)) {
+        forgotten.delete(paneKey)
+      } else if (member.tab.worktreeId === worktreeId) {
+        forgotten.delete(paneKey)
+        if (member.group?.feed.getSnapshot().has(member.tab.entityId)) {
+          burst.forget(member)
+          member.status = undefined
+          member.captured = undefined
+          missing.push(member)
+        }
+      }
     }
     if (missing.length) {
       capture(missing)

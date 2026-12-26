@@ -105,11 +105,11 @@ export function createAgentStatusLiveActions(
       }
       const reduction = reduceAgentStatusLiveUpdate(state, built, updatedAt, projectConversation)
       changedPaneKeys.add(built.entry.paneKey)
+      const projection = state.agentStatusByPaneKey.projection
+      projection.clearForgotten(built.entry.paneKey)
       for (const evicted of reduction.evictedEntries) {
         changedPaneKeys.add(evicted.paneKey)
-        if (chatPaneKeySessionId(evicted.paneKey) === null) {
-          state.agentStatusByPaneKey.projection.noteForgotten(evicted.paneKey)
-        }
+        projection.noteForgotten(evicted.paneKey, chatPaneKeySessionId(evicted.paneKey) !== null)
       }
       if (retirement !== undefined) {
         // The host confirmed this retired group’s surviving owner; preserve that route for its next retirement.

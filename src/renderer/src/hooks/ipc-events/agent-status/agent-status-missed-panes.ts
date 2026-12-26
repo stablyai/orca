@@ -5,6 +5,10 @@ import {
   agentPaneAuthorityMoves,
   resolveAgentPaneAuthorityKey
 } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
+import {
+  FIRST_AGENT_STATUS_SWEEP_SIZE,
+  nextAgentStatusSweepSize
+} from '@/store/slices/agent-status/projection/agent-status-projection-state'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
 import type {
@@ -17,7 +21,6 @@ import {
   resolvePaneKeyFromRoutingIndex
 } from './agent-status-pane-routing-index'
 
-const FIRST_SWEEP_SIZE = 1024
 const READ_DELAY_MS = 1_500
 
 const isStateEvent = (data: AgentStatusIpcPayload): boolean =>
@@ -37,7 +40,7 @@ export function createMissedAgentPanes(
   let changed: Set<string> | null = null
   let generation = 0
   let timer: ReturnType<typeof setTimeout> | null = null
-  let sweepSize = FIRST_SWEEP_SIZE
+  let sweepSize = FIRST_AGENT_STATUS_SWEEP_SIZE
   let moves = agentPaneAuthorityMoves()
 
   const markDue = (paneKey: string, now: number): void => {
@@ -148,7 +151,7 @@ export function createMissedAgentPanes(
         }))
       const results = applyBatch(events)
       note(events.filter((_event, index) => results[index] === 'pending'))
-      sweepSize = Math.max(FIRST_SWEEP_SIZE, missed.size * 2)
+      sweepSize = nextAgentStatusSweepSize(missed.size)
     } catch (err) {
       taken.forEach((restartId, paneKey) => {
         missed.set(paneKey, missed.has(paneKey) ? missed.get(paneKey) : restartId)

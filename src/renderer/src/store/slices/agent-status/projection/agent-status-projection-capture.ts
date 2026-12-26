@@ -33,9 +33,8 @@ export function captureProjectionState(
   captured.freshCandidates = data.freshCandidates.capture()
   captured.liveDoneCandidates = data.liveDoneCandidates.capture()
   captured.candidateExpiries = data.candidateExpiries.capture()
-  for (const key of data.forgotten) {
-    captured.forgotten.add(key)
-  }
+  captured.forgotten = data.forgotten.capture()
+  captured.forgottenChats = data.forgottenChats.capture()
   for (const [key, value] of data.orphanOwners) {
     captured.orphanOwners.set(key, value)
   }

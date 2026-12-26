@@ -288,13 +288,6 @@ export function createStructuredSessionMembership() {
     }
     return writes
   }
-  const missingInWorkspace = (worktreeId: string, statuses: ReadonlyMap<string, unknown>) =>
-    [...members.values()].filter(
-      (m) =>
-        m.tab.worktreeId === worktreeId &&
-        !statuses.has(m.paneKey) &&
-        m.group?.feed.getSnapshot().has(m.tab.entityId)
-    )
   const clear = (): void => {
     members.clear()
     membersByTabId.clear()
@@ -313,7 +306,6 @@ export function createStructuredSessionMembership() {
     detach,
     reconcileTabs,
     companionWrites,
-    missingInWorkspace,
     clear
   }
 }
