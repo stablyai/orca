@@ -184,6 +184,14 @@ export function previewGrantForSender(
     : null
 }
 
+/** An explicit reload must restart its viewer even when the file looks unchanged. */
+export function forgetPreviewRevision(url: string, senderId: number): void {
+  const found = previewGrantForSender(url, senderId)
+  if (found) {
+    clearMintedPreviewRevision(found.grant, found.revision ?? found.grant.minted?.revision)
+  }
+}
+
 function currentRemote(grant: PreviewGrant): RemoteFilePreviewAddress {
   if (!('remote' in grant.target)) {
     throw new Error('Preview is not a remote file')
