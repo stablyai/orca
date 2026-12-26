@@ -1,3 +1,4 @@
+import { codexRunningAccount } from '../../../telemetry/existing-session-start'
 import type { initializeNamedCodexLaunch } from '../acquisition/codex-structured-connection-opener'
 import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
@@ -35,11 +36,7 @@ import * as codexSessionOptions from '../catalog/codex-structured-session-option
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
-import {
-  CODEX_DEFAULT_SERVICE_TIER,
-  openedCodexServiceTier,
-  reportedCodexThreadOptions
-} from '../catalog/codex-structured-service-tier'
+import * as tiers from '../catalog/codex-structured-service-tier'
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import * as codexFreshness from '../launch/codex-launched-cli-freshness'
 import { runWhileSettlingKeptCodexSession } from '../launch/codex-auth-retirement'
@@ -97,6 +94,7 @@ export async function openCodexStructuredSession(
     ? start.named.init
     : await wait(initializeCodexAppServerConnection(connection, null, { mcpApps: start.mcpApps }))
   current()
+  codexRunningAccount(sessionId, input.fence, connection)
   // A read-only thread opens only with every MCP server its config has turned off.
   const opening = await wait(withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs))
   current()
@@ -195,7 +193,7 @@ export async function openCodexStructuredSession(
   const keptTurns = kept.turns
   const [serviceTier, launchedCli] = await wait(
     Promise.all([
-      openedCodexServiceTier(
+      tiers.openedCodexServiceTier(
         opened,
         async () =>
           start.named?.configured ??
@@ -236,7 +234,7 @@ export async function openCodexStructuredSession(
     abortedTurnIds: new Set(),
     prompts: attempt.window.prompts,
     options: codexSessionOptions.restoredCodexSessionOptions(input.options),
-    reportedOptions: reportedCodexThreadOptions(opened),
+    reportedOptions: tiers.reportedCodexThreadOptions(opened),
     nativeDefaults: serviceTier ? { serviceTier } : {},
     appliedTurnOptions: {
       ...(opened.model ? { model: opened.model } : {}),
@@ -244,7 +242,7 @@ export async function openCodexStructuredSession(
       ...(serviceTier ? { serviceTier } : {})
     },
     appliedTurnInputOptions: codexMessageInputOptions(input.options ?? {}, {
-      serviceTier: serviceTier ?? CODEX_DEFAULT_SERVICE_TIER,
+      serviceTier: serviceTier ?? tiers.CODEX_DEFAULT_SERVICE_TIER,
       interactionMode: 'default'
     }),
     appliedSettings: attempt.window.appliedSettings,

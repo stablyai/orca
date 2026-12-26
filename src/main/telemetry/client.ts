@@ -24,12 +24,8 @@ import * as transport from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import * as remote from './remote-outcome-rollup'
-import {
-  resolveTrackedDashboardActive,
-  saveDashboardActiveDay,
-  shouldSkipPersistedDashboardActiveDay,
-  trackedDashboardActiveDays
-} from './agent-dashboard-active-days'
+import * as days from './agent-dashboard-active-days'
+import { flushSessionStarts } from './pending-session-starts'
 import { commonPropsSchema, validate } from './validator'
 import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
@@ -82,7 +78,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
   appOpenedTrackedThisSession = false
-  trackedDashboardActiveDays.clear()
+  days.trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
   bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
@@ -161,6 +157,7 @@ function ensurePostHogClient(): PostHog | null {
   return posthog
 }
 
+export const sessionStartSettings = () => storeRef?.getSettings()
 export const isTelemetryInitialized = (): boolean => storeRef !== null
 
 export const telemetrySettings = (): GlobalSettings['telemetry'] | undefined =>
@@ -204,9 +201,9 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return false
   }
 
-  const dashboardActive = resolveTrackedDashboardActive(name, props, now)
+  const activeDay = days.resolveTrackedDashboardActive(name, props, now)
   // Drop repeat observations before they can exhaust the session-wide event budget.
-  if (dashboardActive?.alreadyTracked) {
+  if (activeDay?.alreadyTracked) {
     return false
   }
 
@@ -236,8 +233,8 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return false
   }
   if (
-    dashboardActive &&
-    shouldSkipPersistedDashboardActiveDay(settings, dashboardActive.surface, dashboardActive.day)
+    activeDay &&
+    days.shouldSkipPersistedDashboardActiveDay(settings, activeDay.surface, activeDay.day)
   ) {
     return false
   }
@@ -253,8 +250,8 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
   enqueueCapture(name, captureProps)
   sampling.noteTelemetryEventQueued(name, result.props, now, storeRef)
-  if (dashboardActive) {
-    saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
+  if (activeDay) {
+    days.saveDashboardActiveDay(storeRef, settings, activeDay.surface, activeDay.day)
   }
   return true
 }
@@ -281,6 +278,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     return
   }
   optOutPending ||= !optedIn
+  void (!optedIn && flushSessionStarts())
   void (!optedIn && openPerformanceSummary.clearOpenPerformanceSummary())
   void (!optedIn && syncFirstHookHeardListener())
   void (!optedIn && remote.clearRemoteOutcomes())
@@ -344,6 +342,7 @@ export async function shutdownTelemetry(): Promise<void> {
   // Send any pending summaries before closing the door; cleared first so a second quit sends nothing.
   openPerformanceSummary.flushOpenPerformanceSummary()
   remote.flushRemoteOutcomes(true)
+  flushSessionStarts()
   // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
   dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0

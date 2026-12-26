@@ -1,3 +1,4 @@
+import { terminalHook } from '../../../telemetry/existing-session-start'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { firstHookHeardObserver } from '../../../telemetry/agent-hook-telemetry'
@@ -42,6 +43,7 @@ export class LocalHookFollowUp {
     }
     // A refused hook must not retry onto, or end the read of, the row it lost to.
     if (enriched !== rowBefore) {
+      terminalHook(enriched, event.providerSession?.transcriptPath)
       firstHookHeardObserver.onHook?.(enriched.payload.agentType, 'local', enriched.paneKey)
       if (!normalized.stopTranscriptPath) {
         this.parts.assistantMessageRetries.schedule(source, body, enriched)

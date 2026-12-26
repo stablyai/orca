@@ -1,3 +1,4 @@
+import { terminalRefused } from './spawn-account'
 import * as hooks from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { takeReplacedPaneOwner, type PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import { adoptedOutcome, type PtySpawnOutcome } from './spawn-outcome'
@@ -289,6 +290,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
       ? acquire(paneKey, fresh)
       : fresh(ctx.paneSpawnOperation ?? { mustExist: false }))
   } catch (caught) {
+    terminalRefused(args, caught)
     const error = adapter.onError?.(caught) ?? caught
     ctx.movedResumeClaim?.settleFailure(ctx.providerSpawnRequested === true, error)
     adapter.releasePreparation?.()
