@@ -242,15 +242,35 @@ export function useMobileSessionContentCreateActions(
       showToast(message, 1800)
       return false
     } finally {
-      creatingPageIdRef.current = null
-      // A transport failure can precede the disconnected render. Leave the sheet open for another choice.
-      for (const release of waitingForBrowser.current) {
-        release(responseReceived)
-      }
-      waitingForBrowser.current.length = 0
-      if (mountedRef.current) {
-        setCreatingBrowser(null)
-      }
+      releaseBrowserCreation(responseReceived)
+    }
+  }
+
+  function releaseBrowserCreation(canRetry: boolean) {
+    creatingPageIdRef.current = null
+    // A transport failure can precede the disconnected render. Leave the sheet open for another choice.
+    for (const release of waitingForBrowser.current) {
+      release(canRetry)
+    }
+    waitingForBrowser.current.length = 0
+    if (mountedRef.current) {
+      setCreatingBrowser(null)
+    }
+  }
+
+  /** Counts as creating from the tap, so a link opened while the home page is read can't take its place. */
+  async function handleCreateHomeBrowser(homePage: Promise<string | null>, profileId?: string) {
+    if (creatingPageIdRef.current) {
+      return
+    }
+    creatingPageIdRef.current = 'home-page'
+    setCreatingBrowser({ pageId: 'home-page', isLink: false })
+    const url = await homePage
+    creatingPageIdRef.current = null
+    void handleCreateBrowser(url ?? undefined, profileId)
+    if (!creatingPageIdRef.current) {
+      // Refused before it started, so nothing else releases it.
+      releaseBrowserCreation(false)
     }
   }
   handleCreateBrowserRef.current = (url, onBusy) => {
@@ -297,6 +317,7 @@ export function useMobileSessionContentCreateActions(
   return {
     handleCreateMarkdownNote,
     handleCreateBrowser,
+    handleCreateHomeBrowser,
     handleBrowserHardReload
   }
 }

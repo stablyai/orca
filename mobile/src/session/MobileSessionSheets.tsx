@@ -99,7 +99,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
   const { confirmDiscardMarkdown } = controller.markdownActions
   const { handleDeleteCustomKey } = controller.keyboardState
   const { handleCreateTerminal, launchQuickCommand } = controller.terminalCreate
-  const { handleCreateMarkdownNote, handleCreateBrowser } = controller.contentCreate
+  const { handleCreateMarkdownNote, handleCreateHomeBrowser } = controller.contentCreate
   const { bulkCloseConfirm } = controller.bulkClose
   const { createTabAgentStatusRow, sendDiffNotesAgentActions } = controller.panelRoutes
   const { createTabAgentOptions, createTabAgentSurfaceChoice } = controller.attachments
@@ -171,9 +171,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         }
         // Without a home page a blank tab opens with its address field focused, so there's no URL to ask for first.
         onCreateBrowser={() =>
-          void readBrowserHomePage().then((homePage) =>
-            handleCreateBrowser(homePage ?? undefined, browserProfile.profileId ?? undefined)
-          )
+          void handleCreateHomeBrowser(readBrowserHomePage(), browserProfile.profileId ?? undefined)
         }
         onCreateMarkdownNote={() => void handleCreateMarkdownNote()}
       />
