@@ -4,7 +4,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { getDropFolderParentsInState } from '@/components/sidebar/workspace-actions/parenting/use-eligible-folder-parents'
 import { isCrossStoreParent } from '@/store/slices/worktrees/metadata/cross-store-parent-ref'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { isHome } from '../../../../../shared/bots/bot-homes'
+import { isHome } from '../../../../../shared/bots/workspaces/bot-homes'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -32,7 +32,7 @@ export function botHomeParentFor(child: Worktree, bot: Bot): Worktree | null {
 }
 
 /** Moves `child` under `parent`, as Set Parent does: a cross-machine ref for a paired computer's
- *  workspace. With `ifParentWorkspace`, the owning store writes only while that is still its parent. */
+ *  workspace. Its owner stays until the bot accepts, so putting it back is only a move. With `ifParentWorkspace`, the owning store writes only while that is still its parent. */
 export async function moveUnderParent(
   child: Worktree,
   parent: Worktree,
@@ -47,6 +47,7 @@ export async function moveUnderParent(
   await state.assignWorktreeParent(child.id, {
     parentWorktreeId: parent.id,
     ...(child.hostId ? { executionHostId: child.hostId } : {}),
+    keepBotOwner: true,
     ...condition
   })
 }
@@ -82,6 +83,7 @@ export async function restorePlacement(
   await useAppStore.getState().updateWorktreeLineage(child.id, {
     noParent: true,
     ifParentWorkspace: handedTo,
+    keepBotOwner: true,
     ...(child.hostId ? { executionHostId: child.hostId } : {})
   })
 }

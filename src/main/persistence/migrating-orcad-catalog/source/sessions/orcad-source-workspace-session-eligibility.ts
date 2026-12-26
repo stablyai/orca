@@ -1,3 +1,4 @@
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -173,15 +174,20 @@ export function projectSessionToDestination(
   session: WorkspaceSessionState,
   scope: OrcadMigrationSourceScope
 ): WorkspaceSessionState {
-  const projected = structuredClone(session)
-  for (const tabs of Object.values(projected.unifiedTabs ?? {})) {
-    for (const tab of tabs) {
-      if (tab.executionHostId === scope.hostId) {
-        tab.executionHostId = LOCAL_EXECUTION_HOST_ID
-      }
-    }
+  if (!session.unifiedTabs) {
+    return session
   }
-  return projected
+  const unifiedTabs = Object.fromEntries(
+    Object.entries(session.unifiedTabs).map(([key, tabs]) => [
+      key,
+      tabs.map((tab): Tab =>
+        tab.executionHostId === scope.hostId
+          ? { ...tab, executionHostId: LOCAL_EXECUTION_HOST_ID }
+          : tab
+      )
+    ])
+  )
+  return { ...session, unifiedTabs }
 }
 
 export function transferableSleepingAgentSession(

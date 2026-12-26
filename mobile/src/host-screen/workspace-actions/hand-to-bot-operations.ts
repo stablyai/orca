@@ -5,7 +5,7 @@ import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presen
 import {
   handOverWorkspace,
   type HandOverOutcome
-} from '../../../../src/shared/bots/hand-over-workspace'
+} from '../../../../src/shared/bots/work/hand-over-workspace'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
@@ -136,7 +136,11 @@ export function handWorkspaceToBot(args: {
   return handOverWorkspace({
     move: async () => {
       worktreeParentWrite.interpret(
-        await worktreeParentWrite.request(client, { worktree, parentWorktree: `id:${home}` })
+        await worktreeParentWrite.request(client, {
+          worktree,
+          parentWorktree: `id:${home}`,
+          keepBotOwner: true
+        })
       )
     },
     notify: async () => {
@@ -167,7 +171,12 @@ export function handWorkspaceToBot(args: {
         throw refusal
       }
       worktreeParentWrite.interpret(
-        await worktreeParentWrite.request(client, { worktree, ...before, ifParentWorkspace: home })
+        await worktreeParentWrite.request(client, {
+          worktree,
+          ...before,
+          ifParentWorkspace: home,
+          keepBotOwner: true
+        })
       )
     }
   })

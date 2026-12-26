@@ -2,6 +2,7 @@ import {
   getProcessOutputFields,
   iterateProcessOutputLines
 } from '../../process-observation/process-output-field-scanner'
+import { fetchDespiteSubmoduleFailure } from '../fetch/git-fetch-submodule-failure'
 import { normalizeGitHubRemoteHost } from './git-remote-host-alias'
 import { parseGitRemoteFetchUrls } from './git-remote-url-index'
 import {
@@ -127,14 +128,17 @@ async function fetchRemoteBranch(
   branchName: string
 ): Promise<boolean> {
   try {
-    await runGit([
-      'fetch',
-      '--no-tags',
-      '--prune',
-      '--end-of-options',
-      remote,
-      `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
-    ])
+    await fetchDespiteSubmoduleFailure(
+      [
+        'fetch',
+        '--no-tags',
+        '--prune',
+        '--end-of-options',
+        remote,
+        `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
+      ],
+      runGit
+    )
     return true
   } catch {
     return false

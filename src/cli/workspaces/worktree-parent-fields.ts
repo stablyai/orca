@@ -20,8 +20,8 @@ import { parentCwdNextSteps, withWorktreeSelectorRecovery } from './worktree-sel
 import { getOptionalParentSelector } from '../workspace-selection/caller-folder-workspace'
 import { getEnvParentWorkspace, type CreateParentSelector } from './worktree-create-parent-selector'
 import {
-  resolveCrossEnvironmentParent,
   resolveCrossEnvironmentParentWithOwner,
+  resolveCrossEnvironmentSetParent,
   resolveParentEnvironment
 } from './worktree-parent-environment'
 
@@ -265,14 +265,13 @@ export async function resolveSetParentFields(
   client: RuntimeClient
 ): Promise<{
   crossStoreParent?: CrossStoreParentRef
+  botOwner?: WorkspaceBotOwner
   parentWorktree?: string
   matchFolderWorkspaces?: true
 }> {
   const environment = await resolveParentEnvironment(flags, client)
   if (environment) {
-    return {
-      crossStoreParent: await resolveCrossEnvironmentParent(client, { flags, cwd, environment })
-    }
+    return await resolveCrossEnvironmentSetParent(client, { flags, cwd, environment })
   }
   const raw = getOptionalStringFlag(flags, 'parent-worktree')
   const rawKey = raw?.startsWith('id:') ? raw.slice('id:'.length) : raw

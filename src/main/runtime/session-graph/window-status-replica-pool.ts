@@ -1,7 +1,7 @@
 // Per-window RendererStatusReplica pool so every full window's status batches reach phones
 // without resetting another window's replica.
 
-import type { OrcaRuntimeWithRuntimeId } from '../construction/runtime-identity-state'
+import type { OrcaRuntimeService } from '../orca-runtime'
 import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 import type {
   RendererStatusAck,
@@ -201,11 +201,9 @@ export class WindowStatusReplicaPool {
   }
 }
 
-const pools = new WeakMap<OrcaRuntimeWithRuntimeId, WindowStatusReplicaPool>()
+const pools = new WeakMap<OrcaRuntimeService, WindowStatusReplicaPool>()
 
-export function windowStatusReplicaPool(
-  runtime: OrcaRuntimeWithRuntimeId
-): WindowStatusReplicaPool {
+export function windowStatusReplicaPool(runtime: OrcaRuntimeService): WindowStatusReplicaPool {
   let pool = pools.get(runtime)
   if (!pool) {
     pools.set(runtime, (pool = new WindowStatusReplicaPool()))

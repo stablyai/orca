@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { XTERM_PREFIXES } from './pr-xterm-patch-prefixes.mjs'
 import { prAddsPackageImport } from './pr-added-package-imports.mjs'
 import {
-  isCloudStaticAnalysisInput,
   isWindowsBoundaryPath,
   LINUX_PACKAGE_PREFIXES,
   WINDOWS_PACKAGE_PREFIXES
@@ -27,7 +25,7 @@ const DOCS_ONLY_PREFIXES = ['docs/', '.github/ISSUE_TEMPLATE/']
 export const PR_CHECK_JOBS = [
   'static_analysis',
   'typecheck',
-  'xterm_patch_sync',
+  'xterm_build',
   'test',
   'orcad_browser',
   'mobile_web_app',
@@ -49,7 +47,6 @@ const GLOBAL_FORCE_PREFIXES = [
   '.github/actions/prepare-native-runtime/',
   'config/scripts/pr-code-change-scope',
   'config/scripts/workflow/source-routing/pr-code-change-scope',
-  'config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs',
   'config/scripts/workflow/source-routing/pr-added-package-imports',
   'config/scripts/pr-package-test-paths',
   'config/scripts/workflow/source-routing/pr-package-test-paths'
@@ -113,6 +110,12 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/modules/orca-mobile-web-shell/',
   // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
   'src/shared/native-chat/visuals/'
+]
+
+// The page's builder, not its content: these can break on Windows alone, so Windows packaging builds its own copy.
+const MOBILE_WEB_BUILDER_PREFIXES = [
+  'config/scripts/build/mobile-web-app/',
+  'config/scripts/mobile-web-app/mobile-web-app-'
 ]
 
 function changesMobileWebApp(changedFiles) {
@@ -435,6 +438,9 @@ export function classifyPrJobs(
   jobs.static_analysis = jobs.static_analysis || mainBundle
   // Page-bundle gate must bypass desktop should_run or mobile-only diffs skip the very build they change.
   jobs.mobile_web_app = jobs.mobile_web_app || changesMobileWebApp(changedFiles)
+  const mobileWebBuilder =
+    forceAll || changedFiles.some((file) => isPackageInput(file, MOBILE_WEB_BUILDER_PREFIXES))
+  jobs.package_windows = jobs.package_windows || mobileWebBuilder
   return {
     should_run: shouldRun,
     // Relay contracts exercise host/cloud code; any input outside the renderer keeps them.
@@ -444,6 +450,7 @@ export function classifyPrJobs(
         changedFiles.some((file) => !file.startsWith('src/renderer/') && !isDocsOnlyPath(file))),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
     main_bundle: mainBundle,
+    mobile_web_builder: mobileWebBuilder,
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
     ...jobs
@@ -452,8 +459,8 @@ export function classifyPrJobs(
 
 function jobDetector(job) {
   switch (job) {
-    case 'xterm_patch_sync':
-      return (files) => files.some((file) => matchesPrefix(file, XTERM_PREFIXES))
+    case 'xterm_build':
+      return (files) => files.some((file) => file.startsWith('src/packages/xterm/'))
     case 'orcad_browser':
       return (files) => files.some((file) => matchesPrefix(file, ORCAD_BROWSER_PREFIXES))
     // Handle inside map too: default detector otherwise runs this job on every desktop-relevant PR.
@@ -523,9 +530,7 @@ function isDesktopIrrelevantPath(file) {
 function isStaticAnalysisScannedPath(file) {
   // Fail closed: roots we failed to parse must keep the gate, not silently drop it.
   return (
-    STATIC_ANALYSIS_SCAN_PREFIXES.length === 0 ||
-    matchesPrefix(file, STATIC_ANALYSIS_SCAN_PREFIXES) ||
-    isCloudStaticAnalysisInput(file)
+    STATIC_ANALYSIS_SCAN_PREFIXES.length === 0 || matchesPrefix(file, STATIC_ANALYSIS_SCAN_PREFIXES)
   )
 }
 

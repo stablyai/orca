@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import type { DiffCommentBaseMutation } from '../../../../../shared/file-review/diff-comment-mutation'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -62,7 +63,7 @@ export async function writeDiffCommentsToHost(
     }
     return meta.diffComments ?? []
   }
-  const { worktree } = await callRuntimeRpc<{ worktree?: { diffComments?: DiffComment[] } }>(
+  const { worktree } = await callRuntimeRpc<RpcResultByMethod['worktree.set']>(
     { kind: 'environment', environmentId: endpoint.environmentId },
     'worktree.set',
     {
@@ -99,7 +100,7 @@ export async function readDiffCommentsFromHost(owner: DiffCommentOwner): Promise
     }
     return meta.diffComments ?? []
   }
-  const { worktree } = await callRuntimeRpc<{ worktree?: { diffComments?: DiffComment[] } }>(
+  const { worktree } = await callRuntimeRpc(
     { kind: 'environment', environmentId: endpoint.environmentId },
     'worktree.show',
     { worktree: toRuntimeWorktreeSelector(owner.worktreeId) },

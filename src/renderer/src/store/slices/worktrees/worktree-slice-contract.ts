@@ -145,6 +145,8 @@ export type WorktreeSlice = {
       executionHostId?: ExecutionHostId
       /** Apply only while the current parent is this workspace key; a newer move stands. */
       ifParentWorkspace?: string
+      /** Leave the bot owner stamp to `bots.takeOver`. */
+      keepBotOwner?: boolean
     }
   ) => Promise<void>
   assignWorktreeParent: (
@@ -153,6 +155,7 @@ export type WorktreeSlice = {
       parentWorktreeId: string
       executionHostId?: ExecutionHostId
       ifParentWorkspace?: string
+      keepBotOwner?: boolean
     }
   ) => Promise<void>
   assignCrossStoreWorktreeParent: (

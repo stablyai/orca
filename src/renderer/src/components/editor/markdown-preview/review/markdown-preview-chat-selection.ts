@@ -1,4 +1,4 @@
-import { fencedCode } from '../../contextual-copy/selection-copy'
+import { fencedCode } from '../../../../../../shared/markdown/fenced-code'
 import type { QuotableSelection } from '../../../native-chat/selection-quotes/SelectionAddToChatPopover'
 import { selectedTextEdges } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 

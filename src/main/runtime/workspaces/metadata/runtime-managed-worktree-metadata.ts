@@ -1,6 +1,5 @@
-import type { MobileDiffReviewMutation } from '../../../../shared/file-review/diff-comment-types'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
-import type { GitPushTarget, WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
+import type { WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
@@ -11,6 +10,9 @@ import { splitWorktreeId } from '../../../../shared/worktree/id'
 import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
+import { botOwnerUnderFolder, pairedBotOwner } from './bot-owner-after-move'
+import type { RequestedWorktreeMetadata } from './requested-worktree-metadata'
+import { withoutNameOnceChosen } from './name-only-while-automatic'
 import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-meta'
 import {
   writeWorktreeSortOrder,
@@ -26,24 +28,8 @@ import {
 import { RuntimeLineageError, explicitParentError } from '../lineage/runtime-lineage-error'
 import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
-import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-
-type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
-  pushTarget?: GitPushTarget | null
-  handedOverBotOwner?: WorkspaceBotOwner
-  lineage?: {
-    parentWorktree?: string
-    /** path: and name: in parentWorktree may name a folder workspace. */
-    matchFolderWorkspaces?: boolean
-    crossStoreParent?: CrossStoreParentRef
-    crossStoreParentIsBotHome?: true
-    noParent?: boolean
-    /** Write only while the current parent is this workspace key; else refuse, so a newer move stands. */
-    ifParentWorkspace?: string
-  }
-} & MobileDiffReviewMutation
 
 export type RuntimeManagedWorktreeMetadataPorts = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
@@ -62,22 +48,18 @@ export type RuntimeManagedWorktreeMetadataPorts = {
 
 export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
-  updates: Updates
+  updates: RequestedWorktreeMetadata
   store: RuntimeStore
   ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
-  const { lineage, handedOverBotOwner, ...metaUpdates } = args.updates
+  const { lineage, handedOverBotOwner, onlyIfNameAutomatic, ...metaUpdates } = args.updates
   const folderParent = lineage?.parentWorktree ? folderParentKey(lineage.parentWorktree) : undefined
   const previousParentRepoId = lineage
     ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
     : undefined
   let nextParentRepoId: string | undefined
-  // Moving a worktree under a bot's home is the documented takeover step
-  // (`worktree set --parent-worktree current` from that bot's Home Chat, #82063):
-  // the durable owner stamp must follow, or the stale stamp keeps listing it
-  // under the previous bot despite the new lineage.
-  let botHomeHandedOverOwner: WorkspaceBotOwner | undefined
+  let homeOwner: WorkspaceBotOwner | undefined
   const executionHostId = worktree.identity?.executionHostId ?? worktree.hostId
   if (
     isWslMoveSourceHost(executionHostId) &&
@@ -167,24 +149,14 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       .catch((error: unknown) => {
         throw explicitParentError(error)
       })
-    if (parent.type === 'folder' && args.store.getSettings?.()?.botsEnabled !== false) {
-      const homeBot = args.store
-        .getBots?.()
-        .find((bot) => bot.folderWorkspaceId === parent.folderWorkspace.id)
-      if (homeBot) {
-        const installationId = await args.ports
-          .readStoreInstallationId?.()
-          .catch(() => undefined)
-        if (installationId) {
-          botHomeHandedOverOwner = {
-            installationId,
-            botId: homeBot.id,
-            how: 'handed-over'
-          }
-        }
-      }
-    }
+    const installationId =
+      parent.type === 'folder' && !lineage.keepBotOwner
+        ? await args.ports.readStoreInstallationId?.()
+        : undefined
     assertParentUnchanged()
+    if (parent.type === 'folder' && installationId) {
+      homeOwner = botOwnerUnderFolder(args.store, target, parent.folderWorkspace, installationId)
+    }
     const recorded =
       parent.type === 'folder'
         ? recordFolderParent(args.store, target, worktree, parent)
@@ -200,19 +172,20 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     }
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
-  if (handedOverBotOwner) {
-    const { installationId, botId } = handedOverBotOwner
-    metadataUpdates.botOwner = { installationId, botId, how: 'handed-over' }
-  } else if (botHomeHandedOverOwner) {
-    metadataUpdates.botOwner = botHomeHandedOverOwner
-  } else if (lineage?.noParent === true) {
-    metadataUpdates.botOwner = undefined
+  const botOwner = handedOverBotOwner
+    ? pairedBotOwner(args.store, target, handedOverBotOwner, lineage)
+    : homeOwner
+  if (botOwner || (lineage?.noParent === true && !lineage.keepBotOwner)) {
+    metadataUpdates.botOwner = botOwner
   }
   // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
     throw new Error('selector_not_found')
   }
-  args.store.setWorktreeMeta(target, metadataUpdates)
+  const written = onlyIfNameAutomatic
+    ? withoutNameOnceChosen(args.store, target, worktree.branch, metadataUpdates)
+    : metadataUpdates
+  args.store.setWorktreeMeta(target, written)
   // Push explicitly for CLI mutations outside renderer optimistic updates.
   args.ports.invalidateResolved()
   args.ports.notifyChanged(worktree.repoId)

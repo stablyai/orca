@@ -59,7 +59,7 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type {
   DetectedWorktreeListResult,
   GitHubPrStartPoint,
-  GitPushTarget,
+  GitLabMrStartPoint,
   GitStatusMetadataChangedEvent,
   GitWorktreeInfo,
   Worktree,
@@ -112,9 +112,7 @@ export type WorktreeApi = {
     isCrossRepository?: boolean
     /** The user creating from the MR: it may start a stopped WSL distro. */
     wakeWslDistro?: boolean
-  }) => Promise<
-    { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget } | { error: string }
-  >
+  }) => Promise<GitLabMrStartPoint | { error: string }>
   previewNestedRemoval?: (args: {
     worktreeId: string
     hostId?: ExecutionHostId
@@ -178,6 +176,8 @@ export type WorktreeApi = {
     noParent?: boolean
     /** Apply only while the current parent is this workspace key. */
     ifParentWorkspace?: string
+    /** Leave the bot owner stamp to `bots.takeOver`. */
+    keepBotOwner?: boolean
   }) => Promise<{ lineage: WorktreeLineage | null; workspaceLineage?: WorkspaceLineage | null }>
   persistSortOrder: (args: { orderedIds: string[]; hostIds?: string[] }) => Promise<void>
   /** Last failure output; memory-only, cleared on restart or when the failure clears. */

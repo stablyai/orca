@@ -1,3 +1,4 @@
+import type { WorktreeWithLineage } from '../../../../../../shared/rpc-contract/workspaces/worktree-rpc-results'
 import type { AppState, AppStoreSet } from '../../../types'
 import type {
   WorkspaceLineage,
@@ -34,8 +35,7 @@ import {
 } from './local-worktree-lineage-refresh'
 import type {
   BackgroundRuntimeRefreshOptions,
-  WorktreeLineageUpdateResult,
-  WorktreeWithLineage
+  WorktreeLineageUpdateResult
 } from '../listing/worktree-slice-types'
 
 /** Per-row baseline the reply is merged against, so any local write since then outranks it. */
@@ -74,7 +74,12 @@ export async function listWorktreeLineageForRuntime(
 export async function setWorktreeLineageForRuntime(
   route: HostRoute,
   worktreeId: string,
-  args: { parentWorktreeId?: string; noParent?: boolean; ifParentWorkspace?: string }
+  args: {
+    parentWorktreeId?: string
+    noParent?: boolean
+    ifParentWorkspace?: string
+    keepBotOwner?: boolean
+  }
 ): Promise<WorktreeLineageUpdateResult> {
   const { target } = route
   if (target.kind === 'local') {
@@ -84,7 +89,7 @@ export async function setWorktreeLineageForRuntime(
       ...(await window.api.worktrees.updateLineage({ worktreeId, ...args }))
     }
   }
-  const result = await callRuntimeRpc<{ worktree: WorktreeWithLineage }>(
+  const result = await callRuntimeRpc(
     target,
     'worktree.set',
     {
@@ -93,7 +98,10 @@ export async function setWorktreeLineageForRuntime(
         ? { parentWorktree: toRuntimeWorktreeSelector(args.parentWorktreeId) }
         : {}),
       ...(args.noParent === true ? { noParent: true } : {}),
-      ...(args.ifParentWorkspace !== undefined ? { ifParentWorkspace: args.ifParentWorkspace } : {})
+      ...(args.ifParentWorkspace !== undefined
+        ? { ifParentWorkspace: args.ifParentWorkspace }
+        : {}),
+      ...(args.keepBotOwner ? { keepBotOwner: true } : {})
     },
     { timeoutMs: 15_000 }
   )

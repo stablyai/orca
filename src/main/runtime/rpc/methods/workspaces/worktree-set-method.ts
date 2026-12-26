@@ -31,6 +31,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
         params.worktree,
         {
           displayName: params.displayName?.trim(),
+          ...(params.onlyIfNameAutomatic ? { onlyIfNameAutomatic: true } : {}),
           ...(params.firstAgentMessageRenameError === null
             ? { firstAgentMessageRenameError: null }
             : {}),
@@ -91,7 +92,8 @@ export const WORKTREE_SET_METHOD = defineMethod({
                   noParent: params.noParent === true,
                   ...(params.ifParentWorkspace !== undefined
                     ? { ifParentWorkspace: params.ifParentWorkspace }
-                    : {})
+                    : {}),
+                  ...(params.keepBotOwner ? { keepBotOwner: true } : {})
                 }
               : undefined
         },

@@ -10,6 +10,7 @@ import {
   persistWorktreeCreationBase,
   trackSameNameRemoteBase
 } from '../../../git/worktrees/creation/worktree-add'
+import { addMemberWorktreeOrUndo } from './task-folder-member-worktree-add'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
@@ -57,8 +58,7 @@ export async function rollbackTaskFolderItems(
 }
 
 export async function runTaskFolderGit(cwd: string, args: readonly string[]): Promise<string> {
-  // Every member worktree (plain-folder and Git-anchored) is added here; a WSL host's Windows
-  // drive never gets one, whatever the catalog says.
+  // A WSL host's Windows drive never gets a member worktree, whatever the catalog says.
   if (args[0] === 'worktree' && args[1] === 'add') {
     await refuseWslHostWindowsDrivePath(cwd)
   }
@@ -286,16 +286,12 @@ export async function addTaskFolderGitMember(
   const base = await resolveTaskFolderMemberBaseRef(args)
   const upstream = !base && args.refreshRemoteBase ? await refreshedMemberUpstream(args) : undefined
   const startPoint = base ?? upstream
-  await runTaskFolderGit(args.repoPath, [
-    'worktree',
-    'add',
-    '--no-track',
-    '-b',
+  await addMemberWorktreeOrUndo({
+    repoPath: args.repoPath,
+    checkoutPath: args.checkoutPath,
     branch,
-    '--end-of-options',
-    args.checkoutPath,
-    ...(startPoint ? [startPoint] : [])
-  ])
+    startPoint
+  })
   const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
   const options = wslDistro ? { wslDistro } : {}
   if (upstream) {
