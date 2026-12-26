@@ -5,6 +5,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
 import { reserveLocalForwardPort } from './system-ssh-forward-port-reservation'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
@@ -42,6 +43,7 @@ export function spawnSystemSshPortForward(
   return spawnProcess({
     program: sshPath,
     args,
+    env: createSystemSshEnv(),
     stdio: ['ignore', 'ignore', 'pipe']
   })
 }
@@ -235,9 +237,7 @@ export function waitForSystemSshForwardStop(process: ChildProcess): Promise<void
       cleanup()
       resolve()
     }
-    const onExit = (): void => {
-      finish()
-    }
+    const onExit = (): void => finish()
     const hasExited = (): boolean => process.exitCode !== null || process.signalCode !== null
     const kill = (send: () => boolean): void => {
       try {
