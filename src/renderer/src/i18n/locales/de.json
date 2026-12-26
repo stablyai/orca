@@ -3721,7 +3721,7 @@
       "cba0fafda5": "Die aktive Seite bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
       "1468601e7b": "In der Arbeitsbereichsliste ist ein Fehler aufgetreten.",
       "bdc71dddc9": "Der aktive Arbeitsbereich bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
-      "c1cf0b0e4a": "Bereich einklappen",
+      "c1cf0b0e4a": "Bereich verkleinern",
       "8504ddf267": "Die App läuft weiterhin. Die Shell erneut laden oder die Absturzdetails über das Menü melden.",
       "df1d56bf87": "In der Arbeitsbereichs-Shell ist ein Fehler aufgetreten.",
       "9e0b441a91": "Rechte Seitenleiste ein-/ausblenden",
@@ -6919,8 +6919,8 @@
             "f3eeb1de13": "Kopieren",
             "selectAll": "Alles auswählen",
             "c2f0b72b8d": "Einfügen",
-            "925f49f210": "Bereich erweitern",
-            "df766809e0": "Bereich einklappen",
+            "925f49f210": "Bereich vergrößern",
+            "df766809e0": "Bereich verkleinern",
             "cff67afad1": "Kontext kopieren",
             "15dd899676": "Zu {{value0}} hinzufügen…"
           },
@@ -7326,7 +7326,7 @@
           "SortableTab": {
             "ab19f603eb": "Tab {{value0}} umbenennen",
             "6df69d9388": "Tab {{value0}} schließen",
-            "fdb2691425": "Bereich einklappen",
+            "fdb2691425": "Bereich verkleinern",
             "95db5f2f7d": "Tab schließen"
           },
           "SortableTabContextMenu": {
