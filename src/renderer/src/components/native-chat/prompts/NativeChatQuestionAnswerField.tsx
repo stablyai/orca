@@ -1,7 +1,8 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useId, type RefObject } from 'react'
-import { Check, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt-hidden-characters'
@@ -11,10 +12,12 @@ import { NativeChatComposerNotices } from '../composer/controls/NativeChatCompos
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
-/** The typed answer, filled like the option tiles; focus never changes its height, so the card holds still. */
+/** The typed answer row; pencil shares the radio column, and single-question cards place Skip/Submit at its right end. */
 export function NativeChatQuestionAnswerField({
   step,
   multiline,
+  compact,
+  inline = false,
   value,
   chosen,
   disabled,
@@ -30,8 +33,12 @@ export function NativeChatQuestionAnswerField({
   /** The card's question index: each question's answer has its own hidden-character notice. */
   step: number
   multiline: boolean
+  /** No options above: no marker, and the text sits on the card's question edge. */
+  compact: boolean
+  /** Single-question compact layout: sits in the pinned footer beside Skip/Submit. */
+  inline?: boolean
   value: string
-  /** The typed text is the chosen answer: the marker turns into the picked check. */
+  /** The typed text is the chosen answer. */
   chosen: boolean
   disabled: boolean
   /** The card has no options, so opening it focuses this field. */
@@ -61,27 +68,48 @@ export function NativeChatQuestionAnswerField({
     }
     onChange(next)
   }
+  const pinnedCap = inline ? 'max-h-36 overflow-y-auto scrollbar-sleek' : 'overflow-y-hidden'
+  const compactField = compact && !inline
+  const placeholderTone = compactField
+    ? 'placeholder:text-question-answer-placeholder'
+    : 'placeholder:text-muted-foreground'
   return (
     <>
       <div
+        onPointerDown={(e) => {
+          const field =
+            e.button === 0 && !disabled ? e.currentTarget.querySelector('textarea') : null
+          if (
+            !field ||
+            e.target === field ||
+            (e.target instanceof Element && e.target.closest('button'))
+          ) {
+            return
+          }
+          e.preventDefault()
+          if (document.activeElement !== field) {
+            field.focus({ preventScroll: true })
+            field.setSelectionRange(field.value.length, field.value.length)
+          }
+          onPointerChoose()
+        }}
         className={cn(
-          'mx-3.5 mt-2 flex shrink-0 gap-2.5 rounded-[10px] bg-foreground/5 px-3 py-2 outline-offset-2 outline-foreground/45 has-[textarea:focus-visible]:outline-[1.5px] has-[textarea:focus-visible]:outline-solid',
-          multiline ? 'items-start' : 'items-center'
+          'flex items-start gap-2.5 rounded-lg transition-colors has-[textarea:focus-visible]:ring-ring has-[textarea:focus-visible]:ring-inset',
+          compactField
+            ? 'mx-4 mt-1 shrink-0 border border-question-answer-border bg-question-answer-surface px-2.5 py-1.75 hover:border-foreground/24 hover:bg-foreground/6 has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-transparent has-[textarea:focus-visible]:ring-1'
+            : cn(
+                'px-2 hover:bg-foreground/5 has-[textarea:focus-visible]:ring-2',
+                inline ? 'min-w-32 flex-1 py-1.5' : 'mx-2 mt-0.5 shrink-0 py-1.75'
+              )
         )}
       >
-        <span
-          aria-hidden
-          className={cn(
-            'flex size-5.5 shrink-0 items-center justify-center rounded-md',
-            chosen ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
-          )}
-        >
-          {chosen ? (
-            <Check className="size-3.5" strokeWidth={3} />
-          ) : (
-            <Pencil className="size-3.5" />
-          )}
-        </span>
+        {compact ? null : (
+          <Pencil
+            aria-hidden="true"
+            data-native-chat-question-pencil
+            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+          />
+        )}
         {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
         {multiline ? (
           <ImeTextarea
@@ -95,8 +123,21 @@ export function NativeChatQuestionAnswerField({
             onChange={(e) => take(e.target, false)}
             onClick={onPointerChoose}
             onPaste={attach?.paste}
+            onKeyDown={(e) => {
+              const mod = isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+              if (e.key === 'Enter' && mod && !e.altKey && !e.shiftKey) {
+                e.preventDefault()
+                if (!e.repeat) {
+                  onEnter()
+                }
+              }
+            }}
             placeholder={placeholder}
-            className="scrollbar-sleek max-h-[12lh] min-h-16 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent [field-sizing:content] text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50"
+            className={cn(
+              'min-h-16 min-w-0 flex-1 resize-none bg-transparent [field-sizing:content] text-sm text-foreground outline-none disabled:cursor-default disabled:opacity-50',
+              placeholderTone,
+              pinnedCap
+            )}
           />
         ) : (
           <ImeTextarea
@@ -123,7 +164,9 @@ export function NativeChatQuestionAnswerField({
             }}
             placeholder={placeholder}
             className={cn(
-              'scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50',
+              'min-h-[1lh] min-w-0 flex-1 resize-none bg-transparent text-sm outline-none [field-sizing:content] disabled:cursor-default disabled:opacity-50',
+              placeholderTone,
+              pinnedCap,
               chosen || !value ? 'text-foreground' : 'text-muted-foreground'
             )}
           />
@@ -138,7 +181,10 @@ export function NativeChatQuestionAnswerField({
           />
         ) : null}
       </div>
-      <NativeChatComposerNotices notices={notice ? [notice] : []} className="mx-3.5 mt-2" />
+      <NativeChatComposerNotices
+        notices={notice ? [notice] : []}
+        className={cn('mt-2', inline ? 'order-last mx-2 basis-full' : 'mx-4')}
+      />
     </>
   )
 }

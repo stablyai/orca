@@ -48,6 +48,9 @@ export function discoveryFileCandidates(
         : undefined,
     ...(discovery.orcaJournal && options.folderWorkspacePathsById
       ? { folderWorkspacePathsById: options.folderWorkspacePathsById }
+      : {}),
+    ...(discovery.orcaJournal && options.taskFolderRootsByWorkspaceId
+      ? { taskFolderRootsByWorkspaceId: options.taskFolderRootsByWorkspaceId }
       : {})
   }))
 }

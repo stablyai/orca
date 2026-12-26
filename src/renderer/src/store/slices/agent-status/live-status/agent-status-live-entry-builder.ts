@@ -180,9 +180,19 @@ export function buildAgentStatusLiveEntry(
   // The switch command belongs to the model it came with; keep it while that model is kept (#26191).
   const modelSwitchCommand =
     payload.modelSwitchCommand ?? (inheritsModel ? existing?.modelSwitchCommand : undefined)
+  const boundary =
+    payload.sessionBoundary !== undefined
+      ? payload
+      : existing?.state === 'done' &&
+          payload.state === 'done' &&
+          payload.lastAssistantMessage === undefined &&
+          payload.prompt === existing.prompt
+        ? existing
+        : undefined
   const entry: AgentStatusEntry = {
     state: payload.state,
     workingMode: payload.workingMode,
+    ...(payload.commandOnly ? { commandOnly: true as const } : {}),
     prompt: payload.prompt,
     updatedAt,
     // Clockless OSC/launch writes are fresh evidence; never inherit prior observation time.
@@ -211,6 +221,8 @@ export function buildAgentStatusLiveEntry(
         : state.sleepingAgentSessionsByPaneKey[paneKey]?.connectionId !== undefined
           ? { connectionId: state.sleepingAgentSessionsByPaneKey[paneKey].connectionId }
           : {}),
+    // This client's own bytes for a mirrored pane still describe its server's agent.
+    ...(existing?.mirroredFromHostId ? { mirroredFromHostId: existing.mirroredFromHostId } : {}),
     tabId: statusTabId,
     terminalTitle: effectiveTitle,
     stateHistory: history,
@@ -242,14 +254,8 @@ export function buildAgentStatusLiveEntry(
     ...(payload.observation ? { observation: payload.observation } : {}),
     ...(programStatus ? { programStatus } : {}),
     interrupted: payload.interrupted,
-    sessionBoundary:
-      payload.sessionBoundary ??
-      (existing?.state === 'done' &&
-      payload.state === 'done' &&
-      payload.lastAssistantMessage === undefined &&
-      payload.prompt === existing.prompt
-        ? existing.sessionBoundary
-        : undefined)
+    sessionBoundary: boundary?.sessionBoundary,
+    hasEarlierTurns: boundary?.hasEarlierTurns
   }
   entry.firstStateStartedAt = conversationSessionStartedAt(
     entry,

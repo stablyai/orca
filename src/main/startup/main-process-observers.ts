@@ -12,6 +12,7 @@ import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
+import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -30,9 +31,11 @@ import {
   type RustPtyHostLaunchStatus
 } from '../pty/rust-pty-host/pty-backend'
 import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
+import { setWindowsClaudeHookHelperTelemetry } from '../claude/hooks/windows-hook-helper-state'
 import {
   dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
+  setCodexServerStartedTelemetry,
   setCodexSharedServerProblemTelemetry
 } from '../codex/app-server/codex-server-launch-telemetry'
 import { initObservability } from '../observability/index'
@@ -49,14 +52,11 @@ const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 function feedWakeSignalClock(): () => void {
   const onResume = (): void => recordWakeSignal('resume')
   const onUnlock = (): void => recordWakeSignal('unlock-screen')
-  const onUserActive = (): void => recordWakeSignal('user-did-become-active')
   powerMonitor.on('resume', onResume)
   powerMonitor.on('unlock-screen', onUnlock)
-  powerMonitor.on('user-did-become-active', onUserActive)
   return () => {
     powerMonitor.off('resume', onResume)
     powerMonitor.off('unlock-screen', onUnlock)
-    powerMonitor.off('user-did-become-active', onUserActive)
   }
 }
 
@@ -66,12 +66,17 @@ export function initializeMainProcessObservers(store: Store): void {
   if (process.platform === 'darwin') {
     state.unsubscribeWakeSignalClock = feedWakeSignalClock()
   }
-  // Bots' Tidy-up and Look around hold off idle sleep while they run; display sleep is fine.
-  installBackgroundRunAwakeHold(() =>
-    isKeepAwakeBlockedByTeam() ? () => {} : holdPowerSaveBlocker('prevent-app-suspension')
-  )
+  // Bots' Tidy-up and Look around hold off idle sleep while they run; display sleep is fine where the OS allows it.
+  installBackgroundRunAwakeHold(() => {
+    if (isKeepAwakeBlockedByTeam()) {
+      return () => {}
+    }
+    return process.platform === 'win32'
+      ? holdWindowsAwakeWithFallback('An Orca bot is working')
+      : holdPowerSaveBlocker('prevent-app-suspension')
+  })
   state.stopDesktopPresenceReporter = startDesktopPresenceReporter({
-    readAway: () => readDesktopAwayState(powerMonitor),
+    readAway: (recentInputSeconds) => readDesktopAwayState(powerMonitor, recentInputSeconds),
     listTargets: listCapableSharedControlSockets,
     subscribePowerEvents: ({ away, back }) => {
       powerMonitor.on('suspend', away)
@@ -97,6 +102,7 @@ export function initializeMainProcessObservers(store: Store): void {
   }
   state.agentAwakeService = new AgentAwakeService()
   state.agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
+  state.agentAwakeService.setKeepScreenOn(store.getSettings().keepScreenOn === true)
   state.agentAwakeService.setMode(
     normalizeComputerAwakeMode(
       store.getSettings().computerAwakeMode,
@@ -167,6 +173,9 @@ export function initializeMainProcessObservers(store: Store): void {
       codexModesTracked.add(key)
     }
   })
+  setCodexServerStartedTelemetry((mode, relayed) =>
+    track('codex_server_started', { mode, relayed })
+  )
   setCodexSharedServerProblemTelemetry(
     dedupeCodexSharedServerProblemTelemetry(isTelemetryEnabled, (props) =>
       track('codex_shared_server_problem', props)
@@ -183,6 +192,9 @@ export function initializeMainProcessObservers(store: Store): void {
     })
   }
   // Inject tracking because plain-Node CLI imports cannot load the telemetry client.
+  setWindowsClaudeHookHelperTelemetry((reason) =>
+    track('windows_claude_hook_helper_checked', { reason })
+  )
   setCodexTrustGrantTelemetry(({ outcome, hostKind, lane, reason, errorClass, verifyClass }) => {
     track('codex_trust_grant', {
       outcome,

@@ -1,66 +1,47 @@
+import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
+import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type {
-  AgentModelCatalogSource,
-  AgentModelCatalogService
-} from '../../agent-model-catalog/agent-model-catalog-service-contract'
-import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
+import type * as modelCatalogs from '../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
-import type {
-  OpenedStructuredAgentSessionConversation,
-  StructuredAgentSessionConversationOpenOptions
-} from './structured-agent-session-conversation-open'
-import type { createStructuredAgentSessionConversationLifetime } from '../termination/structured-agent-session-conversation-lifetime'
+import type * as IdleRefresh from './structured-agent-session-idle-child-history-refresh'
+import type { createStructuredAgentSessionConversationLifetime as createLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
-import type {
-  StructuredAgentSessionIdleDeath,
-  StructuredAgentSessionRequestFailure
-} from '../observations/structured-agent-session-request-failures'
+import type * as failures from '../observations/structured-agent-session-request-failures'
 import type { StructuredAgentSessionCommandHandoverContext } from '../operations/structured-agent-session-command-turn'
 import type { ProviderSwitchedHook } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
 import type { StructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
-import type {
-  StructuredAgentSessionAdmitHostInput,
-  StructuredAgentSessionContinueInput
-} from '../delivery/structured-agent-session-input-admission'
-import type { StructuredAgentSessionStatusObserverOptions } from '../observations/structured-agent-session-status-observation'
+import type * as inputAdmission from '../delivery/structured-agent-session-input-admission'
+import type { StructuredAgentSessionStatusFeedDeps } from '../observations/structured-agent-session-status-feed-deps'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionOwnerProbe as OwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type {
-  AgentSessionAccountHome as AccountHome,
-  SwitchAccountHomeResolver
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type * as accounts from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
-import type {
-  AgentSessionNamingError,
-  AgentSessionStatusSummary
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
+import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SetAgentSessionUserName } from '../../../runtime/agent-session/records/agent-session-record-conversation-name'
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-process-scan'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import type { JournalStopSettle } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import type { QueuedMessageOwed } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type {
-  StructuredAgentSessionAdapter,
-  StructuredAgentSessionProviderChildPhase
-} from '../providers/structured-agent-session-adapter'
+import type * as Provider from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionChildEndCause,
+  StructuredAgentSessionEvictedBy,
   StructuredAgentSessionStopCause
 } from '../termination/structured-agent-session-stop-cause'
 import type { AgentSessionAttachParams } from '../acquisition/structured-agent-session-attach'
@@ -75,6 +56,9 @@ import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
+import type { StructuredSidecarPromptSuggestionsHostHook } from '../../prompt-suggestions/structured-prompt-suggestion-wiring'
+
+type AccountHome = accounts.AgentSessionAccountHome
 
 export type StructuredAgentSessionCaller = {
   callerKey: string
@@ -104,9 +88,10 @@ export type StructuredAgentSessionProviderChildIdentity = {
 }
 
 /** Bound to the exact child: once closing, input stays stopped and later operations join. */
-export type StructuredAgentSessionChildClose = {
+type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
   readonly cause: StructuredAgentSessionStopCause
+  readonly evictedBy?: StructuredAgentSessionEvictedBy
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
   /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
@@ -123,7 +108,9 @@ export type StructuredAgentSessionChildClose = {
 /** Written only by structured-agent-session-provider-child. */
 export type StructuredAgentSessionProviderChild = StructuredAgentSessionProviderChildIdentity & {
   /** No input or authoritative options until host open settles. */
-  phase: StructuredAgentSessionProviderChildPhase
+  phase: Provider.StructuredAgentSessionProviderChildPhase
+  /** MCP servers handed to the agent whose session open has not answered yet, memory-only. */
+  startingMcpServers?: readonly string[]
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */
   readonly startedFor?: string
   /** Launch-time permission mode, memory-only (updated if a first-start Auto falls back to Ask). */
@@ -132,8 +119,10 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   readonly accountHome?: AccountHome
   /** The saved account it launched on, when its home can't tell (memory only). */
   readonly accountKey?: string
+  /** Selection it was prepared for, when a failed restore leaves `accountKey` elsewhere (memory only). */
+  readonly accountTarget?: string
   /** The launch source that may publish observations for this child. */
-  readonly catalogSource?: AgentModelCatalogSource
+  readonly catalogSource?: modelCatalogs.AgentModelCatalogSource
   /** Read adapter-held sends at each decision. */
   readonly heldSends?: () => ReadonlySet<string> | undefined
   readonly exitObservation?: DeferredStructuredAgentSessionEventSink['exitObservation']
@@ -178,11 +167,19 @@ export type StructuredAgentSessionHostSession = {
   params: AgentSessionAttachParams
   /** Read-only conversations own no child and prove neither child exit nor lease release. */
   child: StructuredAgentSessionProviderChild | null
+  lastPlanWrite?: JournalWriterCommit['planWrite']
+  lastProviderTurnCommit?: IdleRefresh.StructuredAgentSessionTurnCommit
   lastEndedChild?: StructuredAgentSessionEndedChild
+  replayProgress?: ReplayProgress
+  /** A pick made during startup wins even if the user picks the launch value again. */
+  permissionPickedAtFence?: number
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
+  restartSelection?: Provider.RestartSelection
   /** One live restart action owns progress. */
-  restartResume?: NonNullable<AgentSessionStatusSummary['restartResume']> & { operationId: string }
+  restartResume?: NonNullable<Wire.AgentSessionStatusSummary['restartResume']> & {
+    operationId: string
+  }
 }
 
 export type StructuredAgentSessionHostDeps = {
@@ -191,7 +188,7 @@ export type StructuredAgentSessionHostDeps = {
   /** The read gate's group membership, as a non-throwing predicate; absent means every session. */
   sessionMembershipCurrent?: (sessionId: string) => boolean
   store: AgentSessionRecordStore
-  adapter: StructuredAgentSessionAdapter
+  adapter: Provider.StructuredAgentSessionAdapter
   /** Capabilities come from registry declarations, never adapters. */
   agents: StructuredAgentRegistry
   /** Advisory recovery storage, independent of conversation backups. */
@@ -212,11 +209,15 @@ export type StructuredAgentSessionHostDeps = {
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
   /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
-  resolveSwitchAccountHome?: SwitchAccountHomeResolver
+  resolveSwitchAccountHome?: accounts.SwitchAccountHomeResolver
   /** Release gate for send-bound agent selections; production uses the shared gate. */
   isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+  /** Where checkpoints of a chat running in `folder` belong; null refuses them. */
+  checkpointFolder: (location: AgentSessionRecord['location'], folder: string) => string | null
+  /** Scoped incremental path resolver sharing one repo/folder/metadata lookup across calls. */
+  createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   /** Whether Orca no longer has the workspace a chat ran in; absent: never. */
   isWorkspaceGone?: (workspaceId: string, hostId: ExecutionHostId) => boolean
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
@@ -229,7 +230,7 @@ export type StructuredAgentSessionHostDeps = {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
-    isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
+    isWorkspaceAsleep: (id: string, host?: ExecutionHostId, awake?: boolean) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
@@ -263,14 +264,14 @@ export type StructuredAgentSessionHostDeps = {
     isSupersededRun?: SupersededRunCheck
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** Settles once this start has carried on what the last run cut; groups go on from there. */
+  restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
   /** Absent means no dispatch ownership. */
-  hasOpenDispatch?: (
-    record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>
-  ) => boolean
+  hasOpenDispatch?: IdleRefresh.DispatchWorkCheck
   /** Explicit switch admission also includes direct chat assignments, even at rest. */
   hasOwedSwitchWork?: (record: AgentSessionRecord) => boolean
-  /** Read-only custody for an agent's queued mail; absent: always owed. */
+  /** Read-only custody for an agent's queued mail or Task; absent: always owed. */
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
@@ -283,17 +284,22 @@ export type StructuredAgentSessionHostDeps = {
   /** Where every failure the host carries on past is reported. Required: a host without one would
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger
-  onRequestFailure?: (failure: StructuredAgentSessionRequestFailure) => void
+  onRequestFailure?: (failure: failures.StructuredAgentSessionRequestFailure) => void
   /** A provider died on its own with no running or failed request to carry the news. */
-  onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
+  onIdleProviderDeath?: (death: failures.StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
   /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
   onProviderSwitched?: ProviderSwitchedHook
+  /** A /clear committed in the same session. Never awaited: bot writes can wait on work that closes chats. */
+  onContextCleared?: (record: AgentSessionRecord, clearedAt: number) => Promise<void>
   /** Derives an effective target pick for targetless independent turns (e.g. owner bot Home following a saved default change). */
   resolveDefaultTargetSelection?: (
     record: AgentSessionRecord
   ) => StructuredAgentSessionTargetSelection | undefined
+  /** The mode `agent` starts this chat in when nothing sets one: its bot's Permissions, else the
+   *  Settings default. Absent: Ask. */
+  configuredPermissionMode?: ConfiguredPermissionModeReader
   onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
@@ -302,14 +308,13 @@ export type StructuredAgentSessionHostDeps = {
     rows: JournalWriterCommit | undefined
   ) => void
   /** replay distinguishes restored/projected state from fresh journal events. */
-  onSessionStatusChanged?: (
-    summary: AgentSessionStatusSummary,
-    options: StructuredAgentSessionStatusObserverOptions
-  ) => void
+  onSessionStatusChanged?: StructuredAgentSessionStatusFeedDeps['onStatusChanged']
+  /** Its conversation closed, or queued or background work may have ended with no status change; must not throw. */
+  onSessionAtRest?: (sessionId: string) => void
   /** Publishes held sessions; absent means no structured sessions in status-store readers. */
   statusSink?: StructuredAgentSessionStatusSink
   /** Absent catalog reads return unknown. */
-  modelCatalog?: AgentModelCatalogService
+  modelCatalog?: modelCatalogs.AgentModelCatalogService
   /** A bot's look-around or tidy-up launches and runs its turns asking, whatever its chat chose. */
   isReadOnlySession?: (sessionId: string) => boolean
   /** An ephemeral session saves no provider history on disk, so usage-limit auto-continue skips it. */
@@ -348,6 +353,7 @@ export type StructuredAgentSessionHostDeps = {
   nameProviderConversation?: (record: AgentSessionRecord) => void
   /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */
   rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
+  sidecarPromptSuggestions?: StructuredSidecarPromptSuggestionsHostHook
 }
 
 /** Whether a turn of this session that ended with this outcome is no news. */
@@ -357,7 +363,7 @@ export type QuietTurnEnd = (id: string, out: 'success' | 'failure', ul?: boolean
 export type SetUserConversationName = StructuredAgentSessionConversationNaming['setUserName']
 
 /** Published only while the chat is still named forName. */
-export type StructuredChatNamingFailure = AgentSessionNamingError & { forName: string }
+export type StructuredChatNamingFailure = Wire.AgentSessionNamingError & { forName: string }
 
 export type StructuredAgentSessionConversationNaming = {
   publishName: (workspaceId: string, sessionId: string) => void
@@ -376,13 +382,15 @@ export type StructuredAgentSessionConversationNaming = {
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
-  admitFreshInput?: StructuredAgentSessionAdmitHostInput
-  continueInput?: StructuredAgentSessionContinueInput
+  admitFreshInput?: inputAdmission.StructuredAgentSessionAdmitHostInput
+  continueInput?: inputAdmission.StructuredAgentSessionContinueInput
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
+  /** The journal recorded this send as accepted or rejected. */
+  settled?: (clientMessageId: string) => void
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined
@@ -396,25 +404,7 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   accountRefreshDue?: (signal?: AbortSignal) => Promise<boolean>
 }
 
-export type StructuredAgentSessionConversationLifetime = ReturnType<
-  typeof createStructuredAgentSessionConversationLifetime
->
-
-export type StructuredAgentSessionConversationDelivery = {
-  loop: StructuredAgentSessionDeliveryLoop
-  /** The chat closed: a run it waited on stops being asked about for it. */
-  closed: (sessionId: string) => void
-  open: (
-    sessionId: string,
-    options?: StructuredAgentSessionConversationOpenOptions
-  ) => Promise<StructuredAgentSessionHostSession | null>
-  /** Queue commit wakes under serialization so they cannot race a loop’s stopping decision. */
-  afterCommit: (sessionId: string, journal: AgentSessionJournal) => void
-  /** Settle edges affect status/steer holds without rows or renewed idle activity. */
-  afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
-  dispose: () => void
-  adoptOpened: (id: string, opened: OpenedStructuredAgentSessionConversation) => Promise<void>
-}
+export type StructuredAgentSessionConversationLifetime = ReturnType<typeof createLifetime>
 
 /** A message a session took, as its host admitted it. */
 export type AdmittedMessage = {

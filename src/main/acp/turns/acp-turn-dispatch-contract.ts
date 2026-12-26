@@ -24,6 +24,7 @@ export type AcpDispatchSettlement = { clientMessageId: string } & (
 
 // `adopted`: an earlier app's prompt, whose acceptance no replay settles.
 export type AcpTurnSend = {
+  liveTurnId?: string
   clientMessageId: string
   prompt: ContentBlock[]
   requestedAt: number
@@ -32,7 +33,8 @@ export type AcpTurnSend = {
   /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
   rejectBeforeStart?: () => SubmissionRejectionFact | null
 }
-export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
+/** `wait` holds the send for the next prompt without cancelling the running one. */
+export type AcpSteerMode = 'mail' | 'steer' | 'cancel' | 'wait'
 
 export type AcpStructuredTurnsDeps = {
   connection: Pick<
@@ -40,6 +42,8 @@ export type AcpStructuredTurnsDeps = {
     'prompt' | 'cancel' | 'requestExtension' | 'steerSession'
   >
   steering?: { sessionId: string; protocol: AcpSessionSteering }
+  /** The agent has yet to say whether it steers; a steer waits for the answer instead of cancelling. */
+  steeringUnconfirmed?: boolean
   withdrawRequests: () => void
   /** Withdraw requests the agent abandoned when this prompt answered. */
   withdrawPromptRequests: (clientMessageId: string) => void
@@ -50,12 +54,16 @@ export type AcpStructuredTurnsDeps = {
   /** Compacts outside the prompt when the agent's ACP cannot; an abort stops it. */
   compactSession?: (signal: AbortSignal) => Promise<void>
   now: () => number
+  /** The last prompt ended and nothing waits behind it. */
+  onPromptsDone?: () => void
   settle: (settlement: AcpDispatchSettlement) => void
   /** Replace the child so the next send reopens the session. */
   sessionLost: (error: Error) => void
   keepSessionAfterLoss?: (error: Error) => boolean
   cancelGraceMs?: number
   onCancelTimeout?: (reason: string) => void
+  /** Called once after a model reply step settles into background-wait so queued follow-ups can drain. */
+  onQueueBoundary?: () => void
   /** The agent had no model for the prompt, which it may word like a sign-in failure. */
   modelRefusal?: (error: AcpAgentError) => SubmissionRejectionFact | undefined
 }

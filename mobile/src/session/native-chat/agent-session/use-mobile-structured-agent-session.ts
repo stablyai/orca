@@ -8,11 +8,8 @@ import {
   mobileStructuredAgentSessionWorking,
   preWorkAgent
 } from './mobile-structured-agent-session-working'
-import {
-  runningStructuredAgentSessionTurnId,
-  structuredAgentSessionQueueSendsNext
-} from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
-import { mobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
+import { runningStructuredAgentSessionTurnId } from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
+import { useMobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
 import { projectStructuredQuestion } from '../input/prompts/mobile-structured-agent-prompts'
 import { useMobileStructuredPermission } from '../input/prompts/use-mobile-structured-permission'
 import type {
@@ -26,6 +23,7 @@ import { queuedMessageControlHostFlags } from './mobile-structured-agent-session
 import { useMobileStructuredSessionHostContext } from './use-mobile-structured-session-host-execution'
 import { useMobileStructuredHarnessSwitch } from './use-mobile-structured-harness-switch'
 import { queuedAgentSwitch } from '../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { structuredAgentSessionQueueSendsNext } from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-sends-next'
 import { useMobileStructuredPromptResponses } from '../input/prompts/use-mobile-structured-prompt-responses'
 import { useMobileStructuredAgentOptions } from '../input/session-options/use-mobile-structured-agent-options'
 import { useMobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
@@ -103,10 +101,7 @@ export function useMobileStructuredAgentSession(
   })
   const { contextUsageSupport, accountUsageReported, ...optionFields } = options
 
-  const linked = useMemo(
-    () => mobileStructuredLinkedPrompts(state, args.itemLink, sessionId),
-    [state, args.itemLink, sessionId]
-  )
+  const linked = useMobileStructuredLinkedPrompts(sessionState, args, sessionKey)
   const { approvalPrompt, questionPrompt } = linked
 
   const sends = useMobileStructuredSends({
@@ -121,7 +116,6 @@ export function useMobileStructuredAgentSession(
   const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const isWorking = mobileStructuredAgentSessionWorking(state)
-  const queueSendsNext = structuredAgentSessionQueueSendsNext(state.nextQueuedMessageId, isWorking)
   const backgroundTasks = useMobileStructuredBackgroundTasks({
     sessionKey,
     state,
@@ -129,6 +123,13 @@ export function useMobileStructuredAgentSession(
     connected,
     mutate
   })
+  const queueSendsNext = structuredAgentSessionQueueSendsNext(state, {
+    agent: effectiveAgent ?? undefined,
+    isWorking,
+    isMonitoring: backgroundTasks.view.isMonitoring
+  })
+  // A new send also waits behind a queued one the host holds.
+  const sendsWait = isWorking || state.nextQueuedMessageId != null
   const harnessSwitchBase = useMobileStructuredHarnessSwitch({
     ...args,
     sessionKey,
@@ -160,7 +161,7 @@ export function useMobileStructuredAgentSession(
     report: options.threadGoalSupport,
     turnId,
     workingStartedAt: timing.workingStartedAt,
-    working: isWorking || queueSendsNext,
+    working: sendsWait,
     mutate,
     commands: useMobileStructuredCommandController(options)
   })
@@ -219,7 +220,8 @@ export function useMobileStructuredAgentSession(
     queueCurrent: state.status !== 'loading' && savedAt === null,
     nextWhileMonitoring:
       liveQueue && backgroundTasks.view.isMonitoring ? state.nextQueuedMessageId : null,
-    batchWorking: busy || sendsOut.sending(),
+    batchWorking: sendsWait,
+    batchTurn: { turnId, queueSendsNext, sendsOut, sends },
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
     queuedMessages,
@@ -266,8 +268,8 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: useMobileStructuredPermission(approvalPrompt, args),
-    question: projectStructuredQuestion(questionPrompt),
+    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey }),
+    question: projectStructuredQuestion(questionPrompt, sessionKey),
     ...promptResponses,
     queued,
     commandRefusalCauses: useMemo(
@@ -280,13 +282,13 @@ export function useMobileStructuredAgentSession(
     backgroundTasks,
     interruptedContinue: useMobileStructuredInterruptedContinue(
       { client, sessionId, sessionKey, hostSupport, ...state },
-      busy
+      sendsWait
     ),
     threadGoal: goal.threadGoal,
     mcpPanel: mcp.mcpPanel,
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     usageLimit: useMobileNativeChatUsageLimit(args, state, {
-      busy: busy || sendsOut.sending(),
+      busy: sendsWait || sendsOut.sending(),
       send: rewindState.sendWithOutcome
     }),
     unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),

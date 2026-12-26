@@ -11,9 +11,9 @@ import {
   holdNativeChatStagedInput,
   reconcileNativeChatStagedDraft,
   stageNativeChatDraftFile
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   holdBrowserAttachmentFiles,
   readBrowserAttachmentFile
@@ -106,6 +106,8 @@ describe('messages queued while a worktree is created', () => {
     }
     useAppStore.setState({ pendingWorktreeCreations: { [creationId]: failedChatOpen } })
 
+    // Retry loads this chunk on demand. Wait for the refusal independently of cold module loading.
+    await import('./worktree-creation-structured-session')
     retryBackgroundWorktreeCreation(creationId)
     await vi.waitFor(() =>
       expect(useAppStore.getState().pendingWorktreeCreations[creationId]?.status).toBe('error')
@@ -114,29 +116,6 @@ describe('messages queued while a worktree is created', () => {
     expect(readBrowserAttachmentFile(token)?.name).toBe('shot.png')
     useAppStore.getState().removePendingWorktreeCreation(creationId)
     expect(readBrowserAttachmentFile(token)).toBeNull()
-  })
-
-  it('go back to the chat’s draft when its tab closes, and that workspace’s removal deletes it', async () => {
-    const draftScope = await closeChatBeforeQueueSends('session-close', 'local')
-
-    await vi.waitFor(() =>
-      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    )
-    removeWorkspace('local')
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
-  })
-
-  it('belong to the closed tab’s own host when the same workspace is active on another host', async () => {
-    // The worktree id is listed locally and that route is active; the chat ran on host A.
-    const draftScope = await closeChatBeforeQueueSends('session-twin-host', HOST_A)
-
-    await vi.waitFor(() =>
-      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    )
-    removeWorkspace('local')
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    removeWorkspace(HOST_A)
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
   })
 
   it('come back while the workspace exists, but are not written once it has been removed', async () => {

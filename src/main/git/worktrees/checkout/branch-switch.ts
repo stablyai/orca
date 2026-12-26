@@ -18,8 +18,9 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { parseCheckoutSkippedPaths } from './checkout-skipped-paths'
+import { parseCheckoutOverwriteRefusal, parseCheckoutSkippedPaths } from './checkout-skipped-paths'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** A switch Orca refused before touching the checkout; the message is shown to the user as-is. */
 export class BranchSwitchRefusedError extends Error {
@@ -200,7 +201,7 @@ async function readRefusal(
       }
     } catch (error) {
       return refuse(
-        `Orca couldn't read this checkout's changes, so it didn't switch branches. ${error instanceof Error ? error.message : String(error)}`
+        `Orca couldn't read this checkout's changes, so it didn't switch branches. ${errorMessage(error)}`
       )
     }
   }
@@ -279,6 +280,10 @@ export async function switchBranchGuarded(
         landedTarget !== branch ||
         (commitTarget && (await readCurrentBranch(worktreePath, options)) !== null)
       ) {
+        const overwrite = parseCheckoutOverwriteRefusal(readGitCommandFailureStderr(error) ?? '')
+        if (overwrite) {
+          throw new BranchSwitchRefusedError(overwrite)
+        }
         if (commitTarget) {
           throw new Error(
             gitFailureLine(readGitCommandFailureStderr(error) ?? '') ??

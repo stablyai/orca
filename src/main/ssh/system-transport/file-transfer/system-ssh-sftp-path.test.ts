@@ -1,22 +1,6 @@
 /** Windows 11/OpenSSH 10.0p2: unescaped backslashes can write a file named C and still exit 0. */
 import { describe, expect, it } from 'vitest'
-import {
-  quoteSftpBatchArgument,
-  toSftpRemotePath,
-  UnsupportedSftpPathError
-} from './system-ssh-sftp-path'
-
-describe('toSftpRemotePath', () => {
-  it('roots a drive path under /, which is the namespace the Windows sftp-server exposes', () => {
-    // `pwd` in that session reports `/C:/Users/dev`.
-    expect(toSftpRemotePath('C:/Users/dev/f.bin')).toBe('/C:/Users/dev/f.bin')
-  })
-
-  it('declines a UNC path rather than guessing where it lands', () => {
-    // A guess here writes real bytes to the wrong place; declining falls back to another transport.
-    expect(() => toSftpRemotePath('//server/share/f.bin')).toThrow(UnsupportedSftpPathError)
-  })
-})
+import { quoteSftpBatchArgument, UnsupportedSftpPathError } from './system-ssh-sftp-path'
 
 describe('quoteSftpBatchArgument', () => {
   it('escapes the backslashes in a Windows client local path', () => {

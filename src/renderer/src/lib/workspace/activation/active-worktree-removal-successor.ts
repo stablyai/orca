@@ -9,11 +9,12 @@ import {
 } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
+import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
-import { createWorkspaceAsleepCheck } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-visibility'
-import { getSidebarSleepingSweepRetainedIds } from '@/components/sidebar/worktree-list/listing/use-sleeping-sweep-retention'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
+import { createWorkspaceAsleepCheck } from '@/lib/workspace/sidebar-visibility/sleeping-sweep-visibility'
+import { getSidebarSleepingSweepRetainedIds } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { isSleepingSweepExempt } from '../../../../../shared/workspace-view/workspace-row-filters'
 import {
@@ -88,8 +89,7 @@ export function pickActiveWorktreeSuccessor(
         !isSleepingSweepExempt(worktree.isMainWorktree, state.alwaysShowDefaultBranchWorkspace)))
   const siblings = (selectWorktreesByRepo(state)[removed.repoId] ?? []).filter(
     (worktree) =>
-      !getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting &&
-      !isWorktreeRetiredByRemoval(worktree) &&
+      mayBePickedAutomatically(state, worktree) &&
       !isHostedOnRuntimeOwnedSshTarget(worktree, repoById) &&
       !wouldWake(worktree)
   )

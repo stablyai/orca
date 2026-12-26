@@ -1,6 +1,5 @@
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
-import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
@@ -14,17 +13,18 @@ import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { listingMetadataCoverage } from './workspace-metadata-coverage'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
-import { mapReposForWorktreeRefresh } from './worktree-refresh-pool'
+import { createStartupWorktreeBatch, mapReposForWorktreeRefresh } from './worktree-refresh-pool'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchAllWorktrees(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['fetchAllWorktrees'] {
   return async (options) => {
     const repos = options?.visibilityOwnerHostId
@@ -37,6 +37,8 @@ export function createFetchAllWorktrees(
         })
       : get().repos
     const purgeRemovedWorktrees = get().hasHydratedWorktreePurge || !!options?.visibilityOwnerHostId
+    const waitForStartupBatch =
+      options?.hydrationPurge === 'defer' ? createStartupWorktreeBatch(repos.length) : undefined
     const results = await mapReposForWorktreeRefresh(
       repos,
       async (repo): Promise<WorktreeRefreshResult> => {
@@ -61,6 +63,8 @@ export function createFetchAllWorktrees(
           const refresh = await listDetectedWorktreesForRepoCoalesced(repo.id, {
             executionHostId: hostId,
             repoKind,
+            waitForStartupBatch:
+              requestStartedDetectedWorktrees === undefined ? waitForStartupBatch : undefined,
             reuseRecentCompatibilityFailure: true,
             directSshAuthority,
             connectionId: repo.connectionId,

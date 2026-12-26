@@ -10,28 +10,23 @@ import {
   clearSelfWrite,
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
-} from '../../external-changes/editor-self-write-registry'
+} from '@/lib/editor/external-changes/editor-self-write-registry'
 import { markEditorSaveRefusal } from '../queue/editor-save-rebaseline'
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { bytesDocumentBoxes, type BytesDocumentBox } from './editor-bytes-document-boxes'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 // Per tab id: the mounted view holding edits it has not yet serialized into the draft.
 const editingViews = new Map<string, symbol>()
 let unsubscribeStore: (() => void) | null = null
 // Why: boxes change outside the store, so a store write that leaves the tabs alone may still need a sweep.
 let boxesChangedSinceSweep = false
 
-function notifyListeners(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
 function notify(): void {
   boxesChangedSinceSweep = true
-  notifyListeners()
+  listeners.notify()
 }
 
 /** Drops a draft once its tab is clean (saved, reverted, discarded) and the entry once it closes. */
@@ -75,7 +70,7 @@ function dropSettledDrafts(state: AppState, previous: AppState): void {
     unsubscribeStore = null
   }
   if (changed) {
-    notifyListeners()
+    listeners.notify()
   }
 }
 
@@ -84,10 +79,7 @@ export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string>
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export function subscribeEditorBytes(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeEditorBytes = listeners.subscribe
 
 /** A tab's box, else its record twin's, so a view that has read nothing yet still sees edits. */
 function recordBytesBox(fileId: string): BytesDocumentBox | undefined {

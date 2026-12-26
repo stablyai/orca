@@ -13,7 +13,7 @@ import {
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../../bots/groups/bot-group-runtime-registry'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import {
   knownHostInstallationId,
@@ -84,6 +84,7 @@ export function applyBotWorkspaceEvidence(args: {
   hostInput: WorkspaceCleanupEvaluationInput
   botCtx: BotCleanupPostGitContext
   isSharedFolderMember: boolean
+  hasSavedAgent: boolean
 }): WorkspaceCleanupEvaluationInput {
   const { summary, repo, store, runtime, now, hostInput, botCtx, isSharedFolderMember } = args
   const botEvidence = evaluateBotWorkspaceEvidence({
@@ -98,6 +99,7 @@ export function applyBotWorkspaceEvidence(args: {
     botItemsHolds: botCtx.botItemsHolds,
     heldFileWorktreeIds: botCtx.heldFileWorktreeIds,
     isSharedFolderMember,
+    hasSavedAgent: args.hasSavedAgent,
     ownInstallationId: botCtx.ownInstallationId,
     now,
     readPrVerifiedAt: (targetRepo, branch, prNumber) =>

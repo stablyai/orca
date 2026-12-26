@@ -1,5 +1,5 @@
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { AgentHookEventPayload } from '../../../../shared/agent-hook-listener/listener-event'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { markAntigravityDoneRetried } from './hook-precedence'
 import type { PaneTimers } from './pane-timers'
 

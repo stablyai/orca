@@ -11,9 +11,9 @@ import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
-import type { TerminalWaitingStop } from './terminal-waiting-queue'
-
 export type TerminalOutcomeEntry = {
+  // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
+  dispatchId?: string | null
   onward?: ActiveTerminalOnward | null
   stateStartedAt: number
   turnEndedAt: number
@@ -21,7 +21,6 @@ export type TerminalOutcomeEntry = {
   superseded?: true
   unhydrated?: true
   resolvedAccount?: true
-  waiting?: TerminalWaitingStop
 }
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>
@@ -35,16 +34,17 @@ export const isTerminalOutcomeHandled = (
   entry: TerminalOutcomeEntry | undefined,
   row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } } | null
 ): boolean => {
-  if (!entry || !row || entry.unhydrated) {
+  if (!entry || !row) {
     return false
   }
   const same =
     entry.stateStartedAt === row.stateStartedAt ||
-    (entry.resolvedAccount === true && entry.turnEndedAt === terminalRowTurnEndedAt(row))
+    (Boolean(entry.resolvedAccount || entry.unhydrated || entry.superseded) &&
+      entry.turnEndedAt === terminalRowTurnEndedAt(row))
   if (same && entry.stateStartedAt !== row.stateStartedAt) {
     entry.stateStartedAt = row.stateStartedAt
   }
-  return same
+  return same && !entry.unhydrated
 }
 
 export const canRetryTerminalWarm = (
@@ -67,12 +67,24 @@ export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: nu
   at
 })
 
+/** The switch itself sent the limited work on under another account. */
+export const isLimitSwitchContinued = (outcome: TerminalLimitSwitchOutcome): boolean =>
+  outcome.outcome === 'moved' && outcome.continued
+
 export function awaitTerminalOutcome(
   entry: TerminalOutcomeEntry | undefined,
   stateStartedAt: number
 ): Promise<TerminalLimitSwitchOutcome> | null {
   return entry && (entry.stateStartedAt === stateStartedAt || entry.turnEndedAt === stateStartedAt)
-    ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
+    ? entry.promise.then((outcome) => {
+        // The continuation's own turn can show in the title before its status row and look like a new one.
+        if (entry.superseded && !isLimitSwitchContinued(outcome)) {
+          return { outcome: 'superseded' }
+        }
+        return entry.unhydrated && entry.dispatchId && outcome.outcome === 'unmoved'
+          ? { ...outcome, mayContinue: true }
+          : outcome
+      })
     : null
 }
 
@@ -80,10 +92,9 @@ export function settleTerminalOutcomeKey(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  promise?: Promise<TerminalLimitSwitchOutcome>
+  promise: Promise<TerminalLimitSwitchOutcome>
 ): void {
-  const entry = outcomeByPane.get(paneKey)
-  if (!entry || entry.waiting || (promise && entry.promise !== promise)) {
+  if (outcomeByPane.get(paneKey)?.promise !== promise) {
     return
   }
   settledOutcomeKeys.delete(paneKey)
@@ -155,13 +166,4 @@ export async function findTerminalLimitPane(
   return listed.ok
     ? { timedOut: false, warmReady, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
     : { timedOut: true }
-}
-
-export function retryAfterTerminalWarm(
-  warm: Promise<boolean> | undefined,
-  retry: (() => void) | undefined
-): void {
-  if (retry) {
-    void warm?.then((ready) => ready === true && retry()).catch(() => undefined)
-  }
 }

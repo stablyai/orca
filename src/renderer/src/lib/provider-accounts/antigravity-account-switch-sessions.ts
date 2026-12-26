@@ -1,6 +1,7 @@
 // agy keeps one login per host, so a switch leaves agy already running in this window's terminals on
 // the previous account: the setting asks, restarts them, or keeps them as they are.
 
+import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -23,34 +24,28 @@ import {
   announceHostAccountMove,
   dismissHostAskToast
 } from './account-switch-toasts'
-import {
-  applySmartSwitchSessions,
-  type AccountSwitchPromptSessions,
-  type AccountSwitchSessionCandidate
+import type {
+  AccountSwitchPromptSessions,
+  AccountSwitchSessionCandidate
 } from './account-switch-prompt'
+import { applySmartSwitchSessions } from './account-switch-smart-sessions'
 import {
   antigravityAccountSwitchPromptStore as promptStore,
   answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,
+  readAntigravityRunningSessionsPolicy,
   subscribeAntigravityAccountSwitchPrompt
 } from './antigravity-account-switch-prompt'
 
 export {
   answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,
+  readAntigravityRunningSessionsPolicy,
   subscribeAntigravityAccountSwitchPrompt
 }
 
 const HELD_TOAST_ID = 'antigravity-account-switch-held'
 let switchGeneration = 0
-
-export function readAntigravityRunningSessionsPolicy(
-  madeElsewhere?: true
-): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.antigravityAccountSwitchRunningSessions ?? 'ask'
-  // Why: no one at the CLI or another client sees a dialog here.
-  return policy === 'ask' && madeElsewhere ? 'restart' : policy
-}
 
 function queueAntigravityRestarts(ptyIds: string[]): void {
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'antigravity')
@@ -192,7 +187,7 @@ function moveUnheldTerminals(
     return
   }
   const local: RuntimeClientTarget = { kind: 'local' }
-  void callRuntimeRpc<ClaudeHostRunningSessionsMove | undefined>(
+  void callRuntimeRpc<RpcResultByMethod['accounts.antigravityMoveUnheldTerminals']>(
     local,
     'accounts.antigravityMoveUnheldTerminals',
     {
@@ -225,7 +220,7 @@ async function answerHostAsk(
   accountId: string,
   target: AntigravityAccountTarget = { runtime: 'host' }
 ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-  const reply = await callRuntimeRpc<AntigravityAccountSelectResult>(
+  const reply = await callRuntimeRpc(
     owner,
     'accounts.antigravitySelect',
     { target, accountId, answersAsk: true },

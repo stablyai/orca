@@ -25,7 +25,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     handler: (params, { runtime, orchestrationCaller, callerScope }) => {
       const db = runtime.getOrchestrationDb()
 
-      const existing = db.getActiveCoordinatorRun()
+      const existing = db.coordinatorRuns.getActiveCoordinatorRun()
       if (existing) {
         throw new Error(`Coordinator already running: ${existing.id}`)
       }
@@ -41,7 +41,7 @@ export const ORCHESTRATION_GATE_METHODS = [
 
       activeCoordinator = coordinator
 
-      const run = db.createCoordinatorRun({
+      const run = db.coordinatorRuns.createCoordinatorRun({
         spec: params.spec,
         coordinatorHandle,
         pollIntervalMs: params.pollIntervalMs,
@@ -68,7 +68,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     handler: (_params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
-      const run = db.getActiveCoordinatorRun()
+      const run = db.coordinatorRuns.getActiveCoordinatorRun()
       if (!run) {
         throw new Error('No active coordinator run')
       }
@@ -95,7 +95,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     },
     handler: (params, { runtime }, { options }) => {
       const db = runtime.getOrchestrationDb()
-      const gate = db.createGate({
+      const gate = db.decisionGates.createGate({
         taskId: params.task,
         question: params.question,
         options
@@ -117,7 +117,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     },
     handler: (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
-      const gate = db.resolveGate(params.id, params.resolution)
+      const gate = db.decisionGates.resolveGate(params.id, params.resolution)
       if (!gate) {
         throw new Error(`Gate not found: ${params.id}`)
       }
@@ -140,7 +140,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     },
     handler: (params, { runtime }, { run }) => {
       const db = runtime.getOrchestrationDb()
-      const gates = db
+      const gates = db.decisionGates
         .listGates({
           taskId: params.task,
           status: params.status as GateStatus

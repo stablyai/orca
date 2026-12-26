@@ -63,7 +63,7 @@ export class TerminalPreviewOutputStream {
   private isDisposed = false
 
   constructor(
-    readonly contents: WebContents,
+    readonly contents: Pick<WebContents, 'id' | 'send' | 'isDestroyed'>,
     readonly ptyId: string,
     private readonly releaseRawView: () => void,
     private readonly onDispose: (stream: TerminalPreviewOutputStream) => void
