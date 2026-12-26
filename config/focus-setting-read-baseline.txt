@@ -304,7 +304,7 @@
 1 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-appearance.ts
 1 src/renderer/src/web/preload-api/app/web-app-api.ts
 3 src/renderer/src/web/preload-api/preferences/web-preference-normalization.ts
-18 src/renderer/src/web/preload-api/preferences/web-preferences-store.ts
+16 src/renderer/src/web/preload-api/preferences/web-preferences-store.ts
 13 src/renderer/src/web/preload-api/preferences/web-settings-api.ts
 8 src/renderer/src/web/preload-api/preferences/web-ui-api.ts
 1 src/renderer/src/web/preload-api/preferences/web-ui-state.ts

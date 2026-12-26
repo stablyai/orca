@@ -20,6 +20,8 @@ import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-wi
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
+import { subscribeHostAgentLaunchSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
+import { refreshPairedWebAgentLaunchSettings } from '@/runtime/agent-launch-settings/paired-web-agent-launch-settings'
 
 export function openSettingsFromShortcut(): void {
   useAppStore.getState().openSettingsPage()
@@ -207,6 +209,13 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
       if ('worktreeVisibilityDefaults' in updates) {
         void store.fetchAllWorktrees({ visibilityOwnerHostId: 'local' })
       }
+    })
+  )
+
+  // A browser's settings keep a copy of its server's agent choices, which this save changed.
+  unsubs.push(
+    subscribeHostAgentLaunchSettings(() => {
+      void refreshPairedWebAgentLaunchSettings()
     })
   )
 

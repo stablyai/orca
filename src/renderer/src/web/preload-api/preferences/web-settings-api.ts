@@ -133,7 +133,8 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         writeStoredSettings(next, activeRuntimeEnvironmentId)
         return settingsForActiveVisibilityOwner(next)
       },
-      updatePRBotAuthorOverride: (args) => updateRuntimePRBotAuthorOverride(args),
+      updatePRBotAuthorOverride: async (args) =>
+        settingsForActiveVisibilityOwner(await updateRuntimePRBotAuthorOverride(args)),
       listFonts: () => Promise.resolve([]),
       onChanged: (listener) => {
         settingsListeners.add(listener)

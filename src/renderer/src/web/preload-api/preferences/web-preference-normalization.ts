@@ -87,7 +87,13 @@ export function stripBrowserLocalRuntimeSettings(
     'terminalRemotePredictiveEchoStyle',
     'hostSettingOverrides',
     // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
-    'hostSettingWrites'
+    'hostSettingWrites',
+    // web-host-agent-settings keeps the host's agent settings for the pairing that reported them.
+    'defaultTuiAgent',
+    'disabledTuiAgents',
+    'agentCmdOverrides',
+    'agentDefaultArgs',
+    'agentDefaultEnv'
   ]) {
     Reflect.deleteProperty(current, key)
   }
@@ -238,6 +244,17 @@ export function isStoredSettingsObject(raw: string | null): boolean {
     return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
   } catch {
     return false
+  }
+}
+
+export function runtimeMinimaxSettings(
+  settings: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'minimaxGroupId' | 'minimaxUsageModels' | 'minimaxEndpoint'>> {
+  const { minimaxGroupId, minimaxUsageModels, minimaxEndpoint } = settings
+  return {
+    ...(typeof minimaxGroupId === 'string' ? { minimaxGroupId } : {}),
+    ...(typeof minimaxUsageModels === 'string' ? { minimaxUsageModels } : {}),
+    ...(minimaxEndpoint === 'overseas' || minimaxEndpoint === 'cn' ? { minimaxEndpoint } : {})
   }
 }
 

@@ -77,6 +77,12 @@ import { chatProgramInstalled } from '../../../../../../shared/agent-launch/pick
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
 
+/** The app showing Settings owns its Chat or CLI choices, whichever host runs the agents. */
+export type AgentOpensAsSettings = {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+}
+
 export function AgentLaunchSettingsCatalog({
   settings,
   mutate,
@@ -88,7 +94,8 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported = true,
   nativeChatPermissionsSupported = false,
   chatOwnSupported = false,
-  local
+  local,
+  opensAs = local
 }: {
   settings: AgentLaunchSettings
   mutate: (mutation: AgentLaunchSettingsMutation) => Promise<void>
@@ -100,11 +107,10 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported?: boolean
   nativeChatPermissionsSupported?: boolean
   chatOwnSupported?: boolean
-  local?: {
-    settings: GlobalSettings
+  local?: AgentOpensAsSettings & {
     saveEnvironment: (agent: TuiAgent, value: Record<string, string>) => Promise<void>
-    updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   }
+  opensAs?: AgentOpensAsSettings
 }): React.JSX.Element {
   const t = useTranslate()
   // Changing a command can move its row between the installed and undetected lists.
@@ -130,9 +136,11 @@ export function AgentLaunchSettingsCatalog({
       ? { kind: 'git-worktree' as const, runtimeEnvironmentId: detectionTarget.environmentId }
       : { kind: 'floating' as const }
   useChatProgramFacts(workspace, detectionTarget.kind !== 'ssh')
+  // The Chat or CLI rows read this app's own agent list, which a server's page doesn't load.
+  useChatProgramFacts({ kind: 'floating' }, Boolean(opensAs) && detectionTarget.kind === 'runtime')
   const chosen = settings.defaultTuiAgent
   // The chat-or-CLI choice is this computer's, so a paired host's page doesn't offer it.
-  const chatAgents = local
+  const chatAgents = opensAs
     ? recomputeOn([hostAgentsVersion], () => chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined))
     : []
   const managedChatAgents = recomputeOn([hostAgentsVersion], () =>
@@ -313,17 +321,16 @@ export function AgentLaunchSettingsCatalog({
     const isDetected = listedInstalled && detectedIds?.has(agent.id) === true
     return {
       ...cliRowProps(agent, isDetected),
-      opensAs: local
+      opensAs: opensAs
         ? buildAgentOpensAs({
             agent: agent.id,
             cliDetected: installedHere === null ? null : installedHere.includes(agent.id),
             chatProgramHere: chatOnly.has(agent.id),
-            settings: local.settings,
-            updateSettings: local.updateSettings,
+            ...opensAs,
             includeDisabled: true
           })
         : undefined,
-      reserveOpensAsSlot: Boolean(local),
+      reserveOpensAsSlot: Boolean(opensAs),
       chatRuntime:
         chatAgents.includes(agent.id) &&
         (managedChatAgents.has(agent.id) || chatUnavailableOnThisDesktop(agent.id)) &&

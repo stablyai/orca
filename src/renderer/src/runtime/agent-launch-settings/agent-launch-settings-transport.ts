@@ -1,6 +1,5 @@
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
-import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { usableAgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 import { lastVerifiedRuntimeStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/options/permissions/agent-session-permission-modes-capability'
@@ -18,6 +17,7 @@ import {
 } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { hostAgentLaunchSettingsSource } from './host-agent-launch-settings-source'
 
 export type AgentLaunchSettingsOwner = {
   environmentId: string
@@ -149,34 +149,6 @@ export function readHostAgentLaunchSettings(
   })
 }
 
-/** Historical projections compose permission/model flags; restore their existing typed meaning. */
-export function hostAgentLaunchSettingsSource(
-  snapshot: AgentLaunchSettings,
-  platform?: NodeJS.Platform
-): AgentLaunchSettingsSource {
-  const permission = snapshot.agentPermission
-  const choices = snapshot.agentChoices
-  return {
-    // Another build's host can report an agent this one doesn't know as its default.
-    defaultTuiAgent: normalizeDefaultTuiAgent(snapshot.defaultTuiAgent),
-    disabledTuiAgents: snapshot.disabledTuiAgents,
-    agentCmdOverrides: snapshot.agentCmdOverrides,
-    ...migrateAgentPermissionChoice(
-      {
-        agentDefaultArgs: choices?.userArgs ?? permission?.userArgs ?? snapshot.agentDefaultArgs,
-        ...(choices ? { agentLaunchChoices: choices.defaults } : {}),
-        ...(permission
-          ? {
-              agentPermissionDefault: permission.default,
-              agentPermissionOverrides: permission.overrides
-            }
-          : {})
-      },
-      platform
-    )
-  }
-}
-
 export async function readHostAgentStartupSettings(
   owner: AgentLaunchSettingsOwner,
   signal?: AbortSignal
@@ -224,8 +196,7 @@ export async function readHostAgentLaunchDefaults(
 
 export async function mutateHostAgentLaunchSettings(
   owner: AgentLaunchSettingsOwner,
-  mutation: AgentLaunchSettingsMutation,
-  signal?: AbortSignal
+  mutation: AgentLaunchSettingsMutation
 ): Promise<AgentLaunchSettings> {
   if (
     !(await runtimeEnvironmentSupportsCapability(
@@ -274,16 +245,14 @@ export async function mutateHostAgentLaunchSettings(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.mutateAgentLaunch',
     mutation,
-    { expectedEnvironmentPairingRevision: owner.pairingRevision, signal, timeoutMs: 15_000 }
+    { expectedEnvironmentPairingRevision: owner.pairingRevision, timeoutMs: 15_000 }
   )
-  if (!signal?.aborted) {
-    for (const [key, entry] of inFlightLaunchSettingsReads) {
-      if (entry.environmentId === owner.environmentId) {
-        inFlightLaunchSettingsReads.delete(key)
-      }
+  for (const [key, entry] of inFlightLaunchSettingsReads) {
+    if (entry.environmentId === owner.environmentId) {
+      inFlightLaunchSettingsReads.delete(key)
     }
-    settingsListeners.forEach((listener) => listener(owner, mutation))
   }
+  settingsListeners.forEach((listener) => listener(owner, mutation))
   return result.settings
 }
 

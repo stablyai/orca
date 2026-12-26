@@ -1,4 +1,5 @@
 import * as chatSettings from './web-native-chat-settings'
+import * as hostAgents from './web-host-agent-settings'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { normalizeWorktreeVisibilityDefaults } from '../../../../../shared/worktree/visibility/external-worktree-visibility'
@@ -125,7 +126,10 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   }
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
-    const result = await callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000)
+    const [result, launchRead] = await Promise.all([
+      callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000),
+      hostAgents.read(requestedEnvironment)
+    ])
     const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
     if (currentEnvironment?.id === requestedEnvironment.id) {
@@ -145,12 +149,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
         currentEnvironment?.id === requestedEnvironment.id
       )
     )
-    if (typeof result.settings.minimaxGroupId === 'string') {
-      runtimeSettings.minimaxGroupId = result.settings.minimaxGroupId
-    }
-    if (typeof result.settings.minimaxUsageModels === 'string') {
-      runtimeSettings.minimaxUsageModels = result.settings.minimaxUsageModels
-    }
+    Object.assign(runtimeSettings, prefNorm.runtimeMinimaxSettings(result.settings))
     if (zcodePlanSiteOwner(currentEnvironment) === requestedSiteOwner) {
       // Older hosts predate the rollout and retain access.
       skillsPageOwner = result.settings.skillsPageAvailable !== false ? requestedSiteOwner : null
@@ -158,12 +157,6 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       const site = result.settings.zcodePlanSite
       webRuntimeState.zcodePlanSiteRuntimeValue =
         site === 'zai' || site === 'bigmodel' ? site : null
-    }
-    if (
-      result.settings.minimaxEndpoint === 'overseas' ||
-      result.settings.minimaxEndpoint === 'cn'
-    ) {
-      runtimeSettings.minimaxEndpoint = result.settings.minimaxEndpoint
     }
     if (Array.isArray(result.settings.prBotAuthorOverrides)) {
       runtimeSettings.prBotAuthorOverrides = normalizePRBotAuthorOverrides(
@@ -177,6 +170,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
         ? prefNorm.runtimeWorkspaceDirectorySettings(result.settings)
         : {}
     )
+    hostAgents.publish(requestedEnvironment, result.settings, launchRead)
     chatSettings.publish(requestedEnvironment, result.settings)
     // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.
     runtimeSettings.artifactSharingEnabled = result.settings.artifactSharingEnabled === true
@@ -190,7 +184,10 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
 
 export function settingsForActiveVisibilityOwner(settings: GlobalSettings): GlobalSettings {
   const environment = requireActiveEnvironmentOrNull()
-  const ownedSettings = chatSettings.project(settingsForZcodePlanSiteOwner(settings, environment))
+  const hostSettings = hostAgents.project(settings)
+  const ownedSettings = chatSettings.project(
+    settingsForZcodePlanSiteOwner(hostSettings, environment)
+  )
   ownedSettings.skillsPageAvailable =
     skillsPageOwner !== null && zcodePlanSiteOwner(environment) === skillsPageOwner
   if (!environment) {
@@ -221,16 +218,11 @@ export async function syncRuntimeBackedSettings(
     if (visibilityDefaults) {
       runtimeUpdates.worktreeVisibilityDefaults = visibilityDefaults
     }
-    Object.assign(runtimeUpdates, cardPreferences.updates(updates, requestedEnvironment.id))
-    if (typeof updates.minimaxGroupId === 'string') {
-      runtimeUpdates.minimaxGroupId = updates.minimaxGroupId
-    }
-    if (typeof updates.minimaxUsageModels === 'string') {
-      runtimeUpdates.minimaxUsageModels = updates.minimaxUsageModels
-    }
-    if (updates.minimaxEndpoint === 'overseas' || updates.minimaxEndpoint === 'cn') {
-      runtimeUpdates.minimaxEndpoint = updates.minimaxEndpoint
-    }
+    Object.assign(
+      runtimeUpdates,
+      cardPreferences.updates(updates, requestedEnvironment.id),
+      prefNorm.runtimeMinimaxSettings(updates)
+    )
     if (Array.isArray(updates.prBotAuthorOverrides)) {
       runtimeUpdates.prBotAuthorOverrides = normalizePRBotAuthorOverrides(
         updates.prBotAuthorOverrides
@@ -275,7 +267,12 @@ export async function syncRuntimeBackedSettings(
         if (!sameEnvironment) {
           prefNorm.stripStaleEnvironmentRuntimeSettings(runtimeSettings)
         }
-        return settleRuntimeSettings(runtimeSettings)
+        const settled = settleRuntimeSettings(runtimeSettings)
+        // The host applies this older key to its typed permission, which the reply doesn't carry.
+        if (runtimeUpdates.nativeChatPermissionMode) {
+          await hostAgents.refresh(requestedEnvironment, result.settings)
+        }
+        return settled
       } catch (error) {
         if (
           visibilityDefaults ||
@@ -307,14 +304,11 @@ export async function updateRuntimePRBotAuthorOverride(args: {
       prBotAuthorOverrides: normalizePRBotAuthorOverrides(result.settings.prBotAuthorOverrides)
     })
   }
-  const local = getStoredSettings()
-  const next = prefNorm.mergeSettings(local, {
+  return settleRuntimeSettings({
     prBotAuthorOverrides: applyPRBotAuthorOverride(
-      local.prBotAuthorOverrides,
+      getStoredSettings().prBotAuthorOverrides,
       args.author,
       args.isBot
     )
   })
-  writeStoredSettings(next)
-  return next
 }
