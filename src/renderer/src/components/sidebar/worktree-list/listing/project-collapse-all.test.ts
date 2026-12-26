@@ -3,7 +3,7 @@ import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeProjectGroup } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit-fixtures'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { getProjectGroupDescendantCollapseKeys } from './project-collapse-all'
 
 afterEach(() => {
