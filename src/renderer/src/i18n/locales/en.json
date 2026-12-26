@@ -25152,6 +25152,7 @@
       "splitRight": "Split Right",
       "splitDown": "Split Down",
       "sideChat": {
+        "fromResponse": "Open a side chat from this response",
         "description": "Ask a side question in a fork beside this chat",
         "argumentHint": "<question>",
         "pill": "Side chat",
