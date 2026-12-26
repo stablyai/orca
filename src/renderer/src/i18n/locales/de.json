@@ -9110,7 +9110,7 @@
           "serverEmpty": "{{server}} hat noch keine SSH-Hosts.",
           "serverAddHost": "SSH-Host hinzufügen",
           "91b93a90a4": "Projekt auf SSH-Host öffnen",
-          "007651bdf9": "Zu einem Verzeichnis navigieren und zum Auswählen auf „Auswählen“ klicken.",
+          "007651bdf9": "Zu einem Verzeichnis navigieren und auf „Ordner auswählen“ klicken.",
           "dd3ff65486": "Entferntes Dateisystem durchsuchen",
           "36d427bb66": "SSH-Projekt hinzufügen",
           "35831a7312": "Wird hinzugefügt…"
@@ -9124,7 +9124,7 @@
           "867692f505": "Host-Pfad",
           "423b5d3d31": "Ein Git-Repository oder einen Ordner hinzufügen, der bereits auf dem ausgewählten Host vorhanden ist.",
           "3d0c035483": "Projekt auf Host öffnen",
-          "438493f214": "Hostpfad eingeben",
+          "438493f214": "Host-Pfad eingeben",
           "6b9958492a": "Zum gleichzeitigen Importieren mehrerer Repos den übergeordneten Ordner öffnen.",
           "d40d751517": "Neues Repo oder neuer Ordner",
           "a81ffa0a99": "Auf Host erstellen",
@@ -9134,7 +9134,7 @@
           "0adf083af7": "Host durchsuchen",
           "8efa930eb5": "Ein weiteres Projekt vom ausgewählten Host hinzufügen.",
           "39bd249b3a": "Projekt hinzufügen",
-          "0f8aba944c": "Zu einem Verzeichnis navigieren und zum Auswählen auf „Auswählen“ klicken."
+          "0f8aba944c": "Zu einem Verzeichnis navigieren und auf „Ordner auswählen“ klicken."
         },
         "AddRepoStartSteps": {
           "87596c1446": "Weitere Möglichkeiten zum Hinzufügen",
@@ -9152,7 +9152,7 @@
           "3d4acbe693": "Git-URL",
           "5b2ea674b1": "Die Git-URL eingeben und einen Speicherort zum Klonen auswählen.",
           "c05f88a31f": "Von URL klonen",
-          "fe8e629fe3": "Zu einem Verzeichnis navigieren und zum Auswählen auf „Auswählen“ klicken.",
+          "fe8e629fe3": "Zu einem Verzeichnis navigieren und auf „Ordner auswählen“ klicken.",
           "df8b0e6c22": "Projekt auf SSH-Host hinzugefügt",
           "3e64e8a70d": "Verbindung fehlgeschlagen",
           "32a7256d85": "Klonen",
@@ -9192,7 +9192,7 @@
           "f520f83a97": "Host-Dateisystem durchsuchen",
           "2a20a603a3": "/home/user/projects",
           "134e37f711": "Speicherort",
-          "b589b77997": "Zu einem Verzeichnis navigieren und zum Auswählen auf „Auswählen“ klicken."
+          "b589b77997": "Zu einem Verzeichnis navigieren und auf „Ordner auswählen“ klicken."
         },
         "DeleteWorktreeDialog": {
           "4f6750ca7b": "Arbeitsbereich konnte nicht gelöscht werden",
@@ -10979,7 +10979,7 @@
           "9895ed44de": "Computersteuerung öffnen"
         },
         "BrowserUseEnableSwitch": {
-          "ce4d6f80d8": "Browser-Nutzung durch Agenten aktivieren"
+          "ce4d6f80d8": "Browsersteuerung durch Agenten aktivieren"
         },
         "BrowserUseExamples": {
           "1188e56af4": "Beispiel-Prompt kopieren",
@@ -17157,7 +17157,7 @@
             "clipboardStagingUnavailable": "Die Datei konnte nicht kopiert werden, da der temporäre Speicher von Orca nicht verfügbar ist",
             "revealInFinder": "Im Finder anzeigen",
             "openContainingFolder": "Übergeordneten Ordner öffnen",
-            "revealInFileExplorer": "In File Explorer anzeigen"
+            "revealInFileExplorer": "Im Datei-Explorer anzeigen"
           },
           "FileExplorerToolbar": {
             "d238264654": "Von Git ignorierte Dateien anzeigen",
@@ -17308,7 +17308,7 @@
             "incompleteTaskIndex": "Die Quellcodeverwaltung kann nicht alle Änderungen anzeigen. Vor dem Commit den Umfang der Änderungen reduzieren und die Ansicht aktualisieren.",
             "createPrIntentReviewStaged": "Vorgemerkte Änderungen prüfen und anschließend „PR erstellen“ erneut versuchen.",
             "conflictsSection": "Konflikte",
-            "cc05b2d088": "In File Explorer öffnen",
+            "cc05b2d088": "In der Dateiübersicht öffnen",
             "03194cfff4": "Lokaler Sitzungsstatus, abgeleitet von einem hier geöffneten Konflikt.",
             "27a50fe970": "Konflikte prüfen",
             "f6cb48b6fe": "Mit KI lösen",
@@ -29733,7 +29733,7 @@
       "windowsGitWorktrees": "Git for Windows hat einige Worktrees des Projekts registriert. Git auf dem WSL-Host kann diese Einträge nicht verwenden. Wähle „Reparieren“, um die Worktrees auf Linux-Pfade umzustellen. Worktrees, die sich nicht reparieren lassen, werden namentlich aufgeführt.",
       "windowsGitDir": "Der Git-Ordner ist über einen Windows-Pfad verknüpft, dem Git auf dem WSL-Host nicht folgen kann. Git for Windows hat dabei entweder einen Worktree oder einen separaten Git-Ordner eingerichtet. Führe bei einem Worktree im Hauptprojekt in WSL git worktree repair mit dem Ordner des Worktrees als Argument aus. Ersetze bei einem separaten Git-Ordner den Pfad in der .git-Datei durch einen Linux-Pfad. Prüfe es dann erneut.",
       "gitUnreadable": "Orca konnte seine Git-Details nicht rechtzeitig lesen, um sie zu prüfen, daher bleibt es auf diesem Computer. Prüfe es gleich noch einmal.",
-      "mappedDriveUnverifiable": "Orca konnte gerade nicht prüfen, auf welchen Speicherort der Laufwerksbuchstabe verweist. Öffne das Laufwerk im File Explorer, damit Windows es erneut verbindet. Wähle dann „Erneut prüfen“.",
+      "mappedDriveUnverifiable": "Orca konnte gerade nicht prüfen, auf welchen Speicherort der Laufwerksbuchstabe verweist. Öffne das Laufwerk im Datei-Explorer, damit Windows es erneut verbindet. Wähle dann „Erneut prüfen“.",
       "hostPathConflict": "Sein Ordner gehört bereits zu einem anderen Projekt auf dem WSL-Host, daher bleibt es auf diesem Computer. Entferne eines davon und wähle dann „Erneut prüfen“.",
       "movePathDuplicate": "Ein anderes Projekt in diesem Verschiebevorgang verwendet denselben Ordner, daher bleibt es auf diesem Computer. Entferne eines davon und wähle dann „Erneut prüfen“.",
       "savedStateBlocked": "Orca kann einige seiner gespeicherten Daten noch nicht verschieben, daher bleibt es auf diesem Computer.",
