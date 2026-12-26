@@ -4,18 +4,18 @@ import { createStaleMouseTrackingGuard } from './stale-mouse-tracking-guard'
 function pendingProof() {
   let ptyId = 'pty-1'
   const proof = Promise.withResolvers<boolean>()
-  const resetInputModes = vi.fn()
+  const resetMouseReporting = vi.fn()
   const guard = createStaleMouseTrackingGuard({
     getPtyId: () => ptyId,
     mayBeStale: () => true,
     confirmStale: () => proof.promise,
-    resetInputModes,
+    resetMouseReporting,
     now: () => 0
   })
   guard.observeUserInput(true)
   return {
     guard,
-    resetInputModes,
+    resetMouseReporting,
     rebind: (next: string) => {
       ptyId = next
     },
@@ -30,19 +30,19 @@ function pendingProof() {
 it('resets mouse tracking only while the stale proof still holds', async () => {
   const proven = pendingProof()
   await proven.settle(true)
-  expect(proven.resetInputModes).toHaveBeenCalledOnce()
+  expect(proven.resetMouseReporting).toHaveBeenCalledOnce()
 
   const unproven = pendingProof()
   await unproven.settle(false)
-  expect(unproven.resetInputModes).not.toHaveBeenCalled()
+  expect(unproven.resetMouseReporting).not.toHaveBeenCalled()
 
   const typedMeanwhile = pendingProof()
   typedMeanwhile.guard.observeUserInput(false)
   await typedMeanwhile.settle(true)
-  expect(typedMeanwhile.resetInputModes).not.toHaveBeenCalled()
+  expect(typedMeanwhile.resetMouseReporting).not.toHaveBeenCalled()
 
   const reboundMeanwhile = pendingProof()
   reboundMeanwhile.rebind('pty-2')
   await reboundMeanwhile.settle(true)
-  expect(reboundMeanwhile.resetInputModes).not.toHaveBeenCalled()
+  expect(reboundMeanwhile.resetMouseReporting).not.toHaveBeenCalled()
 })

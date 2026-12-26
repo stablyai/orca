@@ -7,7 +7,7 @@ export function createStaleMouseTrackingGuard(deps: {
   /** False when no mouse mode is armed, or when the pane's host cannot prove who armed it. */
   mayBeStale: (ptyId: string) => boolean
   confirmStale: (ptyId: string) => Promise<boolean>
-  resetInputModes: () => void
+  resetMouseReporting: () => void
   now?: () => number
 }): { observeUserInput: (isMouseReport: boolean) => void } {
   const now = deps.now ?? Date.now
@@ -24,7 +24,7 @@ export function createStaleMouseTrackingGuard(deps: {
       deps.getPtyId() === ptyId &&
       deps.mayBeStale(ptyId)
     ) {
-      deps.resetInputModes()
+      deps.resetMouseReporting()
     }
   }
 

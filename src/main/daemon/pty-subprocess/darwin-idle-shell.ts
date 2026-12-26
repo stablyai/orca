@@ -11,16 +11,17 @@ export async function confirmDarwinIdleShell(
 ): Promise<boolean> {
   const tty = readPtsName(proc)
   const rows = tty && isShellProcess(shellPath) ? await readPtyTerminalRows(tty, proc.pid) : null
-  // login(1) wraps the shell as its child.
-  const shell = rows?.find(
-    (row) =>
-      (row.pid === proc.pid || row.ppid === proc.pid) &&
-      basename(commandExecutable(row.command)) === basename(shellPath)
+  const shells = rows?.filter(
+    (row) => basename(commandExecutable(row.command)) === basename(shellPath)
   )
+  // Only login(1) wraps the shell as its child; a shell's own child is a nested one.
+  const shell =
+    shells?.find((row) => row.pid === proc.pid) ?? shells?.find((row) => row.ppid === proc.pid)
   return (
     !!rows &&
     !!shell &&
     shell.tpgid === shell.pid &&
+    !shell.stat.includes('T') &&
     rows.every(
       (row) => row.pid === shell.pid || (row.pgid !== shell.pid && !row.stat.includes('T'))
     )

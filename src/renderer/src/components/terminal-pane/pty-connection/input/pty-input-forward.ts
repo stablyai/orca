@@ -82,9 +82,6 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     ) {
       return
     }
-    if (wasUserInput) {
-      staleMouseTrackingGuard.observeUserInput(isXtermMouseReport(data))
-    }
     const currentPtyId = session.transport.getPtyId()
     // Protocol replies keep the TUI responsive while an account notice blocks typing; user-typed modified F3 shares CPR bytes and stays typing.
     if (!wasUserInput && isTerminalQueryReply(data)) {
@@ -106,6 +103,9 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     if (currentPtyId && isPtyLocked(currentPtyId)) {
       session.clearPendingTerminalInputIntent()
       return
+    }
+    if (wasUserInput) {
+      staleMouseTrackingGuard.observeUserInput(isXtermMouseReport(data))
     }
     if (
       session.isNativeWindowsConpty &&

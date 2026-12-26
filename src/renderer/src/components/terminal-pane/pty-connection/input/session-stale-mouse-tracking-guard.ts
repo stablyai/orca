@@ -1,5 +1,5 @@
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
-import { CONFIRMED_SHELL_MODE_RESET } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { RESET_MOUSE_REPORTING } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { createStaleMouseTrackingGuard } from './stale-mouse-tracking-guard'
@@ -18,6 +18,6 @@ export function createSessionStaleMouseTrackingGuard(
       !isRemoteExecutionHostPtyId(ptyId) &&
       session.isForegroundTrackingAllowed(ptyId),
     confirmStale: (ptyId) => window.api.pty.confirmMouseTrackingStale(ptyId),
-    resetInputModes: () => session.writeInputModeGround(CONFIRMED_SHELL_MODE_RESET)
+    resetMouseReporting: () => session.writeInputModeGround(RESET_MOUSE_REPORTING)
   })
 }
