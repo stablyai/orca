@@ -1,3 +1,5 @@
+import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { standingRefusals } from './account-refusals'
 import {
   getObservedAccountUsage,
   indexAccountUsageObservations
@@ -519,5 +521,60 @@ it.each(['codex', 'claude'] as const)(
     await t.sweep()
     expect(limitHits()).toHaveLength(1)
     expect(limitHits()[0].props).not.toHaveProperty('repeat_account')
+  }
+)
+
+it.each([
+  ['claude', '5 hours', ['5h'], 'session', 300, true],
+  ['claude', 'week', ['7d'], 'weekly', 10080, true],
+  ['claude', 'Fable week', ['fableWeekly'], 'fableWeekly', 10080, true],
+  ['claude', 'Opus or Sonnet week', ['ordinaryWeekly'], 'weekly', 10080, false],
+  ['claude', 'credits', ['credits'], 'weekly', 10080, false],
+  ['claude', 'spend cap only', [], 'monthly', 43200, false],
+  ['claude', 'unnamed', [], 'weekly', 10080, true],
+  ['claude', '5 hours and Fable', ['5h', 'fableWeekly'], 'fableWeekly', 10080, true],
+  ['codex', '5 hours', [300], 'session', 300, true],
+  ['codex', 'week', [10080], 'weekly', 10080, true],
+  ['codex', 'month', [43200], 'monthly', 43200, true],
+  ['codex', 'other duration', [120], 'session', 120, true],
+  ['codex', 'different duration', [120], 'session', 300, false],
+  ['codex', 'credits', ['credits'], 'weekly', 10080, false],
+  ['codex', 'spend cap only', [], 'monthly', 43200, false],
+  ['codex', 'unnamed', [], 'weekly', 10080, false],
+  ['codex', '5 hours and week', [300, 10080], 'weekly', 10080, true],
+  ['codex', 'week and credits', [10080, 'credits'], 'weekly', 10080, false]
+] as const)(
+  'checks %s refusals against the matching meter for %s',
+  (provider, name, scopes, meter, windowMinutes, releases) => {
+    for (const resetsAt of [undefined, UNTIL]) {
+      const blockers = scopes.map((scope) =>
+        typeof scope === 'number'
+          ? { provider, scope: 'window', minutes: scope, resetsAt }
+          : { provider, scope, resetsAt }
+      )
+      const limit = blockers.length ? usageLimitFromBlockers(blockers)! : { resetsAt }
+      const cut = { ...limit, id: 'b', turnEndedAt: NOW - 1 }
+      for (const usedPercent of [10, 50, 99, undefined]) {
+        const reading = makeReading(provider, 'b', {
+          updatedAt: NOW,
+          ...(meter !== 'monthly' && { session: [10, UNTIL], weekly: [10, UNTIL] })
+        })
+        reading[meter] =
+          usedPercent === undefined
+            ? null
+            : { usedPercent, windowMinutes, resetsAt: UNTIL, resetDescription: null }
+        const obs = indexAccountUsageObservations(reading, [])
+        const excluded = standingRefusals(
+          [cut],
+          NOW,
+          provider,
+          { automaticAccountSwitching: true },
+          obs
+        )
+        expect(excluded.has('b'), JSON.stringify({ name, resetsAt, usedPercent })).toBe(
+          !releases || usedPercent === undefined || usedPercent === 99
+        )
+      }
+    }
   }
 )

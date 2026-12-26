@@ -2,7 +2,7 @@ import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-acc
 import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
-import { isRenewed } from '#shared/settings/account-fallback-cooldowns'
+import { cooldownBucketWindow, isRenewed } from '#shared/settings/account-fallback-cooldowns'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
 import { stoppingWindowRecovered } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-verdict'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -34,15 +34,21 @@ export function standingRefusals(
     const fresh =
       r?.status === 'ok' && r.updatedAt > turnEndedAt && r.usageMetadata?.source !== 'live-session'
     const current = fresh && withoutResetWindows(r, now)
-    const blockers =
-      p === 'claude' && !cut.window && !cut.blockers?.length ? bothWindows : cut.blockers
-    if (current && stoppingWindowRecovered({ ...cut, resetsAt, blockers }, current, true)) {
-      continue
+    if (current && !cut.blockers?.length) {
+      const blockers = p === 'claude' && !cut.window ? bothWindows : undefined
+      if (stoppingWindowRecovered({ ...cut, resetsAt, blockers }, current, true)) {
+        continue
+      }
     }
     const payer = codec.hostCooldownPayer(p, id)!
     const { explicit, guessed } = cutMarks(p, payer, cut, now, receipts)
-    const renewed = ([key, end]: [string, number]) => fresh && isRenewed(s, p, key, end, r, now)
-    if (Object.keys(guessed).length || !Object.entries(explicit).every(renewed)) {
+    const recovered = (key: string) => {
+      const bucket = codec.decodeAccountCooldownKey(p, key)?.bucket
+      return current && bucket && (cooldownBucketWindow(current, bucket)?.usedPercent ?? 100) <= 50
+    }
+    const renewed = ([key, end]: [string, number]) =>
+      recovered(key) || (fresh && isRenewed(s, p, key, end, r, now))
+    if (!Object.keys(guessed).every(recovered) || !Object.entries(explicit).every(renewed)) {
       result.add(id)
     }
   }
