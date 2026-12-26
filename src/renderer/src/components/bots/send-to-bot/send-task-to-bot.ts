@@ -1,6 +1,6 @@
 // Send to bot's one step: a new chat with the bot, the task's link and note as its first message, then
 // that chat opened.
-import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { translate } from '@/i18n/i18n'
 import { readHostBots, startBotSession } from '@/lib/bot-catalog'
@@ -8,8 +8,8 @@ import { canTakeTask } from '@/lib/bot-host-views'
 import { botTarget, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { formatBotTaskHandoff } from '../../../../../shared/bots/bot-task-handoff'
 import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
-import { botErrorMessage } from '../bot-presentation'
-import { openReviewedBotChat } from '../bot-session-open'
+import { botErrorMessage } from '../core/bot-presentation'
+import { openReviewedBotChat } from '../chats/bot-session-open'
 import { closeSendTaskToBot, type SendTaskToBotTarget } from './send-task-to-bot-open'
 
 /** Why it wasn't sent, for the picker to show over the kept note; null once the chat has it. */

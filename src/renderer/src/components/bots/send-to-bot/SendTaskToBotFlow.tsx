@@ -1,6 +1,9 @@
 // Send to bot…: pick a bot for a task and, optionally, say what it should do. It starts a new chat with
 // that bot; no workspace is made and the tracker is left alone.
+import { Github, Gitlab } from 'lucide-react'
 import React, { useMemo, useRef, useState } from 'react'
+import { JiraIcon } from '@/components/icons/JiraIcon'
+import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -17,7 +20,11 @@ import { useBots } from '@/lib/bot-catalog'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import { botTaskReference } from '../../../../../shared/bots/bot-task-handoff'
+import {
+  workspaceAttachmentLabel,
+  workspaceAttachmentProviderLabel
+} from '@/lib/workspace/references/worktree-attachment-editing'
+import { botTaskAttachment } from '../../../../../shared/bots/bot-task-handoff'
 import { BOT_TAKE_OVER_GOAL_MAX } from '../../../../../shared/bots/work/bot-take-over'
 import { sortBotsBySidebarOrder } from '../../../../../shared/bots/workspaces/bot-homes'
 import { BotAvatar } from '../avatars/BotAvatar'
@@ -34,6 +41,8 @@ import {
 import { useBotHostLabels } from '../hosts/use-bot-host-label'
 import { sendTaskToBot } from './send-task-to-bot'
 import { closeSendTaskToBot, type SendTaskToBotRequest } from './send-task-to-bot-open'
+
+const TRACKER_LOGOS = { github: Github, gitlab: Gitlab, linear: LinearIcon, jira: JiraIcon }
 
 export function SendTaskToBotFlow({
   request
@@ -62,6 +71,9 @@ export function SendTaskToBotFlow({
   const key = pickedKey ?? (ready.length === 1 ? botRefKey(ready[0]) : null)
   const picked = ready.find((bot) => botRefKey(bot) === key) ?? null
 
+  const attachment = botTaskAttachment(request.task)
+  const Logo = TRACKER_LOGOS[request.task.provider]
+
   const submit = async (): Promise<void> => {
     if (!picked || sending.current) {
       return
@@ -86,8 +98,22 @@ export function SendTaskToBotFlow({
       <DialogContent className="max-w-md sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('bots.sendTask.title', 'Send to bot in a new chat')}</DialogTitle>
-          <DialogDescription className="break-words">
-            {`${botTaskReference(request.task)} | ${request.title}`}
+          <DialogDescription className="flex min-w-0 items-start justify-center gap-2.5 text-left text-sm sm:justify-start">
+            <span
+              role="img"
+              aria-label={workspaceAttachmentProviderLabel(attachment)}
+              className="flex h-5 shrink-0 items-center text-muted-foreground"
+            >
+              <Logo className="size-4" />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="break-words leading-5 text-foreground" title={request.title}>
+                {request.title}
+              </span>
+              <span className="text-xs leading-4 text-muted-foreground">
+                {workspaceAttachmentLabel(attachment)}
+              </span>
+            </span>
           </DialogDescription>
         </DialogHeader>
         <form

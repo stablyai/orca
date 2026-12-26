@@ -1,3 +1,6 @@
+import { parseGitHubIssueOrPRLink } from '../github/repositories/links'
+import type { WorkspaceAttachment } from '../worktree/types'
+
 // The message a bot gets for a task sent from a tracker: its link and the user's note, never the
 // tracker's own prose, which anyone outside could have written.
 type NumberedTask = { url: string; number: number }
@@ -11,12 +14,14 @@ export type BotTask =
 
 const TASK_IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]*-\d+$/
 
-/** How the tracker writes the task: #123, !45 or ABC-123. */
-export function botTaskReference(task: BotTask): string {
+/** The task as a workspace link, so it is named the way links are: Issue #123, MR !45 or ABC-123. */
+export function botTaskAttachment(task: BotTask): WorkspaceAttachment {
   if ('identifier' in task) {
-    return task.identifier
+    return { provider: task.provider, type: 'issue', number: 0, identifier: task.identifier }
   }
-  return `${task.provider === 'gitlab' && task.kind === 'mr' ? '!' : '#'}${task.number}`
+  const type =
+    task.provider === 'gitlab' ? task.kind : (parseGitHubIssueOrPRLink(task.url)?.type ?? 'issue')
+  return { provider: task.provider, type, number: task.number }
 }
 
 function taskUrl(raw: string): URL | null {
