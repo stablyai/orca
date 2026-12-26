@@ -114,7 +114,6 @@ export const TERMINAL_LAUNCHES_API = [
   'listMobileSessionTerminalShellChoices',
   'planAgentPaneLaunch',
   'rememberSavedTerminalLaunchResult',
-  'resolveAgentTerminalCreateOptions',
   'splitTerminal',
   'splitTerminalPane',
   'startWindowTabTerminal'

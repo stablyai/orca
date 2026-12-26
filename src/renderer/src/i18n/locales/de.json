@@ -176,7 +176,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} ist bereits ein Host.",
         "distroStopped": "{{distro}} wurde nach dem Einlesen der Liste gestoppt. Zum Starten „Starten und hinzufügen“ auswählen.",
-        "distroUnverifiable": "WSL hat nicht beantwortet, ob {{distro}} läuft. Aktualisiere die Liste oder füge sie über den Dialog hinzu; sie wird dann bei Bedarf gestartet.",
+        "distroUnverifiable": "WSL hat nicht beantwortet, ob {{distro}} läuft. Aktualisiere die Liste oder füge die Distribution über den Dialog hinzu; sie wird dann bei Bedarf gestartet.",
         "distroListUnavailable": "Windows hat Orca die Liste der installierten WSL-Distributionen nicht geliefert. Versuche es gleich noch einmal.",
         "wsl1": "{{distro}} läuft unter WSL 1, das Orca nicht mehr unterstützt. In einem Terminal unter Windows mit folgendem Befehl auf WSL 2 umstellen: {{command}}",
         "notRegistered": "{{distro}} ist keine installierte WSL-Distribution. In einem Terminal unter Windows {{command}} ausführen, um die installierten Distributionen anzuzeigen, oder die Distribution neu installieren und erneut versuchen.",
@@ -6436,7 +6436,7 @@
               "AssigneesEditor": {
                 "529fec247b": "Wird geladen…",
                 "98914e6b36": "Zugewiesen an:",
-                "94a4e6e4fa": "keine"
+                "94a4e6e4fa": "niemand"
               },
               "Comments": {
                 "fd5cccd138": "Kommentieren",
@@ -6466,7 +6466,7 @@
             }
           },
           "ProjectRoadmap": {
-            "be52f7b6db": "Diese Zeitplanansicht hat kein Datums- oder Iterationsfeld zum Positionieren von Elementen. Daher zeigt Orca sie als Liste an.",
+            "be52f7b6db": "Diese Roadmap-Ansicht hat kein Datums- oder Iterationsfeld zum Positionieren von Elementen. Daher zeigt Orca sie als Liste an.",
             "6405e036e0": "Monat",
             "f2b1cabef7": "Quartal",
             "b6afc6fe45": "Jahr",
@@ -6551,8 +6551,8 @@
           "authorCount_other": "{{count}} Autoren",
           "filterPullRequests": "Pull Requests filtern",
           "filterIssues": "Issues filtern",
-          "filterOrTypeLogin": "Filtern oder Anmeldenamen eingeben...",
-          "filterLabels": "Labels filtern..."
+          "filterOrTypeLogin": "Filtern oder Anmeldenamen eingeben…",
+          "filterLabels": "Labels filtern…"
         },
         "github": {
           "rate": {
@@ -6644,7 +6644,7 @@
               "ee3d2caabd": "Issues",
               "5f79bc76b0": "Zurück zu den Projekten",
               "aac9a4afc6": "In Linear öffnen",
-              "7616c986c6": "{{value0}} Issues öffnen",
+              "7616c986c6": "Issues in {{value0}} öffnen",
               "openInLinear": "{{value0}} in Linear öffnen",
               "93e1f6bfca": "Wird geladen",
               "linearLoginUnreadable": "Die gespeicherten Linear-Anmeldedaten konnten nicht gelesen werden. Linear in den Einstellungen erneut verbinden.",
@@ -6737,7 +6737,7 @@
             "editRecipe": "Rezept bearbeiten",
             "fixWithAgent": "Mit Agent beheben",
             "openAnyway": "Trotzdem öffnen",
-            "openAnywayHint": "„Trotzdem öffnen“ behält diese VM und erstellt den Arbeitsbereich unverändert darauf. „Schließen“ löscht die VM.",
+            "openAnywayHint": "„Trotzdem öffnen“ behält diese VM im aktuellen Zustand und erstellt den Arbeitsbereich darauf. „Schließen“ löscht die VM.",
             "provision": "VM bereitstellen",
             "retryChecks": "Prüfungen wiederholen",
             "title": "Deine VM wird erstellt",
@@ -7988,7 +7988,7 @@
             "apiSpendToday": "heute {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
-            "updating": "{{value0}}/{{value1}} werden aktualisiert",
+            "updating": "Wird aktualisiert {{value0}}/{{value1}}",
             "updatingTooltip": "Updates für entfernte Orca-Server werden ausgeführt",
             "failedTooltip": "Updates für entfernte Orca-Server öffnen, um sie zu prüfen und erneut zu versuchen",
             "updatedTooltip": "Updates für entfernte Orca-Server abgeschlossen",
@@ -8116,8 +8116,8 @@
             "dirtyOfOpen": "{{dirty}} von {{open}}",
             "dirtyEditorBuffers_one": "{{count}} ungespeicherter Editor-Puffer",
             "dirtyEditorBuffers_other": "{{count}} ungespeicherte Editor-Puffer",
-            "openFiles_one": "{{count}} geöffnete Datei",
-            "openFiles_other": "{{count}} geöffnete Dateien",
+            "openFiles_one": "{{count}} geöffneten Datei",
+            "openFiles_other": "{{count}} geöffneten Dateien",
             "activeWorkspace": "Dies ist der aktive Arbeitsbereich",
             "mainWorktreeProtected": "Der Haupt-Worktree ist geschützt",
             "workspaceProtected": "Der Arbeitsbereich ist geschützt",
@@ -10019,7 +10019,7 @@
                 "partial": "Der Host konnte das Beenden des Chats nicht bestätigen. Andere Panels wurden möglicherweise geschlossen; die Verbindung prüfen und erneut versuchen."
               },
               "vm": {
-                "running": "Die Terminals des Arbeitsbereichs wurden beendet, aber seine Maschine konnte nicht in den Ruhezustand versetzt werden und läuft weiterhin."
+                "running": "Die Terminals des Arbeitsbereichs wurden beendet, aber seine Maschine konnte nicht angehalten werden und läuft weiterhin."
               }
             }
           }
@@ -10273,7 +10273,7 @@
           "sshAlreadyExists": "Dieser SSH-Host ist bereits in Orca vorhanden.",
           "advanced": "Erweitert",
           "linkDestination": "Linkziel",
-          "sshTunnel": "SSH-Tunnel wird bereits verwendet",
+          "sshTunnel": "Ich verwende einen SSH-Tunnel",
           "sshTunnelHelp": "Andernfalls verweist dieser Link auf dieses Gerät zurück und kann den anderen Computer nicht identifizieren.",
           "loopbackBlocked": "Die Ausnahme für SSH-Tunnel aktivieren oder einen neuen Link mit der Tailscale- oder LAN-Adresse des anderen Hosts erstellen.",
           "sshConfigPickerLoadFailed": "~/.ssh/config konnte nicht gelesen werden.",
@@ -10301,7 +10301,7 @@
           "identityFileFromConfigHint": "Absichtlich leer gelassen: Orca verwendet alle Schlüssel, die ~/.ssh/config für {{value0}} auflöst. Einen Pfad eingeben, um nur diesen Schlüssel zu verwenden.",
           "sshConfigPickerRetry": "Erneut versuchen",
           "sshConfigPickerResolving": "Wird gelesen…",
-          "pairingHelpShareComputer": "Auf dem anderen Computer unter Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben erstellen.",
+          "pairingHelpShareComputer": "Diesen Link auf dem anderen Computer unter Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben erstellen.",
           "sshImportSynced_one": "{{count}} Host zu Orca hinzugefügt.",
           "sshImportSynced_other": "{{count}} Hosts zu Orca hinzugefügt.",
           "sshConfigPickerInvalidResponse": "Ungültige Host-Antwort aus der SSH-Konfiguration",
@@ -10407,7 +10407,7 @@
           "title": "Worktree-Suche für {{value0}} fehlgeschlagen",
           "retry": "Suche wiederholen",
           "wslStoppedTitle": "WSL-Distribution {{value0}} ist gestoppt",
-          "wslUnverifiableTitle": "Konnte nicht bestätigen, dass die WSL-Distribution {{value0}} läuft",
+          "wslUnverifiableTitle": "Ob die WSL-Distribution {{value0}} läuft, ist unklar",
           "wslRetained": "Angezeigt werden die Worktrees, die Orca bereits kannte. Sie werden aktualisiert, sobald Orca die Distribution laufen sieht.",
           "wslStartAndScan": "Distribution starten und scannen",
           "wslStartAndScanHint": "Klicke auf das Symbol, um die Distribution zu starten und erneut zu scannen.",
@@ -10455,7 +10455,7 @@
           "loading": "WSL-Distributionen werden gesucht…",
           "placeholder": "Distribution auswählen",
           "stoppedHint": "{{value0}} ist gestoppt. Das Hinzufügen startet die Distribution.",
-          "unverifiableHint": "WSL hat nicht gemeldet, ob {{value0}} läuft. Beim Hinzufügen wird sie bei Bedarf gestartet.",
+          "unverifiableHint": "WSL hat nicht gemeldet, ob {{value0}} läuft. Beim Hinzufügen wird die Distribution bei Bedarf gestartet.",
           "addingHint": "Der Orca-Server wird in der Distribution installiert und gestartet. Beim ersten Mal kann dies eine Minute dauern.",
           "adding": "Wird eingerichtet…",
           "startAndAdd": "Starten und hinzufügen",
@@ -10463,8 +10463,8 @@
           "refresh": "Aktualisieren",
           "wsl1Reason": "WSL 1 kann keinen Orca-Host ausführen; konvertieren mit {{command}}",
           "noWsl2Title": "Keine WSL-2-Distributionen gefunden",
-          "noWsl2Install": "Installiere eine in einem Windows-Terminal mit {{command}} und wähle dann Aktualisieren.",
-          "descriptionMoveFromSidebar": "Git, Dateien und Terminals laufen nativ unter Linux. Vorhandene WSL-Projekte bleiben unter Windows, bis du im Projektmenü „Auf … Host verschieben“ wählst.",
+          "noWsl2Install": "Installiere eine in einem Windows-Terminal mit {{command}} und wähle dann „Aktualisieren“.",
+          "descriptionMoveFromSidebar": "Git, Dateien und Terminals laufen nativ unter Linux. Vorhandene WSL-Projekte bleiben unter Windows, bis du im Projektmenü „Auf den …-Host verschieben…“ wählst.",
           "descriptionAutoMove": "Git, Dateien und Terminals laufen nativ unter Linux. Deine WSL-Projekte werden hierher verschoben, sobald ihre Terminals inaktiv sind.",
           "startingDistro": "{{distro}} wird gestartet…"
         },
@@ -15667,14 +15667,14 @@
         "automations": {
           "showButtonDescription": "Die Verknüpfung zu Automatisierungen in der Seitenleiste anzeigen.",
           "howItWorksTitle": "So funktionieren Automatisierungen",
-          "howItWorksDescription": "Agentenläufe planen und ihre Ergebnisse gemeinsam prüfen.",
+          "howItWorksDescription": "Agenten nach Zeitplan ausführen und ihre Ergebnisse gemeinsam prüfen.",
           "defineStepTitle": "Aufgabe beschreiben",
           "defineStepDescription": "Ein Projekt, einen Agenten, einen Prompt und einen Zeitplan auswählen.",
-          "runStepTitle": "Orca startet jeden Durchlauf",
-          "runStepDescription": "Jeder Lauf startet in einem neuen Arbeitsbereich.",
+          "runStepTitle": "Orca startet jede Ausführung",
+          "runStepDescription": "Jede Ausführung startet in einem neuen Arbeitsbereich.",
           "reviewStepTitle": "Ergebnisse prüfen",
-          "reviewStepDescription": "Die letzten Durchläufe prüfen und die Arbeit bei Bedarf fortsetzen.",
-          "openAutomationsDescription": "Zeitpläne erstellen und die letzten Durchläufe prüfen.",
+          "reviewStepDescription": "Die letzten Ausführungen prüfen und die Arbeit bei Bedarf fortsetzen.",
+          "openAutomationsDescription": "Zeitpläne erstellen und die letzten Ausführungen prüfen.",
           "title": "Automatisierungen",
           "description": "Agentenaufgaben planen und festlegen, ob Automatisierungen in der Seitenleiste angezeigt werden.",
           "keywordAutomations": "Automatisierungen",
@@ -16341,7 +16341,7 @@
           "manageShare": "Verwalten",
           "share": "Teilen",
           "serversCaption": "Server",
-          "updatesCount_one": "{{count}} Aktualisierungen verfügbar",
+          "updatesCount_one": "{{count}} Aktualisierung verfügbar",
           "addServer": "Server hinzufügen",
           "pasteAccessLink": "Zugriffslink einfügen",
           "checkForUpdates": "Nach Updates suchen",
@@ -17861,7 +17861,7 @@
                   },
                   "host_off": {
                     "title": "WSL-Host ist ausgeschaltet",
-                    "body": "Orca aktualisiert den Status von {{reviewLabel}} über den WSL-Host dieses Projekts, der ausgeschaltet ist. Verbinde ihn erneut, um zu aktualisieren."
+                    "body": "Orca aktualisiert den Status des {{reviewLabel}}s über den WSL-Host dieses Projekts, der ausgeschaltet ist. Verbinde ihn erneut, um zu aktualisieren."
                   },
                   "not_git": {
                     "title": "Kein Git-Repository",
@@ -17882,7 +17882,7 @@
                 },
                 "needs_force_push": {
                   "title": "Branch erfordert Force Push",
-                  "body": "Prüfe die auseinandergelaufenen Branches und führe dann vor dem Erstellen von {{reviewLabel}} einen Force Push aus."
+                  "body": "Prüfe die auseinandergelaufenen Branches und führe dann vor dem Erstellen eines {{reviewLabel}}s einen Force Push aus."
                 },
                 "auth_required": {
                   "title": "{{provider}} verbinden",
@@ -17979,7 +17979,7 @@
             "8bc2bbc3a0": "Dateiübersicht",
             "9fffaf17c1": "Rechte Seitenleiste ein-/ausblenden ({{value0}})",
             "aiVaultSessionHistory": "Agenten",
-            "folderWorkspaces": "Angehängte Worktrees",
+            "folderWorkspaces": "Zugeordnete Worktrees",
             "parentPrChecks": "PR-Checks",
             "creatingWorkspace": "Verfügbar, sobald der Arbeitsbereich bereit ist",
             "explorer": "Dateiübersicht",
@@ -18132,7 +18132,7 @@
                   "titleUnpublishedForcePushBranch": "Push dieses Branches mit Lease erzwingen und bei Bedarf einen Upstream festlegen.",
                   "titleUnpublishedForcePushCount_one": "Push von {{count}} Branch-Commit mit Lease erzwingen und bei Bedarf einen Upstream festlegen.",
                   "titleUnpublishedForcePushCount_other": "Push von {{count}} Branch-Commits mit Lease erzwingen und bei Bedarf einen Upstream festlegen.",
-                  "rebaseOntoNamedBase": "Rebase auf {{base}}",
+                  "rebaseOntoNamedBase": "Auf {{base}} rebasen",
                   "rebaseCommitOrStashFirst": "Committe oder stashe zuerst die Änderungen",
                   "continueRebase": "Rebase fortsetzen",
                   "titleContinueRebase": "Angehaltenen Rebase fortsetzen",
@@ -18293,8 +18293,8 @@
             "deleteFailed": "„{{name}}“ konnte nicht gelöscht werden.",
             "deleteItems_one": "{{count}} Element löschen?",
             "deleteItems_other": "{{count}} Elemente löschen?",
-            "mixedRecycleBin": "Entfernte Elemente werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
-            "mixedTrash": "Entfernte Elemente werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
+            "mixedRecycleBin": "Elemente auf dem Remote-Host werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
+            "mixedTrash": "Elemente auf dem Remote-Host werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
             "permanentlyDeleteItems_one": "{{count}} Element dauerhaft löschen?",
             "permanentlyDeleteItems_other": "{{count}} Elemente dauerhaft löschen?",
             "recycleBinFailed": "„{{name}}“ konnte nicht in den Papierkorb verschoben werden.",
@@ -18410,7 +18410,7 @@
             "daysAgo": "vor {{value0}} T.",
             "monthsAgo": "vor {{value0}} Mon.",
             "yearsAgo": "vor {{value0}} J.",
-            "userRole": "du",
+            "userRole": "Du",
             "agentRole": "Agent",
             "toolRole": "Werkzeug",
             "systemRole": "System",
@@ -18455,7 +18455,7 @@
             "showDetails": "Details anzeigen",
             "moreSessionActions": "Weitere Sitzungsaktionen",
             "moreActions": "Weitere Aktionen",
-            "userRole": "du",
+            "userRole": "Du",
             "agentRole": "Agent",
             "toolRole": "Werkzeug",
             "systemRole": "System",
@@ -18467,8 +18467,8 @@
             "delete": "Löschen",
             "deleteReasonNonLocalHost": "Nur Sitzungen auf diesem Gerät können gelöscht werden.",
             "deleteReasonHostUpdateRequired": "{{value0}} aktualisieren, um dessen Sitzungen von hier aus zu löschen.",
-            "deleteReasonSyntheticPath": "Diese Sitzung kann nicht aus Orca gelöscht werden.",
-            "deleteReasonUnsupportedAgent": "{{value0}}-Sitzungen können nicht aus Orca gelöscht werden.",
+            "deleteReasonSyntheticPath": "Diese Sitzung kann nicht über Orca gelöscht werden.",
+            "deleteReasonUnsupportedAgent": "{{value0}}-Sitzungen können nicht über Orca gelöscht werden.",
             "resumeInNewNativeChat": "In neuem Chat fortsetzen",
             "resumeInNewCli": "In neuem Terminal fortsetzen",
             "resumeInNewCliTooltipFork": "Eine neue Agentensitzung im Terminal mit einer Kopie dieser Unterhaltung starten.",
@@ -18476,7 +18476,7 @@
           },
           "AiVaultSessionDeleteDialog": {
             "description": "„{{value0}}“ wird gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
-            "remoteDescription": "„{{value0}}“ wird von {{value2}} gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
+            "remoteDescription": "„{{value0}}“ wird auf {{value2}} gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
             "confirm": "Löschen"
           },
           "GitHistoryCommitFiles": {
@@ -18499,7 +18499,7 @@
                 "fastForwardOnlyDescription": "Nur pullen, wenn kein Merge oder Rebase nötig ist.",
                 "title": "Pull erfordert eine Strategie",
                 "diverged": "Auseinanderentwickelt",
-                "body": "Dieser Branch enthält lokale und entfernte Commits. Einen der Befehle in diesem Worktree oder auf dem SSH-Host ausführen und anschließend Pull oder Synchronisieren erneut versuchen.",
+                "body": "Dieser Branch enthält lokale und entfernte Commits. Einen der Befehle in diesem Worktree oder auf dem SSH-Host ausführen und anschließend „Pullen“ oder „Synchronisieren“ erneut versuchen.",
                 "copyAria": "Befehl für die Pull-Strategie {{value0}} kopieren",
                 "copied": "Kopiert",
                 "copyCommand": "Befehl kopieren"
@@ -18677,7 +18677,7 @@
             "moreItems_other": "+{{count}} weitere"
           },
           "CreatePullRequest": {
-            "createInProgress": "PR wird erstellt...",
+            "createInProgress": "Wird erstellt…",
             "workspaceHostUnresolved": "Der Host des Arbeitsbereichs konnte nicht ermittelt werden. Den Arbeitsbereich aktualisieren und erneut versuchen.",
             "branchDiscoveryFailed": "Branch-Erkennung fehlgeschlagen."
           }
@@ -21827,7 +21827,7 @@
         "automationPageParts": {
           "nextRunDue": "Fällig",
           "never": "Nie",
-          "now": "gerade eben",
+          "now": "jetzt",
           "runStatusPending": "In der Warteschlange",
           "runStatusDispatching": "Wird gestartet",
           "runStatusDispatched": "Gestartet",
@@ -21895,7 +21895,7 @@
           "remoteServerNotReady": "Der ausgewählte entfernte Server ist noch nicht bereit, Automatisierungen auszuführen."
         },
         "launchSettings": {
-          "needsFreshSession": "Agent-Starteinstellungen erfordern für jeden Durchlauf eine neue Sitzung."
+          "needsFreshSession": "Agent-Starteinstellungen erfordern bei jeder Ausführung eine neue Sitzung."
         },
         "runNotFound": {
           "crumbRun": "Ausführung nicht gefunden",
@@ -22103,7 +22103,7 @@
       },
       "rightSidebar": {
         "FolderWorkspaceWorktreesPanel": {
-          "unavailable": "Angehängte Worktrees werden nur für Ordner-Arbeitsbereiche angezeigt.",
+          "unavailable": "Zugeordnete Worktrees werden nur für Ordner-Arbeitsbereiche angezeigt.",
           "emptyTitle": "Noch keine zugeordneten Worktrees",
           "emptyCopy": "Aus diesem Arbeitsbereich erstellte Worktrees werden hier angezeigt.",
           "attachedCount_one": "{{count}} zugeordneter Worktree",
@@ -22744,7 +22744,7 @@
         "permission": "Aufmerksamkeit erforderlich"
       },
       "issueComments": {
-        "you": "du"
+        "you": "Du"
       },
       "ZoomOverlay": {
         "uiZoom": "Oberflächenzoom",
@@ -25353,7 +25353,7 @@
         "addSecret": "Hinzufügen…",
         "noSecret": "Keines",
         "sampleCall": "Beispielaufruf",
-        "sampleNote": "Startet einen echten Lauf",
+        "sampleNote": "Startet eine echte Ausführung",
         "send": "Senden"
       },
       "automationSaved": {
@@ -27325,7 +27325,7 @@
     },
     "settingsTooltip": "Dashboard-Einstellungen",
     "card": {
-      "you": "du",
+      "you": "Du",
       "time": {
         "justNow": "Gerade eben",
         "minutes": "{{count}} Min.",
@@ -27600,9 +27600,9 @@
     "recentValidationFailed": "Zuletzt verwendete Dateien konnten nicht überprüft werden: {{error}}",
     "installRipgrepOnRemote": "<code>ripgrep</code> auf dem Remote-Host installieren, um Dateien schnell unter Beachtung der .gitignore-Regeln aufzulisten:",
     "scanTooLarge": "Suchlauf für „Schnellöffnen“ zu umfangreich ({{reason}}).",
-    "goToFileOrSymbolPlaceholder": "Zu Datei wechseln (oder #Symbol)...",
+    "goToFileOrSymbolPlaceholder": "Zu Datei wechseln (oder #Symbol)…",
     "workspaceSymbolsPrompt": "Mindestens 2 Zeichen nach # eingeben, um Symbole im Arbeitsbereich zu suchen.",
-    "workspaceSymbolsLoading": "Symbole werden gesucht...",
+    "workspaceSymbolsLoading": "Symbole werden gesucht…",
     "workspaceSymbolsEmpty": "Keine passenden Symbole."
   },
   "checksPanel": {
@@ -27687,11 +27687,11 @@
       "rejected": "{{providerName}} hat den {{reviewLabel}} abgelehnt. Den Basis-Branch und den Branch-Status prüfen und erneut versuchen.",
       "repositoryNotFound": "{{providerName}} konnte das Repository nicht finden. Prüfen, ob die Zugangsdaten Schreibzugriff darauf gewähren.",
       "createFailed": "{{providerName}} konnte den {{reviewLabel}} nicht erstellen. In Kürze erneut versuchen.",
-      "unsupportedProvider": "Zum Erstellen von {{reviewLabel}} ist ein bei {{providerName}} gehostetes Remote erforderlich.",
+      "unsupportedProvider": "Zum Erstellen eines {{reviewLabel}}s ist ein bei {{providerName}} gehostetes Remote erforderlich.",
       "providerNotSupported": "Das Erstellen von Reviews für diesen Anbieter wird noch nicht unterstützt.",
       "existingReview": "Für diesen Branch gibt es bereits einen {{reviewLabel}}.",
       "creationUnconfirmed": "{{shortLabel}} wurde möglicherweise erstellt. Der Review-Status des Branches wird aktualisiert…",
-      "withDetail": "Erstellen von {{shortLabel}} fehlgeschlagen: {{detail}}",
+      "withDetail": "{{shortLabel}} konnte nicht erstellt werden: {{detail}}",
       "pushFailed": "Push fehlgeschlagen. Den Push-Fehler beheben und erneut versuchen.",
       "stacked": {
         "stackGithubOnly": "Das Erstellen von Pull Requests in einem Stack ist nur für GitHub-Repositorys verfügbar.",
@@ -30838,7 +30838,7 @@
       "agentNoCompletion": "Der Agent der Automatisierung hat keinen Abschluss gemeldet.",
       "agentInterrupted": "Der Agent wurde unterbrochen, bevor er diese Ausführung abgeschlossen hat.",
       "watchTimedOut": "Orca hat die Überwachung dieser Ausführung nach 6 Stunden ohne Abschlusssignal beendet.",
-      "wslDistroStopped": "Die WSL-Distribution {{distro}} ist gestoppt, daher hat dieser geplante Lauf sie nicht gestartet. Starte die Distribution oder nutze „Jetzt ausführen“; spätere Läufe finden statt, solange sie läuft.",
+      "wslDistroStopped": "Die WSL-Distribution {{distro}} ist gestoppt, daher hat diese geplante Ausführung sie nicht gestartet. Starte die Distribution oder nutze „Jetzt ausführen“; spätere Ausführungen finden statt, solange sie läuft.",
       "wslBridgeOffline": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca. Falls {{distro}} WSL 1 verwendet, konvertiere es zuerst: {{command}}",
       "wslBridgeOfflineDrive": "Über {{distro}} geöffnete Projekte auf Windows-Laufwerken sind offline. Öffne sie unter ihrem Windows-Laufwerkspfad oder entferne sie aus Orca.",
       "projectSetupState": {
@@ -30857,16 +30857,16 @@
         "signIn": "Der Agent wartet darauf, dass du dich anmeldest.",
         "prompt": "Der Agent wurde an einer Abfrage angehalten, die deine Antwort braucht."
       },
-      "botsOff": "Bots sind in den Einstellungen ausgeschaltet, daher hat Orca diesen Lauf übersprungen.",
+      "botsOff": "Bots sind in den Einstellungen ausgeschaltet, daher hat Orca diese Ausführung übersprungen.",
       "botsOffByTeam": "Bots sind vom Team ausgeschaltet, daher hat Orca diese Ausführung übersprungen.",
       "botMissing": "Der Bot, als der diese Automatisierung läuft, existiert nicht mehr.",
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
-      "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen.",
-      "earlierRunQueued": "Ein früherer geplanter Lauf wartete noch auf seinen Start, daher hat Orca diesen übersprungen.",
+      "botPaused": "{{bot}} ist pausiert, daher hat Orca diese Ausführung übersprungen.",
+      "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorabprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
-      "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
+      "chatDidNotTakeRun": "Der Chat des Agenten hat diese Ausführung nicht innerhalb von {{seconds}} s übernommen.",
       "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet.",
       "runCancelled": "Abgebrochen, bevor Orca das Ende dieses Laufs gesehen hat.",
       "agentDidNotReceiveQueuedPrompt": "{{agent}} hat diesen eingereihten Prompt nicht erhalten. Öffne den Chat, bevor du es erneut ausführst.",
@@ -30932,7 +30932,7 @@
       "deletedBot": "Gelöschter Bot",
       "fieldLabel": "Bot oder Projekt",
       "fieldPlaceholder": "Bot oder Projekt auswählen",
-      "search": "Bots und Projekte durchsuchen...",
+      "search": "Bots und Projekte durchsuchen…",
       "searchEmpty": "Keine Bots oder Projekte entsprechen deiner Suche.",
       "resultsToLinear": "Ein Linear-Issue",
       "resultsToLinearNeedsLinear": "Ein Linear-Issue (zuerst Linear verbinden)",
@@ -33658,7 +33658,7 @@
       "sample": {
         "send": "Beispielaufruf senden",
         "sent": "Beispielaufruf gesendet",
-        "note": "Ein Beispielaufruf startet einen echten Lauf."
+        "note": "Ein Beispielaufruf startet eine echte Ausführung."
       },
       "rotate": {
         "open": "Schlüssel rotieren…",
@@ -33750,10 +33750,10 @@
         "cancelled": "Abgebrochen",
         "cancelledDetail": "zuerst pausiert, rotiert oder gelöscht",
         "waiting": "Wartend",
-        "waitingDetail": "wegen des stündlichen Lauflimits",
+        "waitingDetail": "wegen des stündlichen Ausführungslimits",
         "started": "Gestartet",
         "folded": "Zusammengefasst",
-        "foldedDetail": "gezählt, keine Aufrufdaten im Lauf",
+        "foldedDetail": "gezählt, keine Aufrufdaten in der Ausführung",
         "refusedOne": "Abgelehnt",
         "missed": "Übersprungen",
         "missedDetail": "außerhalb der Nachholfrist der Automatisierung",
@@ -33762,9 +33762,9 @@
         "failed": "Fehlgeschlagen",
         "unverifiable": "Nicht überprüfbar",
         "unverifiableDetail": "Der Computer von {{bot}} ist nicht erreichbar",
-        "run": "Lauf #{{number}}",
+        "run": "Ausführung #{{number}}",
         "chat": "Chat",
-        "runIn": "Lauf #{{number}} in {{place}}"
+        "runIn": "Ausführung #{{number}} in {{place}}"
       },
       "where": {
         "is": "ist {{values}}",
@@ -34897,7 +34897,7 @@
       "askedYou": "{{bot}} hat dich gefragt",
       "accessAsked": "{{person}} möchte {{bot}} nutzen",
       "webhookNeedsLook": "Der Webhook von {{bot}} braucht deine Aufmerksamkeit",
-      "webhookRefusals": "„{{automation}}“ hat in den letzten 10 Minuten {{refused}} Aufrufe abgelehnt. Wenn du sie nicht erwartest, pausiere es.",
+      "webhookRefusals": "„{{automation}}“ hat in den letzten 10 Minuten {{refused}} Aufrufe abgelehnt. Wenn du sie nicht erwartest, pausiere die Automatisierung.",
       "webhookHourlyCap": "„{{automation}}“ hat die Grenze von {{limit}} Läufen pro Stunde erreicht; weitere Aufrufe warten. Pausiere es, um sie zu stoppen.",
       "notDelivered": "„{{automation}}“ konnte das Ergebnis nicht zustellen."
     },
@@ -36133,7 +36133,7 @@
       "failed": "Der Chat konnte nicht gelöscht werden",
       "undone": "Dies kann nicht rückgängig gemacht werden.",
       "title": "Diesen Chat löschen?",
-      "descriptionHost": "Dieser Chat wird von {{host}} entfernt. Das lässt sich nicht rückgängig machen.",
+      "descriptionHost": "Entfernt diesen Chat von {{host}}. Das lässt sich nicht rückgängig machen.",
       "action": "Löschen",
       "groupRoom": "Der Chat eines Gruppenraums kann nicht gelöscht werden",
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",

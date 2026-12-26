@@ -109,15 +109,18 @@ it('shows arriving tabs to connected windows at once, starts no shell, and keeps
     }
   }
   await expect(
-    runtime.orcadMigration.importStayedTabs({ ...request, worktreeId: 'app::/not/listed' })
+    runtime.parts.hostMoves.orcadMigration.importStayedTabs({
+      ...request,
+      worktreeId: 'app::/not/listed'
+    })
   ).rejects.toThrow()
   const flush = vi.spyOn(store, 'flushPendingOrThrowAsync')
-  await expect(runtime.orcadMigration.importStayedTabs(request)).resolves.toEqual({
+  await expect(runtime.parts.hostMoves.orcadMigration.importStayedTabs(request)).resolves.toEqual({
     state: 'imported',
     notTaken: []
   })
   // After a lost answer, or a flush that failed.
-  await expect(runtime.orcadMigration.importStayedTabs(request)).resolves.toEqual({
+  await expect(runtime.parts.hostMoves.orcadMigration.importStayedTabs(request)).resolves.toEqual({
     state: 'already-imported',
     notTaken: []
   })

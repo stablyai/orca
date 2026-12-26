@@ -20,34 +20,33 @@ function frame(rows: string[]): string {
   return `\x1b[H\x1b[2J${lines}\x1b[2;3H`
 }
 
-class VibeComposerRuntime extends OrcaRuntimeService {
-  async show(ptyId: string, screen?: string): Promise<void> {
-    this.registerPty(ptyId, 'synthetic-folder')
-    this.parts.records.ptysById.get(ptyId)!.launchAgent = 'mistral-vibe'
-    if (screen !== undefined) {
-      this.onPtyData(ptyId, screen, 1)
-      await this.parts.screens.headlessTerminals.get(ptyId)!.writeChain
-    } else {
-      this.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 1, generation: 'continued' })
-    }
-  }
+const runtime = new OrcaRuntimeService(null)
 
-  deliveryHold(ptyId: string) {
-    return evaluatePtyDeliveryHold({
-      ptyId,
-      facts: this.terminalRunFacts,
-      state: this.parts.screens.terminalScreens.wholeModel(ptyId),
-      hydrationPending: false,
-      agent: 'mistral-vibe',
-      providerHasDraft: this.parts.input.unsentComposerText.providerScreenHasDraft(
-        ptyId,
-        'mistral-vibe'
-      )
-    })
+async function show(ptyId: string, screen?: string): Promise<void> {
+  runtime.registerPty(ptyId, 'synthetic-folder')
+  runtime.parts.records.ptysById.get(ptyId)!.launchAgent = 'mistral-vibe'
+  if (screen !== undefined) {
+    runtime.onPtyData(ptyId, screen, 1)
+    await runtime.parts.screens.headlessTerminals.get(ptyId)!.writeChain
+  } else {
+    runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 1, generation: 'continued' })
   }
 }
 
-const runtime = new VibeComposerRuntime(null)
+function deliveryHold(ptyId: string) {
+  return evaluatePtyDeliveryHold({
+    ptyId,
+    facts: runtime.terminalRunFacts,
+    state: runtime.parts.screens.terminalScreens.wholeModel(ptyId),
+    hydrationPending: false,
+    agent: 'mistral-vibe',
+    providerHasDraft: runtime.parts.input.unsentComposerText.providerScreenHasDraft(
+      ptyId,
+      'mistral-vibe'
+    )
+  })
+}
+
 const shown: string[] = []
 afterEach(() => {
   for (const ptyId of shown.splice(0)) {
@@ -73,10 +72,10 @@ it('preserves Vibe unsent text across live and restored screens without treating
     for (const restored of [false, true]) {
       const ptyId = `${restored ? 'restored' : 'live'}-${name}`
       providerFrames.set(ptyId, frame(rows))
-      await runtime.show(ptyId, restored ? undefined : frame(rows))
+      await show(ptyId, restored ? undefined : frame(rows))
       shown.push(ptyId)
-      results.push([ptyId, await runtime.readUnsentText(ptyId)])
-      if (runtime.deliveryHold(ptyId) === 'draft') {
+      results.push([ptyId, await runtime.parts.input.readUnsentText(ptyId)])
+      if (deliveryHold(ptyId) === 'draft') {
         held.push(ptyId)
       }
     }
@@ -99,11 +98,11 @@ it('preserves Vibe unsent text across live and restored screens without treating
     'live-pasted',
     'restored-pasted'
   ])
-  await runtime.show('mid-frame', `${frame(screens.typed)}\x1b[?2026h`)
-  await runtime.show('unreadable')
+  await show('mid-frame', `${frame(screens.typed)}\x1b[?2026h`)
+  await show('unreadable')
   shown.push('mid-frame', 'unreadable')
-  expect(await runtime.readUnsentText('mid-frame')).toBeNull()
-  expect(await runtime.readUnsentText('unreadable')).toBeNull()
+  expect(await runtime.parts.input.readUnsentText('mid-frame')).toBeNull()
+  expect(await runtime.parts.input.readUnsentText('unreadable')).toBeNull()
   expect(
     providerScreenHoldsUnsentText({ lines: [], draft: 'dim suggestion' }, 'mistral-vibe', false)
   ).toBeNull()
