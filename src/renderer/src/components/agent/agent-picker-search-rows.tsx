@@ -18,6 +18,7 @@ import {
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { isNativeChatModelCreditMultiplier } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
 export type AgentPickerChoice = {
@@ -234,20 +235,21 @@ function duplicateResultDetails(
   for (const setup of results) {
     counts.set(key(setup), (counts.get(key(setup)) ?? 0) + 1)
   }
-  return new Map(
-    results
-      .filter((setup) => (counts.get(key(setup)) ?? 0) > 1)
-      .map((setup) => {
-        const rawDescription = setup.model.description?.trim()
-        const description =
-          setup.entry.agent === 'claude'
-            ? translateClaudeBuiltinModelDescription(setup.model.id, rawDescription, t)
-            : setup.entry.agent === 'grok'
-              ? translateGrokBuiltinModelDescription(setup.model.id, rawDescription, t)
-              : rawDescription
-        return [setup, description || setup.model.id]
-      })
-  )
+  const details = new Map<AgentPickerSetup, string>()
+  for (const setup of results) {
+    const rawDescription = setup.model.description?.trim()
+    if ((counts.get(key(setup)) ?? 0) <= 1 && !isNativeChatModelCreditMultiplier(rawDescription)) {
+      continue
+    }
+    const description =
+      setup.entry.agent === 'claude'
+        ? translateClaudeBuiltinModelDescription(setup.model.id, rawDescription, t)
+        : setup.entry.agent === 'grok'
+          ? translateGrokBuiltinModelDescription(setup.model.id, rawDescription, t)
+          : rawDescription
+    details.set(setup, description || setup.model.id)
+  }
+  return details
 }
 
 /** The full-width rows under the card (ArrowUp from the first goes back to the search), or over

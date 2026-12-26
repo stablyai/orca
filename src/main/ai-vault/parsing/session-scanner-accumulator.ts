@@ -144,6 +144,10 @@ export function finalizeSession(
     modifiedAt: accumulator.modifiedAt,
     messageCount: accumulator.messageCount,
     totalTokens: accumulator.totalTokens,
+    ...(accumulator.creditsSpent !== undefined ? { creditsSpent: accumulator.creditsSpent } : {}),
+    ...(accumulator.lastResponseTokens !== undefined
+      ? { lastResponseTokens: accumulator.lastResponseTokens }
+      : {}),
     previewMessages: accumulator.previewMessages,
     ...(accumulator.previewMessagesTruncated ? { previewMessagesTruncated: true } : {}),
     ...(accumulator.antigravityOpeningPrompt

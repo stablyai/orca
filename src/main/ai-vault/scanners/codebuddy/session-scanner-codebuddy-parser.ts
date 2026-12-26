@@ -28,6 +28,7 @@ export type CodebuddySessionParseState = {
   accumulator: ReturnType<typeof createAccumulator>
   aiTitle: string | null
   firstUserTitle: string | null
+  latestResponseKey: string | null
 }
 
 export function createCodebuddySessionParseState(
@@ -42,7 +43,8 @@ export function createCodebuddySessionParseState(
       messages
     }),
     aiTitle: null,
-    firstUserTitle: null
+    firstUserTitle: null,
+    latestResponseKey: null
   }
 }
 
@@ -55,7 +57,8 @@ export function cloneCodebuddySessionParseState(
       previewMessages: [...state.accumulator.previewMessages]
     },
     aiTitle: state.aiTitle,
-    firstUserTitle: state.firstUserTitle
+    firstUserTitle: state.firstUserTitle,
+    latestResponseKey: state.latestResponseKey
   }
 }
 
@@ -108,6 +111,16 @@ export function consumeCodebuddySessionLine(state: CodebuddySessionParseState, l
     return
   }
 
+  if (record.type === 'credit-usage') {
+    const providerData = asRecord(record.providerData)
+    const key = usageRequestKey(providerData)
+    const credit = finiteNonNegative(providerData?.credit)
+    if (key && key === state.latestResponseKey && credit !== undefined) {
+      accumulator.creditsSpent = credit
+    }
+    return
+  }
+
   if (record.type !== 'message') {
     return
   }
@@ -133,11 +146,33 @@ export function consumeCodebuddySessionLine(state: CodebuddySessionParseState, l
   }
   if (role === 'assistant') {
     addSessionText(accumulator, { role: 'assistant', text, timestamp: record.timestamp })
-    const model = extractString(asRecord(record.providerData)?.model)
+    const providerData = asRecord(record.providerData)
+    const model = extractString(providerData?.model)
     if (model) {
       accumulator.model = model
     }
+    const rawUsage = asRecord(providerData?.rawUsage)
+    const usage = asRecord(record.usage)
+    const responseTokens =
+      finiteNonNegative(rawUsage?.total_tokens) ?? finiteNonNegative(usage?.totalTokens)
+    state.latestResponseKey = usageRequestKey(providerData)
+    accumulator.lastResponseTokens = responseTokens
+    accumulator.creditsSpent =
+      finiteNonNegative(rawUsage?.credit) ?? finiteNonNegative(providerData?.credit)
+    if (responseTokens !== undefined) {
+      accumulator.totalTokens += responseTokens
+    }
   }
+}
+
+function usageRequestKey(providerData: Record<string, unknown> | null): string | null {
+  return (
+    extractString(providerData?.conversationRequestId) ?? extractString(providerData?.requestId)
+  )
+}
+
+function finiteNonNegative(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
 export function finalizeCodebuddySessionParseState(
