@@ -295,6 +295,11 @@ export function NativeChatQueuedMessageList({
                       steerHeld={steerHeld || usageLimitHoldsCard(limitHeld, card, retrySwitches)}
                       hideSwitchBadge={hideSwitchBadge}
                       pending={controller.pending(card.messageId)}
+                      stopCommands={
+                        controller.commandStop?.messageId === card.messageId
+                          ? { stop: controller.commandStop, refocusAfter }
+                          : undefined
+                      }
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
                       onDelete={() => refocusAfter(controller.remove(card.messageId))}
                       onEdit={

@@ -17,13 +17,14 @@ export function SpinnerFrame({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <span
-      ref={observeSpinner}
-      onAnimationStart={handleSpinnerAnimationStart}
-      aria-hidden="true"
-      className={cn('loading-spinner inline-flex shrink-0', className)}
-    >
-      {children}
+    <span aria-hidden="true" className={cn('spinner-layer-bounds inline-flex shrink-0', className)}>
+      <span
+        ref={observeSpinner}
+        onAnimationStart={handleSpinnerAnimationStart}
+        className="loading-spinner flex size-full"
+      >
+        {children}
+      </span>
     </span>
   )
 }

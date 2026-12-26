@@ -37,6 +37,7 @@ import {
   listResult,
   PROVIDER_SESSION
 } from './structured-session-ownership.test-support'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 
 // The host is process-wide: a shared test runner must not hand this partial one to the next file.
 afterEach(() => setStructuredAgentSessionHost(null))
@@ -437,7 +438,7 @@ it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host 
   }
 
   // Empty canonical row must not shadow a variant-spelling taskFolderRoot.
-  const variantMeta = {
+  const variantMeta: Record<string, WorktreeMeta> = {
     [nfcId]: baseMeta,
     [nfdId]: { ...baseMeta, taskFolderRoot: '/tasks/cafe-root' }
   }
@@ -457,7 +458,9 @@ it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host 
   ).toBe('/tasks/cafe-root')
 
   // Legacy hostless taskFolderRoot across multi-host repo twins must fail closed (throw), not drop taskFolderRoot.
-  const hostlessTaskMeta = { [nfcId]: { ...baseMeta, taskFolderRoot: '/tasks/shared-root' } }
+  const hostlessTaskMeta: Record<string, WorktreeMeta> = {
+    [nfcId]: { ...baseMeta, taskFolderRoot: '/tasks/shared-root' }
+  }
   const twinStore = partialRuntimeStore({
     getRepos: () => [localRepo, sshTwin],
     getAllWorktreeMeta: () => hostlessTaskMeta,
