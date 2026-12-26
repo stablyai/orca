@@ -1,4 +1,4 @@
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -172,7 +172,7 @@ export function TerminalPane({
               <p id="default-shell-help" className="text-xs text-muted-foreground">
                 {t(
                   'auto.components.settings.TerminalPane.59573d0b33',
-                  'Enter a shell name on PATH or an executable path. Orca starts it as a login shell.'
+                  'Enter a name on PATH or an executable path. Orca launches a login shell.'
                 )}
               </p>
               {shellValidationError ? (

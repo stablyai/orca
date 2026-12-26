@@ -9,7 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -100,7 +100,7 @@ export function RemoteWorkspaceDirectorySetting({
       )}
       description={t(
         'auto.components.settings.GeneralWorkspaceSettingsSection.a246f5ce6f',
-        'Root directory where workspace folders are created.'
+        'Where Orca creates workspace folders.'
       )}
       keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.folder)}
       className="space-y-2 py-3"
@@ -142,7 +142,7 @@ export function RemoteWorkspaceDirectorySetting({
           ? getHostSettingUnsupportedNote(hostLabel, t)
           : t(
               'auto.components.settings.WorkspaceDirectorySetting.6f7a8b9cad',
-              'Use a relative path (e.g. .orca/worktrees) for a per-project location, or an absolute path for one shared folder.'
+              'Use a relative path like .orca/worktrees per project or an absolute path for a shared folder.'
             )}
       </p>
     </SearchableSetting>

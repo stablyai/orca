@@ -3,7 +3,11 @@ import type { BrowserWindow } from 'electron'
 const LOAD_TIMEOUT_MS = 30_000
 
 /** Resolves once the page settles; only a main-frame load failure rejects. */
-export async function loadOffscreenPageUrl(win: BrowserWindow, url: string): Promise<void> {
+export async function loadOffscreenPageUrl(
+  win: BrowserWindow,
+  url: string,
+  httpReferrer?: Electron.Referrer
+): Promise<void> {
   const wc = win.webContents
   await new Promise<void>((resolve, reject) => {
     let settled = false
@@ -66,7 +70,7 @@ export async function loadOffscreenPageUrl(win: BrowserWindow, url: string): Pro
     wc.on('did-finish-load', onFinish)
     wc.on('did-fail-load', onFail)
     wc.once('destroyed', onDestroyed)
-    void wc.loadURL(url).catch(() => {
+    void (httpReferrer ? wc.loadURL(url, { httpReferrer }) : wc.loadURL(url)).catch(() => {
       // loadURL rejects on aborted navigations; did-fail-load handles the rest.
     })
   })

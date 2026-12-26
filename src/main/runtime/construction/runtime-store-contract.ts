@@ -1,33 +1,57 @@
 import type { Store } from '../../persistence/loading-store/store'
+import type { StoreParts } from '../../persistence/loading-store/store-parts'
+import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
+type StorePart<Name extends keyof StoreParts> = Partial<
+  Pick<StoreParts[Name], keyof StoreParts[Name]>
+>
+
+export type RuntimeStoreParts = {
+  sessionSnapshots?: StorePart<'sessionSnapshots'>
+  ptyBindings?: StorePart<'ptyBindings'>
+  remoteLayoutSnapshots?: StorePart<'remoteLayoutSnapshots'>
+  sessions?: StorePart<'sessions'>
+  orcadCatalogImports?: StorePart<'orcadCatalogImports'>
+  orcadBlobInstalls?: StorePart<'orcadBlobInstalls'>
+  orcadStayedTabs?: StorePart<'orcadStayedTabs'>
+  layoutCommands?: StorePart<'layoutCommands'>
+  sparsePresets?: StorePart<'sparsePresets'>
+  bots?: StorePart<'bots'>
+  metadata?: StorePart<'metadata'>
+  projects?: StorePart<'projects'>
+  mobileTabSelections?: StorePart<'mobileTabSelections'>
+}
+
 export type RuntimeStore = {
+  parts?: RuntimeStoreParts
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
+  getSshTarget?: Store['getSshTarget']
   getRepo: Store['getRepo']
   getRepoForHost?: Store['getRepoForHost']
   getRepoRegistrations?: Store['getRepoRegistrations']
   addRepo: Store['addRepo']
   updateRepo: Store['updateRepo']
-  addRetiredWorktreeName?: Store['addRetiredWorktreeName']
+  addRetiredWorktreeName: Store['addRetiredWorktreeName']
   mergeRetiredWorktreeNames?: Store['mergeRetiredWorktreeNames']
   getRetiredWorktreeNameRegistry?: Store['getRetiredWorktreeNameRegistry']
   getRetiredWorktreeNameRegistryForNamespace?: Store['getRetiredWorktreeNameRegistryForNamespace']
-  getProjects?: Store['getProjects']
-  updateProject?: Store['updateProject']
-  getProjectHostSetups?: Store['getProjectHostSetups']
-  createProjectHostSetup?: Store['createProjectHostSetup']
-  updateProjectHostSetup?: Store['updateProjectHostSetup']
-  deleteProjectHostSetup?: Store['deleteProjectHostSetup']
-  getProjectGroups?: Store['getProjectGroups']
-  createProjectGroup?: Store['createProjectGroup']
-  updateProjectGroup?: Store['updateProjectGroup']
-  updateProjectGroups?: Store['updateProjectGroups']
-  setProjectGroupParents?: Store['setProjectGroupParents']
-  deleteProjectGroup?: Store['deleteProjectGroup']
-  moveProjectToGroup?: Store['moveProjectToGroup']
-  getProjectGroup?: Store['getProjectGroup']
+  getProjects: Store['getProjects']
+  updateProject: Store['updateProject']
+  getProjectHostSetups: Store['getProjectHostSetups']
+  createProjectHostSetup: Store['createProjectHostSetup']
+  updateProjectHostSetup: Store['updateProjectHostSetup']
+  deleteProjectHostSetup: Store['deleteProjectHostSetup']
+  getProjectGroups: Store['getProjectGroups']
+  createProjectGroup: Store['createProjectGroup']
+  updateProjectGroup: Store['updateProjectGroup']
+  updateProjectGroups: Store['updateProjectGroups']
+  setProjectGroupParents: Store['setProjectGroupParents']
+  deleteProjectGroup: Store['deleteProjectGroup']
+  moveProjectToGroup: Store['moveProjectToGroup']
+  getProjectGroup: Store['getProjectGroup']
   getFolderWorkspace?: Store['getFolderWorkspace']
   getFolderWorkspaces?: Store['getFolderWorkspaces']
   createFolderWorkspace?: Store['createFolderWorkspace']
@@ -73,48 +97,17 @@ export type RuntimeStore = {
   onWorkspaceSessionOperationEnded?: Store['onWorkspaceSessionOperationEnded']
   onStateWritten?: Store['onStateWritten']
   onWorktreeMetaWritten?: Store['onWorktreeMetaWritten']
-  setWorkspaceSession?: Store['setWorkspaceSession']
-  patchWorkspaceSession?: Store['patchWorkspaceSession']
-  retireSleepingAgentSession?: Store['retireSleepingAgentSession']
-  retireTerminalSurfaceRows?: Store['retireTerminalSurfaceRows']
-  getRemoteLayoutSnapshots?: Store['getRemoteLayoutSnapshots']
-  readTerminalScrollbackSnapshotAsync?: Store['readTerminalScrollbackSnapshotAsync']
-  statTerminalScrollbackSnapshotSize?: Store['statTerminalScrollbackSnapshotSize']
-  getTerminalScrollbackSnapshotReadPaths?: Store['getTerminalScrollbackSnapshotReadPaths']
   runDurableMutation?: Store['runDurableMutation']
   flushOrThrow?: Store['flushOrThrow']
   flushPendingOrThrowAsync?: Store['flushPendingOrThrowAsync']
-  stageOrcadMigrationCatalog?: Store['stageOrcadMigrationCatalog']
-  commitStagedOrcadMigrationCatalog?: Store['commitStagedOrcadMigrationCatalog']
-  stageOrcadMigrationSnapshotChunk?: Store['stageOrcadMigrationSnapshotChunk']
-  stageOrcadMigrationBlobChunk?: Store['stageOrcadMigrationBlobChunk']
-  abortStagedOrcadMigrationCatalog?: Store['abortStagedOrcadMigrationCatalog']
-  abortStagedOrcadMigrationCatalogByReference?: Store['abortStagedOrcadMigrationCatalogByReference']
-  getOrcadMigrationCatalogState?: Store['getOrcadMigrationCatalogState']
-  installOrcadMigrationReceivedBlobs?: Store['installOrcadMigrationReceivedBlobs']
-  installPendingOrcadMigrationReceivedBlobs?: Store['installPendingOrcadMigrationReceivedBlobs']
-  installDeferredOrcadMigrationShellHistory?: Store['installDeferredOrcadMigrationShellHistory']
-  hasPendingOrcadMigrationShellHistory?: Store['hasPendingOrcadMigrationShellHistory']
-  whenOrcadMigrationTerminalHistoryInstalled?: Store['whenOrcadMigrationTerminalHistoryInstalled']
-  peekOrcadMigrationTerminalRestoreHint?: Store['peekOrcadMigrationTerminalRestoreHint']
-  consumeOrcadMigrationTerminalRestoreHint?: Store['consumeOrcadMigrationTerminalRestoreHint']
-  persistPtyBinding?: Store['persistPtyBinding']
-  retirePtyBinding?: Store['retirePtyBinding']
   getPtyBindingGeneration?: Store['getPtyBindingGeneration']
   getPtyBindingGenerations?: Store['getPtyBindingGenerations']
   getPtyBindingGenerationVersion?: Store['getPtyBindingGenerationVersion']
   getHeldLayouts?: Store['getHeldLayouts']
-  admitTerminalPane?: Store['admitTerminalPane']
-  withdrawTerminalPane?: Store['withdrawTerminalPane']
   applyLayoutCommand?: Store['applyLayoutCommand']
-  applyTabRenames?: Store['applyTabRenames']
-  applyChatTabBatch?: Store['applyChatTabBatch']
-  getLoadValidRepoIds?: Store['getLoadValidRepoIds']
-  moveTerminalLeafToNewTab?: Store['moveTerminalLeafToNewTab']
-  moveTabToWorkspaceAcrossPartitions?: Store['moveTabToWorkspaceAcrossPartitions']
-  applyEditorFileRenamesAcrossPartitions?: Store['applyEditorFileRenamesAcrossPartitions']
   getSshRemotePtyLeases?: Store['getSshRemotePtyLeases']
   getUI?: Store['getUI']
+  getActivityMarkRecords?: Store['getActivityMarkRecords']
   onUIChanged?: Store['onUIChanged']
   updateUI?: Store['updateUI']
   recordFeatureInteraction?: Store['recordFeatureInteraction']
@@ -132,22 +125,15 @@ export type RuntimeStore = {
   updateAutomation?: Store['updateAutomation']
   updateAutomations?: Store['updateAutomations']
   deleteAutomation?: Store['deleteAutomation']
-  getSparsePresets?: Store['getSparsePresets']
-  saveSparsePreset?: Store['saveSparsePreset']
   getBots?: Store['getBots']
   getBotsIncludingPending?: Store['getBotsIncludingPending']
   saveBot?: Store['saveBot']
   removeBot?: Store['removeBot']
-  getBotOfferRow?: Store['getBotOfferRow']
-  saveBotOfferRow?: Store['saveBotOfferRow']
   saveBotOfferDraft?: Store['saveBotOfferDraft']
-  removeSparsePreset?: Store['removeSparsePreset']
-  getMobileClientTabSelections?: Store['getMobileClientTabSelections']
-  setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): {
+  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
-    agentCliAutoUpdatePromptSeen?: boolean
+    agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
@@ -208,6 +194,7 @@ export type RuntimeStore = {
     floatingTerminalCwd?: GlobalSettings['floatingTerminalCwd']
     floatingTerminalTrustedCwds?: GlobalSettings['floatingTerminalTrustedCwds']
     agentStatusHooksEnabled?: GlobalSettings['agentStatusHooksEnabled']
+    agentHookAdmission?: GlobalSettings['agentHookAdmission']
     claudeSubagentNavigationEnabled?: GlobalSettings['claudeSubagentNavigationEnabled']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
@@ -234,6 +221,7 @@ export type RuntimeStore = {
     githubProjects?: GlobalSettings['githubProjects']
     experimentalNewWorktreeCardStyle?: GlobalSettings['experimentalNewWorktreeCardStyle']
     experimentalWorktreeCardV2?: GlobalSettings['experimentalWorktreeCardV2']
+    skillsPageAvailable?: GlobalSettings['skillsPageAvailable']
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
@@ -275,26 +263,27 @@ export type RuntimeStore = {
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
     nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
     botFollowUps?: GlobalSettings['botFollowUps']
-    nativeChatCiResultLines?: GlobalSettings['nativeChatCiResultLines']
     nativeChatAutoContinueAfterUsageLimit?: GlobalSettings['nativeChatAutoContinueAfterUsageLimit']
     nativeChatIdleStopMinutes?: GlobalSettings['nativeChatIdleStopMinutes']
     nativeChatIdleCompaction?: GlobalSettings['nativeChatIdleCompaction']
+    nativeChatBackgroundCompaction?: GlobalSettings['nativeChatBackgroundCompaction']
     nativeChatClaudeArtifactTool?: GlobalSettings['nativeChatClaudeArtifactTool']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
-    nativeChatPromptSuggestions?: GlobalSettings['nativeChatPromptSuggestions']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
+    experimentalSlackQuestionCards?: GlobalSettings['experimentalSlackQuestionCards']
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']
     nativeChatShellEnvironmentVariables?: GlobalSettings['nativeChatShellEnvironmentVariables']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  }
-  // Unknown return lets mocks return void; runtime reads persisted settings on next access, never this return.
+  } & NativeChatPromptSuggestionSettingsSlice &
+    Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatLinkBareGitHubReferences'>
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
   ) => unknown
   updateSettingsAndFlush?: Store['updateSettingsAndFlush']
+  isWritesFrozen?: Store['isWritesFrozen']
   onSettingsChanged?: Store['onSettingsChanged']
 }

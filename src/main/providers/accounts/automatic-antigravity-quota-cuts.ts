@@ -12,39 +12,36 @@ import {
   isAgyAccountCoolingDown,
   parseEligibleAgySwitchCut,
   type AgyQuotaGroup
-} from '../../antigravity/agy-quota-group'
+} from '../../antigravity/accounts/agy-quota-group'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
-import { storedAntigravityReading } from '../../antigravity/native-account-usage-schema'
+import type { StoredAntigravityAccount } from '../../antigravity/accounts/native-account-store'
+import { storedAntigravityReading } from '../../antigravity/accounts/native-account-usage-schema'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
-import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
-import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
-import type { AntigravityAccountService } from '../../antigravity/native-account-service'
-import {
-  sameAccountHome,
-  usageLimitCutLaunch
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { savedChatAuthIsPersonal } from '../../antigravity/chat/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
+import type { AntigravityAccountService } from '../../antigravity/accounts/native-account-service'
+import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   automaticSwitchCutIdentity,
   type AccountSwitchSettings,
   type AccountSwitchStatePatch
 } from './automatic-account-switch'
-import type {
-  AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip,
-  HostAutomaticAccountSwitchRequest
+import {
+  agyCutAccount,
+  isProvenChargeCut,
+  type AutomaticAccountSwitchCut,
+  type AutomaticAccountSwitchResult,
+  type AutomaticAccountSwitchSkip,
+  type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
+export { agyCutAccount }
 
 export const agyCutId = ({ id, cut }: AutomaticAccountSwitchCut) =>
   automaticSwitchCutIdentity(id, cut)
-
-export const agyCutAccount = ({ record, cut, launchedAccountId }: AutomaticAccountSwitchCut) =>
-  record ? usageLimitCutLaunch(record.launchedAccount, cut.fence).accountId : launchedAccountId
 
 export function readAgySwitchCuts(
   input: HostAutomaticAccountSwitchRequest,
@@ -151,7 +148,7 @@ export function queuedAgyChanges(
         continue
       }
       walkUpdates.push(cutId)
-      if (!quotaCut) {
+      if (!quotaCut || !isProvenChargeCut(trigger)) {
         continue
       }
       const key = agyCooldownKey(source, group)

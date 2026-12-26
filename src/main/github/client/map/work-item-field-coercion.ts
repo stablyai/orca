@@ -2,9 +2,9 @@ import type {
   PRMergeableState,
   PRReviewDecision
 } from '../../../../shared/github/pull-requests/pull-request-types'
-import type {
-  GitHubIssueStateReason,
-  GitHubWorkItem
+import {
+  GITHUB_ISSUE_STATE_REASONS,
+  type GitHubWorkItem
 } from '../../../../shared/github/work-items/work-item-types'
 import { summarizeProviderChecks } from '../../../../shared/source-control/checks/provider-check-summary'
 // The renderer supplies repoId after IPC; main knows only the repository path.
@@ -131,6 +131,25 @@ export function usersFromUnknown(
   return users
 }
 
+// Why: gh --json lists the reviewer directly; GraphQL nodes nest it under requestedReviewer.
+function isTeamReviewRequest(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  if ('requestedReviewer' in value) {
+    return isTeamReviewRequest(value.requestedReviewer)
+  }
+  return '__typename' in value && value.__typename === 'Team'
+}
+
+// Why: REST lists team reviewers separately in requested_teams.
+export function hasTeamReviewRequest(item: Record<string, unknown>): boolean {
+  if (Array.isArray(item.requested_teams) && item.requested_teams.length > 0) {
+    return true
+  }
+  return Array.isArray(item.reviewRequests) && item.reviewRequests.some(isTeamReviewRequest)
+}
+
 export function latestReviewsFromUnknown(
   value: unknown
 ): NonNullable<GitHubWorkItem['latestReviews']> {
@@ -179,25 +198,18 @@ export function normalizePRMergeable(value: unknown): PRMergeableState | undefin
   return undefined
 }
 
-export function normalizeIssueStateReason(
+export function issueStateReasonFieldFromUnknown(
   value: unknown
-): GitHubIssueStateReason | null | undefined {
+): Pick<MainWorkItem, 'stateReason'> {
   if (value === null) {
-    return null
+    return { stateReason: null }
   }
   if (typeof value !== 'string') {
-    return undefined
+    return {}
   }
   const normalized = value.toLowerCase()
-  if (
-    normalized === 'completed' ||
-    normalized === 'not_planned' ||
-    normalized === 'duplicate' ||
-    normalized === 'reopened'
-  ) {
-    return normalized
-  }
-  return undefined
+  const stateReason = GITHUB_ISSUE_STATE_REASONS.find((reason) => reason === normalized)
+  return stateReason ? { stateReason } : {}
 }
 
 export function normalizeReviewDecision(value: unknown): PRReviewDecision | null {

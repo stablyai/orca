@@ -20,6 +20,8 @@ import { InlineUsageSignInAction, isUnavailableInactiveUsage } from '../usage/In
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { canOfferReset } from '../usage/usage-row-actions'
+import { useResetExpiryClock } from '../usage/useResetCountdownClock'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
@@ -29,9 +31,7 @@ import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/h
 import { getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getAccountOwnerKey } from './owner-account-rows'
-import { isAccountPaused, useHostPausedAccounts } from './use-host-paused-accounts'
 
 type CodexSwitcherProps = {
   codex: ProviderRateLimits
@@ -101,10 +101,6 @@ function CodexSwitcherForOwner({
     skipFutureResetConfirm,
     switchGroups
   } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
-  const pausedAccounts = useHostPausedAccounts(
-    runtimeTargetEnvironmentId(owner.target),
-    open && owner.wslHostDistro === null
-  )
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
   const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)
@@ -152,8 +148,10 @@ function CodexSwitcherForOwner({
       detail={target.detail}
       active={target.active}
       paused={
+        owner.wslHostDistro === null &&
         target.runtimeTarget.runtime === 'host' &&
-        isAccountPaused(pausedAccounts, 'codex', target.id)
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.codex?.has(target.id)
       }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       onSelect={(event) => {
@@ -209,9 +207,9 @@ function CodexSwitcherForOwner({
     return hasActiveRuntimeEnvironment || !usageId ? null : <AccountUsageUnavailable />
   }
 
-  const showRowReset =
-    resetCreditCount !== null &&
-    (isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset }))
+  const now = useResetExpiryClock(usageResetTimes(displayedCodex))
+  const showResetButton = isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset, now })
+  const showRowReset = resetCreditCount !== null && showResetButton
   const rowResetAction = showRowReset ? (
     <CodexResetActionButton
       resetCreditCount={resetCreditCount}
@@ -273,7 +271,7 @@ function CodexSwitcherForOwner({
             }
             resetCreditCount={resetCreditCount}
             resetCreditExpiry={resetCreditExpiry}
-            canRedeemReset={isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset })}
+            canRedeemReset={showResetButton}
             isRedeemingReset={isRedeemingReset}
             resetFailed={resetFailed}
             disabled={resetBlocked}

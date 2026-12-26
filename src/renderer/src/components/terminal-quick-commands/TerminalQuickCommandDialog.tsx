@@ -1,3 +1,4 @@
+import { useSubmitAttempt } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -9,6 +10,7 @@ import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
 import { getTerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   Dialog,
@@ -19,10 +21,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import {
-  getScreenSubmitShortcutLabel,
-  isScreenSubmitShortcut
-} from '@/lib/keyboard/screen-submit-shortcut'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isSelectAllShortcut } from '@/lib/text-input/focus/editable-target'
 import { TerminalQuickCommandActionToggle } from './TerminalQuickCommandActionToggle'
 import type { RepoMarkRepo } from '@/components/repo/RepoMark'
@@ -35,6 +34,8 @@ import {
   switchTerminalQuickCommandDialogAction
 } from './terminal-quick-command-dialog-draft'
 import { useTranslate } from '@/i18n/use-translate'
+import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type TerminalQuickCommandDialogMode = 'add' | 'edit'
 
@@ -95,7 +96,19 @@ export function TerminalQuickCommandDialog({
       ? (repos.find((repo) => repo.id === selectedScope.repoId) ?? null)
       : null
   const selectedRepoId = selectedRepo?.id ?? ''
-  const selectedRepoMissing = selectedScope.type === 'repo' && selectedRepo === null
+  const selectedFolderId =
+    selectedScope.type === 'repo' ? folderIdOfSelector(selectedScope.repoId) : undefined
+  const selectedFolderName = useAppStoreKey('folderWorkspaces', (folders) =>
+    selectedFolderId
+      ? findFolderWorkspaceRecord(
+          folders,
+          selectedFolderId,
+          hostId?.startsWith('runtime:') ? hostId : undefined
+        )?.name
+      : undefined
+  )
+  const selectedRepoMissing =
+    selectedScope.type === 'repo' && selectedRepo === null && !selectedFolderName
 
   if (!open) {
     wasOpenRef.current = false
@@ -142,10 +155,12 @@ export function TerminalQuickCommandDialog({
     )
   }
 
+  const [attempted, setAttempted] = useSubmitAttempt(open)
   const saveDraft = async (): Promise<void> => {
     if (savingRef.current) {
       return
     }
+    setAttempted(true)
     const next: TerminalQuickCommand = isTerminalAgentQuickCommand(draft)
       ? {
           id: draft.id,
@@ -190,48 +205,51 @@ export function TerminalQuickCommandDialog({
     }
   }
 
-  const canSave =
-    !saving &&
-    draft.label.trim().length > 0 &&
-    !bodyTooLong &&
-    (isAgentAction
-      ? draft.prompt.trimEnd().length > 0 && supportsTerminalAgentQuickCommand(draft.agent)
-      : draft.command.trimEnd().length > 0)
-  const submitShortcutLabel = getScreenSubmitShortcutLabel()
+  const canSave = !saving && (!isAgentAction || supportsTerminalAgentQuickCommand(draft.agent))
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       {/* Why: fixed large width so Terminal ↔ Agent content swaps never reflow the shell. */}
       <DialogContent
-        className="flex max-h-[min(90vh,52rem)] w-full max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl"
+        size="form"
+        surface="panel"
+        className="flex max-h-[min(90dvh,52rem)] w-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden sm:max-w-4xl"
         showCloseButton={false}
+        busy={saving}
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        <DialogHeader className="px-6 pt-6 pb-0">
-          <DialogTitle className="text-sm">
-            {mode === 'edit'
-              ? t(
-                  'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.f9b184fc16',
-                  'Edit Quick Command'
-                )
-              : t(
-                  'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.5b3f634a55',
-                  'Add Quick Command'
-                )}
-          </DialogTitle>
-          <DialogDescription className="text-xs">
-            {t(
-              'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.ed04233b3e',
-              'Saved items appear in the tab bar menu for one-click run.'
-            )}
-          </DialogDescription>
-        </DialogHeader>
+        <div className="px-4 pt-4">
+          <DialogHeader>
+            <DialogTitle>
+              {mode === 'edit'
+                ? t(
+                    'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.f9b184fc16',
+                    'Edit Quick Command'
+                  )
+                : t(
+                    'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.5b3f634a55',
+                    'Add Quick Command'
+                  )}
+            </DialogTitle>
+            <DialogDescription>
+              {isAgentAction
+                ? t(
+                    'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.ed04233b3e',
+                    'Saved items appear in the tab bar menu for one-click run.'
+                  )
+                : t(
+                    'terminal.quick.newTabRun',
+                    'The tab bar always runs this command in a new terminal.'
+                  )}
+            </DialogDescription>
+          </DialogHeader>
+        </div>
 
         {/* Why: Chromium won't wheel-scroll an overflowing fieldset, so a plain div owns the overflow. */}
         <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
           <fieldset
             disabled={saving}
-            className="flex min-w-0 flex-col gap-4 px-6 py-5"
+            className="flex min-w-0 flex-col gap-4 p-4"
             onKeyDown={(event) => {
               if (
                 event.defaultPrevented ||
@@ -250,14 +268,18 @@ export function TerminalQuickCommandDialog({
                 event.target.select()
                 return
               }
-              if (isScreenSubmitShortcut(event) && canSave) {
+              if (isScreenSubmitShortcut(event) && canSave && !event.repeat) {
                 event.preventDefault()
                 void saveDraft()
               }
             }}
           >
             <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <TerminalQuickCommandLabelField label={draft.label} setDraft={setDraft} />
+              <TerminalQuickCommandLabelField
+                attempted={attempted}
+                label={draft.label}
+                setDraft={setDraft}
+              />
               <div className="space-y-2">
                 <Label>
                   {t(
@@ -273,6 +295,7 @@ export function TerminalQuickCommandDialog({
             </div>
 
             <TerminalQuickCommandContentSection
+              attempted={attempted}
               open={open}
               hostId={hostId}
               disabled={saving}
@@ -293,6 +316,7 @@ export function TerminalQuickCommandDialog({
               selectedRepo={selectedRepo}
               selectedRepoId={selectedRepoId}
               selectedRepoMissing={selectedRepoMissing}
+              selectedFolderName={selectedFolderName}
               lastRepoScopeIdRef={lastRepoScopeIdRef}
               setAdvancedOpen={setAdvancedOpen}
               setDraft={setDraft}
@@ -303,7 +327,6 @@ export function TerminalQuickCommandDialog({
         <TerminalQuickCommandDialogFooter
           canSave={canSave}
           saving={saving}
-          submitShortcutLabel={submitShortcutLabel}
           onCancel={() => changeOpen(false)}
           onSave={() => void saveDraft()}
         />

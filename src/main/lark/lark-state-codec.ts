@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 export type LarkThreadRecord = {
   appId: string
@@ -13,6 +14,11 @@ export type LarkThreadRecord = {
   botId: string
   createdAt: number
   updatedAt: number
+  lastHandledCreateTime?: string
+  /** A topic in a direct message, not in a group. */
+  direct?: boolean
+  /** The newest message asked there, still answerable when the topic's first one was recalled. */
+  latestMessageId?: string
 }
 
 export type LarkSeenPerson = {
@@ -20,6 +26,7 @@ export type LarkSeenPerson = {
   openId: string
   name: string
   lastSeenAt: number
+  dmChatId?: string
 }
 
 export type LarkPendingStatusCard = {
@@ -30,6 +37,9 @@ export type LarkPendingStatusCard = {
   createdAt: number
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
+  patchFolded?: boolean
+  /** Sent, but Lark's answer isn't known: `messageId` is the request id it went under. */
+  unsent?: boolean
 }
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
@@ -40,7 +50,10 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     chatId: z.string(),
     botId: z.string(),
     createdAt: z.number(),
-    updatedAt: z.number()
+    updatedAt: z.number(),
+    lastHandledCreateTime: z.string().optional(),
+    direct: z.boolean().optional(),
+    latestMessageId: z.string().optional()
   })
 )
 
@@ -49,7 +62,8 @@ const LarkSeenPersonSchema = lazyZodSchema(() =>
     appId: z.string(),
     openId: z.string(),
     name: z.string(),
-    lastSeenAt: z.number()
+    lastSeenAt: z.number(),
+    dmChatId: z.string().optional()
   })
 )
 
@@ -69,7 +83,9 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     deliveryIds: z.array(z.string()),
     createdAt: z.number(),
     patchedAnswerDeliveryId: z.string().optional(),
-    patchConfirmed: z.boolean().optional()
+    patchConfirmed: z.boolean().optional(),
+    patchFolded: z.boolean().optional(),
+    unsent: z.boolean().optional()
   })
 )
 
@@ -87,8 +103,14 @@ export function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`
 }
 
-export function isEnoent(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+export function clonePendingStatusCard(
+  card: LarkPendingStatusCard,
+  dedupeDeliveries = false
+): LarkPendingStatusCard {
+  return {
+    ...card,
+    deliveryIds: dedupeDeliveries ? [...new Set(card.deliveryIds)] : [...card.deliveryIds]
+  }
 }
 
 /** Keeps an app's newest `max` entries; the size check skips the scan while no app can be over. */
@@ -177,7 +199,7 @@ export async function readSnapshotFile(
   try {
     raw = await readFile(filePath, 'utf8')
   } catch (error) {
-    if (isEnoent(error)) {
+    if (isFileMissing(error)) {
       return { status: 'missing' }
     }
     console.warn('[lark] Failed to read state file; keeping it untouched:', error)

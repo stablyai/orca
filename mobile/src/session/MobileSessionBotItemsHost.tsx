@@ -6,60 +6,60 @@ import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-nati
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
-import { MobileBotPanel } from '../bots/MobileBotPanel'
+import { MobileBotPanel } from '../bots/panel/MobileBotPanel'
 import {
   botItemsPageKey,
   leaveBotItemsPage,
   usePublishBotItemsPage,
   type BotItemsPageHost
-} from '../bots/bot-items-page-host'
+} from '../bots/items/bot-items-page-host'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { BotItemCommentMicContext } from '../bots/items/bot-item-comment-mic'
-import { openBotItemFile } from '../bots/items/bot-item-file-open'
+import { openBotItemFile, type OpenBotItemFileOptions } from '../bots/items/bot-item-file-open'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { hostStackHostRoute } from '../navigation/host-stack-navigation'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
-import type { MobileSessionController } from './use-mobile-session-controller'
-import { hostBotsKey } from '../bots/host-bots-read'
+import { hostBotsKey } from '../bots/core/host-bots-read'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenMobileSession } from './use-open-mobile-session'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import type { BotChatTreeActions } from '../bots/MobileBotChatTree'
+import type { BotChatTreeActions } from '../bots/chat-tree/MobileBotChatTree'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
+import type { MobileGroupRoomTarget } from './native-chat/agent-session/mobile-group-member-room'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
 import { useMobileConnectSignIn } from './use-mobile-connect-sign-in'
+import type { MobileSessionBotItemsHostController } from './mobile-session-bot-items-host-controller'
 
 /** The bot's Items page as its session publishes it (see bot-items-page-host), and a Connect's sign-in
  *  sheet, which shows over the session once the page has gone. */
-export function MobileSessionBotItemsHost({ controller }: { controller: MobileSessionController }) {
-  const {
-    routeBot,
-    client,
-    showToast,
-    nativeChatController,
-    hostId,
-    worktreeId,
-    worktreePath,
-    sessionTabs,
-    activeSessionTabId,
-    switchSessionTab,
-    openNativeSession,
-    itemsOnPhone,
-    connState,
-    dictation,
-    botItemsPageSlot,
-    chatDictationPreview
-  } = controller
+export function MobileSessionBotItemsHost({
+  controller
+}: {
+  controller: MobileSessionBotItemsHostController
+}) {
+  const { routeBot, itemsOnPhone } = controller.bot
+  const { client, connState } = controller.connection
+  const { showToast } = controller.feedback
+  const { hostName: controllerHostName } = controller.hostDetails
+  const { nativeChatController } = controller.nativeChat
+  const { hostId, worktreeId } = controller.route
+  const { worktreePath } = controller.workspace
+  const { sessionTabs, activeSessionTabId } = controller.tabState
+  const { switchSessionTab } = controller.tabSwitching
+  const { openNativeSession } = controller.nativeSessions
+  const { dictation, chatDictationPreview } = controller.dictationControls
+  const { botItemsPageSlot } = controller.sheets
   const server = useContext(WorkspaceServerContext)
   const router = useWorkspaceRouteHandoff()
   const hostRouter = useRouteHandoff()
@@ -68,9 +68,14 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
   const openMobileSession = useOpenMobileSession()
   const openMobileAutomations = useOpenMobileAutomations()
   // An item's comment box dictates with this screen's one dictation, as its chat composers do.
-  const dictationLive = useMobileDictationLive(dictation, controller.cancelDictation, hostId ?? '')
-  const { dictationEnabled, dictationMode, handleDictationToggle } = controller
-  const { handleDictationPressIn, handleDictationPressOut } = controller
+  const dictationLive = useMobileDictationLive(
+    dictation,
+    controller.dictationControls.cancelDictation,
+    hostId ?? ''
+  )
+  const { dictationEnabled, dictationMode } = controller.dictationSettings
+  const { handleDictationToggle } = controller.dictationControls
+  const { handleDictationPressIn, handleDictationPressOut } = controller.dictationControls
   const { isStarting, isRecording, isProcessing } = dictation
   const mic = useMemo(
     () => ({
@@ -103,7 +108,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     hostId,
     worktreeId,
     executionHost,
-    homeChatId,
+    routeBot,
     homeTab,
     sessionTabs,
     activeSessionTabId,
@@ -174,22 +179,18 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     }
   }, [homeDraft, homeTabId, hostId, worktreeId])
   const { connectTrips, signInTrip, signInTab } = useMobileConnectSignIn(controller, closePanel)
+  const openRoom = useCallback(({ groupId, threadId }: MobileGroupRoomTarget) => {
+    const cur = actionsRef.current
+    if (cur.hostId) {
+      cur.hostRouter.push(botGroupRouteHref(cur.hostId, groupId, cur.executionHost, threadId))
+    }
+  }, [])
   const treeActions = useMemo<BotChatTreeActions>(
     () => ({
       openChat: (chat) => {
         const cur = actionsRef.current
         leaveBotItemsPage(cur.pageKey)
-        openBotChatTab(
-          { chatId: chat.chatId ?? null, home: chat.origin === 'home' },
-          {
-            homeChatId: cur.homeChatId,
-            sessionTabs: cur.sessionTabs,
-            activeSessionTabId: cur.activeSessionTabId,
-            switchSessionTab: cur.switchSessionTab,
-            openNativeSession: cur.openNativeSession,
-            worktreeId: cur.worktreeId
-          }
-        )
+        openBotChatTab({ chatId: chat.chatId ?? null, home: chat.origin === 'home' }, cur)
       },
       // Another workspace opens over the page, so Back returns to it.
       openWorker: (worker) => {
@@ -216,12 +217,13 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
               ...(host && host !== LOCAL_EXECUTION_HOST_ID ? { executionHost: host } : {})
             })
           },
+          room: openRoom,
           current: () => true,
           showToast: cur.showToast
         })
       }
     }),
-    []
+    [openRoom]
   )
   // Its home workspace went with it, so the host's list is next, as after any removed workspace.
   const leaveDeletedBot = useCallback(() => {
@@ -268,34 +270,40 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     (item: Parameters<typeof itemChatTarget>[0], chatId?: string) => {
       const cur = actionsRef.current
       leaveBotItemsPage(cur.pageKey)
-      openBotChatTab(itemChatTarget(item, chatId), {
-        homeChatId: cur.homeChatId,
-        sessionTabs: cur.sessionTabs,
-        activeSessionTabId: cur.activeSessionTabId,
-        switchSessionTab: cur.switchSessionTab,
-        openNativeSession: cur.openNativeSession,
-        worktreeId: cur.worktreeId
+      openBotChatTab(itemChatTarget(item, chatId), cur)
+    },
+    []
+  )
+  const onOpenFile = useCallback(
+    (
+      path: string,
+      toast: (message: string) => void,
+      current: () => boolean,
+      options?: OpenBotItemFileOptions
+    ) => {
+      const cur = actionsRef.current
+      if (!cur.hostId) {
+        return
+      }
+      openBotItemFile({
+        path,
+        router: cur.router,
+        client: cur.client,
+        hostId: cur.hostId,
+        executionHost: cur.executionHost,
+        worktreeId: cur.worktreeId,
+        shareViewer: cur.routeBot?.bot.shareViewer,
+        t: cur.t,
+        toast,
+        current,
+        ...options
       })
     },
     []
   )
-  const onOpenFile = useCallback((path: string, toast: (message: string) => void) => {
-    const cur = actionsRef.current
-    if (!cur.hostId) {
-      return
-    }
-    openBotItemFile({
-      path,
-      router: cur.router,
-      hostId: cur.hostId,
-      worktreeId: cur.worktreeId,
-      t: cur.t,
-      toast
-    })
-  }, [])
   const online = connState === 'connected'
   const hostName =
-    (server ? server.name : controller.hostName) || t('bots.items.thisComputer', 'The computer')
+    (server ? server.name : controllerHostName) || t('bots.items.thisComputer', 'The computer')
   const hostKey = hostId ? hostBotsKey(hostId, executionHost) : ''
   // Drawn by the page, inside this session's dictation and Connect trips; memoized so unrelated session renders do not republish.
   const page = useMemo<BotItemsPageHost | null>(() => {
@@ -320,6 +328,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
             hostKey={hostKey}
             listNeedsYou={routeBot.needsYou}
             treeActions={treeActions}
+            onOpenRoom={openRoom}
             onOpenItemChat={onOpenItemChat}
             onOpenFile={onOpenFile}
             onStartSuggestion={startSuggestion}
@@ -353,6 +362,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     worktreeId,
     hostKey,
     treeActions,
+    openRoom,
     onOpenItemChat,
     onOpenFile,
     startSuggestion,
@@ -370,8 +380,8 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
       source={signInTrip?.source ?? 'linear'}
       client={client}
       worktreeId={worktreeId}
-      screencastSupported={controller.browserScreencastSupported}
-      hostSupport={controller.browserHostSupport}
+      screencastSupported={controller.hostFeatures.browserScreencastSupported}
+      hostSupport={controller.hostFeatures.browserHostSupport}
       onCancel={connectTrips.cancelSignIn}
     />
   )

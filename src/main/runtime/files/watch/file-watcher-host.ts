@@ -3,16 +3,17 @@ import {
   forgetRuntimeWatcherProcessRoot,
   subscribeViaRuntimeWatcherProcess
 } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process'
-import type { WatcherProcessEvent } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-protocol'
-import type { WatcherProcessSubscription } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
+import type { WatcherProcessEvent } from '../../../filesystem/watcher-process/parcel-watcher-process-protocol'
+import type { WatcherProcessSubscription } from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import {
   isWatcherProcessFailure,
   type WatcherProcessFailure
-} from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
-import { buildParcelWatcherIgnoreOptions } from '../../../ipc/filesystem/watchers/filesystem-watcher-ignore'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { buildParcelWatcherIgnoreOptions } from '../../../filesystem/watcher-process/filesystem-watcher-ignore'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { createRuntimeRootOwnershipReleaser } from './runtime-root-watch-ownership'
 import { closeRuntimeRootWatch } from './runtime-root-watch-teardown'
+import { retryAfterWatchLimit } from './runtime-root-watch-limit-retry'
 import {
   RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
   RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS
@@ -37,6 +38,8 @@ type RuntimeRootWatch = {
   closed: boolean
   closePromise: Promise<void> | null
   terminalReleaseError: WatcherProcessFailure | null
+  watchLimitFailures: number
+  rewatchNow: (() => void) | null
 }
 
 // Share each root across clients; distribute roots over the crash-isolated child pool.
@@ -93,7 +96,7 @@ function closeInitialRootWatch(root: RuntimeRootWatch, error: unknown): void {
   root.subscribers.clear()
 }
 
-function shouldRetryInitialWatch(error: unknown): boolean {
+function shouldRetryWatchInstall(error: unknown): boolean {
   return (
     isWatcherProcessFailure(error) &&
     error.code !== 'entry_missing' &&
@@ -103,7 +106,7 @@ function shouldRetryInitialWatch(error: unknown): boolean {
   )
 }
 
-function subscribeRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
+function subscribeRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean): Promise<void> {
   const generation = ++root.generation
   const emitOverflow = (): void => {
     if (root.generation === generation) {
@@ -134,7 +137,7 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
       },
       onInterruption: emitOverflow,
       onOverflow: emitOverflow,
-      onTerminalError: (error) => recoverRuntimeRootWatch(root, generation, error),
+      onTerminalError: () => recoverRuntimeRootWatch(root, generation),
       // Crash-resubscribe has no transport deadline; bound it to avoid freezing the shard.
       subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
       signal: root.abortController.signal
@@ -145,46 +148,52 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
       return
     }
     root.subscription = subscription
+    root.watchLimitFailures = 0
+    // A re-list triggered at interruption can finish before the replacement starts watching.
+    if (recovering) {
+      emitOverflow()
+    }
   })
 }
 
-async function startInitialRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
+async function installRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean): Promise<void> {
   for (let attempt = 0; attempt < RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS; attempt++) {
     try {
-      await subscribeRuntimeRootWatch(root)
-      if (attempt > 0) {
-        emitToSubscribers(root, overflowEvent(root.rootPath))
-      }
+      await subscribeRuntimeRootWatch(root, recovering || attempt > 0)
       return
     } catch (error) {
+      if (retryAfterWatchLimit(root, error, resubscribeRuntimeRootWatch)) {
+        return
+      }
       if (
         root.closed ||
         attempt + 1 >= RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS ||
-        !shouldRetryInitialWatch(error)
+        !shouldRetryWatchInstall(error)
       ) {
-        closeInitialRootWatch(root, error)
         throw error
       }
     }
   }
 }
 
-function recoverRuntimeRootWatch(
-  root: RuntimeRootWatch,
-  failedGeneration: number,
-  terminalError: Error
-): void {
+function recoverRuntimeRootWatch(root: RuntimeRootWatch, failedGeneration: number): void {
   if (root.closed || root.generation !== failedGeneration) {
     return
   }
   root.subscription = null
   emitToSubscribers(root, overflowEvent(root.rootPath))
-  const recovery = subscribeRuntimeRootWatch(root).catch((recoveryError: unknown) => {
-    if (!root.closed) {
-      terminateRootWatch(root, recoveryError instanceof Error ? recoveryError : terminalError)
-      return
+  resubscribeRuntimeRootWatch(root)
+}
+
+function resubscribeRuntimeRootWatch(root: RuntimeRootWatch): void {
+  const recovery = installRuntimeRootWatch(root, true).catch((error: unknown) => {
+    if (root.closed) {
+      throw error
     }
-    throw recoveryError
+    terminateRootWatch(
+      root,
+      error instanceof Error ? error : new Error('file watcher recovery failed')
+    )
   })
   root.startWaiters = new PromiseSettlementWaiters(recovery)
 }
@@ -199,10 +208,17 @@ function createRuntimeRootWatch(rootPath: string): RuntimeRootWatch {
     generation: 0,
     closed: false,
     closePromise: null,
-    terminalReleaseError: null
+    terminalReleaseError: null,
+    watchLimitFailures: 0,
+    rewatchNow: null
   }
   runtimeRootWatches.set(rootPath, root)
-  root.startWaiters = new PromiseSettlementWaiters(startInitialRuntimeRootWatch(root))
+  root.startWaiters = new PromiseSettlementWaiters(
+    installRuntimeRootWatch(root, false).catch((error: unknown) => {
+      closeInitialRootWatch(root, error)
+      throw error
+    })
+  )
   return root
 }
 
@@ -268,6 +284,8 @@ export async function watchFileExplorerInWatcherProcess(
   const root = existingRoot ?? createRuntimeRootWatch(rootPath)
   const subscriber: RuntimeFileWatchSubscriber = { onEvents: callback, onTerminalError }
   root.subscribers.add(subscriber)
+  // A joiner (e.g. a reconnecting client) must not inherit up to an hour of cooldown.
+  root.rewatchNow?.()
   try {
     await waitForRuntimeRootStart(root, subscriber, signal)
   } catch (error) {

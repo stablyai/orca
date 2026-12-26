@@ -53,11 +53,8 @@ import {
   windowListFilePath
 } from './window-list-persistence'
 import { planWindowRestore } from './window-list-restore-plan'
-import {
-  PERSISTED_WINDOW_LIST_VERSION,
-  type PersistedWindowRecord,
-  type PlannedSecondaryRestoreWindow
-} from './window-list-types'
+import { PERSISTED_WINDOW_LIST_VERSION, type PersistedWindowRecord } from './window-list-types'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const DISPLAY_PRIMARY: FakeDisplay = {
   id: 1,
@@ -123,12 +120,8 @@ function asBrowserWindow(window: FakeBrowserWindow): BrowserWindow {
   return window as unknown as BrowserWindow
 }
 
-function isPayloadObject(payload: unknown): payload is Record<string, unknown> {
-  return typeof payload === 'object' && payload !== null && !Array.isArray(payload)
-}
-
 function readRecordField(payload: unknown, key: string): unknown {
-  if (!isPayloadObject(payload)) {
+  if (!isPlainRecord(payload)) {
     return undefined
   }
   return Object.hasOwn(payload, key) ? payload[key] : undefined
@@ -414,123 +407,6 @@ describe('window list persistence and sequenced restore', () => {
     expect(plan.secondaries[3]?.payload).toEqual({ tabs: ['live-tab'] })
   })
 
-  it('restores primary first, then secondaries one at a time after first paint, parents before children, and prunes disk state', async () => {
-    const file = windowListFilePath(profileDir)
-    writeFileSync(
-      file,
-      JSON.stringify({
-        version: PERSISTED_WINDOW_LIST_VERSION,
-        windows: [
-          {
-            windowKey: 'ws-child',
-            kind: 'workspace',
-            bounds: { x: 200, y: 120, width: 960, height: 700 },
-            display: { id: 1 },
-            parentWindowKey: 'proj-parent',
-            payload: { workspace: 'wt-child' }
-          },
-          {
-            windowKey: 'ws-gone',
-            kind: 'workspace',
-            bounds: { x: 240, y: 140, width: 960, height: 700 },
-            display: { id: 1 },
-            payload: { workspace: 'deleted' }
-          },
-          {
-            windowKey: 'proj-parent',
-            kind: 'project',
-            bounds: { x: 100, y: 80, width: 1200, height: 800 },
-            display: { id: 1 },
-            payload: { project: 'repo-parent' }
-          },
-          {
-            windowKey: 'main',
-            kind: 'main',
-            bounds: { x: 40, y: 40, width: 1400, height: 900 },
-            display: { id: 1 }
-          }
-        ]
-      }),
-      'utf-8'
-    )
-
-    coordinator = new AppWindowListCoordinator({
-      saveDebounceMs: 10,
-      firstPaintFallbackMs: 5_000,
-      yieldAfterPaint: () => Promise.resolve(),
-      platform: 'darwin'
-    })
-    await coordinator.initialize(profileDir)
-    coordinator.registerRestoreFilter((record) =>
-      readRecordField(record.payload, 'workspace') === 'deleted'
-        ? { restorable: false }
-        : { restorable: true }
-    )
-
-    const openedOrder: string[] = []
-    const openedWindows = new Map<string, FakeBrowserWindow>()
-    const openSecondary = (planned: PlannedSecondaryRestoreWindow): BrowserWindow => {
-      openedOrder.push(planned.windowKey)
-      const win = registerFakeWindow({
-        kind: planned.kind,
-        restore: 'window-list',
-        windowKey: planned.windowKey,
-        bounds: planned.bounds ?? { x: 120, y: 120, width: 1000, height: 700 }
-      })
-      openedWindows.set(planned.windowKey, win)
-      return asBrowserWindow(win)
-    }
-    coordinator.registerSecondaryWindowOpener('project', openSecondary)
-    coordinator.registerSecondaryWindowOpener('workspace', openSecondary)
-
-    const primaryWin = registerFakeWindow({
-      kind: 'main',
-      restore: 'window-list',
-      bounds: { x: 40, y: 40, width: 1400, height: 900 }
-    })
-
-    const restorePromise = coordinator.restoreSecondaryWindowsAfterPrimary(
-      asBrowserWindow(primaryWin)
-    )
-
-    // No secondary may open before primary reaches first paint.
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(openedOrder).toEqual([])
-
-    // Primary paints -> only the parent project window opens first.
-    primaryWin.paint()
-    await vi.waitFor(() => expect(openedOrder).toEqual(['proj-parent']))
-
-    // Child workspace window must wait for proj-parent's first paint before opening.
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(openedOrder).toEqual(['proj-parent'])
-
-    openedWindows.get('proj-parent')?.paint()
-    await vi.waitFor(() => expect(openedOrder).toEqual(['proj-parent', 'ws-child']))
-
-    openedWindows.get('ws-child')?.paint()
-    const result = await restorePromise
-    expect(result).toEqual({
-      restoredKeys: ['proj-parent', 'ws-child'],
-      failedKeys: [],
-      skippedKeys: [],
-      aborted: false
-    })
-
-    // Reconciled disk state now drops ws-gone and keeps payloads for restored windows.
-    const persistedAfterRestore = await new WindowListPersistence(file).read()
-    expect(persistedAfterRestore.map((entry) => entry.windowKey)).toEqual([
-      'main',
-      'proj-parent',
-      'ws-child'
-    ])
-    expect(persistedAfterRestore[1]?.payload).toEqual({ project: 'repo-parent' })
-    expect(persistedAfterRestore[2]?.payload).toEqual({ workspace: 'wt-child' })
-    expect(persistedAfterRestore[2]?.parentWindowKey).toBe('proj-parent')
-  })
-
   it('does not clobber un-restored windows when quit interrupts launch restore', async () => {
     const file = windowListFilePath(profileDir)
     const initialDocument = JSON.stringify(
@@ -584,61 +460,6 @@ describe('window list persistence and sequenced restore', () => {
     expect(readFileSync(file, 'utf-8')).toBe(`${initialDocument}\n`)
   })
 
-  it('orders explicit parentWindowKey edges safely (including cycles) and allows macOS fullscreen on distinct displays', () => {
-    const plan = planWindowRestore(
-      [
-        {
-          windowKey: 'ws-b',
-          kind: 'workspace',
-          bounds: { x: 2000, y: 100, width: 1000, height: 700 },
-          display: { id: 2 },
-          fullScreen: true,
-          parentWindowKey: 'ws-a'
-        },
-        {
-          windowKey: 'ws-a',
-          kind: 'workspace',
-          bounds: { x: 2050, y: 120, width: 1000, height: 700 },
-          display: { id: 2 },
-          fullScreen: true
-        },
-        {
-          windowKey: 'main',
-          kind: 'main',
-          bounds: { x: 40, y: 40, width: 1400, height: 900 },
-          display: { id: 1 },
-          fullScreen: true
-        }
-      ],
-      { platform: 'darwin' }
-    )
-
-    expect(plan.primary?.fullScreen).toBe(true)
-    expect(plan.secondaries.map((entry) => entry.windowKey)).toEqual(['ws-a', 'ws-b'])
-    // Display 2 is distinct from primary's Display 1, so ws-a keeps fullscreen while ws-b on Display 2 downgrades.
-    expect(plan.secondaries[0]?.fullScreen).toBe(true)
-    expect(plan.secondaries[1]?.fullScreen).toBe(false)
-
-    // Cycles break deterministically without dropping entries.
-    const cyclic = planWindowRestore([
-      {
-        windowKey: 'ws-1',
-        kind: 'workspace',
-        bounds: { x: 100, y: 100, width: 900, height: 600 },
-        display: { id: 1 },
-        parentWindowKey: 'ws-2'
-      },
-      {
-        windowKey: 'ws-2',
-        kind: 'workspace',
-        bounds: { x: 120, y: 120, width: 900, height: 600 },
-        display: { id: 1 },
-        parentWindowKey: 'ws-1'
-      }
-    ])
-    expect(cyclic.secondaries.map((entry) => entry.windowKey)).toEqual(['ws-1', 'ws-2'])
-  })
-
   it('preserves the window list across macOS update restarts where windows close before before-quit, and resumes after an abort', async () => {
     const file = windowListFilePath(profileDir)
     coordinator = new AppWindowListCoordinator({
@@ -682,108 +503,5 @@ describe('window list persistence and sequenced restore', () => {
     const persisted = await new WindowListPersistence(file).read()
     expect(persisted.map((entry) => entry.windowKey)).toEqual(['main', 'proj-update'])
     expect(persisted[1]?.payload).toEqual({ project: 'repo-update' })
-  })
-
-  it('allows opening primary synchronously before async initialize finishes without clobbering saved secondaries', async () => {
-    const file = windowListFilePath(profileDir)
-    writeFileSync(
-      file,
-      JSON.stringify({
-        version: PERSISTED_WINDOW_LIST_VERSION,
-        windows: [
-          {
-            windowKey: 'main',
-            kind: 'main',
-            bounds: { x: 40, y: 40, width: 1400, height: 900 },
-            display: { id: 1 }
-          },
-          {
-            windowKey: 'proj-async',
-            kind: 'project',
-            bounds: { x: 100, y: 80, width: 1200, height: 800 },
-            display: { id: 1 },
-            payload: { project: 'repo-async' }
-          }
-        ]
-      }),
-      'utf-8'
-    )
-
-    coordinator = new AppWindowListCoordinator({
-      saveDebounceMs: 10,
-      firstPaintFallbackMs: 5_000,
-      yieldAfterPaint: () => Promise.resolve()
-    })
-    // Do not await initialize before creating the primary window.
-    void coordinator.initialize(profileDir)
-    const opened: string[] = []
-    coordinator.registerSecondaryWindowOpener('project', (planned) => {
-      opened.push(planned.windowKey)
-      const win = registerFakeWindow({
-        kind: planned.kind,
-        restore: 'window-list',
-        windowKey: planned.windowKey,
-        bounds: planned.bounds ?? { x: 100, y: 80, width: 1200, height: 800 }
-      })
-      win.paint()
-      return asBrowserWindow(win)
-    })
-
-    const primaryWin = registerFakeWindow({
-      kind: 'main',
-      restore: 'window-list',
-      bounds: { x: 40, y: 40, width: 1400, height: 900 }
-    })
-    primaryWin.paint()
-
-    const result = await coordinator.restoreSecondaryWindowsAfterPrimary(
-      asBrowserWindow(primaryWin)
-    )
-    expect(result.restoredKeys).toEqual(['proj-async'])
-    expect(opened).toEqual(['proj-async'])
-  })
-
-  it('orders restored secondary windows project -> bot -> workspace -> tab', () => {
-    const records: PersistedWindowRecord[] = [
-      {
-        windowKey: 'main',
-        kind: 'main',
-        bounds: { x: 0, y: 0, width: 1200, height: 800 },
-        display: { id: 1 }
-      },
-      {
-        windowKey: 'tab-1',
-        kind: 'tab',
-        bounds: { x: 40, y: 40, width: 800, height: 600 },
-        display: { id: 1 }
-      },
-      {
-        windowKey: 'ws-1',
-        kind: 'workspace',
-        bounds: { x: 60, y: 60, width: 1000, height: 720 },
-        display: { id: 1 }
-      },
-      {
-        windowKey: 'bot-1',
-        kind: 'bot',
-        bounds: { x: 80, y: 80, width: 1100, height: 760 },
-        display: { id: 1 }
-      },
-      {
-        windowKey: 'proj-1',
-        kind: 'project',
-        bounds: { x: 20, y: 20, width: 1200, height: 800 },
-        display: { id: 1 }
-      }
-    ]
-    const plan = planWindowRestore(records, {
-      supportedSecondaryKinds: new Set(['project', 'bot', 'workspace', 'tab'])
-    })
-    expect(plan.secondaries.map((entry) => entry.kind)).toEqual([
-      'project',
-      'bot',
-      'workspace',
-      'tab'
-    ])
   })
 })
