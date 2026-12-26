@@ -1,5 +1,8 @@
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { useAppStore } from '../../../store/index'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { AppState } from '@/store/types'
 import {
   ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
   type EditorRequestCmdSaveDetail
@@ -15,6 +18,16 @@ type EditorShortcutContext = {
   floatingWorkspaceFocused: boolean
   matchShortcut: (actionId: KeybindingActionId) => boolean
   notifyTerminalCapture: (actionId: KeybindingActionId) => void
+}
+
+function showsNotebookCells(state: AppState, file: OpenFile): boolean {
+  return (
+    file.mode === 'edit' &&
+    file.readOnly !== true &&
+    detectLanguage(file.filePath) === 'notebook' &&
+    (state.markdownViewMode[file.id] ?? 'rich') === 'rich' &&
+    state.editorViewMode[file.id] !== 'changes'
+  )
 }
 
 // Return false for unclaimed chords so remaining workspace shortcuts can handle them.
@@ -56,6 +69,8 @@ export function handleTerminalWorkspaceEditorShortcut({
       if (activeFile?.mode === 'diff') {
         const wrapOn = state.settings?.diffWordWrap === true
         void state.updateSettings({ diffWordWrap: !wrapOn })
+      } else if (activeFile && showsNotebookCells(state, activeFile)) {
+        void state.updateSettings({ notebookWordWrap: state.settings?.notebookWordWrap !== true })
       } else {
         const wrapOn = state.settings?.editorWordWrap !== false
         void state.updateSettings({ editorWordWrap: !wrapOn })
