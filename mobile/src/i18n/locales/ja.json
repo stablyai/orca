@@ -402,7 +402,20 @@
       "certificateChallengeChanged": "証明書のリクエストが変更されました。ページを再試行して、警告の内容を改めて確認してください。",
       "certificateProceedFailed": "Orca はこの証明書のリクエストを承認できませんでした。ページを再試行して、もう一度お試しください。",
       "certificateChallengeUnavailable": "この証明書のリクエストは利用できなくなりました。ページを再試行して、もう一度リクエストしてください。",
-      "thisAddress": "このアドレス"
+      "thisAddress": "このアドレス",
+      "cantReachHost": "{{value0}} に接続できません",
+      "cantLoadPage": "このページを読み込めません",
+      "blockedTitle": "{{host}} はブロックされています",
+      "blockedDescription": "拡張機能がこのページをブロックしました。開くには、拡張機能でこのサイトを許可してから再試行してください。",
+      "notRunningTitle": "{{host}} ではまだ何も動いていません",
+      "notRunningDescription": "このアドレスの開発サーバーを起動してください。",
+      "refusedTitle": "{{host}} が接続を拒否しました",
+      "refusedDescription": "サイトが停止しているか、アドレスが間違っている可能性があります。",
+      "dnsTitle": "{{host}} が見つかりません",
+      "dnsDescription": "アドレスに入力ミスがないか確認してください。",
+      "offlineTitle": "オフラインです",
+      "timeoutTitle": "{{host}} の応答に時間がかかりすぎています",
+      "resetTitle": "{{host}} への接続が中断されました"
     },
     "pagePrompt": {
       "downloadStarted": "ホスト上の {{path}} にダウンロードしています",
@@ -6058,6 +6071,7 @@
       "moreFields_other": "+{{count}} フィールド",
       "loading": "プロジェクトを読み込み中…",
       "noMatches": "一致するプロジェクトのアイテムはありません。",
+      "noField": "{{field}} なし",
       "noItems": "プロジェクトのアイテムがありません。",
       "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "他{{count}}件"
