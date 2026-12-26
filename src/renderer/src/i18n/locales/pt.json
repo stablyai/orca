@@ -7878,7 +7878,6 @@
             "883aad2801": "Detalhes de exibição específicos do projeto para a barra lateral e as abas.",
             "keepForkUpToDate": "Manter o Fork Atualizado",
             "keepForkUpToDateDescription": "Faz fast-forward seguro deste fork a partir do upstream.",
-            "projectRuntimeDescription": "Escolha se este projeto é executado no Windows ou no WSL.",
             "githubAccountDescription": "Vincula um login gh do keyring para as chamadas de API do GitHub deste projeto.",
             "githubAccountKeyword": "conta do github",
             "ghAccount": "conta gh",
@@ -8429,7 +8428,6 @@
           "hostSetupCheckingCapability": "Verificando capacidades do host",
           "cloneFromUrl": "Clonar a partir de URL",
           "existingFolder": "Pasta existente",
-          "projectRuntimeDescription": "Escolha se este projeto é executado no Windows ou no WSL.",
           "nestedHostLabel": "{{value0}} via {{value1}}",
           "externalWorktrees": "Worktrees externas",
           "externalWorktreesDescription": "Substitui se as worktrees criadas fora do Orca aparecem para este projeto.",
@@ -8718,7 +8716,6 @@
             "8a17fd6026": "estável",
             "a79d266f71": "sessão",
             "afbf35be68": "sessão estável",
-            "agentRuntimeDescription": "Escolha Windows ou WSL para detectar e iniciar agentes.",
             "runtime": "runtime",
             "agentLocation": "local do agente",
             "installedAgentsWsl": "agentes instalados no wsl",
@@ -20986,6 +20983,7 @@
         }
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request adicionado à fila de merge",
         "closeTitle": "Fechar o PR #{{number}}?",
         "mergeLabel": "Criar commit de merge",
         "mergeTitle": "Fazer merge do PR #{{number}} com um commit de merge?",
@@ -30955,7 +30953,6 @@
       "moveToHost": "Mover para o host",
       "removeHost": "Remover host…",
       "distroGone": "{{distro}} não está mais instalado, então os projetos movidos para o host dele não abrem. Remova o host para removê-los do Orca, ou instale {{distro}} de novo para movê-los para o novo host.",
-      "distroReplaced": "{{distro}} foi substituído ou restaurado depois que seus projetos foram movidos para ele. Mova-os para o host dele ou remova o host do Orca. Nada na distribuição é apagado.",
       "distroReplacedConnectFailed": "Não foi possível conectar ao host de {{distro}}: {{error}}",
       "distroReplacedUnreachable": "Não foi possível acessar {{distro}}. Inicie-o e escolha \"Mover para o host\" novamente.",
       "notFoundOne": "1 projeto não foi encontrado na nova {{distro}}: {{names}}",
@@ -36029,7 +36026,6 @@
     "global": {
       "title": "Executar no Windows os novos projetos em unidades do Windows",
       "why": "Novos projetos que você adiciona em uma unidade do Windows (como C:\\) são executados no WSL por padrão. O Orca vai encerrar esse suporte, então Usar Windows faz com que novos projetos em unidades do Windows sejam executados no Windows, onde os agentes podem precisar que você entre novamente.",
-      "unaffected": "Projetos existentes mantêm o ambiente de execução atual. Projetos dentro do WSL (\\\\wsl.localhost) não são afetados.",
       "useWindows": "Usar Windows",
       "dontAskAgain": "Não perguntar novamente",
       "movedWorkspace": "Os agentes do espaço de trabalho de {{name}} em {{from}} passarão a iniciar com a configuração de {{to}}; os terminais continuam iniciando em {{from}}.",

@@ -38,6 +38,7 @@ export type WslMoveOutcome =
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
   | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+  | { next: 'distro-replaced' }
 
 /** The projects a move left on this computer, as its notice keeps them. */
 type WslMoveOutcomeSkipped = { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
@@ -98,6 +99,9 @@ function refusalOutcome(
       }
     case 'wsl_move_scope_changed':
       return { next: 'transient', reason: code, ...refusalDetail(preview) }
+    case 'wsl_move_distro_replaced':
+      return { next: 'distro-replaced' }
+    case 'wsl_move_distro_unverified':
     case 'wsl_move_pause_failed':
       return { next: 'transient', reason: code }
   }

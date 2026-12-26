@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { buildValidWorktreeIdsForSessionHydration } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../../shared/worktree/id'
 import {
   awaitsListing,
@@ -26,6 +27,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
@@ -74,18 +76,24 @@ export function strandedDraftWorkspace(
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating || validWorktrees().has(worktreeId)
+        : isFloating || !startupListsConfirm(state, worktreeId) || validWorktrees().has(worktreeId)
     if (mayExist) {
       return 'wait'
     }
     const sibling = siblingOfGoneWorkspace(state, worktreeId, draftHostId)
     // Its text would stay unseen until that server is back.
-    return sibling && isReachable(state, sibling.executionHostId) ? sibling : 'active'
+    const place = sibling && isReachable(state, sibling.executionHostId) ? sibling : 'active'
+    return placeAwaitsLayout(state, place) ? 'wait' : place
   }
   const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
   const host = parseExecutionHostId(executionHostId)
   // Creating its file on a server that is not connected could start that server.
   if (!host || (host.kind === 'runtime' && !isRuntimeConnected(state, host.environmentId))) {
+    return 'wait'
+  }
+  // Two hosts list this workspace and the other one's is selected: the tab would go there.
+  const tabsGoTo = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+  if (tabsGoTo !== (host.kind === 'runtime' ? host.environmentId : null)) {
     return 'wait'
   }
   // The server's layout can still bring the file's own tab, with this text.
@@ -119,6 +127,37 @@ export function reopenPlaces(
       ? (['active'] as const)
       : [])
   ].map((place) => recoveredDraftPlace(state, worktreeId, place))
+}
+
+/** Until startup has read the lists again, projects can be missing and rows can be last session's. */
+function startupListsConfirm(state: AppState, worktreeId: string): boolean {
+  if (state.startupWorktreeRefreshCompleted) {
+    return true
+  }
+  // A host that hangs holds that up; a gone project or a finished scan needs no other host.
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  return (
+    state.startupLocalProjectsRead &&
+    parseWorkspaceKey(worktreeId)?.type !== 'folder' &&
+    (!state.repos.some(({ id }) => id === repoId) ||
+      selectDetectedWorktreesByRepo(state)[repoId]?.authoritative === true)
+  )
+}
+
+/** Its server's first layout would drop a tab made before it. */
+function placeAwaitsLayout(
+  state: AppState,
+  place: NonNullable<ClosedUnsavedFile['workspace']> | 'active'
+): boolean {
+  const worktreeId = place === 'active' ? state.activeWorktreeId : place.worktreeId
+  const host = place === 'active' ? null : parseExecutionHostId(place.executionHostId)
+  const environmentId =
+    place === 'active'
+      ? runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+      : host?.kind === 'runtime' && host.environmentId
+  return Boolean(
+    worktreeId && environmentId && awaitsServerFrames(state, environmentId, worktreeId)
+  )
 }
 
 function isArchivedWorkspace(state: AppState, worktreeId: string): boolean {
