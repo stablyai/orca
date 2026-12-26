@@ -3,7 +3,10 @@
 // with the route's other reads.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
-import type { BotItemShowRead } from '../../../../src/shared/bots/items/bot-item-schema'
+import {
+  botItemRefreshCursor,
+  type BotItemShowRead
+} from '../../../../src/shared/bots/items/bot-item-schema'
 import { mergeBotItemEvents } from '../../../../src/shared/bots/items/bot-item-merge'
 import { addBotItemViewReread } from '../../../../src/shared/bots/items/bot-item-view-rereads'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -102,17 +105,25 @@ export function usePhoneBotItemView({
           }
           return
         }
-        if (page.value.item) {
-          item = page.value.item
-        }
-        if (page.value.events.length > 0) {
-          added.push(...page.value.events.filter((event) => event.id !== after))
-        }
+        item = page.value.item ?? item
+        added.push(...page.value.events.filter((event) => event.id !== after))
         if (!page.value.nextCursor || !after) {
           break
         }
         after = page.value.nextCursor
         pageIndex += 1
+      }
+      const cursor = pageIndex > 0 && live && botItemRefreshCursor(item, added)
+      if (cursor) {
+        const page = await readBotItem(client, uid, { after: cursor })
+        if (page.kind !== 'read') {
+          if (live) {
+            setFailure({ uid, notFound: page.notFound })
+          }
+          return
+        }
+        item = page.value.item
+        added.push(...page.value.events.filter((event) => event.id !== cursor))
       }
       if (live) {
         setLoaded((prev) =>

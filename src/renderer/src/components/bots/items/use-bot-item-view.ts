@@ -15,6 +15,7 @@ import { isRuntimeScopeForbiddenError } from '@/runtime/rpc/calls/runtime-rpc-re
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotChangeScope } from '../../../../../shared/bots/core/bot-change-scope'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
+import { botItemRefreshCursor } from '../../../../../shared/bots/items/bot-item-schema'
 import { mergeBotItemEvents } from '../../../../../shared/bots/items/bot-item-merge'
 import { shouldReadBotItemOnNotice } from '../../../../../shared/bots/items/bot-items-notice-parts'
 import {
@@ -172,17 +173,19 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
               after && pageIndex > 0
                 ? await showBotItem(ref, uid, { after, eventsOnly: true })
                 : await showBotItem(ref, uid, after ? { after } : { newest: true })
-            if (page.item) {
-              item = page.item
-            }
-            if (page.events.length > 0) {
-              added.push(...page.events.filter((event) => event.id !== after))
-            }
+            item = page.item ?? item
+            added.push(...page.events.filter((event) => event.id !== after))
             if (!page.nextCursor || !after) {
               break
             }
             after = page.nextCursor
             pageIndex += 1
+          }
+          const cursor = pageIndex > 0 && live && botItemRefreshCursor(item, added)
+          if (cursor) {
+            const page = await showBotItem(ref, uid, { after: cursor })
+            item = page.item
+            added.push(...page.events.filter((event) => event.id !== cursor))
           }
           if (live) {
             setLoaded((prev) => withBotItemViewChanges(prev, item, added))

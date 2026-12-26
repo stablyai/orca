@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
 import type { Bot } from '../../../../shared/bot-types'
 import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
-import { BotItemShowEventsReadSchema } from '../../../../shared/bots/items/bot-item-schema'
+import {
+  botItemRefreshCursor,
+  BotItemShowEventsReadSchema,
+  BotItemShowReadSchema
+} from '../../../../shared/bots/items/bot-item-schema'
 import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
 import type { BotItemBotActor } from '../../../bots/items/bot-items-input'
 import { BotItemsHost } from '../../../bots/items/bot-items-runtime'
@@ -172,6 +176,27 @@ describe('bots.items.owner.show', () => {
     expect(joinSpy).not.toHaveBeenCalled()
     expect('item' in fast).toBe(false)
     expect(fast.events.length).toBeGreaterThan(0)
+  })
+
+  it('refreshes the item only when continuation events pass its snapshot', async () => {
+    const store = openStore()
+    const { uid } = seedItem(store, 8)
+    const host = makeHost(store)
+    vi.spyOn(host.join, 'readLinkedWorkers').mockResolvedValue(new Map())
+    const params = { botId: 'bot-1', item: uid, after: 'e7' }
+    const { item, events } = BotItemShowReadSchema.parse(await callOwnerShow(host, params))
+    expect(item.lastEventId).toBe('e9')
+    expect(botItemRefreshCursor(item, events.slice(0, 1))).toBeNull()
+    expect(botItemRefreshCursor(item, events)).toBeNull()
+
+    store.comment(uid, 'During paging', AGENT)
+    const continuation = await callOwnerShow(host, { ...params, after: 'e8', eventsOnly: true })
+    const after = botItemRefreshCursor(item, continuation.events)
+    expect(after).toBe('e10')
+    store.comment(uid, 'During refresh', AGENT)
+    const fresh = BotItemShowReadSchema.parse(await callOwnerShow(host, { ...params, after }))
+    expect(fresh.item.lastEventId).toBe('e11')
+    expect(fresh.events.map((event) => event.id)).toEqual(['e11'])
   })
 
   it('parses both eventsOnly and legacy show replies with BotItemShowEventsReadSchema', () => {

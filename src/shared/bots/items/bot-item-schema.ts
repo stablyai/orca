@@ -9,6 +9,7 @@ import {
 } from '../../validation/zod-salvage'
 import {
   BOT_ITEM_STATUSES,
+  parseBotItemEventId,
   type BotItem,
   type BotItemActor,
   type BotItemAssignee,
@@ -241,6 +242,17 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
     earlierCursor: salvagedOptional('earlierCursor', z.string())
   })
 )
+
+/** An events-only continuation can include a change made after the item was read. */
+export function botItemRefreshCursor(item: BotItem, added: readonly BotItemEvent[]): string | null {
+  const newest = added.at(-1)?.id
+  if (!newest) {
+    return null
+  }
+  const eventId = parseBotItemEventId(newest)
+  const snapshotId = parseBotItemEventId(item.lastEventId)
+  return eventId !== null && snapshotId !== null && eventId > snapshotId ? newest : null
+}
 
 export type BotItemShowEventsRead = {
   item?: BotItem
