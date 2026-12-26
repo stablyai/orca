@@ -158,7 +158,7 @@ export function endBotTurnMemory(
         // baseline: their outside turns may have written it.
         const opened = turnOpenedAt(items, turnId)
         const { label, alone, alongside } = besideTurn(
-          { sessionId, scannedThrough: since, resumedAfter: entry.resumedAfter, turn },
+          { sessionId, scannedThrough: since, resumedAfter: entry.resumedAfter, journal, turnId },
           opened,
           chats,
           () => eligibleTurnPeers(given, sessionId, entry.botId, opened),

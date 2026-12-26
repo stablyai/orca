@@ -34,6 +34,18 @@ export function withBotMemoryLink(label: string, url: string | undefined): strin
     : label
 }
 
+const OWNER = 'the owner'
+export const ANOTHER_AGENT = 'another agent'
+
+/** An outside name, as a label shows it: it can't end its entry or read as Orca's own `OWNER`, not
+ *  even where the label's cut ends it ("the ownership"). */
+function outsideName(raw: string): string {
+  return raw
+    .replace(SEPARATORS, ' ')
+    .replaceAll(';', ',')
+    .replace(/\bthe owner/gi, 'the-owner')
+}
+
 type OutsideSource = { place: string; person?: string; url?: string }
 
 const SEPARATORS = /[\u00b7<>\s]+/g
@@ -84,7 +96,19 @@ function rawOutsideSource(body: AgentJournalItemBody): OutsideSource | null {
   if (body.origin === 'connector') {
     return body.asker ? askerSource(body.asker) : { place: 'a connector message' }
   }
-  return body.from && !isOwnerSourcedBotItemMail(body.from) ? { place: 'another agent' } : null
+  return isAnotherAgentsMail(body) ? { place: ANOTHER_AGENT } : null
+}
+
+/** Mail from an agent, unless it only passes on the owner's own item update. */
+export function isAnotherAgentsMail(body: AgentJournalItemBody): boolean {
+  return (
+    body.kind === 'message' &&
+    body.role === 'user' &&
+    !body.memorySource &&
+    body.origin !== 'connector' &&
+    Boolean(body.from) &&
+    !isOwnerSourcedBotItemMail(body.from)
+  )
 }
 
 /** Gathers sources from rows or other gatherings, in order, keeping only what a label can show. */
@@ -143,17 +167,28 @@ export function botMemorySourcesOf(bodies: Iterable<AgentJournalItemBody>): BotM
 /**
  * The label for facts written in a window with these sources: null when only the owner spoke, else
  * every outside source among them ("Slack, Dana + Bob"). Queued turns can end together, and nothing
- * tells reliably which wrote what, so an outside turn's label covers the whole window.
+ * tells reliably which wrote what, so an outside turn's label covers the whole window. When
+ * the turn held the owner's message and agent mail (`ownerAndAgent`), both are named, first, so the
+ * cut keeps them.
  */
-export function botMemorySourceLabel(all: readonly BotMemorySources[]): string | null {
+export function botMemorySourceLabel(
+  all: readonly BotMemorySources[],
+  ownerAndAgent = false
+): string | null {
   const gathered = gatherBotMemorySources()
   all.forEach(gathered.sources)
   const { places, urls } = gathered.read()
-  if (places.length === 0) {
+  if (places.length === 0 && !ownerAndAgent) {
     return null
   }
-  const label = places
-    .map(({ place, people }) => (people.length > 0 ? `${place}, ${people.join(' + ')}` : place))
-    .join('; ')
-  return withBotMemoryLink(cleanBotMemoryLabel(label), urls.length === 1 ? urls[0] : undefined)
+  const outside = places.map(({ place, people }) =>
+    outsideName(people.length > 0 ? `${place}, ${people.join(' + ')}` : place)
+  )
+  const label = ownerAndAgent
+    ? [OWNER, ANOTHER_AGENT, ...outside.filter((entry) => entry !== ANOTHER_AGENT)]
+    : outside
+  return withBotMemoryLink(
+    cleanBotMemoryLabel(label.join('; ')),
+    urls.length === 1 ? urls[0] : undefined
+  )
 }

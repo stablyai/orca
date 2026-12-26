@@ -6,9 +6,14 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalTurnOpener,
+  type AgentJournalTurnOpenerRows
+} from '#shared/agent-session/journal/agent-session-journal-turn-opener'
 import type { AgentJournalTypedBy } from '../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotRequestPerson } from '../../../shared/bots/access/bot-acts-for'
+import { isAnotherAgentsMail } from '#shared/bots/turns/bot-memory-source'
 import { botHomeOpenable, botShareAskerOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Whether a person sent a journal item, by Orca's record of the send. Made for one read of a chat's
@@ -106,4 +111,30 @@ export function botMessageTypist(
   return bot && accountId && botHomeOpenable(bot, { accountId })
     ? botShareAskerOf(bot, accountId)
     : null
+}
+
+/** Whether the turn took both the owner's message and another agent's mail: as its opener, or placed
+ *  in it by the host. Only the host's stamp makes a message the owner's, so one typed with
+ *  `orca agent send`, a teammate's and one that just waited behind the turn never count. */
+export function ownerAndAgentTurn(journal: AgentJournalTurnOpenerRows, turnId: string): boolean {
+  const turn = journal.items.findLast(({ body }) => body.kind === 'turn' && body.turnId === turnId)
+  const openerId = turn?.body.kind === 'turn' ? turn.body.userItemId : undefined
+  const opener = openerId ? agentJournalTurnOpener(journal, openerId) : null
+  const took = journal.items.filter(
+    (item) =>
+      item === opener ||
+      (item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turn?.itemId)
+  )
+  return (
+    took.some(({ body }) => isAnotherAgentsMail(body)) &&
+    took.some(
+      ({ body }) =>
+        body.kind === 'message' &&
+        body.role === 'user' &&
+        !body.from &&
+        !body.origin &&
+        !body.memorySource &&
+        botMessageTypist(null, body.typedBy) === 'owner'
+    )
+  )
 }
