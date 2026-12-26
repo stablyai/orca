@@ -1,9 +1,7 @@
+import { constants as bufferConstants } from 'node:buffer'
 import { lstat } from 'node:fs/promises'
 import { decodeGitCQuotedPath } from '../../../shared/git/paths/git-cquoted-path'
-import {
-  listFilesOlderThanCheckpoint,
-  type OlderFilesCheck
-} from './git-checkpoint-clean-older-files'
+import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import {
@@ -87,7 +85,8 @@ async function listUntrackedFilesInDirectories(
     const result = await runCheckpointGit(
       target,
       [...longPaths, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...chunk],
-      { env, allowNonZeroExit: true, maxBuffer: LIST_MAX_BUFFER }
+      // A rewind must not fail over how many files the agent made.
+      { env, allowNonZeroExit: true, maxBuffer: bufferConstants.MAX_STRING_LENGTH }
     )
     if (result.exitCode !== 0) {
       throw new Error(
@@ -157,7 +156,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   liveAttrsGitArgs?: readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   validateHostPaths?: boolean
-  olderFiles?: OlderFilesCheck
+  findOlderFiles?: FindOlderFiles
 }): Promise<{ targets: string[]; keptFiles: boolean; attrPaths: string[] }> {
   let candidates = await listCleanDryRunCandidates(
     input.target,
@@ -184,8 +183,11 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     }
   }
   const protectedLfs = input.protectedLfsPaths
-  const keepsOlder = input.olderFiles?.capturedAtMs !== undefined && candidates.length > 0
-  if (!keepsOlder && input.lfsFilters.length === 0 && (!protectedLfs || protectedLfs.size === 0)) {
+  if (
+    !(input.findOlderFiles && candidates.length > 0) &&
+    input.lfsFilters.length === 0 &&
+    (!protectedLfs || protectedLfs.size === 0)
+  ) {
     return { targets: candidates, keptFiles: false, attrPaths: [] }
   }
   const fileCandidates: string[] = []
@@ -215,15 +217,15 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     input.liveAttrsGitArgs,
     input.syncLiveAttributes
   )
-  const olderFiles = await listFilesOlderThanCheckpoint(input, fileCandidates)
+  const olderFiles = await input.findOlderFiles?.(fileCandidates)
   for (const file of fileCandidates) {
-    if (fileAttrs.has(file)) {
+    if (olderFiles?.has(file)) {
+      keptFiles = true
+    } else if (fileAttrs.has(file)) {
       attrPaths.push(file)
       targets.push(file)
     } else if (lfsFiles.has(file) || protectedLfs?.has(file)) {
       protectedLfs?.add(file)
-      keptFiles = true
-    } else if (olderFiles.has(file)) {
       keptFiles = true
     } else {
       targets.push(file)
@@ -261,10 +263,8 @@ export async function discoverCleanTargetsPreservingLfs(input: {
         protectedLfs.add(file)
       }
     }
-    for (const file of await listFilesOlderThanCheckpoint(input, dirFiles)) {
-      if (!dirAttrs.has(file)) {
-        allProtectedInDirs.add(file)
-      }
+    for (const file of (await input.findOlderFiles?.(dirFiles)) ?? []) {
+      allProtectedInDirs.add(file)
     }
     if (allProtectedInDirs.size === 0) {
       for (const dir of dirCandidates) {
