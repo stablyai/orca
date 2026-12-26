@@ -1,10 +1,12 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import {
   orcadUpdateAnywayConfirmation,
+  orcadUpdateConsent,
   type OrcadManagedPastLiveTerminals
 } from '../../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '../../../../../src/shared/errors/error-message'
 import {
   managedServerStatusRead,
   managedServerUpdate,
@@ -19,7 +21,7 @@ export type ManagedServerUpdate = {
     | { phase: 'idle' }
     | { phase: 'updating' }
     | { phase: 'updated' }
-    /** Deferred over terminals the server has; Update anyway passes them, as on the desktop. */
+    /** Update anyway confirms the same restart conditions as on the desktop. */
     | { phase: 'confirm'; pastLiveTerminals: OrcadManagedPastLiveTerminals }
     | { phase: 'failed'; reason: string }
 }
@@ -109,7 +111,7 @@ async function readStatus(
 }
 
 /**
- * Asks the computer to update its server; a deferral over live terminals waits for Update anyway.
+ * Asks the computer to update its server and waits for confirmation when required.
  * Resolves true when the computer refused the update.
  */
 export async function runManagedServerUpdate(
@@ -157,17 +159,14 @@ export async function runManagedServerUpdate(
         run: confirmation
           ? {
               phase: 'confirm',
-              pastLiveTerminals: {
-                incumbentVersion,
-                ...(confirmation === 'uncounted' ? { uncounted: true as const } : {})
-              }
+              pastLiveTerminals: orcadUpdateConsent(incumbentVersion, confirmation)
             }
           : { phase: 'failed', reason: outcome.reason }
       }))
     }
   } catch (error) {
     // A lost reply proves nothing: the desktop may still have updated it, so the read below decides.
-    lost = { phase: 'failed', reason: error instanceof Error ? error.message : String(error) }
+    lost = { phase: 'failed', reason: errorMessage(error) }
     const failed = lost
     write(key, owner, (update) => ({ ...update, run: failed }))
   }

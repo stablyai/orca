@@ -5,6 +5,7 @@ import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   isBackendRuntimeControlInvokeChannel
 } from '../../../shared/backend/backend-control-lane'
+import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
@@ -21,15 +22,11 @@ import {
   windowOfSender
 } from '../../window/app-window-registry'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import {
-  routeAgentStatusHostSend,
-  tagAgentStatusSnapshotForSender
-} from './backend-agent-status-routing'
-import { maybeBroadcastWslRetry } from './backend-desktop-host-actions'
+import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 import { worktreeSenderWindow } from './backend-worktree-visibility'
 
-export { routeAgentStatusHostSend, tagAgentStatusSnapshotForSender }
+export { tagAgentStatusSnapshotForSender }
 
 export type BackendCoreIpcForwarder = {
   register(): void
@@ -43,6 +40,9 @@ export type BackendCoreIpcForwarder = {
 }
 
 const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
+const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
+  BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
+)
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
@@ -111,9 +111,12 @@ export function createBackendCoreIpcForwarder(
     options.trackSender(event.sender)
     const controller = new AbortController()
     activeControllers.add(controller)
-    const lifetime = abortWhenRendererGone(event.sender)
+    // User file mutations must finish once accepted even if the issuing window closes or reloads.
+    const lifetime = UNINTERRUPTED_WRITE_CHANNELS.has(channel)
+      ? null
+      : abortWhenRendererGone(event.sender)
     const abortCall = (): void => controller.abort()
-    lifetime.signal.addEventListener('abort', abortCall, { once: true })
+    lifetime?.signal.addEventListener('abort', abortCall, { once: true })
     try {
       const result = await backend.callRuntimeControl(
         isBackendRuntimeControlInvokeChannel(channel)
@@ -124,10 +127,6 @@ export function createBackendCoreIpcForwarder(
       )
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
-      }
-      if (channel === 'hooks:readIssueCommand' || channel === 'repos:getBaseRefDefault') {
-        const key = channel === 'hooks:readIssueCommand' ? 'issue-command' : 'base-ref-default'
-        maybeBroadcastWslRetry(result, args[0], key)
       }
       if (channel === 'agentStatus:getSnapshot' && Array.isArray(result)) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Array.isArray guards it and the getSnapshot handler returns AgentStatusIpcPayload[].
@@ -143,8 +142,8 @@ export function createBackendCoreIpcForwarder(
       throw error
     } finally {
       activeControllers.delete(controller)
-      lifetime.signal.removeEventListener('abort', abortCall)
-      lifetime.dispose()
+      lifetime?.signal.removeEventListener('abort', abortCall)
+      lifetime?.dispose()
     }
   }
 

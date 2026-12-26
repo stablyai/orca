@@ -11,7 +11,7 @@ import * as limited from '../../../../shared/agent-accounts/usage-limited-switch
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import * as host from '../../../providers/accounts/host-account-mutation-queue'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import * as movePane from '../../session-lifecycle/projection/automatic-pane-move'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import * as limits from '../../terminal/recovery/terminal-usage-limit-detect'
@@ -60,7 +60,7 @@ async function stoppedTerminals(
       return []
     }
     const db = runtime.openedOrchestrationDb()
-    const dispatch = worker.dispatchId && db?.getDispatchContextById(worker.dispatchId)
+    const dispatch = worker.dispatchId && db?.dispatches.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
       isLocalLivePty(pty) &&
@@ -126,7 +126,7 @@ async function stoppedTerminals(
             if (
               prior?.report &&
               prior.fence === `${dispatch.process_incarnation}:${row.stateStartedAt}` &&
-              db.getMessageById(presenceReportId(dispatch.id, prior.generation))
+              db.inbox.getMessageById(presenceReportId(dispatch.id, prior.generation))
             ) {
               return
             }
@@ -284,10 +284,11 @@ export function watchManualAccountSwitches(runtime: Runtime, store: RuntimeStore
   host.manualHostSelections.set(store, (provider, accountId) => {
     const settings = store.getSettings()
     const switchedAt = settings.automaticAccountSwitchFloors?.[provider]
-    if (settings.automaticAccountSwitching && switchedAt) {
-      void usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>
-        console.warn('[accounts] Could not continue stopped agents', error)
-      )
+    if (!settings.automaticAccountSwitching || !switchedAt) {
+      return undefined
     }
+    return usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>
+      console.warn('[accounts] Could not continue stopped agents', error)
+    )
   })
 }

@@ -1,4 +1,4 @@
-// Publish changes as keyed records; splitting/joining preserves every field so additive wire fields pass through unchanged (E1).
+// Publish changes as keyed records; splitting/joining preserves every field so additive wire fields pass through unchanged.
 
 import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
 import type { EditorDraft } from '../persistence/workspace-layout-beside'
@@ -26,9 +26,6 @@ export type {
   PublishedLayoutRecords,
   PublishedPaneBinding,
   PublishedPaneTree,
-  PublishedTabRow,
-  PublishedTreePane,
-  PublishedWorkspaceFields,
   WorkspaceLayoutRecordChange,
   WorkspaceLayoutRecordChanges
 } from './workspace-layout-record-types'
@@ -290,6 +287,14 @@ export function applyWorkspaceLayoutRecordChange(
   )
 }
 
+/** A window gets no frame for a draft it cleared itself, so the file's close must drop it. */
+function withoutDraftsOfClosedFiles(
+  drafts: PublishedEditorDraftRecord[],
+  closedFiles: readonly string[] | undefined
+): PublishedEditorDraftRecord[] {
+  return closedFiles ? drafts.filter(({ key }) => !closedFiles.includes(key)) : drafts
+}
+
 export function applyPublishedLayoutRecordChanges(
   records: PublishedLayoutRecords,
   change: WorkspaceLayoutRecordChanges
@@ -301,7 +306,7 @@ export function applyPublishedLayoutRecordChanges(
     bindings: applyKind(records.bindings, change.bindings, RECORD_KEYS.bindings, false),
     editorFiles: applyKind(records.editorFiles, change.editorFiles, RECORD_KEYS.editorFiles, true),
     editorDrafts: applyKind(
-      records.editorDrafts,
+      withoutDraftsOfClosedFiles(records.editorDrafts, change.editorFiles?.removed),
       change.editorDrafts,
       RECORD_KEYS.editorDrafts,
       false

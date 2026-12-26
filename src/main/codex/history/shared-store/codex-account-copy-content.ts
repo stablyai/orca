@@ -14,17 +14,20 @@ export type CompareResult = 'holds' | 'differs' | 'changed'
 // The opened file must be the inode lstat saw, unchanged, so the bytes read are that file's.
 function openAs(path: string, expected: BigIntStats): number | null {
   const fd = openSync(path, constants.O_RDONLY | NO_FOLLOW)
-  const opened = fstatSync(fd, { bigint: true })
-  if (
-    opened.dev === expected.dev &&
-    opened.ino === expected.ino &&
-    opened.size === expected.size &&
-    opened.mtimeNs === expected.mtimeNs
-  ) {
-    return fd
+  let matches = false
+  try {
+    const opened = fstatSync(fd, { bigint: true })
+    matches =
+      opened.dev === expected.dev &&
+      opened.ino === expected.ino &&
+      opened.size === expected.size &&
+      opened.mtimeNs === expected.mtimeNs
+  } finally {
+    if (!matches) {
+      closeSync(fd)
+    }
   }
-  closeSync(fd)
-  return null
+  return matches ? fd : null
 }
 
 // Charges each read as it lands, so one that throws later can't leave bytes uncounted.
