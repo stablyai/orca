@@ -106,7 +106,7 @@ function DismissButton({
   const t = useTranslate()
   const label = t('auto.components.NativeChatResumeToast.dismiss', 'Dismiss')
   return (
-    <span className="absolute inset-y-0 right-0.75 my-auto flex h-fit can-hover:opacity-0 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100">
+    <span className="absolute inset-y-0 right-0.75 my-auto flex h-fit can-hover:opacity-0 can-hover:any-pointer-coarse:opacity-100 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100">
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -189,7 +189,7 @@ function Row({
         className={cn(
           'size-3.5 shrink-0 self-center text-muted-foreground',
           dismissible &&
-            'not-can-hover:invisible group-hover/agent:invisible group-focus-within/agent:invisible'
+            'not-can-hover:invisible any-pointer-coarse:invisible group-hover/agent:invisible group-focus-within/agent:invisible'
         )}
       />
     </button>
