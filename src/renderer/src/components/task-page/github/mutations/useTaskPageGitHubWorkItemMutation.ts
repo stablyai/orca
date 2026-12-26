@@ -29,6 +29,7 @@ import {
 import { useMountedRef } from '../../../../hooks/useMountedRef'
 import { getPullRequestQueuedMessage } from '@/components/github/pull-request-confirmation-copy'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type UseTaskPageGitHubWorkItemMutationArgs = {
   queryKey: string
@@ -244,7 +245,7 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
           item: input.item
         })
         if (rolled === 'rolled_back' && mountedRef.current) {
-          toast.error(err instanceof Error ? err.message : input.errorToast)
+          toast.error(readIpcErrorDetail(err) ?? input.errorToast)
         }
         return rolled
       }
