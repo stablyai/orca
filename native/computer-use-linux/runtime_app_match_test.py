@@ -40,10 +40,13 @@ class AppMatchTest(unittest.TestCase):
         notes = node("Notes", 20, ["shopping list"])
         sheets = node("Sheets", 30, ["Budget"])
         player = node("Player", 40)
+        apps = [service, browser, notes, sheets, player]
 
         with patch.multiple(
             runtime,
-            desktop_apps=lambda _read=None: iter([service, browser, notes, sheets, player]),
+            desktop_root=lambda: None,
+            children=lambda _root: enumerate(apps),
+            desktop_apps=lambda _read=None: iter(apps),
             name_of=lambda item, _read=None: item.name,
             pid_of=lambda item: item.pid,
             windows_for=lambda app, _read=None: list(enumerate(app.windows)),
@@ -56,6 +59,9 @@ class AppMatchTest(unittest.TestCase):
             self.assertIs(runtime.find_app("pid:10"), browser)
             with self.assertRaises(RuntimeError):
                 runtime.find_app("pid:99")
+            # An action stays on the app its snapshot showed; a restarted app has a new pid.
+            self.assertIs(runtime.find_app("notes", 10), browser)
+            self.assertIs(runtime.find_app("notes", 99), notes)
 
 
 if __name__ == "__main__":

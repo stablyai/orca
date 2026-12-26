@@ -509,6 +509,13 @@ def require_idle_keyboard():
     return None if state is None else state[2]
 
 
+def listed_app(pid):
+    """The app with this pid, without asking any app: the bus knows the pid even while the app hangs."""
+    if not pid:
+        return None
+    return next((app for _, app in children(desktop_root()) if pid_of(app) == pid), None)
+
+
 def match_app(query):
     needle = str(query or "").strip().lower()
     if not needle:
@@ -539,8 +546,8 @@ def match_rank(app, needle, read):
     steps = (
         name == needle and titles,
         name == needle,
-        needle in titles,
         needle in name and titles,
+        needle in titles,
         any(needle in title for title in titles),
         needle in name,
     )
@@ -551,8 +558,10 @@ def parse_positive_pid(value):
     return int(value) if value.isdigit() and int(value) > 0 else None
 
 
-def find_app(query):
-    app = match_app(query)
+def find_app(query, shown_pid=None):
+    app = listed_app(shown_pid)
+    if app is None:
+        app = match_app(query)
     if app is None:
         raise RuntimeError(f'appNotFound("{query}")')
     reject_blocked_app(app)
@@ -1498,8 +1507,9 @@ def window_json(app, index, window):
     }
 
 
-def make_snapshot(query, screenshot_request, window_id=None, window_index=None, restore=False, root=None):
-    app = find_app(query)
+def make_snapshot(query, screenshot_request, window_id=None, window_index=None, restore=False, root=None,
+                  shown_pid=None):
+    app = find_app(query, shown_pid)
     window_index, window = choose_window(app, window_id, window_index)
     if restore:
         restore_window(app, window)
@@ -2643,10 +2653,11 @@ def run_operation(operation):
                 operation.get("windowIndex"),
                 bool(operation.get("restoreWindow")),
                 operation.get("root"),
+                operation.get("shownPid"),
             ),
         }
 
-    app = find_app(operation.get("app", ""))
+    app = find_app(operation.get("app", ""), operation.get("shownPid"))
     _, window = choose_window(app, operation.get("windowId"), operation.get("windowIndex"))
     was_active = (has_state(window, Atspi.StateType.ACTIVE), any_window_active(app))
     saved = operation.get("element")
@@ -2762,12 +2773,13 @@ def run_operation(operation):
             screenshot_request,
             operation.get("windowId"),
             operation.get("windowIndex"),
+            shown_pid=operation.get("shownPid"),
         )
     except Exception:
         if operation.get("windowId") is None and operation.get("windowIndex") is None:
             raise
         action.setdefault("verification", {"state": "unverified", "reason": "window_changed"})
-        snapshot = make_snapshot(operation.get("app", ""), screenshot_request, None, None)
+        snapshot = make_snapshot(operation.get("app", ""), screenshot_request, shown_pid=operation.get("shownPid"))
 
     # Why measured: synthetic input needs the window in front, and an app can activate itself after an AT-SPI action.
     took_foreground = ((not was_active[0] and has_state(window, Atspi.StateType.ACTIVE))
