@@ -7,7 +7,11 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
-import { openAccessRequestLink, openBotLinkHome, openBotLinkItem } from '@/lib/bot-link-open'
+import {
+  openAccessRequestLink,
+  openBotLinkHome,
+  openBotLinkItem
+} from '@/app-shell/ipc-events/bot-link-open'
 import { logBotDeepLinkOutcome, logBotDeepLinkReceived } from '@/lib/bot-link-open-feedback'
 import { openBotShareLink } from '@/components/bots/sharing/bot-share-receive-open'
 import {
