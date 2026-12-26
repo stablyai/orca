@@ -2,6 +2,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import { ConnectorErrorResponse } from '../../shared/connectors/connector-cloud-contract'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { chromiumNetError } from '../network/chromium-net-error'
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
 
@@ -114,8 +115,12 @@ function failure(
 /** The longest Retry-After honoured; past it a timer could overflow and fire at once, in a loop. */
 export const CONNECTOR_MAX_RETRY_AFTER_MS = 10 * 60_000
 
-// A rejected fetch hides its reason under `cause` (a TLS, DNS or socket code); a timeout only has its name.
+// Chromium names the reason in the message, Node under `cause` (a TLS, DNS or socket code); a timeout only has its name.
 function fetchFailureCode(error: unknown): string | null {
+  const netError = chromiumNetError(error)
+  if (netError) {
+    return netError
+  }
   const cause = error instanceof Error ? error.cause : null
   const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined
   if (typeof code === 'string') {
