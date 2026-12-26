@@ -12,15 +12,15 @@ import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { KeptChatAccount } from '#shared/rpc-contract/accounts/account-rpc-results'
 import {
   isKeptResumeFailure,
   isResumeAccountFailure
-} from '../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const START_TIMEOUT_MS = 60_000
 

@@ -3,8 +3,8 @@ import {
   continueKeptPane,
   keptPaneAccount
 } from '../../../runtime/rpc/methods/accounts/kept-pane-account'
-import { resumeAccountErrors } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { resumeAccountErrors } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { checkProfile, checkRows } from './claude-resume-profile.test-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { prepareSavedPtyResume } from './spawn-resume'

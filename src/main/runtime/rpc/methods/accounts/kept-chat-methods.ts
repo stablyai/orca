@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import {
-  KeptChatParams,
-  UseAccountParams
-} from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
-import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
+import { KeptChatParams, UseAccountParams } from '#shared/rpc-contract/accounts/accounts-params'
+import type { KeptChatAccount } from '#shared/rpc-contract/accounts/account-rpc-results'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
 import {
   readAgentSessionFailureFact,
   waitsForChatAccount

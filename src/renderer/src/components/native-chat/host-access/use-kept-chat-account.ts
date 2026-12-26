@@ -13,13 +13,13 @@ import { waitsForChatAccount } from '#shared/agent-session/failures/agent-sessio
 import type {
   AgentJournalRenderItem as Item,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
-import type { RpcSendParams } from '../../../../../shared/rpc-contract/rpc-send-params'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { KEPT_CLAUDE_CREATE } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import type { KeptChatAccount } from '#shared/rpc-contract/accounts/account-rpc-results'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { KEPT_CLAUDE_CREATE } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { StructuredAgentSessionQueuedMessagesController } from '../queue/use-structured-agent-session-queued-messages'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 
