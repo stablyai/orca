@@ -19,7 +19,7 @@ import {
   savedCredentialUnreadable
 } from '../credentials/saved-credential-readability'
 import { clearMiniMaxSessionCookieJar } from '../rate-limits/providers/minimax/minimax-request-context'
-import { refreshAfterCredentialChange } from '../ipc/accounts/credential-change-rate-limit-refresh'
+import { refreshAfterCredentialChange } from '../rate-limits/service/credential-change-rate-limit-refresh'
 import { getMainHttpClient } from '../network/http-client'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { MiniMaxCredentialsStatus } from '../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
@@ -97,12 +97,12 @@ export async function clearMiniMaxSessionCookieCredential(
   rateLimits: UsageRefresher | null
 ): Promise<MiniMaxCredentialsStatus> {
   await clearMiniMaxSessionCookie()
+  refreshAfterChange(rateLimits, 'clear')
   try {
     await clearMiniMaxSessionCookieJar()
   } catch (error) {
     console.error('[minimax] failed to clear session cookie jar after credential clear:', error)
   }
-  refreshAfterChange(rateLimits, 'clear')
   return getMiniMaxCredentialsStatus()
 }
 

@@ -1,10 +1,8 @@
-import {
-  noteWslDistroWoken,
-  noteWslDistrosRunning
-} from '../../../wsl/discovery/wsl-background-distro-gate'
+import { noteWslDistroWoken } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { releaseWslDistroWorkAfterAct } from '../../../wsl/discovery/wsl-distro-act-release'
 import { noteWslDefaultDistroWoken } from '../../../wsl/discovery/wsl-default-distro-woken'
-import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
-import { isWslTerminalSpawn } from '../host-env/wsl-terminal-spawn'
+import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
+import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
 
 /**
  * A local WSL terminal start is a user act on its distro: it wakes it, so background work held for
@@ -27,14 +25,16 @@ export function noteLocalWslTerminalSpawn(args: {
   if (args.wslDistro) {
     if (!args.reattach) {
       noteWslDistroWoken(args.wslDistro, args.spawnStartedAt)
-      noteWslDistrosRunning([args.wslDistro])
+      releaseWslDistroWorkAfterAct(args.wslDistro, args.spawnStartedAt)
     }
-    wslBridgePtyPresence.noteLive(args.ptyId, args.wslDistro)
+    wslLocalPtyPresence.noteLive(args.ptyId, args.wslDistro)
   } else if (isWslTerminalSpawn(args.shellOverride, args.cwd)) {
     // A WSL shell whose distro the spawn didn't report runs in the default distro.
-    wslBridgePtyPresence.noteLive(args.ptyId, null)
+    wslLocalPtyPresence.noteLive(args.ptyId, null)
     if (!args.reattach) {
-      void noteWslDefaultDistroWoken(args.spawnStartedAt).catch(() => {})
+      void noteWslDefaultDistroWoken(args.spawnStartedAt)
+        .then((distro) => distro && releaseWslDistroWorkAfterAct(distro, args.spawnStartedAt))
+        .catch(() => {})
     }
   }
 }

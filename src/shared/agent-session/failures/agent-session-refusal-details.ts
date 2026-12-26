@@ -14,6 +14,10 @@ import {
   readAgentSessionArgumentProblem,
   type AgentSessionArgumentProblem
 } from './agent-session-argument-problem'
+import {
+  readAgentSessionWslOffline,
+  type AgentSessionWslOffline
+} from './agent-session-wsl-offline'
 import type { AgentSessionRewindReason } from '../lifecycle/rewind/agent-session-rewind-reasons'
 import { readAgentSessionLegacyRefusalFacts } from './agent-session-legacy-refusal-fields'
 import {
@@ -26,6 +30,7 @@ import type {
   AgentSessionOwnerVerdict,
   AgentSessionWireRefusalCode
 } from './agent-session-wire-refusals'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export const AGENT_SESSION_REFUSAL_REASONS = {
   agent_session_operation_invalid: [
@@ -78,6 +83,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'savedConversationMissing',
     'claudeBackgroundSessionOwned',
     'notSignedIn',
+    /** agy hit a network error reaching Google while refreshing its saved OAuth login. */
+    'antigravityAuthUnreachable',
     /** The agent's CLI is not installed on the host that would run it. */
     'cliMissing',
     'historyTooLarge',
@@ -113,6 +120,7 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     /** A terminal may still be writing the chat's conversation, so its agent did not start. */
     'conversationOpenInTerminal',
     'conversationOpenElsewhere',
+    'conversationHeldByOrcaServer',
     /** The agent started, then Orca could not open the chat's conversation for it. */
     'attachFailed'
   ],
@@ -209,6 +217,8 @@ type AgentSessionRefusalFactsByCode = {
   agent_session_operation_invalid: RewindFacts & {
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
+    /** On `launchPreparationFailed`: the offline WSL project that refused the start. */
+    wslOffline?: AgentSessionWslOffline
     /** The chat's agent a `stopFailed` Stop could not stop, stayed on when `pickUnavailable` refused a switch, or refused `autoPermissionUnavailable`. */
     agent?: TuiAgent
     /** The picked agent `pickUnavailable` could not switch to. */
@@ -266,10 +276,6 @@ export type AgentSessionRefusalDetails<C extends AgentSessionWireRefusalCode> = 
 /** Details under whichever code, for a store that keeps them beside a code it reads as a string. */
 export type AgentSessionAnyRefusalDetails = AgentSessionRefusalDetails<AgentSessionWireRefusalCode>
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** An agent this build can name; a newer host's agent reads as none. */
 function isNamedAgent(value: unknown): value is TuiAgent {
   return typeof value === 'string' && Object.hasOwn(TUI_AGENT_DISPLAY_NAMES, value)
@@ -288,13 +294,17 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
   code: C,
   value: unknown
 ): AgentSessionRefusalDetails<C> | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const facts = readAgentSessionLegacyRefusalFacts(code, value)
   const argumentProblem =
     code === 'agent_session_operation_invalid'
       ? readAgentSessionArgumentProblem(value.argumentProblem)
+      : undefined
+  const wslOffline =
+    code === 'agent_session_operation_invalid' && value.reason === 'launchPreparationFailed'
+      ? readAgentSessionWslOffline(value.wslOffline)
       : undefined
   const agentInstallation =
     code === 'agent_session_operation_invalid' || code === 'structured_agent_session_unsupported'
@@ -311,7 +321,7 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
   const owner =
     (code === 'agent_session_conflict' || code === 'agent_session_ownership_unknown') &&
     value.reason === 'conversationHeldElsewhere' &&
-    isRecord(value.owner) &&
+    isPlainRecord(value.owner) &&
     typeof value.owner.sessionId === 'string' &&
     value.owner.sessionId.trim().length > 0 &&
     typeof value.owner.workspaceId === 'string' &&
@@ -328,6 +338,7 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
       ? { account: value.account }
       : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
+    ...(wslOffline ? { wslOffline } : {}),
     ...(code === 'agent_session_operation_invalid' &&
     (value.reason === 'stopFailed' ||
       value.reason === 'pickUnavailable' ||

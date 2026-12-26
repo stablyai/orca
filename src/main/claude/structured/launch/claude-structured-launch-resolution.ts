@@ -2,8 +2,10 @@ import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
-  prepareClaudeLaunchAccount,
-  withClaudeLaunchAccountPin
+  prepareClaudeTarget,
+  claudeTargetEnv,
+  claudeAccountProbe,
+  prepareClaudeLaunchAccount
 } from './claude-launch-account'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -19,7 +21,6 @@ import {
 import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import {
   claudeChildEnvAsync,
-  claudeProbeEnvAsync,
   resolveClaudeChildEnvSources,
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
@@ -28,7 +29,7 @@ import { withClaudeArtifactChoice } from './claude-artifact-env'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
-import { claudeOwnServerNames } from '../../../bots/bot-tools-claude'
+import { claudeOwnServerNames } from '../../../bots/tools/bot-tools-claude'
 import { forgetClaudeNeedsAuth } from '../../configuration/claude-needs-auth-cache'
 import {
   deliverHostMcpServers,
@@ -38,7 +39,10 @@ import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-probl
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
+import {
+  claudeLastLaunchedHome,
+  claudeLaunchResumesTranscript
+} from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import {
@@ -66,6 +70,8 @@ export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
   systemPrompt: { type: 'preset', preset: 'claude_code' },
   settingSources: [...CLAUDE_DEFAULT_SETTING_SOURCES],
   supportedDialogKinds: [],
+  // Orca stops background tasks one by one, so Claude's turn interrupt spares them.
+  perTaskStopAffordance: true,
   extraArgs: { 'replay-user-messages': null }
 }
 
@@ -76,12 +82,12 @@ export type ClaudeStructuredLaunchPartDeps = {
   resolveAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   /** This host's setting for Claude's Artifact tool, read at each spawn; absent means off. */
   artifactTool?: () => boolean
-  /** Host attachment store outside the workspace, granted to the agent at launch. */
-  attachmentDirectory?: string
   /** Omit version-gated flags when support cannot be checked. */
   cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
   /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
   promptSuggestions?: () => boolean
+  /** This host's opt-in to background compaction, read at each spawn. */
+  backgroundCompaction?: () => boolean
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
   hasTranscript?: (input: {
     providerSessionId: string
@@ -150,19 +156,17 @@ export function claudeStructuredLaunchPart(
     const sources = await resolveClaudeChildEnvSources(envDeps)
     const followDesktopSelection =
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
-    // Overlap the version probe with remaining launch preparation.
-    const probeEnv = await claudeProbeEnvAsync(sources)
-    const probeLaunch = {
-      command: sources.command,
-      prefixArgs: sources.prefixArgs,
+    const bound = basis.targetAccount
+      ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
+      : undefined
+    const probeLaunch = await claudeAccountProbe(
+      sources,
       cwd,
-      env: await withClaudeLaunchAccountPin(
-        router,
-        probeEnv,
-        accountHome.path,
-        followDesktopSelection
-      )
-    }
+      router,
+      accountHome.path,
+      followDesktopSelection,
+      bound
+    )
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
       record.sessionId,
@@ -177,7 +181,6 @@ export function claudeStructuredLaunchPart(
     const linked = await basis.linkedSkills()
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
-      ...(deps.attachmentDirectory ? { attachmentDirectory: deps.attachmentDirectory } : {}),
       visuals: visuals && {
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
@@ -187,23 +190,28 @@ export function claudeStructuredLaunchPart(
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
+    // Each start appends a resume, so what began the conversation is the link before them.
+    const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
     const { hasTranscript } = deps
+    const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
+      ...(launchedHome ? { launchedHome } : {}),
       cwd,
       hasTranscript,
       followDesktopSelection
     }
-    const resumes = async (claudeConfigDir: string): Promise<boolean> =>
-      (head !== null || active.pendingClear) &&
-      (await claudeLaunchResumesTranscript({
+    const resumes = (claudeConfigDir: string): Promise<boolean> =>
+      claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
+        adopted: continuesChain && origin === 'adopted',
         providerSessionId,
         claudeConfigDir,
-        ephemeral: basis.toolFree
-      }))
+        cwdBucketOnly: head === null && !active.pendingClear,
+        ephemeral: basis.readOnly !== null
+      })
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter =
       router || followDesktopSelection ? undefined : await resumes(accountHome.path)
@@ -213,7 +221,7 @@ export function claudeStructuredLaunchPart(
     const {
       command,
       prefixArgs,
-      env: baseEnv
+      env: invocationEnv
     } = await resolveClaudeStructuredInvocation(
       envDeps,
       (base) =>
@@ -221,19 +229,19 @@ export function claudeStructuredLaunchPart(
           {
             ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
-            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
+            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1',
+            CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP:
+              base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1'
           },
           visuals?.visuals ?? null
         ),
       sources,
       { runtimeOnPath: false }
     )
-    const accountRecipe = await prepareClaudeLaunchAccount(
-      router,
-      baseEnv,
-      accountHome.path,
-      followDesktopSelection
-    )
+    const baseEnv = bound ? claudeTargetEnv(invocationEnv, bound) : invocationEnv
+    const accountRecipe =
+      bound ??
+      (await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection))
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
@@ -254,7 +262,12 @@ export function claudeStructuredLaunchPart(
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
-    void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
+    if (!refused.mcpConfig) {
+      void forgetClaudeNeedsAuth(
+        launchHome,
+        delivered.servers.map((server) => server.name)
+      )
+    }
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -265,7 +278,7 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
+          ...(await claudeBotSessionOptions(basis, linked, delivered, flags)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,
@@ -287,6 +300,9 @@ export function claudeStructuredLaunchPart(
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
         readOnly: basis.readOnly,
+        ...(deps.backgroundCompaction !== undefined
+          ? { backgroundCompaction: deps.backgroundCompaction() }
+          : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),
@@ -295,6 +311,7 @@ export function claudeStructuredLaunchPart(
           : {})
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
+      configDir: launchHome,
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command

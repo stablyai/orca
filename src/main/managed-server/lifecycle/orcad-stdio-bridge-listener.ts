@@ -16,6 +16,9 @@ import { listenForPortForward } from '../../ssh/port-forwarding/ssh2-port-forwar
 export const ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 8
 const ORCAD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS = 30_000
 
+/** Fails every waiting connection too: admitting them would ask again for the login that was just refused. */
+export class OrcadStdioBridgeLoginLostError extends Error {}
+
 type OrcadStdioBridgeChannelFactory = () => Promise<{
   channel: RemoteCommandChannel
   mode: OrcadStdioBridgeMode
@@ -24,7 +27,8 @@ type OrcadStdioBridgeChannelFactory = () => Promise<{
 export async function listenOrcadStdioBridge(
   options: PortForwardStartOptions,
   openChannel: OrcadStdioBridgeChannelFactory,
-  maxChannels = ORCAD_STDIO_BRIDGE_MAX_CHANNELS
+  maxChannels = ORCAD_STDIO_BRIDGE_MAX_CHANNELS,
+  onRefused?: (channel: RemoteCommandChannel) => void
 ): Promise<StartedPortForward> {
   const sockets = new Set<Socket>()
   const channels = new Set<RemoteCommandChannel>()
@@ -55,20 +59,29 @@ export async function listenOrcadStdioBridge(
     let opened: Awaited<ReturnType<OrcadStdioBridgeChannelFactory>>
     try {
       opened = await openChannel()
-    } catch {
+    } catch (error) {
+      console.warn(`[ssh] orca stdio bridge channel open failed for ${options.connectionId}`, error)
       socket.destroy()
+      if (error instanceof OrcadStdioBridgeLoginLostError) {
+        for (const refused of waiting.splice(0)) {
+          refused.socket.destroy()
+        }
+      }
       release()
       return
     }
     const { channel, mode } = opened
     channel.once('close', release)
     if (closed || socket.destroyed) {
-      closeChannel(channel)
+      if (!closed) {
+        console.warn(`[ssh] orca stdio bridge closed before piping for ${options.connectionId}`)
+      }
+      discardChannel(channel)
       return
     }
     channels.add(channel)
     channel.once('close', () => channels.delete(channel))
-    pipeSocketThroughBridge(socket, channel, mode)
+    pipeSocketThroughBridge(socket, channel, mode, options.connectionId, onRefused)
   }
 
   // Why noDelay: bridged orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
@@ -77,7 +90,12 @@ export async function listenOrcadStdioBridge(
     socket.on('error', () => socket.destroy())
     const entry = {
       socket,
-      timer: setTimeout(() => socket.destroy(), ORCAD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS)
+      timer: setTimeout(() => {
+        console.warn(
+          `[ssh] orca stdio bridge socket for ${options.connectionId} timed out waiting for a channel`
+        )
+        socket.destroy()
+      }, ORCAD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS)
     }
     socket.on('close', () => {
       sockets.delete(socket)
@@ -112,7 +130,7 @@ export async function listenOrcadStdioBridge(
       clearTimeout(timer)
     }
     for (const channel of channels) {
-      closeChannel(channel)
+      discardChannel(channel)
     }
     for (const socket of sockets) {
       socket.destroy()
@@ -125,17 +143,24 @@ export async function listenOrcadStdioBridge(
 function pipeSocketThroughBridge(
   socket: Socket,
   channel: RemoteCommandChannel,
-  mode: OrcadStdioBridgeMode
+  mode: OrcadStdioBridgeMode,
+  connectionId: string,
+  onRefused?: (channel: RemoteCommandChannel) => void
 ): void {
   const decoder = new OrcadStdioBridgeDecoder(mode)
   // Refused dials close only their socket, matching forwarding-channel refusal.
   decoder.once('signal', (signal: OrcadStdioBridgeSignal) => {
     if (signal !== 'ready') {
+      console.warn(`[ssh] orca stdio bridge refused by host for ${connectionId}: ${signal}`)
       socket.destroy()
       closeChannel(channel)
+      if (signal === 'refused') {
+        onRefused?.(channel)
+      }
     }
   })
-  decoder.on('error', () => {
+  decoder.on('error', (error) => {
+    console.warn(`[ssh] orca stdio bridge decoder error for ${connectionId}`, error)
     socket.destroy()
     closeChannel(channel)
   })
@@ -146,13 +171,24 @@ function pipeSocketThroughBridge(
     socket.pipe(channel)
   }
   channel.stderr.resume()
-  channel.on('error', () => socket.destroy())
+  channel.on('error', (error) => {
+    console.warn(`[ssh] orca stdio bridge channel error for ${connectionId}`, error)
+    socket.destroy()
+  })
   channel.on('close', () => {
     if (!socket.writableEnded) {
       socket.destroy()
     }
   })
-  socket.on('close', () => closeChannel(channel))
+  socket.on('close', () => discardChannel(channel))
+}
+
+// ssh2 withholds 'close' until 'end'; unpipe first so pipe backpressure cannot re-pause the drain.
+function discardChannel(channel: RemoteCommandChannel): void {
+  channel.unpipe()
+  channel.resume()
+  channel.stderr.resume()
+  closeChannel(channel)
 }
 
 function closeChannel(channel: RemoteCommandChannel): void {

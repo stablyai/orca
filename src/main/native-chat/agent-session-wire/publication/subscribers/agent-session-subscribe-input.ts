@@ -1,6 +1,6 @@
 import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionObservedWork } from '../../observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionWorkFrameReader } from '../../observations/structured-agent-session-status-reader'
 import type {
@@ -94,6 +94,7 @@ export type AgentSessionSubscribersHooks = SubscriberFieldHooks & {
     journal: AgentSessionJournal,
     renewActivity?: boolean
   ) => void
+  onQueueWake?: (sessionId: string) => void
   readCurrentWork?: (
     sessionId: string,
     journal: AgentSessionJournal

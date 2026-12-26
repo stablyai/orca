@@ -22,12 +22,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type {
   PythonEnvironment,
-  PythonEnvironmentLookup
+  PythonEnvironments
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import { IpynbToolbarButton } from '../cells/IpynbCellToolbar'
 import { IpynbKernelSetupDialog } from './IpynbKernelSetupDialog'
@@ -37,7 +38,7 @@ import {
   restartKernel,
   selectEnvironment
 } from './ipynb-kernel-session'
-import { useNotebookKernelState } from './ipynb-kernel-store'
+import { useNotebookKernelState } from '@/lib/editor/notebook/ipynb-kernel-store'
 
 type KernelState = ReturnType<typeof useNotebookKernelState>
 
@@ -109,22 +110,7 @@ export function IpynbKernelToolbar({
   const t = useTranslate()
   const kernel = useNotebookKernelState(filePath)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [lookupAttempt, setLookupAttempt] = useState(0)
-  const [lookup, setLookup] = useState<{
-    key: string
-    result: PythonEnvironmentLookup | { status: 'failed' }
-  } | null>(null)
-  const lookupKey = JSON.stringify([filePath, rootPath, kernel.trusted, lookupAttempt])
-  const result = lookup?.key === lookupKey ? lookup.result : null
-  const lookupError = result && 'status' in result ? result.status : null
-  const environments = result && !('status' in result) ? result : null
-  const retryLookup = (): void => setLookupAttempt((attempt) => attempt + 1)
-  const changePickerOpen = (open: boolean): void => {
-    if (open) {
-      retryLookup()
-    }
-    setPickerOpen(open)
-  }
+  const [environments, setEnvironments] = useState<PythonEnvironments | null>(null)
   const settling =
     kernel.status === 'starting' || (kernel.setup !== null && kernel.setup.phase !== 'idle')
   // A PATH interpreter, not the selected one: that may be the very .venv being (re)created.
@@ -141,22 +127,15 @@ export function IpynbKernelToolbar({
     let current = true
     void window.api.notebook
       .listPythonEnvironments({ filePath, rootPath, runWorkspaceInterpreters: kernel.trusted })
-      .then(
-        (found) => {
-          if (current) {
-            setLookup({ key: lookupKey, result: found })
-          }
-        },
-        () => {
-          if (current) {
-            setLookup({ key: lookupKey, result: { status: 'failed' } })
-          }
+      .then((found) => {
+        if (current) {
+          setEnvironments(found)
         }
-      )
+      })
     return () => {
       current = false
     }
-  }, [filePath, kernel.trusted, lookupKey, pickerOpen, rootPath])
+  }, [filePath, kernel.trusted, pickerOpen, rootPath])
 
   const choose = (path: string): void => {
     const environment = [...(environments?.workspace ?? []), ...(environments?.path ?? [])].find(
@@ -203,18 +182,17 @@ export function IpynbKernelToolbar({
           {t('auto.components.editor.IpynbViewer.notResponding', 'Not responding. Restart kernel')}
         </Button>
       ) : null}
-      <DropdownMenu open={pickerOpen} onOpenChange={changePickerOpen}>
+      <DropdownMenu open={pickerOpen} onOpenChange={setPickerOpen}>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="ghost" size="xs" disabled={settling}>
             {settling ? (
               <Loader2 className="size-3 animate-spin" />
             ) : kernel.status === 'ready' ? (
               <span
+                onAnimationStart={handlePulseAnimationStart}
                 className={cn(
                   'size-2 rounded-full',
-                  kernel.busy
-                    ? 'animate-pulse bg-muted-foreground motion-reduce:animate-none'
-                    : 'bg-status-success'
+                  kernel.busy ? 'agent-working-pulse bg-muted-foreground' : 'bg-status-success'
                 )}
               />
             ) : null}
@@ -225,29 +203,7 @@ export function IpynbKernelToolbar({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="max-w-md">
-          {lookupError ? (
-            <>
-              <DropdownMenuLabel role="status">
-                {lookupError === 'missing-notebook'
-                  ? t(
-                      'auto.components.editor.IpynbViewer.notebookMissing',
-                      'The notebook file is missing.'
-                    )
-                  : t(
-                      'auto.components.editor.IpynbViewer.environmentLookupFailed',
-                      'Could not load Python environments.'
-                    )}
-              </DropdownMenuLabel>
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault()
-                  retryLookup()
-                }}
-              >
-                {t('auto.components.editor.IpynbViewer.retryEnvironmentLookup', 'Retry')}
-              </DropdownMenuItem>
-            </>
-          ) : environments === null ? (
+          {environments === null ? (
             <DropdownMenuItem disabled>
               <Loader2 className="animate-spin" />
               {t(
@@ -306,7 +262,7 @@ export function IpynbKernelToolbar({
         setup={kernel.setup}
         // The picker stands in for the dialog; closing it without a pick brings the dialog back.
         open={!pickerOpen}
-        onChooseAnother={() => changePickerOpen(true)}
+        onChooseAnother={() => setPickerOpen(true)}
       />
     </div>
   )

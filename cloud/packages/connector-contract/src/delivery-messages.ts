@@ -19,6 +19,11 @@ import { hookIdOfActor, hookIdOfRule } from './webhook-names.js'
 import { WEBHOOK_NOTICE_CONDITIONS, WebhookHookIdSchema } from './webhook-messages.js'
 import { PrEventSchema } from './pr-event-messages.js'
 import {
+  ConnectorItemAskConversationSchema,
+  ItemAnswerFields,
+  isValidItemAnswer
+} from './item-ask-messages.js'
+import {
   ShareAcceptFields,
   ShareDeclinedFields,
   ShareResolvedFields,
@@ -228,7 +233,9 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
       kind: z.literal('answer'),
       promptId: OpaqueIdSchema,
       optionId: OpaqueIdSchema.optional(),
-      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional()
+      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional(),
+      asker: ConnectorAskerSchema.optional(),
+      askedAt: AskedAt
     })
     .refine((answer) => (answer.optionId === undefined) !== (answer.text === undefined)),
   z.object({
@@ -282,7 +289,17 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     .refine(isOnItsShare),
   z
     .object({ ...ShareDelivery, kind: z.literal('share_declined'), ...ShareDeclinedFields })
-    .refine(isOnItsShare)
+    .refine(isOnItsShare),
+  // Sent only to a machine that lists item.ask.card, on an isolated Slack delivery conversation key
+  // with the real Slack thread/DM carried in originConversation (item-ask-messages.ts).
+  z
+    .object({
+      ...DeliveryBase,
+      conversation: ConnectorItemAskConversationSchema,
+      kind: z.literal('item_answer'),
+      ...ItemAnswerFields
+    })
+    .refine(isValidItemAnswer)
 ])
 
 const absent = z.never().optional()
@@ -303,6 +320,8 @@ export const ConnectorPollResponseSchema = z.object({
     .array(z.object({ deliveryId: OpaqueIdSchema, conversation: ConnectorInboxConversationSchema }))
     .optional(),
   deliveries: z.array(ConnectorDeliverySchema).max(CONNECTOR_LIMITS.maxDeliveriesPerPoll),
+  // Cloud asked the host to re-send open Slack question cards.
+  refillItemAsks: z.literal(true).optional(),
   control: PollControlSchema.optional()
 })
 

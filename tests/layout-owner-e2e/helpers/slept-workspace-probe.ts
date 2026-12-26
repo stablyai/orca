@@ -1,9 +1,9 @@
 // Require deliberately slept workspaces to stay cold in both renderer PTYs and host state (#10205).
 import type { Locator, Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
-import { ensureTerminalVisible } from './store'
+import { ensureTerminalVisible } from '../../e2e/desktop/renderer-probes/store'
 import { waitForActivePanePtyId, waitForActiveTerminalManager } from './terminal'
-import { dismissSetupScriptPrompts } from './sidebar-setup-prompt'
+import { dismissSetupScriptPrompts } from '../../e2e/workspaces/sidebar/sidebar-setup-prompt'
 
 export type WorkspaceSample = {
   livePtyCount: number
@@ -112,9 +112,8 @@ export async function sleepWorkspaceViaSidebar(page: Page, worktreeId: string): 
   await expect(row).toBeVisible()
   await row.scrollIntoViewIfNeeded()
   await dismissSetupScriptPrompts(page)
-  const scope = row.locator('[data-worktree-context-menu-scope="worktree"]').first()
-  const target = (await scope.count()) > 0 ? scope : row
-  await target.click({ button: 'right' })
+  // The card center can land on an agent row, which opens its own menu.
+  await row.locator('[data-worktree-title-inline-rename]').click({ button: 'right' })
   const sleepItem = page.getByRole('menuitem', { name: 'Sleep', exact: true }).first()
   await expect(sleepItem).toBeVisible()
   await sleepItem.click()

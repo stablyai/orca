@@ -3,7 +3,10 @@
 // ends once, as interrupted, so the conversation offers Resume.
 
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionRestartCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
+import type {
+  StructuredAgentSessionRestartCut,
+  StructuredAgentSessionRestartResume
+} from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 import type { ConversationEvent } from './external-conversation-events'
 import {
   findLinksForSession,
@@ -11,10 +14,11 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import type { ExternalConversationSeam } from './external-conversation-seam'
+import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { turnOpenerOf } from './external-conversation-ended-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { slackMirrorMayPost } from '../../shared/connectors/slack-mirror-state'
-import { opensConversationReport } from './external-conversation-turn-opener'
+import { opensConversationReport, stampedRequests } from './external-conversation-turn-opener'
 import { conversationPane } from './external-conversation-types'
 
 type TurnEnded = Extract<ConversationEvent, { kind: 'turn-ended' }>
@@ -22,6 +26,10 @@ type TurnEnded = Extract<ConversationEvent, { kind: 'turn-ended' }>
 export type RestartCutTurnEndsDeps = {
   /** The launch continuation's chats the last run cut that this start did not continue. */
   cutByLastRun: ReadonlySet<string>
+  startRetryResult?: (id: string) => Promise<boolean> | undefined
+  onDismissed?: StructuredAgentSessionRestartResume['onDismissed']
+  signal?: AbortSignal
+  onDeferredEnd?: (end: TurnEnded) => void
   linksFor: (sessionId: string) => readonly LinkedConversation[]
   /** Opens the chat so its cut is read from its journal. */
   open: (sessionId: string) => Promise<unknown>
@@ -72,27 +80,29 @@ export function conversationHeardTurn(
 
 export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<TurnEnded[]> {
   const linked = [...deps.cutByLastRun].flatMap((sessionId) =>
-    deps.linksFor(sessionId).length > 0 ? [sessionId] : []
+    deps.linksFor(sessionId).length > 0
+      ? [{ id: sessionId, pending: deps.startRetryResult?.(sessionId) }]
+      : []
   )
-  if (linked.length === 0) {
-    return []
-  }
-  const offered = await deps.offeredCuts()
   const ends: TurnEnded[] = []
-  for (const sessionId of linked) {
+  const endOne = async (
+    sessionId: string,
+    emit: (event: TurnEnded) => void,
+    readCut: () => Promise<StructuredAgentSessionRestartCut | null>
+  ) => {
     await deps.open(sessionId)
-    const cut = await deps.cutOf(sessionId, offered)
+    const cut = await readCut()
     // An agent that may still be running may still end its own turn; a lead that finished already
     // told its conversation how it went, though its background work was cut.
     if (!cut || cut.exitUnproven || cut.continuationUnconfirmed || cut.leadDone) {
-      continue
+      return
     }
     const opener = await deps.openerOf(sessionId, cut.turnId)
     for (const conversation of deps.linksFor(sessionId)) {
       if (!conversationHeardTurn(conversation, opener)) {
         continue
       }
-      ends.push({
+      emit({
         kind: 'turn-ended',
         ...conversationPane(conversation.link, conversation.workspace.worktreeId),
         // A fence, not the turn's own start (lost with the last run): the cloud ends its open turn
@@ -100,8 +110,44 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
         turnId: deps.startedAt,
         stopReason: 'interruption',
         // No words: Slack and GitHub edit the status only, Linear ends its session with the error.
-        at: deps.now()
+        at: deps.now(),
+        // Its own messages only: one sent since the restart is still waiting for its turn.
+        ...(opener && conversation.link.source === 'telegram'
+          ? {
+              answers: stampedRequests(connectorReplyStampsOf(opener, [opener]), conversation.link)
+            }
+          : {})
       })
+    }
+  }
+  // An earlier launch may have quit during its retry wait. Its cut now ends on dismissal.
+  deps.onDismissed?.((rows) => {
+    const tell = deps.onDeferredEnd
+    for (const { sessionId: id, cut } of rows) {
+      if (tell && !deps.signal?.aborted && !deps.cutByLastRun.has(id) && deps.linksFor(id).length) {
+        void endOne(id, tell, async () => cut).catch((error) =>
+          console.warn('[connector] ending dismissed turn failed', error)
+        )
+      }
+    }
+  })
+  if (linked.length === 0) {
+    return []
+  }
+  const offered = await deps.offeredCuts()
+  for (const { id, pending } of linked) {
+    const readCut = () => deps.cutOf(id, offered)
+    const tell = deps.onDeferredEnd
+    if (pending && tell) {
+      void pending
+        .then((continued) =>
+          continued || deps.signal?.aborted ? undefined : endOne(id, tell, readCut)
+        )
+        .catch((error) => {
+          console.warn('[connector] ending a deferred restart turn failed', error)
+        })
+    } else {
+      await endOne(id, (event) => ends.push(event), readCut)
     }
   }
   return ends
@@ -135,15 +181,22 @@ export function endRestartCutTurns(
   signal: AbortSignal,
   tell: (event: TurnEnded) => void
 ): void {
-  const end = async (cutByLastRun: ReadonlySet<string>) => {
+  const end = async (cutByLastRun: ReadonlySet<string>, watch = false) => {
     const host = getStructuredAgentSessionHost()
-    if (!host || signal.aborted || cutByLastRun.size === 0) {
+    if (!host || signal.aborted) {
       return
     }
     const ends = await restartCutTurnEnds({
       cutByLastRun,
+      signal,
+      onDismissed: watch ? host.restartResume.onDismissed : undefined,
+      onDeferredEnd: (event) => {
+        if (!signal.aborted) {
+          tell(event)
+        }
+      },
       linksFor: (sessionId) => findLinksForSession(store, sessionId),
-      open: (sessionId) => host.revealSession(sessionId).catch(() => null),
+      open: (sessionId) => host.reads.revealSession(sessionId).catch(() => null),
       offeredCuts: () => host.restartResume.offeredCuts(),
       cutOf: (sessionId, offered) => host.restartResume.cutOf(sessionId, offered),
       openerOf: (sessionId, turnId) => turnOpenerOf(host, sessionId, turnId),
@@ -156,8 +209,13 @@ export function endRestartCutTurns(
   }
   void launch?.continued
     .then(async ({ cutByLastRun, goneCut }) => {
-      await end(cutByLastRun)
-      await end((await goneCut) ?? new Set())
+      const handled = new Set(cutByLastRun)
+      await end(handled, true)
+      const gone = await goneCut
+      if (gone) {
+        gone.forEach((id) => handled.add(id))
+        await end(gone)
+      }
     })
     .catch((error: unknown) => {
       console.warn('[connector] ending turns a restart cut failed', error)

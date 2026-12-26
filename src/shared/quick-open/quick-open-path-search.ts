@@ -1,6 +1,9 @@
 import {
   filenameContainsSeparatorVariant,
-  matchQuickOpenSeparatorAlternatives
+  filenamePrefixBonus,
+  matchQuickOpenSeparatorAlternatives,
+  pathEndBonus,
+  separatorAlignedPrefixBonus
 } from './quick-open-separator-match'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 import {
@@ -18,19 +21,21 @@ export const QUICK_OPEN_RESULT_LIMIT = 50
 export const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
 export const QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS = 256
 export const QUICK_OPEN_SEARCH_VERSION = 3
+const FILENAME_BONUS = 100
+const SEPARATOR_PENALTY = 10
 
 export type QuickOpenIndexedFile = {
   path: string
   lowerPath: string
   lowerFilename: string
   inputIndex: number
+  /** Where camel-case words start in `lowerPath`; undefined when there are none. */
+  boundaries: ReadonlySet<number> | undefined
 }
 
 export function prepareQuickOpenFiles(files: readonly string[]): QuickOpenIndexedFile[] {
-  return files.map((path, inputIndex) => prepareQuickOpenFile(path, inputIndex))
+  return files.map((path, inputIndex) => prepareFile(path, inputIndex))
 }
-
-const identifierBoundaries = new WeakMap<QuickOpenIndexedFile, ReadonlySet<number>>()
 
 const preparedQuickOpenFiles = new WeakMap<readonly string[], QuickOpenIndexedFile[]>()
 
@@ -110,7 +115,8 @@ function narrowsQuickOpenQuery(
 }
 
 export class QuickOpenPathRanker {
-  private readonly normalizedQuery: readonly QuickOpenQueryTerm[] | null
+  private readonly terms: readonly QuickOpenQueryTerm[] | null
+  private readonly scanCamelCase: boolean
   private readonly retained: QuickOpenRankedResult[] = []
   private inputIndex = 0
   private matchCount = 0
@@ -119,25 +125,26 @@ export class QuickOpenPathRanker {
     query: string,
     private readonly limit: number
   ) {
-    this.normalizedQuery =
+    this.terms =
       limit <= 0 || isQuickOpenQueryTooLarge(query) ? null : normalizeQuickOpenQuery(query)
+    this.scanCamelCase = this.terms?.some((term) => term.withoutSeparators !== undefined) ?? false
   }
 
   consider(path: string): void {
-    const file = prepareQuickOpenFile(path, this.inputIndex++)
-    if (this.normalizedQuery === null) {
+    const terms = this.terms
+    if (!terms) {
       return
     }
-    const score = scoreQuickOpenTerms(this.normalizedQuery, file)
+    const inputIndex = this.inputIndex++
+    const score =
+      terms.length === 0
+        ? 0
+        : scoreQuickOpenTerms(terms, prepareFile(path, inputIndex, this.scanCamelCase))
     if (score === null) {
       return
     }
     this.matchCount++
-    retainTopResult(
-      this.retained,
-      { path: file.path, score, inputIndex: file.inputIndex },
-      this.limit
-    )
+    retainTopResult(this.retained, { path, score, inputIndex }, this.limit)
   }
 
   result(): { paths: string[]; totalCount: number } {
@@ -219,21 +226,23 @@ function scoreQuickOpenTerms(
   let score = 0
   for (const { text: term, withoutSeparators } of terms) {
     let termScore = fuzzyMatchIndexedFile(term, file)
-    if (termScore === null && withoutSeparators !== undefined) {
-      const filenameStart = file.lowerPath.lastIndexOf('/', file.lowerPath.length - 2) + 1
-      const parentStart = file.lowerPath.lastIndexOf('/', filenameStart - 2) + 1
-      const fallback =
-        fuzzyMatchIndexedFile(term, file, withoutSeparators) ??
-        fuzzyMatchIndexedFile(term, file, withoutSeparators, filenameStart) ??
-        fuzzyMatchIndexedFile(term, file, withoutSeparators, parentStart) ??
-        (fuzzyMatchIndexedFile(withoutSeparators, file) === null
-          ? null
-          : matchQuickOpenSeparatorAlternatives(
-              term,
-              file.lowerPath,
-              identifierBoundaries.get(file)
-            ))
-      termScore = fallback === null ? null : fallback + 10
+    if (termScore !== null) {
+      termScore -= filenameBonus(term, withoutSeparators, file) + pathEndBonus(term, file.lowerPath)
+    } else if (withoutSeparators !== undefined) {
+      let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
+      // Only camel-case boundaries can make a later start succeed where the greedy scan failed.
+      const boundaries = fallback === null ? file.boundaries : undefined
+      if (boundaries) {
+        const filenameStart = file.lowerPath.lastIndexOf('/', file.lowerPath.length - 2) + 1
+        const parentStart = file.lowerPath.lastIndexOf('/', filenameStart - 2) + 1
+        fallback =
+          fuzzyMatchIndexedFile(term, file, withoutSeparators, filenameStart) ??
+          fuzzyMatchIndexedFile(term, file, withoutSeparators, parentStart) ??
+          (fuzzyMatchIndexedFile(withoutSeparators, file) === null
+            ? null
+            : matchQuickOpenSeparatorAlternatives(term, file.lowerPath, boundaries))
+      }
+      termScore = fallback === null ? null : fallback + SEPARATOR_PENALTY
     }
     if (termScore === null) {
       return null
@@ -243,7 +252,23 @@ function scoreQuickOpenTerms(
   return score
 }
 
-function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexedFile {
+/** What the filename adds to a literal path match, even when a parent folder supplied that match. */
+function filenameBonus(
+  term: string,
+  withoutSeparators: string | undefined,
+  { lowerPath, lowerFilename, boundaries }: QuickOpenIndexedFile
+): number {
+  if (lowerFilename.includes(term)) {
+    return FILENAME_BONUS + filenamePrefixBonus(lowerFilename, term, undefined)
+  }
+  if (!withoutSeparators) {
+    return 0
+  }
+  const prefixBonus = separatorAlignedPrefixBonus(lowerPath, lowerFilename, term, boundaries)
+  return prefixBonus === null ? 0 : FILENAME_BONUS - SEPARATOR_PENALTY + prefixBonus
+}
+
+function prepareFile(path: string, inputIndex: number, scanCamelCase = true): QuickOpenIndexedFile {
   // Listings run this per path on every open; ASCII paths (nearly all) skip Unicode work.
   const ascii = !NON_ASCII.test(path)
   const slashed = path.includes('\\') ? path.replace(/\\/g, '/') : path
@@ -251,21 +276,19 @@ function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexe
   const lowerPath = ascii ? searchPath.toLowerCase() : lowerQuickOpenText(searchPath)
   // A folder ends in `/`; its name is the segment before it.
   const nameEnd = lowerPath.endsWith('/') ? lowerPath.length - 1 : lowerPath.length
-  const file = {
+  let boundaries: ReadonlySet<number> | undefined
+  if (scanCamelCase && /[A-Z]/.test(searchPath)) {
+    boundaries = ascii
+      ? asciiIdentifierBoundaries(searchPath)
+      : unicodeIdentifierBoundaries(searchPath, lowerQuickOpenText)
+  }
+  return {
     path,
     lowerPath,
     lowerFilename: lowerPath.slice(lowerPath.lastIndexOf('/', nameEnd - 1) + 1, nameEnd),
-    inputIndex
+    inputIndex,
+    boundaries
   }
-  if (/[A-Z]/.test(searchPath)) {
-    const boundaries = ascii
-      ? asciiIdentifierBoundaries(searchPath)
-      : unicodeIdentifierBoundaries(searchPath)
-    if (boundaries) {
-      identifierBoundaries.set(file, boundaries)
-    }
-  }
-  return file
 }
 
 function fuzzyMatchIndexedFile(
@@ -290,7 +313,7 @@ function fuzzyMatchIndexedFile(
           ti = alternate
         }
       }
-      if (lastMatchIdx >= 0 && ti !== next && identifierBoundaries.get(file)?.has(next)) {
+      if (lastMatchIdx >= 0 && ti !== next && file.boundaries?.has(next)) {
         score += 2
         qi++
         continue
@@ -301,9 +324,10 @@ function fuzzyMatchIndexedFile(
     }
     const gap = lastMatchIdx === -1 ? 0 : ti - lastMatchIdx - 1
     score += gap
-    // `/`, `.`, `-`, or `_` when separators are equivalent, start a word.
+    // The path's start, `/`, `.`, `-`, or `_` when separators are equivalent, start a word.
     const before = ti > 0 ? lowerPath.charCodeAt(ti - 1) : 0
     if (
+      ti === 0 ||
       before === 47 ||
       before === 46 ||
       before === 45 ||
@@ -316,12 +340,12 @@ function fuzzyMatchIndexedFile(
   }
 
   if (
-    equivalentSeparators
-      ? filenameContainsSeparatorVariant(file.lowerFilename, query) ||
-        file.lowerFilename.includes(queryWithoutSeparators ?? query)
-      : file.lowerFilename.includes(query)
+    queryWithoutSeparators !== undefined &&
+    (filenameContainsSeparatorVariant(file.lowerFilename, query) ||
+      file.lowerFilename.includes(queryWithoutSeparators))
   ) {
-    score -= 100
+    score -= FILENAME_BONUS
+    score -= filenamePrefixBonus(file.lowerFilename, query, queryWithoutSeparators)
   }
   return score
 }

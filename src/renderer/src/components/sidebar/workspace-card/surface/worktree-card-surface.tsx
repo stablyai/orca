@@ -1,21 +1,50 @@
 import React from 'react'
+import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/sidebar/rows/BotRowText'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
-import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
-import { getWorktreeCardFrameGeometry } from './worktree-card-frame-geometry'
+import { useIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
+import {
+  getWorktreeCardFrameGeometry,
+  WORKTREE_CARD_SURFACE_CLASS_NAME
+} from './worktree-card-frame-geometry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
-/** Shape, inset and transitions every sidebar card row shares; inactive rows add `worktree-sidebar-card-hover`.
- *  Only opacity fades: hover and active paint snap with the agent row and host pill, so two cards never look selected (#49241). */
-export const WORKTREE_CARD_SURFACE_CLASS_NAME =
-  'relative ml-1 cursor-pointer overflow-hidden rounded-lg border border-transparent pr-1.5 outline-none select-none transition-opacity duration-200'
+let contentObserver: ResizeObserver | undefined
+
+// Observe the natural content size so TanStack can measure the animated row independently.
+function observeCardContent(content: HTMLDivElement | null): (() => void) | undefined {
+  if (!content?.closest('[data-worktree-virtual-row]') || typeof ResizeObserver === 'undefined') {
+    return
+  }
+  contentObserver ??= new ResizeObserver((entries) => {
+    for (const { target, borderBoxSize } of entries) {
+      const height = borderBoxSize[0]?.blockSize
+      if (height) {
+        target.parentElement?.style.setProperty('--worktree-card-content-height', `${height}px`)
+      }
+    }
+  })
+  const observer = contentObserver
+  observer.observe(content, { box: 'border-box' })
+  return () => observer.unobserve(content)
+}
+
+// A nested agent grid already animates each frame. Let the card follow its natural size.
+function trackGridTransition(event: React.TransitionEvent<HTMLDivElement>): void {
+  if (
+    event.nativeEvent.propertyName === 'grid-template-rows' &&
+    event.target instanceof HTMLElement
+  ) {
+    event.target.toggleAttribute('data-card-expanding', event.type === 'transitionrun')
+  }
+}
 
 export function WorktreeCardSurface({ card }: { card: WorktreeCardController }): React.JSX.Element {
   const {
@@ -43,7 +72,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     handlePointerDown,
     handlePointerEnter,
     handlePointerLeave,
-    handleDoubleClick,
     handleDragStart,
     handleDragEnd,
     handleContextMenuSelect,
@@ -66,19 +94,22 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     DEFAULT_WORKSPACE_CARD_TEMPLATE,
     (templateFrame) => {
       const { parentContentMarginLeft } = geometryFor(templateFrame.statusLane)
-      return parentContentMarginLeft < 0
-        ? { style: { marginLeft: `${parentContentMarginLeft}px` } }
-        : undefined
+      return {
+        ref: observeCardContent,
+        style:
+          parentContentMarginLeft < 0 ? { marginLeft: `${parentContentMarginLeft}px` } : undefined
+      }
     }
   )
-  const parentCardContent = newCardStyle ? (
-    // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
-    <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
-      {templateContent}
-    </WorktreeCardTitleStatusProvider>
-  ) : (
-    templateContent
-  )
+  const parentCardContent =
+    newCardStyle || isWindowMarker ? (
+      // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
+      <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
+        {templateContent}
+      </WorktreeCardTitleStatusProvider>
+    ) : (
+      templateContent
+    )
   const { cardStyle } = geometryFor(frame.statusLane)
   const titleOnlyCard = frame.singleLine
 
@@ -95,7 +126,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
           : newCardStyleV2
             ? 'py-1.5'
             : 'pt-1.25 pb-1.5',
-        newCardStyleV2 && !frame.statusLane && 'pr-2',
+        card.compactLine
+          ? BOT_ROW_END_CLASS_NAME.card
+          : newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
@@ -132,7 +165,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       onPointerDown={affiliateListMode ? undefined : handlePointerDown}
       onPointerEnter={affiliateListMode ? undefined : handlePointerEnter}
       onPointerLeave={affiliateListMode ? undefined : handlePointerLeave}
-      onDoubleClick={affiliateListMode ? undefined : handleDoubleClick}
       draggable={!affiliateListMode && nativeDragEnabled && !isDeleting && !titleRenaming}
       onDragStart={!affiliateListMode && nativeDragEnabled ? handleDragStart : undefined}
       onDragEnd={!affiliateListMode && nativeDragEnabled ? handleDragEnd : undefined}
@@ -149,32 +181,34 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
           </div>
         </div>
       )}
-      {newCardStyle ? (
-        // Mix tokens for background-independent sleep dimming; scope to the parent so awake children stay bright.
-        // Toggle the attribute, not the wrapper: waking must not remount the title mid-rename.
-        <div data-worktree-sleeping-dim={isSleeping && !isDeleting ? '' : undefined}>
-          {parentCardContent}
-        </div>
-      ) : (
-        parentCardContent
-      )}
+      <div
+        className="worktree-card-content"
+        onTransitionRun={trackGridTransition}
+        onTransitionCancel={trackGridTransition}
+        onTransitionEnd={trackGridTransition}
+        data-worktree-sleeping-dim={
+          newCardStyle && !card.compactLine && isSleeping && !isDeleting ? '' : undefined
+        }
+      >
+        {parentCardContent}
+      </div>
     </div>
   )
 
-  const cardTrigger =
-    affiliateListMode || isWindowMarker ? (
-      cardBody
-    ) : (
-      <WorktreeContextMenu
-        worktree={worktree}
-        selectedWorktrees={selectedWorktrees}
-        onContextMenuSelect={handleContextMenuSelect}
-        onAssignWorkspaceStatus={onAssignWorkspaceStatus}
-        onOpenChange={card.detailsHoverControl.setContextMenuOpen}
-      >
-        {cardBody}
-      </WorktreeContextMenu>
-    )
+  const cardTrigger = affiliateListMode ? (
+    cardBody
+  ) : (
+    <WorktreeContextMenu
+      worktree={worktree}
+      selectedWorktrees={selectedWorktrees}
+      onContextMenuSelect={handleContextMenuSelect}
+      onAssignWorkspaceStatus={onAssignWorkspaceStatus}
+      onOpenChange={card.detailsHoverControl.setContextMenuOpen}
+      windowMarker={isWindowMarker}
+    >
+      {cardBody}
+    </WorktreeContextMenu>
+  )
 
   const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
   const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0

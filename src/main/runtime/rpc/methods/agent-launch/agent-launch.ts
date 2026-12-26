@@ -71,8 +71,8 @@ async function runAgentLaunch(
       context,
       replaySafe?.attachOperationId,
       replaySafe?.callerKey,
-      // Worktree creation keeps host-wide chat activation, so a windowless host's other clients open the new worktree on the chat.
-      callerNavigationId !== null && intent.target.kind !== 'create-worktree',
+      // Workspace creation keeps host-wide chat activation, so the host's other clients open the new workspace on the chat.
+      callerNavigationId !== null && intent.target.kind === 'existing',
       replaySafe?.terminalSpawn,
       view
     ),
@@ -86,7 +86,13 @@ async function runAgentLaunch(
       }
       view.early?.surfacePublished(surface)
       replaySafe?.recordSurface(withPlacement(surface, view))
-      await selectLaunchedTab(context, surface, view.presentation, callerNavigationId)
+      await selectLaunchedTab(
+        context,
+        surface,
+        view.presentation,
+        callerNavigationId,
+        intent.target.kind !== 'existing'
+      )
     }
   })
   return withPlacement(result, view)
@@ -241,6 +247,10 @@ export const AGENT_LAUNCH_METHODS = [
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: AgentLaunchReplay,
     handler: async (params, context): Promise<AgentLaunchResult> => {
       if (!supportsAgentLaunch(context)) {
@@ -259,6 +269,10 @@ export const AGENT_LAUNCH_METHODS = [
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: AgentLaunch,
     handler: (params, context) =>
       launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))

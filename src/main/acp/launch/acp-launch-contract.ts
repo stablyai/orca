@@ -9,23 +9,27 @@ import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import type { AcpSkillRootsLoader } from './acp-skill-roots'
 import type { AcpInstructionsDelivery } from './acp-instructions'
-import type {
-  StructuredAgentSessionHistory,
-  StructuredAgentTranscriptImport
-} from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import type * as cliConversations from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
-import type {
-  PublishSharedToolProcessSessionEnv,
-  SharedToolProcessSessionEnvGap
-} from '../../runtime/agent-session/environment/shared-tool-process-session-env'
+import type { SharedToolProcessConfig } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
+import type {
+  AcpChildSessionObserverFactory,
+  AcpTurnRetryObserverFactory
+} from './acp-launch-observers'
+import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
+
+type AcpAuthObservedLaunch = Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
+  Partial<Pick<AcpStructuredLaunch, 'command' | 'env' | 'envToDelete' | 'defaultEnv'>> & {
+    prefixArgs?: readonly string[]
+  }
 
 export type AcpSessionCompactionRun = {
   launch: Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'env' | 'envToDelete'>
@@ -132,6 +136,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
+  /** Drops Command setting arguments only the terminal agent takes. */
+  commandSettingArgs?(prefixArgs: readonly string[]): string[]
   /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`
    *  are per-chat directories (such as the visuals scratch folder) granted on per-chat processes. */
   args(input: {
@@ -154,21 +160,27 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): Promise<string | undefined>
+  /** `configuredModel` can include an effort, which a chat that picked only that model inherits. */
+  configuredModelNamesEffort?: true
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
+  /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */
+  fullAccessEnv?: Readonly<Record<string, string>>
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
   processCwd?(input: {
     cwd: string
     env: Readonly<Record<string, string | undefined>>
   }): Promise<string> | string
   /** Scrubs inherited Orca plumbing and returns keys to omit entirely; the chat's saved
-   *  Antigravity account type keeps the credentials it reads. */
+   *  Antigravity account type keeps the credentials it reads. `launchEnv` is what the user set for
+   *  this agent, already laid into `env`. */
   scrubEnvironment?(
     env: Record<string, string>,
     inherited: NodeJS.ProcessEnv,
-    antigravityChatAuth?: AntigravityChatAuthConfig
+    antigravityChatAuth?: AntigravityChatAuthConfig,
+    launchEnv?: Readonly<Record<string, string>>
   ): string[]
   dialect: AcpDialect
   /** Dialect override when a host-home launch runs under a saved auth method. */
@@ -189,19 +201,14 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   signIn?: Omit<AcpSignInWatch, 'link'>
   /** Captures the auth/config snapshot at launch or discovery start so late completions cannot
    *  vouch for a config edited while the probe or handshake was in flight. */
-  captureAuthSnapshot?(
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
-      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>>
-  ): Promise<string> | undefined
+  captureAuthSnapshot?(launch: AcpAuthObservedLaunch): Promise<string> | undefined
   /** Called when a session handshake or catalog probe proves this launch is signed in, or when
    *  opening a session fails with `notSignedIn`. */
   onAuthObserved?(
     signedIn: boolean,
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
-      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>> & {
-        authSnapshot?: Promise<string>
-      }
+    launch: AcpAuthObservedLaunch & { authSnapshot?: Promise<string> }
   ): void
+  classifyAuthError?: AcpAuthErrorClassifier
   /** Launches read the account type Orca's Chat saves (its key, gcloud project and settings),
    *  like the managed server's; set for a host program run on Orca's own home for it. */
   readsAntigravityChatAuth?: boolean
@@ -210,6 +217,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   minimumVersions?: AgentCliMinimumVersionPolicy
   /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
   versionArgs?: readonly string[]
+  /** Other tools use this command name too: a file that exits non-zero on `--version` is passed over. */
+  refusedVersionIsAnotherProgram?: true
   /** Searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
@@ -243,6 +252,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   historyCatchUp?: AcpHistoryTurnIdentity
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
   reconcileAtRestHistory?: (input: StructuredAgentSessionGoneRun) => Promise<void>
+  forgetAtRestHistory?: (sessionId: string) => void
   modelDiscovery: discoveryPolicy.AcpModelDiscovery
   /** Config files whose edits can change what a listing in `directory` returns; read only when
    *  the model catalog resolves. */
@@ -266,8 +276,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   instructions?: AcpInstructionsDelivery
   /** `instructions` leaves a file in the chat's own folder, so Orca never adds any just for visuals. */
   instructionsInWorkspace?: true
-  transcriptImport: StructuredAgentTranscriptImport | null
-  sessionHistory: StructuredAgentSessionHistory
+  transcriptImport: cliConversations.StructuredAgentTranscriptImport | null
+  sessionHistory: cliConversations.StructuredAgentSessionHistory
   /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning
    *  overlapping processes against the same conversation store. */
   sharedServer?:
@@ -281,11 +291,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** Tools run in a process other chats share, which keeps the environment of the chat that
    *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
    *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */
-  sharedToolProcess?: {
-    publishSessionEnv: PublishSharedToolProcessSessionEnv
-    /** Read before a chat that must run Orca commands as itself starts. */
-    sessionEnvGap: SharedToolProcessSessionEnvGap
-  }
+  sharedToolProcess?: SharedToolProcessConfig
   /** Isolate processes whose agent temp files collide. */
   privateTempDirectory?: true
   /** Prefer session/resume even when loading is supported. */
@@ -317,6 +323,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
    *  emits extension notifications into the session lane; absent for protocol-only agents. */
   observeChildSessions?: AcpChildSessionObserverFactory
+  /** Optional live retry observer for agents that retry internally without ACP status updates. */
+  observeTurnRetries?: AcpTurnRetryObserverFactory
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
   prepareSessionStore?(input: {
@@ -352,26 +360,12 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   }>
 }
 
-export type AcpChildSessionObserver = {
-  /** Signals a live root session update that may have created or changed child sessions. */
-  observeUpdate(update: unknown): void
-  /** Begins polling and emission after a deferred attach load completes. */
-  start?(): void
-  /** Suspends transcript polling and emission while downstream journal writes are backpressured. */
-  pause?(): void
-  /** Resumes transcript polling and triggers a catch-up pass once backpressure clears. */
-  resume?(): void
-  dispose(): void
-}
-
-export type AcpChildSessionObserverFactory = (input: {
-  launch: Pick<AcpStructuredLaunch, 'args' | 'env'>
-  providerSessionId: string
-  emit: (method: string, params: unknown) => void
-  now: () => number
-  /** Seed initial cursors at attach start, deferring polling/emission until `start()`. */
-  deferred?: boolean
-}) => AcpChildSessionObserver | null
+export type {
+  AcpChildSessionObserver,
+  AcpChildSessionObserverFactory,
+  AcpTurnRetryObserver,
+  AcpTurnRetryObserverFactory
+} from './acp-launch-observers'
 
 /** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
 export type AcpOwnMcpServersLoader = (input: {
@@ -380,14 +374,17 @@ export type AcpOwnMcpServersLoader = (input: {
   version: string | null
 }) => Promise<acpProtocol.McpServer[]>
 
-export type ManagedCopySettings = Partial<
-  Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled'>
->
+export type ManagedCopySettings = { antigravityServerAutoUpdateEnabled?: boolean }
 
 /** What the host backend weighs: the host program a launch would run, and this host's facts. */
 export type AcpHostBackendInput = {
   /** Absolute when the host program resolves; otherwise the bare name nothing answered for. */
   command: string
+  prefixArgs?: readonly string[]
+  /** True when `command` came from an explicit `agentCmdOverrides` setting rather than stock lookup. */
+  explicitCommand?: boolean
+  /** Preserved when an explicit Command override failed to resolve, so callers don't report missing install. */
+  commandResolutionError?: Error
   env: Record<string, string>
   envToDelete: string[]
   homePath: string
@@ -440,7 +437,11 @@ export type AcpHostBackend = {
 }
 
 /** The settings a host backend weighs; a change to any of them can change its answers. */
-export const ACP_HOST_BACKEND_SETTING_KEYS = ['antigravityChatAuth'] as const
+export const ACP_HOST_BACKEND_SETTING_KEYS = [
+  'antigravityChatAuth',
+  'agentCmdOverrides',
+  'agentDefaultEnv'
+] as const
 export type AcpHostBackendSettings = Partial<
   Pick<GlobalSettings, (typeof ACP_HOST_BACKEND_SETTING_KEYS)[number]>
 >

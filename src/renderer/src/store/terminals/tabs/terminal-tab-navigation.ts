@@ -1,3 +1,4 @@
+import { carryTabOwner } from '../../record-transitions/keyed-tab-row-diff'
 import { resolveActiveTabOwnerWorktreeId } from '../ownership/active-tab-owner-worktree'
 import {
   clearCreatedTabSelectionsForWorktree,
@@ -5,15 +6,17 @@ import {
   hasPendingCreatedTabSelection,
   pendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { focusedTabSelectionKey } from '../../slices/tabs/focused-tab-selection-key'
 import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import { replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalTabNavigationActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   TerminalSlice,
   | 'reorderTabs'
@@ -32,7 +35,7 @@ export function createTerminalTabNavigationActions(
         const reordered = [
           ...tabIds.map((id) => tabMap.get(id)!).filter(Boolean),
           ...missingTabs
-        ].map((tab, i) => ({ ...tab, sortOrder: i }))
+        ].map((tab, i) => carryTabOwner(tab, { ...tab, sortOrder: i }))
         return {
           tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [[worktreeId, reordered]])
         }
@@ -53,7 +56,7 @@ export function createTerminalTabNavigationActions(
         const updatedTabs = [
           ...terminalIdsInOrder.map((id) => tabMap.get(id)!).filter(Boolean),
           ...missingTabs
-        ].map((tab, i) => ({ ...tab, sortOrder: i }))
+        ].map((tab, i) => carryTabOwner(tab, { ...tab, sortOrder: i }))
         return {
           tabBarOrderByWorktree: newTabBarOrder,
           tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [[worktreeId, updatedTabs]])
@@ -85,6 +88,7 @@ export function createTerminalTabNavigationActions(
 
       if (tabOwnerWorktreeId !== null) {
         clearCreatedTabSelectionsForWorktree(tabOwnerWorktreeId, tabId)
+        clearPendingFrameDrawnFollow(tabOwnerWorktreeId)
       } else {
         const pending = pendingCreatedTab(tabId)
         if (pending && !hasPendingCreatedTabSelection(pending.tabId)) {
@@ -120,6 +124,7 @@ export function createTerminalTabNavigationActions(
       getTerminalTabOwnerWorktreeId(get().tabsByWorktree, tabId),
     setActiveTabForWorktree: (worktreeId, tabId) => {
       clearCreatedTabSelectionsForWorktree(worktreeId, tabId)
+      clearPendingFrameDrawnFollow(worktreeId)
 
       set((s) => ({
         activeTabIdByWorktree: {

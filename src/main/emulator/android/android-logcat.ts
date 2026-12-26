@@ -26,9 +26,9 @@ export type LogcatEntry = {
   message: string
 }
 
-// Match only the first colon so colons inside messages survive.
+// Tags may contain colons; threadtime always ends the tag with ": ".
 const LOGCAT_LINE =
-  /^(\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\d+)\s+([A-Z])\s+([^:]+):(.*)$/
+  /^(\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\d+)\s+([A-Z])\s(.*?):(?=\s|$)(.*)$/
 
 export function parseLogcatLine(line: string): LogcatEntry {
   const trimmed = line.trim()

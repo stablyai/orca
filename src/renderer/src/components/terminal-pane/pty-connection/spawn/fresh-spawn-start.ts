@@ -3,11 +3,10 @@ import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-ow
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
-import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
-import { settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
+import { isStartRetryable, settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
 import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
@@ -19,31 +18,32 @@ import type {
   ColdRestoreAgentResumeStartup
 } from '../startup/fresh-spawn-types'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { FreshSpawnStartSession } from './fresh-spawn-start-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
-import { releaseDeferredCwdFence } from './deferred-spawn-release'
+import * as starts from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
+import { preSignalPaneSerializer } from './pane-serializer-pre-signal'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
+import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
+import { retireSleepRecordInMain } from '@/lib/agent-session/resume/sleep-record-retirement'
 
-export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
+export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
   const startFreshSpawn = (
     startupOverride?: PendingStartupCommand | null,
     options: FreshSpawnOptions = {}
   ): Promise<string | null> => {
     const effectiveStartup = startupOverride === undefined ? session.paneStartup : startupOverride
     if (mainRunsPaneStart(session.cacheKey)) {
+      session.userRestart = false
       // Unreachable: a pane main starts only attaches. A start here would run its startup twice.
       console.error('[terminal] refused a window start of a pane main starts', session.cacheKey)
       return Promise.resolve(null)
     }
-    const deleting = useAppStore.getState().deleteStateByWorktreeId?.[session.deps.worktreeId]
-    if (effectiveStartup?.resumeSource?.cancelled || hasWorktreeTeardownStarted(deleting)) {
-      // Cancelled starts and removed workspaces must release ownership without reconnecting.
-      releaseDeferredCwdFence(session)
+    if (starts.cancelPaneStartIfNeeded(session, effectiveStartup)) {
       return Promise.resolve(null)
     }
-    session.authoritativeReattachGeneration += 1
     // Every connect creates/rebinds ownership; legacy replies lacking incarnationId cannot inherit the old fence.
     session.remotePtyIncarnationId = null
     session.clearPaneMode2031State()
@@ -57,34 +57,29 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       startupOverride && 'launchConfig' in startupOverride
         ? (startupOverride as ColdRestoreAgentResumeStartup)
         : null
-    // Declare before spawn to suppress daemon seeding; ordered Electron IPC needs no await, and the captured generation later settles/clears ownership (docs/mobile-prefer-renderer-scrollback.md).
-    const preSignalPromise = session.runtimeEnvironmentId
-      ? Promise.resolve(null)
-      : window.api.pty.declarePendingPaneSerializer(session.cacheKey).catch(() => null)
-    const clearPreSignaledSerializer = (): void => {
-      // Slow serializer declarations must not block successor spawns; finish disposed pre-bind cleanup independently.
-      void preSignalPromise.then((gen) =>
-        typeof gen === 'number'
-          ? window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
-          : undefined
-      )
-    }
+    const { preSignalPromise, clearPreSignaledSerializer } = preSignalPaneSerializer(session)
 
     session.transportConnectInFlightSince = Date.now()
     session.pendingSpawnDeferral = null
     const visibleAtSpawn = session.deps.isVisibleRef.current === true
+    const retry = starts.paneStartRetry(session, () =>
+      session.startFreshSpawn(startupOverride, options)
+    )
     let ownerRefused = false
     let paneClosed = false
+    let retryable = false
     let claimedReplacedPtyId: string | null = null
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
+    const sweptRecord = startupOverride ? undefined : effectiveStartup?.resumeSource?.record
     const outputCallbacks = session.captureTransportOutputCallbacks(
       (message: string) => {
-        if (isClosedPaneRefusal(message)) {
-          paneClosed = true
+        paneClosed ||= isClosedPaneRefusal(message)
+        if (isClosedPaneRefusal(message) || options.onPassiveWslHold?.(message)) {
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
+        retryable = isStartRetryable(session, message, activeStartup)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
           claimedReplacedPtyId,
@@ -96,24 +91,20 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       activeStartup
     )
     const cleanupUnbound = (): void => {
-      releaseDeferredCwdFence(session)
+      starts.releaseDeferredCwdFence(session)
       clearPreSignaledSerializer()
-      session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+      session.reattachDeferral.finish(false, outputCallbacks.generation)
       if (session.paneStartup?.launchConfig || coldRestoreOverride) {
         session.clearRegisteredStartupLaunchConfig(activeStartup)
       }
     }
     const restoreKept = (id: string) =>
-      codexRestart.settleKeptWindowsCodexRestartPty(
-        id,
-        session,
-        outputCallbacks.generation,
-        cleanupUnbound
-      )
+      settleKeptCodexRestartPty(session, id, outputCallbacks.generation, cleanupUnbound)
+    const { cols, rows } = session.pane.terminal
     const spawnedRaw = session.transport.connect({
       url: '',
-      cols: session.cols,
-      rows: session.rows,
+      cols,
+      rows,
       // One writer per start: a pane that types its startup command itself doesn't also hand it to the shell.
       ...(startupOverride?.command &&
       session.pendingStartupCommand?.command !== startupOverride.command
@@ -132,6 +123,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           }
         : {}),
       ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
+      ...(options.onPassiveWslHold ? { wslPassiveRestore: true as const } : {}),
       // Why: a restart swaps one live session for one, and main stops the old PTY before admission.
       resumeSpawnIntent:
         visibleAtSpawn || session.userRestart ? 'user-resume' : 'automatic-restore',
@@ -154,7 +146,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           return restoreKept(keptReplacedPtyId)
         }
         if (outputCallbacks.generation !== session.transportStreamGeneration) {
-          session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+          session.reattachDeferral.finish(false, outputCallbacks.generation)
           clearPreSignaledSerializer()
           return null
         }
@@ -173,7 +165,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         if (deferral) {
           // Why before the launch-config cleanup below: a deferred launch is postponed, not dead.
           clearPreSignaledSerializer()
-          session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+          session.reattachDeferral.finish(false, outputCallbacks.generation)
           session.enterSpawnDeferredSleep(deferral, startupOverride, options, visibleAtSpawn)
           return null
         }
@@ -197,7 +189,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
             outputCallbacks.generation,
             outputCallbacks.launchContext
           )
-          session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
+          session.reattachDeferral.finish(accepted, outputCallbacks.generation)
           const gen = await preSignalPromise
           if (accepted && resolvedPtyId && typeof gen === 'number') {
             void window.api.pty.settlePaneSerializer(session.cacheKey, gen).catch(() => {})
@@ -206,7 +198,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           }
           if (!accepted) {
             // A rejected reattach ends this spawn; nothing later clears the fence.
-            releaseDeferredCwdFence(session)
+            starts.releaseDeferredCwdFence(session)
           }
           return accepted ? resolvedPtyId : null
         }
@@ -228,6 +220,10 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         if (!resolvedPtyId) {
           cleanupUnbound()
           return null
+        }
+        // Not after a reattach above: it ran no launch command, so it proves no resume.
+        if (sweptRecord && connectResult?.agentResumeRefused !== 'unverifiable') {
+          retireSleepRecordInMain(sweptRecord)
         }
         if (connectResult?.startupCwdFallback?.kind === 'worktree') {
           writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
@@ -258,7 +254,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           activeStartup,
           session.transportOptions
         )
-        session.reconcilePtySizeAfterSpawn(resolvedPtyId, session.cols, session.rows)
+        session.reconcilePtySizeAfterSpawn(resolvedPtyId, cols, rows)
         const gen = await preSignalPromise
         // Bound PTYs own their serializer even after rejected declaration; generation only settles pending declaration state.
         if (!isRemoteRuntimePtyId(resolvedPtyId) || !hasPtySerializer(resolvedPtyId)) {
@@ -267,11 +263,13 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         if (typeof gen === 'number') {
           void window.api.pty.settlePaneSerializer(session.cacheKey, gen).catch(() => {})
         }
-        session.finishReattachLiveDataDeferral(true, outputCallbacks.generation)
+        session.reattachDeferral.finish(true, outputCallbacks.generation)
         return resolvedPtyId
       })
       .catch(async (error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error)
+        // A late rejection cannot cancel a newer restart.
+        session.userRestart &&= outputCallbacks.generation !== session.transportStreamGeneration
+        const message = errorMessage(error)
         if (claimedReplacedPtyId && codexRestart.isWindowsCodexRestartKeptRunning(message)) {
           paneClosed = true
           return restoreKept(claimedReplacedPtyId)
@@ -305,9 +303,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         if (session.transport.getPtyId() || pendingSpawnByPaneKey.has(session.pendingSpawnKey)) {
           return
         }
-        settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed }, () => {
-          const retry = () =>
-            session.startFreshSpawn(startupOverride, options).then((ptyId) => ptyId !== null)
+        settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed, retryable }, () => {
           armPaneOwnerRetry(session, outputCallbacks.generation, retry, startupOverride)
         })
       })

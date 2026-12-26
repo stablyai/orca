@@ -9,6 +9,7 @@ import {
   refuseServerCallFromPeerRun
 } from './peer-run-access'
 import { restartResumedCallerHandle } from './restart-resumed-caller'
+import { isRecord } from '#shared/validation/record'
 
 type ParsedParams<TSchema extends ZodType | null> = TSchema extends ZodType
   ? TSchema['_output']
@@ -131,10 +132,6 @@ function declaredCaller<P>(
   params: P
 ): string | undefined {
   return field === undefined ? undefined : fieldValue(field, params)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function fieldValue(field: string, params: unknown): string | undefined {

@@ -16,9 +16,11 @@ import {
   GitPullRequest,
   Loader,
   Pin,
+  PowerOff,
   SquareTerminal,
   type LucideIcon
 } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceCleanupRunRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { WorkspaceCleanupKeepCause } from '../../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
@@ -39,8 +41,8 @@ const KEEP_CAUSE_ICONS: Partial<Record<WorkspaceCleanupKeepCause, LucideIcon>> =
   'recently-active': Clock,
   'active-workspace': Eye,
   'agent-running': Bot,
-  'bot-work-active': Bot,
-  'bot-workspace-shared': Bot,
+  'bot-work-active': BotFaceIcon,
+  'bot-workspace-shared': BotFaceIcon,
   'bot-storage-unverified': CircleHelp,
   'open-pr': GitPullRequest,
   'terminal-running': SquareTerminal,
@@ -50,6 +52,7 @@ const KEEP_CAUSE_ICONS: Partial<Record<WorkspaceCleanupKeepCause, LucideIcon>> =
   'unpushed-commits': ArrowUpFromLine,
   'ignored-files': FileLock,
   'git-unknown': CircleHelp,
+  'wsl-stopped': PowerOff,
   'archive-unavailable': Archive,
   'archive-script': Archive,
   removing: Loader

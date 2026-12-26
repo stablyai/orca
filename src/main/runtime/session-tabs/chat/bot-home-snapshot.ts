@@ -1,13 +1,13 @@
-// A bot's Home holds the left of its page on every client this host serves; only this host's own window pins side chats.
+// A bot's Home holds the left of its page on every client this host serves; side chats pin only through its layout.
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   collectTabGroupLayoutGroupIds,
   removeTabGroupLayoutLeaf
 } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import type { Bot } from '../../../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { botHome, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
-import { areHostBotsEnabled } from '../../../bots/bot-team-policy'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
+import { botHome, type BotHomeOf } from '../../../../shared/bots/chats/bot-home-of'
+import { areHostBotsEnabled } from '../../../bots/access/bot-team-policy'
 import { readerOfTabList } from '../person/person-workspace-target'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
@@ -54,7 +54,7 @@ export function botHomeChatPinRefusal(
   return home ? "A bot's Home chat stays pinned" : "A bot's side chats can't be pinned"
 }
 
-/** Why a client's pin edit on a bot's page is refused; null when allowed. Home stays pinned, and clients cannot pin side chats. */
+/** Why a tab-list pin edit on a bot's page is refused; null when allowed. Home stays pinned; side chats pin by `layout.apply`. */
 export function botHomePinRefusal(
   snapshot: Pick<RuntimeMobileSessionTabsSnapshot, 'tabs'> | undefined,
   homeSessionId: string | null,
@@ -71,7 +71,7 @@ export function botHomePinRefusal(
 type PinnableRow = { type: string; id: string; isPinned?: boolean; sessionId?: string }
 
 /** Every agent row says whether it is pinned, false too: a client keeps its own pin when the field is absent.
- *  Home is always pinned; a side chat keeps the pin this host's window gave it. */
+ *  Home is always pinned; a side chat keeps the pin this host's layout holds. */
 export function withBotHomePins<T extends { tabs: readonly PinnableRow[] }>(
   result: T,
   homeSessionId: string
