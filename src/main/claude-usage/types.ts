@@ -97,7 +97,7 @@ export type ClaudeUsagePersistedFile = ClaudeUsageProcessedFile & {
   /** Set on mid-scan checkpoints so interrupted scans still run deferred maxima reconciliation. */
   deferredReconcilePending?: boolean
   parseResumeState?: ClaudeUsageParseResumeState | null
-  /** Reparse if this differs from CLAUDE_USAGE_PROJECTION_VERSION. */
+  /** Reparse unless this is current, or v4 and the file is unchanged. */
   projectionVersion?: number
   /** Daily totals and resume checkpoints both contain local calendar days. */
   projectionTimeZone?: string

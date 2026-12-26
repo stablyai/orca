@@ -23,7 +23,7 @@ import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferre
 
 /** Bump when a change to projected rows needs saved files reparsed (v5: tokens per model). */
 export const CLAUDE_USAGE_PROJECTION_VERSION = 5
-/** v4 rows only lack that split, so a file is read again only once it grows. */
+/** v4 rows only lack that split, so a file is read again only once it grows. Drop on the next bump. */
 export const CLAUDE_USAGE_UNSPLIT_PROJECTION_VERSION = 4
 
 function retainEncounterOrder(
