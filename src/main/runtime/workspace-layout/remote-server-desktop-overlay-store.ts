@@ -32,7 +32,7 @@ import type { OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
 import { applyContentPatchToEntry } from './remote-server-overlay-content-patch'
 import { MovedDraftHandOver } from './remote-server-moved-draft-hand-over'
 import { RecoveredTexts } from './remote-server-recovered-texts'
-import { splitRetiredTexts } from './remote-server-retired-texts'
+import { holdsRetiredTexts, splitRetiredTexts } from './remote-server-retired-texts'
 import { unsavedServerFileKeys } from './remote-server-unsaved-files'
 import {
   draftWorkspaceKeys,
@@ -244,7 +244,10 @@ export class RemoteServerDesktopOverlayStore {
     if (entry) {
       this.moved.releaseStaged(environmentId, entry)
     }
-    return this.mergedCache.read(environmentId, entry, selection)
+    // Until the first settle the saved session has the window's own text of a file, which keeps its tab.
+    return entry && !entry.draftsInitialized
+      ? mergeOverlayEntry(entry, selection, this.readSaved(environmentId) ?? undefined)
+      : this.mergedCache.read(environmentId, entry, selection)
   }
 
   /** Before a window settled on the server: windows still save their edits to its `saved` session. */
@@ -298,7 +301,11 @@ export class RemoteServerDesktopOverlayStore {
       return null
     }
     this.saveChanged(environmentId)
-    return splitRetiredTexts(entry, this.liveWindowKeys(), [MAIN_WINDOW_KEY])
+    const texts = splitRetiredTexts(entry, this.liveWindowKeys(), [MAIN_WINDOW_KEY])
+    if (holdsRetiredTexts(entry)) {
+      this.moved.noteSetAside(environmentId)
+    }
+    return texts
   }
 
   /** Unsaved texts are on disk when this returns; throws when that failed. */
