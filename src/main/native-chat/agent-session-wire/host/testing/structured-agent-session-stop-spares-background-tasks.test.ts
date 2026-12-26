@@ -1,9 +1,10 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
@@ -193,3 +194,112 @@ it.each([
     expect(current.closeSession).toHaveBeenCalledTimes(agentCloses)
   }
 )
+
+it('fences a commands-only Stop and never escalates unlisted work to agent eviction', async () => {
+  const id = 'codex-command:primary:one'
+  const command = childRecord({ id, kind: 'command', providerId: id, stoppable: true })
+  let views = [command]
+  let unreadable = false
+  const stopped: string[] = []
+  const current = await createQueuedMessageTestRig({
+    hostDeps: {
+      statusSink: {
+        publish: () => {},
+        forget: () => {},
+        readChildWork: () => views,
+        readChildWorkHandles: () => {
+          if (unreadable) {
+            throw new Error('index unavailable')
+          }
+          return new Set(views.map((row) => row.id))
+        }
+      }
+    },
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      backgroundTaskStops: () => ({ supportsTaskStop: true, supportsStopAll: true }),
+      stopBackgroundTasks: async ({ taskIds }) => {
+        stopped.push(...taskIds)
+        return { cancelled: true }
+      }
+    })
+  })
+  rig = current
+  await current.settleAccepted(await current.workingSend(), 'running')
+  current.host.publishChildWorkEvidence(SESSION, [
+    {
+      type: 'live',
+      observedAt: 1,
+      child: {
+        handle: { idKind: 'task_id', id },
+        kind: 'command',
+        residency: 'background',
+        state: 'working',
+        stoppable: true
+      }
+    }
+  ])
+  const fields = {
+    turnId: 'background-tasks',
+    scope: 'background-tasks',
+    commandsOnly: true
+  } as const
+  const stop = (fence: number | null, op = hostTestOperationId()) =>
+    current.host.cancel(QUEUED_RIG_CALLER, {
+      ...fields,
+      envelope: {
+        ...current.envelope(fields, 'agentSession.cancel', op),
+        expectedRuntimeFence: fence
+      }
+    })
+  const child = current.host.collaboratorsForTests().sessions.get(SESSION)?.child
+  const fence = child!.fence
+  expect((await stop(fence + 1)).ok).toBe(false)
+  expect((await stop(null)).ok).toBe(false)
+  unreadable = true
+  expect((await stop(fence)).ok).toBe(false)
+  unreadable = false
+  views = [command, LISTED_TASK]
+  expect((await stop(fence)).ok).toBe(false)
+  views = []
+  expect((await stop(fence)).ok).toBe(false)
+  expect(current.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBe(child)
+  expect(stopped).toEqual([])
+  views = [command]
+  const save = current.store.commitOperationReceipt.bind(current.store)
+  const receipt = vi.spyOn(current.store, 'commitOperationReceipt')
+  receipt.mockRejectedValueOnce(new Error('cannot save'))
+  expect((await stop(fence)).ok).toBe(false)
+  receipt.mockImplementationOnce(async (row) => {
+    await save(row)
+    views = [command, LISTED_TASK]
+  })
+  const changed = hostTestOperationId()
+  expect(await stop(fence, changed)).toMatchObject({ ok: true, value: { cancelled: false } })
+  views = [command]
+  await stop(fence, changed)
+  const history = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  expect(
+    history.ok &&
+      history.page.items.filter(
+        ({ body }) => body.kind === 'status' && body.failure?.backgroundStop === 'all'
+      )
+  ).toHaveLength(1)
+  const sessions = current.host.collaboratorsForTests().sessions
+  const session = sessions.get(SESSION)!
+  receipt.mockImplementationOnce(async (row) => {
+    await save(row)
+    sessions.set(SESSION, { ...session, child: { ...child!, fence: fence + 1 } })
+  })
+  try {
+    expect(await stop(fence)).toMatchObject({ ok: true, value: { cancelled: false } })
+  } finally {
+    sessions.set(SESSION, session)
+    receipt.mockRestore()
+  }
+  expect(stopped).toEqual([])
+  const op = hostTestOperationId()
+  expect(await stop(fence, op)).toMatchObject({ ok: true, value: { cancelled: true } })
+  await stop(fence, op)
+  expect(stopped).toEqual([id])
+})
