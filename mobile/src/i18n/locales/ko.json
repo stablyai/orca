@@ -744,6 +744,15 @@
         "notSet": "없음",
         "startsRealRun": "실제 실행이 시작됩니다"
       },
+      "tool": {
+        "needsSignIn": "{{tool}} 로그인 필요",
+        "signInAgain": "{{tool}}에 다시 로그인",
+        "finishInBrowser": "{{tool}} 로그인을 마무리하세요",
+        "finishing": "{{tool}} 로그인을 마무리하는 중…",
+        "cantReach": "{{tool}}에 연결할 수 없음",
+        "unsupported": "{{tool}}은(는) 아직 지원되지 않습니다",
+        "updateNeeded": "{{tool}}을(를) 사용하려면 최신 Orca가 필요합니다"
+      },
       "finishOnComputer": "컴퓨터의 Orca에서 완료하세요",
       "importPlan": {
         "bringAgain": "{{app}}에서 {{name}} 다시 가져오기",

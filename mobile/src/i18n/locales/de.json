@@ -1509,6 +1509,15 @@
         "notSet": "Keines",
         "startsRealRun": "Startet einen echten Lauf"
       },
+      "tool": {
+        "needsSignIn": "Anmeldung bei {{tool}} erforderlich",
+        "signInAgain": "Erneut bei {{tool}} anmelden",
+        "finishInBrowser": "Anmeldung bei {{tool}} abschließen",
+        "finishing": "Anmeldung bei {{tool}} wird abgeschlossen…",
+        "cantReach": "{{tool}} nicht erreichbar",
+        "unsupported": "{{tool}} wird noch nicht unterstützt",
+        "updateNeeded": "{{tool}} erfordert eine neuere Orca-Version"
+      },
       "finishOnComputer": "In Orca auf deinem Computer abschließen",
       "importPlan": {
         "bringAgain": "{{name}} erneut aus {{app}} übernehmen",

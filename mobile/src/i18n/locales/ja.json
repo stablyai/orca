@@ -1503,6 +1503,15 @@
         "notSet": "なし",
         "startsRealRun": "実際の実行が始まります"
       },
+      "tool": {
+        "needsSignIn": "{{tool}} へのサインインが必要です",
+        "signInAgain": "{{tool}} に再度サインインしてください",
+        "finishInBrowser": "{{tool}} へのサインインを完了してください",
+        "finishing": "{{tool}} へのサインインを完了しています…",
+        "cantReach": "{{tool}} に接続できません",
+        "unsupported": "{{tool}} はまだサポートされていません",
+        "updateNeeded": "{{tool}} を使うには新しい Orca が必要です"
+      },
       "finishOnComputer": "コンピュータの Orca で完了してください",
       "importPlan": {
         "bringAgain": "{{app}} から {{name}} を再度取り込む",
