@@ -38,6 +38,7 @@ type Props<T extends string = string> = {
   onAfterClose?: () => void
   zIndex?: number
   searchable?: boolean
+  searchPlaceholder?: string
   /** True while options load; an empty list would otherwise look like a blank sheet. */
   loading?: boolean
   /** Set when loading failed; shown with Retry when `onRetry` is given. */
@@ -53,6 +54,7 @@ type PickerModalContentProps<T extends string = string> = Pick<
   | 'onLongSelect'
   | 'onClose'
   | 'searchable'
+  | 'searchPlaceholder'
   | 'loading'
   | 'error'
   | 'onRetry'
@@ -70,6 +72,7 @@ export function PickerModal<T extends string = string>({
   onAfterClose,
   zIndex,
   searchable,
+  searchPlaceholder,
   loading,
   error,
   onRetry
@@ -85,6 +88,7 @@ export function PickerModal<T extends string = string>({
         onLongSelect={onLongSelect}
         onClose={onClose}
         searchable={searchable}
+        searchPlaceholder={searchPlaceholder}
         loading={loading}
         error={error}
         onRetry={onRetry}
@@ -100,6 +104,7 @@ function PickerModalContent<T extends string = string>({
   onLongSelect,
   onClose,
   searchable,
+  searchPlaceholder,
   loading,
   error,
   onRetry
@@ -126,7 +131,7 @@ function PickerModalContent<T extends string = string>({
         <MobileSearchField
           value={query}
           onChangeText={setQuery}
-          placeholder={t('automations.mobile.searchOptions', 'Search options')}
+          placeholder={searchPlaceholder ?? t('automations.mobile.searchOptions', 'Search options')}
         />
       ) : null}
       {loading ? (

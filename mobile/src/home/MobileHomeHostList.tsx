@@ -1,9 +1,12 @@
 import { ChevronRight, Plus, Trash2 } from 'lucide-react-native'
-import { memo, useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { Presence } from '../components/motion/AutoHeight'
+import { filterHostsByQuery } from '../host-catalog/selection/use-connected-host-picker'
+import { hostDisplayName } from '../host-descriptors/use-host-display'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -53,6 +56,15 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  const [query, setQuery] = useState('')
+  const searchable = props.hosts.length > 1
+  const hosts = useMemo(
+    () =>
+      searchable
+        ? filterHostsByQuery(props.hosts, query, (host) => hostDisplayName(host))
+        : props.hosts,
+    [props.hosts, query, searchable]
+  )
   const [awayOpen, setAwayOpen] = useState(false)
   const droppedAt = useDroppedAt(props.hostStates)
   // The stored times are when a connection began; one that just ended was seen now.
@@ -60,7 +72,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
     Math.max(host.lastConnected, props.hostLastConnected[host.id] ?? 0, droppedAt[host.id] ?? 0)
   const active: HostCatalogEntry[] = []
   const away: HostCatalogEntry[] = []
-  for (const host of props.hosts) {
+  for (const host of hosts) {
     if (props.now - lastSeen(host) > AWAY_AFTER_MS && props.hostStates[host.id] !== 'connected') {
       away.push(host)
     } else {
@@ -69,7 +81,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   }
   // One row needs no fold, and a list with nothing else would hide every computer.
   const folds = away.length > 1 && active.length > 0
-  const shown = folds ? active : props.hosts
+  const shown = folds ? active : hosts
   const row = (host: HostCatalogEntry, folded = false) => (
     <MobileHomeHostRow
       key={host.id}
@@ -94,6 +106,14 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         title={t('home.listHeader.computersHeading', 'Computers')}
         first={props.first}
       />
+      {searchable ? (
+        <MobileSearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('components.hostPicker.search', 'Search computers')}
+          style={homeListStyles.search}
+        />
+      ) : null}
       {props.placeholderHidden ? props.placeholder : null}
       {shown.map((host) => row(host))}
       {folds ? (

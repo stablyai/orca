@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { useWorkspaceRepos } from './WorkspaceRepoPicker'
 import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
 import {
@@ -52,6 +53,8 @@ export function NewWorktreeFormSheet(props: {
   repoSelection: ReturnType<typeof useWorkspaceRepos>
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
+  /** Sits above the Where group: picks project and run target from typed names. */
+  quickPick?: ReactNode
   projectBadgeColor: string | null
   selectedRepoIsGit: boolean
   selectedRepoConnectionId: string | null
@@ -159,6 +162,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
         )
       ) : (
         <>
+          {props.quickPick}
           <NewWorktreeProjectTargetFields
             creating={props.creating}
             repoSelection={props.repoSelection}

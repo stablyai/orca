@@ -1,0 +1,57 @@
+import { useCallback, useMemo } from 'react'
+import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
+import {
+  buildNewWorkspaceProjectOptions,
+  buildNewWorkspaceRunTargetOptions,
+  getNewWorkspaceRunTarget,
+  getSelectedNewWorkspaceProjectOption
+} from '../../source-selection/presentation/new-workspace-project-targets'
+
+/** The form's projects and run targets, with each repo's host label for searching them. */
+export function useNewWorktreeTargets(
+  repos: MobileWorkspaceRepo[],
+  selectedRepo: MobileWorkspaceRepo | null | undefined,
+  hostPlatform: NodeJS.Platform | null,
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined,
+  preferredProjectHostId: ExecutionHostId | null | undefined
+) {
+  const t = useMobileTranslation()
+  const projectPickerItems = useMemo(
+    () => buildNewWorkspaceProjectOptions(repos, preferredProjectHostId, t, hostLabelById),
+    [hostLabelById, preferredProjectHostId, repos, t]
+  )
+  const selectedProject = getSelectedNewWorkspaceProjectOption(
+    projectPickerItems,
+    selectedRepo ?? null
+  )
+  const selectedProjectId = selectedProject?.id ?? null
+  const runTargetPickerItems = useMemo(
+    () =>
+      buildNewWorkspaceRunTargetOptions(
+        repos,
+        selectedRepo ?? null,
+        t,
+        hostPlatform,
+        hostLabelById
+      ),
+    [hostLabelById, hostPlatform, repos, selectedRepo, t]
+  )
+  const hostLabelFor = useCallback(
+    (repo: MobileWorkspaceRepo) =>
+      getNewWorkspaceRunTarget(repo, t, hostPlatform, hostLabelById).label,
+    [hostLabelById, hostPlatform, t]
+  )
+  const selectedRunTarget = selectedRepo
+    ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)
+    : null
+  return {
+    projectPickerItems,
+    selectedProjectId,
+    selectedProject,
+    runTargetPickerItems,
+    hostLabelFor,
+    selectedRunTarget
+  }
+}
