@@ -29849,7 +29849,9 @@
       "openSome": "{{n}} öffnen",
       "open": "Öffnen",
       "later": "Später",
-      "hide": "Nicht mehr anzeigen"
+      "hide": "Nicht mehr anzeigen",
+      "handedOver_one": "{{count}} Änderung befindet sich jetzt in ihrem eigenen Arbeitsbereich auf dem WSL-Host. Falls sie dort nicht zu sehen ist, Orca neu starten.",
+      "handedOver_other": "{{count}} Änderungen befinden sich jetzt in ihrem eigenen Arbeitsbereich auf dem WSL-Host. Falls sie dort nicht zu sehen sind, Orca neu starten."
     },
     "leftOut": {
       "remove": "Von diesem Computer entfernen",
@@ -29873,6 +29875,17 @@
       "changeSettingToo": "Den Worktree-Speicherort zu ändern, reicht allein nicht: Seine anderen Ordner oben liegen ebenfalls außerhalb von {{distro}}.",
       "changeSetting": "Ändere „Worktree-Speicherort“ in den Projekteinstellungen auf einen Ordner innerhalb von {{distro}} oder leere das Feld. Prüfe dann erneut.",
       "openSettings": "Projekteinstellungen öffnen"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Einige Tabs und nicht gespeicherte Änderungen bleiben auf diesem Computer. Sie kehren zurück, sobald dieser Ordner verfügbar ist.",
+      "folderMissing": "Einige Tabs bleiben auf diesem Computer. Sie kehren zurück, sobald dieser Ordner verfügbar ist.",
+      "hostOutdated": "Einige Tabs bleiben auf diesem Computer, bis der {{distro}}-Host aktualisiert ist.",
+      "notTaken": "Einige Tabs bleiben auf diesem Computer.",
+      "textAtNextStart": "Nicht gespeicherte Änderungen in diesem Arbeitsbereich werden beim nächsten Start von Orca geöffnet.",
+      "outputKept": "Seine Terminal-Tabs werden mit einer neuen Shell geöffnet. Ihre bisherige Ausgabe bleibt auf diesem Computer.",
+      "chatsKept": "Seine Chats sind in der Seitenleiste unter „Auf WSL-Hosts verschoben“.",
+      "close": "Schließen",
+      "hostHasTabs": "Einige Tabs bleiben auf diesem Computer, weil dieser Arbeitsbereich eigene Tabs hat. Um seine Terminal- und Browser-Tabs zu übernehmen, hier alle Tabs schließen und Orca neu starten."
     }
   },
   "onboarding": {
