@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getConflictResolutions } from '../../../../shared/source-control/listing/source-control-entry-actions'
@@ -79,5 +79,28 @@ describe('resolveConflict on a real merge conflict', () => {
     write('guide.md', `both\n${ownText}both\n`)
     await resolveConflict(repoPath, 'guide.md', 'mark_resolved')
     expect(git('ls-files', '--unmerged', '--', 'guide.md')).toBe('')
+  })
+
+  it('keeps an unresolved UTF-16 script out of the index until its conflict is fixed', async () => {
+    const { repoPath, git, write } = createConflictingRebaseRepo(tempPaths)
+    const script = join(repoPath, 'deploy.ps1')
+    for (const branch of ['main', 'feature']) {
+      git('checkout', '--quiet', branch)
+      write('.gitattributes', '*.ps1 text working-tree-encoding=UTF-16 eol=crlf -diff\n')
+      writeFileSync(script, `\uFEFFparam()\r\n$target = "${branch}"\r\n`, 'utf16le')
+      git('add', '.gitattributes', 'deploy.ps1')
+      git('commit', '--quiet', '-m', `${branch} script`)
+    }
+    expect(() => git('merge', 'main')).toThrow()
+    expect(readFileSync(script, 'utf16le')).toContain('<<<<<<< HEAD')
+
+    await expect(resolveConflict(repoPath, 'deploy.ps1', 'mark_resolved')).rejects.toThrow(
+      'deploy.ps1 still has conflict markers (lines 2, 6).'
+    )
+    expect(git('ls-files', '--unmerged', '--', 'deploy.ps1')).not.toBe('')
+
+    writeFileSync(script, '\uFEFFparam()\r\n$target = "fixed"\r\n', 'utf16le')
+    await resolveConflict(repoPath, 'deploy.ps1', 'mark_resolved')
+    expect(git('show', ':deploy.ps1')).toBe('param()\n$target = "fixed"\n')
   })
 })
