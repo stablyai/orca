@@ -28,10 +28,7 @@ export async function keptSignInAccount(
     return
   }
   const chat = claudeChatAccount(record)
-  return chat?.accountId &&
-    !chat.selected &&
-    chat.reason !== 'removed' &&
-    chat.accountId === provenAccountId(record)
+  return chat?.accountId && chat.reason !== 'removed' && chat.accountId === provenAccountId(record)
     ? chat.accountId
     : undefined
 }

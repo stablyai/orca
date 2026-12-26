@@ -219,6 +219,21 @@ it('returns the kept sign-in account only to the local window and never substitu
       ])
     }
     targets.length = 0
+    const selection = accounts.settings.activeClaudeManagedAccountIdsByRuntime
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+      host: 'a',
+      wsl: {},
+      hostPick: { id: 'a', by: 'person', keep: true }
+    }
+    expect(await read(line, { kind: 'desktop' })).toMatchObject({
+      result: { launchedAccountId: 'a' }
+    })
+    if (process.platform !== 'win32') {
+      expect(await signIn('mobile')).toMatchObject({ ok: true })
+      expect(targets).toEqual([['claude', 'a']])
+    }
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = selection
+    targets.length = 0
     expect(await signIn('mobile', 'missing')).toMatchObject({ ok: false })
     saved = { ...saved, pendingAccountMove: { accountId: 'b', launchFence: 1 } }
     expect(await signIn('runtime')).toMatchObject({ ok: false })
