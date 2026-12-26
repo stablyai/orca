@@ -1,7 +1,7 @@
 // The group composer's structured transport: routes sends and attachment uploads to the room's host
 // using a stable member session id, and falls back to text-only on older paired servers.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { smartReplyText, type SmartReplyRequest } from '#shared/bots/groups/bot-group-smart-replies'
+import { smartReplyText } from '#shared/bots/groups/bot-group-smart-replies'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
@@ -46,16 +46,17 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
 
 async function askJev(
   group: BotGroup,
-  input: SmartReplyRequest,
+  threadId: string | undefined,
+  text: string,
   imageCount: number,
   t: ReturnType<typeof useTranslate>
-): Promise<number | null> {
+): Promise<string | null> {
   const jev = window.api.botGroupJev
   if (!jev || group.hostId !== 'local' || imageCount) {
     return null
   }
   try {
-    return await jev.choose(group.id, input)
+    return await jev.choose({ groupId: group.id, revision: group.revision, threadId, text })
   } catch {
     throw new Error(
       t(
@@ -139,8 +140,8 @@ export function useBotGroupComposerTransport(props: {
   ): Promise<BotGroupMessage | null> => {
     try {
       if (sendGroup.replyMode.kind === 'mentions' && sendGroup.replyMode.smart) {
-        const addressed = await smartReplyText(sendGroup, bots, props.messages, text, (input) =>
-          askJev(sendGroup, input, images.length, t)
+        const addressed = await smartReplyText(sendGroup, bots, props.messages, text, () =>
+          askJev(sendGroup, sendThreadId, text, images.length, t)
         )
         if (activeRef.current?.id !== messageId) {
           return null

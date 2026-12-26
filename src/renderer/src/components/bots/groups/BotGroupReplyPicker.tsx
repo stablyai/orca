@@ -45,10 +45,7 @@ export function BotGroupReplyPicker({
   const [editing, setEditing] = useState(false)
   const mode = group.replyMode
   const choose = async (replyMode: BotGroupReplyMode) => {
-    if (
-      saving ||
-      (replyModeValue(replyMode) !== 'smart' && replyModeValue(replyMode) === replyModeValue(mode))
-    ) {
+    if (saving || replyModeValue(replyMode) === replyModeValue(mode)) {
       return false
     }
     setSaving(true)
@@ -123,7 +120,7 @@ export function BotGroupReplyPicker({
               <AtSign className="size-5 p-0.5 text-muted-foreground" />
               {t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
             </DropdownMenuRadioItem>
-            {group.hostId === 'local' && !isWebClientLocation() && (
+            {group.hostId === 'local' && !isWebClientLocation() && window.api.botGroupJev && (
               <DropdownMenuRadioItem
                 value="smart"
                 indicator="check"
@@ -157,7 +154,7 @@ export function BotGroupReplyPicker({
           group={group}
           bots={bots}
           close={() => setEditing(false)}
-          save={(smart) => choose({ kind: 'mentions', smart })}
+          onChange={onChange}
         />
       )}
     </>

@@ -64,13 +64,6 @@ const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
 const COPILOT_ACCOUNT_CHANNELS = ['copilotAccounts:getStatus'] as const
 
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
-  registerLazyIpcHandleGroup(
-    ['botGroupJev:configured', 'botGroupJev:setKey', 'botGroupJev:choose'],
-    async (ipc) => {
-      const { registerBotGroupJev } = await import('../accounts/bot-group-jev')
-      registerBotGroupJev(ipc)
-    }
-  )
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {
     const { registerDiagnosticsHandlers } = await import('../diagnostics')
     registerDiagnosticsHandlers(ipc)

@@ -102,6 +102,14 @@ export function registerLazySecondaryIpcHandlers(
   runtime: OrcaRuntimeService,
   keybindings?: KeybindingService
 ): void {
+  registerLazyIpcHandleGroup(
+    ['botGroupJev:configured', 'botGroupJev:save', 'botGroupJev:choose'],
+    async (ipc) => {
+      const { registerBotGroupJev } = await import('../accounts/bot-group-jev')
+      const { isFullTrustUIRendererMainFrame } = await import('../ui')
+      registerBotGroupJev(ipc, runtime, isFullTrustUIRendererMainFrame)
+    }
+  )
   // Populated boots poll PR status; its own group keeps it off the heavy lazy-workspace chunk.
   registerLazyIpcHandleGroup(['hostedReview:forBranch'], async (ipc) => {
     const { registerHostedReviewForBranchHandler } =

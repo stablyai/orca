@@ -1,4 +1,5 @@
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+import { remoteMemberKey } from '#shared/bots/groups/bot-group-mentions'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import {
@@ -81,7 +82,8 @@ export async function createBotGroup(
 
 export async function updateBotGroup(
   groups: BotGroupRuntime,
-  input: z.infer<typeof BotGroupUpdate>
+  input: z.infer<typeof BotGroupUpdate>,
+  sealedKey?: string | null
 ): Promise<BotGroup> {
   const computers = await remote.checkRemoteComputers(groups, input)
   return runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
@@ -133,7 +135,7 @@ export async function updateBotGroup(
         }),
         replyMode
       }
-      return await retireMembers(groups, next, permissions)
+      return await retireMembers(groups, next, permissions, sealedKey)
     } catch (error) {
       await closeSessions(groups, joining.flat())
       throw error
@@ -214,7 +216,8 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
 async function retireMembers(
   groups: BotGroupRuntime,
   next: BotGroup,
-  joined?: NewBotGroupSeatPermissions
+  joined?: NewBotGroupSeatPermissions,
+  sealedKey?: string | null
 ): Promise<BotGroup> {
   const previous = groups.store.get(next.id)
   const { replyMode } = next
@@ -226,6 +229,17 @@ async function retireMembers(
         ? { kind: 'mentions' }
         : replyMode
   }
+  if (replyMode.kind === 'mentions' && replyMode.smart) {
+    const ids = [
+      ...group.members.map((m) => m.botId),
+      ...(group.remoteMembers ?? []).map(remoteMemberKey)
+    ]
+    const topics = replyMode.smart
+    group.replyMode = {
+      kind: 'mentions',
+      smart: Object.fromEntries(ids.map((id) => [id, topics[id] ?? '']))
+    }
+  }
   const kept = new Set(
     botGroupRoomMembers(group)
       .flat()
@@ -235,7 +249,7 @@ async function retireMembers(
     .flat()
     .filter((old) => !kept.has(old.sessionId))
   if (leaving.length === 0) {
-    groups.store.put(group)
+    groups.store.put(group, sealedKey)
     joined?.save()
     groups.changed()
     return group
@@ -255,7 +269,7 @@ async function retireMembers(
     }
   }
   groups.store.transaction(() => {
-    groups.store.put(group)
+    groups.store.put(group, sealedKey)
     for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
       const retired = message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId))
       if (retired.length === 0) {

@@ -1,21 +1,15 @@
-import { createHash } from 'node:crypto'
+import type { IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { getSecretStore } from '#shared/secure-storage/secret-store'
-import { createEncryptedApiKeyFileStore } from '../../credentials/encrypted-api-key-file-store'
+import { BotGroupUpdate } from '#shared/bots/groups/bot-group-command-schemas'
+import { smartReplyPlan } from '#shared/bots/groups/bot-group-smart-replies'
+import {
+  sealProjectSecretString,
+  unsealProjectSecretString
+} from '../../credentials/project-secrets/project-secret-sealing'
+import { loadBotSubsystems } from '../../runtime/construction/bot-subsystems-slot'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-
-function credential(groupId: unknown) {
-  const digest = createHash('sha256')
-    .update(z.string().min(1).max(256).parse(groupId))
-    .digest('hex')
-  return createEncryptedApiKeyFileStore({
-    fileName: `group-jev-${digest}.enc`,
-    envelopePrefix: 'orca-group-jev-v1:',
-    providerLabel: 'Jev',
-    logScope: 'bot-group-jev'
-  })
-}
 
 const request = lazyZodSchema(() =>
   z.object({
@@ -23,7 +17,7 @@ const request = lazyZodSchema(() =>
     members: z
       .array(z.object({ name: z.string().max(256), topics: z.string().max(160) }))
       .min(2)
-      .max(32),
+      .max(63),
     previous: z
       .object({
         name: z.string().max(256),
@@ -34,7 +28,7 @@ const request = lazyZodSchema(() =>
   })
 )
 
-export async function chooseGroupMember(key: string, input: unknown): Promise<number | null> {
+async function chooseGroupMember(key: string, input: unknown): Promise<number | null> {
   const { members, ...state } = request.parse(input)
   const criteria = Object.fromEntries(
     members.map(({ name, topics }, index) => [`bot${index}`, { name, topics }])
@@ -75,23 +69,77 @@ export async function chooseGroupMember(key: string, input: unknown): Promise<nu
   return result.confidence >= 0.8 && index !== -1 ? index : null
 }
 
-export function registerBotGroupJev(ipc: IpcHandleRegistrar) {
-  ipc.handle('botGroupJev:configured', (_event, id: unknown) => credential(id).has())
-  ipc.handle('botGroupJev:setKey', async (_event, id: unknown, value: unknown) => {
-    if (value === null) {
-      return credential(id).clear()
-    }
-    if (typeof value !== 'string' || !/^[\x21-\x7e]{1,512}$/.test(value.trim())) {
-      throw new Error('Invalid Jev key')
-    }
-    const store = getSecretStore()
-    if (!store.isEncryptionAvailable() || store.describeProtectionGap()) {
-      throw new Error('Secure storage unavailable')
-    }
-    await credential(id).save(value)
+const settings = lazyZodSchema(() =>
+  BotGroupUpdate.pick({ groupId: true, revision: true }).extend({
+    topics: z.record(z.string(), z.string().trim().max(160)),
+    key: z.unknown().optional()
   })
-  ipc.handle('botGroupJev:choose', async (_event, id: unknown, input: unknown) => {
-    const key = await credential(id).read()
-    return key ? chooseGroupMember(key, input) : null
+)
+const draft = lazyZodSchema(() =>
+  BotGroupUpdate.pick({ groupId: true, revision: true })
+    .extend({
+      threadId: z.string().min(1).optional(),
+      text: z.string().trim().min(1).max(100_000)
+    })
+    .strict()
+)
+
+async function sealKey(value: unknown) {
+  if (value === undefined || value === null) {
+    return value
+  }
+  if (typeof value !== 'string' || !/^[\x21-\x7e]{1,512}$/.test(value)) {
+    throw new Error('Invalid Jev key')
+  }
+  return sealProjectSecretString(value)
+}
+
+export function registerBotGroupJev(
+  ipc: IpcHandleRegistrar,
+  runtime: OrcaRuntimeService,
+  allowed: (event: IpcMainInvokeEvent) => boolean
+) {
+  async function rooms(event: IpcMainInvokeEvent) {
+    if (!allowed(event)) {
+      throw new Error('Smart replies require the desktop window')
+    }
+    runtime.bots.assertEnabled()
+    return (await loadBotSubsystems()).runtimeBotGroups(runtime)
+  }
+  ipc.handle('botGroupJev:configured', async (event, id: unknown) => {
+    const groups = await rooms(event)
+    return groups.store.smartReplyRoom(z.string().min(1).parse(id)).sealedKey !== null
+  })
+  ipc.handle('botGroupJev:save', async (event, input: unknown) => {
+    const groups = await rooms(event)
+    const { groupId, revision, topics, key } = settings.parse(input)
+    const sealed = await sealKey(key)
+    return groups.update(
+      { groupId, revision, replyMode: { kind: 'mentions', smart: topics } },
+      sealed
+    )
+  })
+  ipc.handle('botGroupJev:choose', async (event, raw: unknown) => {
+    const groups = await rooms(event)
+    const { groupId, threadId, revision, text } = draft.parse(raw)
+    const { room, sealedKey: sealed } = groups.store.smartReplyRoom(groupId, threadId)
+    if (room.revision !== revision || room.replyMode.kind !== 'mentions' || !room.replyMode.smart) {
+      return null
+    }
+    if (!sealed) {
+      return null
+    }
+    // Only the new text comes from the composer. Rebuild the audience and history from this room.
+    const history = groups.store.roomMessages(groupId, threadId)
+    const plan = smartReplyPlan(room, runtime.bots.list(), history, text, Date.now())
+    if (!plan || plan.pick || plan.members.length < 2) {
+      return null
+    }
+    const index = await chooseGroupMember(unsealProjectSecretString(sealed), {
+      message: text.slice(0, 1500),
+      previous: plan.previous,
+      members: plan.members.map(({ name, topics }) => ({ name, topics }))
+    })
+    return index === null ? null : plan.members[index].id
   })
 }

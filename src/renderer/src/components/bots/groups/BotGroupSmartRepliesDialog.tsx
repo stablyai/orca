@@ -17,16 +17,17 @@ import { smartReplyMembers } from '#shared/bots/groups/bot-group-smart-replies'
 export function BotGroupSmartRepliesDialog({
   group,
   bots,
-  save,
+  onChange,
   close
 }: {
   group: BotGroup
   bots: readonly Bot[]
-  save: (topics: Record<string, string>) => Promise<boolean>
+  onChange: (group: BotGroup) => void
   close: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const members = smartReplyMembers(group, bots)
+  const [initial] = useState(group)
+  const members = smartReplyMembers(initial, bots)
   const [topics, setTopics] = useState(() =>
     group.replyMode.kind === 'mentions' ? (group.replyMode.smart ?? {}) : {}
   )
@@ -40,16 +41,21 @@ export function BotGroupSmartRepliesDialog({
     void api?.configured(group.id).then(setConfigured, () => setError(true))
   }, [api, group.id])
   async function submit() {
+    if (!api) {
+      setError(true)
+      return
+    }
     setSaving(true)
     setError(false)
     try {
-      if (api && (key.trim() || remove)) {
-        await api.setKey(group.id, key.trim() || null)
-      }
-      const active = Object.fromEntries(members.map(({ id }) => [id, topics[id]?.trim() ?? '']))
-      if (await save(active)) {
-        close()
-      }
+      const updated = await api.save({
+        groupId: initial.id,
+        revision: initial.revision,
+        topics,
+        key: key.trim() || (remove ? null : undefined)
+      })
+      onChange(updated)
+      close()
     } catch {
       setError(true)
     }
@@ -121,11 +127,16 @@ export function BotGroupSmartRepliesDialog({
             </p>
           </div>
         )}
+        {group.revision !== initial.revision && (
+          <p role="alert" className="text-sm text-destructive">
+            {t('bots.groups.smartStale', 'This group changed. Reopen settings to try again.')}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {t(
               'bots.groups.smartKeyError',
-              'Could not access the Jev key. Check secure storage or use local rules.'
+              'Could not save smart replies. Reopen settings and check secure storage.'
             )}
           </p>
         )}
@@ -133,7 +144,10 @@ export function BotGroupSmartRepliesDialog({
           <Button variant="outline" disabled={saving} onClick={close}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button disabled={saving} onClick={() => void submit()}>
+          <Button
+            disabled={saving || group.revision !== initial.revision}
+            onClick={() => void submit()}
+          >
             {t('common.save', 'Save')}
           </Button>
         </DialogFooter>

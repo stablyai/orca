@@ -4,10 +4,27 @@ import { remoteMemberKey, roomMentions, botGroupQuotedReplyDraft } from './bot-g
 import { isBotGroupPersonPost } from './bot-group-turn-takeovers'
 
 type Member = Pick<Bot, 'id' | 'name' | 'paused'>
-export type SmartReplyRequest = {
-  message: string
-  members: { name: string; topics: string }[]
-  previous?: { name: string; question: string; reply: string }
+const FOLLOW_UP_MS = 15 * 60_000
+
+export function smartReplyDeadline(messages: readonly BotGroupMessage[]) {
+  const last = messages.findLast(isBotGroupPersonPost)
+  return last ? last.createdAt + FOLLOW_UP_MS : null
+}
+
+const word = /[\p{Script=Latin}\p{M}\p{N}_]/u
+
+function matchesTerm(text: string, term: string): boolean {
+  const left = word.test(term[0])
+  const right = word.test(term.at(-1) ?? '')
+  for (let i = text.indexOf(term); i !== -1; i = text.indexOf(term, i + 1)) {
+    if (left && i > 0 && word.test(text[i - 1])) {
+      continue
+    }
+    if (!right || !word.test(text[i + term.length] ?? '')) {
+      return true
+    }
+  }
+  return false
 }
 
 export function smartReplyMembers(group: BotGroup, bots: readonly Member[]) {
@@ -25,7 +42,7 @@ function recentRecipient(group: BotGroup, messages: readonly BotGroupMessage[], 
     last.groupId !== group.id ||
     last.command ||
     last.createdAt > now ||
-    now - last.createdAt > 15 * 60_000 ||
+    now - last.createdAt >= FOLLOW_UP_MS ||
     last.turns.length + (last.remoteAsks?.length ?? 0) !== 1
   ) {
     return null
@@ -68,7 +85,11 @@ export function smartReplyPlan(
     return null
   }
   const text = draft.trim()
-  if (!text || text.startsWith('/') || roomMentions(text, group, bots).length) {
+  if (
+    !text ||
+    text.startsWith('/') ||
+    roomMentions(text, group, bots).some((mention) => mention.leading || mention.match !== 'none')
+  ) {
     return null
   }
   const members = smartReplyMembers(group, bots)
@@ -80,7 +101,7 @@ export function smartReplyPlan(
         .map((part) => part.trim().toLowerCase())
         .filter(Boolean)
     )
-    return [...terms].filter((term) => lower.includes(term)).length
+    return [...terms].filter((term) => matchesTerm(lower, term)).length
   })
   const best = Math.max(0, ...scores)
   const matches = members.filter((_, index) => best > 0 && scores[index] === best)
@@ -113,7 +134,7 @@ export async function smartReplyText(
   bots: readonly Member[],
   messages: readonly BotGroupMessage[],
   text: string,
-  choose: (request: SmartReplyRequest) => Promise<number | null>
+  choose: () => Promise<string | null>
 ): Promise<string | null> {
   const plan = smartReplyPlan(group, bots, messages, text, Date.now())
   if (!plan) {
@@ -121,14 +142,8 @@ export async function smartReplyText(
   }
   let pick = plan.pick
   if (!pick && plan.members.length > 1) {
-    const index = await choose({
-      message: text.slice(0, 1500),
-      members: plan.members.map(({ name, topics }) => ({ name, topics })),
-      previous: plan.previous
-    })
-    if (index !== null) {
-      pick = plan.members[index]
-    }
+    const id = await choose()
+    pick = plan.members.find((member) => member.id === id)
   }
   if (!pick) {
     return null
