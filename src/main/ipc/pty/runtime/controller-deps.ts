@@ -14,6 +14,7 @@ import type {
 import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
 import type { finishPtyShutdown } from '../provider/liveness'
 import type { ResolvedPtyHost } from '../../../providers/pty/registry'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
 import type { PtySpawnCodexResumeDeps } from '../spawn/spawn-host-env-types'
 
 export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
@@ -28,7 +29,7 @@ export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
     cwd?: string,
     passiveWslRestore?: boolean,
     connectionId?: string | null
-  ) => Promise<void> | void
+  ) => Promise<PtyStartAdmission> | void
   resolvePtySpawnStartupCwd: (
     worktreeId: string | undefined,
     cwd: string | undefined,

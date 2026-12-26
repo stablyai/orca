@@ -344,7 +344,7 @@ it.each(['mail', 'answer'] as const)(
       turnItemId: 'turn-2'
     })
     if (kind === 'mail') {
-      groups.noteMailed(scope, 'bot-1')
+      groups.noteMailed(scope, 'bot-1', 'msg-1')
     } else {
       groups.saveAnswer({ ...scope!, askerBotId: 'bot-1' }, 'Yes')
     }
@@ -369,7 +369,7 @@ it('hands off to a member that only an earlier turn mailed', async () => {
     rootItemId: agentJournalSubmissionKey('original'),
     turnItemId: 'turn-0'
   })
-  groups.noteMailed(scope, 'bot-1')
+  groups.noteMailed(scope, 'bot-1', 'msg-1')
   await wake(groups, read, '1')
   expect(shown(groups).map(([id]) => id)).toContain(`handoff:${LINE}:bot-1`)
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
