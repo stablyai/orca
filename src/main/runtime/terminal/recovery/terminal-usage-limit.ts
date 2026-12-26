@@ -1,4 +1,4 @@
-import { isPersonTypedTerminalInput } from '../../../../shared/terminal/input/terminal-untyped-input'
+import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
