@@ -222,9 +222,6 @@ export function adoptHandoverSessionRecord(params: {
       initialFgPgid: rustLive?.fgPgid ?? pty.fgPgid,
       initialUtf8Carry: pty.utf8CarryBase64 ? Buffer.from(pty.utf8CarryBase64, 'base64') : undefined
     })
-    if (pty.cell) {
-      rememberPtyCellSize(handle, pty.cell)
-    }
     const env: Record<string, string> = pty.shellPathEnv ? { PATH: pty.shellPathEnv } : {}
     const lifecycle = record.shellLifecycle
     if (lifecycle) {
@@ -234,8 +231,10 @@ export function adoptHandoverSessionRecord(params: {
       registerImportedShellLifecycleStateLease(lifecycle.lease)
       env[SHELL_LIFECYCLE_STATE_ENV] = lifecycle.lease.path
     }
+    if (pty.cell) {
+      rememberPtyCellSize(handle, pty.cell)
+    }
     const baseOpts = {
-      handoverShellLifecycle: lifecycle?.filter,
       sessionId: record.sessionId,
       incarnationId: record.incarnationId,
       cols: record.cols,
@@ -245,6 +244,7 @@ export function adoptHandoverSessionRecord(params: {
       ...(record.wslDistro ? { wslDistro: record.wslDistro } : {}),
       uncHost: pty.shellCwd ? extractUncShareHost(pty.shellCwd) : undefined,
       ...(record.ownerBackend ? { ownerBackend: record.ownerBackend } : {}),
+      handoverShellLifecycle: lifecycle?.filter,
       subprocess: createDaemonPtySubprocessHandle({
         process: handle,
         shellPath: pty.shellPath,

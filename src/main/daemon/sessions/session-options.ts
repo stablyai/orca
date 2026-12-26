@@ -10,9 +10,9 @@ export type SessionOptions = {
   sessionId: string
   /** Preserved across live daemon handover so attached clients match the same incarnation. */
   incarnationId?: string
+  handoverShellLifecycle?: ManagedShellLifecycleHandoverState
   /** Pre-populated VT checkpoint and output sequence for live daemon handover hydration. */
   handoverOutput?: OutputPlaneHandoverHydration
-  handoverShellLifecycle?: ManagedShellLifecycleHandoverState
   cols: number
   rows: number
   terminalHandle?: string
