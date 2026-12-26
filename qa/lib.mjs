@@ -36,6 +36,8 @@ export const bin = join(tmp, 'stand-in'), agentLog = join(bin, 'claude-stand-in.
 export function buildAgent() { mkdirSync(bin, { recursive: true }); return sh(join(root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(here, 'stand-in-claude.cjs'), '--outfile', join(bin, 'claude.exe')], 120000).slice(-200) + ' version: ' + sh(join(bin, 'claude.exe'), ['--version']) }
 let n = 0
 const free = (p) => new Promise((r) => { const s = createServer(); s.once('error', () => r(false)); s.listen(p, '127.0.0.1', () => s.close(() => r(true))) })
+/** the process that listens on the page's test port */
+export const portOwner = () => Number(ps(`(Get-NetTCPConnection -State Listen -LocalPort ${CDP} -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess`).trim()) || null
 export async function startApp(tag = 'a', extra = {}) {
   const h = join(tmp, `home-${tag}`), ud = join(tmp, `ud-${tag}`)
   for (const d of ['AppData/Roaming', 'AppData/Local', '.claude', '.codex']) mkdirSync(join(h, d), { recursive: true })
@@ -45,9 +47,11 @@ export async function startApp(tag = 'a', extra = {}) {
   for (const [k, v] of Object.entries(process.env)) if (!/^(ORCA_|GITHUB_|ACTIONS_|RUNNER_|QA_|CI$|NODE_OPTIONS$|WSL_UTF8$|WSLENV$|GH_|PATH$)/i.test(k)) env[k] = v
   Object.assign(env, { PATH: `${bin};${process.env.PATH}`, USERPROFILE: h, HOME: h, APPDATA: join(h, 'AppData/Roaming'), LOCALAPPDATA: join(h, 'AppData/Local'), CLAUDE_CONFIG_DIR: join(h, '.claude'), CODEX_HOME: join(h, '.codex'), ORCA_BACKGROUND_LAUNCH: '1' }, extra)
   const f = openSync(join(out, `app-${tag}-${Date.now()}.log`), 'a')
-  const p = spawn(join(root, 'node_modules/electron/dist/electron.exe'), [root, `--remote-debugging-port=${CDP}`, `--inspect=${INSP}`, `--user-data-dir=${ud}`], { cwd: root, env, detached: true, stdio: ['ignore', f, f] })
+  const exe = join(root, 'node_modules/electron/dist/electron.exe'), args = [root, `--remote-debugging-port=${CDP}`, ...(env.QA_NO_INSPECT ? [] : [`--inspect=${INSP}`]), `--user-data-dir=${ud}`]
+  let p; if (env.QA_WMI) { const cmd = join(tmp, `start-${tag}.cmd`); writeFileSync(cmd, ['@echo off', ...Object.entries(env).map(([k, v]) => `set "${k}=${String(v).replaceAll('%', '%%')}"`), `cd /d "${root}"`, `start "" "${exe}" ${args.map((x) => `"${x}"`).join(' ')}`].join('\r\n')); log('started by Windows: ' + ps(`(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='cmd.exe /d /c "${cmd}"'}).ReturnValue`)); p = { pid: 0, exitCode: null, unref() {} } }
+  else p = spawn(exe, args, { cwd: root, env, detached: true, stdio: ['ignore', f, f] })
   p.unref(); writeFileSync(pidFile, String(p.pid))
-  const end = Date.now() + 120000; while (Date.now() < end) { try { const l = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(4000) })).json(); if (l.some((x) => x.type === 'page' && /index\.html/.test(x.url))) { if (wanted) await Promise.race([pageFocus(true).catch((e) => { dropFocus(); return e.message }), sleep(10000)]); await sleep(6000); if (wanted) log(await pageFocus(true).catch((e) => 'page focus FAILED ' + e.message)); return `page up pid=${p.pid}` } } catch {} if (p.exitCode !== null) return `EXITED ${p.exitCode}`; await sleep(1000) }
+  const end = Date.now() + 120000; while (Date.now() < end) { try { const l = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(4000) })).json(); if (l.some((x) => x.type === 'page' && /index\.html/.test(x.url))) { if (wanted) await Promise.race([pageFocus(true).catch((e) => { dropFocus(); return e.message }), sleep(10000)]); if (!p.pid) { p.pid = portOwner(); writeFileSync(pidFile, String(p.pid)) } await sleep(6000); if (wanted) log(await pageFocus(true).catch((e) => 'page focus FAILED ' + e.message)); return `page up pid=${p.pid}` } } catch {} if (p.exitCode !== null) return `EXITED ${p.exitCode}`; await sleep(1000) }
   log('NO PAGE: ' + sh('cmd', ['/c', `tasklist /FI "PID eq ${p.pid}" & netstat -ano | findstr ":${CDP} :${INSP}"`])); try { log('main process answers: ' + JSON.stringify(await mainJs(`return [process.uptime(),require('electron').BrowserWindow.getAllWindows().length]`))) } catch (e) { log('main process does not answer: ' + e) }
   return 'NO PAGE'
 }
