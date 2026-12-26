@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
 import { recordHeldBrowserPagePrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { lineageChildRef } from '../../../../../../shared/sidebar-list/sections/row-builders'
 import {
   FIXTURE_REPO,
   makeWorktree,
@@ -102,6 +103,50 @@ export const childAgents = defineFixture({
         ),
         agentStatusEpoch: state.agentStatusEpoch + 1
       }
+    })
+  }
+})
+
+// Every item the details row can hold, at the narrowest sidebar: the label gives way, never the chevron.
+const REMOTE_REPO = { ...FIXTURE_REPO, executionHostId: 'runtime:env-sample' as const }
+export const crowded = defineFixture({
+  width: 220,
+  setup: () => {
+    seedWorkspaces(seeds, now)
+    useAppStore.setState({
+      repos: [REMOTE_REPO],
+      worktreeCardProperties: ['status', 'inline-agents', 'branch', 'host', 'pr']
+    })
+  },
+  render: () => (
+    <div className="bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
+      <WorktreeCard
+        worktree={{ ...worktrees[1], linkedPR: 412 }}
+        repo={REMOTE_REPO}
+        isActive={false}
+        hostContextLabel="devbox"
+        lineageChildCount={1}
+        lineageChildRefs={[lineageChildRef(worktrees[2], REMOTE_REPO)]}
+        onLineageToggle={() => {}}
+        nativeDragEnabled={false}
+      />
+    </div>
+  )
+})
+
+export const crowdedExpanded = defineFixture({ ...crowded, interact: expanded.interact })
+
+export const sendTargetPicker = defineFixture({
+  ...collapsed,
+  setup: () => {
+    seedWorkspaces(seeds, now)
+    useAppStore.getState().openAgentSendPopoverTargetMode({
+      id: 'fixture-send-target',
+      worktreeId: 'disclosure-many',
+      prompt: 'Sample note',
+      source: 'diff-notes',
+      label: 'Sample note',
+      launchSource: 'notes_send'
     })
   }
 })

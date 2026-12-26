@@ -81,7 +81,7 @@ export function WorktreeLineageToggle({
       // letting the card start a drag or take Enter as before.
       draggable={inline ? false : undefined}
       data-worktree-card-identity-indicator={inline ? '' : undefined}
-      className="relative z-10 h-auto min-h-4 max-w-full"
+      className={cn('relative z-10 h-auto min-h-4 max-w-full', inline && 'min-w-max')}
       aria-label={ariaLabel}
       aria-describedby={description ? descriptionId : undefined}
       aria-expanded={!collapsed}

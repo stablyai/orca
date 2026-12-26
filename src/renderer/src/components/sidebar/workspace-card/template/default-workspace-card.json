@@ -199,7 +199,13 @@
           "children": [
             {
               "el": "Row",
-              "props": { "grow": true, "align": "center", "gap": "md", "overflow": "clip" },
+              "props": {
+                "grow": true,
+                "keep": "=vars.line2Agents && !vars.projectNameInMeta",
+                "align": "center",
+                "gap": "md",
+                "overflow": "clip"
+              },
               "children": [
                 {
                   "el": "ProjectNameBadge",
@@ -213,11 +219,6 @@
                     "inline": true,
                     "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming"
                   }
-                },
-                {
-                  "el": "AgentMarkStack",
-                  "when": "vars.line2Agents",
-                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
                   "el": "HostBadge",
@@ -251,15 +252,20 @@
             },
             {
               "el": "Row",
-              "when": "vars.metaIndicators || (vars.metaRowTrailing && (vars.hostBadge || vars.titlePr))",
+              "when": "vars.line2Agents || vars.metaIndicators || (vars.metaRowTrailing && (vars.hostBadge || vars.titlePr))",
               "props": {
                 "push": true,
-                "keep": true,
+                "keep": "=!vars.line2Agents",
                 "align": "center",
                 "gap": "sm",
                 "inset": "end"
               },
               "children": [
+                {
+                  "el": "AgentMarkStack",
+                  "when": "vars.line2Agents",
+                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                },
                 {
                   "el": "HostBadge",
                   "when": "vars.metaRowTrailing && vars.hostBadge",
