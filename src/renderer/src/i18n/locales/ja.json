@@ -36491,5 +36491,9 @@
       "destinationNotEmptyAtPath": "クローン先のフォルダーはすでに存在し、空ではありません: {{path}}。別のフォルダー名でクローンするか、既存のフォルダーを削除するか、代わりに既存のリポジトリを追加してください。",
       "httpsSignIn": "このクローンではサインインを求めることができないため、Git には、クローンを実行するマシンに保存されたこのホスト用の認証情報が必要です（GitHub の場合は gh auth login でサインインしてから、gh auth setup-git を実行してください）。複数のアカウントが保存されている場合は、使用するアカウントを URL に指定してください: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "「{{setting}}」を既定値に戻しました",
+    "undo": "元に戻す"
   }
 }
