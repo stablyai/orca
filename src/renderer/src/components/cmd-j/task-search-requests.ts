@@ -1,3 +1,5 @@
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
+import { getRepoExecutionHostIdOrDefault } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import {
   linearSearchIssuesForTarget,
@@ -64,7 +66,14 @@ export function createCmdJTaskSearchRequests(args: {
   const requests: CmdJTaskSearchRequest[] = []
   const eligibleRepos = args.repos.filter(
     (repo) =>
-      (!filter.repoIds.length || filter.repoIds.includes(repo.id)) &&
+      (!filter.repoIds.length ||
+        filter.repoIds.includes(repo.id) ||
+        filter.repoIds.includes(
+          getRepoHostIdentityForParts(
+            repo.id,
+            getRepoExecutionHostIdOrDefault(repo, args.accountBackedTaskSourceHostId)
+          )
+        )) &&
       (!filter.hostIds.length || filter.hostIds.includes(getRepoExecutionHostId(repo)))
   )
   for (const repo of getTaskEligibleRepos(eligibleRepos)) {
