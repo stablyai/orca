@@ -111,3 +111,7 @@ export type BrowserPasswordAgentAuditRecord = {
    */
   result: BrowserPasswordAgentLoginStatus | 'error' | 'started'
 }
+
+export type BrowserPasswordAgentAccessResult =
+  | { ok: true }
+  | { ok: false; reason: 'auth-failed' | 'not-found' | 'invalid' | 'unavailable' }
