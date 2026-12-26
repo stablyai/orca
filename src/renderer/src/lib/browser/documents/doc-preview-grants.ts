@@ -95,7 +95,7 @@ export function buildDocPreviewGrantRequest(
 export function ensureDocPreviewGrant(
   previewId: string,
   location: DocPreviewGrantLocation,
-  options?: { passive?: boolean; requestKey?: string }
+  options?: { passive?: boolean; requestKey?: string | null }
 ): Promise<DocPreviewGrantHandle> {
   const requestKey = options?.requestKey ?? docPreviewGrantRequestKey(location)
   const existing = grantsByPreviewId.get(previewId)
