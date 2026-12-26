@@ -182,7 +182,11 @@ export function isTelemetryEnabled(): boolean {
 
 export const onTelemetryAvailable = telemetryAdmissionListeners.subscribe
 
-export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
+export function track<N extends events.EventName>(
+  name: N,
+  props: events.EventProps<N>,
+  priority?: 'kept-mismatch'
+): boolean {
   const id = activeInstallId()
   if (!id || !storeRef) {
     return false
@@ -199,7 +203,13 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return result && result.ok && remote.rollUpRemoteOutcome(result.props)
   }
   const now = Date.now()
-  const sampleRate = sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
+  const sampleRate = sampling.telemetryEventSampleRate(
+    name,
+    props,
+    now,
+    telemetrySettings,
+    priority
+  )
   const sampledOut = sampleRate < 1 && Math.random() >= sampleRate
   // Milestones derive from every observation, so sampling and budgets cannot hide them.
   const milestoneDay = protectedMilestones.observationDay(name)
