@@ -89,10 +89,13 @@ export async function requestJsonAtBase<T>(
 }
 
 function hasNextPage(link: string | null): boolean | undefined {
-  // Gateways may unquote `rel="next"`; URLs are dropped so their queries cannot match.
-  const relations = [
-    ...(link ?? '').replace(/<[^>]*>/g, ' ').matchAll(/[;\s]rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))/gi)
-  ].flatMap((match) => (match[1] ?? match[2]).toLowerCase().split(/\s+/))
+  // Gateways may unquote `rel="next"`; URLs and quoted values match whole so text inside them is ignored.
+  const tokens = (link ?? '').matchAll(
+    /<[^<>]*>|(?<![^\s;,>"])rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))|"(?:\\.|[^"\\])*"/gi
+  )
+  const relations = [...tokens].flatMap((match) =>
+    (match[1] ?? match[2] ?? '').toLowerCase().split(/\s+/)
+  )
   if (relations.includes('next')) {
     return true
   }
