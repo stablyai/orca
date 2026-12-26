@@ -123,8 +123,7 @@ function runRecoveryRequest(payload: string | undefined): ProfileStateRecoveryRe
     const maintenance = acquireProfileStateMaintenance(userDataPath)
     try {
       // Force Electron's lock even when ordinary dev or diagnostic launches would bypass it.
-      // Recovery must not present the running app when it loses the lock.
-      if (!acquireSingleInstanceLock(app, () => {}, singleInstanceLaunchPayload(true))) {
+      if (!acquireSingleInstanceLock(app, () => {})) {
         throw new ProfileStateRecoveryCommandError(
           'runtime_error',
           'Stop Orca before profile-state rollback so no process can write the SQLite database.'

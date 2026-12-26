@@ -2,7 +2,6 @@ import { app, clipboard, dialog, ipcMain } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
-  acceptUserForegroundRequest,
   isBackgroundLaunch,
   isOrcadSidecarLaunch
 } from './window/activation/foreground-activation-policy'
@@ -31,7 +30,10 @@ import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/win
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
 import { initializeMainProcessReady } from './startup/main-process-ready'
 import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit'
-import { incomingDesktopLaunchAction } from './startup/profile-startup/single-instance-lock'
+import {
+  shouldActivateDesktopForSecondInstance,
+  type SecondInstanceLaunchKind
+} from './startup/profile-startup/single-instance-lock'
 import type { DeepLink } from './startup/deep-link-state'
 import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
 import {
@@ -115,7 +117,11 @@ function publishDeepLink(link: DeepLink): void {
   }
 }
 
-function requestDesktopActivation(argv: readonly string[] = [], origin?: MacOpenOrigin): void {
+function requestDesktopActivation(
+  argv: readonly string[] = [],
+  origin?: MacOpenOrigin,
+  launchKind?: SecondInstanceLaunchKind
+): void {
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
     sendToMainWindow('ui:openPluginInstallLink', link)
@@ -128,14 +134,10 @@ function requestDesktopActivation(argv: readonly string[] = [], origin?: MacOpen
   if (takeOpenForDesktopApp(origin)) {
     return
   }
-  // Serve and a background relaunch must not raise this process. A user launch must,
-  // and the latch has to flip before activation or the reveal still sees windowless.
-  if (action !== 'present') {
-    return
-  }
-  acceptUserForegroundRequest()
+  const background = launchKind === 'background' || argvRequestsBackgroundOpen(argv)
   state.desktopActivationGate?.requestActivation({
-    background: argvRequestsBackgroundOpen(argv)
+    background,
+    userLaunch: launchKind === 'user' && !background
   })
 }
 
@@ -185,7 +187,8 @@ const preflightReady =
   !runAgentHooksUninstallPreflight() &&
   runMainProcessPreflight({
     focusExistingWindow: focusExistingWindowAction,
-    requestDesktopActivation
+    requestDesktopActivation: (argv, launchKind) =>
+      requestDesktopActivation(argv, undefined, launchKind)
   }) &&
   ensureWindowsRendererRuntimeFiles(state.isServeMode)
 
