@@ -7785,7 +7785,8 @@
       "itemMissing": "Ese elemento no está en este ordenador."
     },
     "activity": {
-      "loading": "Cargando actividad…"
+      "loading": "Cargando actividad…",
+      "waitsOnBackground": "Esperando su tarea en segundo plano"
     },
     "settings": {
       "remove": "Eliminar",

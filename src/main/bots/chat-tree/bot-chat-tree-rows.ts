@@ -13,11 +13,18 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import { automationRunDot } from '../../../shared/bots/work/bot-activity-model'
 import type { BotChatFacts } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 
-export function chatLive(row: AgentStatusIpcPayload | undefined): BotChatFacts['live'] {
+export function chatLive(
+  row: AgentStatusIpcPayload | undefined
+): Pick<BotChatFacts, 'live' | 'waitsOnBackground'> {
   if (row?.state === 'blocked' || row?.state === 'waiting') {
-    return 'needs-you'
+    return { live: 'needs-you' }
   }
-  return row?.state === 'working' ? 'replying' : 'idle'
+  if (row?.state !== 'working') {
+    return { live: 'idle' }
+  }
+  return row.workingMode === 'monitoring'
+    ? { live: 'replying', waitsOnBackground: true }
+    : { live: 'replying' }
 }
 
 export type BotChatUnread = (paneKey: string, status?: AgentStatusIpcPayload) => boolean
@@ -48,13 +55,17 @@ export function terminalRunChats(
       return []
     }
     const running = automationRunDot(run.status) === 'working'
-    const pane = run.terminalPaneKey ? chatLive(rowByPaneKey.get(run.terminalPaneKey)) : 'idle'
+    const pane = chatLive(run.terminalPaneKey ? rowByPaneKey.get(run.terminalPaneKey) : undefined)
     return [
       {
         chatId: terminalRunChatId(run.id),
         title: automation.name,
         origin: 'automation',
-        live: running ? (pane === 'needs-you' ? 'needs-you' : 'replying') : 'idle',
+        ...(!running
+          ? { live: 'idle' as const }
+          : pane.live === 'idle'
+            ? { live: 'replying' as const }
+            : pane),
         lastActiveAt: getAutomationRunLastRunAt(run),
         unread: false,
         closed: false,
