@@ -1,9 +1,9 @@
 import type {
   AutomationUsageClient,
   AutomationUsageInput
-} from '../../../shared/backend/backend-service-contract'
-import type { AutomationRunUsage } from '../../../shared/automations/history/automation-run'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/backend/backend-service-contract'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { readChatRecords } from './chat-records'
 
 /** The usage stores Orca reads a run's tokens from, by provider. */
