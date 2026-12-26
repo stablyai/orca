@@ -3,8 +3,8 @@ import { ownsGlobalSelection } from '../../../workspaces/selection/global-select
 import { pickAdjacentEditorOpenGroupId } from './editor-open-adjacent-group'
 import { captureLinkOpenIntent, isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import type { LinkPlacementState } from '@/lib/links/placement/link-open-intent'
-import { collectTabGroupLayoutGroupIds } from '../../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { resolveLinkOpenSidePlacement } from '@/lib/links/placement/adjacent-link-open-group'
+import { toVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import type {
   Tab,
@@ -84,12 +84,13 @@ export function resolveEditorOpenTargetGroupId(
     groups.find((group) => group.id === state.activeGroupIdByWorktree?.[worktreeId]) ??
     fallbackGroup
   const activeTab = getGroupActiveTab(activeGroup, tabsById)
-  // Only focused agent terminals defer to existing editors; other pane kinds open where the user looks (#6891).
-  if (!activeTab || activeTab.contentType !== 'terminal') {
+  const activeKind = activeTab ? toVisibleTabType(activeTab.contentType) : null
+  // Only focused agent panes (terminal or chat) defer to existing editors; other pane kinds open where the user looks (#6891).
+  if (activeKind !== 'terminal' && activeKind !== 'agent-session') {
     return activeGroup.id
   }
 
-  // Why: reuse an existing editor pane rather than turning a focused agent-terminal pane into an editor tab.
+  // Why: reuse an existing editor pane rather than turning a focused agent pane into an editor tab.
   const visibleEditorGroup = groups.find((group) => {
     if (group.id === activeGroup.id) {
       return false
@@ -105,21 +106,6 @@ export function resolveEditorOpenTargetGroupId(
     (group) => group.id !== activeGroup.id && getMostRecentEditorTabForGroup(group, tabsById)
   )
   return recentEditorGroup?.id ?? activeGroup.id
-}
-
-export function liveLayoutGroupIds(
-  state: {
-    layoutByWorktree?: LinkPlacementState['layoutByWorktree']
-    groupsByWorktree?: Record<string, readonly Pick<TabGroup, 'id'>[]>
-  },
-  worktreeId: string
-): Set<string> {
-  const layout = state.layoutByWorktree?.[worktreeId]
-  const groupIds = new Set((state.groupsByWorktree?.[worktreeId] ?? []).map((group) => group.id))
-  if (!layout) {
-    return groupIds
-  }
-  return new Set([...collectTabGroupLayoutGroupIds(layout)].filter((id) => groupIds.has(id)))
 }
 
 export type EditorLinkOpenPlacement =

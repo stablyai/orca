@@ -1,3 +1,4 @@
+import { loadOrchestrationDbClass } from '../db/orchestration-db-class'
 import type { OrchestrationEnvironmentTransport } from './environment-transport'
 import type { FederationRuntime } from './federation-runtime'
 import type { RuntimeOrchestrationFederation } from './runtime-orchestration-federation'
@@ -17,8 +18,12 @@ export class LazyRuntimeOrchestrationFederation {
       return Promise.resolve(this.instance)
     }
     if (!this.pending) {
-      const pending = import('./runtime-orchestration-federation')
-        .then(({ RuntimeOrchestrationFederation }) => {
+      // Federation reads and writes the orchestration database synchronously.
+      const pending = Promise.all([
+        import('./runtime-orchestration-federation'),
+        loadOrchestrationDbClass()
+      ])
+        .then(([{ RuntimeOrchestrationFederation }]) => {
           this.instance = new RuntimeOrchestrationFederation(this.runtime, this.transport)
           return this.instance
         })
@@ -52,12 +57,6 @@ export class LazyRuntimeOrchestrationFederation {
     ...args: Parameters<RuntimeOrchestrationFederation['callWorkerServer']>
   ): ReturnType<RuntimeOrchestrationFederation['callWorkerServer']> {
     return (await this.load()).callWorkerServer(...args)
-  }
-
-  async sync(
-    ...args: Parameters<RuntimeOrchestrationFederation['sync']>
-  ): ReturnType<RuntimeOrchestrationFederation['sync']> {
-    return (await this.load()).sync(...args)
   }
 
   async syncDispatch(

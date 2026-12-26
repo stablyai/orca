@@ -9,17 +9,12 @@ import {
   waitForConnectorTrip
 } from './bot-connector-host-calls'
 import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
-import {
-  CONNECT_NO_BOT,
-  CONNECT_NOT_ROUTED,
-  CONNECT_UPDATE_HOST
-} from '@/components/bots/bot-host-copy'
-import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
 import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { openConnectorPageIn } from './connector-page-browser-open'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
+import { openConnectorLoopback, type ConnectorLoopbackHandle } from './connector-loopback-relay'
 import {
   cancelPairedConnectorReturn,
   CONNECTOR_TRIP_MS,
@@ -28,16 +23,15 @@ import {
   hasConnectorReturnHost,
   isCurrentPairedConnectorReturn,
   rememberConnectorReturnHost,
+  resolvePairedConnectorReturn,
   type PairedConnectorReturn
 } from './connector-return-host'
-import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
 import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
@@ -97,7 +91,7 @@ export async function startConnectorConnect(
     onOpened?: (destination: HttpLinkDestination) => void
     /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
     addAccess?: { workspace?: string }
-    /** A host too old to add access: the trip is dropped before its page opens. */
+    /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
     onOlderHost?: () => void
   } = {}
 ): Promise<void> {
@@ -108,53 +102,42 @@ export async function startConnectorConnect(
   setConnectorTrip(trip, { status: 'waiting' })
   const { bot, destination } = options
   let pairedReturn: PairedConnectorReturn | undefined
+  let loopback: ConnectorLoopbackHandle | null = null
   if (destination === 'regular' && hostId !== LOCAL_EXECUTION_HOST_ID) {
-    try {
-      const host = parseRoutableExecutionHostId(hostId)
-      if (host?.kind !== 'runtime') {
-        throw new Error(FAILED.error)
-      }
-      const pairingRevision = getRuntimeEnvironmentRevision(host.environmentId)
-      await assertRuntimeEnvironmentCapability(
-        host.environmentId,
-        CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
-        CONNECT_UPDATE_HOST
-      )
-      if (
-        pairingRevision === undefined ||
-        pairingRevision !== getRuntimeEnvironmentRevision(host.environmentId)
-      ) {
-        throw new Error(FAILED.error)
-      }
-      pairedReturn = { hostId: host.id, pairingRevision, expiresAt: Date.now() + CONNECTOR_TRIP_MS }
-    } catch (error) {
-      const olderHost = error instanceof Error && error.message === CONNECT_UPDATE_HOST
-      if (olderHost && !bot) {
-        pairedReturn = undefined
-      } else {
-        await settle(hostId, source, request, {
-          ok: false,
-          error: olderHost ? CONNECT_UPDATE_HOST : FAILED.error
-        })
-        return
-      }
+    const resolved = await resolvePairedConnectorReturn(hostId, Boolean(bot), FAILED.error)
+    if (!resolved.ok) {
+      const older = resolved.olderHost && request === trip.latest ? options.onOlderHost : undefined
+      await settle(hostId, source, request, older ? { ok: false, error: CANCELLED } : resolved)
+      older?.()
+      return
     }
     if (request !== trip.latest) {
       return
+    }
+    pairedReturn = resolved.value
+    if (pairedReturn) {
+      loopback = await openConnectorLoopback(CONNECTOR_TRIP_MS)
+      if (request !== trip.latest) {
+        loopback?.cancel()
+        return
+      }
     }
   }
   const calls = connectorTripCalls(hostId, source, pairedReturn?.pairingRevision)
   const started = await calls.start(
     options.switchAccount === true,
     options.addAccess,
-    pairedReturn ? 'client' : undefined
+    pairedReturn ? 'client' : undefined,
+    loopback ? { port: loopback.port, nonce: loopback.nonce } : undefined
   )
   if (!started.ok) {
+    loopback?.cancel()
     await settle(hostId, source, request, started)
     return
   }
   // A newer start replaced this one on the host meanwhile: its trip is not ours to cancel.
   if (options.addAccess && started.value.addAccess !== true) {
+    loopback?.cancel()
     if (request === trip.latest) {
       void calls.cancel()
       setConnectorTrip(trip, IDLE)
@@ -162,18 +145,32 @@ export async function startConnectorConnect(
     }
     return
   }
+  if (request !== trip.latest) {
+    loopback?.cancel()
+    return
+  }
+  const activeLoopback = loopback && started.value.clientLoopback === true ? loopback : null
+  if (loopback && !activeLoopback) {
+    loopback.cancel()
+  }
   let opened: HttpLinkDestination | 'unrouted'
   const useChosenBrowser = Boolean(
     destination &&
     (bot || (destination === 'regular' && (hostId === LOCAL_EXECUTION_HOST_ID || pairedReturn)))
   )
   if (useChosenBrowser && destination) {
-    if (request !== trip.latest) {
-      return
-    }
     // The browser can return a link before its open call reports back.
     if (pairedReturn) {
-      rememberConnectorReturnHost(source, pairedReturn)
+      rememberConnectorReturnHost(source, pairedReturn, activeLoopback?.cancel)
+      activeLoopback?.watch(
+        async (code) => ({
+          ok: (await redeemConnectorLink(source, code, undefined, pairedReturn)).ok
+        }),
+        () => {
+          forgetPairedConnectorReturn(source, pairedReturn)
+          failWaitingConnectorTrip(trip, request, EXPIRED)
+        }
+      )
     }
     const controller = new AbortController()
     const abortIfReplaced = (): void => {
@@ -197,6 +194,7 @@ export async function startConnectorConnect(
     }
     opened = didOpen ? (destination === 'regular' ? 'system-browser' : 'orca-browser') : 'unrouted'
   } else {
+    activeLoopback?.cancel()
     opened = openBotHostPage(hostId, started.value.authorizeUrl, { bot, local: 'system' })
   }
   if (opened === 'unrouted') {
@@ -234,7 +232,7 @@ export async function startConnectorConnect(
     await settle(hostId, source, request, { ok: true, value: result.value })
     return
   }
-  // No loopback on the host: the trip ends at "Open Orca", which comes back as a deep link, or not.
+  // No loopback on the host: the trip ends at the client loopback or "Open Orca", or expires.
   setTimeout(
     () => {
       forgetPairedConnectorReturn(source, pairedReturn)
@@ -277,9 +275,10 @@ export async function connectAnotherAccount(
 export async function redeemConnectorLink(
   source: ConnectorConnectSource,
   result: string,
-  generation?: number
+  generation?: number,
+  expected?: PairedConnectorReturn
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
-  const route = connectorReturnHost(source)
+  const route = expected ?? connectorReturnHost(source)
   const expired = { ok: false, error: EXPIRED } as const
   if (route === null) {
     return expired
@@ -292,12 +291,12 @@ export async function redeemConnectorLink(
   if (trip.redemption?.request === trip.latest) {
     return followConnectorRedemption(trip, trip.redemption, result, (activeGeneration) =>
       hasConnectorReturnHost(source, route)
-        ? redeemConnectorLink(source, result, activeGeneration)
+        ? redeemConnectorLink(source, result, activeGeneration, expected)
         : null
     )
   }
   if (!current || trip.latest !== pending) {
-    if (connectorReturnHost(source) === null) {
+    if (connectorReturnHost(source) === null || expected) {
       failWaitingConnectorTrip(trip, pending, EXPIRED)
     }
     return expired

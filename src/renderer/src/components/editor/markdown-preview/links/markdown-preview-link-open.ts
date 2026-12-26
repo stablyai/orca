@@ -8,8 +8,9 @@ import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-rou
 import {
   resolveRemoteMarkdownFileLink,
   showRemoteMarkdownFileResolutionError
-} from '../../markdown/link-routing/markdown-remote-file-link'
+} from '@/lib/editor/markdown/link-routing/markdown-remote-file-link'
 import { findMarkdownPreviewOpenedEditFileId } from './markdown-preview-source-routing'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import type { MarkdownPreviewLinkContext } from './markdown-preview-link-actions'
 
 export type PreviewResolvedFileTarget = {
@@ -64,7 +65,7 @@ export function openResolvedMarkdownPreviewTarget(
       if (!targetFileId || (isCurrent && !isCurrent())) {
         return
       }
-      if (language === 'markdown') {
+      if (lineRevealNeedsSourceView(target.targetAbsolutePath, language)) {
         setMarkdownViewMode(targetFileId, 'source')
       }
       // Why: wait for the tab, then keep its reveal alive after Preview teardown unless a newer click took over.

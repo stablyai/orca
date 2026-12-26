@@ -21,10 +21,11 @@ export function onLastBridgedTerminalExit(listener: ((targetId: string) => void)
 export function noteBridgedExit(
   bridge: MoveRetryBridge,
   targetId: string,
-  host: Pick<LegacyRelayBridgeHost, 'report'>
+  host: Pick<LegacyRelayBridgeHost, 'report'>,
+  nodeMajor?: number | null
 ): void {
   exitedSincePublish.set(bridge, targetId)
-  host.report(targetId, 'terminal_exited', 0)
+  host.report(targetId, 'terminal_exited', 0, nodeMajor)
 }
 
 /** `servesNone`: no pane is left, live or unverifiable, and no closed tab's stop is owed. */

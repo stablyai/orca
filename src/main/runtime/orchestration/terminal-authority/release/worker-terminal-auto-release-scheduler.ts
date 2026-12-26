@@ -1,6 +1,9 @@
 import type { WorkerTerminalReleaseRuntime } from './worker-terminal-release-runtime'
+import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
+import { isEquivalentPaneKey } from '../../db/pane-key-match'
 import { reconcileRequestedWorkerTerminalReleases } from './worker-terminal-release-reconciliation'
 import { releaseFederatedWorkerAtHomeDeadline } from '../../legacy-remote-home/federated-worker-home-auto-release'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const MAX_TIMER_DELAY_MS = 2_147_483_647
 
@@ -25,11 +28,18 @@ export function getWorkerTerminalAutoReleaseScheduler(
 export class WorkerTerminalAutoReleaseScheduler {
   private timer: ReturnType<typeof setTimeout> | undefined
   private timerDeadlineMs: number | undefined
+  /** Panes a start waits to use, by its Dispatch, with the worker whose close came due meanwhile. */
+  private readonly startHolds = new Map<
+    string,
+    { paneKey: string; deferred?: WorkerTerminalResourceRow }
+  >()
 
   constructor(private readonly runtime: WorkerTerminalReleaseRuntime) {}
 
   rearm(): void {
-    const next = this.runtime.getOrchestrationDb().nextWorkerTerminalAutoReleaseAtMs()
+    const next = this.runtime
+      .getOrchestrationDb()
+      .terminalAutoRelease.nextWorkerTerminalAutoReleaseAtMs()
     if (this.timer && this.timerDeadlineMs === next) {
       return
     }
@@ -57,8 +67,9 @@ export class WorkerTerminalAutoReleaseScheduler {
     try {
       const claimed = this.runtime
         .getOrchestrationDb()
-        .claimDueWorkerTerminalAutoReleases(Date.now(), (resource) =>
-          this.runtime.isWorkerAgentInTurn(resource)
+        .terminalAutoRelease.claimDueWorkerTerminalAutoReleases(
+          Date.now(),
+          (resource) => this.runtime.isWorkerAgentInTurn(resource) || this.isHeldForStart(resource)
         )
       if (claimed > 0) {
         await reconcileRequestedWorkerTerminalReleases(this.runtime)
@@ -70,7 +81,7 @@ export class WorkerTerminalAutoReleaseScheduler {
     try {
       const federated = this.runtime
         .getOrchestrationDb()
-        .claimDueFederatedHomeAutoReleases(Date.now())
+        .federatedAutoReleases.claimDueFederatedHomeAutoReleases(Date.now())
       await Promise.all(
         federated.map((dispatchId) =>
           releaseFederatedWorkerAtHomeDeadline(this.runtime, dispatchId).catch(
@@ -88,6 +99,46 @@ export class WorkerTerminalAutoReleaseScheduler {
     }
   }
 
+  /** Keeps the pane's terminal open while this start waits to use it, as behind a draft a close would lose. */
+  holdForStart(dispatchId: string, paneKey: string | null): void {
+    if (paneKey) {
+      this.startHolds.set(dispatchId, { paneKey })
+    }
+  }
+
+  /** A start that ended without taking the terminal restarts its earlier worker's close, if that came due meanwhile. */
+  dispatchChanged(dispatchId: string | null): void {
+    if (!dispatchId || !this.startHolds.has(dispatchId)) {
+      return
+    }
+    // The notice comes from inside the write, so read and restart after it.
+    queueMicrotask(() => {
+      try {
+        const db = this.runtime.getExistingOrchestrationDb()
+        if (!db || db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'starting') {
+          return
+        }
+        const hold = this.startHolds.get(dispatchId)
+        this.startHolds.delete(dispatchId)
+        if (hold?.deferred && !this.runtime.isWorkerAgentInTurn(hold.deferred)) {
+          db.terminalAutoRelease.restartWorkerTerminalAutoRelease(hold.paneKey)
+        }
+      } catch (error) {
+        warnAutoReleaseFailure(error)
+      }
+    })
+  }
+
+  private isHeldForStart(resource: WorkerTerminalResourceRow): boolean {
+    for (const hold of this.startHolds.values()) {
+      if (resource.pane_key !== null && isEquivalentPaneKey(hold.paneKey, resource.pane_key)) {
+        hold.deferred = resource
+        return true
+      }
+    }
+    return false
+  }
+
   clear(): void {
     if (this.timer) {
       clearTimeout(this.timer)
@@ -99,6 +150,6 @@ export class WorkerTerminalAutoReleaseScheduler {
 
 function warnAutoReleaseFailure(error: unknown): void {
   console.warn('[orchestration] worker terminal auto-release failed', {
-    error: error instanceof Error ? error.message : String(error)
+    error: errorMessage(error)
   })
 }

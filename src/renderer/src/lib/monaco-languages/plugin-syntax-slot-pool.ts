@@ -1,11 +1,17 @@
 // Why slots: Monaco cannot unregister a language, so plugin languages borrow a bounded set of
 // fixed language ids instead of registering a new id per plugin, version and reload.
 export const PLUGIN_SYNTAX_SLOT_LIMIT = 512
+// Separate ids, so editor navigation is offered only for plugin languages Orca can parse.
+export const NAVIGABLE_PLUGIN_SYNTAX_LANGUAGE_IDS: readonly string[] = Array.from(
+  { length: PLUGIN_SYNTAX_SLOT_LIMIT },
+  (_, index) => `orca-plugin-syntax-navigable-${index}`
+)
 // Unused languages stay bound for a quick reopen, up to this many, before their engines go.
 const IDLE_SLOT_LIMIT = 16
 
 type Slot<Engine> = {
   languageId: string
+  navigable: boolean
   key: string | null
   engine: Engine | null
   refs: number
@@ -29,8 +35,8 @@ export class PluginSyntaxSlotPool<
   ) {}
 
   /** Null when every slot is in use; the caller shows plain text. */
-  acquire(key: string): PluginSyntaxLease<Engine> | null {
-    const slot = this.slots.find((candidate) => candidate.key === key) ?? this.claim(key)
+  acquire(key: string, navigable: boolean): PluginSyntaxLease<Engine> | null {
+    const slot = this.slots.find((candidate) => candidate.key === key) ?? this.claim(key, navigable)
     if (!slot?.engine) {
       return null
     }
@@ -55,15 +61,18 @@ export class PluginSyntaxSlotPool<
     }
   }
 
-  private claim(key: string): Slot<Engine> | null {
-    let slot = this.slots.find((candidate) => candidate.key === null)
+  private claim(key: string, navigable: boolean): Slot<Engine> | null {
+    const candidates = this.slots.filter((candidate) => candidate.navigable === navigable)
+    let slot = candidates.find((candidate) => candidate.key === null)
     if (!slot && this.slots.length < (this.options.limit ?? PLUGIN_SYNTAX_SLOT_LIMIT)) {
-      const languageId = `orca-plugin-syntax-${this.slots.length}`
+      const languageId = navigable
+        ? NAVIGABLE_PLUGIN_SYNTAX_LANGUAGE_IDS[this.slots.length]
+        : `orca-plugin-syntax-${this.slots.length}`
       this.options.register(languageId)
-      slot = { languageId, key: null, engine: null, refs: 0, lastUsed: 0 }
+      slot = { languageId, navigable, key: null, engine: null, refs: 0, lastUsed: 0 }
       this.slots.push(slot)
     }
-    slot ??= this.leastRecentlyUsedIdle()
+    slot ??= this.leastRecentlyUsedIdle(candidates)
     if (!slot) {
       return null
     }
@@ -76,16 +85,16 @@ export class PluginSyntaxSlotPool<
   private trimIdle(): void {
     const idle = this.slots.filter((slot) => slot.key !== null && slot.refs === 0)
     for (let excess = idle.length - IDLE_SLOT_LIMIT; excess > 0; excess -= 1) {
-      const oldest = this.leastRecentlyUsedIdle()
+      const oldest = this.leastRecentlyUsedIdle(this.slots)
       if (oldest) {
         this.unbind(oldest)
       }
     }
   }
 
-  private leastRecentlyUsedIdle(): Slot<Engine> | undefined {
+  private leastRecentlyUsedIdle(slots: readonly Slot<Engine>[]): Slot<Engine> | undefined {
     let oldest: Slot<Engine> | undefined
-    for (const slot of this.slots) {
+    for (const slot of slots) {
       if (slot.key !== null && slot.refs === 0 && (!oldest || slot.lastUsed < oldest.lastUsed)) {
         oldest = slot
       }

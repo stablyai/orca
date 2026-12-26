@@ -6,7 +6,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
-import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
+import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
@@ -198,6 +198,7 @@ export default function EditorFileTab({
     }
   }, [menuOpen])
 
+  const middleClickCloses = !isPinned && !isRenaming
   const dragListeners = isRenaming ? undefined : listeners
   const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate,
@@ -211,6 +212,7 @@ export default function EditorFileTab({
       ref={setNodeRef}
       data-tab-id={file.tabId ?? file.id}
       data-active={isActive ? 'true' : 'false'}
+      data-closes-on-middle-click={middleClickCloses}
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...dragListeners}
@@ -238,10 +240,9 @@ export default function EditorFileTab({
         if (e.button === 1) {
           e.preventDefault()
           e.stopPropagation()
-          if (isPinned) {
-            return
+          if (middleClickCloses) {
+            onClose()
           }
-          onClose()
         }
       }}
     >

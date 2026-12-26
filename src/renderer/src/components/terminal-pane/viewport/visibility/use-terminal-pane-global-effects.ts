@@ -23,7 +23,7 @@ import {
   forgetHiddenWorktreeSurface,
   noteWorktreeSurfaceVisibility
 } from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
-import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
+import { activePaneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import {
   canLightResumePaneRendering,
   finishHiddenPanePrewarm,
@@ -53,7 +53,9 @@ type UseTerminalPaneGlobalEffectsArgs = {
   panePtyBindingsRef?: React.RefObject<Map<number, IDisposable>>
   isActiveRef: React.RefObject<boolean>
   isVisibleRef: React.RefObject<boolean>
+  expandedPaneIdRef: React.RefObject<number | null>
   toggleExpandPane: (paneId: number) => void
+  persistLayoutSnapshot: () => void
 }
 
 export function useTerminalPaneGlobalEffects({
@@ -73,12 +75,15 @@ export function useTerminalPaneGlobalEffects({
   panePtyBindingsRef,
   isActiveRef,
   isVisibleRef,
-  toggleExpandPane
+  expandedPaneIdRef,
+  toggleExpandPane,
+  persistLayoutSnapshot
 }: UseTerminalPaneGlobalEffectsArgs): void {
   // Start true so initially hidden panes suspend the WebGL context openTerminal creates instead of exhausting Chromium’s context budget.
   const previousManagerRef = useRef<PaneManager | null>(null)
   const wasVisibleRef = useRef(true)
   const wasWorktreeActiveRef = useRef(isWorktreeActive)
+  const wasChatViewRef = useRef(isChatViewMode)
   const hasCompletedVisibleResumeRef = useRef(false)
   const renderingSuspendedByVisibilityRef = useRef(false)
   const hiddenReasonRef = useRef<TerminalHiddenReason | null>(null)
@@ -172,6 +177,8 @@ export function useTerminalPaneGlobalEffects({
     const container = containerRef.current
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
+    const chatViewChanged = wasChatViewRef.current !== isChatViewMode
+    wasChatViewRef.current = isChatViewMode
     isActiveRef.current = isActive
     isVisibleRef.current = rendererVisible
     if (rendererVisible) {
@@ -188,6 +195,7 @@ export function useTerminalPaneGlobalEffects({
         isActive,
         // Tab-wide chat covers only its chat leaf; active split terminals still need reveal focus.
         isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
+        chatViewChanged,
         wasVisible,
         shouldUseLightTabResume,
         captureViewportPositions,
@@ -291,9 +299,16 @@ export function useTerminalPaneGlobalEffects({
 
   useTerminalPaneExpandEvent({ tabId, managerRef, toggleExpandPane })
 
-  useTerminalPaneFocusEvent({ tabId, managerRef, scheduleFollowOutputIfNeeded, toggleExpandPane })
+  useTerminalPaneFocusEvent({
+    tabId,
+    managerRef,
+    scheduleFollowOutputIfNeeded,
+    expandedPaneIdRef,
+    toggleExpandPane,
+    persistLayoutSnapshot
+  })
 
   useTerminalProgrammaticPasteEvent({ tabId, managerRef, paneTransportsRef })
 
-  useTerminalDictationInsertEvent({ isActiveRef, managerRef, paneTransportsRef, tabId })
+  useTerminalDictationInsertEvent({ isActiveRef, managerRef, paneTransportsRef, tabId, worktreeId })
 }

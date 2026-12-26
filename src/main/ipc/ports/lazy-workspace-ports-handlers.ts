@@ -1,62 +1,75 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import {
+  WORKSPACE_PORT_ADVERTISED_URL_CHANGED_CHANNEL,
+  WORKSPACE_PORT_IPC_CHANNELS
+} from '../../../shared/backend/backend-terminal-ipc-channels'
+import type { WorkspacePortAdvertisedUrlChangedEvent } from '../../../shared/workspace/ports/workspace-ports'
+import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import type { Store } from '../../persistence/loading-store/store'
 import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from '../../ports/advertised-url-watcher'
-import type { WorkspacePortAdvertisedUrlChangedEvent } from '../../../shared/workspace/ports/workspace-ports'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../lazy-ipc-group'
 
-const WORKSPACE_PORT_IPC_CHANNELS = [
-  'workspacePorts:scan',
-  'workspacePorts:kill',
-  'workspacePorts:probePage'
-] as const
+export type LazyWorkspacePortRegistrar = IpcHandleRegistrar & {
+  removeHandler?: (channel: string) => void
+}
 
 type WorkspacePortHandlersOptions = {
   advertisedUrlEvents?: Pick<AdvertisedUrlWatcher, 'onDidChange'>
-  getWindows?: () => BrowserWindow[]
+  broadcast?: (event: WorkspacePortAdvertisedUrlChangedEvent) => void
 }
 
 let unsubscribeAdvertisedUrlChanges: (() => void) | null = null
 
 export function registerLazyWorkspacePortHandlers(
   store: Store,
+  registrar: LazyWorkspacePortRegistrar,
   options: WorkspacePortHandlersOptions = {}
-): void {
+): () => void {
   const advertisedUrlEvents = options.advertisedUrlEvents ?? advertisedUrlWatcher
-  const getWindows = options.getWindows ?? (() => BrowserWindow.getAllWindows())
+  const broadcast =
+    options.broadcast ??
+    ((event: WorkspacePortAdvertisedUrlChangedEvent) =>
+      broadcastToAllWindows(WORKSPACE_PORT_ADVERTISED_URL_CHANGED_CHANNEL, event))
+  let disposed = false
 
   unsubscribeAdvertisedUrlChanges?.()
-  unsubscribeAdvertisedUrlChanges = advertisedUrlEvents.onDidChange((event) => {
+  const unsubscribe = advertisedUrlEvents.onDidChange((event) => {
+    if (disposed) {
+      return
+    }
+    if ('kind' in event) {
+      broadcast(event)
+      return
+    }
     void import('../../ports/workspace-port-ownership')
       .then(({ hasStoreWorkspacePortProbe }) => {
-        if (!hasStoreWorkspacePortProbe(store, event.worktreeId)) {
+        if (disposed || !hasStoreWorkspacePortProbe(store, event.worktreeId)) {
           return
         }
-        broadcastWorkspacePortAdvertisedUrlChanged(getWindows, event)
+        broadcast(event)
       })
       .catch(() => undefined)
   })
+  unsubscribeAdvertisedUrlChanges = unsubscribe
 
   for (const channel of WORKSPACE_PORT_IPC_CHANNELS) {
-    ipcMain.removeHandler(channel)
+    registrar.removeHandler?.(channel)
   }
-  registerLazyIpcHandleGroup(WORKSPACE_PORT_IPC_CHANNELS, async (ipc) => {
+  registerLazyIpcGroup(registrar, WORKSPACE_PORT_IPC_CHANNELS, async (ipc) => {
     const { registerWorkspacePortIpcHandlers } = await import('./workspace-ports')
     registerWorkspacePortIpcHandlers(store, ipc)
   })
-}
 
-function broadcastWorkspacePortAdvertisedUrlChanged(
-  getWindows: () => BrowserWindow[],
-  event: WorkspacePortAdvertisedUrlChangedEvent
-): void {
-  for (const window of getWindows()) {
-    if (window.isDestroyed()) {
-      continue
+  return () => {
+    if (disposed) {
+      return
     }
-    const webContents = window.webContents
-    if (webContents.isDestroyed()) {
-      continue
+    disposed = true
+    if (unsubscribeAdvertisedUrlChanges === unsubscribe) {
+      unsubscribeAdvertisedUrlChanges = null
     }
-    webContents.send('workspacePorts:advertised-url-changed', event)
+    unsubscribe()
+    for (const channel of WORKSPACE_PORT_IPC_CHANNELS) {
+      registrar.removeHandler?.(channel)
+    }
   }
 }

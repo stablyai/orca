@@ -1,10 +1,10 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { recheckHeldWslDistros } from '../../wsl/filesystem/wsl-stopped-distro-hold'
 import { isHostOwnedWorkspaceSpaceRow } from '../../../shared/workspace-disk-space/workspace-space-host-scope'
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { readWorkspaceSpaceAnalysisSnapshots } from '../space-analysis/workspace-space-analysis-snapshot'
@@ -14,7 +14,6 @@ import {
   mergeWorkspaceCleanupRulesInput,
   normalizeRepoWorkspaceCleanupPolicy,
   resolveWorkspaceCleanupPolicy,
-  WORKSPACE_CLEANUP_RULE_KEYS,
   type WorkspaceCleanupRepoOverride,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -28,7 +27,11 @@ import type {
   WorkspaceCleanupRunRow,
   WorkspaceCleanupWorkspaceRef
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
+import { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-rules-state'
+export {
+  isWorkspaceCleanupRulesChangeEvent,
+  listEnabledWorkspaceCleanupRules
+} from './workspace-cleanup-rules-state'
 import {
   collectWorkspaceCleanupWorkspaces,
   type WorkspaceCleanupWorkspace
@@ -43,8 +46,8 @@ import {
   appendWorkspaceCleanupRun,
   readWorkspaceCleanupRunHistory
 } from './workspace-cleanup-run-history'
-import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
-import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-automation-index'
+import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
 
 export type DecidedCleanupWorkspace = {
   workspace: WorkspaceCleanupWorkspace
@@ -90,6 +93,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   maxColdUsageLimitReads?: number
   signal?: AbortSignal
 }): Promise<DecidedCleanupWorkspace[]> {
+  await recheckHeldWslDistros()
   const [workspaces, sizes] = await Promise.all([
     collectWorkspaceCleanupWorkspaces({
       store: args.store,
@@ -127,36 +131,6 @@ export async function evaluateWorkspaceCleanupPass(args: {
       evaluation: evaluations[index]
     }
   })
-}
-
-const CLEANUP_SETTINGS_KEYS = new Set([
-  'workspaceCleanupPolicy',
-  'deleteAgentTranscriptsWithWorkspace',
-  'deleteOrcaChatsWithWorkspace'
-])
-
-/** True when a runtime client event may have turned on or changed a workspace cleanup rule. */
-export function isWorkspaceCleanupRulesChangeEvent(event: RuntimeClientEvent): boolean {
-  return (
-    event.type === 'reposChanged' ||
-    (event.type === 'settingsChanged' && event.keys.some((key) => CLEANUP_SETTINGS_KEYS.has(key)))
-  )
-}
-
-/** One entry per rule on in a project this process cleans; a new entry means a rule was turned on or changed. */
-export function listEnabledWorkspaceCleanupRules(store: RuntimeStore): Set<string> {
-  const settings = store.getSettings()
-  const enabled = new Set<string>()
-  for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
-    const { rules } = resolveWorkspaceCleanupPolicy(settings, repo)
-    for (const key of WORKSPACE_CLEANUP_RULE_KEYS) {
-      if (rules[key].enabled) {
-        // keepWhen decides what counts as local work, so loosening it can make a workspace removable.
-        enabled.add(`${repo.id}:${key}:${JSON.stringify(rules[key])}:${rules.keepWhen}`)
-      }
-    }
-  }
-  return enabled
 }
 
 /** True when any owned project has at least one general (non-botWorkspaces) cleanup rule turned on. */

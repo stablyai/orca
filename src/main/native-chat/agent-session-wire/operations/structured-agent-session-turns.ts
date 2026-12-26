@@ -1,4 +1,4 @@
-import type { JournalForkInstall } from '../../agent-session-journal/journal-fork-stages'
+import type { JournalForkInstall } from '../../agent-session-journal/forks/journal-fork-stages'
 // Admission already passed; journal before adapter effects so a crash leaves recoverable unknown work.
 // Calling the adapter first could lose a turn it accepted.
 
@@ -21,8 +21,8 @@ import {
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import {
@@ -37,8 +37,6 @@ import {
 } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { CommandReceiptExistsError } from '../../agent-session-journal/writing/command-receipt-transaction'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
-import './structured-agent-session-turns-prompt'
-import './structured-agent-session-turns-cancel'
 
 export type AgentSessionTurnContext = {
   forkInstall?: JournalForkInstall

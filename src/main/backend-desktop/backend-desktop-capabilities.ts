@@ -71,7 +71,7 @@ export function listBackendWindows(trustedOnly: boolean): WebContents[] {
 export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
-  onRuntimeControl?: (method: string, params: unknown) => Promise<unknown>
+  onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 ): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
   return async (method, params, signal) => {
     if (
@@ -79,7 +79,7 @@ export function createBackendDesktopCapabilities(
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
       onRuntimeControl
     ) {
-      return onRuntimeControl(method, params)
+      return onRuntimeControl(method, params, signal)
     }
     if (method === 'usage.catalog') {
       if (!store) {
@@ -189,10 +189,11 @@ export class BackendIdleStopTimer {
   }
 }
 
-/** Cleanly closes the control RPC channel and kills the backend child if it does not exit in time. */
+/** Signals explicit stop, closes control/owner-watch channels, and kills the backend child if it does not exit in time. */
 export async function stopBackendUtilityChild(args: {
   child: UtilityProcess | null
   control: { close(): void } | null
+  closeOwnerWatch?: (() => void) | null
   exited: Promise<void>
   isCurrentChild: (child: UtilityProcess) => boolean
   deadlineMs: number
@@ -211,6 +212,11 @@ export async function stopBackendUtilityChild(args: {
       }
     }
   }, args.deadlineMs)
+  deadline.unref?.()
+  try {
+    child.postMessage({ type: 'stop' })
+  } catch {}
+  args.closeOwnerWatch?.()
   args.control?.close()
   await args.exited
   clearTimeout(deadline)
@@ -249,6 +255,7 @@ export type BackendChildMessage = {
   capabilities?: string[]
   incarnation?: string
   stage?: string
+  errorCode?: string
 }
 
 export function isBackendReadyMessage(

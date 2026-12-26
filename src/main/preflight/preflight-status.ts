@@ -1,4 +1,10 @@
-export type ProviderCliStatus = { installed: boolean; authenticated: boolean }
+export type ProviderCliStatus = {
+  installed: boolean
+  authenticated: boolean
+  fromWslCache?: boolean
+  authRetryAt?: number
+  authTimedOut?: boolean
+}
 
 export type PreflightStatus = {
   git: { installed: boolean }
@@ -20,5 +26,7 @@ export type PreflightStatus = {
     baseUrl: string | null
     baseUrlFromEnv?: boolean
     tokenConfigured: boolean
+    /** The login shell was still starting, so its exports are missing here: ask again. */
+    loginShellPending?: boolean
   }
 }

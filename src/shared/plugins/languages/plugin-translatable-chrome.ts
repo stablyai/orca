@@ -75,6 +75,8 @@ const TRANSLATABLE_PLUGIN_CHROME = new Set([
   'auto.components.settings.PluginManager.shownOf',
   'auto.components.settings.PluginManager.sources',
   'auto.components.settings.PluginManager.updatesTitle',
+  'auto.components.settings.PluginManager.results',
+  'auto.components.settings.PluginManager.allPlugins',
   'auto.components.settings.PluginFilterPopover.catalog',
   'auto.components.settings.PluginFilterPopover.catalogLabel',
   'auto.components.settings.PluginFilterPopover.clear',
@@ -152,9 +154,4 @@ const TRANSLATABLE_PLUGIN_CHROME_CONTAINERS: ReadonlySet<string> = new Set(
 /** Walk protected containers only when exempt chrome exists below; independently validate every descendant leaf’s full path. */
 export function translatablePluginChromeContainer(path: string): boolean {
   return TRANSLATABLE_PLUGIN_CHROME_CONTAINERS.has(path)
-}
-
-/** The exempt paths, for tests that check the list against the English catalog. */
-export function translatablePluginChromePaths(): string[] {
-  return [...TRANSLATABLE_PLUGIN_CHROME]
 }
