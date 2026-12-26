@@ -31,7 +31,7 @@ import {
 } from '../../turn-delivery/send-agent-turn'
 import { startRefusalIsFinal } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { subscribeForRedrive } from './structured-session-journal-redrive'
-import { observeMailSend, waitingMailCard } from './structured-mail-card-reads'
+import { observeMailSend, turnKeepsMailOut, waitingMailCard } from './structured-mail-card-reads'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
@@ -174,6 +174,7 @@ export function createStructuredMailboxPointerHost(
     },
 
     waitingCard: waitingMailCard,
+    turnKeepsMailOut,
 
     writingAnswer: (id) => getStructuredAgentSessionHost()?.reads.writingAnswer(id) === true,
 
