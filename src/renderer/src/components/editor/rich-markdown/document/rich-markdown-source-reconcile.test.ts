@@ -206,7 +206,7 @@ describe('reconcileSerializedMarkdown', () => {
         originalSource: '_a_\r\n',
         baseCanonical: '*a*',
         edited: '*a* b',
-        roundTrip: () => 'mismatched'
+        roundTrip: (markdown) => `${markdown} mismatched`
       })
     ).toBe('*a* b')
   })

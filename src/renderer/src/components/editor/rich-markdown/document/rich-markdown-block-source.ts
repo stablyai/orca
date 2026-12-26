@@ -168,7 +168,9 @@ export function reconcileRichMarkdownBlockSource(
     }
     context.baseline = baseline
     const document = getRichMarkdownSerializationDocument(editor)
-    const current = readSourceDocument(editor, context, edited, document)
+    const current =
+      readSourceDocument(editor, context, edited, document) ??
+      readSourceDocument(editor, context, edited)
     if (!current) {
       return null
     }
@@ -217,9 +219,14 @@ export function reconcileRichMarkdownBlockSource(
     }
     const assemble = () =>
       baseline.leading + blocks.map((block) => block.source + block.separator).join('')
+    // Whitespace that a file cannot hold is lost in the canonical edit, too.
+    const opensLikeEdit = (source: string): boolean => {
+      const reopened = parse(editor, context, source)
+      return reopensAsShown(reopened, document) || reopened.eq(parse(editor, context, edited))
+    }
     let candidate = assemble()
     // Validate the assembled document, including cross-block reference and delimiter interactions.
-    if (!reopensAsShown(parse(editor, context, candidate), document)) {
+    if (!opensLikeEdit(candidate)) {
       const originalIndices = new Map(baseline.blocks.map((block, index) => [block, index]))
       for (let index = 0; index < blocks.length - 1; index++) {
         const originalIndex = originalIndices.get(blocks[index])
@@ -231,7 +238,7 @@ export function reconcileRichMarkdownBlockSource(
         }
       }
       candidate = assemble()
-      if (!reopensAsShown(parse(editor, context, candidate), document)) {
+      if (!opensLikeEdit(candidate)) {
         return null
       }
     }
