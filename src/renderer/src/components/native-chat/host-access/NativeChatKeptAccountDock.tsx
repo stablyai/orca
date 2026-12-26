@@ -5,8 +5,8 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { KeptChatAccount } from '#shared/rpc-contract/accounts/account-rpc-results'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   NativeChatDockJoinedCardFrame,
   NativeChatDockJoinedCardContext
@@ -14,7 +14,7 @@ import {
 import { useStructuredAgentSessionHostPlace } from '../pane/ownership/use-structured-agent-session-host-label'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
 import { NativeChatUsageLimitActionsProvider } from '../usage/NativeChatUsageLimitActions'
-import type { KeptChat } from '../../../../../shared/agent-session/view/kept-chat-account-hooks'
+import type { KeptChat } from '#shared/agent-session/view/kept-chat-account-hooks'
 
 const ACCOUNT = '{account}'
 const HOST = '{host}'

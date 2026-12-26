@@ -1,5 +1,5 @@
 import { namedPaneStart } from '../../../runtime/terminal/launch/claude-kept-pane'
-import { needsResumeCommand } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { needsResumeCommand } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import { terminalStart } from '../../../telemetry/existing-session-start'
 import { launchTokenHash } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'

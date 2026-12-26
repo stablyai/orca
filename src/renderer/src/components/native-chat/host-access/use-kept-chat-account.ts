@@ -5,24 +5,24 @@ import { onKeptAccounts } from '@/runtime/rpc/subscriptions/runtime-client-event
 import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { KEPT_ACCOUNT_SETTINGS } from '../../../../../shared/agent-accounts/kept-account-settings'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { KEPT_ACCOUNT_SETTINGS } from '#shared/agent-accounts/kept-account-settings'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   AgentJournalRenderItem as Item,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   createKeptChatAccountHooks,
   KEPT_SEND_TIMEOUT_MS,
   KEPT_START_TIMEOUT_MS,
   type KeptChat
-} from '../../../../../shared/agent-session/view/kept-chat-account-hooks'
-import type { RpcSendParams } from '../../../../../shared/rpc-contract/rpc-send-params'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { KEPT_CLAUDE_CREATE } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+} from '#shared/agent-session/view/kept-chat-account-hooks'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { KEPT_CLAUDE_CREATE } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { StructuredAgentSessionQueuedMessagesController } from '../queue/use-structured-agent-session-queued-messages'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 

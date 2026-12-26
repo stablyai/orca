@@ -10,14 +10,14 @@ import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isKeptResumeFailure,
   isResumeAccountFailure
-} from '../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 // A workspace never changes its computer, so this needs no listener.
 const readEnvironmentId = (worktreeId: string): string | null =>
