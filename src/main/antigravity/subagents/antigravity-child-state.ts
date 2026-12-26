@@ -26,8 +26,8 @@ export type TrackedAntigravityChild = {
   repliedToParent: boolean
   needsPostReplyDrain: boolean
   turnEnded: boolean
-  /** agy's server restarted mid-turn; its roster says working until the member runs again. */
-  haltedByRestart?: boolean
+  /** The roster's 'working' may be left from an ended run: idle until the transcript is read past this byte. */
+  parkedUntilOffset?: number
   needsFinalDrain: boolean
   finalDrainFailures: number
   pendingEmit?: PendingChildEmit

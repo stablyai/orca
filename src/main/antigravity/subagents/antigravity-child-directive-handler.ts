@@ -173,8 +173,8 @@ export async function applyAntigravityParentDirective(
   for (const stopped of ctx.roster.stopWorkingSubagents(
     directive.kind === 'stop-ids' ? directive.ids : undefined,
     directive.kind === 'stop-all' ? directive.endOffset : undefined,
-    // A dated stop leaves Swarm members alone.
-    serverRestart ? (noticeTime ?? Infinity) : noticeTime
+    noticeTime,
+    serverRestart
   )) {
     if (ctx.isDisposed() || ctx.isPaused()) {
       return

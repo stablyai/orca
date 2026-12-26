@@ -132,6 +132,7 @@ export class AntigravityChildRoster {
       return { kind: 'ignored' }
     }
     const prevState = this.children.get(member.id)?.state
+    const reattached = ignoreNewStopped && this.retiredCursors.has(member.id)
     const child = this.ensure(member.id, 'swarm', member.label, member.state)
     if (!child) {
       return { kind: 'blocked' }
@@ -145,8 +146,12 @@ export class AntigravityChildRoster {
     const restarted =
       (prevState === undefined || isTerminalChildState(prevState)) &&
       !isTerminalChildState(member.state)
-    child.haltedByRestart &&= member.state === 'working'
-    child.state = child.haltedByRestart ? 'idle' : member.state
+    if (member.state !== 'working') {
+      child.parkedUntilOffset = undefined
+    } else if (reattached) {
+      child.parkedUntilOffset = child.tail.offset
+    }
+    child.state = child.parkedUntilOffset === undefined ? member.state : 'idle'
     if (becameTerminal) {
       child.needsFinalDrain = true
       child.finalDrainFailures = 0
@@ -229,29 +234,19 @@ export class AntigravityChildRoster {
     )
   }
 
-  /** A server restart ends every run, but its Swarm members stay on the team until killed. */
-  haltWorkingSwarm(): TrackedAntigravityChild[] {
-    const halted = [...this.children.values()].filter(
-      (child) => child.kind === 'swarm' && child.state === 'working'
-    )
-    for (const child of halted) {
-      child.state = 'idle'
-      child.haltedByRestart = true
-    }
-    return halted
-  }
-
   // manage_subagents kill targets any subagent conversation, Swarm members included.
   stopWorkingSubagents(
     onlyIds?: ReadonlySet<string>,
     stopAllOffset?: number,
-    noticeTime?: number
+    noticeTime?: number,
+    keepSwarm = false
   ): TrackedAntigravityChild[] {
     return this.stopMatching(
       (child) =>
         (!onlyIds || onlyIds.has(child.id)) &&
         (child.kind === 'swarm'
-          ? noticeTime === undefined &&
+          ? !keepSwarm &&
+            noticeTime === undefined &&
             !isTerminalChildState(child.state) &&
             (onlyIds !== undefined ||
               child.stopAllFenceOffset === undefined ||
@@ -277,7 +272,7 @@ export class AntigravityChildRoster {
 
   private markStopped(child: TrackedAntigravityChild): void {
     child.state = 'stopped'
-    child.haltedByRestart = false
+    child.parkedUntilOffset = undefined
     child.needsFinalDrain = true
     child.finalDrainFailures = 0
   }

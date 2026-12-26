@@ -136,13 +136,11 @@ it('reopens live Swarm members on resume without replaying them or reviving a ki
 
   const resumed = swarm.attach()
   await resumed.poll()
+  const reopened = { builder: ['idle', 2], watcher: ['idle', 2], killed: ['done', 1] }
+  expect(swarm.members()).toEqual(reopened)
   swarm.say(BUILDER, 'after resume')
   await resumed.poll()
-  expect(swarm.members()).toEqual({
-    builder: ['working', 2],
-    watcher: ['idle', 2],
-    killed: ['done', 1]
-  })
+  expect(swarm.members()).toEqual({ ...reopened, builder: ['working', 2] })
   expect(resumed.texts).toEqual(['after resume'])
 })
 
@@ -177,4 +175,50 @@ it('leaves members the user cancelled stopped through a server restart', async (
   await poll()
   await poll()
   expect(swarm.members()).toEqual({ builder: ['done', 1] })
+})
+
+it.each(['user force cancellation', 'server restart'])(
+  'reopens a member idle when its last run ended by %s before the resume',
+  async (reason) => {
+    const swarm = openSwarm()
+    swarm.roster({ [BUILDER]: 'working' })
+    swarm.record(BUILDER, 'SUBAGENT_STATE_RUNNING')
+    const first = swarm.attach()
+    await first.poll()
+    swarm.say(BUILDER, 'before resume')
+    await first.poll()
+    expect(swarm.members()).toEqual({ builder: ['working', 1] })
+    swarm.parentSays(notice(reason))
+    if (reason === 'user force cancellation') {
+      await first.poll()
+      expect(swarm.members()).toEqual({ builder: ['done', 1] })
+    }
+    first.observer.dispose()
+    swarm.reconcile([{ type: 'session-ended', observedAt: 1_500 }])
+
+    const resumed = swarm.attach()
+    for (let tick = 0; tick < 3; tick += 1) {
+      await resumed.poll()
+      expect(swarm.members()).toEqual({ builder: ['idle', 2] })
+    }
+  }
+)
+
+it('keeps a member idle while it reads a long backlog from before a server restart', async () => {
+  const swarm = openSwarm()
+  swarm.roster({ [BUILDER]: 'working' })
+  const { poll, texts } = swarm.attach()
+  await poll()
+  for (let index = 0; index < 5; index += 1) {
+    swarm.say(BUILDER, `${index}`.repeat(1024 * 1024))
+  }
+  swarm.parentSays(notice('server restart'))
+  for (let tick = 0; tick < 4; tick += 1) {
+    await poll()
+    expect(swarm.members()).toEqual({ builder: ['idle', 1] })
+  }
+  expect(texts).toHaveLength(5)
+  swarm.say(BUILDER, 'after restart')
+  await poll()
+  expect(swarm.members()).toEqual({ builder: ['working', 1] })
 })

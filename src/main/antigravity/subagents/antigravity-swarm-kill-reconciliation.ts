@@ -2,6 +2,7 @@
 
 import { stat } from 'node:fs/promises'
 import {
+  antigravityTranscriptPath,
   isSafeAntigravityConversationId,
   type FileTail
 } from '../transcripts/antigravity-brain-paths'
@@ -253,19 +254,25 @@ export async function syncAntigravitySwarmMembers(
   state.stat = next.stat
 }
 
+/** A server restart ends every run, but its Swarm members stay on the team until killed. */
 export async function haltSwarmForServerRestart(ctx: DirectiveApplyContext): Promise<void> {
   ctx.killWatch?.markSweepAll()
   await stopKilledSwarmChildren(ctx)
-  // Read what the ended runs wrote first, so only a later run counts as work.
   for (const child of ctx.roster.values()) {
-    if (child.kind === 'swarm' && child.state === 'working') {
-      await ctx.pollChildTranscript(child)
+    if (
+      child.kind !== 'swarm' ||
+      (child.state !== 'working' && child.parkedUntilOffset === undefined)
+    ) {
+      continue
     }
-  }
-  if (!ctx.isDisposed()) {
-    for (const halted of ctx.roster.haltWorkingSwarm()) {
-      ctx.emitStatus(halted)
+    const written = await stat(antigravityTranscriptPath(ctx.brainDir, child.id)).catch(() => null)
+    if (ctx.isDisposed()) {
+      return
     }
+    // What the ended run already wrote is still shown, but only later output is new work.
+    child.parkedUntilOffset = written?.size ?? child.tail.offset
+    child.state = 'idle'
+    ctx.emitStatus(child)
   }
 }
 
