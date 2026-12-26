@@ -27,10 +27,14 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 type ProjectGroupListResult = { groups: { id: string; name: string }[] }
 
 async function resolveProjectGroup(client: HandlerContext['client'], selector: string) {
+  if (selector.trim() === '') {
+    throw new RuntimeClientError('invalid_argument', 'Project group selector must not be empty.')
+  }
   const result = await client.call<ProjectGroupListResult>('projectGroup.list')
-  const matches = result.result.groups.filter(
-    (group) => group.id === selector || group.name === selector
-  )
+  const exactId = result.result.groups.find((group) => group.id === selector)
+  const matches = exactId
+    ? [exactId]
+    : result.result.groups.filter((group) => group.name === selector)
   if (matches.length === 0) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -116,12 +120,22 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         }
         throw error
       })
-    const finalResult = group
-      ? await client.call<{ repo: Record<string, unknown> }>('projectGroup.moveProject', {
+    let finalResult = result
+    if (group) {
+      finalResult = await client.call<{ repo: Record<string, unknown> }>(
+        'projectGroup.moveProject',
+        {
           repo: String(result.result.repo.id),
           groupId: group.id
-        })
-      : result
+        }
+      )
+      if (finalResult.result.repo.projectGroupId !== group.id) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          `The repository was not placed in project group ${group.name}. Inspect it with \`orca repo show --repo ${String(result.result.repo.id)}\`.`
+        )
+      }
+    }
     printResult(finalResult, json, formatRepoShow)
   },
   'repo show': async ({ flags, client, json }) => {
@@ -188,6 +202,12 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         visibility === undefined
           ? 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
           : 'This Orca host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Orca on that host.'
+      )
+    }
+    if (group && result.result.repo.projectGroupId !== group.id) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        `The repository was not placed in project group ${group.name}. Inspect it with \`orca repo show --repo ${repo}\`.`
       )
     }
     printResult(result, json, formatRepoShow)
