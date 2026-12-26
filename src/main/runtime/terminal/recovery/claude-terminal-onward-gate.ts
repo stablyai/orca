@@ -59,7 +59,7 @@ export function takeClaudeTerminalOnward(
   pending: PendingTerminalOnward,
   row: AgentStatusIpcPayload
 ) {
-  if (!pending.accepted || !pending.opening) {
+  if (!pending.accepted || pending.superseded || !pending.opening) {
     return null
   }
   const auth = classifyClaudeTerminalAuthFailure(

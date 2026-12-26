@@ -648,6 +648,26 @@ it.each([
   }
 )
 
+it('remembers who refused when a title came before the resumed row and someone typed', async () => {
+  const g = await createClaudeHookGate()
+  try {
+    await g.triggerQuotaOnA(PANE)
+    g.clear(PANE)
+    const title = { kind: 'seeded', phase: 'working', fromTitle: true } as const
+    g.trigger.observe({ ...movedToDone(), ...title, paneKey: PANE })
+    await g.followupAndAccept(PANE)
+    g.type(PANE)
+    await g.post(PANE, {
+      hook_event_name: 'StopFailure',
+      error: 'rate_limit',
+      last_assistant_message: "You've hit your limit · resets 8pm (UTC)"
+    })
+    expect(g.refusedBefore).toEqual([[], ['acc-a']])
+  } finally {
+    g.cleanup()
+  }
+})
+
 describe('Claude continuation ownership', () => {
   const LOGIN_EXPIRED = 'Login expired · Please run /login'
   it('never moves on a newer prompt before or after acceptance, even with identical words', async () => {
