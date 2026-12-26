@@ -32,6 +32,7 @@ export function stoppedTerminals(
   const { adapters, paneMover, readCooldowns } = runtime.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
+  const { orchestration } = runtime.parts
   const transitions = runtime.agentTransitions
   const idle = movePane.isAgentPaneIdlePhase
   const readHookRow = (key: string) => transitions.latestRow(key)
@@ -62,7 +63,7 @@ export function stoppedTerminals(
     if (!worker.eligible()) {
       return []
     }
-    const db = runtime.openedOrchestrationDb()
+    const db = orchestration.openedDb
     const dispatch = worker.dispatchId && db?.dispatches.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
@@ -134,7 +135,7 @@ export function stoppedTerminals(
               return
             }
           }
-          if (dispatch && rebound && db && !db.isClosed && db === runtime.openedOrchestrationDb()) {
+          if (dispatch && rebound && db && !db.isClosed && db === orchestration.openedDb) {
             // Rebinding can release this limit's pending report before the prompt settles.
             if (
               prior !== undefined &&
@@ -209,12 +210,12 @@ export async function usageLimitedAgents(
   if (!current()) {
     return result
   }
-  if (!runtime.openedOrchestrationDb()) {
+  if (!runtime.parts.orchestration.openedDb) {
     await loadOrchestrationDbClassIfPresent({})
     runtime.getExistingOrchestrationDbForReceipts()
   }
   const assignment = (id: string) => {
-    const db = runtime.openedOrchestrationDb()
+    const db = runtime.parts.orchestration.openedDb
     return db
       ? chatWorkerDispatches(id, db).map(({ dispatch }) => [
           dispatch.id,

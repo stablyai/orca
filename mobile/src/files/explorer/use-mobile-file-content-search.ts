@@ -17,7 +17,7 @@ const SEARCH_TIMEOUT_MS = 20_000
 export type FileContentSearchResult = {
   query: string
   files: NonNullable<FileContentSearchAnswer['files']>
-  truncated: boolean
+  incomplete: boolean
 }
 
 type Search = { run: () => Promise<void> }
@@ -69,18 +69,26 @@ export function useMobileFileContentSearch(args: {
   query: string
   enabled: boolean
   connected: boolean
-}): { result: FileContentSearchResult | null; pending: boolean } {
+}) {
   const { client, worktreeId, enabled, connected } = args
   const query = args.query.trim()
-  const searchable = enabled && connected && client !== null && query.length >= MIN_QUERY_LENGTH
+  const wanted = enabled && query.length >= MIN_QUERY_LENGTH
   // A new workspace or connection asks again; an answer from an old one is never shown.
   const scope = `${worktreeId}\u0000${client?.getGeneration?.() ?? 0}`
-  const [result, setResult] = useState<(FileContentSearchResult & { scope: string }) | null>(null)
+  // Entering the same query again starts a fresh search, even while the last answer is held.
+  const request = useMemo(
+    () => (wanted && connected && client ? { client, query, scope, worktreeId } : null),
+    [client, connected, query, scope, wanted, worktreeId]
+  )
+  const [result, setResult] = useState<
+    (FileContentSearchResult & { request: NonNullable<typeof request> }) | null
+  >(null)
 
   useEffect(() => {
-    if (!searchable || !client) {
+    if (!request) {
       return
     }
+    const { client, query, worktreeId } = request
     let live = true
     const search: Search = {
       run: async () => {
@@ -97,16 +105,16 @@ export function useMobileFileContentSearch(args: {
           const answer = fileContentSearchRead.interpret(reply)
           if (live) {
             setResult({
-              scope,
+              request,
               query,
               files: answer.accepted ? (answer.value.files ?? []) : [],
-              truncated: answer.accepted && answer.value.truncated === true
+              incomplete: !answer.accepted || answer.value.truncated === true
             })
           }
         } catch {
-          // A dropped connection is no answer, since reconnecting asks again; anything else shows no hits.
+          // Reconnecting asks again. Other failures leave the search incomplete.
           if (live && client.getState() === 'connected') {
-            setResult({ scope, query, files: [], truncated: false })
+            setResult({ request, query, files: [], incomplete: true })
           }
         }
       }
@@ -117,14 +125,24 @@ export function useMobileFileContentSearch(args: {
       clearTimeout(timer)
       withdraw(client, search)
     }
-  }, [client, query, scope, searchable, worktreeId])
+  }, [request])
 
   // While the next answer is out, the last one stays only if the new text narrows it, as name results do,
   // and only its lines that still hold the text (the host's default search ignores case).
   const held =
-    searchable && result && result.scope === scope && query.startsWith(result.query) ? result : null
+    request &&
+    result &&
+    result.request.client === client &&
+    result.request.scope === scope &&
+    query.startsWith(result.query)
+      ? result
+      : null
   const shown = useMemo(() => (held ? narrowedResult(held, query) : null), [held, query])
-  return { result: shown, pending: searchable && held?.query !== query }
+  return {
+    result: shown,
+    pending: request !== null && result?.request !== request,
+    incomplete: wanted && (!request || shown?.incomplete === true)
+  }
 }
 
 function narrowedResult(result: FileContentSearchResult, query: string): FileContentSearchResult {

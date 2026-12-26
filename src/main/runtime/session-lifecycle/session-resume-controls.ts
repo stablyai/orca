@@ -1,5 +1,4 @@
 import type { AgentResume, AgentResumeDeps } from '../agent-session/lifecycle/agent-resume-contract'
-import { paneHoldsSession } from '../terminal/surface/main-terminal-surfaces'
 import { AgentSessionResumeClaims } from './projection/agent-session-resume-claims'
 import { PaneMoveResumeRecords } from './projection/pane-move-resume-record'
 import { PaneOwnedResume } from './projection/pane-owned-resume'
@@ -7,7 +6,17 @@ import { ProviderSessionHolders, rowsReportResumeHold } from './projection/provi
 
 /** The controllers that keep one conversation in one pane while it resumes or moves. */
 export function createSessionResumeControls(
-  { host, records, catalog, ptyHost, sessions, agents, restoredPanes, launches }: AgentResumeDeps,
+  {
+    mainSurfaces,
+    host,
+    records,
+    catalog,
+    ptyHost,
+    sessions,
+    agents,
+    restoredPanes,
+    launches
+  }: AgentResumeDeps,
   inResumeRecordOrder: AgentResume['inResumeRecordOrder']
 ) {
   const agentSessionResumeClaims = new AgentSessionResumeClaims({
@@ -26,7 +35,7 @@ export function createSessionResumeControls(
     capturePaneOf: () => records.captureTerminalPaneReader(),
     getPtys: () => records.ptysById,
     paneHoldsSession: (paneKey, panePtyIds) =>
-      paneHoldsSession(host.service, paneKey, panePtyIds, (ptyId) =>
+      mainSurfaces.paneHoldsSession(paneKey, panePtyIds, (ptyId) =>
         ptyHost.isPtyKnownExited(ptyId)
       ),
     getAgentPresenceCheck: () => host.inputs.checkHookAgentPresence

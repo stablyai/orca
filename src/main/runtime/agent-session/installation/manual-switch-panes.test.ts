@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   desktopSelection,
+  HostAccountMutationQueue,
   selectionCommits
 } from '../../../providers/accounts/host-account-mutation-queue'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
@@ -39,7 +40,11 @@ async function question({ settings, runtime }: ReturnType<typeof setup>, count: 
     }
   ]
   const result = {}
-  selectionCommits.get(runtime.requireStore())!('codex', 'b', false, result)
+  const queue = new HostAccountMutationQueue('codex', {
+    getSettings: () => settings,
+    updateSettings: (patch) => Object.assign(settings, patch)
+  })
+  selectionCommits.get(runtime.requireStore())!(queue, 'b', false, result)
   const pick = await desktopSelection(Promise.resolve(result), 'b', 'desktop')
   const params = { provider: 'codex', version: 1, accountId: 'b' } as const
   const offer = await manualSwitch(runtime, 'desktop', {
@@ -136,6 +141,7 @@ it.each([
     const gate = Promise.withResolvers<void>()
     const starts: string[] = []
     const continued: string[] = []
+    const followup = Promise.withResolvers<void>()
     const restart: typeof runtime.restartAgentPaneInPlace = async (id, args) => {
       starts.push(
         `${id}:${args.manualMove ? (args.manualMove.busy ? 'continue' : 'idle') : args.followupPrompt ? 'limit' : 'missing'}`
@@ -144,8 +150,12 @@ it.each([
       if (id === '11') {
         panes[11] = { ...panes[11], pty: makePty('new-11') }
         fixture.settings.automaticAccountSwitching = !enabled
-        args.assertBeforeFollowup?.()
-        continued.push(id)
+        try {
+          args.assertBeforeFollowup?.()
+          continued.push(id)
+        } finally {
+          followup.resolve()
+        }
       }
       return { ok: true, ptyId: `new-${id}`, followupAccepted: Promise.resolve(true) }
     }
@@ -183,7 +193,8 @@ it.each([
     fixture.settings.automaticAccountSwitching = enabled
     gate.resolve()
     await vi.waitFor(() => expect(starts).toHaveLength(12))
-    await vi.waitFor(() => expect(continued).toEqual(['11']))
+    await followup.promise
+    expect(continued).toEqual(enabled ? [] : ['11'])
     expect(starts).toContain('9:idle')
     expect(starts).toContain('10:continue')
     expect(starts.filter((entry) => entry.startsWith('11:'))).toEqual(['11:limit'])

@@ -1,81 +1,20 @@
-import { holdOtherMoves } from './manual-switch-offer.test-fixture'
-import { ClaudeAccountService } from '../../../claude-accounts/service'
-import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
-import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected'
+import { watchSelectionReceipts } from './manual-switch-offer'
+import { claudeService, fixture, holdOtherMoves } from './manual-switch-offer.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { afterEach, assert, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { Store } from '../../../persistence/loading-store/store'
-import { OrcaRuntimeService } from '../../orca-runtime'
-import {
-  desktopSelection,
-  HostAccountMutationQueue
-} from '../../../providers/accounts/host-account-mutation-queue'
-import {
-  rig,
-  setup,
-  busy
-} from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
+import { desktopSelection } from '../../../providers/accounts/host-account-mutation-queue'
+import { rig } from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_SESSION as id,
   HOST_TEST_THREAD as threadId,
   HOST_TEST_NOW
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import * as registry from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import * as route from '../launch/structured-agent-account-route'
-import { manualSwitch } from './manual-switch-offer'
-
 afterEach(() => {
   vi.restoreAllMocks()
 })
-
-async function fixture(active = false, accountId: string | null = null) {
-  const target = { provider: 'codex', accountId, version: 1 } as const
-  const home = mkdtempSync(join(tmpdir(), 'move-selection-'))
-  installFakeAppEnvironment({ getPath: () => home })
-  const snapshot = await (active ? busy(false) : setup())
-  const state = getDefaultPersistedState(home)
-  state.settings.automaticAccountSwitching = false
-  const account = {
-    id: 'b',
-    email: 'b@example.test',
-    managedHomePath: home,
-    providerAccountId: 'team',
-    createdAt: 1,
-    updatedAt: 1,
-    lastAuthenticatedAt: 1
-  }
-  state.settings.codexManagedAccounts = [account]
-  const store = new Store({ serializedState: JSON.stringify(state) })
-  const runtime = new OrcaRuntimeService(store)
-  const queue = new HostAccountMutationQueue('codex', store)
-  const rt = runtime.getAutomaticSwitchRuntime()
-  vi.spyOn(rt, 'canNameCodex').mockReturnValue(true)
-  vi.spyOn(registry, 'getStructuredAgentSessionHost').mockReturnValue(rig.host)
-  vi.spyOn(route, 'manualAccountMovesEnabled').mockReturnValue(true)
-  await rig.store.setSessionTabVisibility(id, true)
-  const select = (accountId: string | null) =>
-    desktopSelection(
-      queue.person(async () => {
-        store.updateSettings({
-          activeCodexManagedAccountId: accountId,
-          activeCodexManagedAccountIdsByRuntime: { host: accountId, wsl: {} }
-        })
-        return {}
-      }, 'select'),
-      accountId,
-      'desktop'
-    )
-  const list = (manualSwitchId: string, accountId = target.accountId) =>
-    manualSwitch(runtime, 'desktop', { ...target, accountId, manualSwitchId })
-  const answer = (offerId: string, owner = 'desktop') =>
-    manualSwitch(runtime, owner, { ...target, offerId })
-  return { select, list, answer, snapshot, home, runtime, store, account }
-}
 
 it('admits only the original desktop once and leaves an idle chat on its exact history without another start', async () => {
   const { select, list, answer, home } = await fixture()
@@ -113,62 +52,7 @@ vi.mock('../../../macos-keychain/generic-password', async (original) => ({
 it('returns the desktop receipt before the Claude selection queue settles', async () => {
   const { home, runtime, store } = await fixture()
   try {
-    const folder = join(home, 'a')
-    mkdirSync(folder)
-    const email = 'a@example.test'
-    store.updateSettings({
-      claudeManagedAccounts: [
-        {
-          id: 'a',
-          email,
-          managedAuthPath: folder,
-          authMethod: 'subscription-oauth',
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
-      ]
-    })
-    writeFileSync(
-      claudeStateFile(folder),
-      JSON.stringify({ oauthAccount: { emailAddress: email } })
-    )
-    writeFileSync(
-      join(folder, '.credentials.json'),
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: 'x',
-          refreshToken: 'y',
-          expiresAt: Number.MAX_SAFE_INTEGER,
-          scopes: ['user:inference'],
-          subscriptionType: 'max'
-        }
-      })
-    )
-    const service = new ClaudeAccountService(
-      store,
-      {
-        evictInactiveClaudeCache: vi.fn(),
-        refreshForClaudeAccountChange: async () => createEmptyRateLimitState()
-      },
-      {
-        router: {
-          accountHome: () => folder,
-          userConfigDir: () => home,
-          systemDefaultHome: () => home,
-          copiedLoginIntoSystemDefault: () => false,
-          copiedLoginIntoSystemDefaultAsync: async () => false,
-          coveredBySystemDefault: () => false,
-          userHome: home,
-          systemDefaultLoginAsync: async () => null
-        },
-        syncForCurrentSelection: vi.fn(),
-        publishAll: vi.fn(),
-        prepareAccountFolder: vi.fn(),
-        removeAccountFolder: vi.fn(),
-        getRuntimeConfigDir: () => home
-      }
-    )
+    const service = claudeService(store, home)
     const adapter = runtime.getAutomaticSwitchRuntime().adapters.get('claude')!
     adapter.idle = service.accountMutationIdle
     adapter.terminal!.hostAccount = () => 'a'
@@ -297,6 +181,111 @@ it('lists again when the selected home no longer overrides the login', async () 
     expect(await list(pick.manualSwitchId!)).toEqual({ action: 'none' })
     writeFileSync(join(home, '.env'), '')
     expect(await list(pick.manualSwitchId!)).toMatchObject({ action: 'offer', count: 1 })
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('does not start a row under a queued pick and retries a raced commit after the batch', async () => {
+  const { home, queue, runtime, store, select, list, answer } = await fixture(false, 'b')
+  const checking = Promise.withResolvers<void>()
+  const inspected = Promise.withResolvers<void>()
+  const done = Promise.withResolvers<void>()
+  const events: string[] = []
+  try {
+    watchSelectionReceipts(runtime, store, async (_, batch, counted) => {
+      if (counted) {
+        batch.release = done.resolve
+      }
+      batch.rows.set(id, async () => {
+        if (counted) {
+          checking.resolve()
+          await inspected.promise
+        }
+        return { key: id, live: true, run: async () => events.push('move') }
+      })
+    })
+    const offer = await list((await select('b')).manualSwitchId!)
+    assert(offer.action === 'offer')
+    const pick = queue.automaticSwitchIfIdle(async (current) => {
+      await checking.promise
+      inspected.resolve()
+      const allowed = current()
+      events.push(allowed ? 'commit' : 'blocked')
+      await done.promise
+      if (!allowed) {
+        throw new Error('superseded')
+      }
+      return true
+    })
+    await answer(offer.offerId)
+    expect(await pick).toBe(true)
+    expect(events).toEqual(['blocked', 'commit'])
+  } finally {
+    inspected.resolve()
+    done.resolve()
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('keeps a cancelled move protected while its limit handoff can still read the account', async () => {
+  const { home, queue, runtime, store, select, list, answer } = await fixture(false, 'b')
+  const entered = Promise.withResolvers<boolean>()
+  const finish = Promise.withResolvers<void>()
+  const events: string[] = []
+  try {
+    watchSelectionReceipts(runtime, store, async (pick, batch) => {
+      batch.rows.set(id, async () => ({
+        key: id,
+        live: false,
+        run: async () => {
+          entered.resolve(pick.adapter?.idle() === true)
+          await finish.promise
+          events.push('settled')
+        }
+      }))
+    })
+    const offer = await list((await select('b')).manualSwitchId!)
+    assert(offer.action === 'offer')
+    await answer(offer.offerId)
+    expect(await entered.promise).toBe(true)
+    await select(null)
+    const pick = queue.automaticSwitchIfIdle(async () => events.push('automatic'))
+    expect(queue.idle()).toBe(true)
+    finish.resolve()
+    await pick
+    expect(events).toEqual(['settled', 'automatic'])
+  } finally {
+    finish.resolve()
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('lets a handed-over limit recovery resolve its target inside the move', async () => {
+  const { home, queue, runtime } = await fixture(false, 'b')
+  try {
+    const record = rig.store.getRecord(id)!
+    const target = selectedMoveTarget({
+      ...rig.host.deps,
+      usageLimitAutoContinue: Object.assign({}, rig.host.deps.usageLimitAutoContinue, {
+        automaticSwitchAdapters: runtime.getAutomaticSwitchRuntime().adapters,
+        accountWitness: () => 'same'
+      })
+    })
+    await queue.runMoves(async () => {
+      const result = target({
+        record,
+        provider: 'codex',
+        cut: { turnItemId: 'stopped', chain: 0, resetsAt: 2, turnEndedAt: 1 },
+        binding: {
+          witness: 'same',
+          runtimeFence: record.lease?.runtimeFence,
+          launchFence: record.launchedAccount?.fence
+        }
+      })
+      assert(result.kind === 'move')
+      expect(result.target.current()).toBe(true)
+    })
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

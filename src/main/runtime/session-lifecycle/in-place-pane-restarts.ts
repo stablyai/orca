@@ -1,4 +1,4 @@
-import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../host/host-shutdown-state'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
@@ -197,7 +197,10 @@ export class InPlacePaneRestarts {
       this.admission.restarting.delete(key)
       attempt.releasePane()
       if (restorable && attempt.stopped && !attempt.dispatched && !isHostStoppingOrShuttingDown()) {
-        await restoredPanes.ensureRestoredPaneStarted(paneRef).catch(() => null)
+        await restoredPanes.ensureRestoredPaneStarted(paneRef).catch(() =>
+          // A failed background start must leave the next ordinary open free to retry.
+          this.deps.records.paneStarts.showRestored(attempt.paneKey, 'clear')
+        )
       }
     }
   }

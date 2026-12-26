@@ -7,14 +7,8 @@ import { createStructuredAgentSessionOperationId } from '../../../../shared/agen
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
-import {
-  openUsageLimitChats,
-  isUsageLimitChatOpen
-} from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
-import {
-  captureMoveQueue,
-  movePrompts
-} from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-queue'
+import * as tabs from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
+import * as prompts from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-queue'
 import { moving } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import { hostCanStartRecord } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { chatMoveAssignment } from '../../orchestration/workers/turn-stops/chat-worker-move'
@@ -32,8 +26,9 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const { store } = host.deps
   const canonical = createChatOrcaSessionIdResolver()
   const ids =
-    counted?.keys() ?? new Map(openUsageLimitChats(store).map((id) => [canonical(id), id])).values()
-  const owner = (id: string) => chatMoveAssignment(runtime.openedOrchestrationDb(), id)
+    counted?.keys() ??
+    new Map(tabs.openUsageLimitChats(store).map((id) => [canonical(id), id])).values()
+  const owner = (id: string) => chatMoveAssignment(runtime.parts.orchestration.openedDb, id)
   const keyFor = (id: string) => {
     const record = store.getRecord(id)
     const source = record && provenAccountId(record)
@@ -87,7 +82,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     return { record, session, writer }
   }
   const inspect = async (id: string, listed?: string) => {
-    const open = () => pick.running() && isUsageLimitChatOpen(store, id)
+    const open = () => pick.running() && tabs.isUsageLimitChatOpen(store, id)
     const key = open() && (listed ?? keyFor(id))
     if (!key || (counted && counted.get(id) !== key)) {
       return
@@ -145,9 +140,14 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     }
     const turn =
       active && userItemId && work
-        ? { itemId: active.item.itemId, turnId: active.turnId, userItemId, ...movePrompts(work) }
+        ? {
+            itemId: active.item.itemId,
+            turnId: active.turnId,
+            userItemId,
+            ...prompts.movePrompts(work)
+          }
         : undefined
-    const queue = session && (await captureMoveQueue(session.journal))
+    const queue = session && (await prompts.captureMoveQueue(session.journal))
     if (queue && (queue.pending || queue.floor || queue.pauses.length)) {
       return queue.pending ? waiting : undefined
     }
@@ -170,7 +170,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
           operationId: createStructuredAgentSessionOperationId(randomUUID),
           beginChatWorkerMove: runtime.beginChatWorkerMove,
           hasActiveWorkerDispatch:
-            host.deps.hasActiveWorkerDispatch ?? (() => !!runtime.openedOrchestrationDb()),
+            host.deps.hasActiveWorkerDispatch ?? (() => !!runtime.parts.orchestration.openedDb),
           facts: {
             provider,
             selectedId: accountId,

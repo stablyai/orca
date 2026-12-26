@@ -1,3 +1,4 @@
+import { desktopSelection } from '../../../../providers/accounts/host-account-mutation-queue'
 import { manualSwitch } from '../../../agent-session/installation/manual-switch-offer'
 import { usageLimitedAgents } from '../../../agent-session/installation/manual-switch-limited-agents'
 import { ACCOUNT_SELECTION_METHODS, desktop } from './manual-switch-methods'
@@ -23,6 +24,7 @@ import {
   type ExplicitUsageRefreshProvider,
   ListAccountsParams,
   RemoveAccountParams,
+  SelectAccountParams,
   HostAccountSignInStartParams,
   HostAccountSignInWaitParams,
   HostAccountSignInFlowParams,
@@ -194,6 +196,13 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       }
       return runtime.getAccountsSnapshot()
     }
+  }),
+  defineMethod({
+    name: 'accounts.selectCodex',
+    ...notShared('accounts-admin'),
+    params: SelectAccountParams,
+    handler: async ({ accountId }, ctx) =>
+      desktopSelection(ctx.runtime.selectCodexAccount(accountId), accountId, desktop(ctx))
   }),
   ...ACCOUNT_SELECTION_METHODS,
   defineMethod({
