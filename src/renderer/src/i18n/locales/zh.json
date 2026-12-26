@@ -24641,6 +24641,7 @@
         "unsavedEdits": {
           "discarded_one": "{{count}} 个文件中未保存的编辑将被放弃：",
           "discarded_other": "{{count}} 个文件中未保存的编辑将被放弃：",
+          "discardedWithServer_other": "此主机上 {{count}} 个文件中未保存的编辑将被放弃",
           "moreFiles": "及另外 {{value}} 个",
           "blocked_one": "请先保存或关闭 {{name}} 中 {{count}} 个未保存的文件",
           "blocked_other": "请先保存或关闭 {{name}} 中 {{count}} 个未保存的文件",

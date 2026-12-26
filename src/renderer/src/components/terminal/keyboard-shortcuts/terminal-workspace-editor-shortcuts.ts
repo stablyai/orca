@@ -3,7 +3,7 @@ import { useAppStore } from '../../../store/index'
 import {
   ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
   type EditorRequestCmdSaveDetail
-} from '../../editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { getEditorCmdSaveFileId } from '../../editor/save/commands/editor-cmd-save-target'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { canToggleChangesModeForFile } from '../../editor/view-mode/editor-panel-file-mode'

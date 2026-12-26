@@ -25847,6 +25847,8 @@
         "unsavedEdits": {
           "discarded_one": "Nicht gespeicherte Änderungen in {{count}} Datei werden verworfen:",
           "discarded_other": "Nicht gespeicherte Änderungen in {{count}} Dateien werden verworfen:",
+          "discardedWithServer_one": "Nicht gespeicherte Änderungen in {{count}} Datei auf diesem Host werden verworfen.",
+          "discardedWithServer_other": "Nicht gespeicherte Änderungen in {{count}} Dateien auf diesem Host werden verworfen.",
           "moreFiles": "und {{value}} weitere",
           "blocked_one": "Zuerst {{count}} nicht gespeicherte Datei in {{name}} speichern oder schließen",
           "blocked_other": "Zuerst {{count}} nicht gespeicherte Dateien in {{name}} speichern oder schließen",
@@ -36547,5 +36549,9 @@
       "destinationNotEmptyAtPath": "Der Zielordner existiert bereits und ist nicht leer: {{path}}. Unter einem anderen Ordnernamen klonen, den vorhandenen Ordner löschen oder stattdessen das vorhandene Repository hinzufügen.",
       "httpsSignIn": "Dieser Klonvorgang kann dich nicht zur Anmeldung auffordern. Git benötigt daher gespeicherte Zugangsdaten für diesen Host auf dem Rechner, der das Klonen ausführt (melde dich für GitHub mit gh auth login an und führe dann gh auth setup-git aus). Wenn mehrere Konten gespeichert sind, gib das gewünschte Konto in der URL an: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}} auf Standardwert zurückgesetzt",
+    "undo": "Rückgängig"
   }
 }

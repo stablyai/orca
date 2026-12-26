@@ -3261,6 +3261,11 @@
       "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
       "readFailed": "{{host}} のボットを読み込めませんでした。",
       "invites": "招待",
+      "listedElsewhere": "個別に表示: {{names}}",
+      "pinPlace": "ピン留め済み、{{count}} 件中 {{position}} 番目",
+      "pinnedOne": "{{name}} をピン留めしました",
+      "pinsNotSaved": "ピン留めを保存できませんでした",
+      "unpinnedOne": "{{name}} のピン留めを解除しました",
       "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
       "allBots": "すべてのボット"
     },
@@ -3475,6 +3480,7 @@
       "unchecked": "変更を確認できませんでした",
       "ignoredNamesMore": "{{names}} など",
       "ignoredNamesCount": "{{names}} 他 {{value0}} 件",
+      "archiveHookOnlyInCheckout": "アーカイブスクリプトは実行されません：チェックアウトの orca.yaml にはありますが、プロジェクトのルートには orca.yaml がありません。",
       "ignoredUnchecked": "無視されたファイルを完全には確認できませんでした",
       "removeTitle": "ワークスペースを削除",
       "removeFolderMessage": "「{{name}}」を Orca から削除しますか？ディスク上のフォルダーは残ります。"
@@ -3497,7 +3503,8 @@
       "status": "状態",
       "handOff": "引き継ぐ",
       "handOffToAgent": "Agent に引き継ぐ",
-      "handOffToBot": "ボットに引き継ぐ"
+      "handOffToBot": "ボットに引き継ぐ",
+      "workspaceKept": "「{{name}}」を保持しました"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "チェック：失敗",
@@ -3611,7 +3618,9 @@
       "removeHostFailed": "ホストを削除できませんでした。もう一度お試しください。"
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "アーカイブスクリプトの信頼設定に失敗しました。"
+      "trustArchiveScriptFailed": "アーカイブスクリプトの信頼設定に失敗しました。",
+      "keptUnconfirmed": "Git で確認できなかったため、Orca はワークスペースを保持しました。",
+      "keptListed": "Git にこのパスのチェックアウトが登録されているため、Orca はワークスペースを保持しました。"
     }
   },
   "navigation": {

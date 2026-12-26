@@ -16,13 +16,13 @@ import {
   isQuickOpenAbsolutePath,
   type QuickOpenQueryTarget
 } from '../../../../../shared/quick-open/quick-open-query-target'
-import { hostAbsentRefusal } from '../../terminal-pane/host-files/host-file-refusal'
+import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
 import { hostSavesGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
 
 export async function openQuickOpenFile(

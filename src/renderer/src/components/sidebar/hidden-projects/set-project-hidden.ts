@@ -6,7 +6,7 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { userManagedRepos } from '../../../../../shared/project/catalog/hidden-projects'
 import { revealHostInHostFilter } from '../worktree-list/controls/host-filter-reveal'
-import { revealRepoInProjectFilter } from '../worktree-list/controls/project-filter-reveal'
+import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
 
 type HiddenTarget = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 

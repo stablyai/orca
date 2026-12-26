@@ -35813,13 +35813,21 @@
       "usePrevious": "Usar opção anterior",
       "keepNew": "Manter novo padrão"
     },
+    "pins": {
+      "saveFailed": "Não foi possível salvar os itens fixados neste dispositivo.",
+      "removed": "Fixação de {{name}} removida",
+      "position": "{{name}}, {{at}} de {{count}}",
+      "last": "Última decisão pendente"
+    },
     "folders": {
       "none": "Sem pasta",
       "invalid": "Pasta de bots inválida",
       "new": "Nova pasta",
       "rename": "Renomear pasta",
       "icon": "Alterar ícone",
+      "hiddenByHost": "O filtro Hosts oculta {{name}}.",
       "add": "Adicionar bots ou chats em grupo",
+      "addTo": "Adicionar a “{{name}}”",
       "delete": "Excluir pasta",
       "keep": "Excluir “{{name}}”? Os bots e chats em grupo voltam ao nível superior. Todas as conversas são mantidas.",
       "moveInto": "Mova os itens selecionados para “{{name}}”.",
@@ -35830,6 +35838,7 @@
       "stale": "Não foi possível aplicar a alteração. Reabra a pasta e tente novamente.",
       "moveSelected": "Mover ({{count}})",
       "moveEmpty": "Mover",
+      "fromFolder": "Da pasta “{{name}}”",
       "create": "Criar pasta",
       "noColor": "Sem cor",
       "missing": "A pasta de destino não existe mais.",
@@ -37015,5 +37024,9 @@
       "untrustedHostKey": "Essa máquina ainda não confia nesta chave de host — conecte-se uma vez a partir de um shell nessa máquina para registrá-la no arquivo known_hosts dela.",
       "httpsSignIn": "Esta clonagem não pode solicitar que você entre na sua conta, então o Git precisa de uma credencial salva para este host na máquina que realiza a clonagem (para o GitHub, entre com gh auth login e depois execute gh auth setup-git). Se houver várias contas salvas, indique qual usar na URL: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}}: valor padrão restaurado",
+    "undo": "Desfazer"
   }
 }

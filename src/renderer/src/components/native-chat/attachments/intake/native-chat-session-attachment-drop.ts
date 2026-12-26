@@ -13,12 +13,12 @@ import {
 import {
   prepareNativeChatSessionAttachmentUpload,
   uploadNativeChatSessionAttachmentPaths
-} from '../uploads/native-chat-session-attachment-upload'
+} from '@/store/native-chat/attachments/native-chat-session-attachment-upload'
 import {
   resolveNativeChatAgentStagingTarget,
   type NativeChatAttachmentStagingOwner,
   type NativeChatRuntimeSessionAttachmentOwner
-} from '../uploads/native-chat-attachment-owner'
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 import {
   recordRemoteUploadOutcome,
