@@ -248,4 +248,64 @@ describe('worker dock episode clock', () => {
     refreshWorkerDockActivity(db, party, runtime)
     expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: firstObservedAt })
   })
+
+  it('dates a follow-up turn from the new turn when the dock missed background monitoring', async () => {
+    const base = 1794657600000
+    vi.useFakeTimers({ now: base, toFake: ['Date'] })
+    const root = mkdtempSync(join(tmpdir(), 'dock-hidden-monitor-'))
+    const server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath: join(root, 'orca') })
+    try {
+      const id = readyWorker('term_hidden', PANE, 'incarnation_hidden')
+      const sessionId = '11111111-2222-4333-8444-666666666666'
+      const hook = async (payload: Record<string, unknown>): Promise<void> => {
+        const response = await postHookEvent(
+          server,
+          buildBody({ session_id: sessionId, ...payload })
+        )
+        expect(response.status).toBe(204)
+      }
+      let statuses: AgentStatusIpcPayload[] = []
+      const runtime = {
+        readAgentStatusOfPanes: (panes: string[]) =>
+          statuses.filter((row) => panes.includes(row.paneKey)),
+        readObservedAgentStatusPaneIdentityFn: () => ({
+          kind: 'observed' as const,
+          dispatchId: id,
+          terminalHandle: 'term_hidden',
+          processIncarnation: 'incarnation_hidden'
+        }),
+        getAgentStatusTerminalHandleForPaneKey: () => 'term_hidden',
+        getTerminalProcessIncarnation: () => 'incarnation_hidden'
+      }
+      await hook({ hook_event_name: 'SessionStart', source: 'startup' })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Start the release' })
+      statuses = [server.getStatusSnapshotForPane(PANE)[0]!]
+      refreshWorkerDockActivity(db, party, runtime)
+      expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: base })
+
+      // The dock is hidden through background monitoring and only reads again on the follow-up turn.
+      const stopAt = base + 2 * 60_000
+      vi.setSystemTime(stopAt)
+      await hook({
+        hook_event_name: 'Stop',
+        background_tasks: [{ id: 'b1', type: 'local_bash', status: 'running', command: 'sleep 60' }]
+      })
+      const followUpAt = base + 5 * 60_000
+      vi.setSystemTime(followUpAt)
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Follow up' })
+      const followUp = server.getStatusSnapshotForPane(PANE)[0]!
+      expect(followUp).toMatchObject({
+        state: 'working',
+        stateStartedAt: base,
+        turnStartedAt: followUpAt
+      })
+      statuses = [followUp]
+      refreshWorkerDockActivity(db, party, runtime)
+      expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: followUpAt })
+    } finally {
+      server.stop()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })

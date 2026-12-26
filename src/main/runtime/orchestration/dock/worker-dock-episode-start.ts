@@ -15,9 +15,14 @@ export type EpisodePrevious = {
 const finiteTimestamp = (value: number | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 
+/** The lead's own working clock: a main-agent turn that restarted behind an unchanged combined state. */
+function leadWorkingStart(status: AgentStatusIpcPayload): number | null {
+  return finiteTimestamp(status.mainAgent?.stateStartedAt) ?? finiteTimestamp(status.stateStartedAt)
+}
+
 /** The raw working-state start the episode was dated against, before any turn marker. */
 export function statusRawEpisodeStart(status: AgentStatusIpcPayload | undefined): number | null {
-  return status ? finiteTimestamp(status.stateStartedAt) : null
+  return status ? leadWorkingStart(status) : null
 }
 
 /** Dates the episode from its evidence start; only structured rows date a monitoring mode change. */
@@ -30,12 +35,13 @@ export function statusEpisodeStart(
     const rawStart = finiteTimestamp(status.stateStartedAt)
     if (!wait) {
       // Some providers announce another turn inside one continuous working state (e.g. Antigravity
-      // PreInvocation). An unchanged raw working-state start keeps the episode clock already
-      // chosen for this row, even when that clock came from a turn marker on first observation.
+      // PreInvocation), where the lead's own working clock stays put. An unchanged lead clock keeps
+      // the episode date already chosen for this row; a main-agent turn that restarted behind the
+      // same combined state (such as a follow-up after unseen background monitoring) dates anew.
       if (
         previous?.state === 'running' &&
         rawStart !== null &&
-        previous.episodeRawStart === rawStart
+        previous.episodeRawStart === leadWorkingStart(status)
       ) {
         return previous.episodeStart ?? rawStart
       }
