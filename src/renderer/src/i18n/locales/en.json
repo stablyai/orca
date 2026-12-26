@@ -27276,7 +27276,8 @@
         "disconnectedHostLine": "{{host}} isn’t connected. Its files stay on the host.",
         "filesStayLine": "Its files stay on {{host}}.",
         "removing": "Removing…",
-        "wslOfflineLine": "{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is."
+        "wslOfflineLine": "{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.",
+        "orphanedProjectLine": "{{name}} belongs to a project that is no longer in Orca. Orca tries to stop its terminals and removes it from the sidebar, leaving its files on disk."
       }
     },
     "notes": {

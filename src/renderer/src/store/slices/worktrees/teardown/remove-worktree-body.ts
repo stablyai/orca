@@ -10,7 +10,7 @@ import {
   resolveWorktreeOperationRouteResultForHost
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { shouldFallbackToForgetLocal } from './host-qualified-worktree-removal'
 import {
   capturePairedRemoval,
   completeSameIdHostScopedRemoval,
@@ -18,18 +18,11 @@ import {
   completeRemovalBranch,
   remoteHostCollisionError
 } from './host-qualified-worktree-removal-completion'
-import {
-  resolveSameIdSurvivingHostId,
-  prepareHostScopedRemovalCompletion
-} from './host-qualified-worktree-row-removal'
+import { hasRemovalTwin, preserveRemovalTwin } from './unstamped-orphan-forget-completion'
 import { keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
 import * as branches from './preserved-branch-cleanup-target'
-import {
-  isRuntimeRepoNotFoundError,
-  isRuntimeSelectorNotFoundError
-} from '../listing/runtime-worktree-rpc-errors'
 import { recordRemovedWorktreeSnapshotPrune } from './removed-worktree-snapshot-prune'
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import { forgetRemovedWorktreeContent } from './removed-workspace-kept-content'
@@ -69,8 +62,7 @@ export function createCompleteWorktreeRemoval(
     deleteStateKey,
     outcome
   }) => {
-    const setOut = (patch: Partial<NonNullable<typeof outcome>>) =>
-      outcome && Object.assign(outcome, patch)
+    const setOut = (p: Partial<NonNullable<typeof outcome>>) => outcome && Object.assign(outcome, p)
     const repoId = getRepoIdFromWorktreeId(worktreeId)
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
@@ -90,9 +82,13 @@ export function createCompleteWorktreeRemoval(
     const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId ?? null)
     const paired = target.kind === 'environment' && !policy.forgetLocalOnly
     const ignoreScan = options?.ignoreWorkspaceCleanupScanSurvivors === true
-    const hasTwin = (skipScan = false) =>
-      sameIdSurvivingHostId != null ||
-      resolveSameIdSurvivingHostId(get(), worktreeId, completionHostId, skipScan) !== null
+    const twin = {
+      worktreeId,
+      completionHostId,
+      sameIdSurvivingHostId,
+      forgetLocalOnly: policy.forgetLocalOnly
+    }
+    const hasTwin = (ignore = false) => hasRemovalTwin(get(), { ...twin, ignoreScan: ignore })
     const original = paired
       ? await capturePairedRemoval(get, target, requiredExecutionHostId, checkout, hasTwin()).catch(
           (err) => {
@@ -138,12 +134,16 @@ export function createCompleteWorktreeRemoval(
       })
     } catch (error) {
       if (
-        paired &&
-        samePairing() &&
-        (!proof ||
-          (error instanceof RuntimeRpcCallError &&
-            error.response._meta?.runtimeId === proof.runtimeId)) &&
-        (isRuntimeRepoNotFoundError(error) || isRuntimeSelectorNotFoundError(error))
+        shouldFallbackToForgetLocal({
+          error,
+          repoId,
+          paired,
+          samePairing,
+          proofRuntimeId: proof?.runtimeId,
+          targetKind: target.kind,
+          forgetLocalOnly: policy.forgetLocalOnly,
+          requireMissingCheckout: Boolean(policy.options?.requireMissingCheckout)
+        })
       ) {
         // Missing means stale mirror; ambiguous or changed ownership must fail closed.
         const currentResolution = requiredExecutionHostId
@@ -214,7 +214,7 @@ export function createCompleteWorktreeRemoval(
     }
     setOut({ phase: 'local_cleanup' })
 
-    if (samePairing()) {
+    if (samePairing() && !(policy.forgetLocalOnly && !completionHostId && hasTwin())) {
       const nested = options?.approvedNestedWorktrees
       forgetRemovedWorktreeContent(runtimeEnvironmentId, worktreeId, nested)
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
@@ -239,15 +239,12 @@ export function createCompleteWorktreeRemoval(
     }
     let keptTwin = false
     const preserveTwin = () =>
-      (keptTwin ||= prepareHostScopedRemovalCompletion(
-        set,
-        get,
-        worktreeId,
-        completionHostId,
-        sameIdSurvivingHostId,
+      (keptTwin ||= preserveRemovalTwin(set, get, {
+        ...twin,
         ignoreScan,
-        { key: deleteStateKey, mark: deleteMark, via: runtimeEnvironmentId }
-      ))
+        originalRow: checkout.worktreeBeforeRemoval,
+        pending: { key: deleteStateKey, mark: deleteMark, via: runtimeEnvironmentId }
+      }))
     // A new pairing can own the same IDs by now. Finish the old deletion without touching its successor.
     if (completionHostId) {
       const detached = !samePairing()
@@ -262,10 +259,13 @@ export function createCompleteWorktreeRemoval(
           requiredExecutionHostId: completionHostId,
           removalResult,
           paired: original?.vmCleanup,
-          samePairing
+          samePairing,
+          skipEphemeralVmCleanup: policy.forgetLocalOnly
         })
         return finish()
       }
+    } else if (policy.forgetLocalOnly && preserveTwin()) {
+      return finish()
     }
 
     // Why: invalidate stale probes once deletion is authoritative, so an old toast can't mutate a same-path replacement.
@@ -303,7 +303,8 @@ export function createCompleteWorktreeRemoval(
       canFinish,
       paired: original?.vmCleanup,
       catalogVersion: removalResult?.catalogVersion,
-      confirmedDiscards: options?.confirmedDiscards
+      confirmedDiscards: options?.confirmedDiscards,
+      skipEphemeralVmCleanup: policy.forgetLocalOnly
     })
     if (!samePairing() && get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {
       get().clearWorktreeDeleteState(deleteStateKey)

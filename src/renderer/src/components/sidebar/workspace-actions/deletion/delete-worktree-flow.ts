@@ -8,11 +8,15 @@ import {
   showWorkspaceListChangedToast
 } from '../../worktree-list/listing/stale-workspace-list-toast'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
-import { resolveSshWorkspaceForget } from './ssh-workspace-forget-resolution'
-import { resolveWorktreeOperationRouteForHost } from '@/lib/workspace/ownership/worktree-operation-route'
+import {
+  resolveSshWorkspaceForget,
+  type SshWorkspaceForgetResolution
+} from './ssh-workspace-forget-resolution'
+import { resolveWorktreeOperationRouteResultForHost } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   resolveWorktreeBatchDeleteTargets,
   toWorktreeDeleteIdentities,
@@ -27,6 +31,45 @@ import {
 } from './wsl-offline-workspace-forget'
 import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { runUnlessUnsavedInOtherWindow } from './other-window-unsaved-files'
+
+function resolveHostForgetRoute(
+  state: ReturnType<typeof useAppStore.getState>,
+  target: NonNullable<ReturnType<typeof getWorktreeOnHostFromState>>,
+  repo: Repo | null | undefined
+): { ambiguous: boolean; sshResolution: SshWorkspaceForgetResolution } {
+  if (isPairedWebClientWindow()) {
+    return { ambiguous: false, sshResolution: { kind: 'not-ssh' } }
+  }
+  const routeResult = resolveWorktreeOperationRouteResultForHost(
+    state,
+    target.id,
+    getWorktreeExecutionHostId(target, repo ?? undefined)
+  )
+  if (routeResult.kind === 'ambiguous') {
+    return { ambiguous: true, sshResolution: { kind: 'not-ssh' } }
+  }
+  return {
+    ambiguous: false,
+    sshResolution: resolveSshWorkspaceForget({
+      route: routeResult.kind === 'resolved' ? routeResult.route : null,
+      sshTargetLabels: state.sshTargetLabels
+    })
+  }
+}
+
+function openOrphanedProjectWorkspaceForget(
+  state: ReturnType<typeof useAppStore.getState>,
+  target: NonNullable<ReturnType<typeof getWorktreeOnHostFromState>>,
+  onDeleted?: WorktreeBatchDeleteOptions['onDeleted']
+): void {
+  state.openModal('forget-ssh-workspace', {
+    worktreeId: target.id,
+    worktreeDeleteIdentities: toWorktreeDeleteIdentities([target]),
+    displayName: target.displayName,
+    resolution: { kind: 'orphaned-project', executionHostId: target.hostId ?? null },
+    ...(onDeleted ? { onDeleted } : {})
+  })
+}
 
 /** Standard Git-worktree deletion funnel; stale record/instance guards precede confirmation preferences. */
 export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOptions = {}): void {
@@ -48,6 +91,26 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
       hostId: target.hostId,
       settings: state.settings
     })
+    if (
+      !repo &&
+      !isPairedWebClientWindow() &&
+      !state.repos.some((entry) => entry.id === target.repoId)
+    ) {
+      const { ambiguous, sshResolution } = resolveHostForgetRoute(state, target, undefined)
+      if (!ambiguous) {
+        if (sshResolution.kind !== 'not-ssh') {
+          state.openModal('forget-ssh-workspace', {
+            worktreeId: target.id,
+            worktreeDeleteIdentities: toWorktreeDeleteIdentities([target]),
+            displayName: target.displayName,
+            resolution: sshResolution
+          })
+          return
+        }
+        openOrphanedProjectWorkspaceForget(state, target)
+        return
+      }
+    }
     // Git cannot remove primary checkouts; offer project removal while retaining files on disk.
     state.openModal('confirm-remove-folder', {
       repoId: target.repoId,
@@ -75,16 +138,7 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     openWslOfflineWorkspaceForget(state, target, offlineDistro)
     return
   }
-  const sshResolution = isPairedWebClientWindow()
-    ? { kind: 'not-ssh' as const }
-    : resolveSshWorkspaceForget({
-        route: resolveWorktreeOperationRouteForHost(
-          state,
-          worktreeId,
-          getWorktreeExecutionHostId(target, repo ?? undefined)
-        ),
-        sshTargetLabels: state.sshTargetLabels
-      })
+  const { ambiguous: routeAmbiguous, sshResolution } = resolveHostForgetRoute(state, target, repo)
   if (sshResolution.kind !== 'not-ssh') {
     // Metadata-only forgetting cannot fail on registered lineage children, so skip their removal warning.
     state.openModal('forget-ssh-workspace', {
@@ -94,6 +148,10 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
       displayName: target.displayName,
       resolution: sshResolution
     })
+    return
+  }
+  if (!repo && matchingRepos.length === 0 && !routeAmbiguous && !isPairedWebClientWindow()) {
+    openOrphanedProjectWorkspaceForget(state, target)
     return
   }
 
@@ -163,6 +221,13 @@ export function runWorktreeBatchDelete(
     if (offlineDistro) {
       openWslOfflineWorkspaceForget(state, targets[0], offlineDistro)
       return true
+    }
+    if (!state.repos.some((entry) => entry.id === targets[0].repoId)) {
+      const { ambiguous, sshResolution } = resolveHostForgetRoute(state, targets[0], undefined)
+      if (!ambiguous && sshResolution.kind === 'not-ssh') {
+        openOrphanedProjectWorkspaceForget(state, targets[0], options.onDeleted)
+        return true
+      }
     }
   }
 

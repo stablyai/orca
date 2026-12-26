@@ -1983,6 +1983,7 @@
     "components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine",
     "components.sidebar.ForgetSshWorkspaceDialog.filesStayLine",
     "components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine",
+    "components.sidebar.ForgetSshWorkspaceDialog.orphanedProjectLine",
     "components.sidebar.ForgetSshWorkspaceDialog.removeFromOrcaTitle",
     "components.sidebar.ForgetSshWorkspaceDialog.removing",
     "components.sidebar.ForgetSshWorkspaceDialog.wslOfflineLine",

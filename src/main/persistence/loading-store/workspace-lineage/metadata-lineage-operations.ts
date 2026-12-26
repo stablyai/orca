@@ -39,7 +39,7 @@ import * as saved from '../../profile-save-domains'
 import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
 import { releaseMatchingLineage } from './workspace-lineage-release'
 import { keepsTextsOfMissingTargets } from '../../restoring-sessions/missing-workspace-unsaved-texts'
-import { removeWorktreeMetaRowsBatch } from './worktree-metadata-removal'
+import * as metaRemoval from './worktree-metadata-removal'
 import {
   pruneSessionlessMissingLocalWorktreeMetadataForRepo as pruneSessionlessMissingLocalWorktreeMetadataForRepoOperation,
   selectProbeableLocalWorktreeMetadataCandidates as selectProbeableLocalWorktreeMetadataCandidatesOperation
@@ -143,7 +143,7 @@ export class MetadataLineageOperations {
       (runtime.state.worktreeIdentityAliases?.[alias]?.length ?? 0) > 1
         ? undefined
         : peekWorktreeMetaForHostOperation(runtime, target.id, target.hostId)?.instanceId
-    removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, [
+    metaRemoval.removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, [
       { worktreeId: target.id, hostId: target.hostId }
     ])
     notifyWorkspaceOwnershipGone(target.hostId, target.id, instanceId)
@@ -153,18 +153,21 @@ export class MetadataLineageOperations {
   removeWorktreeMetaBatch(targets: readonly HostWorktreeTarget[]): void {
     const { runtime, scheduling, sessions } = this
     const rows = targets.map(({ id, hostId }) => ({ worktreeId: id, hostId }))
-    removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, rows, {
+    metaRemoval.removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, rows, {
       keepsUnsavedTexts: keepsTextsOfMissingTargets(runtime.state.repos, targets)
     })
   }
 
-  removeUnhostedWorktreeMeta(worktreeId: string): boolean {
+  removeUnhostedWorktreeMeta(
+    id: string,
+    opts?: metaRemoval.UnstampedOrphanMetaRemovalOptions
+  ): boolean {
     const { runtime, scheduling, sessions } = this
-    if (runtime.state.worktreeMeta[worktreeId]?.hostId) {
-      return false
-    }
-    removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, [{ worktreeId, hostId: undefined }])
-    return true
+    return metaRemoval.removeUnhostedWorktreeMetaOperation(
+      { runtime, scheduling, sessions },
+      id,
+      opts
+    )
   }
 
   selectProbeableLocalWorktreeMetadataCandidates(

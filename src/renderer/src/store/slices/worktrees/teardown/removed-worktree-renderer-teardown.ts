@@ -41,16 +41,20 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
   confirmedDiscards?: ConfirmedUnsavedDiscards
+  /** Skip VM cleanup when forgetting records without deleting files. */
+  skipEphemeralVmCleanup?: boolean
 }): Promise<void> {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
   const cleanupVm = (scope = requiredExecutionHostId) =>
-    cleanupEphemeralVmRuntimesForDeleted({
-      deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
-      paired: args.paired,
-      ...(scope
-        ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: scope }] }
-        : { workspaceIds: [worktreeId] })
-    })
+    args.skipEphemeralVmCleanup
+      ? Promise.resolve({ destroyedSshTargetIds: [] })
+      : cleanupEphemeralVmRuntimesForDeleted({
+          deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
+          paired: args.paired,
+          ...(scope
+            ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: scope }] }
+            : { workspaceIds: [worktreeId] })
+        })
   const current = () => args.paired?.pairingRevision() !== null && !args.checkoutReplaced()
   const canClearWorkspace = () => current() && !args.preserveTwin()
   const finishDetached = async () => {

@@ -81,18 +81,33 @@ export function removeWorktreeMetadataAndTransientState(
   hostId?: ExecutionHostId,
   snapshotPruneBatchId?: string,
   // Why: forget and folder removal keep the directory on disk, so only checkout deletes drop trust.
-  options: { dropAgentTrust?: boolean } = {}
+  options: { dropAgentTrust?: boolean; unstampedOrphanOnly?: boolean } = {}
 ): Promise<void> {
   const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
   const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const worktreeOwnedByOtherHost = Boolean(hostId && persistedHostId && persistedHostId !== hostId)
+  const worktreeOwnedByOtherHost = Boolean(
+    (hostId && persistedHostId && persistedHostId !== hostId) ||
+    (options.unstampedOrphanOnly && persistedHostId)
+  )
+  let orphanPreservedHostQualifiedAlias = false
+  if (options.unstampedOrphanOnly) {
+    store.removeUnhostedWorktreeMeta(worktreeId, {
+      preserveHostQualifiedAliases: true,
+      onPreserved: () => {
+        orphanPreservedHostQualifiedAlias = true
+      }
+    })
+  } else {
+    removeWorktreeMetaRow(store, worktreeId, hostId)
+  }
   const preservesSameIdOwner =
     worktreeOwnedByOtherHost ||
+    orphanPreservedHostQualifiedAlias ||
     Boolean(hostId && hasWorktreeRemovalRepoOwnerOnOtherHost(store, repoId, hostId))
-  // Path-derived IDs are reusable; retire old process state before a new workspace can inherit it.
-  removeWorktreeMetaRow(store, worktreeId, hostId)
   // Status retirement is host/pane-scoped, even when another owner keeps the same workspace ID.
-  agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, hostId ?? persistedHostId)
+  if (!options.unstampedOrphanOnly || !preservesSameIdOwner) {
+    agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, hostId ?? persistedHostId)
+  }
   // Why: trust is keyed by this path in local files; another host's repo copy doesn't use it.
   const pretrustDrop =
     options.dropAgentTrust && !worktreeOwnedByOtherHost
@@ -105,12 +120,14 @@ export function removeWorktreeMetadataAndTransientState(
     // Paired clients can own browser sessions here; retire them with the workspace.
     runtime.releaseRemovedWorktreeHostSessions(worktreeId, entryPoint)
   }
-  pruneRemovedWorktreeSnapshots(
-    store.getProfileStorageDirectory(),
-    worktreeId,
-    hostId,
-    snapshotPruneBatchId
-  )
+  if (!options.unstampedOrphanOnly || !preservesSameIdOwner) {
+    pruneRemovedWorktreeSnapshots(
+      store.getProfileStorageDirectory(),
+      worktreeId,
+      hostId,
+      snapshotPruneBatchId
+    )
+  }
   return pretrustDrop ?? Promise.resolve()
 }
 
