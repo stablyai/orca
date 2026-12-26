@@ -1,7 +1,7 @@
 import type {
   BotSlackResult,
   ConnectorBotSlackAppResponse
-} from '../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 
 /** Window-only; see main/ipc/slack-hand-off.ts. */
 export type SlackHandOffApi = {

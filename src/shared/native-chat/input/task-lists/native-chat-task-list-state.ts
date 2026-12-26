@@ -116,10 +116,10 @@ export function nativeChatDockedTaskList(
   return snapshot && !(snapshot.afterLaterTurn && finished(snapshot.list)) ? snapshot.list : null
 }
 
-/** Only a finished newest list depends on which turns later rows belong to. */
-export function nativeChatDockedTaskListNeedsTurns(
+/** A finished plan depends on whether a later row opened a new turn or steered the current one. */
+export function nativeChatDockedTaskListBeforeTurns(
   messages: readonly NativeChatMessage[]
-): boolean {
+): NativeChatTaskList | null | 'needs-turns' {
   const snapshot = newestSnapshot(messages, undefined)
-  return snapshot !== null && finished(snapshot.list)
+  return snapshot && finished(snapshot.list) ? 'needs-turns' : (snapshot?.list ?? null)
 }

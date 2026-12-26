@@ -104,6 +104,7 @@ export function buildManagedWorktreeCreateArgs(
     ...pickApprovedSetupHashes(params),
     ...(params.setupOnly !== undefined ? { setupOnly: params.setupOnly } : {}),
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
+    ...(params.agentStartedLater ? { agentStartedLater: params.agentStartedLater } : {}),
     ...provenance,
     ...(params.botOwner && origin?.pairedDeviceId && origin.callerScope?.kind !== 'bot-share'
       ? { botOwner: { ...params.botOwner, how: 'created' as const } }

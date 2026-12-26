@@ -12,7 +12,7 @@ import { clientReadsStructuredSessionAgent } from '../structured-agent-session-p
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
-import { runsForBot } from '../../../../../bots/bot-session-tabs'
+import { runsForBot } from '../../../../../bots/chats/bot-session-tabs'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
  *  transport abort — so either one runs `onClose` exactly once. */

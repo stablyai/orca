@@ -1,7 +1,7 @@
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
-import { isEndedWithTurnUnproven } from '../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
+import { isEndedByStop } from '../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import {
   releaseFederatedWorker,
@@ -22,7 +22,10 @@ import {
   WorkerRetainParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import { ORCHESTRATION_WORKER_KEEP_OPEN_METHODS } from './worker-keep-open'
-import { closeWorkerBoundTerminals } from './release/worker-bound-terminal-close'
+import {
+  closeStoppedWorkerTerminals,
+  closeWorkerBoundTerminals
+} from './release/worker-bound-terminal-close'
 import { releaseFailedPreHandoverStructuredWorker } from './release/structured-worker-release-stop'
 import {
   readRetainedWorkerReleaseState,
@@ -32,13 +35,16 @@ import { workerKeepOpenReason } from '../../../../orchestration/terminal-authori
 import { keptOpenReleaseRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import { workerWorktreeProvenRemoved } from './release/worker-worktree-removal-proof'
 
-function isUncontinuedUnprovenStop(db: OrchestrationDb, dispatchId: string): boolean {
-  const worker = db.getWorkerDispatch(dispatchId)
-  return (
-    worker !== undefined &&
-    isEndedWithTurnUnproven(worker) &&
-    resolveWorkerLineage(db, dispatchId)?.latest.id === dispatchId
-  )
+/** The exit that settled a stop may have released the worker's terminal without closing what it opened. */
+export async function closeTerminalsLeftByStop(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  dispatchId: string
+): Promise<void> {
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+  if (worker && isEndedByStop(worker)) {
+    await closeStoppedWorkerTerminals(runtime, db, dispatchId)
+  }
 }
 
 export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
@@ -50,7 +56,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
     params: WorkerDispatchParams,
     handler: async (params, { runtime, orchestrationMutation }): Promise<WorkerReleaseReceipt> => {
       const db = runtime.getOrchestrationDb()
-      const federated = db.getFederatedDispatch(params.dispatch)
+      const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
         if (!orchestrationMutation) {
           throw new OrchestrationError(
@@ -58,7 +64,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
             'Remote worker-release requires a durable retry request.'
           )
         }
-        db.endFederatedHomeAutoRelease(params.dispatch)
+        db.federatedAutoReleases.endFederatedHomeAutoRelease(params.dispatch)
         return releaseFederatedWorker({
           runtime,
           server: await resolvePinnedFederatedServer(runtime, federated),
@@ -67,7 +73,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
           requestId: orchestrationMutation.requestId
         })
       }
-      const requested = db.requestWorkerTerminalRelease(params.dispatch)
+      const requested = db.terminalReleases.requestWorkerTerminalRelease(params.dispatch)
       if (requested.disposition === 'released') {
         await closeWorkerBoundTerminals(runtime, db, params.dispatch)
         runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
@@ -80,12 +86,9 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
       }
       if (requested.disposition === 'already_released') {
         const { resource } = requested
-        if (!resource) {
-          await closeWorkerBoundTerminals(runtime, db, params.dispatch)
-        } else if (isUncontinuedUnprovenStop(db, params.dispatch)) {
-          // Its exit released the terminal without closing what the worker opened.
-          await closeWorkerBoundTerminals(runtime, db, resource.origin_dispatch_id)
-        }
+        await (resource
+          ? closeTerminalsLeftByStop(runtime, db, params.dispatch)
+          : closeWorkerBoundTerminals(runtime, db, params.dispatch))
         return {
           dispatchId: params.dispatch,
           state: 'already_released',
@@ -117,7 +120,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
         }
         const userKept = workerKeepOpenReason(resource) === 'user_kept'
         const exited =
-          userKept && !(await workerWorktreeProvenRemoved(runtime, resource))
+          userKept && !(await workerWorktreeProvenRemoved(runtime.parts.workspaceRemoval, resource))
             ? null
             : await settleProvenExitedWorkerTerminal({
                 runtime,
@@ -179,7 +182,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
     params: WorkerRetainParams,
     handler: async (params, { runtime, orchestrationMutation }): Promise<WorkerReleaseReceipt> => {
       const db = runtime.getOrchestrationDb()
-      const federated = db.getFederatedDispatch(params.dispatch)
+      const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
         if (!orchestrationMutation) {
           throw new OrchestrationError(
@@ -187,7 +190,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
             'Remote worker-keep-open requires a durable retry request.'
           )
         }
-        db.endFederatedHomeAutoRelease(params.dispatch)
+        db.federatedAutoReleases.endFederatedHomeAutoRelease(params.dispatch)
         const forwarded = await retainFederatedWorker({
           runtime,
           server: await resolvePinnedFederatedServer(runtime, federated),
@@ -201,9 +204,9 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
       }
       return exposeWorkerRetainReceipt(
         params.dispatch,
-        db.getRemoteDispatchAttachment(params.dispatch)
-          ? db.retainRemoteAttachmentTerminalResource(params.dispatch)
-          : db.retainWorkerTerminalResource(params.dispatch)
+        db.remoteAttachments.getRemoteDispatchAttachment(params.dispatch)
+          ? db.terminalArchives.retainRemoteAttachmentTerminalResource(params.dispatch)
+          : db.terminalArchives.retainWorkerTerminalResource(params.dispatch)
       )
     }
   }),

@@ -42,7 +42,7 @@ import {
   useFloatingWorkspacePanel,
   type FloatingWorkspacePanelState
 } from './components/floating-terminal/workspace/use-floating-workspace-panel'
-import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
+import { useGlobalKeybindings } from '@/app-shell/app-commands/use-global-keybindings'
 import { usePerforceFileChords } from './app-shell/use-perforce-file-chords'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
@@ -106,7 +106,7 @@ function App(): React.JSX.Element {
       isManagedAuthBlocked(orcaProfileAuthStatus) ||
       (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
-  const nativeControls = useWindowControlsOverlay()
+  const nativeControls = useWindowControlsOverlay(layout.isFullScreen)
   // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
   const tilingControls = tilingWindowMode && !nativeControls.active
   const windowControlsWidth = nativeControls.active

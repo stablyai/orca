@@ -6,7 +6,6 @@
 import { randomUUID } from 'node:crypto'
 import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { WslDriveUncConversionResult } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
-import { relaunchAppIfPossible } from '../../startup/quit/app-relaunch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
@@ -17,7 +16,6 @@ import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
 import { wslMoveResumeWhen } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-run-end'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { quitProcess } from '../../startup/quit/process-quit-request'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
 import { wslHostsGateOpen, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
@@ -30,9 +28,8 @@ import { WSL_DRIVE_UNC_MAIN_STORE_IDS } from '../../wsl/filesystem/wsl-drive-unc
 import type { WslDriveUncPendingRendererRewrite } from '../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
 import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
+import { restartToFinishMove } from './restart-to-finish-move'
 import { parseWslDriveUncConversionRequest } from './wsl-drive-unc-conversion-request'
-
-export { WSL_DRIVE_UNC_CONVERSION_CHANNELS }
 
 export function registerWslDriveUncConversionHandlers(
   store: Store,
@@ -71,14 +68,7 @@ export function registerWslDriveUncConversionHandlers(
             (await gitExecFileAsync(gitArgs, { cwd, hostGit: true })).stdout,
           restart: () => {
             restarting = true
-            if (!event.sender.isDestroyed()) {
-              event.sender.send('app:restart-committed')
-            }
-            // Quit, not exit: the window and the store flush the slept panes on the way out.
-            setTimeout(() => {
-              relaunchAppIfPossible('wsl-drive-conversion')
-              quitProcess()
-            }, 150)
+            restartToFinishMove(event, 'wsl-drive-conversion')
           },
           newMigrationId: () => randomUUID(),
           now: () => new Date()

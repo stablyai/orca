@@ -11,7 +11,7 @@ import type { PtyWriteUnavailableEvent } from '../../../providers/pty/events'
 import {
   acquireHostUninstallValidationFence,
   runHostDaemonLaunch
-} from '../../../startup/quit/host-shutdown-state'
+} from '../../../host/host-shutdown-state'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { LocalPtyProviderChangedError } from '../lifecycle/daemon-restart-state'
 

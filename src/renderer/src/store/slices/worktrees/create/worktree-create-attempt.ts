@@ -2,6 +2,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { createWorktreeOnRuntimeHost, type HostCreateSettings } from './host-planned-agent-launch'
 import { adoptRuntimeProvisionedRoot } from './runtime-provisioned-root-adoption'
 import { isRuntimeLineageParentMissingError } from '../listing/runtime-worktree-rpc-errors'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   buildLocalWorktreeCreateArgs,
   type CreatedWorktreeResult,
@@ -48,6 +49,15 @@ export async function runCreateAttempt(
   try {
     return { result: await create(attempt.parentWorkspace), droppedParent: false }
   } catch (error) {
+    // A Retry that asks for something else by now, such as another agent, is a create of its own.
+    if (
+      !attempt.withoutRetryKey &&
+      error instanceof RuntimeRpcCallError &&
+      error.code === 'request_mismatch'
+    ) {
+      const unkeyed: WorktreeCreateAttempt = { ...attempt, withoutRetryKey: true }
+      return await runCreateAttempt(request, unkeyed, target, clientCreateSettings)
+    }
     const unnested = withoutRefusedInferredParent(attempt, error)
     if (unnested) {
       return await runCreateAttempt(request, unnested, target, settings)

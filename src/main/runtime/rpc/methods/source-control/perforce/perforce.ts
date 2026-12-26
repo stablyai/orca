@@ -1,4 +1,5 @@
 import { defineMethod } from '../../../core'
+import { PERFORCE_METHOD_ACCESS } from './perforce-method-access'
 import {
   PerforceChangelist,
   PerforceChangelistFiles,
@@ -26,265 +27,231 @@ import {
 export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.detect',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceWorktree,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'detect', params)
   }),
   defineMethod({
     name: 'perforce.info',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceWorktree,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'info', params)
   }),
   defineMethod({
     name: 'perforce.status',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceStatus,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'status', params)
   }),
   defineMethod({
     name: 'perforce.history',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceHistory,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'history', params)
   }),
   defineMethod({
     name: 'perforce.diff',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceFile,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'diff', params)
   }),
   defineMethod({
     name: 'perforce.diffText',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceFiles,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'diffText', params)
   }),
   defineMethod({
     name: 'perforce.isReadOnlyFile',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceFile,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'isReadOnlyFile', params)
   }),
   defineMethod({
     name: 'perforce.checkoutIfReadOnly',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceFile,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'checkoutIfReadOnly', params)
   }),
   defineMethod({
     name: 'perforce.open',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceFiles,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'open', params)
   }),
   defineMethod({
     name: 'perforce.edit',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceFiles,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'edit', params)
   }),
   defineMethod({
     name: 'perforce.close',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceFiles,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'close', params)
   }),
   defineMethod({
     name: 'perforce.discard',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceDiscard,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'discard', params)
   }),
   defineMethod({
     name: 'perforce.submit',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceSubmit,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'submit', params)
   }),
   defineMethod({
     name: 'perforce.sync',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceWorktree,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'sync', params)
   }),
   defineMethod({
     name: 'perforce.shelve',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'shelve', params)
   }),
   defineMethod({
     name: 'perforce.unshelve',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'unshelve', params)
   }),
   defineMethod({
     name: 'perforce.unshelveFrom',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceUnshelveFrom,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'unshelveFrom', params)
   }),
   defineMethod({
     name: 'perforce.shelveAndRevertFiles',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceChangelistFiles,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'shelveAndRevertFiles', params)
   }),
   defineMethod({
     name: 'perforce.unshelveFiles',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceShelvedFiles,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'unshelveFiles', params)
   }),
   defineMethod({
     name: 'perforce.deleteShelf',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'deleteShelf', params)
   }),
   defineMethod({
     name: 'perforce.deleteChangelistWithFiles',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'deleteChangelistWithFiles', params)
   }),
   defineMethod({
     name: 'perforce.createChangelist',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceCreateChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'createChangelist', params)
   }),
   defineMethod({
     name: 'perforce.editDescription',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceEditDescription,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'editDescription', params)
   }),
   defineMethod({
     name: 'perforce.moveToChangelist',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceMoveToChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'moveToChangelist', params)
   }),
   defineMethod({
     name: 'perforce.deleteChangelist',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'deleteChangelist', params)
   }),
   defineMethod({
     name: 'perforce.generateDescription',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceGenerateDescription,
     handler: (params, { runtime }) => runtime.generatePerforceDescription(params.worktree, params)
   }),
   defineMethod({
     name: 'perforce.copyReadiness',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceProject,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'copyReadiness', params)
   }),
   defineMethod({
     name: 'perforce.listCopyStreams',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceProject,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'listCopyStreams', params)
   }),
   defineMethod({
     name: 'perforce.detectProject',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceProject,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'detectProject', params)
   }),
   defineMethod({
     name: 'perforce.syncCopies',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceProject,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'syncCopies', params)
   }),
   defineMethod({
     name: 'perforce.previewCopyRemoval',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceCopy,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'previewCopyRemoval', params)
   }),
   defineMethod({
     name: 'perforce.removeCopy',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceRemoveCopy,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'removeCopy', params)
   }),
   defineMethod({
     name: 'perforce.previewCopyUp',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceCopy,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'previewCopyUp', params)
   }),
   defineMethod({
     name: 'perforce.copyUp',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...PERFORCE_METHOD_ACCESS,
     params: PerforceCopyUp,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'copyUp', params)
