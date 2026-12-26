@@ -1,68 +1,58 @@
 // The old SSH session of a host whose projects moved, once an older Orca changed it: windows read only the
 // projects no move took. The server's windows show the moved ones, and get the texts typed in the older Orca.
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { filterWorkspaceRows } from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import type { Store } from '../../loading-store/store'
-import { listOrcadMigrationCutoverChainForTarget } from '../cutover-journals/orcad-migration-cutover-journal'
-import { orcadMigrationCatalogIds } from '../source/catalog/orcad-migration-manifest-export'
 import { appUserDataPath } from '../source/catalog/orcad-source-visibility'
 import { orcadMigrationDraftsOnServer } from '../source/worktrees/orcad-source-draft-rename'
+import { movesOutOfChangedSource, workspacesMovedOutOf } from './orcad-moved-source-workspaces'
 import { reconcileManagedOrcadSshTargets } from './orcad-retained-source'
 
 type ServerTexts = Pick<RemoteServerDesktopOverlayStore, 'moved'>
 
-function movesOutOfChangedSource(store: Store, targetId: string): OrcadMigrationSourceCutover[] {
-  if (!store.getSshTarget?.(targetId)?.orcadFence?.sourceChangedAt) {
-    return []
+type WindowSaves = {
+  runtimeRehydration?: {
+    setHiddenWorkspaces: (hostId: string | null | undefined, ids: ReadonlySet<string>) => void
   }
-  return listOrcadMigrationCutoverChainForTarget(appUserDataPath(), targetId).filter(
-    ({ phase }) => phase === 'destination-committed' || phase === 'source-retired'
-  )
 }
 
-/** What windows read of a saved session, and the workspaces they are not shown; null when they see it all. */
+/** What windows read of a saved session; `windows` lets them save it although rows are missing. */
 export function withoutMovedSourceRows(
   store: Store,
   hostId: string | null | undefined,
-  session: WorkspaceSessionState
-): { session: WorkspaceSessionState; hiddenWorkspaceIds: ReadonlySet<string> } | null {
-  const host = parseExecutionHostId(hostId)
-  const moves = host?.kind === 'ssh' ? movesOutOfChangedSource(store, host.targetId) : []
-  if (moves.length === 0) {
-    return null
+  session: WorkspaceSessionState,
+  windows: WindowSaves | undefined
+): WorkspaceSessionState {
+  const moved = workspacesMovedOutOf(store, hostId)
+  if (!moved) {
+    return session
   }
-  const moved = orcadMigrationCatalogIds(moves.map(({ manifest }) => manifest.payload))
-  const folders = new Set<string>([...moved.folderWorkspaceIds].map(folderWorkspaceKey))
-  const hiddenWorkspaceIds = new Set<string>()
+  const hidden = new Set<string>()
   const shown = filterWorkspaceRows(session, (workspaceId) => {
-    const isMoved =
-      folders.has(workspaceId) || moved.repositoryIds.has(getRepoIdFromWorktreeId(workspaceId))
-    if (isMoved) {
-      hiddenWorkspaceIds.add(workspaceId)
+    if (moved.has(workspaceId)) {
+      hidden.add(workspaceId)
     }
-    return !isMoved
+    return !moved.has(workspaceId)
   })
-  return { session: shown, hiddenWorkspaceIds }
+  windows?.runtimeRehydration?.setHiddenWorkspaces(hostId, hidden)
+  return shown
 }
 
 const readied = new WeakMap<Store, Promise<void>>()
 
 /** Before a window's first read of a run: marks changed hosts, and hands the texts left there to the server's windows. */
-export function readyChangedSourceSessions(
+export async function readyChangedSourceSessions(
   store: Store,
-  overlay: ServerTexts | undefined
+  partitions: { ready: () => Promise<unknown>; overlay: ServerTexts } | undefined
 ): Promise<void> {
+  await partitions?.ready()
   let ready = readied.get(store)
   if (!ready) {
-    ready = handOverTextsOfChangedSources(store, overlay)
+    ready = handOverTextsOfChangedSources(store, partitions?.overlay)
     readied.set(store, ready)
   }
-  return ready
+  await ready
 }
 
 async function handOverTextsOfChangedSources(

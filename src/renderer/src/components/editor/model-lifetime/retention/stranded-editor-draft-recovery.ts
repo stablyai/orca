@@ -3,6 +3,7 @@ import { buildValidWorktreeIdsForSessionHydration } from '#shared/worktree/catal
 import type { AppState } from '@/store/types'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { sameEditorFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { unsavedTextOfTab } from '@/runtime/workspace-layout/server/held-draft-entries'
 import {
@@ -12,8 +13,8 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { subscribeAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
-import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
-import { reportReopenedTexts } from './reopened-text-report'
+import { reopenClosedUnsavedFiles, withdrawClosedUnsavedFiles } from './closed-unsaved-files-toast'
+import { isReopened, reportReopenedTexts } from './reopened-text-report'
 import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
@@ -91,13 +92,17 @@ export function recoverStrandedEditorDrafts(): void {
 
 type RecoverableDrafts = {
   toReopen: Map<ClosedUnsavedFile, PersistedOpenFile>
-  /** The tab of their file holds them by now. */
-  inOwnTab: PersistedOpenFile[]
+  /** The open file of each text, at first those the tab of their own file holds by now. */
+  openedIn: Map<PersistedOpenFile, string>
 }
 
 /** The server's layout can bring a file's tab, with its stored text, after that text was set aside. */
-function isTextInOwnTab(state: AppState, worktreeId: string, draft: PersistedOpenFile): boolean {
-  return state.openFiles.some(
+function ownTabOfText(
+  state: AppState,
+  worktreeId: string,
+  draft: PersistedOpenFile
+): OpenFile | undefined {
+  return state.openFiles.find(
     (file) =>
       file.worktreeId === worktreeId &&
       sameEditorFile(file, draft) &&
@@ -120,11 +125,13 @@ function draftWorkspaces(state: AppState, found?: RecoverableDrafts): string {
     for (const draft of drafts) {
       const workspace = strandedDraftWorkspace(state, worktreeId, draft, validWorktrees)
       workspaces.push(workspace)
-      if (!found || draft.dirtyDraftContent === undefined) {
+      if (!found || draft.dirtyDraftContent === undefined || isReopened(draft)) {
         continue
       }
-      if (isTextInOwnTab(state, worktreeId, draft)) {
-        found.inOwnTab.push(draft)
+      // The tab of a missing workspace is about to close.
+      const ownTab = draft.workspaceMissing ? undefined : ownTabOfText(state, worktreeId, draft)
+      if (ownTab) {
+        found.openedIn.set(draft, ownTab.id)
         continue
       }
       if (workspace === 'wait') {
@@ -142,18 +149,21 @@ function draftWorkspaces(state: AppState, found?: RecoverableDrafts): string {
   return JSON.stringify(workspaces)
 }
 
-/** Only texts that made it into a tab can be removed from recovery. */
+/** Only texts that made it into a tab can be removed from recovery; each with its open file. */
 async function reopenDraftsInTheirWorkspaces({
   toReopen,
-  inOwnTab
-}: RecoverableDrafts): Promise<PersistedOpenFile[]> {
-  const failed = new Set(
-    await reopenClosedUnsavedFiles([...toReopen.keys()], { asDirtyDrafts: true })
-  )
-  return [
-    ...inOwnTab,
-    ...[...toReopen].flatMap(([file, draft]) => (failed.has(file) ? [] : [draft]))
-  ]
+  openedIn
+}: RecoverableDrafts): Promise<Map<PersistedOpenFile, string>> {
+  await reopenClosedUnsavedFiles([...toReopen.keys()], {
+    asDirtyDrafts: true,
+    onOpened: (file, openFileId) => {
+      const draft = toReopen.get(file)
+      if (draft) {
+        openedIn.set(draft, openFileId)
+      }
+    }
+  })
+  return openedIn
 }
 
 async function moveStrandedDrafts(): Promise<void> {
@@ -168,13 +178,19 @@ async function moveStrandedDrafts(): Promise<void> {
   moving = true
   rerunRequested = false
   try {
-    const found: RecoverableDrafts = { toReopen: new Map(), inOwnTab: [] }
+    const found: RecoverableDrafts = { toReopen: new Map(), openedIn: new Map() }
     lastWorkspaces = draftWorkspaces(state, found)
-    const recovered = await reopenDraftsInTheirWorkspaces(found)
+    const openedIn = await reopenDraftsInTheirWorkspaces(found)
+    const recovered = [...openedIn.keys()]
     // Why only after the tab holds it: the live draft now persists, so the stranded copy may go.
-    useAppStore.getState().settleRecoveredStrandedEditorDrafts(new Set(recovered))
+    useAppStore
+      .getState()
+      .settleRecoveredStrandedEditorDrafts(
+        new Set(recovered.filter((draft) => draft.runtimeEnvironmentId))
+      )
+    withdrawClosedUnsavedFiles(undefined, recovered)
     // Why here too: the server's own sync may start later and would not know what it no longer holds.
-    await reportReopenedTexts(recovered)
+    await reportReopenedTexts(recovered, openedIn)
   } finally {
     moving = false
   }

@@ -31,7 +31,9 @@ export class ObjectAlarm {
     let conns: Conns | null = null
     for (const ws of sockets.all()) {
       const a = sockets.attachment(ws)
-      if (!a) { continue }
+      if (!a) {
+        continue
+      }
       if (a.k !== 'control' || a.phase !== 'active') {
         next = Math.min(next, a.deadline)
         continue
@@ -49,11 +51,15 @@ export class ObjectAlarm {
       // Phones attached or waiting: their splices must close on time if the host dies, so check
       // its silence when it would run out. Likewise under a keys-outage hold, so a dead host is not
       // kept until the hold ends. Otherwise no alarm for liveness at all.
-      if (authHold(a) || Object.keys((conns ??= await connections.read())).length > 0) { next = Math.min(next, seen + config.silenceTimeoutMs + 1) }
+      if (authHold(a) || Object.keys((conns ??= await connections.read())).length > 0) {
+        next = Math.min(next, seen + config.silenceTimeoutMs + 1)
+      }
     }
     const stored = await session.read()
     // A live seat is never orphaned: a stale mark must not re-arm the alarm every millisecond.
-    if (stored?.orphanedAt != null && !sockets.active()) { next = Math.min(next, stored.orphanedAt + config.orphanGraceMs) }
+    if (stored?.orphanedAt != null && !sockets.active()) {
+      next = Math.min(next, stored.orphanedAt + config.orphanGraceMs)
+    }
     if (config.backend === 'object') {
       // The sweep keeps an alarm armed on every object with storage, so idle ones still get cleaned.
       let sweepAt = await sweepSchedule.read()
@@ -66,7 +72,9 @@ export class ObjectAlarm {
     // An erasure index write still unacknowledged (user-index.ts). Director off: not even read.
     if (directorConfig(this.env)) {
       const indexRetryAt = (await userIndex.pending())?.retryAt
-      if (indexRetryAt !== undefined) { next = Math.min(next, indexRetryAt) }
+      if (indexRetryAt !== undefined) {
+        next = Math.min(next, indexRetryAt)
+      }
     }
     if (next === NO_DEADLINE) {
       await this.storage.deleteAlarm()
