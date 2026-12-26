@@ -2,8 +2,9 @@ import React, { useCallback, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { Button } from '@/components/ui/button'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -14,6 +15,7 @@ import {
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
 import { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -21,6 +23,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel,
+  getPullRequestQueuedMessage,
   getPullRequestStateConfirmationTitle
 } from '@/components/github/pull-request-confirmation-copy'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
@@ -56,6 +59,7 @@ export function PRActionsPanel({
   onMutated: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const [statePending, setStatePending] = useState(false)
   const [mergePending, setMergePending] = useState(false)
   const patchWorkItem = appStoreActions.patchWorkItem
@@ -89,10 +93,21 @@ export function PRActionsPanel({
   const applyStatePatch = useCallback(
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
-      patchWorkItem(item.id, { state }, item.repoId, { sourceContext })
+      patchWorkItem(item.id, { state }, item.repoId, {
+        sourceContext,
+        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+      })
       patchProjectRowIfNeeded(state)
     },
-    [item.id, item.repoId, onStateChange, patchProjectRowIfNeeded, patchWorkItem, sourceContext]
+    [
+      item.id,
+      item.repoId,
+      item.url,
+      onStateChange,
+      patchProjectRowIfNeeded,
+      patchWorkItem,
+      sourceContext
+    ]
   )
 
   const handleStateChange = async (): Promise<void> => {
@@ -128,7 +143,8 @@ export function PRActionsPanel({
       repoId: item.repoId,
       itemId: item.id,
       state: nextState,
-      sourceContext
+      sourceContext,
+      ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
     })
     applyStatePatch(nextState)
     try {
@@ -142,7 +158,7 @@ export function PRActionsPanel({
         updates: { state: nextState }
       })
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      toast.success(
+      announce(
         nextState === 'closed'
           ? t('auto.components.GitHubItemDialog.9f88657c4e', 'Pull request closed')
           : t('auto.components.GitHubItemDialog.bd3b4492a0', 'Pull request reopened')
@@ -186,7 +202,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.mergePR',
               {
@@ -214,14 +230,17 @@ export function PRActionsPanel({
         )
         return
       }
-      // Why: merge is confirmed here; hold 'merged' against search-lagged refetches.
-      assertTaskPageGitHubDialogStateAuthority({
-        repoId: item.repoId,
-        itemId: item.id,
-        state: 'merged',
-        sourceContext
-      })
-      applyStatePatch('merged')
+      if (!result.queued) {
+        // Why: merge is confirmed here; hold 'merged' against search-lagged refetches.
+        assertTaskPageGitHubDialogStateAuthority({
+          repoId: item.repoId,
+          itemId: item.id,
+          state: 'merged',
+          sourceContext,
+          ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+        })
+        applyStatePatch('merged')
+      }
       if (mergeTarget.kind === 'environment') {
         notifyWorkItemDetailsMutation(
           {
@@ -235,7 +254,11 @@ export function PRActionsPanel({
         )
       }
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      toast.success(t('auto.components.GitHubItemDialog.dbe5e2448e', 'Pull request merged'))
+      if (result.queued) {
+        toast.success(getPullRequestQueuedMessage())
+      } else {
+        announce(t('auto.components.GitHubItemDialog.dbe5e2448e', 'Pull request merged'))
+      }
     } catch (err) {
       toast.error(
         readIpcErrorDetail(err) ??
@@ -257,7 +280,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.setPRAutoMerge',
               {
@@ -320,6 +343,7 @@ export function PRActionsPanel({
 
   return (
     <aside className="rounded-lg border border-border/50 bg-card/50 p-3 shadow-xs">
+      {statusRegion}
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <GitPullRequest className="size-3.5 text-muted-foreground" />

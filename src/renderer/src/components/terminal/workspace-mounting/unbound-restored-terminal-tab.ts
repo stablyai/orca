@@ -32,7 +32,7 @@ export function isUnboundRestoredTerminalTab(
   state: UnboundRestoredTabState
 ): boolean {
   // Tabs created this session carry neither marker, so their hidden starts keep mounting as before.
-  if (tab.restoredFromSession !== true && !tab.launchAgent) {
+  if (!tab.restoredFromSession && !tab.launchAgent) {
     return false
   }
   if (

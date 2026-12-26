@@ -47,14 +47,20 @@ export function pruneAutomationRuns(
     const newestFirst = automationRuns
       .filter((run) => !protectedIds.has(run.id))
       .sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
-    const skipped = newestFirst
-      .filter((run) => run.status === 'skipped_precheck')
-      .slice(0, Math.min(remaining, MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION))
-    const others = newestFirst
-      .filter((run) => run.status !== 'skipped_precheck')
-      .slice(0, remaining - skipped.length)
-    for (const run of [...skipped, ...others]) {
+    let nonProtectedKept = 0
+    let skippedKept = 0
+    for (const run of newestFirst) {
+      if (nonProtectedKept >= remaining) {
+        break
+      }
+      if (run.status === 'skipped_precheck') {
+        if (skippedKept >= MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION) {
+          continue
+        }
+        skippedKept += 1
+      }
       kept.add(run.id)
+      nonProtectedKept += 1
     }
   }
 

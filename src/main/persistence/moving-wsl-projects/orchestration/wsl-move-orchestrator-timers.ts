@@ -6,6 +6,7 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import {
   WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
+  wslMoveIsWaiting,
   wslMoveOrchestratorTimerDelay
 } from './wsl-move-orchestrator-transitions'
 import { WslMoveOrchestratorAwayWaits } from './wsl-move-orchestrator-away'
@@ -31,6 +32,15 @@ export class WslMoveOrchestratorTimers {
     }
   }
 
+  /** Arms the waiting records left with no timer: one that fired while automatic moves were off. */
+  resume(records: ReadonlyMap<string, WslMoveOrchestratorRecord>, disposed: boolean): void {
+    for (const [key, record] of records) {
+      if (!this.timers.has(key)) {
+        this.scheduleFor(key, record, disposed)
+      }
+    }
+  }
+
   private arm(key: string, distro: string, delay: number): void {
     this.timers.set(
       key,
@@ -43,7 +53,7 @@ export class WslMoveOrchestratorTimers {
 
   /**
    * After a step: the away re-check, armed only when the step waited for the user to step away. A
-   * deferred move whose own timer ended in a step that learned nothing gets the longest one again.
+   * waiting move whose own timer ended in a step that learned nothing gets the longest one again.
    */
   afterStep(
     key: string,
@@ -53,7 +63,7 @@ export class WslMoveOrchestratorTimers {
   ): void {
     this.away.afterStep(key, record, end, disposed)
     const unwatched = !this.timers.has(key) && !this.away.waits(key)
-    if (record.state.kind === 'deferred' && unwatched && !disposed) {
+    if (wslMoveIsWaiting(record) && unwatched && !disposed) {
       this.arm(key, record.distro, WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS.at(-1)!)
     }
   }

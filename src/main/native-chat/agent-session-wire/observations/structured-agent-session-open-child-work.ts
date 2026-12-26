@@ -61,6 +61,22 @@ export class StructuredAgentSessionOpenChildWork {
     return this.capture(sessionId, handleId) === captured
   }
 
+  coversCommands(
+    sessionId: string,
+    captured: ReadonlyMap<string, ChildWorkLifetimeToken | undefined>
+  ): boolean {
+    const open = this.sessions.get(sessionId)?.open
+    if (!open || !open.size || open.size !== captured.size) {
+      return false
+    }
+    for (const [id, child] of open) {
+      if (child.kind !== 'command' || captured.get(id) !== child.token) {
+        return false
+      }
+    }
+    return true
+  }
+
   stopped(sessionId: string, handleId: string, token: ChildWorkLifetimeToken): void {
     const session = this.sessions.get(sessionId)
     const child = session?.open.get(handleId)

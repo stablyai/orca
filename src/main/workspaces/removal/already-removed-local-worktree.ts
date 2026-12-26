@@ -6,7 +6,7 @@ import {
   type GitWorktreeExecOptions,
   type VerifiedMergedBranchHead
 } from '../../git/worktrees/worktree-operation-options'
-import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../catalog/worktree-change-invalidators'
 
 /** Finishes a delete whose checkout and Git row are already gone, e.g. removed by the archive hook. */
 export async function finishAlreadyRemovedLocalWorktree(args: {

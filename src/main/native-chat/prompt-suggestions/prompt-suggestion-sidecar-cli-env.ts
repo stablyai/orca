@@ -32,6 +32,9 @@ export function resolveSidecarCandidates(
   disabledTuiAgents: readonly TuiAgent[] | undefined
 ): CandidatePredictor[] {
   if (config?.mode === 'agent') {
+    if (!isTuiAgentEnabled(config.agentId, disabledTuiAgents)) {
+      return []
+    }
     return [{ agentId: config.agentId, ...(config.model ? { model: config.model } : {}) }]
   }
   return HISTORY_CLEAN_SIDECAR_PREDICTORS.filter((agentId) =>

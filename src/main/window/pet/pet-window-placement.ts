@@ -16,9 +16,10 @@ export function defaultPetWindowAnchor(primary: Pick<Display, 'workArea'>, size:
   }
 }
 
+// An area ends one short of x + width, where the next display begins.
 function distanceToArea(point: Point, area: Rectangle): number {
-  const dx = Math.max(area.x - point.x, 0, point.x - (area.x + area.width))
-  const dy = Math.max(area.y - point.y, 0, point.y - (area.y + area.height))
+  const dx = Math.max(area.x - point.x, 0, point.x - (area.x + area.width - 1))
+  const dy = Math.max(area.y - point.y, 0, point.y - (area.y + area.height - 1))
   return Math.hypot(dx, dy)
 }
 
@@ -33,8 +34,10 @@ export function petWindowBounds(
   if (displays.length === 0) {
     return { x, y, ...size }
   }
+  // The feet's last row, not the edge below it, which a display underneath would share.
+  const feet = { x: anchor.x, y: anchor.y - 1 }
   const { workArea } = displays.reduce((nearest, display) =>
-    distanceToArea(anchor, display.workArea) < distanceToArea(anchor, nearest.workArea)
+    distanceToArea(feet, display.workArea) < distanceToArea(feet, nearest.workArea)
       ? display
       : nearest
   )

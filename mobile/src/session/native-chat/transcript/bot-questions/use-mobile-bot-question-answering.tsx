@@ -4,8 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { Pressable, Text, View, type TextInputInstance } from 'react-native'
 import { X } from 'lucide-react-native'
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { sentBotItemCommentSkills } from '../../../../../../src/shared/bots/bot-item-comment-skills'
-import type { BotItemCommentSkill } from '../../../../../../src/shared/bots/bot-items'
+import { sentBotItemCommentSkills } from '../../../../../../src/shared/bots/items/bot-item-comment-skills'
+import type { BotItemCommentSkill } from '../../../../../../src/shared/bots/items/bot-items'
 import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
 import { Presence } from '../../../../components/motion/AutoHeight'
@@ -76,7 +76,8 @@ export function useMobileBotQuestionAnswering(
     agent,
     draftKey,
     inputRef,
-    hasAttachments
+    hasAttachments,
+    dictating
   }: {
     /** The chat on screen: another one's question never takes this one's words. */
     scope: string
@@ -85,6 +86,8 @@ export function useMobileBotQuestionAnswering(
     draftKey: string | null
     inputRef: RefObject<TextInputInstance | null> | undefined
     hasAttachments: boolean
+    /** Words on their way to the box: it stays the answer's until they are in. */
+    dictating: boolean
   },
   /** The message box is on screen; a prompt can stand in its place. */
   boxShown: boolean
@@ -125,7 +128,7 @@ export function useMobileBotQuestionAnswering(
   const attempt = useRef<Attempt | null>(null)
   const settled = answering !== null && live.read && live.kind !== 'open' && !sending
   const answers = live.kind === 'answered' ? live.answers : null
-  if (settled && !typing) {
+  if (settled && !typing && !dictating) {
     setHeld(null)
     setError(null)
   }

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
-import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileDictationAwayTarget } from './mobile-dictation-away-insert'
 import type { MobileDictationLiveText } from './use-mobile-dictation-announcements'

@@ -46,8 +46,8 @@ import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewi
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
-const NO_SUBSCRIBE = () => () => {}
 const QUOTE_SOURCE_PROPS = { dataSet: NATIVE_CHAT_QUOTE_SOURCE_DATASET }
 // A mouse press would clear the selection, and with it the button, before the click lands.
 const KEEP_SELECTION_PROPS = {
@@ -90,11 +90,11 @@ export function MobileNativeChatMessageActionsSheet({
     return offer === 'available' || offer === 'disabled'
   })
   const forkOffer = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIBE,
+    fork?.subscribe ?? subscribeToNothing,
     () => fork?.offerFor(message) ?? 'hidden'
   )
   const newChatOffer = useSyncExternalStore(
-    fork && isOwnUserMessage ? fork.subscribe : NO_SUBSCRIBE,
+    fork && isOwnUserMessage ? fork.subscribe : subscribeToNothing,
     () => (isOwnUserMessage ? (fork?.newChatOffer() ?? 'hidden') : 'hidden')
   )
   const showEditAndResend = isOwnUserMessage && rewindable === true

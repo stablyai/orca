@@ -10,6 +10,7 @@ import {
   onRemoteRuntimeOneLinkReleased,
   relayedHostLinkOptions
 } from '../connections/runtime-environment-relay-link'
+import { noteRelayedWslHostListOutdated } from './relayed-wsl-host-idle-marks'
 
 type Cached = { pairingKey: string; connection: RemoteRuntimeSharedControlConnection }
 
@@ -70,6 +71,7 @@ export function relayedWslHostConnection(
     // A Relay pairing's endpoint is a `relay:` address: it is reached only over its Relay link.
     ...relayedHostLinkOptions(pairedEnvironmentId, pairedConnection),
     appHeartbeat: {},
+    onSocketClosed: () => noteRelayedWslHostListOutdated(pairedEnvironmentId),
     // A list read holds the machine's change watch only on the socket it was read on: each
     // reconnect reads it again, so the new socket holds it and any change missed meanwhile shows.
     onReady: () => {

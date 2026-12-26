@@ -1,5 +1,6 @@
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { editMobileNativeChatDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { mobileNativeChatDraftTakesWords } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-table'
 import { terminalInputSend } from '../terminal/host-operations/mobile-terminal-operations'
 import {
   buildTerminalSendParams,
@@ -23,6 +24,9 @@ export async function insertMobileDictationAway(
 ): Promise<boolean> {
   const { target } = owner
   if (target?.field === 'chat') {
+    if (!mobileNativeChatDraftTakesWords(target.scope, target.question ?? null)) {
+      return false
+    }
     editMobileNativeChatDraft(
       target.scope,
       (current) => insertDictationText(current, text, null).text,

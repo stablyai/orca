@@ -14,7 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import { RemoteWorkspaceDirectorySetting } from './RemoteWorkspaceDirectorySetting'
 
 type WorkspaceDirectorySettingProps = {
@@ -68,7 +68,8 @@ function LocalWorkspaceDirectorySetting({
   const commitDraftValue = (): void => {
     // Show the value main will save, so a padded re-save of the saved path writes nothing.
     const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsUserAgent())
-    setDraft(next)
+    // Main saves blank as the default; when that is already the saved value, nothing else refills the field.
+    setDraft(next.trim() ? next : value)
     if (next === value) {
       return
     }

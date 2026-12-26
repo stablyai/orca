@@ -41,7 +41,10 @@ const turnsOf = (externalId: string) =>
 
 /** A message the chat took may join the running turn, whose words are then no one person's alone. */
 export function noteLarkRequest(externalId: string, id: string): void {
-  turnsOf(externalId).forEach(([key, ids]) => turns.set(key, [...new Set([...ids, id])]))
+  // Past the limit nobody is credited, so a longer list is left as it is.
+  turnsOf(externalId)
+    .filter(([, ids]) => ids.length <= MAX_REQUESTS)
+    .forEach(([key, ids]) => turns.set(key, [...new Set([...ids, id])]))
 }
 
 // Two apps in one group hear the same message under one id.
@@ -62,7 +65,8 @@ export function larkRequests(
 ): readonly string[] {
   // An interim reply's id is Orca's own, so its requests are those of its turn.
   if (ids.some(isLocalDirectDeliveryId)) {
-    return turns.get(`${conversation.externalId}\0${fill.turnStartedAt}`) ?? []
+    const noted = turns.get(`${conversation.externalId}\0${fill.turnStartedAt}`) ?? []
+    return noted.length > MAX_REQUESTS ? [] : noted
   }
   return paged.has(answerKey(conversation, fill)) ? [] : ids
 }

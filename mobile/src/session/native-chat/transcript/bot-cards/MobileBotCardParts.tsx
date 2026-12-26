@@ -1,4 +1,4 @@
-// A setup's list of steps.
+// The setup cards' own pieces: how far along a setup is, and its list of steps.
 import { Text, View } from 'react-native'
 import { AlertCircle, Check, Circle } from 'lucide-react-native'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
@@ -7,7 +7,9 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { chatCardLabelType } from '../kit/mobile-native-chat-card-layout'
+import { cssTransition, MotionView } from '../../../../components/motion/css-transition'
+import { EASE_OUT } from '../../../../components/motion/sheet-motion-values'
+import { CHAT_CARD_INSET, chatCardLabelType } from '../kit/mobile-native-chat-card-layout'
 import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
 
 /** `stopped`: it is on this step, but nothing is happening. */
@@ -39,6 +41,32 @@ function stepStateWord(step: MobileBotCardStep, t: Translate): string {
     case 'todo':
       return t('chat.botCards.step.todo', 'Not started')
   }
+}
+
+/** One bar per step, filled as far as the setup has come. */
+export function MobileBotCardProgress({
+  step,
+  total
+}: {
+  step: number
+  total: number
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View aria-hidden importantForAccessibility="no-hide-descendants" style={styles.progress}>
+      {Array.from({ length: total }, (_, index) => index).map((index) => (
+        <View key={index} style={styles.bar}>
+          <MotionView
+            style={[
+              styles.fill,
+              { transform: [{ scaleX: index < step ? 1 : 0 }] },
+              cssTransition(['transform'], 320, EASE_OUT)
+            ]}
+          />
+        </View>
+      ))}
+    </View>
+  )
 }
 
 /** Every step, and how each stands. */
@@ -97,6 +125,26 @@ export function MobileBotCardSteps({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  progress: {
+    flexDirection: 'row',
+    gap: 3,
+    marginTop: spacing.md + spacing.xxs,
+    marginBottom: spacing.sm,
+    marginHorizontal: CHAT_CARD_INSET
+  },
+  bar: {
+    flex: 1,
+    height: 3,
+    borderRadius: radii.pill,
+    backgroundColor: colors.translucentFill,
+    overflow: 'hidden'
+  },
+  fill: {
+    flex: 1,
+    borderRadius: radii.pill,
+    backgroundColor: colors.textPrimary,
+    transformOrigin: 'left'
+  },
   step: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xsm },
   mark: { width: 16, alignItems: 'center', justifyContent: 'center' },
   asks: {

@@ -1,30 +1,12 @@
-import type { ComposerModel } from '../composer-model'
-
-type MultipleCreateResetInput = Pick<
-  ComposerModel,
-  | 'handleClearSmartNameSelection'
-  | 'lastAutoNameRef'
-  | 'nameInputRef'
-  | 'setAgentPrompt'
-  | 'setAttachmentPaths'
-  | 'setCreateError'
-  | 'setName'
-  | 'setNote'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 
-export function useMultipleCreateReset(input: MultipleCreateResetInput) {
-  const {
-    handleClearSmartNameSelection,
-    lastAutoNameRef,
-    nameInputRef,
-    setAgentPrompt,
-    setAttachmentPaths,
-    setCreateError,
-    setName,
-    setNote
-  } = input
+export function useMultipleCreateReset(
+  groups: Pick<ComposerGroups, 'sourceContextState' | 'asyncComposerState' | 'issueSourceActions'>
+) {
+  const { setAgentPrompt, setAttachmentPaths, setName, setNote } = groups.sourceContextState
+  const { lastAutoNameRef, nameInputRef, setCreateError } = groups.asyncComposerState
+  const { handleClearSmartNameSelection } = groups.issueSourceActions
   const resetForNextCreate = useCallback(() => {
     // Clear the checkout source too, so a PR's resolved SHA cannot become the next selection.
     handleClearSmartNameSelection()

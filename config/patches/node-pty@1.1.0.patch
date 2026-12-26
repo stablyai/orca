@@ -709,7 +709,7 @@ index c53e086b4968d6fb0bf601ace3a813809433fedb..7b5d219c2188df0eaaf9ff7b2aff7ef8
  
  interface IConptyProcess {
 diff --git a/src/unix/pty.cc b/src/unix/pty.cc
-index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c742bc0629 100644
+index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..181196b48f6258afe02f9a44d4f9803a9bf1dc19 100644
 --- a/src/unix/pty.cc
 +++ b/src/unix/pty.cc
 @@ -23,8 +23,11 @@
@@ -1510,7 +1510,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  }
  #endif
  
-@@ -788,11 +1338,201 @@ done:
+@@ -788,11 +1338,220 @@ done:
   * Init
   */
  
@@ -1696,10 +1696,29 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
 +  return env.Undefined();
 +}
 +
++#if defined(__GLIBC__)
++#include <malloc.h>
++
++/* Off the JS thread: glibc walks every arena, holding each one's lock in turn. */
++class OrcaMallocTrimWorker : public Napi::AsyncWorker {
++ public:
++  explicit OrcaMallocTrimWorker(Napi::Env env) : Napi::AsyncWorker(env) {}
++  void Execute() override { malloc_trim(0); }
++};
++
++Napi::Value OrcaTrimMalloc(const Napi::CallbackInfo& info) {
++  (new OrcaMallocTrimWorker(info.Env()))->Queue();
++  return info.Env().Undefined();
++}
++#endif
++
  Napi::Object init(Napi::Env env, Napi::Object exports) {
 +  exports.Set("foregroundProcessGroup", Napi::Function::New(env, PtyForegroundGroup));
 +  exports.Set("watchProcessExit", Napi::Function::New(env, OrcaWatchProcessExit));
 +  exports.Set("unwatchProcessExit", Napi::Function::New(env, OrcaUnwatchProcessExit));
++#if defined(__GLIBC__)
++  exports.Set("trimMalloc", Napi::Function::New(env, OrcaTrimMalloc));
++#endif
    exports.Set("fork",    Napi::Function::New(env, PtyFork));
    exports.Set("open",    Napi::Function::New(env, PtyOpen));
    exports.Set("resize",  Napi::Function::New(env, PtyResize));
@@ -2751,6 +2770,20 @@ index 7b286d3d644c26141df516929703aa6e129df4b2..f649cbc15d11f4c55889fc0d6889c0a8
    return exports;
  };
  
+diff --git a/src/win/path_util.cc b/src/win/path_util.cc
+index 764c0330cf3d4b2928c3ef35efa24fa2412d9848..72a2b42456e10a5b94f30520beadda31aad2c70e 100644
+--- a/src/win/path_util.cc
++++ b/src/win/path_util.cc
+@@ -55,7 +55,8 @@ std::wstring get_shell_path(std::wstring filename) {
+   std::wstring shellpath;
+ 
+   if (file_exists(filename)) {
+-    return shellpath;
++    // Orca: return the cwd match instead of an empty path (microsoft/node-pty#1006).
++    return filename;
+   }
+ 
+   wchar_t* buffer_ = new wchar_t[MAX_ENV];
 diff --git a/src/windowsConoutConnection.ts b/src/windowsConoutConnection.ts
 index fa2d62de1b6e252b07892afb87e358fb446e7b7f..7f6fb8b41c607b551b81b0ecd61a641aa6f4ffa7 100644
 --- a/src/windowsConoutConnection.ts

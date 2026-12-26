@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
@@ -9,9 +8,10 @@ import type { AutomationPrecheckResult } from '../../../shared/automations/histo
 import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../../shared/automations/launch/automation-precheck'
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
+import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { applyHostHookOrcaCliEnv } from '../../workspace-hooks/hook-orca-cli-env'
 import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
 import {
   decodeShellOutputTail,
@@ -29,10 +29,7 @@ type AutomationPrecheckExecutionTarget =
       connectionId: string
     }
 
-type TailBuffer = {
-  content: string
-  truncated: boolean
-}
+type TailBuffer = { content: string; truncated: boolean }
 
 function appendTail(buffer: TailBuffer, chunk: string): TailBuffer {
   const content = `${buffer.content}${chunk}`
@@ -102,42 +99,32 @@ export function failedPrecheckResult(
 }
 
 export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
-  const pid = child.pid
   // An exited root's pid may be reused before close; only the handle kill is safe then.
-  if (
-    !pid ||
-    childProcessHasExited(child) ||
-    !admitSelfInitiatedTreeKill({
-      pid,
-      site: 'automation-precheck-timeout',
-      scope: 'win-taskkill-tree'
-    })
-  ) {
+  if (!child.pid || childProcessHasExited(child)) {
     child.kill()
     return
   }
-  try {
-    // Shell prechecks can leave descendants running after the root exits.
-    const killer = spawn(windowsSystem32Binary('taskkill.exe'), ['/pid', String(pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    killer.on('error', () => child.kill())
-    killer.unref()
-  } catch {
-    child.kill()
-  }
+  // Shell prechecks can leave descendants running after the root exits.
+  void terminateWindowsProcessTree(child.pid, {
+    site: 'automation-precheck-timeout',
+    timeoutMs: 30_000
+  }).then((ended) => {
+    if (!ended) {
+      child.kill()
+    }
+  })
 }
 
 async function runLocalPrecheck(
   precheck: AutomationPrecheck,
-  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
+  env?: Readonly<Record<string, string>>
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
   try {
     const runner = await resolveHookCommand(precheck.command, { failFast: false })
     try {
-      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt)
+      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt, env)
     } finally {
       await runner.cleanup?.()
     }
@@ -150,7 +137,8 @@ function spawnLocalPrecheck(
   precheck: AutomationPrecheck,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
   command: string,
-  startedAt: number
+  startedAt: number,
+  env?: Readonly<Record<string, string>>
 ): Promise<AutomationPrecheckResult> {
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
@@ -160,12 +148,14 @@ function spawnLocalPrecheck(
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
 
+    const childEnv = { ...process.env, ...env }
+    applyHostHookOrcaCliEnv(childEnv)
     const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
       // Nothing writes precheck input; an open stdin pipe hangs commands that read to EOF.
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: process.env,
+      env: childEnv,
       shell: true,
       windowsHide: true
     })
@@ -242,16 +232,17 @@ function runSshChannelPrecheck(args: {
     const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     let exitCode: number | null = null
-    let timedOut = false
     let settled = false
 
-    const settle = (exitCode: number | null, error: string | null): void => {
+    const settle = (exitCode: number | null, error: string | null, timedOut = false): void => {
       if (settled) {
         return
       }
       settled = true
       clearTimeout(timeout)
       signal?.removeEventListener('abort', onAbort)
+      channel.off('data', stdout.write)
+      channel.stderr.off('data', stderr.write)
       resolve(
         createPrecheckResult({
           precheck,
@@ -270,7 +261,8 @@ function runSshChannelPrecheck(args: {
       channel.close()
     }
     const timeout = setTimeout(() => {
-      timedOut = true
+      // A stalled SSH peer may never acknowledge the close.
+      settle(null, `Precheck timed out after ${precheck.timeoutSeconds}s.`, true)
       channel.close()
     }, timeoutMs)
 
@@ -286,7 +278,7 @@ function runSshChannelPrecheck(args: {
       if (typeof code === 'number') {
         exitCode = code
       }
-      settle(exitCode, timedOut ? `Precheck timed out after ${precheck.timeoutSeconds}s.` : null)
+      settle(exitCode, null)
     })
     if (signal?.aborted) {
       onAbort()
@@ -320,10 +312,12 @@ async function runSshPrecheck(
 export async function runAutomationPrecheck(args: {
   precheck: AutomationPrecheck
   target: AutomationPrecheckExecutionTarget
+  /** Extra process env for local prechecks (e.g. bot chat identity for `orca slack`). */
+  env?: Readonly<Record<string, string>>
   signal?: AbortSignal
 }): Promise<AutomationPrecheckResult> {
   if (args.target.type === 'ssh') {
     return await runSshPrecheck(args.precheck, args.target, args.signal)
   }
-  return await runLocalPrecheck(args.precheck, args.target)
+  return await runLocalPrecheck(args.precheck, args.target, args.env)
 }

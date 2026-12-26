@@ -5,13 +5,17 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
-import type { MobileNativeChatSavedTargetSelection } from './mobile-native-chat-saved-drafts'
+import type {
+  MobileNativeChatSavedTargetSelection,
+  MobileNativeChatUnconfirmedPost
+} from './mobile-native-chat-saved-drafts'
 import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
 export { MobileNativeChatDraftDestination }
 import type {
   MobileDictationAnchor,
   MobileDictationPreview
 } from '../../../../dictation/mobile-dictation-text-insertion'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 export type MobileNativeChatDraftInputs = {
   images: readonly PendingNativeChatImage[]
@@ -20,6 +24,7 @@ export type MobileNativeChatDraftInputs = {
   pending?: number
   targetSelection?: MobileNativeChatSavedTargetSelection
   targetSelectionTouched?: true
+  unconfirmedPost?: MobileNativeChatUnconfirmedPost
 }
 const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()
@@ -32,6 +37,10 @@ export function mobileNativeChatDraftDestination(scope: string): MobileNativeCha
     destinations.set(scope, destination)
   }
   return destination
+}
+/** Whether anything was written or sent from this scope since the page opened. */
+export function hasMobileNativeChatDraftDestination(scope: string): boolean {
+  return destinations.has(scope)
 }
 export function readMobileNativeChatDraftInputs(scope: string | null): MobileNativeChatDraftInputs {
   return scope ? (drafts.get(scope) ?? empty) : empty
@@ -135,6 +144,8 @@ export function closeMobileNativeChatEditInputs(
   const target = typeof to === 'string' ? mobileNativeChatDraftDestination(to) : to
   if (target?.active) {
     updateMobileNativeChatDraftInputs(target, (current) => ({
+      ...input,
+      ...current,
       images: [
         ...current.images,
         ...input.images.filter(
@@ -219,14 +230,7 @@ export function captureMobileNativeChatTextDestination():
 }
 
 const focusedComposerScopes = new Set<string>()
-const composerFocusListeners = new Set<() => void>()
-
-function subscribeComposerFocus(listener: () => void): () => void {
-  composerFocusListeners.add(listener)
-  return () => {
-    composerFocusListeners.delete(listener)
-  }
-}
+const composerFocusListeners = createListenerSet()
 
 export function setMobileComposerFocused(scope: string | null | undefined, focused: boolean): void {
   if (!scope || focusedComposerScopes.has(scope) === focused) {
@@ -237,12 +241,12 @@ export function setMobileComposerFocused(scope: string | null | undefined, focus
   } else {
     focusedComposerScopes.delete(scope)
   }
-  composerFocusListeners.forEach((listener) => listener())
+  composerFocusListeners.notify()
 }
 
 export function useMobileComposerFocused(scope: string | null | undefined): boolean {
   const read = (): boolean => (scope ? focusedComposerScopes.has(scope) : false)
-  return useSyncExternalStore(subscribeComposerFocus, read, read)
+  return useSyncExternalStore(composerFocusListeners.subscribe, read, read)
 }
 
 /** Tracks live composer focus (separate from dictation's sticky destination) and clears on hide/unmount. */

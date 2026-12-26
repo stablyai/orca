@@ -1,5 +1,6 @@
 import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 // Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
 
@@ -253,7 +254,7 @@ export function paletteForScheme(scheme: MobileColorScheme): MobilePalette {
 }
 
 let currentScheme: MobileColorScheme = 'dark'
-const schemeListeners = new Set<() => void>()
+const schemeListeners = createListenerSet()
 
 export function getMobileColorScheme(): MobileColorScheme {
   return currentScheme
@@ -269,17 +270,10 @@ export function applyMobileColorScheme(scheme: MobileColorScheme): void {
     return
   }
   currentScheme = scheme
-  for (const listener of schemeListeners) {
-    listener()
-  }
+  schemeListeners.notify()
 }
 
-export function subscribeMobileColorScheme(listener: () => void): () => void {
-  schemeListeners.add(listener)
-  return () => {
-    schemeListeners.delete(listener)
-  }
-}
+export const subscribeMobileColorScheme = schemeListeners.subscribe
 
 export const spacing = {
   /** Between quiet lines that read as one list (item lines in a chat). */

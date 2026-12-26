@@ -11,6 +11,7 @@ import {
 import {
   agentModelCatalogEntryIsStale,
   agentModelCatalogEntryIsVerified,
+  claudePartialAttemptHeld,
   invalidateAgentModelCatalogVerification,
   recordAgentModelCatalogListingFailure,
   recordAgentModelCatalogProbeFailure
@@ -176,6 +177,12 @@ export class AgentModelCatalogStore {
         retireAgentModelCatalogListing(this.refreshes, this.listingWaiters, fingerprint, flight)
       }
     }
+    // The next Claude check may be another account's, so it replaces these lists even signed out.
+    for (const entry of agent === 'claude' ? this.entries.values() : []) {
+      if (entry.agent === agent) {
+        invalidateAgentModelCatalogVerification(this.lifetimeState(), entry.fingerprint)
+      }
+    }
   }
 
   expireLaunchScopes(affected: (agent: string) => boolean = () => true): void {
@@ -284,6 +291,7 @@ export class AgentModelCatalogStore {
       budget,
       refreshes: this.refreshes,
       listingWaiters: this.listingWaiters,
+      hydrateStamp: (stamp) => this.inputs.hydrateStamp(fingerprint, stamp),
       failed: (error) =>
         recordAgentModelCatalogListingFailure(this.lifetimeState(), fingerprint, agent, error),
       writeSuccess: (...args) => this.writeSuccess(...args)
@@ -326,14 +334,11 @@ export class AgentModelCatalogStore {
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
-  heldReasonDue(fingerprint: string): boolean {
-    return this.failures.unavailableDue(fingerprint)
-  }
-
   probeDue(fingerprint: string): boolean {
     return (
-      this.shouldRefresh(fingerprint) ||
-      (!this.isListing(fingerprint) && this.heldReasonDue(fingerprint))
+      !claudePartialAttemptHeld(this.partialAttempts, fingerprint, this.now()) &&
+      (this.shouldRefresh(fingerprint) ||
+        (!this.isListing(fingerprint) && this.failures.unavailableDue(fingerprint)))
     )
   }
 

@@ -1,32 +1,49 @@
-// Per-tab diffing for incremental desktop-only overlay patches on pure-client paired servers (M1, S3).
+// Per-tab diffing for incremental desktop-only overlay patches on pure-client paired servers.
 
 import type { AppState } from '@/store/types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopBrowserTabMeta,
-  type PureClientDesktopOverlayPatch
+  type PureClientDesktopOverlayPatch,
+  type PureClientDraft,
+  type PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
+import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
+import {
+  drawsServerWorkspaceFrames,
+  frameDrawnServerWorkspaceIds
+} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+import { heldDraftEntries, type DraftState } from './held-draft-entries'
 import { areDesktopPages } from './desktop-own-browser-tab'
 
-export type TrackedDraft = { readonly draft: string; readonly entry: PersistedOpenFile }
+export type TrackedDraft = {
+  readonly draft: string
+  readonly entry: PureClientDraft
+  /** An open tab holds the text, not only the stranded ones. */
+  readonly inTab: boolean
+}
 export type TrackedPages = {
   readonly pagesRef: readonly BrowserPage[]
   readonly handlesRef: AppState['remoteBrowserPageHandlesByPageId']
   readonly annotationsRef: AppState['browserAnnotationsByPageId']
 }
 
-function sameDraftMeta(a: PersistedOpenFile, b: PersistedOpenFile): boolean {
+function sameDraftMeta(a: PureClientDraft, b: PureClientDraft): boolean {
   return (
+    a.waiting === b.waiting &&
     a.filePath === b.filePath &&
     a.relativePath === b.relativePath &&
     a.worktreeId === b.worktreeId &&
     a.language === b.language &&
     a.isPreview === b.isPreview &&
-    a.lastKnownDiskSignature === b.lastKnownDiskSignature
+    a.lastKnownDiskSignature === b.lastKnownDiskSignature &&
+    structuralValuesEqual(a.strandedDrafts, b.strandedDrafts)
   )
 }
 
@@ -41,66 +58,110 @@ function sameTabMeta(
   )
 }
 
+/** Workspaces with sent content that left this window whole, not to another window; closing its last tab leaves the workspace. */
+export function goneWorkspaces(
+  state: Pick<AppState, 'groupsByWorktree'>,
+  environmentId: string,
+  sentDrafts: ReadonlyMap<string, TrackedDraft>,
+  sentPages: ReadonlyMap<string, TrackedPages>
+): string[] {
+  const sent = new Set([
+    ...[...sentDrafts.values()].flatMap(({ entry, inTab }) => (inTab ? [entry.worktreeId] : [])),
+    ...[...sentPages.values()].flatMap(({ pagesRef }) => pagesRef[0]?.worktreeId ?? [])
+  ])
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  return [...sent].filter(
+    (key) =>
+      !drawsServerWorkspaceFrames(state.groupsByWorktree, environmentId, key) &&
+      isWorkspaceOwnedByThisWindow(key, hostId)
+  )
+}
+
+/** What main still has to forget of `recovered`, whose texts other tabs hold now. */
+export function recoveredDraftPatches(
+  state: DraftState,
+  recovered: readonly PersistedOpenFile[]
+): Map<string, PureClientDesktopOverlayPatch> {
+  const patches = new Map<string, PureClientDesktopOverlayPatch>()
+  const environmentIds = new Set(recovered.flatMap((file) => file.runtimeEnvironmentId ?? []))
+  for (const environmentId of environmentIds) {
+    const { drafts } = heldDraftEntries(state, environmentId)
+    const draftsSet: Record<string, PureClientDraft> = {}
+    const draftsRemove: string[] = []
+    const draftsRecovered: Record<string, string[]> = {}
+    for (const file of recovered) {
+      if (file.runtimeEnvironmentId !== environmentId) {
+        continue
+      }
+      const key = pureClientDraftTabKey(file.worktreeId, file.filePath)
+      if (file.dirtyDraftContent !== undefined) {
+        ;(draftsRecovered[key] ??= []).push(file.dirtyDraftContent)
+      }
+      const held = drafts.get(key)
+      if (held) {
+        draftsSet[key] = held
+      } else {
+        draftsRemove.push(key)
+      }
+    }
+    patches.set(environmentId, {
+      draftsSet,
+      draftsRemove,
+      draftsEnded: draftsRemove,
+      draftsRecovered
+    })
+  }
+  return patches
+}
+
 export function diffDraftOverlayEntries(
-  state: AppState,
+  state: DraftState,
   environmentId: string,
   sentDrafts: Map<string, TrackedDraft>,
-  isInitialSync: boolean
-): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove'> {
-  const draftsSet: Record<string, PersistedOpenFile> = {}
+  forgetsCleanFile: (tabKey: string) => boolean,
+  ended: ReadonlySet<string>,
+  started: Set<string>
+): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
+  const draftsSet: Record<string, PureClientDraft> = {}
   const draftsRemove: string[] = []
-  const activeDirtyKeys = new Set<string>()
-  const cleanKeysOnInit: string[] = []
-  for (const file of state.openFiles) {
-    if (
-      file.mode !== 'edit' ||
-      file.runtimeEnvironmentId !== environmentId ||
-      file.readOnly === true
-    ) {
-      continue
-    }
-    const tabKey = pureClientDraftTabKey(file.worktreeId, file.filePath)
-    const draft = file.isDirty ? state.editorDrafts[file.id] : undefined
-    if (draft === undefined) {
-      if (isInitialSync) {
-        cleanKeysOnInit.push(tabKey)
-      }
-      continue
-    }
-    activeDirtyKeys.add(tabKey)
+  const { drafts, cleanKeys, tabKeys } = heldDraftEntries(state, environmentId)
+  for (const [tabKey, entry] of drafts) {
+    const draft = entry.dirtyDraftContent ?? ''
     const prev = sentDrafts.get(tabKey)
-    const entry: PersistedOpenFile = {
-      filePath: file.filePath,
-      relativePath: file.relativePath,
-      worktreeId: file.worktreeId,
-      language: file.language,
-      ...(file.isPreview ? { isPreview: true } : {}),
-      runtimeEnvironmentId: environmentId,
-      dirtyDraftContent: draft,
-      ...(file.lastKnownDiskSignature
-        ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-        : {})
-    }
     if (prev && prev.draft === draft && sameDraftMeta(prev.entry, entry)) {
       continue
     }
-    sentDrafts.set(tabKey, { draft, entry })
-    draftsSet[tabKey] = entry
+    const inTab = tabKeys.has(tabKey)
+    sentDrafts.set(tabKey, { draft, entry, inTab })
+    // The tab left with its text; those still to be recovered here are no newer copy of it.
+    const tabLeft = prev?.inTab === true && !inTab && !ended.has(tabKey)
+    if (tabLeft) {
+      draftsRemove.push(tabKey)
+    }
+    draftsSet[tabKey] = started.has(tabKey) || tabLeft ? { ...entry, startedHere: true } : entry
   }
   for (const tabKey of sentDrafts.keys()) {
-    if (!activeDirtyKeys.has(tabKey)) {
+    if (!drafts.has(tabKey)) {
       sentDrafts.delete(tabKey)
       draftsRemove.push(tabKey)
     }
   }
-  for (const tabKey of cleanKeysOnInit) {
-    if (!activeDirtyKeys.has(tabKey) && !draftsRemove.includes(tabKey)) {
+  // One that ended before it was sent may still be the text main handed this window, unless it started here.
+  for (const tabKey of [...ended, ...cleanKeys.filter(forgetsCleanFile)]) {
+    if (!drafts.has(tabKey) && !started.has(tabKey) && !draftsRemove.includes(tabKey)) {
       draftsRemove.push(tabKey)
     }
   }
+  for (const tabKey of started) {
+    if (!drafts.has(tabKey)) {
+      started.delete(tabKey)
+    }
+  }
+  const draftsEnded = draftsRemove.filter((tabKey) => ended.has(tabKey))
   return {
     ...(Object.keys(draftsSet).length > 0 ? { draftsSet } : {}),
-    ...(draftsRemove.length > 0 ? { draftsRemove } : {})
+    ...(draftsRemove.length > 0 ? { draftsRemove } : {}),
+    ...(draftsEnded.length > 0 ? { draftsEnded } : {})
   }
 }
 
@@ -197,4 +258,40 @@ export function diffBrowserOverlayEntries(
     ...(Object.keys(browserTabMetaSet).length > 0 ? { browserTabMetaSet } : {}),
     ...(browserTabMetaRemove.length > 0 ? { browserTabMetaRemove } : {})
   }
+}
+
+/** Only workspaces this window draws: its copy of another window's workspace is stale. */
+export function diffTabSelectionEntries(
+  state: Pick<AppState, 'groupsByWorktree' | 'activeGroupIdByWorktree'>,
+  environmentId: string,
+  sentSelection: Map<string, PureClientTabSelection>
+): Pick<PureClientDesktopOverlayPatch, 'tabSelectionSet'> {
+  const drawn = frameDrawnServerWorkspaceIds(environmentId) ?? new Set<string>()
+  const tabSelectionSet: Record<string, PureClientTabSelection> = {}
+  for (const worktreeId of drawn) {
+    const activeGroupId = state.activeGroupIdByWorktree?.[worktreeId]
+    const groups: Record<string, { activeTabId: string; recentTabIds: readonly string[] }> = {}
+    for (const group of state.groupsByWorktree?.[worktreeId] ?? []) {
+      if (group.activeTabId) {
+        groups[group.id] = {
+          activeTabId: group.activeTabId,
+          recentTabIds: group.recentTabIds ?? []
+        }
+      }
+    }
+    if (Object.keys(groups).length === 0) {
+      continue
+    }
+    const selection = { ...(activeGroupId ? { activeGroupId } : {}), groups }
+    if (!structuralValuesEqual(sentSelection.get(worktreeId), selection)) {
+      sentSelection.set(worktreeId, selection)
+      tabSelectionSet[worktreeId] = selection
+    }
+  }
+  for (const worktreeId of sentSelection.keys()) {
+    if (!drawn.has(worktreeId)) {
+      sentSelection.delete(worktreeId)
+    }
+  }
+  return Object.keys(tabSelectionSet).length > 0 ? { tabSelectionSet } : {}
 }

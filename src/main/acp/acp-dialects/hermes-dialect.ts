@@ -16,7 +16,7 @@ const EXIT_CODE_LINE = '\n- **exit_code:** '
 // Hermes' own notice, never the model's words: it opens the reply of a prompt it refused.
 const NO_PROVIDER = /^(?:\u26A0\uFE0F )?Hermes is not connected to any AI provider yet\./u
 const COMPRESSION_SKIPPED =
-  /^(?:No changes from compression|Compression refused|Nothing to compress|Preview\b)/u
+  /^(?:No changes from compression|Compression refused|Compression skipped|Nothing to compress|Preview\b)/u
 const COMPRESSION_FAILED = /^(?:\u274C |\u26A0\uFE0F )?Compression (?:aborted|failed)\b/u
 // Questions and model-switch confirmations arrive as permission requests; only the person answers.
 const DECISION_REQUEST = /^(?:clarify|model-confirm)-/u

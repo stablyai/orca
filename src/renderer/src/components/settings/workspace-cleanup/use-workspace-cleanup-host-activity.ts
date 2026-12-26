@@ -6,7 +6,7 @@ import {
   runtimeTargetEnvironmentId,
   runtimeTargetForOwnerEnvironment
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { onWorkspaceCleanupRunFinished } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
+import { onWorkspaceCleanupRunFinished } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -100,7 +100,7 @@ export function useWorkspaceCleanupHostActivity(
     }
     let current = true
     const target = runtimeTargetForOwnerEnvironment(environmentId)
-    void callRuntimeRpc<WorkspaceCleanupReport>(target, 'workspaceCleanup.report', undefined, {
+    void callRuntimeRpc(target, 'workspaceCleanup.report', undefined, {
       timeoutMs: REPORT_TIMEOUT_MS
     }).then(
       (report) => {
@@ -136,7 +136,7 @@ export function useWorkspaceCleanupHostActivity(
     }
     let current = true
     const target = runtimeTargetForOwnerEnvironment(environmentId)
-    void callRuntimeRpc<WorkspaceCleanupPreview>(
+    void callRuntimeRpc(
       target,
       'workspaceCleanup.preview',
       {},

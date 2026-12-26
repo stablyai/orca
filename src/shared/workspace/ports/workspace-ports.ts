@@ -61,6 +61,8 @@ export type WorkspacePortPageProbeRequest = {
   host: string
   port: number
   protocol: 'http' | 'https'
+  expectedPid?: number
+  expectedSocketId?: string
 }
 
 export type WorkspacePortPageProbeResult =
@@ -93,6 +95,8 @@ export type WorkspacePortScanResult = {
   /** No workspace probes remain and listeners were not queried. Preserve only non-workspace rows. */
   skipped?: boolean
   unavailableReason?: string
+  /** Client-side: the request failed, not the host's scan, so the host's next reply clears the failure. */
+  requestFailed?: true
 }
 
 /** A scan of one execution host, named endpoint-relative (`local` or `ssh:<target>` as the host sees it). */

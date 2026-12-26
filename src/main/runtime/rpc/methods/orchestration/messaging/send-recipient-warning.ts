@@ -12,6 +12,7 @@ export type SendRecipientWarning = {
     | 'superseded_reply'
     | 'files_not_sent'
     | 'question_link_failed'
+    | 'pending_ask'
   recipient: string
   message: string
 }

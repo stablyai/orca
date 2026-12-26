@@ -206,11 +206,13 @@ export function applyWindowsAppPath(
   }
   if (priorDiscovery) {
     for (const [key, full] of priorDiscovery.unbudgeted) {
-      if (!unbudgetedPaths.has(key) && env[key] === priorDiscovery.fitted.get(key)) {
-        if (key !== pathKey || (!fitted && env[pathKey] === originalPath)) {
-          unbudgetedPaths.set(key, full)
-          fittedPaths.set(key, env[key] ?? '')
-        }
+      if (
+        !unbudgetedPaths.has(key) &&
+        env[key] === priorDiscovery.fitted.get(key) &&
+        (key !== pathKey || (!fitted && env[pathKey] === originalPath))
+      ) {
+        unbudgetedPaths.set(key, full)
+        fittedPaths.set(key, env[key] ?? '')
       }
     }
   }

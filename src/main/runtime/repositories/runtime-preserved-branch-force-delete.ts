@@ -25,6 +25,9 @@ export type PreservedBranchCleanupTarget = {
   hostId?: ExecutionHostId
   branchName: string
   head: string
+  cleanupId?: string
+  retiring?: boolean
+  deleting?: Promise<void>
   pushTarget?: GitPushTarget
 }
 
@@ -35,7 +38,8 @@ export async function forceDeletePreservedBranch(
   branchName: string,
   expectedHead: string,
   hostId: string | undefined,
-  deleteTarget: (worktreeId: string, hostId?: ExecutionHostId) => void
+  deleteTarget: (worktreeId: string, hostId?: ExecutionHostId) => void,
+  cleanupId?: string
 ): Promise<ForceDeleteWorktreeBranchResult> {
   const removalTarget = parseExactWorktreeIdSelector(worktreeSelector)
   const normalizedHostId = parseExecutionHostId(hostId)?.id
@@ -61,7 +65,8 @@ export async function forceDeletePreservedBranch(
     !removalTarget ||
     !target ||
     target.branchName !== branchName ||
-    target.head !== expectedHead
+    target.head !== expectedHead ||
+    (cleanupId !== undefined && cleanupId !== target.cleanupId)
   ) {
     throw new Error(notPendingMessage(branchName))
   }
@@ -88,26 +93,48 @@ export async function forceDeletePreservedBranch(
   const [{ forceDeleteLocalBranch }, { cleanupUnusedWorktreePushTargetRemote }] = await Promise.all(
     [
       import('../../git/worktrees/removal/worktree-branch-removal'),
-      import('../../ipc/worktrees/worktree-remote')
+      import('../../git/remotes/worktree-push-target-reconciliation')
     ]
   )
-  await (Object.keys(options).length > 0
-    ? forceDeleteLocalBranch(
-        repo.path,
-        target.branchName,
-        target.head,
-        (argv, cwd) => gitExecFileAsync(argv, { cwd, ...options }),
-        options
-      )
-    : forceDeleteLocalBranch(repo.path, target.branchName, target.head))
-  await cleanupUnusedWorktreePushTargetRemote(
+  const isPending = () =>
+    !target.retiring && targets.get(preservedBranchCleanupScopeKey(target)) === target
+  if (!isPending() || target.deleting) {
+    throw new Error(notPendingMessage(branchName))
+  }
+  target.deleting = forceDeleteLocalBranch(
     repo.path,
-    removalTarget.id,
-    target,
-    store,
-    options,
-    getRepoExecutionHostId(repo)
-  )
-  deleteTarget(removalTarget.id, target.hostId)
+    target.branchName,
+    target.head,
+    (argv, cwd) =>
+      gitExecFileAsync(argv, {
+        cwd,
+        ...options,
+        terminationBarrier: true,
+        ...(argv[0] === 'update-ref' && argv.includes('-d') ? { canStart: isPending } : {})
+      }),
+    options
+  ).then(async () => {
+    await cleanupUnusedWorktreePushTargetRemote(
+      repo.path,
+      removalTarget.id,
+      target,
+      store,
+      options,
+      getRepoExecutionHostId(repo)
+    )
+    if (targets.get(preservedBranchCleanupScopeKey(target)) === target) {
+      deleteTarget(removalTarget.id, target.hostId)
+    }
+  })
+  try {
+    await target.deleting
+  } catch (error) {
+    if (!isPending()) {
+      throw new Error(notPendingMessage(branchName), { cause: error })
+    }
+    throw error
+  } finally {
+    delete target.deleting
+  }
   return { deleted: true }
 }

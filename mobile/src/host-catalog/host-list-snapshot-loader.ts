@@ -6,13 +6,18 @@ import { multiGetAsyncStorage } from '../storage/async-storage-batch'
 import { seedHostInstallations } from '../host-descriptors/direct-pairing-installations'
 import { joinHostCatalogCredentials } from './host-catalog-credential-join'
 import type { HostListSnapshot } from './host-list-load-sharing'
-import { parseStoredHostProfiles, STORED_HOST_PROFILES_STORAGE_KEY } from './host-metadata-store'
+import {
+  parseStoredHostProfiles,
+  STORED_HOST_PROFILES_STORAGE_KEY,
+  withoutOtherSignIns
+} from './host-metadata-store'
 import {
   MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY,
   parseMobileRelayHostOverlays,
   partitionMobileRelayHostRoutingState,
   waitForMobileRelayOverlayMutations
 } from './mobile-relay-host-overlay-store'
+import { seedUserDisconnectedHosts } from './host-user-disconnect'
 
 const orphanedRelayCleanupsInFlight = new Set<string>()
 
@@ -66,6 +71,7 @@ export async function loadHostListSnapshotData(args: {
   if (!storedHosts) {
     return { catalog: [], profiles: [] }
   }
+  seedUserDisconnectedHosts(storedHosts)
   const overlayState = partitionMobileRelayHostRoutingState(
     overlays,
     new Set(storedHosts.map(({ id }) => id))
@@ -103,5 +109,6 @@ export async function loadHostListSnapshotData(args: {
   if (readRevision === args.getRevision()) {
     seedHostInstallations(joined.profiles)
   }
-  return joined
+  const catalog = await withoutOtherSignIns(joined.catalog)
+  return { catalog, profiles: catalog.flatMap(({ profile }) => profile ?? []) }
 }

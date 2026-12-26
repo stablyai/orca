@@ -55,7 +55,7 @@ export async function listRegisteredWorktreeCatalog(
 ): Promise<GitWorktreeInfo[]> {
   return annotateSparseCheckoutStatus(
     repoPath,
-    await listRegisteredWorktreeGraph(repoPath, options, fresh),
+    await listRegisteredWorktreeGraph(repoPath, { ...options, keepDistrosStopped: true }, fresh),
     options
   )
 }

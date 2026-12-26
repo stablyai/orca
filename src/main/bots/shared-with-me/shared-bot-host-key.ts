@@ -33,6 +33,7 @@ export function sharedHostOfEntry(
     },
     relay: {
       entry: () => store.get(shareId),
+      noteRenewed: (at) => store.noteRenewed(shareId, at),
       // Only the link's own fields change here; the rest of the entry is read fresh.
       save: (next) => {
         const current = store.get(shareId)
@@ -84,7 +85,7 @@ export function hasRelayCredential(entry: SharedBotHostEntry | undefined, now: n
 /** The kept shares as the paired path reads them: those `listed` still, once `ready` loaded them. */
 export function keptSharedHostRegistry(
   store: SharedBotHostStore,
-  listed: () => readonly SharedBotHostEntry[],
+  listed: (among?: readonly SharedBotHostEntry[]) => readonly SharedBotHostEntry[],
   ready: () => Promise<void>,
   /** Off, no kept share is reached (`teamSharingOn`). */
   on: () => boolean = () => true
@@ -94,7 +95,9 @@ export function keptSharedHostRegistry(
       if (!on()) {
         return null
       }
-      const entry = listed().find((kept) => kept.environmentId === environmentId)
+      const named = (kept: SharedBotHostEntry): boolean => kept.environmentId === environmentId
+      // Checks only this id's share: a full list asks here once per share.
+      const entry = listed(store.list().filter(named)).find(named)
       return entry ? sharedHostOfEntry(store, entry) : sharedHostViewOf(store, environmentId)
     },
     // Those whose host has made its offer, as `host` answers them; none while off.

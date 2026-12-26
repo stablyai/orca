@@ -128,20 +128,3 @@ export function createActivityThreadSearchMatcher(
   const composedQuery = toComposedSearchQuery(trimmedQuery)
   return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
 }
-
-export function activityThreadMatchesSearchQuery({
-  thread,
-  searchQuery
-}: {
-  thread: AgentPaneThread
-  searchQuery: string
-}): boolean {
-  if (isActivitySearchQueryTooLarge(searchQuery)) {
-    return false
-  }
-  const trimmedQuery = searchQuery.trim()
-  if (!trimmedQuery) {
-    return true
-  }
-  return includesComposedSearchText(threadSearchText(thread), toComposedSearchQuery(trimmedQuery))
-}

@@ -67,7 +67,10 @@ function PetInWindow({ petId, customPet, size, baseAnimation }: PetWindowPresent
       ref={frameRef}
       style={{ width: 'fit-content', marginTop: PET_WINDOW_BOB_PX }}
       onPointerDownCapture={(event) => {
-        grabbedRef.current = { x: Math.round(event.clientX), y: Math.round(event.clientY) }
+        // A second finger must not move the grab point of the drag already under way.
+        if (event.button === 0 && !dragging) {
+          grabbedRef.current = { x: Math.round(event.clientX), y: Math.round(event.clientY) }
+        }
       }}
       onContextMenu={(event) => {
         event.preventDefault()

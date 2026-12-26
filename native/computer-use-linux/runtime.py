@@ -1557,7 +1557,7 @@ def handshake_response():
         "supports": {
             "apps": {"list": True, "bundleIds": False, "pids": True},
             "windows": {"list": True, "targetById": False, "targetByIndex": True, "focus": False, "moveResize": False},
-            "observation": {"screenshot": has_screenshot, "annotatedScreenshot": False, "elementFrames": True, "ocr": False, "disabledState": True},
+            "observation": {"screenshot": has_screenshot, "annotatedScreenshot": False, "elementFrames": False, "ocr": False, "disabledState": True},
             "actions": {
                 "click": True,
                 "typeText": True,

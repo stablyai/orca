@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { BOT_MCP_APPS, botMcpAppUrlTag } from '../../../../../shared/bots/bot-mcp-apps'
+import { BOT_MCP_APPS, botMcpAppUrlTag } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppRow } from './BotAppRow'
 import { ManageButton } from './BotAppsRows'

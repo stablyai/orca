@@ -35,8 +35,6 @@ export async function prepareCodexPinnedLaunchHome(
       await reconcileCodexHooksForLaunch()
     } else if (enabled) {
       await codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
-    } else if (readAgentHookAdmissionPhase(settings) === null) {
-      await codexHookService.refreshRuntimeUserHooksForLaunchPrep(home)
     } else {
       const homes = { runtimeHomePath: home, systemHomePath }
       let mirrored: boolean | undefined
@@ -56,7 +54,7 @@ export async function prepareCodexPinnedLaunchHome(
           run: () => (mirrored ??= syncSystemConfigIntoManagedCodexHome(homes)),
           complete: () => {}
         },
-        true
+        readAgentHookAdmissionPhase(settings) === 'waiting'
       )
     }
   } catch (error) {

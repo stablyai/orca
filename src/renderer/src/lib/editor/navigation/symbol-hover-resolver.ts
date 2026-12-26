@@ -1,7 +1,8 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
-import { extractPrecedingDocComment, MAX_DOC_COMMENT_LINES } from './hover-doc-comment'
+import { extractPrecedingDocComment } from './hover-doc-comment'
+import { countOpenParens } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
-import { resolveGrammarForFile } from './language-grammar-registry'
+import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
 import {
   resolveSymbolDefinitions,
   type DefinitionSearchHost,
@@ -24,64 +25,43 @@ export type SymbolHoverPreview = {
 
 const MAX_SIGNATURE_LINES = 6
 const MAX_SIGNATURE_CHARS = 600
-const MAX_LINE_WINDOW_BEFORE = MAX_DOC_COMMENT_LINES + 6
-
-/** Slices only the small window of lines around `line` (1-based) without splitting the entire file. */
-function extractLineWindow(
-  sourceText: string,
-  targetLine: number
-): { lines: string[]; targetIdx: number } | null {
-  if (targetLine < 1) {
-    return null
-  }
-  const startLine = Math.max(1, targetLine - MAX_LINE_WINDOW_BEFORE)
-  const endLine = targetLine + MAX_SIGNATURE_LINES - 1
-  const lines: string[] = []
-  let currentLine = 1
-  let pos = 0
-
-  while (pos <= sourceText.length && currentLine <= endLine) {
-    const nextLf = sourceText.indexOf('\n', pos)
-    const lineEnd = nextLf === -1 ? sourceText.length : nextLf
-    if (currentLine >= startLine) {
-      const raw = sourceText.slice(pos, lineEnd)
-      lines.push(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
-    }
-    if (nextLf === -1) {
-      break
-    }
-    pos = nextLf + 1
-    currentLine += 1
-  }
-
-  const targetIdx = targetLine - startLine
-  if (targetIdx < 0 || targetIdx >= lines.length) {
-    return null
-  }
-  return { lines, targetIdx }
-}
+// Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
+const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
+  'python',
+  'ruby',
+  'bash',
+  'php'
+])
 
 /** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
 export function extractDeclarationSnippet(
   sourceText: string,
   line: number,
-  hashComments = true
+  family: LanguageFamilyId = 'ecmascript'
 ): { signature: string; docComment: string | null } | null {
-  const windowData = extractLineWindow(sourceText, line)
-  if (!windowData) {
+  if (line < 1) {
     return null
   }
-  const { lines, targetIdx: startIdx } = windowData
+  let declarationStart = 0
+  for (let i = 1; i < line; i++) {
+    const lf = sourceText.indexOf('\n', declarationStart)
+    if (lf === -1) {
+      return null
+    }
+    declarationStart = lf + 1
+  }
 
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
-  let openParens = 0
-  let seenParen = false
   let totalChars = 0
 
-  for (let i = startIdx; i < Math.min(lines.length, startIdx + MAX_SIGNATURE_LINES); i += 1) {
-    const trimmed = lines[i].trimEnd()
-    if (i > startIdx && trimmed.trim() === '') {
+  let pos = declarationStart
+  for (let i = 0; i < MAX_SIGNATURE_LINES && pos <= sourceText.length; i += 1) {
+    const lf = sourceText.indexOf('\n', pos)
+    const end = lf === -1 ? sourceText.length : lf
+    const trimmed = sourceText.slice(pos, end).trimEnd()
+    pos = end + 1
+    if (i > 0 && trimmed.trim() === '') {
       break
     }
     const remaining = MAX_SIGNATURE_CHARS - totalChars
@@ -92,27 +72,18 @@ export function extractDeclarationSnippet(
     sigLines.push(bounded)
     totalChars += bounded.length
 
-    for (const ch of bounded) {
-      if (ch === '(') {
-        openParens += 1
-        seenParen = true
-      } else if (ch === ')') {
-        openParens = Math.max(0, openParens - 1)
-      }
-    }
-
     const continuesNextLine =
       bounded.endsWith('(') ||
       bounded.endsWith(',') ||
       bounded.endsWith('=') ||
       bounded.endsWith('|')
     const closesHeader =
-      (!seenParen || openParens === 0) &&
+      countOpenParens(sigLines.join('\n'), family) === 0 &&
       (bounded.endsWith('{') ||
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
         bounded.endsWith('=>') ||
-        (i === startIdx && !continuesNextLine))
+        (i === 0 && !continuesNextLine))
 
     if (closesHeader || totalChars >= MAX_SIGNATURE_CHARS) {
       break
@@ -127,7 +98,12 @@ export function extractDeclarationSnippet(
     return null
   }
 
-  const docComment = extractPrecedingDocComment(lines, startIdx, hashComments)
+  const docComment = extractPrecedingDocComment(
+    sourceText,
+    declarationStart,
+    HASH_COMMENT_FAMILIES.has(family),
+    family
+  )
   return { signature: dedentedSig, docComment }
 }
 
@@ -234,10 +210,8 @@ export async function resolveSymbolHoverPreview(
     return null
   }
 
-  // Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
   const targetFamily = (resolveGrammarForFile(primary.relativePath) ?? grammar).family
-  const hashComments = ['python', 'ruby', 'bash', 'php'].includes(targetFamily)
-  const snippet = extractDeclarationSnippet(targetText, primary.line, hashComments)
+  const snippet = extractDeclarationSnippet(targetText, primary.line, targetFamily)
   if (!snippet) {
     return null
   }

@@ -31,7 +31,7 @@ export function MobileHomeTabHeader(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
-    <NavBarButtonOnSheetContext value={true}>
+    <NavBarButtonOnSheetContext value>
       <View style={styles.chrome}>
         <View style={styles.row}>
           {props.title === undefined ? null : (

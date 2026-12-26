@@ -1,7 +1,26 @@
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneStreamAdmission } from '../pane-session-field-groups'
 
-export function bindRendererOrderedSequence(session: ConnectPanePtySession): void {
+export type RendererOrderedSequence = {
+  rendererOrderedPtyId: string | null
+  rendererOrderedSeq: number | null
+  rendererChannelSeqPtyId: string | null
+  rendererChannelSeq: number | null
+  resetRendererOrderedSeqForPtyExit: (exitedPtyId: string) => void
+  recordRendererOrderedSeq: (meta?: Pick<PtyDataMeta, 'seq'>) => void
+  observeRendererOrderedSeqRegression: (meta: PtyDataMeta | undefined) => void
+  getHiddenRendererDataAfterOrderedSeq: (
+    data: string,
+    meta: PtyDataMeta | undefined
+  ) => string | null
+}
+
+type RendererOrderedSequenceSession = RendererOrderedSequence &
+  PaneStreamAdmission &
+  Pick<ConnectPanePtySession, 'transport' | 'restoredSnapshot' | 'getChunkDataAfterSnapshot'>
+
+export function bindRendererOrderedSequence(session: RendererOrderedSequenceSession): void {
   session.recordRendererOrderedSeq = function (meta?: Pick<PtyDataMeta, 'seq'>): void {
     if (typeof meta?.seq !== 'number') {
       return
@@ -20,8 +39,8 @@ export function bindRendererOrderedSequence(session: ConnectPanePtySession): voi
 
   session.resetRendererOrderedSeqForPtyExit = (exitedPtyId: string): void => {
     // Why: an exit ends this ptyId's seq domain; a revived id restarts main's counter, so both seq high-water marks (ordered + restored baseline) must reset here or they drop revived bytes as duplicates.
-    if (session.restoredSnapshotBaselinePtyId === exitedPtyId) {
-      session.clearRestoredSnapshotBaseline()
+    if (session.restoredSnapshot.belongsTo(exitedPtyId)) {
+      session.restoredSnapshot.clear()
     }
     if (session.rendererOrderedPtyId === exitedPtyId) {
       session.rendererOrderedPtyId = null

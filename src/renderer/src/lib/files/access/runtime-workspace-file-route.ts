@@ -1,14 +1,20 @@
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
 import { findRuntimeWorkspaceFileOwner } from '../../../../../shared/file-access/runtime-workspace-file-owner'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
+import type { workspaceOwnerKeys } from '../../workspace/ownership/worktree-runtime-owner-state'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getExecutionHostIdForWorktree } from '../../workspace/ownership/worktree-runtime-owner'
-import { runtimeEnvironmentIdUnlessTwin } from '../../workspace/ownership/resolve-owner'
+import {
+  resolveOwner,
+  runtimeEnvironmentIdUnlessTwin
+} from '../../workspace/ownership/resolve-owner'
 import { resolveExplicitWorktreeOperationRouteResult } from '../../workspace/ownership/worktree-operation-catalog-route'
 import {
   selectFolderWorkspaces,
@@ -21,8 +27,10 @@ export type RuntimeWorkspaceFileRoute = {
   executionHostId: ExecutionHostId
 }
 
+type WorkspaceFileRouteState = Pick<AppState, (typeof workspaceOwnerKeys)[number]>
+
 function workspaceMatchesExecutionHost(
-  state: AppState,
+  state: WorkspaceFileRouteState,
   workspaceId: string,
   executionHostId: ExecutionHostId
 ): boolean {
@@ -41,18 +49,24 @@ function workspaceMatchesExecutionHost(
 }
 
 export function findWorkspaceFileRoute(
-  state: AppState,
+  state: WorkspaceFileRouteState,
   executionHostId: ExecutionHostId,
-  absolutePath: string
+  absolutePath: string,
+  mayUse: (workspaceId: string) => boolean = () => true
 ): RuntimeWorkspaceFileRoute | null {
+  // Why the path first: it rules out nearly every workspace for less than resolving its host.
+  const mayHold = (workspaceId: string, rootPath: string): boolean =>
+    relativePathInsideRoot(rootPath, absolutePath) !== null &&
+    workspaceMatchesExecutionHost(state, workspaceId, executionHostId) &&
+    mayUse(workspaceId)
   const roots = getIndexedAllWorktrees(selectWorktreesByRepo(state)).flatMap((worktree) =>
-    workspaceMatchesExecutionHost(state, worktree.id, executionHostId)
+    mayHold(worktree.id, worktree.path)
       ? [{ workspaceId: worktree.id, rootPath: worktree.path, executionHostId }]
       : []
   )
   for (const workspace of selectFolderWorkspaces(state)) {
     const workspaceId = folderWorkspaceKey(workspace.id)
-    if (workspaceMatchesExecutionHost(state, workspaceId, executionHostId)) {
+    if (mayHold(workspaceId, workspace.folderPath)) {
       roots.push({ workspaceId, rootPath: workspace.folderPath, executionHostId })
     }
   }
@@ -64,7 +78,7 @@ export function findWorkspaceFileRoute(
 }
 
 export function findRuntimeWorkspaceFileRoute(
-  state: AppState,
+  state: WorkspaceFileRouteState,
   runtimeEnvironmentId: string,
   absolutePath: string
 ): RuntimeWorkspaceFileRoute | null {
@@ -74,4 +88,21 @@ export function findRuntimeWorkspaceFileRoute(
   }
   const executionHostId = toRuntimeExecutionHostId(ownerId)
   return findWorkspaceFileRoute(state, executionHostId, absolutePath)
+}
+
+/** The workspace on the server's own disk: one it reaches over SSH may have the same path on another machine. */
+export function findServerDiskFileRoute(
+  state: WorkspaceFileRouteState,
+  runtimeEnvironmentId: string,
+  absolutePath: string
+): RuntimeWorkspaceFileRoute | null {
+  return findWorkspaceFileRoute(
+    state,
+    toRuntimeExecutionHostId(runtimeEnvironmentId),
+    absolutePath,
+    (workspaceId) => {
+      const match = resolveOwner(state, { workspaceId })
+      return match.kind === 'resolved' && match.owner.at === LOCAL_EXECUTION_HOST_ID
+    }
+  )
 }

@@ -1,7 +1,7 @@
 // Stop atomically records its event/queued-send withdrawal without withdrawing draft text.
 // Derive pause until a later send’s turn starts or Resume; Send-now alone lifts only its own card.
 
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   isUnsettledQueuedMessage,
   type QueuedMessageRow

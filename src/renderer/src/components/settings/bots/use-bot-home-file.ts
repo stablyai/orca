@@ -7,6 +7,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { type BotHome, readBotHomeFile, writeBotHomeFile } from './bot-home-files'
 
 export type BotHomeFileWrite = 'saved' | 'changed-on-disk' | 'failed'
@@ -77,9 +78,7 @@ export function useBotHomeFile(listedHome: BotHome, relativePath: string): BotHo
         setReadError(null)
       }
     } catch (error) {
-      setReadError(
-        readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
-      )
+      setReadError(readIpcErrorDetail(error) ?? errorMessage(error))
     }
   }, [home, relativePath])
 

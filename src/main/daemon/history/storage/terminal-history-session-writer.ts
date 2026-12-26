@@ -9,7 +9,8 @@ import {
 } from './terminal-history-log'
 import {
   readTerminalHistoryMetaFromDirAsync,
-  updateTerminalHistoryProbedCwd
+  updateTerminalHistoryProbedCwd,
+  type SessionMeta
 } from './terminal-history-metadata'
 import { clearTerminalHistoryRecoveryProtectionAsync } from './terminal-history-recovery-quarantine'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
@@ -74,8 +75,8 @@ export class TerminalHistorySessionWriter {
     opts?: { pendingOutputSeq?: number }
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
     const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
-    // Preserve probed or metadata cwd until the shell sends OSC 7.
-    const effectiveCwd = snapshot.cwd ?? meta?.lastProbedCwd ?? meta?.cwd ?? null
+    // Keep the last known cwd until the shell sends OSC 7.
+    const effectiveCwd = snapshot.cwd ?? (await this.lastKnownCwd(meta))
     await this.resolveLogState()
     const generation = (this.logGeneration ?? 0) + 1
     let data: string
@@ -122,7 +123,7 @@ export class TerminalHistorySessionWriter {
     if (this.lastRecordedCwd === null) {
       const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
       if (this.lastRecordedCwd === null) {
-        this.lastRecordedCwd = meta?.lastProbedCwd ?? meta?.cwd ?? null
+        this.lastRecordedCwd = await this.lastKnownCwd(meta)
       }
     }
     if (cwd === this.lastRecordedCwd) {
@@ -130,6 +131,16 @@ export class TerminalHistorySessionWriter {
     }
     await updateTerminalHistoryProbedCwd(this.dir, cwd)
     this.lastRecordedCwd = cwd
+  }
+
+  private async lastKnownCwd(meta: SessionMeta | null): Promise<string | null> {
+    return (
+      meta?.lastProbedCwd ??
+      this.lastRecordedCwd ??
+      (await this.readCheckpointFields()).cwd ??
+      meta?.cwd ??
+      null
+    )
   }
 
   // Warm writers must extend the existing generation without clobbering its log.
@@ -173,15 +184,20 @@ export class TerminalHistorySessionWriter {
       return
     }
     this.logBytes = 0
-    this.logGeneration = (await this.readCheckpointGenerationAsync()) ?? 0
+    this.logGeneration = (await this.readCheckpointFields()).generation ?? 0
   }
 
-  private async readCheckpointGenerationAsync(): Promise<number | null> {
+  private async readCheckpointFields(): Promise<{ generation?: number; cwd?: string }> {
     try {
-      const checkpoint = JSON.parse(await fsPromises.readFile(this.checkpointPath, 'utf-8'))
-      return typeof checkpoint.generation === 'number' ? checkpoint.generation : null
+      const { generation, cwd } = JSON.parse(
+        await fsPromises.readFile(this.checkpointPath, 'utf-8')
+      )
+      return {
+        ...(typeof generation === 'number' ? { generation } : {}),
+        ...(typeof cwd === 'string' ? { cwd } : {})
+      }
     } catch {
-      return null
+      return {}
     }
   }
 }

@@ -24,6 +24,10 @@ export function restateKeptClaudeBackgroundTasks(
     // reads as unknown work and a follow-up can't send it to the background.
     ...(invocations.savedAsSubagent(task_id) ? { task_type: 'local_agent' } : {}),
     ...withLaunch(launches.get(task_id) ?? invocations.savedLaunch(task_id)),
+    // With no saved row, the replay may still bring its start, and the turn that made it.
+    ...(invocations.savedAsBackground(task_id) || invocations.savedAsSubagent(task_id)
+      ? {}
+      : { start_unsaved: true }),
     // Foreground work ends with its turn; mid-turn, only the journal knows which ran in the background.
     is_backgrounded: !turnRunning || invocations.savedAsBackground(task_id),
     status: 'running'

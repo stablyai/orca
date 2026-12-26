@@ -1,21 +1,30 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { View } from 'react-native'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
-import type { MobileSessionController } from './use-mobile-session-controller'
-import { MobileSessionContentRow } from './MobileSessionContentRow'
-import { MobileSessionHeader } from './MobileSessionHeader'
-import { MobileSessionSheets } from './MobileSessionSheets'
-import { MobileWorkerAutoCloseStrip } from './tabs/MobileWorkerAutoCloseStrip'
+import {
+  MobileSessionContentRow,
+  type MobileSessionContentRowController
+} from './MobileSessionContentRow'
+import { MobileSessionHeader, type MobileSessionHeaderController } from './MobileSessionHeader'
+import { MobileSessionSheets, type MobileSessionSheetsController } from './MobileSessionSheets'
+import {
+  MobileWorkerAutoCloseStrip,
+  type MobileWorkerAutoCloseStripController
+} from './tabs/MobileWorkerAutoCloseStrip'
 import {
   BotChatOpenContext,
   BotItemNumberOpenContext,
   BotItemOpenContext,
   BotPanelOpenContext
-} from '../bots/bot-item-open'
+} from '../bots/items/bot-item-open'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { MobileSessionSidebar } from './tabs/MobileSessionSidebar'
+import {
+  MobileSessionSidebar,
+  type MobileSessionSidebarController
+} from './tabs/MobileSessionSidebar'
 import { MobileSessionSidebarStage } from './tabs/MobileSessionSidebarStage'
 import { useMobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
@@ -26,18 +35,41 @@ import {
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 
-export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
+type MobileSessionSurfaceController = Pick<
+  MobileSessionGroups,
+  | 'route'
+  | 'workspace'
+  | 'tabState'
+  | 'selection'
+  | 'tabSwitching'
+  | 'accessorySelection'
+  | 'presentation'
+  | 'bot'
+  | 'nativeSessions'
+> &
+  MobileSessionSidebarController &
+  MobileSessionHeaderController &
+  MobileWorkerAutoCloseStripController &
+  MobileSessionContentRowController &
+  MobileSessionSheetsController
+
+export function MobileSessionSurface({
+  controller
+}: {
+  controller: MobileSessionSurfaceController
+}) {
   const styles = useThemedStyles(stylesSheet)
-  const { setMobileSessionRootRef } = controller
+  const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
-  const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller
+  const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
   const latestChatTabScope: BotChatTabScope = {
-    homeChatId: routeBot?.bot.chatSessionId,
-    sessionTabs: controller.sessionTabs,
-    activeSessionTabId: controller.activeSessionTabId,
-    switchSessionTab: controller.switchSessionTab,
-    openNativeSession: controller.openNativeSession,
-    worktreeId: controller.worktreeId
+    client: controller.connection.client,
+    routeBot,
+    sessionTabs: controller.tabState.sessionTabs,
+    activeSessionTabId: controller.tabState.activeSessionTabId,
+    switchSessionTab: controller.tabSwitching.switchSessionTab,
+    openNativeSession: controller.nativeSessions.openNativeSession,
+    worktreeId: controller.route.worktreeId
   }
   const chatTabScopeRef = useRef(latestChatTabScope)
   useEffect(() => {
@@ -58,9 +90,9 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
     }
   }, [paneRequest])
   const connectionIssue =
-    controller.presentedConnState !== 'connected' ||
-    controller.connectionEscalated ||
-    controller.showConnectionRetry
+    controller.presentation.presentedConnState !== 'connected' ||
+    controller.presentation.connectionEscalated ||
+    controller.presentation.showConnectionRetry
   const openItem = useMemo(
     () =>
       itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid, fromChat: true }) : null,
@@ -86,13 +118,15 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
     <View ref={setMobileSessionRootRef} style={styles.container}>
       <MobileSessionSidebarStage
         sidebar={sidebar}
-        cardLabel={controller.activeSessionTab?.title || controller.worktreeName}
+        cardLabel={
+          controller.selection.activeSessionTab?.title || controller.workspace.worktreeName
+        }
         panel={
           <MobileSessionSidebar
             controller={controller}
             sidebar={sidebar}
             summaries={summaries}
-            place={controller.terminalSummary}
+            place={controller.presentation.terminalSummary}
             connectionIssue={connectionIssue}
           />
         }

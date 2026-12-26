@@ -14,6 +14,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesInput } from '../../../../../../../shared/keybindings/matching-input'
+import type { PanZoomSize } from '../../../../../../../shared/document-preview/pan-zoom-view'
+import { NATIVE_CHAT_NOTES_MAX_SOURCE_PIXELS } from '../../notes/native-chat-notes-reasons'
 import type { NativeChatFileLinkContext } from '../../../links/actions/native-chat-file-link-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
 import { useNativeChatImageOriginal } from '../native-chat-image-original'
@@ -87,15 +89,22 @@ export function NativeChatImageGalleryDialog({
     undefined,
     image.validatedSrc
   )
-  const [loaded, setLoaded] = useState<{ key: string; cacheKey: string | null; src?: string }>()
+  const [loaded, setLoaded] = useState<{
+    key: string
+    cacheKey: string | null
+    src?: string
+    size?: PanZoomSize
+  }>()
   const hasDecoded = open && loaded?.key === entry.key && loaded.cacheKey === read.cacheKey
   const decodedSrc = hasDecoded ? loaded.src : undefined
   const preview = read.status === 'loading' ? decodedSrc : undefined
   const original = image.source.kind === 'url' ? image.source.url : (preview ?? read.src)
-  const { src: readable, blocked } = useNativeChatImageOriginal(
+  const { src: readySrc, blocked } = useNativeChatImageOriginal(
     original,
     decodedSrc ?? image.validatedSrc
   )
+  // A changed file keeps its last picture until the new one is inspected.
+  const readable = readySrc ?? (original && !blocked ? decodedSrc : undefined)
   // The payload that would not decode, not the image: a reread brings a new URL and another try.
   const [undecodable, setUndecodable] = useState<string | null>(null)
   const decoded = !readable || readable !== undecodable
@@ -190,9 +199,15 @@ export function NativeChatImageGalleryDialog({
   )
 
   const loading = chip(t('components.native-chat.imageGallery.loading', 'Loading image…'), false)
+  const tooLargeToAnnotate =
+    loaded?.size !== undefined &&
+    loaded.size.width * loaded.size.height > NATIVE_CHAT_NOTES_MAX_SOURCE_PIXELS
   // Notes need a pointer and a keyboard, so phones view images only, as in the message's own viewer.
   const annotate =
-    loadedOriginal && entry.annotate && !window.matchMedia('(pointer: coarse)').matches
+    loadedOriginal &&
+    entry.annotate &&
+    !tooLargeToAnnotate &&
+    !window.matchMedia('(pointer: coarse)').matches
       ? entry.annotate
       : null
   const startAnnotating = (): void => {
@@ -230,8 +245,8 @@ export function NativeChatImageGalleryDialog({
       src={src}
       imageKey={entry.key}
       onImageError={() => setUndecodable(readable ?? null)}
-      onImageLoad={() =>
-        setLoaded(src ? { key: entry.key, cacheKey: read.cacheKey, src } : undefined)
+      onImageLoad={(size) =>
+        setLoaded(src ? { key: entry.key, cacheKey: read.cacheKey, src, size } : undefined)
       }
       title={image.title}
       showTitle
@@ -308,6 +323,37 @@ export function NativeChatImageGalleryDialog({
           </p>
         </>
       }
+      leadingToolbarActions={
+        annotate ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="media-note"
+                size="sm-toolbar-responsive"
+                aria-label={annotateLabel}
+                aria-keyshortcuts="C"
+                onClick={startAnnotating}
+              >
+                <MessageSquare aria-hidden className="size-3.5" />
+                <span className="max-[601px]:hidden">{annotateLabel}</span>
+                <ShortcutKeyCombo
+                  className="max-[601px]:hidden"
+                  size="compact"
+                  keys={['C']}
+                  onFill
+                />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4} className="min-[601px]:hidden">
+              <span className="flex items-center gap-2">
+                {annotateLabel}
+                <ShortcutKeyCombo size="compact" keys={['C']} />
+              </span>
+            </TooltipContent>
+          </Tooltip>
+        ) : null
+      }
       toolbarActions={
         <>
           {loadedOriginal ? (
@@ -320,28 +366,6 @@ export function NativeChatImageGalleryDialog({
                   : { url: image.source.url }
               }
             />
-          ) : null}
-          {annotate ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={annotateLabel}
-                  aria-keyshortcuts="C"
-                  onClick={startAnnotating}
-                >
-                  <MessageSquare />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={4}>
-                <span className="flex items-center gap-2">
-                  {annotateLabel}
-                  <ShortcutKeyCombo size="compact" keys={['C']} />
-                </span>
-              </TooltipContent>
-            </Tooltip>
           ) : null}
           {image.actions ? (
             <NativeChatImageActionsMenu

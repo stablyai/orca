@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { deleteFolderWorkspaceUnlessUnsaved } from '../deletion/folder-workspace-delete'
@@ -85,9 +87,15 @@ export function runWorktreeContextMenuDeleteIntent(
   intent: WorktreeContextMenuDeleteIntent,
   onDispatched?: () => void
 ): void {
-  dispatchWorktreeContextMenuDeleteIntent(intent).then(onDispatched, (error: unknown) =>
+  dispatchWorktreeContextMenuDeleteIntent(intent).then(onDispatched, (error: unknown) => {
     console.error('[worktree-delete] failed to start delete:', error)
-  )
+    toast.error(translate('sidebar.workspaceDelete.startFailed', "Couldn't start the delete"), {
+      description: translate(
+        'sidebar.workspaceDelete.startFailedDetail',
+        'Nothing was deleted. Try again.'
+      )
+    })
+  })
 }
 
 export function deferWorktreeContextMenuDeleteIntent(

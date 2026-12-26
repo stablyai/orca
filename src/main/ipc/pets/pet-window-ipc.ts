@@ -57,13 +57,18 @@ export function registerPetWindowHandlers(
   // Every full Orca window publishes; the pet lives as long as any of them does.
   const published = new Map<WebContents, PetWindowPresentation>()
   const watched = new WeakSet<WebContents>()
+  // By id, so a read that arrives after a pet switch still gets the pet it asked for.
+  const shownCustomPets = new Map<string, CustomPet>()
 
   const publisher = (): WebContents | null => {
     const main = mainWindowWebContents()
     return main && published.has(main) ? main : ([...published.keys()].at(-1) ?? null)
   }
-  const sendAction = (action: PetWindowAction): void => {
+  /** Every action takes the pet off the desktop now, not once each Orca window has caught up. */
+  const dismiss = (action: PetWindowAction): void => {
     const target = publisher()
+    published.clear()
+    petWindow.close()
     if (target) {
       sendToSenderWindow(target, 'petWindow:action', action)
     }
@@ -76,7 +81,7 @@ export function registerPetWindowHandlers(
     },
     saveAnchor: (petWindowAnchor) =>
       void nativeSettings.requestCoreWrite({ kind: 'ui', updates: { petWindowAnchor } }),
-    onUnusable: () => sendAction('move-inside')
+    onUnusable: () => dismiss('move-inside')
   })
   const reconcile = (): void => {
     const source = publisher()
@@ -105,7 +110,11 @@ export function registerPetWindowHandlers(
       forget(sender)
       return
     }
-    published.set(sender, Presentation.parse(value))
+    const presentation = Presentation.parse(value)
+    published.set(sender, presentation)
+    if (presentation.customPet) {
+      shownCustomPets.set(presentation.customPet.id, presentation.customPet)
+    }
     if (!watched.has(sender)) {
       watched.add(sender)
       sender.once('destroyed', () => forget(sender))
@@ -117,8 +126,9 @@ export function registerPetWindowHandlers(
   ipc.handle('petWindow:getPresentation', (event) =>
     petWindow.owns(event.sender) ? petWindow.current : null
   )
-  ipc.handle('petWindow:readPet', (event) => {
-    const pet = petWindow.owns(event.sender) ? petWindow.current?.customPet : null
+  ipc.handle('petWindow:readPet', (event, id: unknown) => {
+    const pet =
+      petWindow.owns(event.sender) && typeof id === 'string' ? shownCustomPets.get(id) : null
     return pet ? readPetFile(pet.id, pet.fileName, pet.kind) : null
   })
   ipc.handle('petWindow:fit', (event, size: unknown): void => {
@@ -155,11 +165,11 @@ export function registerPetWindowHandlers(
       { type: 'separator' },
       {
         label: translateMain('native.pet.moveInside', 'Move back into Orca'),
-        click: () => sendAction('move-inside')
+        click: () => dismiss('move-inside')
       },
       {
         label: translateMain('native.pet.hide', 'Hide pet'),
-        click: () => sendAction('hide')
+        click: () => dismiss('hide')
       }
     ]).popup({ window })
   })

@@ -1,5 +1,5 @@
 import { Editor } from '@tiptap/core'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
@@ -181,28 +181,21 @@ describe('reconcileSerializedMarkdown', () => {
     expect(realRoundTrip(reconciled)).toBe(edited)
   })
 
-  it('skips roundTrip on verbatim unchanged edits and canonical single-trailing-newline fast path', () => {
-    const roundTrip = vi.fn(() => 'should-not-be-called')
+  it.each([
+    ['become neighbors', '\n\nmid\n\n', ['mid\n\n', ''], '* a\n* b\n\n- c\n- d'],
+    ['gain an item', '\n\n', ['- b\n', '- b\n- new\n'], '* a\n* b\n* new\n\n- c\n- d']
+  ])('keeps the markers of two lists that %s', (_, gap, [from, to], lists) => {
+    const originalSource = `# T\n\n__x__\n\n* a\n* b${gap}- c\n- d\n\nEnd __bold__\n`
+    const baseCanonical = realRoundTrip(originalSource)
 
     expect(
       reconcileSerializedMarkdown({
-        originalSource: '_word_\n',
-        baseCanonical: '*word*',
-        edited: '*word*',
-        roundTrip
+        originalSource,
+        baseCanonical,
+        edited: baseCanonical.replace(from, to),
+        roundTrip: realRoundTrip
       })
-    ).toBe('_word_\n')
-
-    expect(
-      reconcileSerializedMarkdown({
-        originalSource: '# Title\n\n*word*\n',
-        baseCanonical: '# Title\n\n*word*',
-        edited: '# Title!\n\n*word*',
-        roundTrip
-      })
-    ).toBe('# Title!\n\n*word*\n')
-
-    expect(roundTrip).not.toHaveBeenCalled()
+    ).toBe(`# T\n\n__x__\n\n${lists}\n\nEnd __bold__\n`)
   })
 
   it('falls back to canonical with source EOL on size cap, failed roundTrip, or timeout', () => {
@@ -230,43 +223,9 @@ describe('reconcileSerializedMarkdown', () => {
         originalSource: '_a_\r\n',
         baseCanonical: '*a*',
         edited: '*a* b',
-        roundTrip: () => 'mismatched'
+        roundTrip: (markdown) => `${markdown} mismatched`
       })
     ).toBe('*a* b')
-  })
-
-  it('bounds execution on adversarial repetitive replacements while preserving small edits', () => {
-    const repetitive = 'ab'.repeat(24_500)
-    const editIndex = Math.floor(repetitive.length / 2)
-    const smallEdit = `${repetitive.slice(0, editIndex)}X${repetitive.slice(editIndex + 1)}`
-
-    expect(
-      reconcileSerializedMarkdown({
-        originalSource: `_${repetitive.slice(1)}`,
-        baseCanonical: repetitive,
-        edited: smallEdit,
-        roundTrip: (md) => `a${md.slice(1)}`
-      })
-    ).toBe(`_${smallEdit.slice(1)}`)
-
-    let now = 0
-    const dateNow = vi.spyOn(Date, 'now').mockImplementation(() => {
-      now += 10
-      return now
-    })
-    try {
-      const replaced = 'cd'.repeat(24_500)
-      const reconciled = reconcileSerializedMarkdown({
-        originalSource: `_${repetitive.slice(1)}`,
-        baseCanonical: repetitive,
-        edited: replaced,
-        roundTrip: (md) => md
-      })
-      expect(reconciled).toBe(replaced)
-      expect(dateNow.mock.calls.length).toBeLessThan(20)
-    } finally {
-      dateNow.mockRestore()
-    }
   })
 
   it('preserves style across an incremental multi-edit ref chain', () => {

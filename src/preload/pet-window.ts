@@ -16,7 +16,9 @@ const petWindowHost: PetWindowHost = {
 }
 
 contextBridge.exposeInMainWorld('petWindowHost', petWindowHost)
-// The shared sprite loader reads pets through window.api; main serves only the pet on show.
+// The shared sprite loader reads pets through window.api; main serves only pets it was told to show.
 contextBridge.exposeInMainWorld('api', {
-  pet: { read: (): Promise<ArrayBuffer | null> => ipcRenderer.invoke('petWindow:readPet') }
+  pet: {
+    read: (id: string): Promise<ArrayBuffer | null> => ipcRenderer.invoke('petWindow:readPet', id)
+  }
 })

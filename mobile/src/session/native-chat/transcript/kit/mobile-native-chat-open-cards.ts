@@ -10,23 +10,40 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
+import { createKeyedUpdateListeners } from '../../../../host-screen/identity/updates/keyed-update-listeners'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 export const mobileNativeChatCardKey = (row: string, card: string): string => `card:${row}:${card}`
 
 export type MobileNativeChatOpenCards = {
   open: (key: string, at: number) => void
   close: (key: string) => void
+  retain: (row: string, drawn: ReadonlySet<string>) => void
   /** Drops the row's cards that aren't in `drawn`. */
   settle: (row: string, drawn: ReadonlySet<string>) => void
   newest: () => string | null
-  subscribe: (listener: () => void) => () => void
+  subscribeKey: (key: string, listener: () => void) => () => void
 }
 
 export function createMobileNativeChatOpenCards(): MobileNativeChatOpenCards {
   const cards = new Map<string, number>()
-  const listeners = new Set<() => void>()
+  const away = new Map<string, readonly string[]>()
+  const listeners = createKeyedUpdateListeners()
   let newest: string | null = null
-  const changed = (): void => {
+  const publish = (next: string | null): void => {
+    if (next !== newest) {
+      const affected: string[] = []
+      if (newest !== null) {
+        affected.push(newest)
+      }
+      if (next !== null) {
+        affected.push(next)
+      }
+      newest = next
+      listeners.notify(affected)
+    }
+  }
+  const chooseNewest = (): void => {
     let next: string | null = null
     let latest = -Infinity
     for (const [key, at] of cards) {
@@ -35,38 +52,54 @@ export function createMobileNativeChatOpenCards(): MobileNativeChatOpenCards {
         latest = at
       }
     }
-    if (next !== newest) {
-      newest = next
-      listeners.forEach((listener) => listener())
-    }
+    publish(next)
   }
   return {
     open: (key, at) => {
-      if (cards.get(key) !== at) {
-        cards.set(key, at)
-        changed()
+      const previous = cards.get(key)
+      if (previous === at) {
+        return
+      }
+      cards.set(key, at)
+      if (cards.size === 1) {
+        publish(Number.isNaN(at) ? null : key)
+        return
+      }
+      const latest = newest === null ? -Infinity : cards.get(newest)!
+      if (at > latest || (previous === undefined && at === latest)) {
+        publish(key)
+      } else if (key === newest || at === latest) {
+        // Retiming keeps the original insertion order, which breaks ties.
+        chooseNewest()
       }
     },
     close: (key) => {
-      if (cards.delete(key)) {
-        changed()
+      if (cards.delete(key) && key === newest) {
+        chooseNewest()
+      }
+    },
+    retain: (row, drawn) => {
+      if (drawn.size > 0) {
+        away.set(row, [...drawn])
       }
     },
     settle: (row, drawn) => {
-      for (const key of cards.keys()) {
-        if (key.startsWith(mobileNativeChatCardKey(row, '')) && !drawn.has(key)) {
+      const previous = away.get(row)
+      if (!previous) {
+        return
+      }
+      away.delete(row)
+      for (const key of previous) {
+        if (!drawn.has(key)) {
           cards.delete(key)
         }
       }
-      changed()
+      if (newest !== null && !cards.has(newest)) {
+        chooseNewest()
+      }
     },
     newest: () => newest,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    }
+    subscribeKey: listeners.subscribeKey
   }
 }
 
@@ -95,12 +128,11 @@ export function useMobileNativeChatCardRow(
     // Runs before the row's own children are taken down.
     return () => {
       mounted.current = false
+      cards?.retain(rowKey, drawn)
     }
   }, [cards, rowKey, drawn])
   return useMemo(() => ({ at, mounted, drawn }), [at, drawn])
 }
-
-const NEVER = (): (() => void) => () => {}
 
 /** Whether this card's button is the filled one. True outside a chat, where a card is alone. */
 export function useMobileNativeChatNewestCard(
@@ -129,8 +161,15 @@ export function useMobileNativeChatNewestCard(
     }
   }, [cards, key, at, row, waits])
   const read = useCallback(
-    () => !cards || key === undefined || cards.newest() === key,
-    [cards, key]
+    () => !cards || key === undefined || (waits && cards.newest() === key),
+    [cards, key, waits]
   )
-  return useSyncExternalStore(cards?.subscribe ?? NEVER, read, read)
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      waits && cards && key !== undefined
+        ? cards.subscribeKey(key, listener)
+        : subscribeToNothing(),
+    [cards, key, waits]
+  )
+  return useSyncExternalStore(subscribe, read, read)
 }

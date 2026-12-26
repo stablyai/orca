@@ -248,16 +248,21 @@ export class LocalTurnUi<M, R = string> {
     replyAccount: string,
     shouldContinue?: () => boolean
   ): Promise<void> {
-    const slots = [...this.opening, ...[...this.turns.values()].flat()].filter(
-      (s) => s.accountId === accountId
-    )
+    const shown = new Set<string>()
     // One without a status yet may have it on record already, under its deliveries.
+    const unposted = new Set<string>()
+    for (const slot of [...this.opening, ...[...this.turns.values()].flat()]) {
+      if (slot.accountId !== accountId) {
+        continue
+      }
+      if (slot.statusRef === undefined) {
+        slot.deliveryIds.forEach((id) => unposted.add(id))
+      } else {
+        shown.add(this.keyOf(accountId, slot.statusRef))
+      }
+    }
     const isLive = (e: PersistedStatusRef<R>) =>
-      slots.some((s) =>
-        s.statusRef === undefined
-          ? s.deliveryIds.some((id) => e.deliveryIds.includes(id))
-          : this.keyOf(accountId, s.statusRef) === this.keyOf(accountId, e.statusRef)
-      )
+      shown.has(this.keyOf(accountId, e.statusRef)) || e.deliveryIds.some((id) => unposted.has(id))
     const stale = (this.opts.listPersistedStatuses?.(accountId) ?? []).filter((e) => !isLive(e))
     if (!stale.length) {
       return

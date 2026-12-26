@@ -178,13 +178,11 @@ async function removeFolderWorkspace(
     )
   }
   const status = await assertUniqueIdMutationSupported(client)
-  if (runHooks) {
-    if (!status.capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Update Orca on the computer that owns this folder workspace to run its Archive script. Nothing was changed.'
-      )
-    }
+  if (runHooks && !status.capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Update Orca on the computer that owns this folder workspace to run its Archive script. Nothing was changed.'
+    )
   }
   const key = folderWorkspaceKey(folderId)
   const caller = await findCallerInRemovalTarget(client, { id: key })

@@ -34,7 +34,7 @@ it('never mixes an answer with the words the chat holds', () => {
 
   closeFirst()
   expect(readMobileNativeChatDraftText(chat)).toBe('refused')
-  // Dictation that ends, then a send confirmed, after the answer lost the box.
+  // A send confirmed after the answer lost the box leaves the words added since.
   editMobileNativeChatDraft(chat, (text) => `${text}, spoken`, 'first')
   clearMobileNativeChatDraftForSend(chat, answerEdits, 'to the question', 'first')
   expect(readMobileNativeChatDraft(chat, 'first')?.text).toBe('to the question, spoken')

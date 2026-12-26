@@ -10,14 +10,11 @@ import {
   resolvePackageSubpathCandidates
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
+import { extractRequirePathAtColumn } from './require-path-specifier'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
-export {
-  buildRelativeImportCandidates,
-  isRelativeSpecifier,
-  joinWorktreePath
-} from './import-candidate-paths'
+export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
 export type ImportSpecifierAtCursor = {
   specifier: string
@@ -85,8 +82,9 @@ export function extractImportSpecifierAtColumn(
   if (family === 'ecmascript') {
     return extractEsImportSpecifierAtColumn(lineText, column, options.allowNonRelative === true)
   }
-  if (family === 'cpp') {
-    const match = CPP_INCLUDE_LINE.exec(lineText)
+  if (family === 'cpp' || family === 'python') {
+    const pattern = family === 'cpp' ? CPP_INCLUDE_LINE : PYTHON_RELATIVE_FROM_LINE
+    const match = pattern.exec(lineText)
     if (!match?.[1]) {
       return null
     }
@@ -97,17 +95,8 @@ export function extractImportSpecifierAtColumn(
       ? { specifier, startColumn, endColumn }
       : null
   }
-  if (family === 'python') {
-    const match = PYTHON_RELATIVE_FROM_LINE.exec(lineText)
-    if (!match?.[1]) {
-      return null
-    }
-    const specifier = match[1]
-    const startColumn = match.index + match[0].indexOf(specifier) + 1
-    const endColumn = startColumn + specifier.length
-    return column >= startColumn && column <= endColumn
-      ? { specifier, startColumn, endColumn }
-      : null
+  if (family === 'ruby' || family === 'php') {
+    return extractRequirePathAtColumn(lineText, column, family)
   }
   return null
 }
@@ -278,11 +267,32 @@ export async function resolveImportTargetPath(
   packageMode: PackageSubpathMode = 'import',
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
+  const findExisting = (relCandidates: string[]) => {
+    // Plain hover skips extensionless candidates, whose directory check costs an extra read.
+    const candidates = passive
+      ? relCandidates
+          .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
+          .slice(0, MAX_PASSIVE_PROBES)
+      : relCandidates
+    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+  }
+  const findTsconfigAliasTarget = async (targetPath: string) => {
+    const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
+    return signal?.aborted ? null : findExisting(buildTsconfigAliasCandidates(targetPath, config))
+  }
   const resolvePath = async (targetPath: string) => {
     let relCandidates: string[] = []
     if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {
       relCandidates = buildRelativeImportCandidates(currentRelativePath, targetPath, family)
     } else if (family === 'ecmascript') {
+      // TypeScript tries `paths` before package imports, whose `#/` target may be unbuilt or null.
+      const isSlashSubpath = targetPath.startsWith('#/')
+      if (isSlashSubpath) {
+        const aliasTarget = await findTsconfigAliasTarget(targetPath)
+        if (aliasTarget || signal?.aborted) {
+          return aliasTarget
+        }
+      }
       if (targetPath.startsWith('#')) {
         const pkgConfig = await loadNearestPackageSubpathImports(
           worktreePath,
@@ -303,21 +313,11 @@ export async function resolveImportTargetPath(
           }
         }
       }
-      if (relCandidates.length === 0) {
-        const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-        relCandidates = buildTsconfigAliasCandidates(targetPath, config)
+      if (relCandidates.length === 0 && !isSlashSubpath) {
+        return findTsconfigAliasTarget(targetPath)
       }
     }
-    if (signal?.aborted || relCandidates.length === 0) {
-      return null
-    }
-    // Plain hover skips extensionless candidates, whose directory check costs an extra read.
-    const candidates = passive
-      ? relCandidates
-          .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
-          .slice(0, MAX_PASSIVE_PROBES)
-      : relCandidates
-    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+    return signal?.aborted ? null : findExisting(relCandidates)
   }
   return resolveLiteralThenStrippedPath(specifier, family, packageMode, resolvePath, signal)
 }
