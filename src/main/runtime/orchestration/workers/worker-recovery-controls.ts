@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { TerminalOrphanAdoption } from '../../terminal/adoption/terminal-orphan-adoption'
 import { SshRelayRecovery } from '../../workspaces/ssh-relay-recovery'
 import {
@@ -102,6 +103,10 @@ function createSweep(
       notifyResolution: (candidate, resolution) =>
         window.notifier?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, resolution),
       canRecoverPersistentLocalPtys: () => host.inputs.canRecoverPersistentLocalPtys(),
+      listLocalForExitProof: async () =>
+        await workers.workerExitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
+      isLocalExitProven: (processIncarnation) =>
+        workers.workerExitProof.isLocalExitProven(processIncarnation),
       isTerminalProvenAbsent: (candidate) => records.leafPtyAbsence.isProvenAbsent(candidate.ptyId),
       hasRequestedReleases: () =>
         (orchestration

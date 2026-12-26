@@ -55,6 +55,8 @@ import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-n
 import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
 import { useNativeChatAgentPresenceStatus } from './session/status/use-native-chat-agent-presence'
 import { appStoreActions } from '@/store/actions'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 export function NativeChatResolvedView({
   paneKey,
@@ -161,12 +163,13 @@ export function NativeChatResolvedView({
     clearNativeChatLaunchPrompt(terminalTabId)
   }, [clearNativeChatLaunchPrompt, paneLaunchPrompt, session.messages, terminalTabId])
   const onOptimisticSend = useNativeChatOptimisticSend(record, setWorkingInterrupted)
-  const onSlashCommand = useCallback(
-    (command: string, output?: string) => {
-      setCommandMarkers(appendCommandMarkerCache(commandMarkerScope, command, Date.now(), output))
-    },
-    [commandMarkerScope]
-  )
+  // Why stable: a per-frame identity would rebuild the session-options surface on every transcript update.
+  const onSlashCommand = useLatestHandler((command: string, output?: string) => {
+    const { messages, readPhase } = session
+    const remote = Boolean(runtimeEnvironmentId) || isWebClientLocation()
+    const transcript = { messages, readPhase, remote }
+    setCommandMarkers(appendCommandMarkerCache(commandMarkerScope, command, transcript, output))
+  })
 
   const { launchPromptMessage, sessionAfterCommandBoundaries } = useNativeChatDeliveryProjection(
     paneLaunchPrompt,

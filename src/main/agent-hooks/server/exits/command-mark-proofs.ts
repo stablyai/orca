@@ -78,7 +78,7 @@ export class CommandMarkProofs {
 
   /** The pane's live local agent's process its hooks reported, else, with no live agent, the one a mark left
    *  stopped: a newer agent that named none must not take an older stopped one's. */
-  readPaneAgentProcess(paneKey: string): AgentProcessIdentity | null {
+  readonly readPaneAgentProcess = (paneKey: string): AgentProcessIdentity | null => {
     const resolved = this.parts.aliases.resolve(paneKey)
     const row = this.parts.rows.get(resolved)
     if (row?.connectionId === null && !row.agentPresence?.ended) {

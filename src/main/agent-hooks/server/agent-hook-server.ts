@@ -193,6 +193,8 @@ export class AgentHookServer {
   checkAgentPresenceSince = (paneKey: string, exitedSince: number) =>
     this.parts.presence.checkSince(paneKey, exitedSince)
   agentAcceptsInput = (paneKey: string) => this.parts.presence.acceptsInput(paneKey)
+  paneConversationCameFrom = (...args: Args<'continuations', 'paneConversationCameFrom'>) =>
+    this.parts.continuations.paneConversationCameFrom(...args)
   readCliWriterObservation = (expected: AgentStatusIpcPayload) =>
     this.parts.presence.readCliWriterObservation(expected)
 
@@ -341,9 +343,7 @@ export class AgentHookServer {
     this.parts.commandMarks.retireProcessAuthority(...args)
   }
 
-  readPaneAgentProcess(paneKey: string) {
-    return this.parts.commandMarks.readPaneAgentProcess(paneKey)
-  }
+  readonly readPaneAgentProcess = this.parts.commandMarks.readPaneAgentProcess
 
   /** Shells without command marks need the owning host's process-tree proof. */
   reconcilePaneProcessExit(paneKey: string): Promise<void> {

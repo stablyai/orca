@@ -69,7 +69,7 @@ export function continuesInterruptedMessage(card: HTMLElement, event: KeyboardEv
   return true
 }
 
-/** The person clicked the card or stepped its questions: from here the keys are for it. */
+/** The person clicked, stepped or folded the card: from here the keys are for it. */
 export function endInterruptedMessage(card: HTMLElement | null): void {
   const root = card?.closest(NATIVE_CHAT_ROOT_SELECTOR)
   if (root) {
