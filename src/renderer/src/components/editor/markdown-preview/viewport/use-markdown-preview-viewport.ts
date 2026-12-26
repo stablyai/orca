@@ -14,6 +14,7 @@ import { clearMarkdownPreviewReviewTimers } from '../review/markdown-preview-rev
 import { isMarkdownPreviewFindShortcut } from '../search/markdown-preview-search'
 import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-search'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
+import { useMarkdownPreviewBlockFocus } from '../review/use-markdown-preview-block-focus'
 import { useMarkdownPreviewInitialAnchor } from './use-markdown-preview-initial-anchor'
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -185,6 +186,14 @@ export function useMarkdownPreviewViewport({
     [largeNavigationRef, largePreview]
   )
 
+  const { virtualFocus, navigate, openFocusedBlock } = useMarkdownPreviewBlockFocus({
+    foundation,
+    scrollCacheKey,
+    largeNavigationRef,
+    enabled: markdownAnnotationsEnabled && (!largePreview || !!largeDocument),
+    largeDocument
+  })
+
   useMarkdownPreviewDomSearch(foundation, largePreview)
 
   useMarkdownPreviewInitialAnchor({
@@ -219,6 +228,11 @@ export function useMarkdownPreviewViewport({
         return
       }
 
+      const previewKey =
+        target === root &&
+        root === document.activeElement &&
+        !event.defaultPrevented &&
+        !isImeOwnedKeyboardEvent(event)
       const reviewNoteKey = resolveMarkdownPreviewAddReviewNoteKey({
         event,
         platform: getShortcutPlatform(),
@@ -227,7 +241,8 @@ export function useMarkdownPreviewViewport({
         markdownAnnotationsEnabled,
         activeAnnotationBlockKey: activeAnnotationBlockKeyRef.current,
         root,
-        selection: window.getSelection()
+        selection: window.getSelection(),
+        openFocusedBlock: previewKey ? openFocusedBlock : undefined
       })
       if (reviewNoteKey.action === 'consume') {
         event.preventDefault()
@@ -252,6 +267,12 @@ export function useMarkdownPreviewViewport({
         return
       }
 
+      if (previewKey && !(isSearchOpen && event.key === 'Escape') && navigate(event)) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+
       if (!isSearchOpen) {
         return
       }
@@ -272,6 +293,8 @@ export function useMarkdownPreviewViewport({
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [
     activeAnnotationBlockKeyRef,
+    navigate,
+    openFocusedBlock,
     setAnnotationSelection,
     closeSearch,
     inputRef,
@@ -284,6 +307,7 @@ export function useMarkdownPreviewViewport({
   ])
 
   return {
+    virtualFocus,
     moveToMatch,
     closeSearch,
     clearReviewNotesCopiedResetTimer,

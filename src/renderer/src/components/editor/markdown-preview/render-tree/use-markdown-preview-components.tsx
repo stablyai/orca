@@ -16,7 +16,7 @@ import {
   resolveMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
 import {
-  getMarkdownPreviewAnnotationQuote,
+  getMarkdownPreviewReactText,
   getMarkdownPreviewBlockRange,
   hasMarkdownPreviewNestedBlock
 } from '../review/markdown-preview-block-model'
@@ -67,6 +67,7 @@ function annotatedHeading(
   return function MarkdownPreviewHeading({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     return wrapAnnotatedBlock(
+      React.useId(),
       Heading,
       node as MarkdownPreviewPositionNode,
       <Heading {...props} tabIndex={-1}>
@@ -95,6 +96,7 @@ const annotatedBlockComponents = {
     const codeStart = code?.position?.start.offset
     const hasRenderedNewline = codeStart !== undefined && codeStart === node?.position?.start.offset
     return wrapAnnotatedBlock(
+      React.useId(),
       'pre',
       node,
       images ? (
@@ -118,6 +120,7 @@ const annotatedBlockComponents = {
   p: function MarkdownPreviewParagraph({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     return wrapAnnotatedBlock(
+      React.useId(),
       'p',
       node as MarkdownPreviewPositionNode,
       <p {...props}>{children}</p>
@@ -127,6 +130,7 @@ const annotatedBlockComponents = {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     const calloutKind = readGitHubCalloutKind(node?.properties.dataCallout)
     return wrapAnnotatedBlock(
+      React.useId(),
       'blockquote',
       node as MarkdownPreviewPositionNode,
       calloutKind ? (
@@ -139,6 +143,7 @@ const annotatedBlockComponents = {
   table: function MarkdownPreviewTable({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     return wrapAnnotatedBlock(
+      React.useId(),
       'table',
       node as MarkdownPreviewPositionNode,
       <table {...props}>{children}</table>
@@ -151,6 +156,7 @@ const annotatedBlockComponents = {
       handleAnnotatedMarkdownBlockClick,
       renderAnnotationControls
     } = useMarkdownPreviewAnnotations()
+    const id = React.useId()
     const positionNode = node as MarkdownPreviewPositionNode
     const range = hasMarkdownPreviewNestedBlock(positionNode)
       ? null
@@ -158,11 +164,11 @@ const annotatedBlockComponents = {
     if (!range) {
       return <li {...props}>{children}</li>
     }
-    const blockKey = `li:${range.startLine}-${range.endLine}`
+    const blockKey = `li:${range.startLine}-${range.endLine}:${id}`
     const controls = renderAnnotationControls(
       range,
       blockKey,
-      getMarkdownPreviewAnnotationQuote(children)
+      getMarkdownPreviewReactText(children)
     )
     if (!controls) {
       // Why: the list wrapper reserves the review-note grid column, so skip it like wrapAnnotatedBlock.

@@ -22,6 +22,7 @@ import type { Components } from 'react-markdown'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkdownTableOfContentsPanel } from '../../markdown/navigation/MarkdownTableOfContentsPanel'
 import { MarkdownPreviewBody } from '../render-tree/MarkdownPreviewBody'
+import { useMarkdownPreviewAnnotations } from '../review/markdown-preview-annotation-context'
 import { MarkdownPreviewReviewToolbar } from '../review/MarkdownPreviewReviewToolbar'
 import { MarkdownPreviewSearchBar } from '../search/MarkdownPreviewSearchBar'
 import type { MarkdownPreviewFoundation } from './use-markdown-preview-foundation'
@@ -56,6 +57,7 @@ export function MarkdownPreviewSurface({
   onCloseTableOfContents?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { composer } = useMarkdownPreviewAnnotations()
   const {
     isSearchOpen,
     canShowReviewTools,
@@ -163,6 +165,7 @@ export function MarkdownPreviewSurface({
             />
           </div>
         ) : null}
+        {composer}
         {/* Why: OS page translation can replace react-owned text nodes and crash reconciliation. */}
         <div
           ref={setBodyContainerRef}
@@ -222,6 +225,7 @@ export function MarkdownPreviewSurface({
                   scrollCacheKey={scrollCacheKey}
                   scrollMarks={foundation.scrollMarks}
                   activeAnnotationBlockKey={foundation.activeAnnotationBlockKey}
+                  blockFocus={viewport.virtualFocus}
                 />
               ) : documentState.status === 'error' ? (
                 <p role="alert" className="text-sm text-muted-foreground">

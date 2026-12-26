@@ -1,5 +1,4 @@
 import React from 'react'
-import { formatMarkdownReviewCardQuote } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type {
   MarkdownPreviewBlockRange,
   MarkdownPreviewPositionNode
@@ -19,7 +18,7 @@ export function getMarkdownPreviewBlockRange(
   return { startLine, endLine: Math.max(startLine, endLine) }
 }
 
-function getMarkdownPreviewReactText(node: React.ReactNode): string {
+export function getMarkdownPreviewReactText(node: React.ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') {
     return String(node)
   }
@@ -37,10 +36,6 @@ function getMarkdownPreviewReactText(node: React.ReactNode): string {
     return props.alt
   }
   return getMarkdownPreviewReactText(props.children)
-}
-
-export function getMarkdownPreviewAnnotationQuote(node: React.ReactNode): string | undefined {
-  return formatMarkdownReviewCardQuote(getMarkdownPreviewReactText(node))
 }
 
 export function hasMarkdownPreviewNestedBlock(
