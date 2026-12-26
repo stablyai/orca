@@ -3,6 +3,7 @@ import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-w
 import { seedOnlyIfAgentLaunchFails } from './agent-launch-owns-first-terminal'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-initial-terminal-bootstrap'
 import { dispatchWebRuntimeInitialTerminalBootstrap } from './web-runtime-initial-terminal-bootstrap-dispatch'
+import { isActiveSessionSubscriptionSelected } from '../subscriptions/active-session-subscription-selection'
 import { shouldApplyRecoveredWebSessionTabsSnapshot } from '../tracking/tracking'
 import { shouldBootstrapInitialWebRuntimeTerminal } from '../tracking/tracking-decisions'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -94,7 +95,7 @@ export function createInitialTerminalSeeder(
   }
 
   const seedAfterFailedLaunch = (): void => {
-    if (disposed || useAppStore.getState().activeWorktreeId !== worktreeId) {
+    if (disposed || !isActiveSessionSubscriptionSelected(environmentId, worktreeId)) {
       return
     }
     void seed().catch((error) => {
