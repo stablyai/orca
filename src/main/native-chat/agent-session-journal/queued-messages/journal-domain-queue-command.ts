@@ -239,13 +239,12 @@ export function applyJournalDomainQueueCommand(
       const deliveryMode = operation.keepQueued ? prior?.card.deliveryMode : 'steer'
       if (
         prior?.card.state === 'waiting' &&
-        operation.returnedAs === undefined &&
+        !operation.returnedAs &&
         !prior.card.body.command &&
         (prior.card.deliveryMode !== deliveryMode || prior.card.holdReason !== null)
       ) {
         changes = [{ prior, card: { ...prior.card, deliveryMode, holdReason: null } }]
       } else if (
-        operation.returnedAs !== undefined &&
         prior?.card.state === 'returned' &&
         prior.card.fingerprint === operation.returnedAs &&
         waitsForChatAccount(prior.card.returnedRejection)

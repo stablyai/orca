@@ -69,7 +69,7 @@ export function NativeChatQueuedMessageList({
   const { cards, pause, sendAll } = controller
   const limitHeld = useUsageLimitHoldsQueue()
   const limit = useQueueLimitLabel(limitHeld, controller)
-  const covers = (card: QueuedMessageCard): boolean => kept?.covered.has(card.messageId) === true
+  const covers = (card: QueuedMessageCard): boolean => !!kept?.covered.has(card.messageId)
   const notSent = kept?.sendable === false && cards.length > 0 && cards.every(covers)
   const held = !notSent && Boolean(pause || limit)
   const clearable = useMemo(() => held && cards.some(clearAllTakes), [cards, held])

@@ -92,7 +92,7 @@ function useKeptAccountAnswer(
         setAnswer({ messageId, account })
       }
     }
-    void callRuntimeRpc(target, 'accounts.keptChat', { sessionId }).then(settle, () =>
+    void callRuntimeRpc(target, 'accounts.keptChat', { sessionId, messageId }).then(settle, () =>
       settle(undefined)
     )
     return () => {

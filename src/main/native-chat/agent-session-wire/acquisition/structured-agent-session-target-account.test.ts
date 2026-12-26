@@ -438,13 +438,12 @@ it('blames a failed login on the account it was tried on, not on one picked sinc
   try {
     vi.spyOn(gate, 'requireInstalledStructuredHost').mockResolvedValue(rig.host)
     const runtime = { requireStore: () => ({ getSettings: () => accounts.settings }) }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only the caller and the settings.
+    const ctx = { caller: { kind: 'desktop' }, runtime } as never
     const line = () =>
       KEPT_CHAT_METHODS[0].handler(
-        { sessionId: SESSION } as never,
-        {
-          caller: { kind: 'desktop' },
-          runtime
-        } as never
+        { sessionId: SESSION, messageId: ids[0]!, accountId: null, messages: [] },
+        ctx
       )
     rig.failNextStart(new AgentSessionAcquisitionRefusal('signed out', 'notSignedIn'))
     await press(rig, ids)

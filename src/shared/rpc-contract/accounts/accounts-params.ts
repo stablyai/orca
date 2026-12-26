@@ -211,9 +211,10 @@ export const HostAccountSignInStartParams = lazyZodSchema(() =>
   ])
 )
 
-export const KeptChatParams = lazyZodSchema(() => z.object({ sessionId: SessionId }))
-
-const ShownText = z.string().min(1).max(512)
+const ShownText = lazyZodSchema(() => z.string().min(1).max(512))
+export const KeptChatParams = lazyZodSchema(() =>
+  z.object({ sessionId: SessionId, messageId: ShownText })
+)
 export const UseAccountParams = lazyZodSchema(() =>
   z.object({
     sessionId: SessionId,

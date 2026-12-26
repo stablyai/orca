@@ -6,7 +6,10 @@ import {
 import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
 import { getManagedAccountDisplayName } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
-import { waitsForChatAccount } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  readAgentSessionFailureFact,
+  waitsForChatAccount
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
 import {
   claudeChatAccount,
   failedLogins
@@ -171,7 +174,7 @@ export const KEPT_CHAT_METHODS = [
     name: 'accounts.keptChat',
     ...notShared('accounts-admin'),
     params: KeptChatParams,
-    handler: async ({ sessionId }, ctx): Promise<KeptChatAccount | null> => {
+    handler: async ({ sessionId, messageId }, ctx): Promise<KeptChatAccount | null> => {
       requirePerson(ctx)
       const host = await requireInstalledStructuredHost(ctx, sessionId, true)
       const record = host.deps.store.getRecord(sessionId)
@@ -181,16 +184,23 @@ export const KEPT_CHAT_METHODS = [
       }
       const removed = chat.reason === 'removed'
       // For a removed account, what matters is the selected one, which its message would run on.
-      const accountId = removed
-        ? (chat.router.hostSelection().hostPick?.id ?? null)
-        : chat.accountId
+      const selected = chat.router.hostSelection().hostPick?.id ?? null
+      const accountId = removed ? selected : chat.accountId
       const account = accountId === null ? undefined : chat.router.savedAccount(accountId)
       // A start can report a sign-out the account has no saved mark for yet; a later sign-in ends it.
       const failed = failedLogins.get(sessionId)
+      const journal = host.moveSession(sessionId)?.journal
+      const card = removed ? undefined : await journal?.queuedMessages.get(messageId)
+      const own = readAgentSessionFailureFact(card?.returnedRejection)?.keptAccount === 'signed_out'
+      const sent = own && (await journal?.reads.submission(card?.consumedAs ?? messageId))
       const signedOut =
         account &&
         (account.signedOutAt !== undefined ||
-          (failed?.accountId === accountId && failed.at > account.lastAuthenticatedAt))
+          (failed?.accountId === accountId && failed.at > account.lastAuthenticatedAt) ||
+          // One from before the chat's last start is about the account it ran on then.
+          (sent &&
+            sent.submittedAt > account.lastAuthenticatedAt &&
+            sent.fence >= (record.launchedAccount?.fence ?? 0)))
       if (!signedOut && !removed) {
         return null
       }
