@@ -489,6 +489,46 @@ describe('Telegram connector offline E2E', () => {
     })
   })
 
+  it('sends only the working status without a sound: a silent answer would be missed', async () => {
+    await attachScoutAndPip()
+    fake.pushUpdate(SCOUT_TOKEN, {
+      update_id: 1,
+      message: {
+        message_id: 40,
+        date: FIXED_NOW_SEC,
+        chat: { id: 5001, type: 'private' },
+        from: { id: 5001, is_bot: false, first_name: 'Maya', username: 'mayalin' },
+        text: 'Is the build green?'
+      }
+    })
+    await vi.waitFor(() =>
+      expect(fake.recordedCalls.some((c) => c.method === 'sendMessage')).toBe(true)
+    )
+    const reply = (deliveryId: string, answerDeliveryId: string, prose: string) => ({
+      account: 'telegram:800101',
+      deliveryId,
+      answerDeliveryId,
+      externalId: 'telegram:800101:5001:dm',
+      prose
+    })
+    owedReplies = [
+      reply('report:1', 'report:1', 'Checking CI.'),
+      reply('tg:800101:5001:40', 'tg:800101:5001:40', 'The build is green.')
+    ]
+    await host.bridge.drainReplies('800101')
+    // The status is deleted, never edited into the answer: an edit might not notify anyone.
+    expect(
+      fake.recordedCalls
+        .filter((c) => /^(sendMessage|editMessageText|deleteMessage)$/.test(c.method))
+        .map((c) => [c.method, c.body.text, c.body.disable_notification])
+    ).toEqual([
+      ['sendMessage', 'Working on it…', true],
+      ['sendMessage', 'Checking CI.', undefined],
+      ['deleteMessage', undefined, undefined],
+      ['sendMessage', 'The build is green.', undefined]
+    ])
+  })
+
   describe('Reconnect', () => {
     const OLD = '800101'
     const OTHER = '800505'
