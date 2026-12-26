@@ -222,13 +222,13 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
               (capabilities) => capabilities?.worktreeCreateIdempotency ?? false
             )
           : false
-        const draftUrl = item.source.url?.trim() ?? ''
+        const draft = params.startupDraft?.trim()
         const agentLaunch =
           selectedAgent !== 'blank'
             ? {
                 agent: selectedAgent,
                 supported: agentLaunchSupported,
-                ...(draftUrl ? { prompt: { text: draftUrl, delivery: 'draft' as const } } : {})
+                ...(draft ? { prompt: { text: draft, delivery: 'draft' as const } } : {})
               }
             : undefined
         const created = await createWorktreeWithNameRetry({
@@ -243,12 +243,12 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         if ('error' in created) {
           throw new Error(created.replayed ? uncertainCreateMessage(false) : created.error)
         }
-        if (created.structuredTabId && draftUrl) {
+        if (created.structuredTabId && draft) {
           await seedMobileCreatedChatDraft(
             hostId,
             created.worktreeId,
             created.structuredTabId,
-            draftUrl
+            draft
           )
         }
         triggerSuccess()
