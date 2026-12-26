@@ -17,6 +17,7 @@ import {
   TaskCreateParams,
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
 import { TaskUpdateParams } from './task-update-params'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
@@ -37,7 +38,8 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion.
-      const mailbox = params.terminal && resolveOrchestrationParty(params.terminal, db).address
+      const party = params.terminal ? resolveOrchestrationParty(params.terminal, db) : undefined
+      const mailbox = party?.address
       const messages: InboxReplyMessage[] = []
       let limit = params.limit ?? (mailbox === undefined && !params.pendingQuestions ? 20 : 100)
       let page: InboxReplyPage
@@ -57,7 +59,27 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         messages.push(...page.messages)
         limit -= page.messages.length
       } while (page.more)
-      return { messages, count: messages.length }
+      // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
+      let otherMailboxes: string[] = []
+      if (party && messages.length === 0 && !params.pendingQuestions) {
+        const paneKey =
+          (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
+          party.paneKey
+        const mailboxes = roleMailboxesOf(db, { ...party, paneKey })
+        if (mailboxes.length > 0) {
+          otherMailboxes = await orchestrationReader().read(
+            db,
+            'mailboxesHoldingMail',
+            { mailboxes, runId: params.run },
+            signal
+          )
+        }
+      }
+      return {
+        messages,
+        count: messages.length,
+        ...(otherMailboxes.length ? { otherMailboxes } : {})
+      }
     }
   }),
 
