@@ -1,9 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import {
-  useComposerState,
-  type UseComposerStateOptions,
-  type UseComposerStateResult
-} from '@/hooks/useComposerState'
+import { useComposerState, type UseComposerStateResult } from '@/hooks/useComposerState'
+import type { ComposerStateInput } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import {
   sessionOptionsForAgent,
   type PluginTaskSessionOptions
@@ -29,7 +26,7 @@ type PluginTaskCardProps = Pick<
 /** The quick composer with a plugin task's editable prompt, session options and task link. */
 export function usePluginTaskComposerState(
   data: PluginTaskLaunch,
-  options: UseComposerStateOptions
+  options: ComposerStateInput
 ): UseComposerStateResult & { cardProps: PluginTaskCardProps } {
   const state = useComposerState(options)
   const [agentDraft, setAgentDraft] = useState<string | null>(data.initialAgentDraft ?? null)
