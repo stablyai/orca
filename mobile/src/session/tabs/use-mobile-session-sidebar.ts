@@ -17,8 +17,10 @@ import { SESSION_DOCK_MIN_MAIN_WIDTH } from '../session-panel-host'
 import { HOST_DOCK_MIN_WIDTH } from '../../storage/preferences'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 
-/** How much of the session stays on screen, as a card at the left edge, while the sidebar is open. */
+/** Minimum strip of the session card kept visible at the left edge while the sidebar is open. */
 export const SIDEBAR_PEEK = 80
+/** Maximum width of the undocked sliding sidebar on wider stages (matches widest portrait phones). */
+export const SIDEBAR_MAX_WIDTH = 360
 /** The docked column's width on wide screens. */
 export const SIDEBAR_DOCKED_WIDTH = 320
 const DRAG_SLOP = 10
@@ -33,6 +35,16 @@ const DRAG_CLICK_WINDOW_MS = 400
 
 function banded(progress: number): number {
   return progress <= 0 ? 0 : progress <= 1 ? progress : 2 - 1 / ((progress - 1) * RUBBER_BAND + 1)
+}
+
+export function undockedSidebarWidth(stageWidth: number): number {
+  'worklet'
+  return Math.max(Math.min(stageWidth - SIDEBAR_PEEK, SIDEBAR_MAX_WIDTH), 0)
+}
+
+export function undockedSidebarPeek(stageWidth: number): number {
+  'worklet'
+  return stageWidth > 0 ? stageWidth - undockedSidebarWidth(stageWidth) : SIDEBAR_PEEK
 }
 
 /**
@@ -129,13 +141,13 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
     setShown(true)
   }
   const dragFollow = (translationX: number) => {
-    const travel = Math.max(width.value - SIDEBAR_PEEK, 1)
+    const travel = Math.max(undockedSidebarWidth(width.value), 1)
     progress.value = banded(dragStart.value - translationX / travel)
   }
   const dragEnd = (velocityX: number, success: boolean) => {
     // oxlint-disable-next-line react/purity -- runs when the drag ends, never during render.
     dragEndedAtRef.current = Date.now()
-    const travel = Math.max(width.value - SIDEBAR_PEEK, 1)
+    const travel = Math.max(undockedSidebarWidth(width.value), 1)
     const velocity = -velocityX / travel
     const projected = progress.value + velocity * RELEASE_PROJECTION_S
     const target: 0 | 1 = !success
@@ -196,6 +208,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
     shown,
     progress,
     width,
+    peekWidth: undockedSidebarPeek(stageWidth),
     reducedMotion,
     toggle,
     close,
