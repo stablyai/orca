@@ -27,7 +27,9 @@ export const ConnectorAccessRequestRedeemSchema = z.object({
 export const ConnectorAccessRequestSchema = z.object({
   requestId: OpaqueIdSchema,
   botId: OpaqueIdSchema,
-  source: z.enum(['slack', 'linear']),
+  // A computer from before Teams refuses a whole list with a Teams request in it, so those go only to
+  // one whose hello lists `teams` in its sources.
+  source: z.enum(['slack', 'linear', 'teams']),
   workspaceId: z.string().min(1),
   workspaceName: z.string(),
   requester: z.object({
