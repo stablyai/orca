@@ -15,12 +15,13 @@ export function restartContinuationBody(
   marker: Pick<AgentSessionResumeMarker, 'activity'>,
   claim?: AgentJournalConnectorClaim
 ): AgentJournalMessageItem {
-  const text =
-    'accountMove' in marker ? ACCOUNT_MOVE_CONTINUATION : restartContinuationMessage(marker)
+  const accountMove = 'accountMove' in marker
+  const text = accountMove ? ACCOUNT_MOVE_CONTINUATION : restartContinuationMessage(marker)
   return {
     kind: 'message',
     role: 'user',
     origin: 'restart-continuation',
+    ...(accountMove ? { accountMove } : {}),
     blocks: [{ type: 'text', text }],
     ...(claim ? { connectorClaim: claim } : {})
   }

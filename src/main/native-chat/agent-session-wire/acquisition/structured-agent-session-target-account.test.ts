@@ -93,6 +93,14 @@ it('rechecks authority, login and outside credentials in the final spawn environ
     await expect(check({ CLAUDE_CODE_USE_FOUNDRY: '1' })).rejects.toMatchObject({
       reason: 'managedAccountEnvOverride'
     })
+    await expect(check({ ANTHROPIC_API_KEY: 'fake' })).rejects.toMatchObject({
+      reason: 'managedAccountEnvOverride'
+    })
+    const settings = join(accounts.homeB.path, 'settings.json')
+    await writeFile(settings, JSON.stringify({ env: { ANTHROPIC_AUTH_TOKEN: 'fake' } }))
+    await expect(check()).rejects.toMatchObject({ reason: 'managedAccountEnvOverride' })
+    await writeFile(settings, '{}')
+    await expect(check()).resolves.toBeUndefined()
     current = false
     await expect(check()).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
     current = true

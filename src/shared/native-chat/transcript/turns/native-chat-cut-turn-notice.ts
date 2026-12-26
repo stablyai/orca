@@ -90,19 +90,32 @@ function stopExplanation(
 }
 
 /** Match scoped explanations or nearby conversation/legacy-unscoped rows. Exit requires no intervening send;
- * proven owner death, restart notes after their continuation message and Home replacement explain the cut until another turn begins. */
+ * proven owner death, restart notes after their continuation message and Home replacement explain the cut until another turn begins.
+ * An account move explains the cut it made once the next turn is the one its own message opened. */
 function explainedCutTurns(items: readonly AgentJournalRenderItem[]): Set<string> {
   const explained = new Set<string>()
   let cutNoSendSince: string | null = null
   let cutNoTurnSince: string | null = null
+  let moveMessage: string | null = null
   for (const item of items) {
     const verdict = rootTurnVerdict(item)
     if (verdict !== 'none') {
+      if (
+        cutNoTurnSince !== null &&
+        moveMessage !== null &&
+        readAgentJournalTurn(item.body)?.userItemId === moveMessage
+      ) {
+        explained.add(cutNoTurnSince)
+      }
+      moveMessage = null
       cutNoSendSince = cutNoTurnSince = verdict === 'interruption' ? item.itemId : null
       continue
     }
     if (item.body.kind === 'message' && item.body.role === 'user' && isRootAgentJournalItem(item)) {
       cutNoSendSince = null
+      if (item.body.accountMove) {
+        moveMessage = item.itemId
+      }
       continue
     }
     const explanation = stopExplanation(item)
