@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ChildProcess from 'node:child_process'
 import type * as NodeOs from 'node:os'
+import { setConfiguredSimulatorBootCommand } from './simulator-boot-command'
 import { SimulatorBootOwnership } from './simulator-boot-ownership'
 
 const UDID = '6F1C2A3B-4D5E-4F60-8172-93A4B5C6D7E8'
@@ -61,6 +62,7 @@ describe('SimulatorBootOwnership', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    setConfiguredSimulatorBootCommand(null)
   })
 
   it.each([
@@ -94,5 +96,63 @@ describe('SimulatorBootOwnership', () => {
     await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
 
     expect(simctl.commands).toContain('shutdown')
+  })
+
+  it.each([
+    { result: 'booted the simulator', state: 'Booted', owned: true },
+    { result: 'refused to boot it', state: 'Shutdown', owned: false }
+  ])('after a boot command that $result and then failed', async ({ state, owned }) => {
+    simctl.states = ['Shutdown', state]
+    setConfiguredSimulatorBootCommand(`"${process.execPath}" -e "process.exit(1)"`)
+    const ownership = new SimulatorBootOwnership()
+
+    await expect(ownership.boot(UDID)).rejects.toThrow('boot command')
+    await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
+
+    expect(simctl.commands.includes('shutdown')).toBe(owned)
+  })
+
+  it('does not claim a simulator the user boots after a command that booted nothing', async () => {
+    simctl.states = ['Shutdown']
+    setConfiguredSimulatorBootCommand(`"${process.execPath}" -e 0`)
+    const ownership = new SimulatorBootOwnership()
+
+    const failure = ownership.boot(UDID).catch((reason: unknown) => String(reason))
+    // Polling starts once the real command exits; only then may the fake clock run ahead.
+    await vi.waitFor(() => expect(simctl.commands.length).toBeGreaterThan(1), { timeout: 10_000 })
+    await vi.runAllTimersAsync()
+    expect(await failure).toContain('did not finish booting')
+
+    simctl.states = ['Booted']
+    await ownership.boot(UDID)
+    await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
+
+    expect(simctl.commands).not.toContain('shutdown')
+  })
+
+  it('gives an attach that overlaps the boot command the same failure', async () => {
+    simctl.states = ['Shutdown', 'Booted']
+    setConfiguredSimulatorBootCommand(`"${process.execPath}" -e "process.exit(1)"`)
+    const ownership = new SimulatorBootOwnership()
+
+    const first = ownership.boot(UDID)
+    // The command is running and `list` already says Booted.
+    await vi.waitFor(() => expect(simctl.commands).toEqual(['list']))
+    const second = ownership.boot(UDID)
+
+    await expect(first).rejects.toThrow('boot command')
+    await expect(second).rejects.toThrow('boot command')
+  })
+
+  it('does not blame a command that never ran for a simulator already Booting', async () => {
+    simctl.states = ['Booting']
+    setConfiguredSimulatorBootCommand('/usr/bin/false')
+    const ownership = new SimulatorBootOwnership()
+
+    const failure = ownership.boot(UDID).catch((reason: unknown) => String(reason))
+    await vi.runAllTimersAsync()
+
+    expect(await failure).toContain('did not finish booting')
+    expect(await failure).not.toContain('boot command')
   })
 })

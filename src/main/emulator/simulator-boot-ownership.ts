@@ -7,9 +7,7 @@ export class SimulatorBootOwnership {
   private readonly bootedByOrca = new Set<string>()
 
   async boot(udid: string): Promise<void> {
-    if (await ensureSimulatorBooted(udid)) {
-      this.bootedByOrca.add(udid)
-    }
+    await ensureSimulatorBooted(udid, () => this.bootedByOrca.add(udid))
   }
 
   /** Recycles a wedged boot without changing who owns the simulator. */

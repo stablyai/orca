@@ -31203,6 +31203,8 @@
       "requiresMacos14": "iOS シミュレーターには macOS 14 以降が必要です。",
       "requiresMacosXcode": "iOS シミュレーターには、Xcode Command Line Tools をインストールした macOS が必要です。",
       "simulatorNotFound": "シミュレーター {{udid}} が見つかりません。Xcode > Window > Devices and Simulators で作成してください。",
+      "simulatorBootCommandFailed": "設定 > Mobile Emulator の iOS Simulator 起動コマンドが失敗しました: {{detail}}",
+      "simulatorBootTimeout": "シミュレータの起動が時間内に完了しませんでした。もう一度お試しください。",
       "serveSimUnavailable": "serve-sim を利用できません。",
       "serveSimNoEndpoints": "serve-sim からストリームのエンドポイントが返されませんでした。",
       "serveSimEndpointUnreachable": "serve-sim は起動しましたが、ストリームのエンドポイントにアクセスできません。",
@@ -31285,7 +31287,12 @@
       "gpuAvd": "AVD の設定",
       "androidGpuSearch": "Android 仮想デバイスをホスト GPU でレンダリングするかどうかを選びます。",
       "keywordGpu": "gpu",
-      "keywordRenderer": "レンダラー"
+      "keywordRenderer": "レンダラー",
+      "iosCommand": "iOS Simulator の起動コマンド",
+      "iosCommandDescription": "この Mac で `xcrun simctl boot` の代わりに実行され、最後の引数としてシミュレータの UDID が渡されます。フルパスを使ってください。シェル構文には対応していません。失敗した場合、Orca はエラーを表示し、シミュレータを起動しません。 シミュレータを開く Agent やペアリング済みデバイスもこのコマンドを実行できるため、スクリプトは Agent が編集できるワークスペースの外に置いてください。",
+      "iosCommandSearch": "macOS で独自のコマンドを使って iOS シミュレータを起動します。",
+      "keywordBoot": "起動",
+      "keywordScript": "スクリプト"
     },
     "iosClipboard": {
       "label": "iOS Simulator からこのコンピューターにコピー",

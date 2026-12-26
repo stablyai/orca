@@ -31533,6 +31533,8 @@
       "requiresMacos14": "O Simulador iOS requer macOS 14 ou posterior.",
       "requiresMacosXcode": "O Simulador iOS requer macOS com Xcode Command Line Tools.",
       "simulatorNotFound": "Simulador {{udid}} não encontrado. Crie um em Xcode > Window > Devices and Simulators.",
+      "simulatorBootCommandFailed": "O comando de inicialização do iOS Simulator em Configurações > Mobile Emulator falhou: {{detail}}",
+      "simulatorBootTimeout": "O simulador não terminou de inicializar a tempo. Tente novamente.",
       "serveSimUnavailable": "serve-sim não está disponível.",
       "serveSimNoEndpoints": "serve-sim não retornou endpoints de streaming.",
       "serveSimEndpointUnreachable": "serve-sim foi iniciado, mas seu endpoint de streaming não está acessível.",
@@ -31615,7 +31617,12 @@
       "gpuAvd": "Configuração do AVD",
       "androidGpuSearch": "Escolha se os dispositivos virtuais Android são renderizados na GPU do host.",
       "keywordGpu": "gpu",
-      "keywordRenderer": "renderizador"
+      "keywordRenderer": "renderizador",
+      "iosCommand": "Comando de inicialização do iOS Simulator",
+      "iosCommandDescription": "É executado neste Mac no lugar de `xcrun simctl boot`, com o UDID do simulador como último argumento. Use caminhos completos; a sintaxe de shell não é compatível. Se falhar, o Orca mostra o erro e não inicializa o simulador. Agentes e dispositivos pareados que abrem um simulador podem acioná-lo; por isso, mantenha o script fora dos espaços de trabalho que os agentes podem editar.",
+      "iosCommandSearch": "Inicialize simuladores de iOS com seu próprio comando no macOS.",
+      "keywordBoot": "inicializar",
+      "keywordScript": "script"
     },
     "iosClipboard": {
       "label": "Copiar do iOS Simulator para este computador",

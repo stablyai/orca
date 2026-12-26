@@ -10,7 +10,8 @@ export const MOBILE_EMULATOR_SETTING_ANCHORS = {
   agentControl: 'mobile-emulator-agent-control',
   androidClipboard: 'mobile-emulator-android-clipboard',
   androidGpu: 'mobile-emulator-android-gpu',
-  iosClipboard: 'mobile-emulator-ios-clipboard'
+  iosClipboard: 'mobile-emulator-ios-clipboard',
+  iosBootCommand: 'mobile-emulator-ios-boot-command'
 } as const
 
 export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
@@ -138,6 +139,18 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
             ['emulator.clipboard.keywordClipboard', 'clipboard'],
             ['emulator.clipboard.keywordCopy', 'copy'],
             ['emulator.iosClipboard.keywordIos', 'ios simulator']
+          ])
+        },
+        {
+          targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.iosBootCommand,
+          title: translate('emulator.boot.iosCommand', 'iOS Simulator boot command'),
+          description: translate(
+            'emulator.boot.iosCommandSearch',
+            'Boot iOS simulators with your own command on macOS.'
+          ),
+          keywords: searchKeywords([
+            ['emulator.boot.keywordBoot', 'boot'],
+            ['emulator.boot.keywordScript', 'script']
           ])
         }
       ]

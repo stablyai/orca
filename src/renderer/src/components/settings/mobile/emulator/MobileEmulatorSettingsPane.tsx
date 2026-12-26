@@ -8,6 +8,7 @@ import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { AndroidGraphicsSetting } from './AndroidGraphicsSetting'
 import { EmulatorOpeningSettings } from './EmulatorOpeningSettings'
+import { IosBootCommandSetting } from './IosBootCommandSetting'
 import { MobileEmulatorAgentControlRow } from './MobileEmulatorAgentControlRow'
 import { MobileEmulatorAvailabilityDetails } from './MobileEmulatorAvailabilityDetails'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -21,9 +22,9 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { appStoreActions } from '@/store/actions'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { appStoreActions } from '@/store/actions'
 
 type SimulatorDeviceRow = {
   name: string
@@ -242,6 +243,14 @@ export function MobileEmulatorSettingsPane({
             enabled={enabled}
             updateSettings={updateSettings}
           />
+
+          {getShortcutPlatform() === 'darwin' && !isWebClientLocation() ? (
+            <IosBootCommandSetting
+              savedCommand={settings.iosSimulatorBootCommand ?? ''}
+              enabled={enabled}
+              updateSettings={updateSettings}
+            />
+          ) : null}
 
           <AndroidGraphicsSetting
             settings={settings}
