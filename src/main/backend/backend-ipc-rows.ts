@@ -7,12 +7,16 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
+import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import { installBackendWindowBroadcast } from './backend-window-broadcast'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
 import { installBackendWslReask } from './backend-wsl-reask'
@@ -65,7 +69,10 @@ export async function registerBackendIpcRows(
     callHost
   }
 
+  registerCleanup(installBackendWindowBroadcast(hostSend))
+  registerCleanup(installBackendPowerSignals(ipcOptions))
   registerCleanup(installBackendWslReask(ipcOptions))
+  registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,
     hostTrash: (path) => callHost({ op: 'trash', path }).then(() => {}),
@@ -102,6 +109,7 @@ export async function registerBackendIpcRows(
   registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)
+  registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
   registerBackendIntegrationIpcHandlers({
     ...ipcOptions,
     hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
