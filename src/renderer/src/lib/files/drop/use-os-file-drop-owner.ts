@@ -10,7 +10,7 @@ import {
   type PreparedDroppedPaths
 } from '../../../../../shared/file-import/native-file-drop-preparation'
 import { prepareOsFileDropPaths } from './os-file-drop-preparation'
-import { hasOsFileDragTypes } from './os-file-drop-cancellation-guard'
+import { hasOsFileDragTypes, markOsFileDragEventClaimed } from './os-file-drop-cancellation-guard'
 import {
   holdBrowserAttachmentFiles,
   releaseBrowserAttachmentFiles
@@ -97,6 +97,20 @@ export function useOsFileDropOwner<Destination = undefined>(
       const canAccept = (event: DragEvent): boolean => {
         const availability = optionsRef.current.canAccept
         return typeof availability === 'function' ? availability(event) : availability !== false
+      }
+
+      const onDragEnter = (event: DragEvent): void => {
+        if (!hasOsFileDragTypes(event.dataTransfer?.types) || !isNearestOwner(root, event)) {
+          return
+        }
+        // Cancel dragenter and publish dropEffect without stopping propagation so
+        // React bubble onDragEnter handlers (e.g. hover counters) still run while
+        // the document unclaimed guard preserves this dropEffect.
+        event.preventDefault()
+        markOsFileDragEventClaimed(event)
+        if (event.dataTransfer) {
+          event.dataTransfer.dropEffect = canAccept(event) ? 'copy' : 'none'
+        }
       }
 
       const onDragOver = (event: DragEvent): void => {
@@ -218,10 +232,12 @@ export function useOsFileDropOwner<Destination = undefined>(
 
       root.setAttribute(OS_FILE_DROP_OWNER_ATTRIBUTE, '')
       registeredRoots.set(root, true)
+      root.addEventListener('dragenter', onDragEnter, true)
       root.addEventListener('dragover', onDragOver, true)
       root.addEventListener('drop', onDrop, true)
       detachRef.current = () => {
         attached = false
+        root.removeEventListener('dragenter', onDragEnter, true)
         root.removeEventListener('dragover', onDragOver, true)
         root.removeEventListener('drop', onDrop, true)
         registeredRoots.delete(root)
