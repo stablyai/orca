@@ -63,8 +63,13 @@ export function workerDockWorkflowSummary(
   return { visible, failed, spoken }
 }
 
+// Through the middle of the phase marks' column.
+const RAIL = 'pointer-events-none absolute left-3.5 w-px -translate-x-1/2 bg-border'
+
 function Phase({
   phase,
+  first,
+  last,
   open,
   onToggle,
   showAll,
@@ -74,6 +79,8 @@ function Phase({
   onOpenAgent
 }: {
   phase: WorkflowRunPhase
+  first: boolean
+  last: boolean
   open: boolean
   onToggle: () => void
   showAll: boolean
@@ -87,42 +94,62 @@ function Phase({
   const agentList = useWorkerDockListMotion<HTMLUListElement>()
   const restList = useWorkerDockListMotion<HTMLUListElement>()
   const word = workflowStateWord(t, phase.state)
-  // The mark says running or done; the hollow ring stands for several states, so those are written.
-  const wrote = phase.state !== 'running' && phase.state !== 'done' && phase.state !== 'failed'
+  const title = workflowPhaseTitle(t, phase)
   const agentRow = (agent: WorkflowRunAgent) => (
     <WorkerDockWorkflowAgentRow
       key={agent.index}
       agent={agent}
+      phaseTitle={phase.index === null ? '' : title}
       visible={visible}
       onOpen={onOpenAgent}
     />
   )
-  const title = workflowPhaseTitle(t, phase)
   // Agents counted by the host that the snapshot does not carry.
   const unlisted = phase.hidden - phase.rest.length
+  const waiting = phase.state !== 'running' && phase.state !== 'done' && phase.state !== 'failed'
   const heading = (
-    // Ends its counts on the agent rows' right edge.
-    <span className="-mr-0.5 flex min-w-0 flex-1 items-center gap-2 text-2xs">
+    <>
       <WorkerDockGlyph glyph={WORKFLOW_GLYPH[phase.state]} />
-      <span className="min-w-0 truncate text-xs text-foreground">{title}</span>
-      <span className={wrote ? 'ml-auto shrink-0' : 'sr-only'}>{word}</span>
-      {/* Open, its failed agents say so themselves. */}
-      {phase.failed > 0 && !open ? (
-        <span className="ml-auto shrink-0 text-destructive">
-          {failedCountText(t, phase.failed)}
-        </span>
-      ) : null}
+      <span
+        className={cn(
+          'min-w-0 truncate text-xs',
+          phase.state === 'running' || phase.state === 'failed'
+            ? 'font-medium text-foreground'
+            : 'font-normal text-muted-foreground'
+        )}
+      >
+        {title}
+      </span>
       {phase.total > 0 ? (
-        <span
-          className={cn('shrink-0 tabular-nums', !wrote && (open || !phase.failed) && 'ml-auto')}
-        >
-          {phase.done}/{phase.total}
-        </span>
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            'size-3 shrink-0 opacity-60 transition-transform duration-200 motion-reduce:transition-none',
+            open && 'rotate-90'
+          )}
+        />
       ) : null}
-    </span>
+      <span className="ml-auto flex shrink-0 items-baseline gap-1.5 text-2xs font-normal tabular-nums">
+        {/* Open, its failed agents say so themselves. */}
+        {phase.failed > 0 && !open ? (
+          <span className="text-destructive">{failedCountText(t, phase.failed)}</span>
+        ) : null}
+        <span className={waiting ? undefined : 'sr-only'}>{word}</span>
+        {phase.total > 0 ? (
+          <span>
+            {phase.done}/{phase.total}
+          </span>
+        ) : null}
+      </span>
+    </>
   )
+  // Ends its counts on the agent rows' right edge.
+  const headingClass = 'h-6 w-full justify-start gap-2 pl-2 pr-1'
   return (
-    <div data-worker-dock-workflow-phase={phase.state}>
+    <div data-worker-dock-workflow-phase={phase.state} className="relative">
+      {/* The run's rail: it passes each phase's mark, and stops at the first and last. */}
+      {first ? null : <span aria-hidden="true" className={cn(RAIL, 'top-0 h-1')} />}
+      {last ? null : <span aria-hidden="true" className={cn(RAIL, 'bottom-0 top-5')} />}
       {phase.total > 0 ? (
         <Button
           type="button"
@@ -130,30 +157,19 @@ function Phase({
           size="xs-compact"
           aria-expanded={open}
           onClick={onToggle}
-          className="w-full justify-start"
+          className={headingClass}
         >
-          <ChevronRight
-            aria-hidden="true"
-            className={cn(
-              'size-3 transition-transform duration-200 motion-reduce:transition-none',
-              open && 'rotate-90'
-            )}
-          />
           {heading}
         </Button>
       ) : (
-        // Nothing to open: the spacer keeps it in line with the phases that have a chevron.
-        <div className="flex h-5 items-center gap-1 px-1.5 text-xs font-medium text-muted-foreground">
-          <span aria-hidden="true" className="size-3 shrink-0" />
-          {heading}
-        </div>
+        <div className={cn('flex items-center text-muted-foreground', headingClass)}>{heading}</div>
       )}
       <Collapsible open={open && phase.total > 0}>
         <CollapsibleContent animation="height" className="relative" inert={!open}>
           <ul
             ref={agentList}
             data-worker-dock-grow-list=""
-            className="pb-1 pl-8"
+            className="pb-1.5 pl-6"
             onFocus={onEngage}
           >
             {phase.agents.map(agentRow)}
@@ -165,7 +181,8 @@ function Phase({
                   size="xs-compact"
                   aria-expanded={showAll}
                   onClick={onToggleAll}
-                  className="w-full justify-start"
+                  // Its words start where the agents' names do.
+                  className="w-full justify-start gap-2 pl-1.5 pr-1"
                 >
                   <ChevronRight
                     aria-hidden="true"
@@ -188,7 +205,7 @@ function Phase({
               </li>
             ) : null}
             {unlisted > 0 ? (
-              <li className="px-1 py-0.5 pl-5.5 text-2xs text-muted-foreground">
+              <li className="px-1 py-0.5 pl-7 text-2xs text-muted-foreground">
                 {t('components.native-chat.workflowRun.notListed', '{{count}} more not listed', {
                   count: unlisted
                 })}
@@ -240,7 +257,7 @@ export function WorkerDockWorkflowTree({
       ref={phaseList}
       data-worker-dock-grow-list=""
       data-worker-dock-workflow=""
-      className="min-w-0 pb-2 pl-6 pr-1"
+      className="min-w-0 pb-2 pl-6 pr-1 pt-0.5"
       onPointerEnter={() => hold('pointer')}
       onPointerLeave={() => {
         // What only the pointer kept open stays open, so no row jumps on the way out.
@@ -269,12 +286,14 @@ export function WorkerDockWorkflowTree({
       {error ? (
         <p className="select-text break-words px-2 pb-1 text-xs text-foreground">{error}</p>
       ) : null}
-      {phases.map((phase) => {
+      {phases.map((phase, at) => {
         const open = openPhases(phase.index) ?? phase.autoOpen
         return (
           <WorkerDockGrow key={phase.index ?? 'unphased'}>
             <Phase
               phase={phase}
+              first={at === 0}
+              last={at === phases.length - 1}
               open={open}
               onToggle={() => onTogglePhase(phase.index, !open)}
               showAll={showsAll(phase.index)}
