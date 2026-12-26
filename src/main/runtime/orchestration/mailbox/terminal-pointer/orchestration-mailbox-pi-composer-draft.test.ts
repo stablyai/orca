@@ -63,7 +63,7 @@ describe('orchestration mail to a Pi terminal with a reported draft', () => {
       await postPi({ hook_event_name: 'agent_end', interrupted: true, composer_draft: false })
       await postPi({ hook_event_name: 'composer_draft', composer_draft: true })
       // Pi's idle title gives the terminal live idle status.
-      runtime.onPtyData(PTY_ID, '\x1b]0;π - mailbox\x07', 1)
+      runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;π - mailbox\x07', 1)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       const run = createBoundRun(db, 'Pi coordinator')
       insertDirectRunMessage(db, run.id, 'Worker finished')

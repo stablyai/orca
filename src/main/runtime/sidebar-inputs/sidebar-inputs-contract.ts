@@ -33,14 +33,3 @@ export type SidebarInputsDeps = {
   stops: TerminalStops
   workspaces: RuntimeWorkspaces
 }
-
-/** What the runtime service offers its callers from here. */
-export const SIDEBAR_INPUTS_API = [
-  'collapseWriteOrder',
-  'ownershipRows',
-  'pairedServerRows',
-  'repoIconDataUrls',
-  'sidebarFacts',
-  'sidebarInputsFeed',
-  'workspaceRows'
-] as const

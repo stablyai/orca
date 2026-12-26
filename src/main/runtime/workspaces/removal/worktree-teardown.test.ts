@@ -119,7 +119,7 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
     const removal = killAllProcessesForWorktree(worktreeId, {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a teardown without structured sessions calls only this runtime member.
       runtime: {
-        stopTerminalsForWorktree: (...args) => terminalStops.stop(...args)
+        parts: { stops: { stopTerminalsForWorktree: (...args) => terminalStops.stop(...args) } }
       } as WorktreeTeardownRuntime,
       resolvedWorktreeId: worktreeId,
       localProvider: {

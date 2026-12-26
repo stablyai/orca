@@ -311,7 +311,7 @@ it('refuses removing a parent while a child worker runs in a renderer-adopted vi
     const tabId = '11111111-1111-4111-8111-111111111111'
     const leafId = '22222222-2222-4222-8222-222222222222'
     runtime.registerPty('pty-tab-child', child.id)
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [{ tabId, worktreeId: child.id, title: 'Codex', activeLeafId: leafId, layout: null }],
       leaves: [{ tabId, worktreeId: child.id, leafId, paneRuntimeId: 1, ptyId: 'pty-tab-child' }]
     })
@@ -631,7 +631,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       incarnationId: 'inc-rebind',
       terminalHandle: originalHandle
     })
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [
         {
           tabId: 'tab-rebind',
