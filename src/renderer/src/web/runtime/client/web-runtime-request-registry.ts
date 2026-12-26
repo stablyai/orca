@@ -1,5 +1,6 @@
 import { RuntimeConnectionChangedBeforeSendError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { remoteRuntimeTimeoutError } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { WebRuntimePendingRequest } from './web-runtime-connection-frame-router'
@@ -28,7 +29,7 @@ export class WebRuntimeRequestRegistry {
       const id = this.options.nextId()
       const timeout = window.setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error(`Request timed out: ${method}`))
+        reject(remoteRuntimeTimeoutError())
       }, REQUEST_TIMEOUT_MS)
       this.pending.set(id, { method, resolve, reject, timeout })
       if (
@@ -76,7 +77,7 @@ export class WebRuntimeRequestRegistry {
       const timeout = window.setTimeout(() => {
         this.pending.delete(id)
         cleanup()
-        reject(new Error(`Request timed out: ${method}`))
+        reject(remoteRuntimeTimeoutError())
       }, timeoutMs)
       const cleanup = (): void => {
         signal?.removeEventListener('abort', abort)

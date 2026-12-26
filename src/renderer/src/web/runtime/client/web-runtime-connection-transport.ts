@@ -15,6 +15,7 @@ import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-sour
 import { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
 import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { withWebClientUpgradeMarker } from '../../../../../shared/remote-runtime/pairing/web-origin-security'
+import { remoteRuntimeUnavailableError } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import type { WebRuntimeTransportSubscription } from './web-runtime-subscription-contract'
 import { WebRuntimeSubscriptionRegistry } from './web-runtime-subscription-registry'
 import { WebRuntimeRequestRegistry } from './web-runtime-request-registry'
@@ -174,7 +175,9 @@ export class WebRuntimeConnectionTransport {
     this.timers.clear('connect')
     this.timers.clear('handshake')
     this.heartbeat.clear()
-    this.requestRegistry.rejectAll('Remote Orca runtime connection interrupted.')
+    this.requestRegistry.rejectAll(
+      remoteRuntimeUnavailableError('Remote Orca runtime connection interrupted.')
+    )
     this.subscriptionRegistry.handleInterrupted()
     if (this.intentionallyClosed || this.state === 'auth-failed') {
       this.setState(this.state === 'auth-failed' ? 'auth-failed' : 'disconnected')
