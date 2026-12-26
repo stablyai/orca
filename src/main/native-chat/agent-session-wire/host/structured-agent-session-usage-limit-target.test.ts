@@ -11,9 +11,10 @@ import { eventually } from './testing/structured-agent-session-queued-message-ri
 import { appendUsageLimitedTurn } from './testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { reading } from '../recovery/structured-agent-session-usage-limit-account-hold.test-fixture'
 
-it.each(['unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
+it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
   'honors the destination and the retry budget for %s',
   async (changeAt) => {
+    const renewed = changeAt === 'renewed'
     let clock = NOW
     let selected = 'a'
     await setup({
@@ -29,6 +30,23 @@ it.each(['unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
         isEnabled: () => true,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
+        launchAccountId: () => selected,
+        automaticSwitchAdapters: renewed
+          ? new Map([
+              [
+                'codex',
+                {
+                  provider: 'codex',
+                  label: 'Codex',
+                  after: () => Infinity,
+                  idle: () => true,
+                  stateKey: () => '',
+                  switch: async () => undefined,
+                  isRenewed: (account) => account === 'a'
+                }
+              ]
+            ])
+          : undefined,
         accountWitness: () => selected,
         accountUsage: async () => ({
           scope: selected,
@@ -48,7 +66,25 @@ it.each(['unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
     await store.setSessionTabVisibility(id, true)
     const resetsAt = NOW + 3600000
     await appendUsageLimitedTurn(rig.journal(), { fence: 1, resetsAt, at: NOW + 1 })
-    selected = 'c'
+    const child = host.collaboratorsForTests().sessions.get(id)?.child
+    if (renewed) {
+      host.publishChildWorkEvidence(id, [
+        {
+          type: 'live',
+          observedAt: NOW,
+          child: {
+            handle: { idKind: 'task_id', id: 'background' },
+            kind: 'agent',
+            residency: 'background',
+            state: 'working',
+            stoppable: true
+          }
+        }
+      ])
+      expect(host.hasChildWorkOpen(id)).toBe(true)
+    } else {
+      selected = 'c'
+    }
     let checks = 0
     host.usageLimitContinue['deps'].moveTarget = ({ record, cut, binding }) => {
       expect(record.sessionId).toBe(id)
@@ -161,8 +197,13 @@ it.each(['unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
       await pass()
       expect(rig.dispatch).toHaveBeenCalledTimes(2)
     })
+    if (renewed) {
+      expect(checks).toBe(0)
+      expect(host.collaboratorsForTests().sessions.get(id)?.child).toBe(child)
+      expect(host.hasChildWorkOpen(id)).toBe(true)
+    }
     expect(store.requireWritableRecord(id).launchedAccount?.accountId).toBe(
-      changeAt === 'unchanged' ? 'c' : 'd'
+      renewed ? 'a' : changeAt === 'unchanged' ? 'c' : 'd'
     )
     await rig.settleAccepted(rig.dispatch.mock.calls[1][0].clientMessageId, 'continued')
     await pass()
