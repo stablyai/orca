@@ -1,6 +1,9 @@
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
-import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
+import {
+  isBunAotExecutable,
+  isBunStandaloneRuntime
+} from '../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
 import { resolveProviderExecPath } from './provider-exec-path'
 
@@ -188,6 +191,9 @@ child.once('exit', (code, signal) => {
 })
 `
 
+/** Runs the script above in an AOT program, which has no `-e`; its entry must handle this name. */
+export const PROVIDER_SUPERVISOR_ENTRY = 'provider-supervisor'
+
 /** Session stdin-end requests close; one-shot stdin-end only completes the request. */
 export type ProviderSupervisorLifetime = 'session' | 'one-shot'
 
@@ -271,9 +277,13 @@ export function supervisedPosixLaunch(
   return {
     command: process.execPath,
     args: [
-      ...(isBunStandaloneRuntime() ? ['--config=/dev/null', '--no-env-file'] : []),
-      '-e',
-      POSIX_PROVIDER_SUPERVISOR_SCRIPT,
+      ...(isBunAotExecutable()
+        ? [PROVIDER_SUPERVISOR_ENTRY]
+        : [
+            ...(isBunStandaloneRuntime() ? ['--config=/dev/null', '--no-env-file'] : []),
+            '-e',
+            POSIX_PROVIDER_SUPERVISOR_SCRIPT
+          ]),
       '--',
       launch.command,
       ...launch.args
