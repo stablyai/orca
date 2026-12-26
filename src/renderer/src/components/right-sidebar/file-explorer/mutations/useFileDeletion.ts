@@ -59,7 +59,7 @@ type UseFileDeletionParams = {
 
 type RunDeleteOptions = {
   started: StartedFileExplorerOp
-  /** Undo of a single delete need not wait for the refresh after it. */
+  /** Undo need not wait for the refresh after the last delete. */
   onRecorded?: () => void
   skipConfirmation?: boolean
   editors: FileExplorerDeletionEditor[]
@@ -301,7 +301,13 @@ export function useFileDeletion({
               ),
               confirmVariant: 'destructive'
             }),
-          deleteNode: (node) => runDelete(node, { started, editors, skipConfirmation: true })
+          deleteNode: (node) =>
+            runDelete(node, {
+              started,
+              onRecorded: node === roots.at(-1) ? started.end : undefined,
+              editors,
+              skipConfirmation: true
+            })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {
           return
