@@ -5,10 +5,19 @@ import {
   agentHasWorkspace,
   type AgentWorkspaceSet
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
-import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import type {
+  BotShareCallerScope,
+  RpcCallerScope
+} from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  isMissingGitSelectorError,
+  scopeMissingGitSelectorError
+} from '../../runtime/workspaces/catalog/missing-git-selector-error'
 import { chatWorkspaceOf } from './teammate-client-events'
 import {
+  NO_WORKSPACES,
   openTracker,
   readTeammateWorkspaceSet,
   workspaceTeammateOf
@@ -112,4 +121,26 @@ export async function openTeammateChatFilter(
         dispose: () => tracker.dispose()
       }
     : null
+}
+
+/** Keeps missing-Git selector diagnostics within a teammate's shared repository set so errors never
+ *  expose unshared repository names, IDs, or paths in message or structured data. */
+export async function scopeMissingGitSelectorErrorForCaller(
+  runtime: Partial<Pick<OrcaRuntimeService, 'readAgentWorkspaceSet'>>,
+  callerScope: RpcCallerScope | undefined,
+  error: unknown
+): Promise<unknown> {
+  if (callerScope?.kind !== 'bot-share' || !isMissingGitSelectorError(error)) {
+    return error
+  }
+  const allowedRepoIds =
+    callerScope.workspaceTier === true && typeof runtime.readAgentWorkspaceSet === 'function'
+      ? (
+          await readTeammateWorkspaceSet(
+            { readAgentWorkspaceSet: runtime.readAgentWorkspaceSet.bind(runtime) },
+            callerScope
+          ).catch(() => NO_WORKSPACES)
+        ).repoIds
+      : NO_WORKSPACES.repoIds
+  return scopeMissingGitSelectorError(error, allowedRepoIds)
 }

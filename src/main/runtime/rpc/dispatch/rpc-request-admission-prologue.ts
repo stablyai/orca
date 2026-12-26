@@ -13,7 +13,10 @@ import { orchestrationMigrationFence } from '../orchestration/compatibility/orch
 import { managedAuthRpcFence } from './managed-auth-rpc-fence'
 import { runtimeSourceFence } from './runtime-source-admission'
 import type { RpcDispatchStreamingOptions } from './dispatcher-stream-options'
-import { mapDispatcherError } from '../responses/dispatcher-error-response'
+import {
+  mapDispatcherError,
+  mapDispatcherErrorForCaller
+} from '../responses/dispatcher-error-response'
 import { parseRpcRequestParams } from './dispatcher-request-parsing'
 import {
   denyRpcMethodForCaller,
@@ -62,6 +65,8 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   const reject = (rejected: RpcResponse) => ({ rejected })
   const method = registry.get(rawRequest.method)
   const callerScope = pinnedCallerScope ?? options?.callerScope ?? OWNER_RPC_CALLER_SCOPE
+  const rejectError = (request: RpcRequest, error: unknown) =>
+    mapDispatcherErrorForCaller(runtime, callerScope, request, meta, error).then(reject)
   const denial = denyRpcMethodForCaller(
     callerScope,
     rawRequest.method,
@@ -168,7 +173,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
           reportAgentShareFailure({ stage: 'admission_refused', reason: answer.refusal })
           return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
         },
-        (error) => reject(mapDispatcherError(request, meta, error))
+        (error) => rejectError(request, error)
       )
     }
     const bucket = teammateBrowserBucket(method.name)
@@ -209,7 +214,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
           ? admitTeammate(undefined, false, resolvedPage)
           : admitTeammate(ownList, bucket === 'ownList', resolvedPage)
       })
-      .catch((error) => reject(mapDispatcherError(request, meta, error)))
+      .catch((error) => rejectError(request, error))
   }
   if (peer) {
     return admitResolved(peer)
@@ -219,7 +224,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   if (needsOrchestrationCallerResolution(rawRequest, callerField)) {
     return resolveOrchestrationSessionCaller(runtime, rawRequest, options, callerField).then(
       admitResolved,
-      (error) => reject(mapDispatcherError(rawRequest, meta, error))
+      (error) => rejectError(rawRequest, error)
     )
   }
   const identityRestore = waitForRestoredWorkerCallerIdentity(runtime, rawRequest, callerField, [
@@ -229,7 +234,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   return identityRestore
     ? identityRestore.then(
         () => admitResolved({ request: rawRequest }),
-        (error) => reject(mapDispatcherError(rawRequest, meta, error))
+        (error) => rejectError(rawRequest, error)
       )
     : admitResolved({ request: rawRequest })
 }

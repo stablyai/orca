@@ -7,6 +7,7 @@ import type {
   WorkspaceAgentDetectionStore
 } from '../../../preflight/workspace-agent-detection'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
+import { isWorkspaceSelectorNotFoundError } from './missing-git-selector-error'
 
 type AgentDetectionContext = {
   store: WorkspaceAgentDetectionStore | null | undefined
@@ -61,7 +62,7 @@ export async function resolveRuntimeAgentDetectionHost(
     worktree = await context.resolveWorktree(`id:${worktreeId}`)
   } catch (error) {
     // Only unknown workspaces retain the legacy default; an ambiguous owner must refuse.
-    if (error instanceof Error && error.message === 'selector_not_found') {
+    if (isWorkspaceSelectorNotFoundError(error)) {
       return HOST_DEFAULT_AGENT_DETECTION
     }
     throw error

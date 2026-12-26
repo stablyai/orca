@@ -1,6 +1,7 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { isWorkspaceSelectorNotFoundError } from '../catalog/missing-git-selector-error'
 import {
   RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   UNSTOPPED_PTY_DETAIL_SEPARATOR,
@@ -151,8 +152,8 @@ export async function killAllProcessesForWorktree(
         deps.requirePhysicalStop ? deadlineError : undefined,
         (error) =>
           !(
-            error instanceof Error &&
-            (error.message === 'runtime_unavailable' || error.message === 'selector_not_found')
+            (error instanceof Error && error.message === 'runtime_unavailable') ||
+            isWorkspaceSelectorNotFoundError(error)
           )
       )
     : Promise.resolve({ stopped: 0 })

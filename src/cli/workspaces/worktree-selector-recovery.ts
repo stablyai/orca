@@ -1,4 +1,5 @@
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { isWorktreeSelectorGitNotFoundData } from '../../shared/worktree/catalog/worktree-scan-failure'
 import { describeRemoteServerSelection, followUpServerFlag } from '../hosts/remote-server-selection'
 import type { CliErrorContext } from '../output/cli-error-context'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -91,10 +92,11 @@ export function worktreeSelectorRecovery(
   }
   // A worker-start refusal names its failing flag; older servers name none, so --worktree is assumed.
   if (
-    errorData &&
-    typeof errorData === 'object' &&
-    'flag' in errorData &&
-    errorData.flag !== '--worktree'
+    isWorktreeSelectorGitNotFoundData(errorData) ||
+    (errorData &&
+      typeof errorData === 'object' &&
+      'flag' in errorData &&
+      errorData.flag !== '--worktree')
   ) {
     return undefined
   }
@@ -123,7 +125,8 @@ export async function withWorktreeSelectorRecovery<T>(
     if (
       !nextSteps.length ||
       !(error instanceof RuntimeClientError) ||
-      error.code !== 'selector_not_found'
+      error.code !== 'selector_not_found' ||
+      isWorktreeSelectorGitNotFoundData(error.data)
     ) {
       throw error
     }
