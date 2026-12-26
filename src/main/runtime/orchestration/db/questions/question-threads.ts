@@ -1,5 +1,4 @@
 import { OrchestrationStore } from '../orchestration-store'
-import type { OrchestrationDb } from '../orchestration-db'
 import type { MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeQuestionTimestamps } from '../utc-timestamp'
@@ -7,11 +6,6 @@ import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
 import { everyColumnOf } from '../row-column-lists'
-import { selectWorkerFollowUpPlan } from '../dispatch-context/worker-follow-up-plan'
-import {
-  markUnreadFollowUpMail,
-  resolveWorkerLineage
-} from '../dispatch-context/worker-follow-up-lineage'
 
 /** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
 export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
@@ -60,24 +54,6 @@ const REOPEN_RUN_QUESTIONS = [
   `UPDATE remote_owned_questions SET taken_by = NULL, awaiting = NULL
    WHERE message_id IN (${HELD_REMOTE_QUESTIONS})`
 ]
-
-/** Only the worker's own clean report leaves it `succeeded`; a stop, a failure or a Dispatch completed
- *  over it does not. Its closed question still takes the coordinator's answer, which continues the
- *  worker exactly when the follow-up planner would. */
-function reportedCleanly(db: OrchestrationDb, question: QuestionRow): boolean {
-  const dispatch = db.dispatches.getDispatchContextById(question.dispatch_id)
-  return (
-    dispatch?.status === 'completed' &&
-    db.workerDispatches.getWorkerDispatch(question.dispatch_id)?.state === 'succeeded' &&
-    selectWorkerFollowUpPlan(
-      dispatch,
-      () => resolveWorkerLineage(db, dispatch.id),
-      'status',
-      (id) => Boolean(db.federatedDispatches.getFederatedDispatch(id)),
-      (id) => Boolean(db.workerDispatches.getWorkerDispatch(id))
-    )?.kind === 'start'
-  )
-}
 
 export class QuestionStore extends OrchestrationStore {
   /** Joins the caller's transaction when one is open. */
@@ -175,6 +151,17 @@ export class QuestionStore extends OrchestrationStore {
       .get(messageId) as QuestionRow | undefined
   }
 
+  /** Only the worker's own clean report leaves it `succeeded`; a stop, a failure or a Dispatch completed
+   *  over it does not. A paired server's worker continues there, not here. */
+  private reportedCleanly(dispatchId: string): boolean {
+    const { dispatches, workerDispatches, federatedDispatches } = this.orchestration
+    return (
+      dispatches.getDispatchContextById(dispatchId)?.status === 'completed' &&
+      workerDispatches.getWorkerDispatch(dispatchId)?.state === 'succeeded' &&
+      !federatedDispatches.getFederatedDispatch(dispatchId)
+    )
+  }
+
   answerQuestion(
     params: {
       messageId: string
@@ -227,7 +214,7 @@ export class QuestionStore extends OrchestrationStore {
         const continuesWorker =
           question.status === 'closed' &&
           generation !== null &&
-          reportedCleanly(this.orchestration, question)
+          this.reportedCleanly(question.dispatch_id)
         if (question.status === 'closed' && !continuesWorker) {
           throw new OrchestrationError(
             'dispatch_inactive',
@@ -279,7 +266,7 @@ export class QuestionStore extends OrchestrationStore {
           .run(message.id, params.body, generation, question.message_id)
         if (continuesWorker) {
           // As the report's own settlement does, so a restart still continues the worker with it.
-          markUnreadFollowUpMail(this.orchestration, question.dispatch_id)
+          this.orchestration.workerReports.markUnreadMailForFollowUp(question.dispatch_id)
         }
         const answered = this.getQuestionRaw(question.message_id) as QuestionRow
         const storedMessage = this.orchestration.inbox.getMessageById(message.id)!

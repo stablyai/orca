@@ -187,16 +187,17 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     // Await first, so the refusals and routing below read state as it is after the wait.
     const terminalRecipient = await resolveTerminalAgentRecipient(original.from_handle)
     // A finished task's worker never reads a reply to its report; refuse before marking or storing anything.
-    const reportDispatchId = completionReportDispatchId(db, original)
-    const followUp = reportDispatchId ? reportFollowUpAction(db, reportDispatchId) : undefined
-    if (reportDispatchId && followUp) {
-      throw new OrchestrationError(
-        'dispatch_inactive',
-        formatFinishedReportReplyRefusal(reportDispatchId, followUp),
-        { effectsApplied: false, followUp }
-      )
+    const refuseFinished: RefuseFinished = (dispatchId, format) => {
+      const followUp = dispatchId ? reportFollowUpAction(db, dispatchId) : undefined
+      if (dispatchId && followUp) {
+        throw new OrchestrationError('dispatch_inactive', format(dispatchId, followUp), {
+          effectsApplied: false,
+          followUp
+        })
+      }
     }
-    const recipient = refuseFinishedSenderOnUnreachable(db, original, () =>
+    refuseFinished(completionReportDispatchId(db, original), formatFinishedReportReplyRefusal)
+    const recipient = refuseFinishedSenderOnUnreachable(db, original, refuseFinished, () =>
       resolveCheckedReplyRecipient(runtime, db, original, {
         from: params.from,
         caller: sessionCallerOf(orchestrationCaller),
@@ -263,10 +264,17 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   }
 })
 
+/** Throws `dispatch_inactive` when that Dispatch's worker has finished. */
+type RefuseFinished = (
+  dispatchId: string | undefined,
+  format: typeof formatFinishedReportReplyRefusal
+) => void
+
 // Mail an ended worker sent before closing (question, escalation) names a gone terminal: say the worker ended.
 function refuseFinishedSenderOnUnreachable<T>(
   db: OrchestrationDb,
   original: MessageRow,
+  refuseFinished: RefuseFinished,
   resolve: () => T
 ): T {
   try {
@@ -275,16 +283,11 @@ function refuseFinishedSenderOnUnreachable<T>(
     if (!(error instanceof OrchestrationError) || error.code !== 'terminal_not_found') {
       throw error
     }
-    const senderDispatchId = readMessageSenderDispatch(db, original.id)?.dispatchId
-    const followUp = senderDispatchId ? reportFollowUpAction(db, senderDispatchId) : undefined
-    if (!senderDispatchId || !followUp) {
-      throw error
-    }
-    throw new OrchestrationError(
-      'dispatch_inactive',
-      formatFinishedSenderReplyRefusal(senderDispatchId, followUp),
-      { effectsApplied: false, followUp }
+    refuseFinished(
+      readMessageSenderDispatch(db, original.id)?.dispatchId,
+      formatFinishedSenderReplyRefusal
     )
+    throw error
   }
 }
 

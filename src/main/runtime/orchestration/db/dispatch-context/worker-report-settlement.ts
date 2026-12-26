@@ -271,10 +271,15 @@ export class WorkerReportStore extends OrchestrationStore {
         )
       }
       recordAcceptedReportFact(this.orchestration, params)
-      markUnreadFollowUpMail(this.orchestration, params.dispatchId)
+      this.markUnreadMailForFollowUp(params.dispatchId)
       this.db.exec('RELEASE settle_worker_report')
       return { action: 'settled', outcome: params.outcome, duplicate: false }
     })
+  }
+
+  /** Joins the caller's transaction, so a restart still continues the worker with mail it never read. */
+  markUnreadMailForFollowUp(dispatchId: string): void {
+    markUnreadFollowUpMail(this.orchestration, dispatchId)
   }
 
   settleRemoteAttemptResult(params: {

@@ -71,6 +71,30 @@ it.each(['after', 'before'] as const)(
   }
 )
 
+it('hands the late answer to the follow-up already running instead of starting another', async () => {
+  const { db, call, dispatchId, answer, finish } = await askingWorker()
+  try {
+    await finish()
+    await call('orchestration.send', {
+      from: 'term_coord',
+      to: `dispatch:${dispatchId}`,
+      subject: 'Next',
+      body: 'Clean up the branch.'
+    })
+    const followUp = getFollowUpDispatch(db, dispatchId)
+    await answer()
+
+    await vi.waitFor(() =>
+      expect(
+        followUp && db.inbox.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
+      ).toContain(ANSWER)
+    )
+    expect(followUp && getFollowUpDispatch(db, followUp.id)).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
+
 it('continues the worker as its coordinator when the unanswered notice is still unread', async () => {
   const { db, runtime, dispatchId, questionId, answer, finish } = await askingWorker()
   try {
