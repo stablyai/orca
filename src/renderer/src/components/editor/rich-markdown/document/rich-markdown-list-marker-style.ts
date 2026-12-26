@@ -58,9 +58,14 @@ function findMixedMarkerLists(lines: readonly string[]): ListItemLine[][] {
 /** The serializer writes `-` and `1.`; a new item among `*` or `1)` items would start another list. */
 export function matchInsertedListMarkers(merged: string, source: string): string {
   const lines = merged.split('\n')
-  const sourceLines = new Set(source.split('\n'))
+  const sourceText = source.split('\n')
+  const sourceLines = new Set(sourceText)
+  // With no line added or removed, an item that still has its marker was edited, not inserted.
+  const isEditInPlace = lines.length === sourceText.length
   for (const items of findMixedMarkerLists(lines)) {
-    const isKept = (item: ListItemLine): boolean => sourceLines.has(lines[item.line])
+    const isKept = ({ line, prefix, delimiter }: ListItemLine): boolean =>
+      sourceLines.has(lines[line]) ||
+      (isEditInPlace && sourceText[line].startsWith(prefix + delimiter))
     let own = (items.find(isKept) ?? items[0]).delimiter
     for (const item of items) {
       if (isKept(item)) {

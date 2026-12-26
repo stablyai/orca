@@ -183,7 +183,8 @@ describe('reconcileSerializedMarkdown', () => {
 
   it.each([
     ['become neighbors', '\n\nmid\n\n', ['mid\n\n', ''], '* a\n* b\n\n- c\n- d'],
-    ['gain an item', '\n\n', ['- b\n', '- b\n- new\n'], '* a\n* b\n* new\n\n- c\n- d']
+    ['gain an item', '\n\n', ['- b\n', '- b\n- new\n'], '* a\n* b\n* new\n\n- c\n- d'],
+    ['have an item edited', '\n\n', ['- c', '- c edited'], '* a\n* b\n\n- c edited\n- d']
   ])('keeps the markers of two lists that %s', (_, gap, [from, to], lists) => {
     const originalSource = `# T\n\n__x__\n\n* a\n* b${gap}- c\n- d\n\nEnd __bold__\n`
     const baseCanonical = realRoundTrip(originalSource)
