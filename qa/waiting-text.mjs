@@ -1,6 +1,6 @@
 // #83737: a text Orca holds for a workspace of a WSL host that is off. The held text is planted in the saved overlay file, as a second text of an open file; all clicks are real ones
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
@@ -41,7 +41,7 @@ const cases = {
     const c = await setup(1), a = await go(c, c.HERE, 'local project opened'), b = await go(c, c.HOST, 'WSL project opened'); log(`RESULT 1: after opening the local project: notice ${waiting(a)}; after opening the WSL project: notice ${waiting(b)}; distro ${await stayOff(45000)}`)
     const d = await go(c, c.HERE, 'back on the local project'); log(`RESULT 2, local project in front: notice ${waiting(d)}`); const k = await press(WAIT, '/^Open here$/'); await sleep(5000); const e = await look('after Open here', c.tag, c.word); log(`RESULT 2, Open here (${k}): held text open ${e.open?.length} times ${short(e.open)}, still waiting ${e.waiting}, notice ${waiting(e)}, distro ${await stayOff(20000)}`)
     await startIt(); await sleep(30000); const f = await look('distro started after Open here', c.tag, c.word); const g1 = await go(c, c.HOST, 'WSL project opened, distro runs'); log(`RESULT 2, distro started: held text open ${f.open?.length} and then ${g1.open?.length} times (must be 1), waiting ${g1.waiting}`)
-    for (const i of [1, 2]) { await sleep(6000); await q.killApp().catch(String); await sleep(2000); await step(`restart ${i}`, () => q.startApp(c.tag, OFF)); await ready(60); await sleep(20000); const r = await look(`restart ${i}`, c.tag, c.word), r2 = await go(c, c.HOST, `restart ${i}, WSL project opened`); log(`RESULT 2, restart ${i}: held text open ${r.open?.length} and then ${r2.open?.length} times (must be 1), waiting ${r2.waiting}, notices ${short(r2.notices)}`) }
+    for (const i of [1, 2]) { await sleep(6000); await q.killApp().catch(String); await sleep(2000); await step(`restart ${i}`, () => q.startApp(c.tag, OFF)); await ready(60); await sleep(20000); const r = await look(`restart ${i}`, c.tag, c.word), r2 = await go(c, c.HOST, `restart ${i}, WSL project opened`); log(`RESULT 2, restart ${i}: held text open ${r.open?.length} and then ${r2.open?.length} times (0 is right: the text is a saved file of the local project), waiting ${r2.waiting}, notices ${short(r2.notices)}`); const r3 = await go(c, c.HERE, `restart ${i}, local project opened`); log(`RESULT 2, restart ${i}, local project: tabs ${short(r3.strip)}, editor ${short(r3.editor)}, files ${short(readdirSync(c.HERE).filter((f) => f !== '.git'))}`) }
   },
   /** step 3 */
   async closed() {
