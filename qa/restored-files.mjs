@@ -42,7 +42,7 @@ export async function owner(...ways) {
     const id = `${++i}${Date.now().toString(36).slice(-4)}`, tag = 'ow' + id, w = 'ow' + id, p = `/home/u/${w}/cw`, r = { way }
     try {
       const envs = () => js(`return (g().runtimeEnvironments??[]).map(e=>e.id)`), made = await hostProject(tag, w, way === 'dialog' ? { add: byDialog } : {}); r.hostListInWindow = await envs()
-      log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cd ${p} && for f in one two three four; do echo content of $f > $f.txt; done && ls`)); await sleep(3000)
+      log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cd ${p} && echo content of one > one.txt && echo content of two > two.txt && echo content of three > three.txt && echo content of four > four.txt && ls`)); await sleep(3000)
       const seen = async (n) => { const t = Date.now(); let l, bad; while (Date.now() - t < 15000) { l = await look(); bad = await js(`return (document.body.innerText.match(/Unable to load file[^]*?Retry/)||[null])[0]`); if (bad || l.text?.includes(`content of ${n}`)) break; await sleep(250) } if (bad || !l.text) await q.shot(`${way}-${i}-${n}`); return bad ? bad.replace(/\n+/g, ' | ') : l.text?.includes(`content of ${n}`) ? 'shown' : `NOT SHOWN ${short(l)}` }
       for (const n of ['one', 'two']) { await openFile(p, `${n}.txt`); r[`${n}, opened by a call`] = await seen(n) }
       for (const n of ['three', 'four']) { let c; for (let k = 0; k < 10; k++) { c = await q.click(q.rect(`[...document.querySelectorAll('span,div')].filter(e=>e.offsetParent&&!e.children.length&&e.textContent.trim()==='${n}.txt'&&!e.closest('[role=tab],[data-tab-id]')).at(-1)`)); if (/clicked/.test(c)) break; await sleep(1500) } await sleep(1500); r[`${n}, clicked in the file list`] = [c, await seen(n)] }
