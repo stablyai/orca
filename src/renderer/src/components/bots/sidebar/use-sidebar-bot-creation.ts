@@ -111,8 +111,6 @@ export function useSidebarBotCreation({
     }
   }
 
-  // NewBotDialog closes before invoking its import and templates callbacks.
-  const openImport = (): void => setDialog({ mode: 'import', folderId })
   const openTemplates = (): void => {
     setDialog({ mode: 'templates', folderId })
     openBotTemplates(undefined, onCreated)
@@ -126,7 +124,8 @@ export function useSidebarBotCreation({
             mode: dialog.mode,
             onClose: () => setDialog(null),
             onCreated,
-            onImport: openImport,
+            // NewBotDialog closes before invoking its import and templates callbacks.
+            onImport: () => setDialog({ mode: 'import', folderId }),
             onTemplates: openTemplates
           }
         : null,
@@ -135,6 +134,6 @@ export function useSidebarBotCreation({
       setNewMenuOpen(false)
       setDialog({ mode: 'new' })
     },
-    openImport
+    openImport: () => setDialog({ mode: 'import' })
   }
 }
