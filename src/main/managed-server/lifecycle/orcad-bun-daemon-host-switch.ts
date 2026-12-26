@@ -12,6 +12,7 @@ import { linuxServerTerminalSelection } from '../../bun-runtime/linux-server-sel
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { removeRemoteFileCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
+import { MAC_PROCESS_FACTS_SH } from '../host-state/mac-process-facts-shell'
 import type { OrcadHostTarget } from '../install/orcad-host-transport'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
 import {
@@ -70,14 +71,19 @@ async function readRunningDaemon(
   active: string
 ): Promise<Omit<TerminalsEvent, 'failure'> | null> {
   const directory = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, context.remoteHome, active)
+  const isMac = context.host.os === 'darwin'
   const command = [
     `cd ${quotePosixShell(directory)} || exit 1;`,
     `p=$(sed -n 's/.*"terminalDaemon":{[^{}]*"pid":\\([0-9][0-9]*\\).*/\\1/p' .orcad-readiness | tail -n 1);`,
-    `[ -n "$p" ] || exit 1; c=$(tr '\\0' ' ' < "/proc/$p/cmdline");`,
+    `[ -n "$p" ] || exit 1; c=$(${isMac ? '/bin/ps -ww -o args= -p "$p"' : `tr '\\0' ' ' < "/proc/$p/cmdline"`});`,
     `case "$c" in *"--orca-internal-child daemon-entry"*) r=bun;; *daemon-entry.js*) r=node;; *) exit 1;; esac;`,
-    `m=$(awk '/^Pss:/{print $2}' "/proc/$p/smaps_rollup"); [ -n "$m" ] || exit 1;`,
-    `s=$(sed 's/^.*) //' "/proc/$p/stat" | cut -d' ' -f20); u=$(cut -d' ' -f1 /proc/uptime);`,
-    `awk -v r="$r" -v m="$m" -v s="$s" -v u="$u" 'BEGIN{printf "%s %d %d\\n", r, m/1024, (u-s/100)/60}'`
+    ...(isMac
+      ? [MAC_PROCESS_FACTS_SH, `echo "$r $m $u"`]
+      : [
+          `m=$(awk '/^Pss:/{print $2}' "/proc/$p/smaps_rollup"); [ -n "$m" ] || exit 1;`,
+          `s=$(sed 's/^.*) //' "/proc/$p/stat" | cut -d' ' -f20); u=$(cut -d' ' -f1 /proc/uptime);`,
+          `awk -v r="$r" -v m="$m" -v s="$s" -v u="$u" 'BEGIN{printf "%s %d %d\\n", r, m/1024, (u-s/100)/60}'`
+        ])
   ].join(' ')
   const output = await execCommand(context.connection, command).catch(() => '')
   const match = /^(bun|node) (\d+) (\d+)$/u.exec(output.trim())

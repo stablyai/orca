@@ -7,6 +7,7 @@ import {
   stopOrcadCommand,
   type OrcadStopOutcome
 } from '../install/orcad-remote-process-control'
+import { canPairBunServer } from '../host-state/bun-server-host-support'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import type { OrcadSlotOptions } from './orcad-recovery-slot'
 
@@ -45,7 +46,7 @@ export async function stopOrcadSlotKillingStuckBun(
   expectedPid: number | undefined
 ): Promise<OrcadStopOutcome> {
   const stopped = await stopOrcadSlot(options, remoteDir, true, expectedPid)
-  if (stopped !== 'still-running' || expectedPid === undefined || options.host.os !== 'linux') {
+  if (stopped !== 'still-running' || expectedPid === undefined || !canPairBunServer(options.host)) {
     return stopped
   }
   // Its own command: one that waited out the stop first could reach the exec timeout.

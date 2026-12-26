@@ -21,6 +21,7 @@ import {
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_PID_FILENAME } from '../install/orcad-remote-host-support'
 import { orcadNodeSlotRuntimeCommand } from '../install/orcad-remote-runtime'
+import { canPairBunServer } from '../host-state/bun-server-host-support'
 import { withReclaimableOrcadFence } from './orcad-managed-wake'
 import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
 import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
@@ -37,7 +38,7 @@ export async function leaveFailedBunServer(
   options: OrcadSlotOptions,
   cause: { reason: string; silent: boolean }
 ): Promise<boolean> {
-  if (options.host.os !== 'linux') {
+  if (!canPairBunServer(options.host)) {
     return false
   }
   const { active } = await readOrcadActivationRecord(options)
@@ -98,15 +99,21 @@ async function silentBunServerPid(
 ): Promise<number | null> {
   const script = [
     `const http = require('node:http'); const fs = require('node:fs');`,
-    `const until = Date.now() + ${SILENT_FOR_MS};`,
+    `let silentFor = 0; let last = Date.now();`,
     `const done = (word) => { console.log(word); process.exit(0); };`,
     `const pid = fs.readFileSync(process.argv[1], 'utf8').trim();`,
-    `const stuck = () => { try { const stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8').replace(/^.*[)] /su, '').split(' ');`,
-    `return !'TtZX'.includes(stat[0]) && Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]) - stat[19] / 100 >= ${MAY_STILL_START_SECONDS}; } catch { return false; } };`,
+    options.host.os === 'darwin'
+      ? // ps prints the age as [[days-]hours:]minutes:seconds.
+        `const stuck = () => { try { const [state, age] = require('node:child_process').execFileSync('/bin/ps', ['-o', 'stat=,etime=', '-p', pid], { encoding: 'utf8' }).trim().split(/ +/u);` +
+        `return !'TZ'.includes(state[0]) && age.split(/[-:]/u).reverse().reduce((sum, part, i) => sum + part * [1, 60, 3600, 86400][i], 0) >= ${MAY_STILL_START_SECONDS}; } catch { return false; } };`
+      : `const stuck = () => { try { const stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8').replace(/^.*[)] /su, '').split(' ');` +
+        `return !'TtZX'.includes(stat[0]) && Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]) - stat[19] / 100 >= ${MAY_STILL_START_SECONDS}; } catch { return false; } };`,
+    // Time the host itself slept through must not count as the server's silence.
+    `const silentLongEnough = () => { const now = Date.now(); silentFor += Math.min(now - last, 20000); last = now; return silentFor >= ${SILENT_FOR_MS}; };`,
     `const ask = () => { if (!stuck()) done('OTHER');`,
     `const request = http.get({ host: '127.0.0.1', port: ${options.port}, timeout: 15000 }, () => done('ANSWERED'));`,
     `request.on('timeout', () => request.destroy(new Error('silent')));`,
-    `request.on('error', () => Date.now() >= until ? done(stuck() ? 'SILENT ' + pid : 'OTHER') : setTimeout(ask, 1000)); };`,
+    `request.on('error', () => silentLongEnough() ? done(stuck() ? 'SILENT ' + pid : 'OTHER') : setTimeout(ask, 1000)); };`,
     `ask();`
   ].join(' ')
   const pidFile = joinRemotePath(options.host, bunDir, ORCAD_PID_FILENAME)
