@@ -7,11 +7,7 @@ export async function regenerateStructuredAgentSessionName(
   sessionId: string
 ): Promise<boolean> {
   try {
-    const result = await callRuntimeRpc<{ accepted: boolean }>(
-      target,
-      'agentSession.regenerateName',
-      { sessionId }
-    )
+    const result = await callRuntimeRpc(target, 'agentSession.regenerateName', { sessionId })
     return result.accepted
   } catch (error) {
     console.warn('[structured-session-naming] regenerate failed', error)

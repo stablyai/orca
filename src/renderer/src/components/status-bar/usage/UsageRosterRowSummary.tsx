@@ -14,7 +14,7 @@ import {
   getUsageHeadlineSection,
   type UsageSection
 } from './usage-headline-sections'
-import { formatPlanLabel } from './usage-roster-formatting'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 import type { UsageRosterRowState } from './usage-roster-row-state'
 import { UsageLimitLines, UsageListContext, UsageListTimeContext } from './UsageLimitLines'
 import { UsageNoteInfo } from './UsageNoteInfo'

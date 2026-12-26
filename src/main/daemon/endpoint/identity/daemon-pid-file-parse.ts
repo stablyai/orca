@@ -2,6 +2,7 @@ import {
   parsePtyProcessCeilingState,
   type PtyProcessCeilingState
 } from '../../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import { isRecord } from '#shared/validation/record'
 export type ParsedDaemonPid = {
   pid: number
   startedAtMs: number | null
@@ -28,10 +29,6 @@ export function salvagePidFromCorruptDaemonRecord(contents: string): number | nu
   }
   const pid = Number(match[1])
   return Number.isSafeInteger(pid) && pid > 0 ? pid : null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 // A held relay can still have a launch nonce even when its record cannot identify a process.

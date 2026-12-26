@@ -1,12 +1,12 @@
 import React, { useContext, useEffect, useRef } from 'react'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import {
   getUsageWindowSections,
   hasUsageData
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
-import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+} from '#shared/agent-usage/display/usage-provider-windows'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { ProviderPanel } from '../usage/provider-usage-panel'
 import {
@@ -16,7 +16,7 @@ import {
 } from '../usage/UsageLimitLines'
 import { UsageProviderRefreshContext } from '../usage/UsageRefreshButton'
 import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCountdownClock'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 
 // A blocked limit counts down to its blocker's reset instead of its own.

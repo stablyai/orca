@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 /** Sync owner-published pane titles while retaining pending local renames until host echo. */
 export function hostPaneTitleUpdates(args: {
@@ -25,15 +25,16 @@ export function hostPaneTitleUpdates(args: {
 }
 
 /** Open panes follow pane names the host publishes, not only the ones they opened with. */
-export function useHostPaneTitleSync(controller: TerminalPaneMountedController): void {
-  const {
-    terminalManager,
-    managerRef,
-    paneLayoutRevision,
-    paneTitlesRef,
-    savedLayout,
-    setPaneTitles
-  } = controller
+export function useHostPaneTitleSync({
+  paneHost,
+  titles,
+  savedTab,
+  mount
+}: Pick<TerminalPaneGroups, 'paneHost' | 'titles' | 'savedTab' | 'mount'>): void {
+  const { managerRef, paneLayoutRevision } = paneHost
+  const { paneTitlesRef, setPaneTitles } = titles
+  const { savedLayout } = savedTab
+  const { terminalManager } = mount
   useEffect(() => {
     const manager = managerRef.current
     if (!terminalManager || manager !== terminalManager) {

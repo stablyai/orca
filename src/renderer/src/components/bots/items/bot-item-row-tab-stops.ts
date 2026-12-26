@@ -1,6 +1,6 @@
 // Where Tab stops inside an item row, for a long group that moves Tab on to the next row.
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { revealFocusBelowBotPanelHeader } from '../BotPanelStickyHeader'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { revealFocusBelowBotPanelHeader } from '../panel/BotPanelStickyHeader'
 import { isPlainSearchKey } from './bot-item-search-keys'
 
 /** Which end of a row focus enters at: Tab forward lands on its first control, Shift+Tab on its last. */

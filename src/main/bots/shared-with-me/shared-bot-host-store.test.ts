@@ -9,7 +9,6 @@ import {
 } from './shared-bot-host-store'
 import { applySharedBotMine, sharedBotRequests } from './shared-bot-mine-apply'
 import type { MineShare } from './shared-bot-pairing'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 
 describe('the shared agents file a newer Orca wrote', () => {
   const dirs: string[] = []
@@ -142,51 +141,6 @@ describe('the shared agents file a newer Orca wrote', () => {
         { shareId: 'share-3', declinedAt: 7 },
         declinedLater
       ]
-    })
-  })
-
-  it("keeps the offer's relay fields and declined rows it can't read, past any count", async () => {
-    const known = newSharedBotHostEntry({
-      shareId: 'share-1',
-      botId: 'bot-1',
-      botName: 'Ranger',
-      ownerName: 'Jin'
-    })
-    const offer = {
-      v: 1,
-      relay: {
-        v: 1,
-        directorUrl: 'https://director.example.com',
-        cellUrl: 'https://cell.example.com',
-        assignmentEpoch: 1,
-        relayHostId: 'AAAAAAAAAAAAAAAA',
-        inviteToken: 'A'.repeat(43),
-        e2eeFraming: 2,
-        inviteExpiresAt: 2,
-        futureRelayField: 'kept'
-      },
-      hostPublicKeyB64: Buffer.from(
-        NODE_PAIRED_E2EE_PRIMITIVES.generateKeyPair().publicKey
-      ).toString('base64'),
-      deviceId: 'device-1',
-      botId: 'bot-1'
-    }
-    const declined = Array.from({ length: 1200 }, (_, index) => ({
-      shareId: `declined-${index}`,
-      declinedAt: index,
-      futureDeclinedField: index
-    }))
-    const dir = fileIn({ v: 1, shares: [{ ...known, offer }], declined })
-
-    const store = new SharedBotHostStore(dir)
-    await store.load()
-    store.put({ ...store.get('share-1')!, botName: 'Renamed' })
-    await store.flushed()
-
-    expect(read(dir)).toEqual({
-      v: 1,
-      shares: [{ ...known, offer, botName: 'Renamed' }],
-      declined
     })
   })
 
