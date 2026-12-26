@@ -5,6 +5,7 @@ import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import {
+  caller,
   DOCS_CHAT,
   memoryBotItemsRemote,
   RANGER_CHAT,
@@ -104,6 +105,59 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(messageCount()).toEqual({ n: 3 })
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(2)
     expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
+  })
+
+  /** A worker started from Ranger's home chat; its handle. */
+  const startWorker = () => {
+    const { db, runtime } = mail
+    const run = db.runs.createRun({
+      objective: 'Check the install docs',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: harness.coordinatorPaneKey
+    })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      taskSpec: 'Check the install docs',
+      taskRunId: run.id,
+      creator: { kind: 'session', orcaSessionId: caller(RANGER_THREAD).orcaSessionId },
+      maxDepth: 10,
+      startOptions: { agent: 'codex' }
+    })
+    const handle = 'term_worker'
+    const paneKey = 'tab_worker:55555555-5555-4555-8555-555555555555'
+    vi.mocked(runtime.getTerminalPaneKey).mockReturnValue(paneKey)
+    db.workerAuthority.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle,
+      paneKey,
+      processIncarnation: 'runtime_test:term_worker:1',
+      worktreeId: 'repo_1::/tmp/wt',
+      effects: [],
+      setupState: 'not_applicable'
+    })
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+    return handle
+  }
+
+  // A worker's would reach the chat that started it as plain mail, without the item.
+  it.each([
+    ["to its bot's other chat", RANGER_CHAT, 'bot:Ranger', 'status'],
+    ['about its own item to another bot', RANGER_THREAD, 'bot:Docs', 'status'],
+    ['from a worker to the chat that started it', null, 'bot:Ranger', 'status'],
+    ['sent without a type', RANGER_CHAT, 'bot:Ranger', undefined]
+  ])('refuses --item with --chat for a status %s', async (_, from, to, type) => {
+    const { uid } = addItem('Fix the install docs')
+    const item = String(items.get(uid)!.number)
+    const params = { to, type, subject: 'FYI', item, chat: RANGER_THREAD }
+    const sent = from
+      ? mail.send(from, params)
+      : harness.call(
+          'orchestration.send',
+          { ...params, from: startWorker() },
+          { runtime: mail.runtime }
+        )
+    await expect(sent).rejects.toThrow('only --type question and --type handoff take the two')
+    expect(comments(uid)).toEqual([])
+    expect(messageCount()).toEqual({ n: 0 })
   })
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.

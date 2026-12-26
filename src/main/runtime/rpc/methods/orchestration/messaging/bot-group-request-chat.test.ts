@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
 import type * as BotGroupRuntime from '../../../../../bots/groups/bot-group-runtime'
 import type * as BotsChats from '../../bots-chats'
 import {
   DOCS_CHAT,
+  memoryBotItemsRemote,
   RANGER_CHAT,
   RANGER_THREAD,
   sessionsOf,
@@ -12,6 +14,7 @@ import {
 } from './bot-recipient.test-fixture'
 
 const RANGER_A1 = 'bot-group-member-ranger-a1'
+const DOCS_A1 = 'bot-group-member-docs-a1'
 
 const peerScope = vi.hoisted(() => vi.fn())
 // Each member session's seat; none for a session outside every room.
@@ -133,5 +136,62 @@ describe('mail to a room member from outside the room', () => {
       'This bot is no longer a member of the group.'
     )
     expect(requests()).toEqual([])
+  })
+})
+
+// Ranger and Docs are in room a1; Ranger asks from there, so a1's members are the targets.
+describe("a group member's request names a chat", () => {
+  const harness = createOrchestrationRpcHarness()
+  const fixtureSessions = { ranger: sessionsOf.ranger!, docs: sessionsOf.docs! }
+  let mail: ReturnType<typeof setupBotMail>
+  let items: BotItemsStore
+
+  beforeEach(() => {
+    mail = setupBotMail(harness)
+    sessionsOf.ranger = [...fixtureSessions.ranger, RANGER_A1]
+    sessionsOf.docs = [...fixtureSessions.docs, DOCS_A1]
+    peerScope.mockImplementation(async (_source: string, targetBotId: string) => ({
+      group: { id: 'group-a1' },
+      source: { sessionId: RANGER_A1 },
+      target: { sessionId: targetBotId === 'docs' ? DOCS_A1 : RANGER_A1 },
+      rootRequestId: 'root-1',
+      rootSequence: 1,
+      operationId: 'op-1',
+      originalHumanInstruction: 'ship it'
+    }))
+    items = BotItemsStore.open(':memory:')
+    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
+  })
+  afterEach(() => {
+    Object.assign(sessionsOf, fixtureSessions)
+    items.dispose()
+    vi.restoreAllMocks()
+    harness.cleanup()
+  })
+
+  const handoff = (params: Record<string, unknown>) =>
+    mail.send(RANGER_A1, { type: 'handoff', body: 'b', ...params })
+  const messages = () => mail.db.db.prepare('SELECT to_handle FROM messages').all()
+
+  const docsHomeItem = () =>
+    items.add(
+      {
+        ownerBotId: 'docs',
+        chatId: DOCS_CHAT,
+        source: { kind: 'thread', title: null },
+        title: 'Fix the install docs',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: 'docs', chatId: DOCS_CHAT }
+    )
+
+  it("refuses --item with --chat naming the item's chat outside the room", async () => {
+    const { uid } = docsHomeItem()
+    const item = String(items.get(uid)!.number)
+    await expect(handoff({ to: 'bot:Docs', item, chat: DOCS_CHAT })).rejects.toThrow(
+      "That chat is Docs's outside this room"
+    )
+    expect(messages()).toEqual([])
   })
 })
