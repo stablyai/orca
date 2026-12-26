@@ -6566,6 +6566,9 @@
             "capacityDetail": "Git Bash a atteint sa limite de 128 consoles. Fermez les terminaux Git Bash inutilisés, puis redémarrez ce terminal.",
             "failedTitle": "Terminal terminé",
             "endedDetail": "Le terminal ne s'exécute plus.",
+            "inputClosedTitle": "Le terminal n'accepte plus de saisie",
+            "inputClosedDetail": "Son programme est peut-être encore en cours d'exécution, mais la saisie ne lui parvient plus. Le redémarrage arrête ce programme et ouvre un nouveau terminal ici.",
+            "dismiss": "Ignorer",
             "close": "Fermer",
             "restart": "Redémarrer"
           },
@@ -8250,7 +8253,7 @@
           "updateAction_many": "Mettre à jour {{count}} skills"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Remplacer par la copie d’Orca (conserve une sauvegarde)"
+          "replaceWithOrca": "Remplacer par la copie de cette version d’Orca (conserve une sauvegarde)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Mise à jour disponible",
@@ -15532,8 +15535,8 @@
           "updateServerDefaults": "Mettez à jour ce serveur pour configurer les visibilités par défaut."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Arrêter le nettoyage ?",
-          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez relancer le nettoyage plus tard.",
+          "title": "Arrêter le nettoyage de {{name}} ?",
+          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez réessayer plus tard.",
           "cancel": "Continuer le nettoyage",
           "stopping": "Arrêt…",
           "confirm": "Arrêter le nettoyage"
@@ -16047,7 +16050,11 @@
           "title": "Restaurer les hôtes supprimés ?",
           "description": "Rétablissez les hôtes ~/.ssh/config supprimés dans les paramètres et tous les sélecteurs d’hôtes.",
           "none": "Aucun hôte de ~/.ssh/config supprimé.",
-          "confirm": "Restaurer"
+          "confirm": "Restaurer",
+          "showHosts": "Afficher les hôtes",
+          "titleCount_one": "Restaurer {{count}} hôte supprimé ?",
+          "titleCount_many": "Restaurer {{count}} hôtes supprimés ?",
+          "titleCount_other": "Restaurer {{count}} hôtes supprimés ?"
         },
         "SshTargetList": {
           "addedInOrca": "Ajoutés dans Orca",

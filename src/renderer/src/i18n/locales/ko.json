@@ -7539,7 +7539,7 @@
           "connectHost": "SSH 호스트 연결 필요"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca 사본으로 교체(백업 보관)"
+          "replaceWithOrca": "이 Orca 버전의 사본으로 교체(백업 보관)"
         },
         "host": {
           "local": "이 컴퓨터",
@@ -14692,8 +14692,8 @@
           }
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "정리를 중지하시겠습니까?",
-          "description": "VM은 계속 실행될 수 있으며 요금이 부과될 수 있습니다. 나중에 정리를 다시 시도할 수 있습니다.",
+          "title": "{{name}} 정리를 중지할까요?",
+          "description": "VM이 계속 실행되어 요금이 부과될 수 있습니다. 나중에 다시 시도할 수 있습니다.",
           "cancel": "정리 계속",
           "stopping": "중지 중…",
           "confirm": "정리 중지"
@@ -15176,7 +15176,10 @@
           "title": "제거한 호스트를 복원할까요?",
           "description": "제거한 ~/.ssh/config 호스트를 설정과 모든 호스트 선택 목록에 복원합니다.",
           "none": "~/.ssh/config에서 제거한 호스트가 없습니다.",
-          "confirm": "복원"
+          "confirm": "복원",
+          "showHosts": "호스트 표시",
+          "titleCount_one": "제거한 호스트 {{count}}개를 복원할까요?",
+          "titleCount_other": "제거한 호스트 {{count}}개를 복원할까요?"
         },
         "SshTargetList": {
           "addedInOrca": "Orca에서 추가함",
