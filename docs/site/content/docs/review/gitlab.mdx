@@ -1,0 +1,73 @@
+---
+title: GitLab integration
+description: Connect GitLab through the glab CLI to review merge requests, triage issues and to-dos, and watch pipelines and checks inside Orca worktrees.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+GitLab works alongside GitHub as a hosted review and task provider. Orca uses the `glab` CLI to link worktrees to merge requests and issues, show pipeline checks and job logs in the **Checks** panel, and list project issues and personal to-dos in **Tasks**.
+
+## Setup & authentication
+
+1. Open [Settings → Integrations](/docs/settings#integrations) and expand **GitLab**. The card describes **Merge requests, issues, todos, and pipelines via the `glab` CLI** and shows **Connected**, **Not installed**, **Not authenticated**, or **Unavailable**.
+2. If `glab` is missing, use **Install GitLab CLI** to open the GitLab CLI installation guide; after installing it, run `glab auth login` on the host to sign in — installation alone does not authenticate the CLI. When GitLab is not connected or its host is unreachable, use **Re-check** after changing the CLI setup. **Learn more** opens the `glab auth login` documentation.
+3. Use the **Host** menu at the top of Settings to choose which host the Integrations pane checks; the GitLab card reads the `glab` CLI on that host. On a [Remote Orca Server](/docs/remote-servers), select the server in that menu.
+
+Orca runs `glab` on the local machine, in a workspace's WSL distro, or on the SSH workspace's host runtime. On Windows, a `glab` call without a working directory may try falling back to the default WSL distro when native `glab` is missing. Orca checks authentication on the selected host with `glab auth status`.
+
+<Callout title="Where credentials live">
+  Orca does not store a separate GitLab credential. The login lives in the `glab` CLI on the checked
+  host. Run `glab auth login` there to switch accounts or add an instance. On a [Remote Orca
+  Server](/docs/remote-servers), authenticate on the server.
+</Callout>
+
+## Self-hosted instances & custom URLs
+
+- Orca adds `gitlab.com` and authenticated hosts discovered from `glab auth status`. Self-hosted hosts keep their port, and Orca reads a host's relative URL root (subfolder) from auth status so HTTP remotes mounted under a path resolve to the correct API project.
+- `glab` rejects `--hostname host:port`, so Orca passes a ported hostname as `GITLAB_HOST` instead. Merge request and issue writes also use `GITLAB_HOST`, including in SSH workspaces, so writes reach the right server.
+- Pasted GitLab issue and merge request URLs must include the `/-/` separator and resolve against the URL's host and full project path, including nested groups and self-hosted hosts; a successful lookup adds the project to recents. Link fields accept full HTTP(S) URLs such as `https://gitlab.com/group/project/-/issues/42`, `https://gitlab.com/group/project/-/work_items/42`, and `https://gitlab.com/group/project/-/merge_requests/12`; for a self-hosted instance, use the full URL on that host.
+- **GitLab API budget** in [Settings → Git & source control](/docs/settings#git) reports the REST rate-limit headers for the CLI's active host — remaining calls of the limit and reset time — with a refresh button. Hosts that do not return rate-limit headers show a note instead of numbers.
+
+## Merge requests & reviews
+
+- Once a branch is pushed, create a merge request from the Source Control panel. The composer takes the base branch, title, description, and an optional **Create as draft**, plus AI generation when Source Control AI actions are enabled. The created merge request links to the worktree.
+- Linked MRs appear in the sidebar and **Checks** panel with state and pipeline status. The Checks review menu offers **Unlink MR from workspace** (hides the MR details here without changing the MR or branch) and **Link another MR** (opens **Workspace details** — the workspace context menu's **Edit Details…** dialog — to point the workspace at another MR).
+- Draft MRs show **Mark ready for review** and **Close** in the sidebar; **Mark ready for review** removes GitLab's Draft/WIP state. Closed MRs offer **Reopen**. Merge actions stay hidden while an MR is still a draft.
+- Open an MR row in **Tasks** to inspect it in the side dialog:
+  - **Description** — body, labels, and an **Edit** form for title, description, and labels with project label suggestions. **Reviewers** has **Manage**, add/remove usernames, and approval requirements (for example **Approved** or **2 approvals remaining of 3 required**).
+  - **Conversation** — comments, with the footer composer to post a comment. Discussion threads offer **Resolve** and **Reopen**; resolving acts on the whole GitLab discussion.
+  - **Files** — changed files with diffs. Choose a file, enter a line number, and post an inline comment.
+  - **Pipeline** — the head pipeline and its jobs, described below.
+- Dialog footer actions include **Open in GitLab** and **Create workspace**; open MRs can **Merge**, opened or draft MRs can **Close**, and closed MRs can **Reopen**.
+- The Checks sidebar merge split button supports **Squash and merge**, **Create merge commit**, and **Rebase and merge**, and its menu also has Close. It reports GitLab's merge blockers, including **Conflicts**, **Approval required**, **Changes requested**, **Unresolved threads**, **Checks must pass**, **Behind**, **Blocked**, and **Checking**.
+- GitLab merge requests have no stacked PR flow or stack map, no GitHub eight-reaction picker on comments, and no GitHub-style auto-merge toggle. If GitLab accepts a merge while a pipeline is still running and queues it, Orca reports **Auto-merge enabled**.
+
+## Pipelines & Checks
+
+- The **Checks** panel shows the MR head pipeline as **Pipeline #N** with its verdict, then the pipeline's jobs with stage, status, duration, and, for failed jobs marked allowed to fail, a warning icon with an **Allowed to fail** tooltip (the MR **Pipeline** tab uses an **Allowed to fail** text badge). Bridge and child pipeline jobs are included, including cross-project child pipelines referenced by their URL; bridge rows have no inline trace and cannot be retried, but can open in GitLab when they carry a URL.
+- In the MR **Pipeline** tab, expanding a job loads its trace (log). Missing logs show as empty; oversized traces keep the tail so the failure stays readable. Failed or canceled jobs offer **Retry**, and any job with a URL can open in GitLab.
+- In **Checks**, inline job traces skip not-started, manual, and skipped jobs. GitLab discussions can be resolved or reopened in Checks; add comments from the MR dialog's **Conversation** or **Files** tab. GitLab comments do not get GitHub's reaction picker.
+- When checks fail, the failing-checks strip's **Fix** action (with Source Control AI actions enabled) starts an agent with the failed checks and GitLab job logs.
+
+## Issues, To-Dos & Tasks
+
+- In **Tasks**, pick **GitLab** as the source. The repo scope selector controls which repositories are queried; each repository resolves its own GitLab project.
+- **Issues** lists open issues from the selected projects. Filter chips are **Open** and **Assigned to me**; the search field matches issue text or an issue number like `#123`, and searches run on GitLab. Each row shows `#N`, title, state, and updated date, with **Start workspace** and **Open in GitLab** actions.
+- **MRs** filters by **Open**, **Merged**, **Closed**, or **All**, plus **Everyone**, **Mine**, or **Reviewing** for involvement. Search matches merge request text or `!123`. **Mine** and **Reviewing** need a working `glab` login; on a paired server, issue search and MR involvement filters require an updated server.
+- **My Todos** lists pending GitLab to-dos for the signed-in account across projects (action, title, project, updated); clicking a row opens the target in GitLab. To-dos ignore repo and filter chips and use the account from the primary repository's host.
+- Open an issue row to view its description, labels, and conversation, and post a comment. Open an MR row for the full dialog described under [Merge requests & reviews](#merge-requests--reviews).
+- **Start workspace** or **Create workspace** opens the interactive new-workspace composer with the item's suggested name and link pre-filled, so issue-command templates and folder or SSH targets apply. You can also link or change GitLab links later via **Edit Details…** in the workspace context menu; in the **Workspace details** dialog choose the **GitLab MR** or **GitLab issue** kind and enter a number or URL.
+- On the [mobile companion](/docs/mobile), GitLab Tasks show project issues and merge requests plus **My Todos**; open an item to read details and comments, post a comment, close or reopen an issue or merge request, or merge an open merge request with a merge method.
+
+## CLI, Quick Open & issue commands
+
+- `orca worktree create` and `orca worktree set` accept `--gitlab-issue` and `--gitlab-mr`. `--gitlab-issue` takes a number, `#42`, or an HTTP(S) issue URL that includes `/-/` (for example `https://gitlab.com/group/project/-/issues/42` or `https://gitlab.com/group/project/-/work_items/42`); `--gitlab-mr` takes a number, `!77`, or a merge request URL such as `https://gitlab.com/group/project/-/merge_requests/12` (or the full URL on a self-hosted instance). The URL's host and project must match the workspace's stored GitLab source context or the repository's remote, or the command fails before updating metadata. On `set`, literal `null` clears only that link; `create` refuses `null`. GitLab links are stored separately from GitHub and Linear links. See [CLI reference → Worktrees](/docs/cli/reference#worktrees).
+- The Worktree Jump Palette matches worktrees by cached GitLab merge request title or number `!123` when review metadata is available. See [Quick Open & Jump Palette](/docs/model/quick-open#worktree-jump-palette).
+- In the new-workspace composer, paste a GitLab issue or merge request URL or use GitLab source search to pick an MR or issue.
+- `issueCommand` in [orca.yaml](/docs/model/orca-yaml#terminal-defaults-and-issue-commands) supports linked GitLab items in the create composer; templates can use `{{artifact_url}}` for the item URL and legacy `{{issue}}` for its number. A nonempty `.orca/issue-command` overrides the shared YAML template.
+
+## Next steps
+
+- [Hosted reviews, issues & Actions](/docs/review/github) — the shared review surface and GitHub-specific features.
+- [Commit & push from Orca](/docs/review/commit-push) — ship the branch before creating the merge request.
+- [CLI reference → Worktrees](/docs/cli/reference#worktrees) — link GitLab issues and merge requests from the command line.
