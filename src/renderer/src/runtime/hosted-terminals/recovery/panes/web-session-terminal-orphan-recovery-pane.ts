@@ -15,6 +15,7 @@ import type {
   RecoverySurface,
   UnresolvedRecoverySurface
 } from '../surfaces/web-session-terminal-orphan-recovery-surface'
+import { isRecord } from '#shared/validation/record'
 
 type RuntimeCall = (args: {
   selector: string
@@ -38,10 +39,6 @@ type ResolvedPaneResponse =
   | { kind: 'invalid' }
 
 const MAX_PANE_RESOLVES = 64
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function readResolvedPane(value: unknown): ResolvedPaneResponse {
   if (!isRecord(value) || !isRecord(value.terminal)) {

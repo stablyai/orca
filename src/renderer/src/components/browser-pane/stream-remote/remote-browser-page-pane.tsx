@@ -13,7 +13,7 @@ import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-p
 import { useBrowserPageChromeFocus } from '../assemble-chrome/focus/use-browser-page-chrome-focus'
 import { useBrowserAddressBarEditSession } from '../assemble-chrome/address-bar/use-browser-address-bar-edit-session'
 import { useElementGuestFocus } from '../assemble-chrome/focus/browser-page-guest-focus'
-import { consumeBrowserPageDeferredNavigation } from '../navigate/browser-page-deferred-navigation'
+import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import {
   isRemoteBrowserStreamBusy,
   remoteBrowserStreamNotice

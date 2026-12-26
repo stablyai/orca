@@ -4,7 +4,7 @@ import {
   browserInitializationReceiptCurrent,
   type BrowserInitializationPresentation
 } from './browser-initialization-presentation'
-import { hasBrowserPageInitializationAction } from '../../../components/browser-pane/navigate/browser-page-deferred-navigation'
+import { hasBrowserPageInitializationAction } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {

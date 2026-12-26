@@ -228,8 +228,8 @@ export const ZH_VALUE_OVERRIDES = {
   'Split Down': '向下拆分',
   'Split Left': '向左拆分',
   'Split Right': '向右拆分',
-  'Split Terminal Down': '向下拆分终端',
-  'Split Terminal Right': '向右拆分终端',
+  'Split Pane Down': '向下拆分终端',
+  'Split Pane Right': '向右拆分终端',
   'Optional account switching for Claude while preserving shared chat context.':
     'Claude 的可选账户切换，同时保留共享聊天上下文',
   'Countdown timer showing time until prompt cache expires (Claude agents).':

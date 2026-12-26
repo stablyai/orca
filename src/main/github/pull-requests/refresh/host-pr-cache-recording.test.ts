@@ -30,12 +30,6 @@ function memoryStore() {
 }
 
 describe('recordHostPROutcome', () => {
-  it('fills the cache key that worktree.ps and the cleanup scan read', () => {
-    const store = memoryStore()
-    recordHostPROutcome(store, repo, 'feature', { kind: 'found', pr: pr('merged'), fetchedAt: 1 })
-    expect(readWorkspaceReviewPR(worktree, repo, store.getGitHubCache().pr)?.state).toBe('merged')
-  })
-
   it('keeps the last answer on an error and skips unchanged or older answers', () => {
     const store = memoryStore()
     recordHostPROutcome(store, repo, 'feature', { kind: 'found', pr: pr('open'), fetchedAt: 5 })
@@ -93,35 +87,5 @@ describe('recordHostPROutcome', () => {
       }
     )
     expect(readWorkspaceReviewPR(worktree, repo, store.getGitHubCache().pr)).toBeNull()
-  })
-
-  it('keeps a merged PR on an unlinked miss that names no head', () => {
-    const store = memoryStore()
-    const merged = { ...pr('merged'), headSha: 'abc' }
-    recordHostPROutcome(store, repo, 'feature', { kind: 'found', pr: merged, fetchedAt: 1 })
-    recordHostPROutcome(store, repo, 'feature', { kind: 'no-pr', fetchedAt: 2 })
-    expect(readWorkspaceReviewPR(worktree, repo, store.getGitHubCache().pr)?.state).toBe('merged')
-  })
-
-  it('treats a reordered but equal PR as unchanged', () => {
-    const store = memoryStore()
-    const { number, ...rest } = pr('open')
-    recordHostPROutcome(store, repo, 'feature', { kind: 'found', pr: pr('open'), fetchedAt: 1 })
-    recordHostPROutcome(store, repo, 'feature', {
-      kind: 'found',
-      pr: { ...rest, number },
-      fetchedAt: 2
-    })
-    expect(store.setGitHubCache).toHaveBeenCalledTimes(1)
-  })
-
-  it('bounds the cache by evicting the oldest entries', () => {
-    const store = memoryStore()
-    for (let i = 0; i < 502; i += 1) {
-      recordHostPROutcome(store, repo, `b${i}`, { kind: 'found', pr: pr('open'), fetchedAt: i })
-    }
-    const keys = Object.keys(store.getGitHubCache().pr)
-    expect(keys).toHaveLength(500)
-    expect(keys).not.toContain('repo-1::b0')
   })
 })

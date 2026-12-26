@@ -1,5 +1,5 @@
 /**
- * Starts converting UNC Windows-drive projects to their drive paths (D1c): check them, put their
+ * Starts converting UNC Windows-drive projects to their drive paths: check them, put their
  * terminals to sleep through the mover's pause (gate, then Sleep keeping each shell's folder),
  * journal the conversion and restart. The next startup rewrites everything before the window
  * opens (wsl-drive-unc-conversion-startup.ts); the woken panes reattach to their renamed sessions.
@@ -14,11 +14,12 @@ import type {
 } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import type { WslMoveRefusal } from '../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveTerminalScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
-import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
+import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
 import {
   listWslDriveUncConversionsForProfile,
   writeWslDriveUncConversion
 } from './wsl-drive-unc-conversion-journal'
+import { WorktreeLinksUnreadableError } from '../../git/worktrees/removal/worktree-prune-guard'
 import { windowsGitAvailable } from './wsl-drive-project-windows-git'
 import type { WslDriveProjectRepairDeps } from './wsl-drive-project-worktree-repair'
 import { planWslDriveUncWorktreeLinks } from './wsl-drive-unc-worktree-links'
@@ -235,15 +236,22 @@ async function windowsGitPlan(
   const blockers: WslDriveUncConversionBlocker[] = []
   const links: WslDriveUncWorktreeLink[] = []
   for (const { repoId, path } of gitRepos) {
-    const plan = await planWslDriveUncWorktreeLinks(deps, path, mounts)
-    links.push(...plan.links)
-    if (plan.blocked.length > 0) {
-      blockers.push({
-        kind: 'wsl-authored-worktrees',
-        repoId,
-        paths: plan.blocked.map((record) => record.path),
-        records: plan.blocked
-      })
+    try {
+      const plan = await planWslDriveUncWorktreeLinks(deps, path, mounts)
+      links.push(...plan.links)
+      if (plan.blocked.length > 0) {
+        blockers.push({
+          kind: 'wsl-authored-worktrees',
+          repoId,
+          paths: plan.blocked.map((record) => record.path),
+          records: plan.blocked
+        })
+      }
+    } catch (error) {
+      if (!(error instanceof WorktreeLinksUnreadableError)) {
+        throw error
+      }
+      blockers.push({ kind: 'worktree-links-unreadable', repoId, path: error.adminPath })
     }
   }
   return { blockers, links }

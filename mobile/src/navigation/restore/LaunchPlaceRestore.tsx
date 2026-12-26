@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Linking from 'expo-linking'
 import * as Notifications from 'expo-notifications'
 import { useNavigationContainerRef, useRouter } from 'expo-router'
-import { loadStoredHostProfiles } from '../../host-catalog/host-metadata-store'
+import { loadStoredHostProfiles, withoutOtherSignIns } from '../../host-catalog/host-metadata-store'
 import { useOpenHostStackRoute } from '../use-open-host-stack-route'
 import {
   isAtHome,
@@ -90,13 +90,13 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
       const [raw, url, hosts] = await Promise.all([
         stored,
         Linking.getInitialURL(),
-        loadStoredHostProfiles()
+        loadStoredHostProfiles().then((all) => withoutOtherSignIns(all ?? []))
       ])
       const place = launchPlaceToRestore({
         place: readLaunchPlace(raw),
         now: Date.now(),
         explicitLaunch: byNotification || namesScreen(url),
-        pairedHostIds: new Set(hosts?.map((host) => host.id))
+        pairedHostIds: new Set(hosts.map((host) => host.id))
       })
       // Anything opened meanwhile is newer than the stored place.
       const overtaken = (): boolean => launchPlaceDecided() || !isAtHome(rootState())

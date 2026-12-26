@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
+import { withNativeChatComposerDraftAddition } from '@/store/native-chat/drafts/native-chat-composer-draft-addition'
 
-import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   subscribeToNativeChatComposerDraft,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from './native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   type NativeChatDraftAppend,
   subscribeToNativeChatComposerDraftAppend
-} from './native-chat-composer-draft-memory'
-import { readNativeChatDraftCache, writeNativeChatDraftCache } from './native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import {
+  readNativeChatDraftCache,
+  writeNativeChatDraftCache
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 
 /** Text appended mid-IME-composition: saved at once, shown once the composition settles. */
 type CompositionHold = {

@@ -1,8 +1,8 @@
 import type { Translate } from '../../i18n/mobile-i18n'
 import { formatList } from '../../i18n/list-format'
 import type { StructuredSessionOpenFailure } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
-import { BOT_ACCESS_LINK_COPY } from '../../../../src/shared/bots/bot-access-link-copy'
-import type { AccessRequestRedemption } from '../../../../src/shared/bots/bot-link-resolution'
+import { BOT_ACCESS_LINK_COPY } from '../../../../src/shared/bots/access/bot-access-link-copy'
+import type { AccessRequestRedemption } from '../../../../src/shared/bots/links/bot-link-resolution'
 
 export const BOT_LINK_UPDATE_NOTICE = 'bots-update'
 

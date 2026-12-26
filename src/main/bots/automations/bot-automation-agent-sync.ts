@@ -2,7 +2,10 @@
 // it; a bot switching agents moves the automations that follow it.
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { Bot } from '../../../shared/bot-types'
-import { BotAgentSetupSchema, botAutomationSetup } from '../../../shared/bots/bot-agent-setup'
+import {
+  BotAgentSetupSchema,
+  botAutomationSetup
+} from '../../../shared/bots/settings/bot-agent-setup'
 
 type BotAutomationAgent = Pick<Automation, 'id' | 'agentId' | 'bot'>
 

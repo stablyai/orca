@@ -55,6 +55,7 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     access: { kind: 'reads', targets: { session: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
     params: SessionWorkersParams,
     handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => ({
       workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),
@@ -185,8 +186,10 @@ async function readSelectedWorkers(
 /** The fleet projection of these rows: this machine's statuses, session records and paired hosts' verdicts. */
 export async function projectDispatchFleet(
   runtime: SessionWorkersRuntime,
-  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>,
-  attentionFacts: ReturnType<OrchestrationDb['getWorkerAttentionFactsForDispatches']>,
+  rows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>,
+  attentionFacts: ReturnType<
+    OrchestrationDb['terminalListing']['getWorkerAttentionFactsForDispatches']
+  >,
   now: number,
   read: {
     federatedRows?: readonly FederatedDispatchRow[]
@@ -234,7 +237,7 @@ export type DispatchFleetEvidence = {
 
 export function readDispatchFleetEvidence(
   runtime: SessionWorkersRuntime,
-  workerRows?: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
+  workerRows?: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
 ): DispatchFleetEvidence {
   const rows = filterDispatchFleetStatusRows(runtime.getAgentStatusSnapshotFn?.() ?? [], workerRows)
   return {

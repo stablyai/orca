@@ -2,8 +2,8 @@ import { memo, useCallback, useEffect, useMemo } from 'react'
 import {
   listBrowserPageViewportIdsInSlot,
   registerBrowserOverlaySlotViewport
-} from '../host-guest/viewport/browser-page-viewport'
-import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
+} from '@/lib/browser/guest/browser-page-viewport'
+import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'

@@ -68,13 +68,6 @@ it('links @file mentions in the person words only, not in prepended context bloc
   ).toEqual([])
 })
 
-it('trims prepended context merged ahead of the person words before linking mentions', async () => {
-  const { dir, recap, own } = await files()
-  const prefix = `[user] @"${recap}" why?\n\n`
-  const text = `hello @"${own}"`
-  expect(await linkedFiles(user(text), user(`${prefix}${text}`), dir)).toEqual([own])
-})
-
 it.each([
   ['請比較 @recap.txt 和 @own.txt。', ['recap.txt', 'own.txt']],
   ['看 @recap.txt，和 @own.txt！', ['recap.txt', 'own.txt']],

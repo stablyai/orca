@@ -10,14 +10,14 @@ import {
   perPluginFailureCommands,
   type UpdateFailure
 } from './plugin-approval-rerun'
-import { isQualifiedPluginKey } from '../../shared/plugins/frames/plugin-tab-key'
-import { PLUGIN_MANIFEST_FILENAME } from '../../shared/plugins/manifest/plugin-manifest'
-import { parsePluginGitInstallInput } from '../../shared/plugins/installation/plugin-git-install-input'
-import type { PluginHostListEntry } from '../../shared/plugins/plugin-list-entry'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
+import { PLUGIN_MANIFEST_FILENAME } from '#shared/plugins/manifest/plugin-manifest'
+import { parsePluginGitInstallInput } from '#shared/plugins/installation/plugin-git-install-input'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import {
   pluginInstallSourceLines,
   type PluginInstallSourceInfo
-} from '../../shared/plugins/installation/plugin-install-source-info'
+} from '#shared/plugins/installation/plugin-install-source-info'
 import {
   callPlugins,
   formatPluginRow,

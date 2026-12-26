@@ -5,7 +5,7 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { OnboardingState } from '../../../shared/onboarding/onboarding-state-types'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import type {
   LocalAgentHookFootprint,
@@ -55,7 +55,7 @@ export type BirthProofStore = {
   profileBornThisLoad: boolean
   isWritesFrozen?: () => boolean
   getSettings?: () => AdmissionSettings
-  getOnboarding?: () => Pick<OnboardingState, 'closedAt'>
+  parts?: { preferences?: { getOnboarding?: () => Pick<OnboardingState, 'closedAt'> } }
   updateSettings?: (updates: AdmissionPatch) => unknown
   updateSettingsAndFlush: (
     updates: AdmissionPatch,
@@ -92,7 +92,7 @@ export function editsAgentHooks(edit: object): boolean {
 }
 
 function setupClosed(store: BirthProofStore): boolean {
-  const state = store.getOnboarding?.()
+  const state = store.parts?.preferences?.getOnboarding?.()
   return state?.closedAt != null
 }
 

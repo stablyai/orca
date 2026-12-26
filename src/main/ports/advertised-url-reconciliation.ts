@@ -1,12 +1,13 @@
 import {
   cacheKey,
+  mayBeWebsite,
   scanStateChanged,
   shouldReplace,
   worktreeIdFromCacheKey,
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
-import type { AdvertisedUrl } from './advertised-url-watcher'
+import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-watcher'
 
 const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
 
@@ -66,7 +67,7 @@ export function collectTrackedAdvertisedUrlWorktreeIds(
   return ids
 }
 
-export function shouldEvictAdvertisedUrlAfterScan(args: {
+function shouldEvictAdvertisedUrlAfterScan(args: {
   key: CacheKey
   entry: AdvertisedUrl
   current: ListenerScanState
@@ -100,6 +101,48 @@ export function shouldEvictAdvertisedUrlAfterScan(args: {
     baseline !== undefined &&
     scanStateChanged(baseline, args.current)
   )
+}
+
+/** Returns the evictions to announce. */
+export function evictAdvertisedUrlsAfterScan(args: {
+  source: AdvertisedUrlScanSnapshot['source']
+  observations: ReadonlyMap<string, ReadonlyMap<number, number | undefined>>
+  cache: Map<CacheKey, AdvertisedUrl>
+  validationBaselines: Map<CacheKey, ListenerScanState>
+  startupAbsentAllowances: Set<CacheKey>
+}): AdvertisedUrlChangeEvent[] {
+  const { cache, validationBaselines, startupAbsentAllowances } = args
+  const removedEvents: AdvertisedUrlChangeEvent[] = []
+  for (const [key, entry] of cache) {
+    const worktreeId = worktreeIdFromCacheKey(key, entry.port)
+    const observedByPort = args.observations.get(worktreeId)
+    if (!observedByPort) {
+      continue
+    }
+    const current = listenerScanState(observedByPort, entry.port)
+    if (
+      shouldEvictAdvertisedUrlAfterScan({
+        key,
+        entry,
+        current,
+        validationBaselines,
+        startupAbsentAllowances
+      })
+    ) {
+      const hadListener =
+        entry.validatedListenerPid !== undefined || validationBaselines.get(key)?.kind === 'present'
+      cache.delete(key)
+      validationBaselines.delete(key)
+      startupAbsentAllowances.delete(key)
+      // A website link that never had a local listener was on no row; announcing it only forces a rescan.
+      if (args.source === 'ssh' || hadListener || !mayBeWebsite(entry)) {
+        removedEvents.push({ worktreeId, port: entry.port })
+      }
+    } else if (entry.validatedListenerPid === undefined) {
+      validationBaselines.set(key, current)
+    }
+  }
+  return removedEvents
 }
 
 export function lookupBestAdvertisedUrl(args: {

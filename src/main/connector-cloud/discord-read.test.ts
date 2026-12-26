@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { z } from 'zod'
 import { CONNECTOR_ACTIONS_PATH } from '../../shared/connector-action-contract'
 import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '../../shared/connector-cloud-features'
-import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connector-act'
+import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connectors/connector-act'
 import { requestConnector } from './connector-cloud-request'
 
 const GUILD_ID = '710000000000000001'
@@ -24,11 +24,11 @@ let wakingTarget: {
   turnId?: number
 } | null = null
 
-vi.mock('../bots/bot-session-tabs', () => ({
+vi.mock('../bots/chats/bot-session-tabs', () => ({
   botOfSession: (bots: unknown, sessionId: string) =>
     bots && sessionId === 'session-1' ? { id: 'bot-1', name: 'Scout' } : null
 }))
-vi.mock('../bots/bot-turn-for', () => ({ botTurnFor: botTurnForMock }))
+vi.mock('../bots/turns/bot-turn-for', () => ({ botTurnFor: botTurnForMock }))
 
 type ActionRequestLog = {
   v?: number

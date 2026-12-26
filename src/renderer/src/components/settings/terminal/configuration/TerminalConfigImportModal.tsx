@@ -17,6 +17,8 @@ import { normalizeTerminalCustomThemes } from '../../../../../../shared/terminal
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
+const settingLabels: Partial<Record<string, string>> = SETTING_LABELS
+
 type TerminalConfigImportModalProps = {
   format: TerminalConfigImportFormat
   open: boolean
@@ -167,7 +169,7 @@ export function TerminalConfigImportModal({
                   <ul className="text-xs space-y-1">
                     {Object.entries(preview.diff).map(([key, value]) => (
                       <li key={key} className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">{SETTING_LABELS[key] ?? key}</span>
+                        <span className="text-muted-foreground">{settingLabels[key] ?? key}</span>
                         <span className="font-mono">
                           {formatPreviewEntry(preview, key, value, t)}
                         </span>
@@ -186,7 +188,7 @@ export function TerminalConfigImportModal({
                   <ul className="text-xs space-y-1">
                     {Object.entries(preview.diff).map(([key, value]) => (
                       <li key={key} className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">{SETTING_LABELS[key] ?? key}</span>
+                        <span className="text-muted-foreground">{settingLabels[key] ?? key}</span>
                         <span className="font-mono">
                           {formatPreviewEntry(preview, key, value, t)}
                         </span>

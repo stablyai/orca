@@ -12,7 +12,7 @@ import type {
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner
-} from '../media/visuals/native-chat-visual-owner'
+} from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { observeTranscriptVisibility } from '../media/images/native-chat-image-visibility'
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { MCP_APP_RESERVED_HEIGHT, NativeChatMcpAppFrame } from './NativeChatMcpAppFrame'

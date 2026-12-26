@@ -14,6 +14,7 @@ import {
 } from '../freshness/SkillFreshnessStatusPill'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
 import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
+import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
 import type { AgentSkillSetupPanelProps } from './agent-skill-setup-panel-props'
 import { Button } from '../../ui/button'
 import {
@@ -33,6 +34,7 @@ function BundledAgentSkillSetupPanel({
   description,
   skillNames,
   target,
+  installTarget,
   installedSkillNames,
   installed,
   loading,
@@ -53,7 +55,7 @@ function BundledAgentSkillSetupPanel({
   footer,
   onRecheck,
   freshnessSkillName
-}: AgentSkillSetupPanelProps): React.JSX.Element {
+}: AgentSkillSetupPanelProps & { installTarget: BundledSkillTarget | null }): React.JSX.Element {
   const checklist = variant === 'checklist'
   const isRow = variant === 'row' || checklist
   const t = useTranslate()
@@ -68,7 +70,7 @@ function BundledAgentSkillSetupPanel({
   )
   const skillInstall = useBundledSkillInstall({
     onFinished: recheckAfterInstall,
-    target
+    target: installTarget
   })
   const { state, ready, install } = skillInstall
   const installing = state.kind === 'installing'
@@ -76,7 +78,7 @@ function BundledAgentSkillSetupPanel({
   const action = useBundledSkillInstallAction(activeSkillNames, {
     enabled: true,
     refreshKey: state.kind,
-    target
+    target: installTarget
   })
   const effectivelyInstalled = installed || action.kind === 'none'
   const unsupported = action.kind === 'unsupported' ? action.reason : undefined
@@ -345,5 +347,6 @@ export function AgentSkillSetupPanel(props: AgentSkillSetupPanelProps): React.JS
       />
     )
   }
-  return <BundledAgentSkillSetupPanel {...props} />
+  const installTarget = props.target === undefined ? activeRuntime.bundledSkillTarget : props.target
+  return <BundledAgentSkillSetupPanel {...props} installTarget={installTarget} />
 }

@@ -244,6 +244,12 @@ export function SkillRow({
           <div
             className="hidden shrink-0 group-hover:block group-focus-within:block has-[[data-state=open]]:block [@media(hover:none)]:block"
             onClick={(event) => event.stopPropagation()}
+            // The row would open the details on top of the menu.
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.stopPropagation()
+              }
+            }}
           >
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

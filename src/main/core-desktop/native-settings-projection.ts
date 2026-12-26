@@ -47,6 +47,8 @@ export function createStoreNativeSettingsProjection(store: Store): NativeSetting
 
 export type DetachedNativeSettingsProjection = NativeSettingsProjection & {
   applySettings(next: Readonly<GlobalSettings>): void
+  applyUi(next: Readonly<PersistedUIState>, skipKeys?: ReadonlySet<keyof PersistedUIState>): void
+  setCoreWriteHandler(handler: ((request: CoreWriteRequest) => Promise<void>) | null): void
 }
 
 /** Store-free shell defaults used by main when the backend utility process owns the Store. */
@@ -55,10 +57,16 @@ export function createDetachedNativeSettingsProjection(
 ): DetachedNativeSettingsProjection {
   let settings: Readonly<GlobalSettings> = getDefaultSettings(homeDir)
   let ui = getDefaultUIState()
+  let coreWriteHandler: ((request: CoreWriteRequest) => Promise<void>) | null = null
   const settingsListeners = new Set<
     (updates: Readonly<Partial<GlobalSettings>>, current: Readonly<GlobalSettings>) => void
   >()
   const uiListeners = new Set<(current: Readonly<PersistedUIState>) => void>()
+  const notifyUi = (): void => {
+    for (const listener of uiListeners) {
+      listener(ui)
+    }
+  }
   return {
     getSettings: () => settings,
     applySettings: (next: Readonly<GlobalSettings>): void => {
@@ -80,6 +88,23 @@ export function createDetachedNativeSettingsProjection(
         listener(updates, settings)
       }
     },
+    applyUi: (next, skipKeys): void => {
+      const merged: PersistedUIState = { ...next }
+      const dst: Record<string, unknown> = merged
+      const src: Record<string, unknown> = ui
+      for (const key of skipKeys ?? []) {
+        if (key in src) {
+          dst[key] = src[key]
+        } else {
+          delete dst[key]
+        }
+      }
+      ui = merged
+      notifyUi()
+    },
+    setCoreWriteHandler: (handler) => {
+      coreWriteHandler = handler
+    },
     getUI: () => ui,
     getReleaseChannelOverride: () => ui.releaseChannelOverride,
     onSettingsChanged: (listener) => {
@@ -93,11 +118,9 @@ export function createDetachedNativeSettingsProjection(
     requestCoreWrite: (request) => {
       if (request.kind === 'ui') {
         ui = { ...ui, ...request.updates }
-        for (const listener of uiListeners) {
-          listener(ui)
-        }
+        notifyUi()
       }
-      return Promise.resolve()
+      return coreWriteHandler ? coreWriteHandler(request) : Promise.resolve()
     }
   }
 }

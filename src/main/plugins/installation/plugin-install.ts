@@ -8,11 +8,11 @@ import {
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
-  isAllowedPluginGitUrl,
   PLUGIN_COMMIT_PATTERN,
   pluginInstallSourceSchema,
   type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { isSafePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
 import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { serializePluginMutation } from './plugin-mutation-queue'
@@ -38,13 +38,9 @@ import { declaredPublisher, installedPublisherFor } from './plugin-install-publi
 export type { PluginInstallResult } from './plugin-install-staging'
 export { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 
-export { removeInstalledPlugin, retireBundledPlugin } from './plugin-removal'
+export { removeInstalledPlugin } from './plugin-removal'
 
-export {
-  PLUGIN_LOCKFILE_MAX_BYTES,
-  pluginLockfilePath,
-  readPluginLockfile
-} from './plugin-install-lockfile-store'
+export { readPluginLockfile } from './plugin-install-lockfile-store'
 
 // Use system Git credentials without install scripts; publish immutable trees atomically and retain one rollback.
 
@@ -96,7 +92,6 @@ export async function installBundledPlugin(input: {
       source: { kind: 'bundled', bundleId: input.expectedPluginKey },
       resolvedCommit: null,
       identity: { pluginKey: input.expectedPluginKey },
-      repairCorruptedVersion: true,
       blockedPluginReason: input.blockedPluginReason
     })
   })
@@ -112,7 +107,7 @@ export async function installPluginFromGit(input: {
   hostVersion: string
   blockedPluginReason?: (pluginKey: string) => string | null
 }): Promise<PluginInstallResult> {
-  if (!isAllowedPluginGitUrl(input.url)) {
+  if (!isSafePluginGitUrl(input.url)) {
     return { ok: false, error: 'plugin Git URL must use HTTPS or SSH' }
   }
   return serializePluginMutation(input.pluginsDir, async () => {

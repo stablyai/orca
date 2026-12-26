@@ -1,5 +1,5 @@
 /**
- * The stores outside the profile that name a converted worktree (D1c), each converted once the
+ * The stores outside the profile that name a converted worktree, each converted once the
  * profile names the drive paths and recorded in the journal's ledger. Each is idempotent: a step
  * that crashed before its ledger entry finds its own earlier work and changes nothing.
  */

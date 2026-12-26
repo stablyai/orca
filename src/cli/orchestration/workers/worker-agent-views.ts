@@ -204,7 +204,10 @@ function workerListWarnings(value: WorkerListResult): string[] {
 function actionableAttention(
   projection: WorkerProjection | null | undefined
 ): string[] | undefined {
-  return nonEmpty(projection?.attention?.categories.filter(isActionableOrchestrationFleetAttention))
+  const attention = projection?.attention
+  return attention?.requiresAction === false
+    ? undefined
+    : nonEmpty(attention?.categories.filter(isActionableOrchestrationFleetAttention))
 }
 
 function nonEmpty<T>(values: T[] | undefined): T[] | undefined {
@@ -225,7 +228,7 @@ function livenessField(projection: WorkerProjection | null | undefined): string 
   return liveness?.detail ? `${liveness.verdict} (${liveness.detail})` : liveness?.verdict
 }
 
-/** Only a live worker's activity is known; a finished turn is an idle agent, not finished work. A turn
+/** Only a live or idle-stopped worker's activity is known; a finished turn is an idle agent, not finished work. A turn
  *  its own background tasks hold open is named for them, as last seen, even once its status is stale. */
 function knownActivity(projection: WorkerProjection | null | undefined): string | undefined {
   const wait = projection?.stage.backgroundWait
@@ -237,7 +240,7 @@ function knownActivity(projection: WorkerProjection | null | undefined): string 
   if (stalled) {
     return `working, but ${stalled}`
   }
-  if (projection?.liveness.verdict !== 'live' || projection.stage.activity === 'unknown') {
+  if (!projection || projection.stage.activity === 'unknown') {
     return undefined
   }
   return projection.stage.activity === 'done' ? 'idle' : projection.stage.activity

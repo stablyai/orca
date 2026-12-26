@@ -1,7 +1,7 @@
 import { retainedSize } from './codex-history-workspace'
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads-types'
 import { codexMessageBlocks } from '../../structured/items/codex-structured-item-translation'
-import type { CodexRepliesRead } from '../../../native-chat/agent-session-journal/journal-domain-codex-replies'
+import type { CodexRepliesRead } from '../../../native-chat/agent-session-journal/provider-history/journal-domain-codex-replies'
 import { CODEX_RESTORE_MAX_BYTES } from '../../structured/journal/codex-structured-journal-translation-restore'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 

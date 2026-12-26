@@ -26,7 +26,7 @@ export const GitStatusParams = lazyZodSchema(() =>
     reuseLineStats: z.boolean().optional(),
     // Shape is re-validated host-side before it reaches a git argv.
     branchLineTotalMergeBase: z.string().optional(),
-    /** A user act (switching here, Retry) that may start a stopped WSL distro (E9). */
+    /** A user act (switching here, Retry) that may start a stopped WSL distro. */
     wakeWslDistro: z.boolean().optional()
   })
 )

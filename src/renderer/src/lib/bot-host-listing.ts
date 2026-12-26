@@ -5,7 +5,7 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import type { BotChangeScope } from '../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../shared/bots/core/bot-change-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -44,7 +44,7 @@ import { keptBotHomes } from './bot-host-kept-homes'
 import { retainListedBotGroupHosts } from './bot-group-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
 import { advanceBotHostGeneration, noteBotHostCameBack } from './bot-host-link-read'
-import type { SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { sharedBotPlaceholder } from './shared-bot-placeholder'
 import {
   readSharedBotHosts,

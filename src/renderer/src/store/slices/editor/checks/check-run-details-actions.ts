@@ -7,13 +7,13 @@ import {
   getCheckRunDetailsTabLabel,
   isSameGitHubRepository,
   type CheckRunDetailsTabPatch
-} from '@/components/editor/check-details/actions/check-run-details-tab'
+} from '@/store/slices/editor/checks/check-run-details-tab'
 import { isSameGitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-project-ref'
 import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import type { OpenFile } from '../types/open-file'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
-import { reconcileCheckDetailsReadingCache } from '@/components/editor/check-details/reading/check-details-reading-cache'
+import { reconcileCheckDetailsReadingCache } from '@/lib/editor/view-state/check-details-reading-cache'
 import {
   findCheckRequestTabId,
   captureCheckRunReload,

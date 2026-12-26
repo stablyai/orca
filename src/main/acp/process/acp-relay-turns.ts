@@ -19,7 +19,8 @@ export class AcpRelayTurns {
   private current: AcpRelayAckFloor | null = null
   /** Running prompts' request ids (more than one while a prompt-steered turn overlaps). */
   private readonly promptIds = new Set<number>()
-  /** Told when no turn running at an attach can resume: an agent turn's end, a send, an answer. */
+  /** Told when no turn running at an attach can resume: the agent answered a prompt. One it refused
+   *  may be refused for that turn's sake, and an agent turn's end or a send is only the app's. */
   onAgentTurnOver: (() => void) | null = null
   /** Optional hook notified when a prompt request id starts or ends tracking. */
   onPromptId: ((id: number, active: boolean) => void) | null = null
@@ -48,12 +49,9 @@ export class AcpRelayTurns {
     if (first) {
       this.current?.startTurn(adopted)
     }
-    if (!adopted) {
-      this.onAgentTurnOver?.()
-    }
     let ended = false
     let myId: number | null = null
-    const end = (): void => {
+    const end = (answers: boolean): void => {
       if (ended) {
         return
       }
@@ -68,8 +66,10 @@ export class AcpRelayTurns {
         if (this.current) {
           this.current.promptIds = null
         }
-        this.current?.endTurn(true)
-        this.onAgentTurnOver?.()
+        this.current?.endTurn(true, answers)
+        if (answers) {
+          this.onAgentTurnOver?.()
+        }
       }
     }
     const answered = send((id) => {
@@ -82,7 +82,10 @@ export class AcpRelayTurns {
         }
       }
     })
-    void answered.then(end, end)
+    void answered.then(
+      () => end(true),
+      () => end(false)
+    )
     return answered
   }
 
@@ -99,7 +102,6 @@ export class AcpRelayTurns {
   readonly agentTurnEnded = (): void => {
     if (this.activeCount === 0) {
       this.current?.endAgentTurn()
-      this.onAgentTurnOver?.()
     }
   }
 

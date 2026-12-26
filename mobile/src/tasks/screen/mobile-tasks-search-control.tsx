@@ -36,12 +36,14 @@ export function renderMobileTasksSearchControl(
     createSources,
     githubKind,
     githubProjectSearch,
+    hostedRepos,
     insets,
     isGithubProjectSearch,
     persistTaskResumeState,
     provider,
     query,
     setAppliedQuery,
+    setCreateRepoId,
     setCreateSource,
     setGithubProjectSearch,
     setQuery,
@@ -101,7 +103,9 @@ export function renderMobileTasksSearchControl(
         }
         const nextQuery =
           provider === 'github' ? scopeGitHubTaskSearch(query, githubKind) : query.trim()
-        setQuery(nextQuery)
+        if (provider !== 'github') {
+          setQuery(nextQuery)
+        }
         setAppliedQuery(nextQuery)
         if (provider === 'linear') {
           persistTaskResumeState({ linearQuery: nextQuery.trim() })
@@ -121,6 +125,11 @@ export function renderMobileTasksSearchControl(
               disabled: !taskUiReady,
               onPress: () => {
                 setCreateSource(newIssueSource)
+                setCreateRepoId((current) =>
+                  hostedRepos.some((repo) => repo.id === current)
+                    ? current
+                    : (hostedRepos[0]?.id ?? null)
+                )
                 setShowCreateTask(true)
               },
               plain: true

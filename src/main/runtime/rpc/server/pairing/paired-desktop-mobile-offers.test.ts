@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RemoteRuntimeSharedControlConnection } from '../../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import {
   PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
@@ -21,15 +21,17 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcRequest } from '../../core'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { OrcaRuntimeRpcServer } from '../runtime-rpc'
+import { WebSocketListener } from '../websocket-listener'
 import type { DeviceEntry } from './device-entry'
 
 class TestRpcServer extends OrcaRuntimeRpcServer {
   inspectPairedDesktopGate(device: DeviceEntry) {
-    return this.pairedDesktopMobileOffers(device, undefined)
+    return this.parts.pairedDeviceContexts.contextFor(device, undefined, undefined)
+      .pairedDesktopMobileOffers
   }
 
   dispatchWithScope(request: RpcRequest, options: RpcDispatchStreamingOptions) {
-    return this.dispatcher.dispatch(request, options)
+    return this.parts.dispatcher.dispatch(request, options)
   }
 }
 
@@ -78,6 +80,62 @@ describe('paired desktop mobile offers security boundary', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
+
+  async function startPairedDesktop(pairingAddress: string) {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-mobile-address-'))
+    const server = new TestRpcServer({
+      runtime: new OrcaRuntimeService(),
+      userDataPath,
+      enableWebSocket: true,
+      wsPort: 0,
+      serveNetworkSources: { allowPublic: false, refusePublic: true, pairingAddress }
+    })
+    onTestFinished(async () => {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    })
+    await server.start()
+    const desktop = server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime' })
+    if (!desktop.available) {
+      throw new Error('Expected desktop pairing offer')
+    }
+    const registry = server.getDeviceRegistry()!
+    registry.updateLastSeen(desktop.deviceId)
+    return server.inspectPairedDesktopGate(registry.getDevice(desktop.deviceId)!)!
+  }
+
+  // Model a container listener without opening a network port on the test machine.
+  function mockNetworkListener() {
+    return vi.spyOn(WebSocketListener.prototype, 'bound', 'get').mockReturnValue('172.18.0.2')
+  }
+
+  it('uses the serve pairing address in a desktop-issued phone QR only for a network listener', async () => {
+    const offers = await startPairedDesktop('https://orca.example.com:8443/runtime')
+    const create = () => offers.create({ connectionMode: 'local-only' })
+    expect(await create()).toMatchObject({ available: false, reason: 'no_route' })
+
+    using _bound = mockNetworkListener()
+    const phone = await create()
+    if (!phone.available) {
+      throw new Error(phone.reason)
+    }
+    expect(decodePairingOffer(phone.pairingUrl).endpoint).toBe(
+      'wss://orca.example.com:8443/runtime'
+    )
+  })
+
+  it.each(['   ', '127.0.0.1', 'localhost:6768', 'http://localhost:6768', '0.0.0.0'])(
+    'keeps the detected address when a phone cannot dial the serve pairing address %j',
+    async (pairingAddress) => {
+      const offers = await startPairedDesktop(pairingAddress)
+      using _bound = mockNetworkListener()
+      const phone = await offers.create({ connectionMode: 'local-only' })
+      if (!phone.available) {
+        throw new Error(phone.reason)
+      }
+      expect(new URL(decodePairingOffer(phone.pairingUrl).endpoint).hostname).toBe('172.18.0.2')
+    }
+  )
 
   it('allows only top-level runtime pairings and isolates own-added mobile devices', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })

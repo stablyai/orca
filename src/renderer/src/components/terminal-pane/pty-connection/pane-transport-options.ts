@@ -1,7 +1,10 @@
 import { measurePtyCellSize } from './geometry/pty-cell-size'
 import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
-import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
+import {
+  notifyTerminalInputNotSent,
+  notifyTerminalTypingDiscardedBeforeBind
+} from '../input/terminal-input-not-sent-notice'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
@@ -11,19 +14,26 @@ import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-
 import type { IpcPtyTransportOptions } from '../pty-transport/pty-transport-types'
 import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import type { PtyPaneStartup } from './startup/pty-pane-startup'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import type { PaneSessionBase, PaneTerminalEvents } from './pane-session-field-groups'
+import type { PaneTransportBootstrap } from './host-ownership/pane-transport-bootstrap'
 
 /** A split waiting on its inherited cwd, or remounted with handed-off keys; it holds keys as before. */
-export function isDeferredSplitInputHold(session: ConnectPanePtySession): boolean {
+export function isDeferredSplitInputHold(session: Pick<ConnectPanePtySession, 'deps'>): boolean {
   return Boolean(session.deps.cwdPromise || session.deps.preconnectInput?.length)
 }
 
+export type PaneHasStartupWorkSession = PaneSessionBase &
+  Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'paneStartup' | 'getSleepingRecordForPane'>
+
 /** Startup command, agent resume, or main-owned launch that runs after PTY binding. */
-export function paneHasStartupWork(session: ConnectPanePtySession): boolean {
+export function paneHasStartupWork(session: PaneHasStartupWorkSession): boolean {
   return paneHasKnownStartupWork(session) || mainStartsPane(session)
 }
 
 /** Spawn env alone is not post-bind work; a plain paired terminal types as a plain shell does (#39852). */
-function startupPlansPostBindWork(startup: ConnectPanePtySession['paneStartup']): boolean {
+function startupPlansPostBindWork(startup: PtyPaneStartup): boolean {
   return Boolean(
     startup &&
     (startup.command !== undefined ||
@@ -35,7 +45,9 @@ function startupPlansPostBindWork(startup: ConnectPanePtySession['paneStartup'])
   )
 }
 
-function paneHasKnownStartupWork(session: ConnectPanePtySession): boolean {
+function paneHasKnownStartupWork(
+  session: Pick<ConnectPanePtySession, 'paneStartup' | 'getSleepingRecordForPane' | 'cacheKey'>
+): boolean {
   const state = useAppStore.getState()
   return Boolean(
     startupPlansPostBindWork(session.paneStartup) ||
@@ -47,7 +59,9 @@ function paneHasKnownStartupWork(session: ConnectPanePtySession): boolean {
 /** Hold pre-bind keys only for plain/deferred shells. Flushing ahead of startup work could run a prompt
  * as a shell command or corrupt the launch; agent panes retain a draft (agent-pre-ready-typed-draft.ts).
  * Why not mainStartsPane: main sends its startup work at spawn, before this pane attaches, so held keys follow it. */
-function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
+function holdsInputUntilConnect(
+  session: Pick<ConnectPanePtySession, 'paneStartup' | 'getSleepingRecordForPane' | 'cacheKey'>
+): boolean {
   return !paneHasKnownStartupWork(session)
 }
 
@@ -56,7 +70,10 @@ function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
  * its leaf names a terminal or it shows output. Those are not re-read at bind, where the fresh create
  * causes both.
  */
-function paneMayShowOldTerminal(session: ConnectPanePtySession, atBind: boolean): boolean {
+function paneMayShowOldTerminal(
+  session: PaneSessionBase & Pick<ConnectPanePtySession, 'restoredPtyIdForTransport'>,
+  atBind: boolean
+): boolean {
   if (isWebTerminalSurfaceTabId(session.deps.tabId)) {
     return true
   }
@@ -71,7 +88,7 @@ function paneMayShowOldTerminal(session: ConnectPanePtySession, atBind: boolean)
   )
 }
 
-function terminalShowsOutput(terminal: ConnectPanePtySession['pane']['terminal']): boolean {
+function terminalShowsOutput(terminal: ManagedPane['terminal']): boolean {
   const buffer = terminal.buffer?.active
   if (!buffer) {
     return false
@@ -87,7 +104,32 @@ function terminalShowsOutput(terminal: ConnectPanePtySession['pane']['terminal']
   return false
 }
 
-export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPtyTransportOptions {
+export type PaneTransportOptionsSession = PaneTerminalEvents &
+  PaneHasStartupWorkSession &
+  PaneTransportBootstrap &
+  Pick<
+    ConnectPanePtySession,
+    | 'shellOverride'
+    | 'noteTerminalInputForPty'
+    | 'worktreeConnectionId'
+    | 'executionHostId'
+    | 'interruptedLine'
+    | 'paneEnv'
+    | 'shouldDeliverStartupViaTerminalPaste'
+    | 'projectRuntime'
+    | 'launchToken'
+    | 'onExit'
+    | 'onPtySpawn'
+    | 'onPtyRebind'
+    | 'terminalRecoveryGeneration'
+    | 'terminalRecoveryInstance'
+    | 'mainSideEffectAuthority'
+    | 'restoredPtyIdForTransport'
+  >
+
+export function buildPaneTransportOptions(
+  session: PaneTransportOptionsSession
+): IpcPtyTransportOptions {
   const holdsInput = holdsInputUntilConnect(session)
   const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
   const localEffectiveShell = isWindows
@@ -152,6 +194,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       session.interruptedLine.onTerminalReplaced()
       notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)
     },
+    onTypingDiscardedAtReplacement: () => notifyTerminalInputNotSent(session.deps.tabId),
     onTerminalReplaced: () => session.interruptedLine.onTerminalReplaced(),
     env: session.paneEnv,
     ...(session.paneStartup?.envToDelete ? { envToDelete: session.paneStartup.envToDelete } : {}),

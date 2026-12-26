@@ -12,7 +12,10 @@ import { reloadEditorFileFromDisk } from './editor-reload-from-disk'
 import { isEditorReloadEligible } from './editor-reload-tab-state'
 import { runEditorReloadFromDisk, type EditorReloadUi } from './editor-reload-from-disk-feedback'
 import { isEditorReloadInFlight, watchExplicitReloads } from './editor-reload-in-flight'
-import { isLocalFileWatchPaused, useLocalFileWatchPaused } from './editor-watch-pause-store'
+import {
+  isLocalFileWatchPaused,
+  useLocalFileWatchPaused
+} from '@/lib/editor/external-changes/editor-watch-pause-store'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import {
   isUnwatchedWslHostDrivePath,
@@ -48,7 +51,7 @@ export function useEditorFileWatchPaused(file: OpenFile | null): boolean {
   return useLocalFileWatchPaused(filePath) || unwatched
 }
 
-/** Whether a reveal or focus should read the file now; a stopped distro waits (E9). */
+/** Whether a reveal or focus should read the file now; a stopped distro waits. */
 function shouldCheckOnReveal(state: AppState, file: OpenFile | undefined): boolean {
   if (isUnwatchedHostFile(state, file)) {
     return !isWslHostDistroDown(state, file?.runtimeEnvironmentId)

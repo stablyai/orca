@@ -134,9 +134,13 @@ export class DurablePushStore {
 
   async claim(canClaim?: () => boolean): Promise<QueuedPushDelivery | null> {
     return this.claims.transaction(async (tx) => {
-      if (canClaim && !canClaim()) return null
+      if (canClaim && !canClaim()) {
+        return null
+      }
       // Share the previous revision’s exclusive claim key so it snapshots after our leases commit; drop one release after all workers upgrade.
-      if (!(await tx.tryLockSharedScope('push-worker-claim'))) return null
+      if (!(await tx.tryLockSharedScope('push-worker-claim'))) {
+        return null
+      }
       const now = this.now()
       // SQLite already serializes the whole transaction.
       const lockRow = tx.dialect === 'postgres' ? ' FOR UPDATE SKIP LOCKED' : ''
@@ -151,8 +155,12 @@ export class DurablePushStore {
           ORDER BY due_at, created_at, batch_id LIMIT 1${lockRow}`,
           [now, now, now, now - TTL_MS, ...skipped, now]
         )
-        if (!row) return null
-        if (await this.ownsDeviceHead(tx, row, now)) return await this.lease(tx, row, now)
+        if (!row) {
+          return null
+        }
+        if (await this.ownsDeviceHead(tx, row, now)) {
+          return await this.lease(tx, row, now)
+        }
         skipped.push(String(row.registration_id))
       }
       return null
@@ -162,7 +170,9 @@ export class DurablePushStore {
   // Row locks alone allow leasing behind a skipped device head; device locking plus reread sees committed leases and uncommitted heads.
   private async ownsDeviceHead(tx: PushDatabase, row: SqlRow, now: number): Promise<boolean> {
     const registrationId = String(row.registration_id)
-    if (!(await tx.tryLockScope(`push-device:${registrationId}`))) return false
+    if (!(await tx.tryLockScope(`push-device:${registrationId}`))) {
+      return false
+    }
     const [device] = await tx.query(
       `SELECT (SELECT batch_id FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending' AND expires_at > ? AND due_at > ? ORDER BY due_at, created_at, batch_id LIMIT 1) AS head,
       EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending' AND lease_until > 0 AND lease_until > ?) AS busy`,
@@ -309,7 +319,9 @@ export class DurablePushStore {
       const changes = Number(result?.changes ?? 0)
       total += changes
       // A short batch drained the predicate; only a full last batch leaves rows behind.
-      if (changes < PRUNE_BATCH_ROWS) return { deleted: total, saturated: false }
+      if (changes < PRUNE_BATCH_ROWS) {
+        return { deleted: total, saturated: false }
+      }
     }
     return { deleted: total, saturated: true }
   }

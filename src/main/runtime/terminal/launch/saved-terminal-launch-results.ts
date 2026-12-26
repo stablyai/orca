@@ -1,4 +1,4 @@
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import {
   terminalLaunchFacts,
   type TerminalLaunchResult

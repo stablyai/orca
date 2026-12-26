@@ -1,9 +1,11 @@
 import {
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getRuntimeSshAccess } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isPairedWebClientWindow } from '../chrome/desktop-window-chrome'
 
 async function listPairedRuntimeEnvironmentsForStartup() {
@@ -28,6 +30,21 @@ async function listSharedWorkspaceHostEnvironmentIdsForStartup(): Promise<string
   }
 }
 
+/** No saved server names a paired machine's own WSL hosts, only their saved sessions do. */
+async function listSavedRuntimeSessionHostsForStartup(): Promise<
+  { hostId: ExecutionHostId; environmentId: string }[]
+> {
+  try {
+    return ((await window.api.session?.listHostIds?.()) ?? []).flatMap((hostId) => {
+      const parsed = parseExecutionHostId(hostId)
+      return parsed?.kind === 'runtime' ? [{ hostId, environmentId: parsed.environmentId }] : []
+    })
+  } catch (err) {
+    console.warn('Failed to list saved session hosts for startup:', err)
+    return []
+  }
+}
+
 export async function listRuntimeSessionHostsForStartup(): Promise<{
   hostIds: ExecutionHostId[]
   sshHostIdByRuntimeHostId: Map<ExecutionHostId, ExecutionHostId>
@@ -35,9 +52,10 @@ export async function listRuntimeSessionHostsForStartup(): Promise<{
 }> {
   const sshHostIdByRuntimeHostId = new Map<ExecutionHostId, ExecutionHostId>()
   const hostIds = new Set<ExecutionHostId>()
-  const [environments, sharedEnvironmentIds] = await Promise.all([
+  const [environments, sharedEnvironmentIds, savedSessionHosts] = await Promise.all([
     listPairedRuntimeEnvironmentsForStartup(),
-    listSharedWorkspaceHostEnvironmentIdsForStartup()
+    listSharedWorkspaceHostEnvironmentIdsForStartup(),
+    listSavedRuntimeSessionHostsForStartup()
   ])
   const registeredEnvironmentIds = environments
     ? new Set(environments.map((environment) => environment.id))
@@ -52,6 +70,11 @@ export async function listRuntimeSessionHostsForStartup(): Promise<{
   }
   for (const environmentId of sharedEnvironmentIds) {
     hostIds.add(toRuntimeExecutionHostId(environmentId))
+  }
+  for (const { hostId, environmentId } of savedSessionHosts) {
+    if (registeredEnvironmentIds && isRelayedThroughAny(environmentId, registeredEnvironmentIds)) {
+      hostIds.add(hostId)
+    }
   }
   return {
     hostIds: [...hostIds],

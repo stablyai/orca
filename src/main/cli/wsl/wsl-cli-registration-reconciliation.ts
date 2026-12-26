@@ -208,7 +208,7 @@ export async function reconcileManagedWslCliRegistrations(
           return
         }
         const distro = distros[index]
-        // The list may name a distro still stopping, or one that stopped while earlier repairs ran (E9).
+        // The list may name a distro still stopping, or one that stopped while earlier repairs ran.
         results[index] = await runSerializedWslCliRegistrationOperation(distro, async () =>
           (await isDistroRunning(distro)) ? reconcileDistro(distro) : deferReconciliation(distro)
         )

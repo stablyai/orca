@@ -13,6 +13,7 @@ import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-p
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { pairedAgentLaunchInputs } from '../routing/paired-agent-launch-inputs'
 import { createWebRuntimeSessionTerminalResult } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-create-operation'
+import { launchAgentAsFirstTerminal } from '@/runtime/web-session-tabs-sync/initial-terminal/agent-launch-owns-first-terminal'
 import { toast } from 'sonner'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { completeWebHostAgentLaunch } from '@/lib/agent-session/launch/new-tab/web-host-agent-launch-completion'
@@ -33,8 +34,7 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 import { translate } from '@/i18n/i18n'
 import type { AgentTerminalLaunchCompletion } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 
-/** Paired web tabs are host-owned; never create a local tab, and return tabId:null. */
-export async function launchAgentInWebHostTab(args: {
+type WebHostAgentLaunchArgs = {
   agent: TuiAgent
   worktreeId: string
   workspaceExecutionHostId?: LaunchAgentInNewTabArgs['workspaceExecutionHostId']
@@ -57,7 +57,25 @@ export async function launchAgentInWebHostTab(args: {
   onPromptDeliveryUnconfirmed?: () => void
   selectWorktree?: boolean
   isCancelled?: () => boolean
-}): Promise<{ delivered: boolean; failureNotified: boolean } & AgentTerminalLaunchCompletion> {
+}
+
+type WebHostAgentLaunchResult = {
+  delivered: boolean
+  failureNotified: boolean
+} & AgentTerminalLaunchCompletion
+
+/** Paired web tabs are host-owned; never create a local tab, and return tabId:null. */
+export function launchAgentInWebHostTab(
+  args: WebHostAgentLaunchArgs
+): Promise<WebHostAgentLaunchResult> {
+  const { environmentId, worktreeId } = args
+  const launch = (): Promise<WebHostAgentLaunchResult> => openAgentInWebHostTab(args)
+  return environmentId ? launchAgentAsFirstTerminal(environmentId, worktreeId, launch) : launch()
+}
+
+async function openAgentInWebHostTab(
+  args: WebHostAgentLaunchArgs
+): Promise<WebHostAgentLaunchResult> {
   const {
     agent,
     worktreeId,

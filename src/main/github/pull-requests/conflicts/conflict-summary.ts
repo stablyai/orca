@@ -4,6 +4,8 @@ import {
   isUnsupportedMergeTreeMergeBaseError,
   isUnsupportedMergeTreeWriteTreeError
 } from '../../../../shared/git/branches/git-merge-tree-capability'
+import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import { findGitHubRemoteNameForRepository } from '../../repositories/github-api-repository-remote-probe'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import {
@@ -46,11 +48,18 @@ export async function getPRConflictSummary(
   baseRefName: string,
   baseRefOid: string,
   headRefOid: string,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  baseRepository: GitHubRepositoryIdentity | null = null
 ): Promise<PRConflictSummary | undefined> {
+  // From a fork, origin is the contributor's copy and its base branch can be far behind.
+  const remoteName =
+    (baseRepository &&
+      (await findGitHubRemoteNameForRepository(repoPath, baseRepository, localGitOptions))) ||
+    'origin'
   // Use GitHub's head OID when no local branch exists, and refresh the live base to match current mergeability.
   const latestBaseOid = await resolveLatestBaseOidThrottled(
     repoPath,
+    remoteName,
     baseRefName,
     baseRefOid,
     localGitOptions
@@ -60,6 +69,7 @@ export async function getPRConflictSummary(
   const summaryKey = buildConflictSummaryCacheKey(
     runtimeKey,
     repoPath,
+    remoteName,
     baseRefName,
     headRefOid,
     latestBaseOid
@@ -76,6 +86,7 @@ export async function getPRConflictSummary(
 
       return {
         baseRef: baseRefName,
+        ...(remoteName === 'origin' ? {} : { baseRemote: remoteName }),
         baseCommit: latestBaseOid.slice(0, 7),
         commitsBehind,
         files,
@@ -87,12 +98,13 @@ export async function getPRConflictSummary(
 
 async function resolveLatestBaseOidThrottled(
   repoPath: string,
+  remoteName: string,
   baseRefName: string,
   fallbackBaseOid: string,
   localGitOptions: LocalGitExecOptions
 ): Promise<string> {
   const runtimeKey = getConflictSummaryGitRuntimeKey(localGitOptions.wslDistro)
-  const baseKey = buildConflictSummaryCacheKey(runtimeKey, repoPath, baseRefName)
+  const baseKey = buildConflictSummaryCacheKey(runtimeKey, repoPath, remoteName, baseRefName)
   const cachedResolution = readFreshBaseTipResolution(baseKey)
   if (cachedResolution) {
     return cachedResolution.kind === 'resolved' ? cachedResolution.oid : fallbackBaseOid
@@ -103,7 +115,7 @@ async function resolveLatestBaseOidThrottled(
     if (freshResolution) {
       return freshResolution
     }
-    const oid = await resolveLatestBaseOid(repoPath, baseRefName, localGitOptions)
+    const oid = await resolveLatestBaseOid(repoPath, remoteName, baseRefName, localGitOptions)
     if (oid) {
       storeResolvedBaseTip(baseKey, oid)
       return { kind: 'resolved', oid }
@@ -116,10 +128,10 @@ async function resolveLatestBaseOidThrottled(
 
 async function resolveLatestBaseOid(
   repoPath: string,
+  remoteName: string,
   baseRefName: string,
   localGitOptions: LocalGitExecOptions
 ): Promise<string | null> {
-  const remoteName = 'origin'
   const trackingRef = `refs/remotes/${remoteName}/${baseRefName}`
   remoteFetches ??= new RuntimeRemoteFetchController()
   // Keep cards available offline: failed refreshes fall back to local refs, then GitHub's base OID.

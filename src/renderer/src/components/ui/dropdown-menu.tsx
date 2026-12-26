@@ -6,6 +6,7 @@ import { useControllableState } from 'radix-ui/internal'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { ignoreAgentInputWindowBlur } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { keepItemFromStealingFocus } from './menu-item-focus-guard'
@@ -52,15 +53,13 @@ function DropdownMenu({
         data-slot="dropdown-menu"
         {...props}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={ignoreAgentInputWindowBlur(setOpen)}
       />
     </DropdownMenuCloseContext>
   )
 }
 
-function DropdownMenuPortal({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
+function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
   return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 

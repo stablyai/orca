@@ -27,19 +27,15 @@ import {
   formatSaved,
   refViewLine,
   type ActionResult,
-  type MessageFile,
   type RefView
 } from './chat-app-format'
 
 export {
   coreChatActionArgs,
   formatCoreActionResult,
-  formatSaved,
   readMessageText,
   refViewLine,
   type ActionResult,
-  type CoreNonAttachVerb,
-  type MessageFile,
   type RefView
 }
 
@@ -91,7 +87,7 @@ function isCoreNonAttachVerb(verb: string): verb is CoreNonAttachVerb {
   return verb !== 'attach' && isCoreChatVerb(verb)
 }
 
-export function refuseWrongSource(source: ChatAppSource, input: string | undefined): void {
+function refuseWrongSource(source: ChatAppSource, input: string | undefined): void {
   const refusal = wrongSourceRefusal(source, input)
   if (refusal !== null) {
     throw new RuntimeClientError(refusal.code, refusal.message)

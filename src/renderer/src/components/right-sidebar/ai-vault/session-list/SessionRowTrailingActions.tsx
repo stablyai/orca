@@ -21,7 +21,7 @@ import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { useTranslate } from '@/i18n/use-translate'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
-import { aiVaultWorktreeJumpTooltip } from './ai-vault-session-worktree-affordances'
+import { aiVaultWorktreeJumpTooltip } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
 // Collapse hover actions so the prompt keeps full width until hover/focus; touch actions stay visible.
@@ -199,7 +199,7 @@ export function SessionRowTrailingActions({
                   size="icon-xs"
                   aria-label={t(
                     'components.agentSessionContinuation.handOffToAnotherAgent',
-                    'Hand off to agent'
+                    'Hand Off to Agent'
                   )}
                   draggable={false}
                   onClick={(event) => {
@@ -215,7 +215,7 @@ export function SessionRowTrailingActions({
               <TooltipContent side="top" sideOffset={4}>
                 {t(
                   'components.agentSessionContinuation.handOffToAnotherAgent',
-                  'Hand off to agent'
+                  'Hand Off to Agent'
                 )}
               </TooltipContent>
             </Tooltip>

@@ -9,6 +9,7 @@ import {
   ProviderRelayWorkReader
 } from './provider-relay-work-markers'
 
+import type { ProviderDetachedJobs } from '../../provider-process/provider-detached-jobs'
 import type { ProviderRelayStop } from './provider-relay-detached-cap'
 
 export { readProviderRelayDetachPolicy } from './provider-relay-detach-policy'
@@ -32,6 +33,8 @@ type IdleStopHost = {
    */
   unacked: () => readonly ProviderRelayRecord[] | null
   stop: () => void
+  /** Jobs the agent's tools left running on their own, which the stop would end. */
+  detachedJobs?: () => Promise<ProviderDetachedJobs>
   /** Output no app has taken yet: the next launch shows it, so the agent isn't idle-stopped. */
   unread?: () => boolean
   /** Idle but for output no app took, or with work it lost count of: the detached cap counts it. */
@@ -85,6 +88,7 @@ export class ProviderRelayIdleStop {
       relayId: string
       log?: (event: string, details?: Record<string, unknown>) => void
       onIdleUnread?: () => void
+      managed: { detachedJobs?: () => Promise<ProviderDetachedJobs> }
     },
     unacked: () => readonly ProviderRelayRecord[] | null
   ): ProviderRelayIdleStop {
@@ -105,6 +109,7 @@ export class ProviderRelayIdleStop {
         return lines === null || lines.length > 0
       },
       idleUnread: () => options.onIdleUnread?.(),
+      detachedJobs: options.managed.detachedJobs,
       stop: () => {
         relay.stoppedBy = 'idle'
         void relay.close().catch(() => {})
@@ -164,6 +169,10 @@ export class ProviderRelayIdleStop {
   /** Tracked, with no work open and no approval waiting: only unread output could have held it. */
   get finished(): boolean {
     return this.armed && this.work !== null && !this.work.busy && this.host.pendingCount() === 0
+  }
+
+  async detachedJobs(): Promise<ProviderDetachedJobs> {
+    return (await this.host.detachedJobs?.()) ?? 'none'
   }
 
   /** Learned at spawn or attach, for a stream that drops without a detach of its own. */
@@ -346,8 +355,22 @@ export class ProviderRelayIdleStop {
       this.host.idleUnread?.()
       return
     }
+    void this.stopUnlessJobRuns(policy.idleStopMs)
+  }
+
+  private async stopUnlessJobRuns(idleStopMs: number): Promise<void> {
+    const { work, lastActivityAt } = this
+    const jobs = await this.detachedJobs()
+    // Attached, ended or detached afresh meanwhile: that owns what happens next.
+    if (!this.armed || this.work !== work) {
+      return
+    }
+    if (jobs !== 'none' || this.lastActivityAt !== lastActivityAt) {
+      this.schedule(idleStopMs)
+      return
+    }
     this.armed = false
-    this.host.log?.('relay-idle-stop', { quietMs: quietFor })
+    this.host.log?.('relay-idle-stop', { quietMs: Date.now() - lastActivityAt })
     this.host.stop()
   }
 }

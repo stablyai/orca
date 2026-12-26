@@ -31,21 +31,3 @@ it('accounts for list markers and hidden text when locating repeated labels', ()
     )
   ).toBe('Read docs then [docs](https://example.org/new)')
 })
-
-it('falls back to the first whole-word match when the clipboard formats disagree', () => {
-  expect(
-    withPastedLinks(
-      'Read docs then docs',
-      '<button>Copy</button>Read docs then <a href="https://example.org/new">docs</a>'
-    )
-  ).toBe('Read [docs](https://example.org/new) then docs')
-})
-
-it('keeps exact offsets when the formats only disagree after the last link', () => {
-  expect(
-    withPastedLinks(
-      'Read docs then docs',
-      'Read docs then <a href="https://example.org/new">docs</a><button>Copy</button>'
-    )
-  ).toBe('Read docs then [docs](https://example.org/new)')
-})

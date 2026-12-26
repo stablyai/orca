@@ -24,7 +24,7 @@ export function reportedFailedLeadFence(
   const id = stopReportId(dispatchId, fence)
   const reported =
     target.kind === 'local'
-      ? db.getMessageById(id) !== undefined
+      ? db.inbox.getMessageById(id) !== undefined
       : hasRelayedWorkerReport(db, dispatchId, id)
   return reported ? fence : null
 }
