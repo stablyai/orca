@@ -13,6 +13,7 @@ import {
 } from '../../../shared/bots/look-around/bot-look-around'
 import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 import type { LookUsageLimit } from '../automations/bot-background-run-history'
+import { LOOK_AROUND_SUGGEST_TOOL } from '../bot-look-around-policy'
 import { botOrcaCliCommand } from '../turns/bot-orca-cli-command'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
 import {
@@ -248,7 +249,8 @@ export class BotLookAroundRunner {
     const text = lookAroundPrompt({
       focus: botLookAround(bot).focus,
       history: lookHistory(this.deps.store.get(bot.id), startedAt),
-      cliCommand: botOrcaCliCommand(bot.agent, { executionHostId: LOCAL_EXECUTION_HOST_ID })
+      cliCommand: botOrcaCliCommand(bot.agent, { executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      ...(bot.agent === 'claude' ? { suggestTool: LOOK_AROUND_SUGGEST_TOOL } : {})
     })
     // Recorded before the session exists, so its launch already knows it only reads.
     let before: BotLookState | undefined

@@ -37,7 +37,9 @@ export function createLaunchedAgentWriteGuard(
     onHold
   }: {
     unprovableHost?: UnprovableHostPolicy
-    onHold?: (reason: 'launch_foreground' | 'launch_binding') => void
+    onHold?: (
+      reason: 'launch_foreground_shell' | 'launch_foreground_unknown' | 'launch_binding'
+    ) => void
   } = {}
 ): LaunchedAgentWriteGuard {
   let disposed = false
@@ -124,7 +126,7 @@ export function createLaunchedAgentWriteGuard(
         (unprovableHost === 'write-if-shell-provable' &&
           runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true)
       ) {
-        onHold?.('launch_foreground')
+        onHold?.(foreground === 'shell' ? 'launch_foreground_shell' : 'launch_foreground_unknown')
         throw new Error('agent_not_in_foreground')
       }
     } catch (error) {

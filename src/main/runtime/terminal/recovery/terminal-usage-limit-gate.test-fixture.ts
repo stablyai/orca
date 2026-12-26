@@ -154,6 +154,7 @@ export async function createClaudeHookGate(
     deliveries.set(pane.paneKey, [...previous, outcome])
     moves.push(`${pane.paneKey === PANE ? '1' : '2'}:${target}`)
     panes.set(pane.paneKey, makePane(pane.paneKey, target))
+    opts?.beforeFollowup?.(`${pane.paneKey}:${target}`)
     return {
       moved: true as const,
       ptyId: `${pane.paneKey}:${target}`,

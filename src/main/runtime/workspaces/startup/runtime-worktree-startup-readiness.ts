@@ -66,8 +66,7 @@ export async function deliverStartupFollowupPrompt(
     const ptyId = host.getPtyId(handle)
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
     if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
-      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal))) {
-        options.onHold?.('launch_foreground')
+      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal, options.onHold))) {
         console.warn(
           '[agent-startup] agent did not come to the front; its prompt was not delivered'
         )
@@ -110,25 +109,33 @@ export async function waitForWorktreeStartupFollowup(
   host: WorktreeStartupReadinessHost,
   handle: string,
   agent: TuiAgent,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onHold?: StartupFollowupPromptOptions['onHold']
 ): Promise<string | null> {
-  const ptyId = host.getPtyId(handle)
-  if (!ptyId) {
+  const fail = (shell = false) => {
+    onHold?.(shell ? 'launch_foreground_shell' : 'launch_foreground_unknown')
     return null
   }
+  const ptyId = host.getPtyId(handle)
+  if (!ptyId) {
+    return fail()
+  }
+  let shell = false
   for (let attempt = 0; attempt < 30; attempt += 1) {
     if (attempt > 0) {
       await new Promise((resolve) => setTimeout(resolve, 150))
     }
     if (signal?.aborted) {
-      return null
+      return fail()
     }
+    shell = false
     try {
       const foregroundProcess = await host.getForegroundProcess(ptyId)
+      shell = isShellProcess(foregroundProcess ?? '')
       if (
         isAgentForegroundProcess(foregroundProcess, agent) ||
         (attempt >= 4 &&
-          !isShellProcess(foregroundProcess ?? '') &&
+          !shell &&
           ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
       ) {
         return ptyId
@@ -137,7 +144,7 @@ export async function waitForWorktreeStartupFollowup(
       // Ignore transient PTY inspection failures and keep polling.
     }
   }
-  return null
+  return fail(shell)
 }
 
 export type StartupDraftReadinessOptions = {

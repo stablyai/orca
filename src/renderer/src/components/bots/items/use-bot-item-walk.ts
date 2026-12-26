@@ -19,8 +19,8 @@ import {
   OPEN_BOT_ITEM_STORAGE_KEY,
   writeStoredOpenItem,
   type StoredOpenItem
-} from './bot-item-open-storage'
-import type { BotItemsShownList } from './use-bot-items-shown-list'
+} from './opening/bot-item-open-storage'
+import type { BotItemsShownList } from './list/use-bot-items-shown-list'
 
 export { OPEN_BOT_ITEM_STORAGE_KEY, type BotItemRestoreResult }
 export type ColdRestorePhase = 'cold_pending' | 'cold_deferred' | 'settled'

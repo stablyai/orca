@@ -76,7 +76,7 @@ export class RuntimeServerEnvironmentCommands {
     const { hasGitMarker, markGitRepoEntries } = await import('./browse-git-repo-marker')
     const [marked, isGitRepo] = await Promise.all([
       markGitRepoEntries(dirPath, mapped),
-      hasGitMarker(dirPath)
+      hasGitMarker(dirPath, { followSymlink: true })
     ])
     return { resolvedPath: dirPath, entries: marked, pathFlavor, isGitRepo }
   }

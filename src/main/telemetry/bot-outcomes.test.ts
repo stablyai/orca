@@ -160,7 +160,7 @@ async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean
   }
   const rt = O(
     { onClientEvent: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn)) },
-    { notifyWorkspaceCleanupRunFinished: () => {}, getWorktreePs: onScan }
+    { notifyWorkspaceCleanupRunFinished: () => {}, parts: { overview: { getWorktreePs: onScan } } }
   )
   const rnr = new WorkspaceCleanupRunner({
     runtime: asStub(rt),
