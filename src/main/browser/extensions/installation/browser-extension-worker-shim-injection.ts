@@ -134,6 +134,24 @@ export function isBrowserExtensionWorkerWrapper(source: Buffer): boolean {
   return source.subarray(0, WRAPPER_HEADER.length).toString('latin1') === WRAPPER_HEADER
 }
 
+function afterHashbangLineBreak(source: Buffer, start: number): number | null {
+  for (let end = start; end < source.length; end++) {
+    const byte = source[end]
+    if (byte === 0x0a || byte === 0x0d) {
+      return byte === 0x0d && source[end + 1] === 0x0a ? end + 2 : end + 1
+    }
+    // UTF-8 encodes U+2028 and U+2029 as E2 80 A8 and E2 80 A9.
+    if (
+      byte === 0xe2 &&
+      source[end + 1] === 0x80 &&
+      (source[end + 2] === 0xa8 || source[end + 2] === 0xa9)
+    ) {
+      return end + 3
+    }
+  }
+  return null
+}
+
 /**
  * A module worker with the shim import first, or null when it is already there (store folders are
  * prepared in place on every run). Why after a hashbang: it is only valid as the very first line.
@@ -142,13 +160,12 @@ export function withBrowserExtensionModuleShimImport(source: Buffer): Buffer | n
   let at = source.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])) ? 3 : 0
   let load = MODULE_SHIM_IMPORT
   if (source.subarray(at, at + 2).toString('latin1') === '#!') {
-    const ends = [source.indexOf(0x0a, at), source.indexOf(0x0d, at)].filter((end) => end !== -1)
-    if (ends.length === 0) {
+    const after = afterHashbangLineBreak(source, at + 2)
+    if (after === null) {
       at = source.length
       load = `\n${MODULE_SHIM_IMPORT}`
     } else {
-      const end = Math.min(...ends)
-      at = source[end] === 0x0d && source[end + 1] === 0x0a ? end + 2 : end + 1
+      at = after
     }
   }
   if (source.subarray(at, at + load.length).toString('latin1') === load) {
