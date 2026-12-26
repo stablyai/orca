@@ -11892,7 +11892,8 @@
           "reviewCommandPromptOnlyDescription": "Optional override. Orca sends this text to the agent as its prompt and never runs it as a command. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked pull or merge request URL.",
           "reviewCommandPlaceholder": "Review {{artifact_url}}",
           "issueCommandLinkedIssueDescription": "Optional override. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked issue URL.",
-          "saveReviewCommandFailed": "Failed to save review command."
+          "saveReviewCommandFailed": "Failed to save review command.",
+          "readReviewCommandFailed": "Couldn't read the review command. This project's host may be running an older version of Orca."
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "Use {{value0}} repo color",

@@ -38,6 +38,7 @@ export function useRepositoryIssueCommand({
   const [issueCommandStoppedDistro, setIssueCommandStoppedDistro] = useState<string | null>(null)
   const issueCommandDraftRef = useRef(issueCommandDraft)
   const lastCommittedIssueCommandRef = useRef('')
+  const saveSequenceRef = useRef(0)
   // Unknown content must never be saved over: an empty draft would delete the hidden override.
   const contentUnknownRef = useRef(true)
   const updateIssueCommandDraft = useCallback((value: string) => {
@@ -67,6 +68,7 @@ export function useRepositoryIssueCommand({
         contentUnknownRef.current = false
         setIssueCommandReadOnly(false)
         setIssueCommandStoppedDistro(null)
+        setIssueCommandSaveError(null)
         // Text typed while the read was pending is the user's; the read fills only an empty box.
         if (!issueCommandDraftRef.current.trim()) {
           updateIssueCommandDraft(localContent)
@@ -79,6 +81,14 @@ export function useRepositoryIssueCommand({
         contentUnknownRef.current = false
         setHasSharedIssueCommand(false)
         lastCommittedIssueCommandRef.current = ''
+        if (kind === 'review') {
+          setIssueCommandSaveError(
+            translate(
+              'auto.components.settings.RepositoryHooksSection.readReviewCommandFailed',
+              "Couldn't read the review command. This project's host may be running an older version of Orca."
+            )
+          )
+        }
       }
     })
 
@@ -110,8 +120,13 @@ export function useRepositoryIssueCommand({
     if (trimmed === lastCommittedIssueCommandRef.current) {
       return
     }
+    const sequence = ++saveSequenceRef.current
     try {
       await writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, { wakeWslDistro: true, kind })
+      // A clear can finish before an older save replies; only the latest one is what is stored.
+      if (sequence !== saveSequenceRef.current) {
+        return
+      }
       lastCommittedIssueCommandRef.current = trimmed
       setIssueCommandSaveError(null)
     } catch (error) {

@@ -103,7 +103,7 @@ export async function prepareWorktreeCreationHooks(
   let issueCommand = request.issueCommand
   if (preparation.issueCommand && preparation.executionHostId && trustDecision !== 'skip') {
     const confirmed = await readAndConfirmRuntimeIssueCommand(
-      useAppStore.getState(),
+      useAppStore.getState,
       request.repoId,
       preparation.executionHostId,
       isCancelled,
@@ -121,21 +121,26 @@ export async function prepareWorktreeCreationHooks(
   }
 
   let launchRequest = request
-  if (preparation.draftTemplate && preparation.executionHostId && trustDecision !== 'skip') {
-    const { kind } = preparation.draftTemplate
+  const { draftTemplate } = preparation
+  // Declining setup scripts says nothing about a review prompt, which runs nothing.
+  if (
+    draftTemplate &&
+    preparation.executionHostId &&
+    (draftTemplate.kind === 'review' || trustDecision !== 'skip')
+  ) {
     const confirmed = await readAndConfirmRuntimeIssueCommand(
-      useAppStore.getState(),
+      useAppStore.getState,
       request.repoId,
       preparation.executionHostId,
       isCancelled,
       trustContext,
       // A prompt approval must not also let the same text run in a shell.
-      kind === 'review' ? 'reviewCommand' : 'issuePrompt'
+      draftTemplate.kind === 'review' ? 'reviewCommand' : 'issuePrompt'
     )
     if (isCancelled()) {
       return null
     }
-    const draft = buildLinkedItemDraftPrompt({ ...preparation.draftTemplate, ...confirmed })
+    const draft = buildLinkedItemDraftPrompt({ ...draftTemplate, ...confirmed })
     if (draft) {
       launchRequest = withDraftPrompt(request, draft)
       if (request.launchDraftPrompt && request.agentLaunchRoute === 'structured-native-chat') {

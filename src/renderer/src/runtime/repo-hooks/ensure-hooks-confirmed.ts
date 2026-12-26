@@ -43,8 +43,9 @@ import {
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
+/** `getState`: trust can be revoked while the read or an earlier prompt is pending. */
 export async function readAndConfirmRuntimeIssueCommand(
-  state: AppState,
+  getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
@@ -52,7 +53,7 @@ export async function readAndConfirmRuntimeIssueCommand(
   trustKind?: RepoCommandTrustKind
 ): Promise<ConfirmedRuntimeIssueCommand> {
   const result = await readRuntimeIssueCommandForTrust(
-    state,
+    getState(),
     repoId,
     hostId,
     trustKind === 'reviewCommand' ? 'review' : 'issue'
@@ -61,7 +62,7 @@ export async function readAndConfirmRuntimeIssueCommand(
     result,
     template: getIssueCommandTrustContent(result),
     trustDecision: await confirmIssueCommandReadResult(
-      state,
+      getState(),
       repoId,
       hostId,
       result,

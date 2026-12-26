@@ -15,14 +15,18 @@ it.each([
   { decision: 'skip' as const, prompt: url },
   { decision: 'run' as const, prompt: `Check !7 at ${url}` }
 ])('asks before a committed review template becomes the prompt: $decision', async (row) => {
-  const readIssueCommand = vi.fn(async () => ({
-    status: 'ok',
-    localContent: 'Check !{{issue}} at {{artifact_url}}',
-    sharedContent: null,
-    effectiveContent: 'Check !{{issue}} at {{artifact_url}}',
-    localFilePath: '/repo/.orca/review-command',
-    source: 'local'
-  }))
+  const readIssueCommand = vi.fn(async () => {
+    // Trust revoked while the read is pending must not let the text through.
+    useAppStore.setState({ trustedOrcaHooks: {} })
+    return {
+      status: 'ok',
+      localContent: 'Check !{{issue}} at {{artifact_url}}',
+      sharedContent: null,
+      effectiveContent: 'Check !{{issue}} at {{artifact_url}}',
+      localFilePath: '/repo/.orca/review-command',
+      source: 'local'
+    }
+  })
   vi.stubGlobal('window', { api: { hooks: { readIssueCommand } } })
   const entry = makeVisiblePendingWorktreeCreation('creation-1')
   const request: WorktreeCreationRequest = {
@@ -37,6 +41,7 @@ it.each([
   const asked: unknown[] = []
   useAppStore.setState({
     repos: [{ id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }],
+    trustedOrcaHooks: { repo: { all: { approvedAt: 1 } } },
     pendingWorktreeCreations: { 'creation-1': { ...entry, request } },
     openModal: (_modal, data) => {
       asked.push(data?.scriptContent)
