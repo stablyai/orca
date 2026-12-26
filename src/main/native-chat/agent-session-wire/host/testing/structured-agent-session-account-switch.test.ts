@@ -230,6 +230,7 @@ const accountChanges = [
   'unknown',
   'retry',
   'limited',
+  'limited after reset',
   'reauth'
 ]
 it.each(accountChanges)(
@@ -269,8 +270,8 @@ it.each(accountChanges)(
       return
     }
     expect(chat.child() === original).toBe(true)
-    if (change === 'limited') {
-      settings.accountCooldowns = { claude: { a: NOW + 60_000 } }
+    if (change === 'limited' || change === 'limited after reset') {
+      settings.accountCooldowns = { claude: { a: change === 'limited' ? NOW + 60_000 : NOW - 1 } }
       await chat.hitUsageLimit()
       await chat.sendOnCurrentFence()
       expect(events).toEqual(['spent'])
