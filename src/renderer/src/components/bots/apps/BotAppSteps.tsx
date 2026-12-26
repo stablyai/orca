@@ -15,7 +15,7 @@ import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { openComposioPage, saveComposioKey } from '../composio/composio-client'
 import { useComposioKey, type ComposioKeyScope } from '../composio/composio-key-client'
 import { BotAppLogo } from './BotAppRow'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { BotAppStepHeader, BotAppStepHeading } from './BotAppStepParts'
 
 const FORM_BODY = 'px-6 pt-1 pb-6'

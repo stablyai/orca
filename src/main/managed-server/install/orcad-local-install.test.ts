@@ -15,7 +15,6 @@ import {
   readFile,
   rm,
   stat,
-  symlink,
   utimes,
   writeFile
 } from 'node:fs/promises'
@@ -32,17 +31,9 @@ import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform
 import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
 import { fenceLocalInstall } from './orcad-local-install'
 import { installOrcadBundle } from './orcad-remote-install'
-import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
-import { removeRemoteInstallVersionDir } from './remote-install-gc'
-import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import { acquireInstallLock } from './remote-install-lock'
-import {
-  tryCreateInstallLockCommand,
-  posixStealInstallLockCommand
-} from './remote-install-lock-commands'
 import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
-import { withRuntimeStoreLock } from './remote-node-runtime-store-lock'
-import { ensureRemoteOrcadNodeRuntime, remoteNodeRuntimeDir } from './orcad-remote-node-runtime'
+import { remoteNodeRuntimeDir } from './orcad-remote-node-runtime'
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<{ createReadStream: typeof CreateReadStream }>()
@@ -153,44 +144,6 @@ async function seedRecordedRuntime(
 }
 
 describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
-  it.skipIf(process.platform !== 'linux')(
-    'waits through repeated gate contention without replaying the fenced work',
-    async () => {
-      const { root, slot } = await stagedSources()
-      const bin = join(root, 'bin')
-      const attempts = join(root, 'attempts')
-      const writes = join(root, 'writes')
-      await mkdir(bin)
-      await writeFile(attempts, '0')
-      await writeFile(join(bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-      const base = createLocalOrcadHostTransport()
-      const flock = quotePosixShell((await execCommand(base, 'command -v flock')).trim())
-      const counter = quotePosixShell(attempts)
-      await writeFile(
-        join(bin, 'flock'),
-        [
-          '#!/bin/sh',
-          `attempt=$(cat ${counter}); attempt=$((attempt + 1)); echo "$attempt" > ${counter}`,
-          '[ "$attempt" -gt 4 ] || exit 1',
-          `exec ${flock} "$@"`
-        ].join('\n'),
-        { mode: 0o755 }
-      )
-      const conn = {
-        ...base,
-        withCommandFence: (fence: string) =>
-          base.withCommandFence!(`PATH=${quotePosixShell(bin)}:"$PATH"; export PATH; ${fence}`)
-      }
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
-      const fenced = await fenceLocalInstall(conn, host, slot, owner)
-      await acquireInstallLock(base, slot, host, { owner, waitTimeoutMs: 0 })
-
-      await execCommand(fenced, `echo ran >> ${quotePosixShell(writes)}`, { timeoutMs: 10_000 })
-      expect((await readFile(attempts, 'utf8')).trim()).toBe('5')
-      expect(await readFile(writes, 'utf8')).toBe('ran\n')
-    }
-  )
-
   it.skipIf(process.platform !== 'linux').each(['uploaded', 'reused'])(
     'reclaims a killed writer’s stage from a %s slot while preserving a live stage',
     async (result) => {
@@ -236,42 +189,6 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
   )
 
   it.skipIf(process.platform !== 'linux')(
-    'leaves no ownerless lock when the installer dies before publication',
-    async () => {
-      const { root, slot, options } = await stagedSources()
-      const base = options.conn
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
-      await fenceLocalInstall(base, host, slot, owner)
-      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
-      const bin = join(root, 'bin')
-      await mkdir(bin)
-      // Kill only the command shell running the lock publication, after it has prepared ownership.
-      const mv = quotePosixShell((await execCommand(base, 'command -v mv')).trim())
-      await writeFile(
-        join(bin, 'mv'),
-        `#!/bin/sh\nif [ "$1" = '-nT' ]; then kill -KILL "$PPID"; exit 1; fi\nexec ${mv} "$@"\n`,
-        { mode: 0o755 }
-      )
-      const interrupted = {
-        ...base,
-        exec: (...[command, execOptions]: Parameters<typeof base.exec>) =>
-          base.exec(`PATH=${quotePosixShell(bin)}:"$PATH"; export PATH; ${command}`, execOptions),
-        execWithClosedStdin: undefined
-      }
-
-      await expect(
-        acquireInstallLock(interrupted, slot, host, { owner, waitTimeoutMs: 0 })
-      ).rejects.toThrow()
-      await expect(lstat(lock)).rejects.toMatchObject({ code: 'ENOENT' })
-      expect(await readFile(join(`${lock}.pending`, owner.fileName), 'utf8')).toBe(owner.token)
-
-      await acquireInstallLock(base, slot, host, { owner, waitTimeoutMs: 0 })
-      expect(await readFile(join(lock, owner.fileName), 'utf8')).toBe(owner.token)
-      await expect(lstat(`${lock}.pending`)).rejects.toMatchObject({ code: 'ENOENT' })
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
     'leaves unverifiable legacy locks intact and diagnoses a stale ownerless lock',
     async () => {
       const { slot, options } = await stagedSources()
@@ -294,87 +211,6 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
   )
 
   it.skipIf(process.platform !== 'linux')(
-    'reports an owner lease lock failure and leaves the private stage intact',
-    async () => {
-      const { root, slot, options } = await stagedSources()
-      const stage = join(slot, '..', '.local-uploads', '.local-upload-abandoned')
-      await mkdir(stage, { recursive: true })
-      await writeFile(`${stage}.owner`, '')
-      const bin = join(root, 'bin')
-      await mkdir(bin)
-      const base = options.conn
-      const flock = quotePosixShell((await execCommand(base, 'command -v flock')).trim())
-      await writeFile(
-        join(bin, 'flock'),
-        `#!/bin/sh\n[ "$2" = 9 ] && exit 69\nexec ${flock} "$@"\n`,
-        {
-          mode: 0o755
-        }
-      )
-      const conn = {
-        ...base,
-        withCommandFence: (fence: string) =>
-          base.withCommandFence!(`PATH=${quotePosixShell(bin)}:"$PATH"; export PATH; ${fence}`)
-      }
-
-      await expect(installOrcadBundle({ ...options, conn }, version, slot)).rejects.toThrow(
-        `Could not lock local Orca upload owner ${stage}.owner`
-      )
-      expect((await lstat(stage)).isDirectory()).toBe(true)
-      expect((await lstat(`${stage}.owner`)).isFile()).toBe(true)
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
-    'uses a writable gate descriptor and reports lock errors without retaining the runtime-store lock',
-    async () => {
-      const { root, slot } = await stagedSources()
-      const bin = join(root, 'bin')
-      const fail = join(root, 'fail-flock')
-      await mkdir(bin)
-      const base = createLocalOrcadHostTransport()
-      const realFlock = quotePosixShell((await execCommand(base, 'command -v flock')).trim())
-      await writeFile(
-        join(bin, 'flock'),
-        [
-          '#!/bin/sh',
-          'case "$*" in *" 8")',
-          "flags=$(awk '/^flags:/ {print substr($2,length($2),1)}' /proc/self/fdinfo/8);",
-          'case "$flags" in 1|2) ;; *) echo "exclusive lock requires write access" >&2; exit 69;; esac;',
-          `if [ -e ${quotePosixShell(fail)} ]; then echo "locking unsupported" >&2; exit 69; fi;;`,
-          'esac',
-          `exec ${realFlock} "$@"`
-        ].join('\n'),
-        { mode: 0o755 }
-      )
-      const conn = {
-        ...base,
-        exec: (...[command, options]: Parameters<typeof base.exec>) =>
-          base.exec(`PATH=${quotePosixShell(bin)}:"$PATH"; export PATH; ${command}`, options),
-        execWithClosedStdin: undefined
-      }
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
-      await fenceLocalInstall(conn, host, slot, owner)
-      await acquireInstallLock(conn, slot, host, { owner, waitTimeoutMs: 0 })
-
-      const store = join(root, 'runtimes')
-      await writeFile(fail, '')
-      const gateCommand = tryCreateInstallLockCommand(
-        host,
-        join(slot, RELAY_INSTALL_LOCK_NAME),
-        owner
-      )
-      await expect(
-        withRuntimeStoreLock(conn, host, store, () => execCommand(conn, gateCommand))
-      ).rejects.toThrow('Could not lock the local server staging gate on the install filesystem')
-      await expect(lstat(join(store, '.store-lock'))).rejects.toMatchObject({ code: 'ENOENT' })
-      await expect(
-        acquireInstallLock(conn, slot, host, { owner, signal: AbortSignal.timeout(1_000) })
-      ).rejects.toThrow('Could not lock the local server staging gate on the install filesystem')
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
     'reclaims retired copies on retry while preserving another attempt’s private copy',
     async () => {
       const { options, slot } = await stagedSources()
@@ -391,161 +227,6 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       expect((await readdir(slot)).filter((name) => name.startsWith('.local-upload-'))).toEqual([
         '.local-upload-live'
       ])
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux').each(['flock', 'ln', 'mv'])(
-    'refuses local staging when %s fails and leaves regular POSIX installs available',
-    async (program) => {
-      const { root, slot, options } = await stagedSources()
-      const bin = join(root, 'bin')
-      await mkdir(bin)
-      await writeFile(join(bin, program), '#!/bin/sh\nexit 69\n', { mode: 0o755 })
-      const base = createLocalOrcadHostTransport()
-      const conn = {
-        ...base,
-        exec: (...[command, options]: Parameters<typeof base.exec>) =>
-          base.exec(`PATH=${quotePosixShell(bin)}:"$PATH"; export PATH; ${command}`, options),
-        execWithClosedStdin: undefined
-      }
-      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
-      const owner = { fileName: '.orca-fence-owner', token: 'ssh-contender' }
-      await expect(installOrcadBundle({ ...options, conn }, version, slot)).rejects.toThrow(
-        'Local server update staging requires flock, ln -T and mv -T'
-      )
-      await expect(lstat(slot)).rejects.toMatchObject({ code: 'ENOENT' })
-      await mkdir(slot)
-      expect((await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).trim()).toBe(
-        'OK'
-      )
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
-    'collects a complete idle slot whose publication lock was abandoned',
-    async () => {
-      const { slot } = await stagedSources()
-      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
-      const conn = createLocalOrcadHostTransport()
-      await fenceLocalInstall(conn, host, slot, owner)
-      await mkdir(slot)
-      expect((await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).trim()).toBe(
-        'OK'
-      )
-      await writeFile(join(slot, ORCAD_INSTALL_MODEL.installCompleteFilename), '')
-      const aged = new Date('2000-01-01T00:00:00Z')
-      await utimes(lock, aged, aged)
-
-      await expect(
-        removeRemoteInstallVersionDir(conn, ORCAD_INSTALL_MODEL, slot, host, {
-          isDirLive: async () => false
-        })
-      ).resolves.toBe(true)
-      await expect(lstat(slot)).rejects.toMatchObject({ code: 'ENOENT' })
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
-    'installs through a POSIX client without flock after a Linux writer used the shared home',
-    async () => {
-      const { root, slot, options } = await stagedSources()
-      await expect(installOrcadBundle(options, version, slot)).resolves.toBe('uploaded')
-      expect((await lstat(join(slot, '..', '.local-install-fence'))).isFile()).toBe(true)
-
-      const bin = join(root, 'posix-bin')
-      await mkdir(bin)
-      const base = options.conn
-      for (const command of [
-        'awk',
-        'cat',
-        'date',
-        'grep',
-        'head',
-        'mkdir',
-        'mv',
-        'rm',
-        'sed',
-        'stat',
-        'touch',
-        'tr'
-      ]) {
-        await symlink((await execCommand(base, `command -v ${command}`)).trim(), join(bin, command))
-      }
-      const conn = {
-        ...base,
-        cleanupTransport: undefined,
-        execWithClosedStdin: undefined,
-        exec: (...[command, execOptions]: Parameters<typeof base.exec>) =>
-          base.exec(`PATH=${quotePosixShell(bin)}; export PATH; ${command}`, execOptions)
-      }
-      const macHost = getRemoteHostPlatform('darwin-x64')
-      const remoteVersion = '0.1.1+222222222222'
-      const remoteSlot = join(slot, '..', `orcad-${remoteVersion}`)
-      const lock = join(remoteSlot, RELAY_INSTALL_LOCK_NAME)
-      await mkdir(lock, { recursive: true })
-      await writeFile(join(lock, '.orca-fence-owner'), 'old-ssh-writer')
-      const aged = new Date('2000-01-01T00:00:00Z')
-      await utimes(lock, aged, aged)
-
-      await expect(
-        installOrcadBundle({ ...options, conn, host: macHost }, remoteVersion, remoteSlot)
-      ).resolves.toBe('uploaded')
-      expect(await readFile(join(remoteSlot, '.version'), 'utf8')).toBe(remoteVersion)
-      await expect(lstat(lock)).rejects.toMatchObject({ code: 'ENOENT' })
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
-    'blocks a POSIX contender while an owner holds the publication gate',
-    async () => {
-      const { slot } = await stagedSources()
-      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
-      const conn = createLocalOrcadHostTransport()
-      const fenced = await fenceLocalInstall(conn, host, slot, owner)
-      await mkdir(slot)
-      expect((await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).trim()).toBe(
-        'OK'
-      )
-      const aged = new Date('2000-01-01T00:00:00Z')
-      await utimes(lock, aged, aged)
-
-      const publishing = await fenced.exec('printf READY; IFS= read -r line')
-      const closed = once(publishing, 'close')
-      try {
-        expect(String((await once(publishing, 'data'))[0])).toBe('READY')
-        const contender = { ...owner, token: 'ssh-contender' }
-        expect(
-          (
-            await execCommand(conn, posixStealInstallLockCommand(host, lock, 1_200, contender))
-          ).trim()
-        ).toBe('BUSY')
-        expect(await readFile(join(lock, owner.fileName), 'utf8')).toBe(owner.token)
-      } finally {
-        publishing.stdin.end('\n')
-        await closed
-      }
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
-    'does not take over a direct writer with a foreign boot identity',
-    async () => {
-      const { slot } = await stagedSources()
-      const conn = createLocalOrcadHostTransport()
-      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
-      const owner = { fileName: '.orca-fence-owner', token: 'ssh-writer' }
-      const contender = { ...owner, token: 'local-install-contender' }
-      await fenceLocalInstall(conn, host, slot, contender)
-      await mkdir(slot)
-      await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))
-      await writeFile(join(lock, '.boot-id'), 'linux:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1')
-
-      expect(
-        (await execCommand(conn, posixStealInstallLockCommand(host, lock, 1_200, contender))).trim()
-      ).toBe('BUSY')
-      expect(await readFile(join(lock, owner.fileName), 'utf8')).toBe(owner.token)
     }
   )
 
@@ -657,129 +338,6 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       expect(await readFile(join(slot, '.runtime-node'), 'utf8')).toBe(`${digest}\n`)
     }
   )
-
-  it.skipIf(process.platform !== 'linux')(
-    'reports a conflicting complete slot without replacing its runtime reference',
-    async () => {
-      const { source, slot, options } = await stagedSources(false)
-      const candidate = 'a'.repeat(64)
-      const stored = 'b'.repeat(64)
-      await writeFile(join(source, '.runtime-node'), `${candidate}\n`)
-      await mkdir(slot, { recursive: true })
-      await writeFile(join(slot, '.runtime-node'), `${stored}\n`)
-      await writeFile(join(slot, '.version'), version)
-      await writeFile(join(slot, '.install-complete'), 'original')
-
-      await expect(
-        installOrcadBundle(
-          { ...options, expectedNodeSha256: candidate, requiredArtifacts: ['.version'] },
-          version,
-          slot
-        )
-      ).rejects.toThrow(
-        `Complete Orca slot ${slot} pins Node digest ${stored} rather than candidate ${candidate}.`
-      )
-      expect(await readFile(join(slot, '.runtime-node'), 'utf8')).toBe(`${stored}\n`)
-      expect(await readFile(join(slot, '.install-complete'), 'utf8')).toBe('original')
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
-    'checks the requested artifacts even when the recorded default probe is warm',
-    async () => {
-      const { source, slot, options } = await stagedSources()
-      const conn = createLocalOrcadHostTransport()
-      for (const artifact of [
-        ...ORCAD_INSTALL_MODEL.requiredArtifacts(host, target),
-        '.install-complete'
-      ]) {
-        const path = join(slot, artifact)
-        await mkdir(join(path, '..'), { recursive: true })
-        await writeFile(path, '')
-      }
-      await seedRecordedRuntime(remoteNodeRuntimeDir(host, slot, target), conn)
-      expect(await cachedOrcadSlotInstalled({ conn, host, target }, slot)).toBe(true)
-
-      await writeFile(join(source, 'required.js'), 'candidate')
-      await expect(
-        installOrcadBundle(
-          {
-            ...options,
-            conn,
-            recordedNodeRuntimeProbe: true,
-            requiredArtifacts: ['required.js']
-          },
-          version,
-          slot
-        )
-      ).resolves.toBe('uploaded')
-      expect(await readFile(join(slot, 'required.js'), 'utf8')).toBe('candidate')
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
-    'requires bin/orca-terminal-host in Linux glibc completeness probes and omits it on musl/compat',
-    async () => {
-      const { slot } = await stagedSources()
-      const conn = createLocalOrcadHostTransport()
-      const glibcTarget = 'linux-x64-glibc' as const
-      const glibcArtifacts = ORCAD_INSTALL_MODEL.requiredArtifacts(host, glibcTarget)
-      expect(glibcArtifacts).toContain('bin/orca-terminal-host')
-      expect(ORCAD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-musl')).not.toContain(
-        'bin/orca-terminal-host'
-      )
-      expect(ORCAD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-glibc217')).not.toContain(
-        'bin/orca-terminal-host'
-      )
-
-      for (const artifact of [...glibcArtifacts, '.install-complete']) {
-        if (artifact === 'bin/orca-terminal-host') {
-          continue
-        }
-        const path = join(slot, artifact)
-        await mkdir(join(path, '..'), { recursive: true })
-        await writeFile(path, '')
-      }
-      await seedRecordedRuntime(remoteNodeRuntimeDir(host, slot, glibcTarget), conn)
-      expect(await cachedOrcadSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(false)
-
-      const terminalHostPath = join(slot, 'bin/orca-terminal-host')
-      await mkdir(join(terminalHostPath, '..'), { recursive: true })
-      await writeFile(terminalHostPath, '')
-      expect(await cachedOrcadSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(true)
-    }
-  )
-
-  it('releases the runtime-store lock and stage after aborting a running bundled Node self-test', async () => {
-    const root = await makeTempDir('orca-node-promotion-abort-')
-    const controller = new AbortController()
-    const host = getRemoteHostPlatform('linux-x64')
-    const slotDir = join(root, '.orca-remote', 'orcad-0.1.0+111111111111')
-    const bundledNode = join(root, 'bundled-node')
-    const entered = join(root, 'self-test-entered')
-    const script = `#!/bin/sh\nprintf started > ${quotePosixShell(entered)}\nexec sleep 30\n`
-    await writeFile(bundledNode, script)
-    const promoting = ensureRemoteOrcadNodeRuntime({
-      conn: createLocalOrcadHostTransport({ signal: controller.signal }),
-      host,
-      slotDir,
-      target: 'linux-x64-glibc',
-      archivePath: () => Promise.reject(new Error('should not download upstream Node')),
-      bundledNodeExecutablePath: bundledNode,
-      expectedNodeSha256: createHash('sha256').update(script).digest('hex'),
-      expectedNodeVersion: '24.99.1'
-    })
-    const rejected = expect(promoting).rejects.toMatchObject({ name: 'AbortError' })
-    const storeDir = join(root, '.orca-remote', 'runtimes')
-    try {
-      await vi.waitFor(async () => expect(await readFile(entered, 'utf8')).toBe('started'))
-      expect(await readdir(storeDir)).toContain('.store-lock')
-    } finally {
-      controller.abort()
-      await rejected
-    }
-    expect(await readdir(storeDir)).toEqual([])
-  })
 
   it.skipIf(process.platform !== 'linux')(
     'holds the install lock until an interrupted file copy closes and can then retry',

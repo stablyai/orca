@@ -5,7 +5,7 @@ import type {
   SharedBotHostsState,
   SharedBotHostView,
   SharedBotRequestView
-} from '../../../../../shared/bots/shared-bot-hosts'
+} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRepoExecutionHostId,
@@ -165,12 +165,6 @@ export function dialSharedBotHostNow(hostId: ExecutionHostId): void {
 /** `sharedBotHostOf` as a yes/no, for filters that skip shared agents' hosts. */
 export function isSharedBotHost(hostId: ExecutionHostId): boolean {
   return sharedBotHostOf(hostId) !== null
-}
-
-/** The host running a shared agent, by its id; null for an agent not shared with this account. */
-export function sharedBotHostIdOf(botId: string): ExecutionHostId | null {
-  const shared = catalog.views.find((view) => view.botId === botId)
-  return shared ? toRuntimeExecutionHostId(shared.environmentId) : null
 }
 
 /** A folder row as the store or a session write holds it. */

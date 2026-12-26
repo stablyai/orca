@@ -35,7 +35,10 @@ export type MainMemorySpikeCounts = () => Record<string, number>
 const recent: Sample[] = []
 let armedAtMs: number | null = null
 let sessionMin: Sample | null = null
-let lastRetainedCaptureMB: number | null = null
+/** Highest level a retained-growth capture described; never lowered, so a slow sawtooth captures once. */
+let retainedCaptureMB = Number.NEGATIVE_INFINITY
+/** Level the last short-window spike left behind; falls as that spike recovers. */
+let postSpikeLevelMB = Number.NEGATIVE_INFINITY
 let lastHeartbeatAtMs = Number.NEGATIVE_INFINITY
 let lastCaptureAtMs = Number.NEGATIVE_INFINITY
 let readCounts: MainMemorySpikeCounts | null = null
@@ -91,12 +94,18 @@ export function observeMainMemorySample(footprintMB: number, nowMs: number): voi
     sessionMin = sample
   }
   let recentBaseline = sample
+  let recentPeakMB = sample.mb
   for (const prior of recent) {
     if (prior.mb < recentBaseline.mb) {
       recentBaseline = prior
     }
+    recentPeakMB = Math.max(recentPeakMB, prior.mb)
   }
   recent.push(sample)
+  // Only a full window below the spike counts as recovery, not a brief dip or the first sample after sleep.
+  if (nowMs - recent[0].atMs >= MAIN_MEMORY_SPIKE_WINDOW_MS) {
+    postSpikeLevelMB = Math.min(postSpikeLevelMB, recentPeakMB)
+  }
   if (!hasActiveTraceSink()) {
     return
   }
@@ -114,8 +123,7 @@ export function observeMainMemorySample(footprintMB: number, nowMs: number): voi
   const retainedTriggered =
     !shortWindowTriggered &&
     footprintMB - retainedBaseline.mb >= MAIN_MEMORY_RETAINED_RISE_MB &&
-    (lastRetainedCaptureMB === null ||
-      footprintMB - lastRetainedCaptureMB >= MAIN_MEMORY_RETAINED_RISE_MB)
+    footprintMB - Math.max(retainedCaptureMB, postSpikeLevelMB) >= MAIN_MEMORY_RETAINED_RISE_MB
   if (!shortWindowTriggered && !retainedTriggered) {
     return
   }
@@ -124,10 +132,12 @@ export function observeMainMemorySample(footprintMB: number, nowMs: number): voi
     : 'retained-growth'
   const baseline = shortWindowTriggered ? recentBaseline : retainedBaseline
   lastCaptureAtMs = nowMs
-  // Advance the retained watermark on every capture so an unchanged plateau after a short-window
-  // spike never re-fires an hour later and consumes the cooldown for a real spike.
-  lastRetainedCaptureMB =
-    lastRetainedCaptureMB === null ? footprintMB : Math.max(lastRetainedCaptureMB, footprintMB)
+  if (shortWindowTriggered) {
+    // An unchanged plateau after a spike must not re-fire and consume the cooldown for a real spike.
+    postSpikeLevelMB = Math.max(postSpikeLevelMB, footprintMB)
+  } else {
+    retainedCaptureMB = footprintMB
+  }
   void captureMainMemorySpike({
     trigger: triggerKind,
     footprintMB,
@@ -266,7 +276,8 @@ export function resetMainMemorySpikeCaptureForTest(): void {
   recent.length = 0
   armedAtMs = null
   sessionMin = null
-  lastRetainedCaptureMB = null
+  retainedCaptureMB = Number.NEGATIVE_INFINITY
+  postSpikeLevelMB = Number.NEGATIVE_INFINITY
   lastHeartbeatAtMs = Number.NEGATIVE_INFINITY
   lastCaptureAtMs = Number.NEGATIVE_INFINITY
   readCounts = null
