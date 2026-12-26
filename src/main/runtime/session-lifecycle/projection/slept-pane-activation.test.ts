@@ -4,7 +4,7 @@ import type {
   SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { WorkspaceSleepNotice } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { Store } from '../../../persistence/loading-store/store'
 import { initTelemetry, shutdownTelemetry } from '../../../telemetry/client'
 import {
@@ -44,12 +44,12 @@ async function headlessServerWithOnePane() {
   const live = new Set<string>()
   const resolved = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
   Object.assign(store, { getAllWorktreeMeta: () => ({}), getWorktreeMeta: () => undefined })
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveWorkspaceSelector: async () => resolved,
-    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]]),
-    // The provider inventory: every terminal spawned and not yet stopped is live.
-    refreshPtyWorktreeRecordsFromController: async () => new Set(live)
+    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]])
   })
+  // The provider inventory: every terminal spawned and not yet stopped is live.
+  runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () => new Set(live)
   let minted = 0
   type SpawnArgs = {
     tabId?: string
@@ -72,7 +72,7 @@ async function headlessServerWithOnePane() {
     const session = sessions.getWorkspaceSession()
     const layout = tabId ? session.terminalLayoutsByTabId[tabId] : undefined
     if (tabId && leafId && layout) {
-      sessions.setWorkspaceSession({
+      sessions.parts.sessionSnapshots.setWorkspaceSession({
         ...session,
         terminalLayoutsByTabId: {
           ...session.terminalLayoutsByTabId,
@@ -168,7 +168,7 @@ describe('opening a pane while its server is putting it to sleep', () => {
       updatedAt: 1
     }
     const session = server.sessions.getWorkspaceSession()
-    server.sessions.setWorkspaceSession({
+    server.sessions.parts.sessionSnapshots.setWorkspaceSession({
       ...session,
       sleepingAgentSessionsByPaneKey: { [paneKey]: record }
     })
@@ -184,7 +184,7 @@ describe('releasing a chat worker by sleeping its workspace', () => {
     const { runtime, stops, paneState } = await headlessServerWithOnePane()
     const suspendVm = vi.fn(async () => {})
     const ended: unknown[] = []
-    Object.assign(runtime, {
+    Object.assign(runtime.parts.workspaces, {
       workspaceSleepPlatform: { ownsVm: () => true, suspendVm },
       notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) =>
         notice.phase === 'ended' && ended.push(notice.slept)
@@ -249,7 +249,7 @@ describe('terminal_agent_wake_outcome telemetry', () => {
     if (fields) {
       const { paneKey, tabId } = server.created
       const session = server.sessions.getWorkspaceSession()
-      server.sessions.setWorkspaceSession({
+      server.sessions.parts.sessionSnapshots.setWorkspaceSession({
         ...session,
         sleepingAgentSessionsByPaneKey: {
           [paneKey]: {
@@ -296,7 +296,7 @@ describe('terminal_agent_wake_outcome telemetry', () => {
       providerSession: { key: 'session_id', id: 'conv-ended-1' },
       prompt: 'resume'
     })
-    Object.assign(server.runtime, {
+    Object.assign(server.runtime.parts.agents, {
       readPaneAgentIdentity: (key: string, saved?: SleepingAgentSessionRecord | null) =>
         paneAgentIdentity({
           paneKey: key,

@@ -84,20 +84,6 @@ export const splitModelsNeedingCliUpdate = (
   return { reachable, channelLagged }
 }
 
-export const modelsNeedingCliUpdate = (
-  list: AgentCliModelRequirementList,
-  agent: AgentCliUpdateAgent,
-  installed: string,
-  latest: string
-): AgentCliModelRequirement[] =>
-  splitModelsNeedingCliUpdate(list, agent, installed, latest).reachable
-
-export const readModelsNeedingCliUpdate = async (
-  agent: AgentCliUpdateAgent,
-  installed: string,
-  latest: string
-) => modelsNeedingCliUpdate(await currentList(), agent, installed, latest)
-
 export const readSplitModelsNeedingCliUpdate = async (
   agent: AgentCliUpdateAgent,
   installed: string,

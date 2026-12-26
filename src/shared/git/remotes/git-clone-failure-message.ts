@@ -25,6 +25,10 @@ function formatCloneDestinationExistsMessage(destination: string | null): string
   return `${CLONE_DESTINATION_EXISTS_LEAD}${target}${CLONE_DESTINATION_EXISTS_ADVICE}`
 }
 
+// Git quotes the path unescaped, so it may itself contain apostrophes.
+const GIT_DESTINATION_EXISTS_LINE =
+  /^fatal:\s+destination path '(.+)' already exists and is not an empty directory\.$/s
+
 /** Git's or GCM's refusal to prompt for an HTTPS sign-in under the clone's prompt guard. */
 const HTTPS_SIGN_IN_PROMPT_REFUSED =
   /could not read (?:username|password) for '[^']*': terminal prompts disabled|cannot prompt because user interactivity has been disabled/i
@@ -92,9 +96,7 @@ function getGitCloneFailureLine(
 }
 
 function formatGitCloneFailureLine(line: string, options: { clonePath?: string | null }): string {
-  const destinationMatch = line.match(
-    /^fatal:\s+destination path '([^']+)' already exists and is not an empty directory\.$/
-  )
+  const destinationMatch = line.match(GIT_DESTINATION_EXISTS_LINE)
   if (destinationMatch || /repository exists/i.test(line)) {
     const destination = options.clonePath?.trim() || destinationMatch?.[1] || null
     return formatCloneDestinationExistsMessage(destination)

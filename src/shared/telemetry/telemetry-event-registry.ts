@@ -13,6 +13,7 @@ import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usag
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
 import { botOutcomeEventSchemas } from './schemas/telemetry-bot-outcome-schemas'
+import { gitPackRepackSchema } from './schemas/telemetry-git-repack-event-schema'
 import * as deletedChats from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
@@ -70,6 +71,7 @@ import {
 } from './schemas/telemetry-feature-education-event-schemas'
 import { workflowOutcomeEventSchemas } from './schemas/telemetry-workflow-outcome-schemas'
 import {
+  botItemRestoreOutcomeSchema,
   chatUiFeatureTipActionSchema,
   chatUiFeatureTipExposureSchema,
   agentDefaultSurfaceChangedSchema,
@@ -210,6 +212,7 @@ export const eventSchemas = {
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
+  bot_item_restore_outcome: botItemRestoreOutcomeSchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 
   telemetry_opted_in: telemetryOptedInSchema,
@@ -285,6 +288,8 @@ export const eventSchemas = {
   legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
   chat_history_cleanup_run: deletedChats.chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChats.deletedChatsDiscardSchema,
+
+  git_pack_repack: gitPackRepackSchema,
 
   plugin_installed: pluginInstalledSchema,
 

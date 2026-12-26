@@ -19,9 +19,9 @@ import { cachedGitHubPRUrl } from '../../github/pull-requests/refresh/host-pr-ca
 import {
   buildHeldFileAncestorKeySet,
   normalizePathForContainment
-} from '../../bots/bot-item-file-path-containment'
+} from '../../bots/items/bot-item-file-path-containment'
 
-export { normalizePathForContainment } from '../../bots/bot-item-file-path-containment'
+export { normalizePathForContainment } from '../../bots/items/bot-item-file-path-containment'
 
 export type WorktreeReviewView = Pick<
   Worktree,
