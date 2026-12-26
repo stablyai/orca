@@ -1,16 +1,19 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useEffect, useRef, useState, useCallback, useId } from 'react'
-import { ChevronUp, ChevronDown, X, CaseSensitive, Regex } from 'lucide-react'
+import { useEffect, useRef, useState, useCallback, useId, useMemo } from 'react'
+import { ChevronUp, ChevronDown, X, CaseSensitive, Regex, WholeWord } from 'lucide-react'
 import type { SearchAddon } from '@xterm/addon-search'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import type { SearchState } from '@/components/terminal-pane/input/keyboard/terminal-keyboard-shortcut-matching'
 import { useTranslate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
 import { useReservePaneTopSpace } from '../appearance/pane-top-banner/PaneTopWarningBanner'
 import { safeFind } from './terminal-search-safe-find'
-import { buildTerminalSearchOptions } from './terminal-search-options'
+import {
+  buildTerminalSearchOptions,
+  navigateTerminalSearch,
+  type SearchState
+} from './terminal-search-options'
 
 type TerminalSearchProps = {
   isOpen: boolean
@@ -67,6 +70,7 @@ export default function TerminalSearch({
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [caseSensitive, setCaseSensitive] = useState(false)
+  const [wholeWord, setWholeWord] = useState(false)
   const [regex, setRegex] = useState(false)
   const [results, setResults] = useState(EMPTY_RESULTS)
   const hasSearchedRef = useRef(false)
@@ -81,31 +85,22 @@ export default function TerminalSearch({
         : null
   const requestQuery = error ? null : term
 
-  const searchOptions = useCallback(
-    (incremental: boolean = false) =>
-      buildTerminalSearchOptions({ caseSensitive, regex, incremental }),
-    [caseSensitive, regex]
+  const searchState = useMemo(
+    () => ({ query: requestQuery ?? '', caseSensitive, regex, wholeWord }),
+    [requestQuery, caseSensitive, regex, wholeWord]
   )
 
   const findNext = useCallback(() => {
-    if (searchAddon && requestQuery) {
-      safeFind(
-        (term, options) => searchAddon.findNext(term, options),
-        requestQuery,
-        searchOptions()
-      )
+    if (searchAddon && searchState.query) {
+      navigateTerminalSearch(searchAddon, 'next', searchState)
     }
-  }, [searchAddon, requestQuery, searchOptions])
+  }, [searchAddon, searchState])
 
   const findPrevious = useCallback(() => {
-    if (searchAddon && requestQuery) {
-      safeFind(
-        (term, options) => searchAddon.findPrevious(term, options),
-        requestQuery,
-        searchOptions()
-      )
+    if (searchAddon && searchState.query) {
+      navigateTerminalSearch(searchAddon, 'previous', searchState)
     }
-  }, [searchAddon, requestQuery, searchOptions])
+  }, [searchAddon, searchState])
 
   const handleInputRef = useCallback(
     (input: HTMLInputElement | null): void => {
@@ -136,9 +131,9 @@ export default function TerminalSearch({
   useEffect(() => {
     // Global match-navigation shortcuts read the same query as the panel.
     const previousSearch = searchStateRef.current
-    searchStateRef.current = { query: requestQuery ?? '', caseSensitive, regex }
+    searchStateRef.current = searchState
 
-    if (!isOpen || !requestQuery) {
+    if (!isOpen || !searchState.query) {
       if (hasSearchedRef.current) {
         hasSearchedRef.current = false
         clearTerminalSearch(searchAddon)
@@ -146,18 +141,22 @@ export default function TerminalSearch({
       return
     }
     if (searchAddon) {
-      if (previousSearch.caseSensitive !== caseSensitive || previousSearch.regex !== regex) {
+      if (
+        previousSearch.caseSensitive !== searchState.caseSensitive ||
+        previousSearch.regex !== searchState.regex ||
+        (previousSearch.wholeWord ?? false) !== searchState.wholeWord
+      ) {
         // xterm can reuse highlights for the same query even after the matching options change.
         searchAddon.clearDecorations()
       }
       hasSearchedRef.current = true
       safeFind(
         (term, options) => searchAddon.findNext(term, options),
-        requestQuery,
-        searchOptions(true)
+        searchState.query,
+        buildTerminalSearchOptions({ ...searchState, incremental: true })
       )
     }
-  }, [requestQuery, searchAddon, isOpen, caseSensitive, regex, searchStateRef, searchOptions])
+  }, [searchState, searchAddon, isOpen, searchStateRef])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -229,6 +228,14 @@ export default function TerminalSearch({
               label={t('auto.components.TerminalSearch.90c61387d9', 'Case sensitive')}
             >
               <CaseSensitive className="size-3.5" />
+            </FindButton>
+            <FindButton
+              variant={wholeWord ? 'secondary' : 'ghost'}
+              aria-pressed={wholeWord}
+              onClick={() => setWholeWord((v) => !v)}
+              label={t('auto.components.TerminalSearch.wholeWord', 'Match Whole Word')}
+            >
+              <WholeWord className="size-3.5" />
             </FindButton>
             <FindButton
               variant={regex ? 'secondary' : 'ghost'}
