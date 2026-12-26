@@ -677,7 +677,7 @@
         "notAuthorized": "Nicht autorisiert",
         "profileNotFound": "Sitzungsprofil nicht gefunden.",
         "invalidBrowserProfile": "Ungültiger Browser-Profilname.",
-        "browserNotFound": "Auf diesem System wurde kein Browser gefunden.",
+        "browserNotFound": "Der Browser wurde auf diesem System nicht gefunden.",
         "browserProfileDatabaseMissing": "Keine Cookie-Datenbank für Profil „{{profile}}“ gefunden.",
         "fileUnreadable": "Die ausgewählte Datei konnte nicht gelesen werden.",
         "fileInvalidJson": "Die Datei enthält kein gültiges JSON.",
@@ -695,7 +695,7 @@
         "importFailed": "Cookies aus {{browser}} konnten nicht importiert werden.",
         "importFailedTryClosing": "Cookies aus {{browser}} konnten nicht importiert werden. Zuerst {{browser}} schließen und erneut versuchen.",
         "importFailedWithLog": "Cookies aus {{browser}} konnten nicht importiert werden: {{detail}}. Details wurden in {{logPath}} gespeichert.",
-        "safariFullDiskAccess": "macOS hat den Zugriff auf Safari-Cookies verweigert. Orca unter Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff gewähren.",
+        "safariFullDiskAccess": "macOS hat den Zugriff auf Safari-Cookies verweigert. Gewähre Orca unter Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff Zugriff.",
         "connectionEnded": "Die Verbindung zu diesem Server wurde während des Imports beendet. Erneut verbinden und noch einmal versuchen.",
         "serverRepaired": "Dieser Server wurde während des Imports erneut gekoppelt. Erneut versuchen.",
         "macFullDiskAccess": "macOS hat den Zugriff auf Cookies von {{browser}} verweigert. Gewähre Orca unter Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff Zugriff und starte Orca neu.",
@@ -3721,7 +3721,7 @@
       "cba0fafda5": "Die aktive Seite bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
       "1468601e7b": "In der Arbeitsbereichsliste ist ein Fehler aufgetreten.",
       "bdc71dddc9": "Der aktive Arbeitsbereich bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
-      "c1cf0b0e4a": "Bereich einklappen",
+      "c1cf0b0e4a": "Bereich verkleinern",
       "8504ddf267": "Die App läuft weiterhin. Die Shell erneut laden oder die Absturzdetails über das Menü melden.",
       "df1d56bf87": "In der Arbeitsbereichs-Shell ist ein Fehler aufgetreten.",
       "9e0b441a91": "Rechte Seitenleiste ein-/ausblenden",
@@ -3909,7 +3909,7 @@
                       "suppression": "Die entfernte Laufzeitumgebung aktualisieren, um die Verknüpfung mit GitHub-Pull-Requests aufzuheben"
                     }
                   },
-                  "dismissRenameError": "Aktualisiere die Remote-Laufzeit, um Fehler der automatischen Benennung auszublenden"
+                  "dismissRenameError": "Aktualisiere die entfernte Laufzeitumgebung, um Fehler der automatischen Benennung auszublenden"
                 }
               }
             }
@@ -4797,16 +4797,16 @@
           "museNoAllowance": "Muse-Nutzung ist nicht verfügbar. Dieses Konto hat kein Muse-Abonnementkontingent.",
           "museAllowanceNotReported": "Muse-Nutzung ist nicht verfügbar. Muse hat kein Abonnementkontingent gemeldet.",
           "museUsageNotReported": "Muse hat in diesem Zeitfenster noch keine Nutzung gemeldet. Sie erscheint, sobald du Muse das nächste Mal verwendest.",
-          "opencodeGoFailedStatus": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
-          "opencodeGoFailedNetwork": "OpenCode Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
-          "opencodeGoFailedErrorName": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",
-          "opencodeGoUnparseable": "OpenCode Go-Nutzungsantwort konnte nicht geparst werden",
-          "opencodeGoNoSubscription": "Dieses OpenCode-Konto hat kein OpenCode Go-Abonnement. Abonniere unter opencode.ai, um die Go-Nutzung zu sehen.",
-          "opencodeConsoleSignInRejected": "OpenCode Console hat die gespeicherte Anmeldung abgelehnt. Öffne OpenCode und führe /connect aus, oder füge in den Einstellungen einen OpenCode Go-Schlüssel hinzu.",
-          "opencodeGoApiKeyRejected": "Der OpenCode Go-API-Schlüssel wurde abgelehnt. Führe in OpenCode /connect aus oder ersetze den Schlüssel in den Einstellungen.",
-          "opencodeGoCancelled": "OpenCode Go-Nutzungsanfrage abgebrochen",
-          "opencodeGoNoCredentials": "Kein OpenCode Go-API-Schlüssel oder Sitzungs-Cookie konfiguriert",
-          "opencodeCredentialDatabaseUnreadable": "Die OpenCode-Zugangsdatenbank konnte nicht gelesen werden, daher wurde OPENCODE_API_KEY nicht verwendet; es könnte ein Zen-Schlüssel sein. Füge deinen OpenCode Go-Schlüssel in den Einstellungen hinzu oder versuche es erneut.",
+          "opencodeGoFailedStatus": "OpenCode-Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
+          "opencodeGoFailedNetwork": "OpenCode-Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
+          "opencodeGoFailedErrorName": "OpenCode-Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",
+          "opencodeGoUnparseable": "OpenCode-Go-Nutzungsantwort konnte nicht geparst werden",
+          "opencodeGoNoSubscription": "Dieses OpenCode-Konto hat kein OpenCode-Go-Abonnement. Abonniere unter opencode.ai, um die Go-Nutzung zu sehen.",
+          "opencodeConsoleSignInRejected": "OpenCode Console hat die gespeicherte Anmeldung abgelehnt. Öffne OpenCode und führe /connect aus, oder füge in den Einstellungen einen OpenCode-Go-Schlüssel hinzu.",
+          "opencodeGoApiKeyRejected": "Der OpenCode-Go-API-Schlüssel wurde abgelehnt. Führe in OpenCode /connect aus oder ersetze den Schlüssel in den Einstellungen.",
+          "opencodeGoCancelled": "OpenCode-Go-Nutzungsanfrage abgebrochen",
+          "opencodeGoNoCredentials": "Kein OpenCode-Go-API-Schlüssel oder Sitzungs-Cookie konfiguriert",
+          "opencodeCredentialDatabaseUnreadable": "Die OpenCode-Zugangsdatenbank konnte nicht gelesen werden, daher wurde OPENCODE_API_KEY nicht verwendet; es könnte ein Zen-Schlüssel sein. Füge deinen OpenCode-Go-Schlüssel in den Einstellungen hinzu oder versuche es erneut.",
           "antigravityRateLimited": "Antigravity-Nutzung ist derzeit nicht verfügbar. Die Antigravity-API begrenzt Anfragen für dieses Konto.",
           "antigravityNotEntitled": "Antigravity-Nutzung ist nicht verfügbar. Dieses Konto ist angemeldet, aber nicht für ein Antigravity-Kontingent berechtigt.",
           "antigravityServerError": "Antigravity-Nutzung ist derzeit nicht verfügbar. Die Antigravity-API hat einen Serverfehler zurückgegeben.",
@@ -5821,7 +5821,7 @@
       "TaskPage": {
         "issueFilterState": "Status",
         "issueFilterPreset": "Voreinstellung",
-        "gitlabLoadFailed": "GitLab-Work-Items konnten nicht geladen werden. Aktualisiere, um es erneut zu versuchen.",
+        "gitlabLoadFailed": "GitLab-Arbeitselemente konnten nicht geladen werden. Aktualisiere, um es erneut zu versuchen.",
         "ff69a30681": "Abbrechen",
         "8ff6fdc368": "Wird erstellt…",
         "919a20dd5b": "{{value0}} eingeben",
@@ -5927,7 +5927,7 @@
         "8aba10579d": "Zuständige Personen",
         "5eccb3c841": "Titel / Kontext",
         "d4c2830063": "GitLab-Arbeitselemente aktualisieren",
-        "c679af7ad9": "Meine To-dos aktualisieren",
+        "c679af7ad9": "Meine Aufgaben aktualisieren",
         "dfd72673e7": "Die Projektauswahl konnte nicht gespeichert werden.",
         "b797bdd7c3": "Suche leeren",
         "jiraTextMatchesNotice": "Texttreffer werden angezeigt. Jira konnte diese Suche nicht als JQL ausführen.",
@@ -5954,7 +5954,7 @@
         "cb98f0350c": "{{value0}} erstellt",
         "1e1b2ad8f2": "Vor dem Erstellen dieses Issues ein Team aus dem Projektarbeitsbereich auswählen.",
         "3ca9b424a3": "Projekt konnte nicht erstellt werden.",
-        "3f9604efc7": "Issue #{{value0}} geöffnet",
+        "3f9604efc7": "Issue #{{value0}} erstellt",
         "585dba2989": "Der mit diesem Issue verknüpfte Arbeitsbereich konnte nicht geöffnet werden.",
         "534a9c6017": "Der mit diesem Pull Request verknüpfte Arbeitsbereich konnte nicht geöffnet werden.",
         "fe380f306c": "Standardansicht für Aufgaben konnte nicht gespeichert werden.",
@@ -5999,14 +5999,14 @@
         "53e002d895": "Das Issue hat keinen Repo-Slug.",
         "7f94eb6395": "Issue zuweisen",
         "bb63046423": "{{value0}} zugewiesen",
-        "ca63694b4c": "Zugewiesene Personen konnten nicht aktualisiert werden.",
+        "ca63694b4c": "Zuständige Personen konnten nicht aktualisiert werden.",
         "b36f4bf9de": "Keine Labels.",
         "5ebff3a0aa": "Keine",
         "d09bf34db7": "Geschlossen",
         "1c893195ac": "Status konnte nicht aktualisiert werden",
         "afc68824ff": "Keine Status gefunden",
         "cc13109b5d": "Status werden geladen",
-        "d45a910c4a": "Linear-Status von {{value0}} ändern",
+        "d45a910c4a": "Linear-Status ändern: {{value0}}",
         "d8a517ad89": "Kennung",
         "50387522d7": "Keine Gruppierung",
         "d747aed72f": "Board",
@@ -6122,7 +6122,7 @@
         "gitlabViewIssues": "Issues",
         "gitlabViewMrs": "MRs",
         "gitlabInvolvementEveryone": "Alle Personen",
-        "gitlabInvolvementReviewing": "Als Reviewer",
+        "gitlabInvolvementReviewing": "Als Prüfer",
         "gitlabViewTodos": "Meine Aufgaben",
         "startWorkspaceFromMr": "Arbeitsbereich aus MR {{number}} starten",
         "startWorkspaceFromIssue": "Arbeitsbereich aus Issue {{number}} starten",
@@ -6919,8 +6919,8 @@
             "f3eeb1de13": "Kopieren",
             "selectAll": "Alles auswählen",
             "c2f0b72b8d": "Einfügen",
-            "925f49f210": "Bereich erweitern",
-            "df766809e0": "Bereich einklappen",
+            "925f49f210": "Bereich vergrößern",
+            "df766809e0": "Bereich verkleinern",
             "cff67afad1": "Kontext kopieren",
             "15dd899676": "Zu {{value0}} hinzufügen…"
           },
@@ -6955,7 +6955,7 @@
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Konsolenlimit von Git Bash erreicht",
-            "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
+            "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git-Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
             "failedTitle": "Terminal beendet",
             "endedDetail": "Das Terminal läuft nicht mehr.",
             "inputClosedTitle": "Terminal nimmt keine Eingaben mehr an",
@@ -7326,7 +7326,7 @@
           "SortableTab": {
             "ab19f603eb": "Tab {{value0}} umbenennen",
             "6df69d9388": "Tab {{value0}} schließen",
-            "fdb2691425": "Bereich einklappen",
+            "fdb2691425": "Bereich verkleinern",
             "95db5f2f7d": "Tab schließen"
           },
           "SortableTabContextMenu": {
@@ -7742,13 +7742,13 @@
             "81f14d9924": "Repository",
             "e4aebea158": "Arbeitsbereich",
             "1d0f8300d1": "Sichtbare löschbare Arbeitsbereiche auswählen",
-            "697d60c456": "Sichtbare Auswahl aufheben",
+            "697d60c456": "Sichtbare Arbeitsbereiche abwählen",
             "81aaf1de65": "Nur löschbare Arbeitsbereiche anzeigen",
             "d7ac56452e": "Aktivität",
             "243287ac60": "Name",
             "6f8f6a6b04": "Arbeitsbereiche filtern",
             "5caccea440": "Ausgewählte löschen",
-            "e4a12c455b": "Leeren",
+            "e4a12c455b": "Abwählen",
             "43171f3e60": "Arbeitsbereiche",
             "09960d86bd": "Gescannt",
             "eee5240810": "Arbeitsbereiche gelöscht",
@@ -8546,7 +8546,7 @@
           "sharedLinks": "Geteilte Links",
           "emptyCopy": "Die durchsuchten Skill-Ordner sind leer. Ein geteiltes Paket installieren oder nach dem Hinzufügen eines Skills aktualisieren.",
           "retry": "Erneut versuchen",
-          "remoteShareNotice": "Diese Skills befinden sich auf {{host}}. Zum Teilen die Skills auf diesem Rechner öffnen.",
+          "remoteShareNotice": "Diese Skills befinden sich auf {{host}}. Zum Teilen dort „Skills“ öffnen.",
           "viewSwitch": "Anzeigen",
           "searchLinks": "Links suchen",
           "deleteSkills": "Skills löschen…"
@@ -8849,7 +8849,7 @@
           "deselectAll": "Gesamte Auswahl aufheben",
           "selectAll": "Alle auswählen",
           "canonicalHeader": "Standard-Agenten (immer enthalten)",
-          "canonicalExplanation": "Diese Agenten lesen {{root}} direkt ein. Orca installiert standardmäßig dort:",
+          "canonicalExplanation": "Orca installiert Skills standardmäßig in {{root}}. Diese Agenten lesen sie direkt von dort:",
           "additionalAgentsHeader": "Zusätzliche Agentenverzeichnisse",
           "namesAndMore": "{{names}} +{{count}} weitere",
           "agentCount_one": "{{count}} Agent",
@@ -11582,7 +11582,7 @@
           "e7a3ae8c4e": "Mobil",
           "174f4a3c6d": "Terminals und Agenten vom Smartphone aus steuern.",
           "682293cadf": "Die Orca Mobile-Schaltfläche oben in der linken Seitenleiste anzeigen.",
-          "d4f2b65f30": "Die Orca Mobile-Verknüpfung in der Seitenleiste anzeigen.",
+          "d4f2b65f30": "Die Orca-Mobile-Verknüpfung in der Seitenleiste anzeigen.",
           "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen",
           "signInOutro": ", dann melde dich unten an oder kopple es.",
           "accountAccessNote": "Smartphones, die bei deinem Konto angemeldet sind, können diesen Computer öffnen."
@@ -19075,7 +19075,7 @@
         "PhoneCarousel": {
           "96d651cb87": "Terminal-Sitzung",
           "93217b41c1": "Worktree-Liste",
-          "89c7713645": "Orca Mobile-Startbildschirm"
+          "89c7713645": "Orca-Mobile-Startbildschirm"
         },
         "mobile": {
           "platform": {
@@ -19472,7 +19472,7 @@
             "17cfdc3344": "Grep",
             "9923847785": "Read",
             "c0eb94125e": "Grenzfälle der Authentifizierung prüfen",
-            "431ca9842a": "Claude Code-Sitzung gestartet",
+            "431ca9842a": "Claude-Code-Sitzung gestartet",
             "000106adfe": "claude",
             "7d9f1d5f7d": "(0,8 s)",
             "944199e54a": "› Warenkorbsumme wird aktualisiert",
@@ -19678,7 +19678,7 @@
         "tips": {
           "CliFeatureTipVisual": {
             "badb4fc342": ">",
-            "22e62f3bab": "Claude Code-Sitzung gestartet"
+            "22e62f3bab": "Claude-Code-Sitzung gestartet"
           },
           "CmdJPaletteTipDialog": {
             "rebindInSettings": "Das Tastenkürzel lässt sich jederzeit unter <link>Einstellungen → Tastenkürzel</link> ändern."
@@ -20231,7 +20231,7 @@
         "RichMarkdownErrorBoundary": {
           "aad0998127": "Erneut versuchen",
           "4a5de9f2f0": "In den Quelltextmodus wechseln oder auf „Erneut versuchen“ klicken, um die formatierte Ansicht neu zu laden.",
-          "dfdf1cacd4": "Im formatierten Markdown-Editor ist ein unerwarteter Fehler aufgetreten. Er wurde zurückgesetzt, damit der Rest von Orca weiterhin reagiert."
+          "dfdf1cacd4": "Im formatierten Markdown-Editor ist ein unerwarteter Fehler aufgetreten. Der Editor wurde zurückgesetzt, damit der Rest von Orca weiterhin reagiert."
         },
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "Link entfernen",
@@ -20326,9 +20326,9 @@
         "markdown": {
           "rich": {
             "mode": {
-              "7a8ce7c7da": "Nur im Code-Modus bearbeitbar, da diese Datei Fußnoten enthält.",
-              "2fd2b44073": "Nur im Code-Modus bearbeitbar, da diese Datei Referenzlinks enthält.",
-              "57128b73e1": "Nur im Code-Modus bearbeitbar, da diese Datei HTML, JSX oder MDX enthält."
+              "7a8ce7c7da": "Nur im Quelltextmodus bearbeitbar, da diese Datei Fußnoten enthält.",
+              "2fd2b44073": "Nur im Quelltextmodus bearbeitbar, da diese Datei Referenzlinks enthält.",
+              "57128b73e1": "Nur im Quelltextmodus bearbeitbar, da diese Datei HTML, JSX oder MDX enthält."
             }
           }
         },
@@ -20528,7 +20528,7 @@
           "copyLinkFailed": "Link konnte nicht kopiert werden"
         },
         "richMarkdownSourceOwningCutFeedback": {
-          "selectLessContent": "Weniger Inhalt auswählen oder den Code-Modus verwenden, um beibehaltene HTML-Quellenangaben auszuschneiden."
+          "selectLessContent": "Weniger Inhalt auswählen oder den Quelltextmodus verwenden, um beibehaltene HTML-Quellenangaben auszuschneiden."
         },
         "editor": {
           "save": {
@@ -20538,7 +20538,7 @@
               }
             },
             "stale": {
-              "notice": "Diese Datei wurde seit den Änderungen auf dem Datenträger geändert. Über den Hinweisbalken vergleichen, neu laden oder überschreiben."
+              "notice": "Diese Datei wurde auf dem Datenträger geändert, seit du sie bearbeitet hast. Über den Hinweisbalken vergleichen, neu laden oder überschreiben."
             },
             "sectionStale": {
               "notice": "Diese Datei wurde auf dem Datenträger geändert, seit dieser Abschnitt geladen wurde."
@@ -20601,7 +20601,7 @@
           "directoryAccessRequest": "Diese Vorschau möchte Dateien in {{path}} lesen.",
           "dismissAccessRequest": "Schließen",
           "allowDirectory": "Ordner erlauben",
-          "directoryAccessRequestOverflow": "{{folders}} und {{count}} weitere",
+          "directoryAccessRequestOverflow": "{{folders}} und {{count}} weiteren",
           "directoryAccessRequestMultiple": "Diese Vorschau möchte Dateien in {{folders}} lesen.",
           "allowDirectories": "{{count}} Ordner erlauben",
           "editAddressControl": "Adresse bearbeiten"
@@ -20704,9 +20704,9 @@
         },
         "PluginCustomEditorFrame": {
           "loading": "Editor wird geladen…",
-          "unresponsive": "{{value0}} reagiert nicht mehr. Wechsle zu „Quelle“, um weiter zu bearbeiten.",
-          "loadFailed": "{{value0}} konnte nicht geladen werden. Wechsle zu „Quelle“, um diese Datei zu bearbeiten.",
-          "editTooLarge": "Diese Datei ist zu groß, als dass {{value0}} Änderungen speichern könnte. Verwende stattdessen „Quelle“.",
+          "unresponsive": "{{value0}} reagiert nicht mehr. Wechsle zu „Quelltext“, um die Datei weiter zu bearbeiten.",
+          "loadFailed": "{{value0}} konnte nicht geladen werden. Wechsle zu „Quelltext“, um diese Datei zu bearbeiten.",
+          "editTooLarge": "Diese Datei ist zu groß, als dass {{value0}} Änderungen speichern könnte. Verwende stattdessen „Quelltext“.",
           "saveBlocked": "Die letzten Änderungen aus {{value0}} konnten nicht gespeichert werden.",
           "editsHeld": "{{value0}} sendet Änderungen zu schnell; Orca übernimmt in Kürze die neueste.",
           "largeFile": "Große Datei – das kann einen Moment dauern."
@@ -20714,7 +20714,7 @@
         "PluginBytesCustomEditorSurface": {
           "retry": "Erneut versuchen",
           "tooLarge": "{{value0}} ist zu groß, um in {{value1}} geöffnet zu werden ({{value2}}; das Limit ist {{value3}}).",
-          "unsupported": "{{value0}} kann diese Datei an ihrem Speicherort nicht lesen. Aktualisiere den Orca-Server, auf dem sie liegt, oder wechsle zu „Quelle“.",
+          "unsupported": "{{value0}} kann diese Datei an ihrem Speicherort nicht lesen. Aktualisiere den Orca-Server, auf dem sie liegt, oder wechsle zu „Quelltext“.",
           "readFailed": "{{value0}} konnte für {{value1}} nicht gelesen werden. {{value2}}"
         },
         "fileOwnership": {
@@ -21135,7 +21135,7 @@
             "b733a91bd9": "Feedback für das ausgewählte Element hinzufügen.",
             "4328a0a062": "Erfassung fehlgeschlagen: {{value0}}",
             "759f32af29": "Wird heruntergeladen",
-            "4300f38145": "Wird von {{value0}}{{value1}} heruntergeladen",
+            "4300f38145": "Download von {{value0}}{{value1}}",
             "572046436a": "Entfernter Browser",
             "b313a7275b": "Entfernter Browser wird geöffnet",
             "9f6f2e8c19": "Der Pfad der heruntergeladenen Datei ist nicht verfügbar.",
@@ -21636,7 +21636,7 @@
           "unknownHost": "dieser Host",
           "hostLoading": "Host wird geladen…",
           "hostLoadingDetail": "Es wird darauf gewartet, dass {{hostLabel}} seine Automatisierungen meldet.",
-          "hostError": "Automatisierungen von {{hostLabel}} konnten nicht geladen werden",
+          "hostError": "Automatisierungen konnten nicht geladen werden ({{hostLabel}})",
           "hostUnavailableDetail": "Der Host konnte nicht erreicht werden, daher sind seine Automatisierungen unbekannt.",
           "hostIncompatibleDetail": "Dieser Server ist zu alt, um Automatisierungen nach Host einzugrenzen.",
           "hostStaleDetail": "Die letzte Aktualisierung wurde nicht abgeschlossen.",
@@ -21649,7 +21649,7 @@
         },
         "hostNotice": {
           "loading": "Host wird geladen…",
-          "unavailable": "{{hostLabel}} konnte nicht erreicht werden. Die zuletzt von diesem Host geladenen Automatisierungen werden angezeigt.",
+          "unavailable": "Nicht erreichbar: {{hostLabel}}. Die zuletzt von diesem Host geladenen Automatisierungen werden angezeigt.",
           "ghost": "{{hostLabel}} wurde entfernt. Weiterhin zugeordnete Automatisierungen bleiben aufgelistet.",
           "removed": "Der ausgewählte Host ist nicht mehr verfügbar. Alle Hosts werden angezeigt."
         },
@@ -22995,7 +22995,7 @@
         "thisComputer": "dieser Computer"
       },
       "remoteTerminal": {
-        "connectionClosed": "Verbindung zur Remote-Laufzeit geschlossen.",
+        "connectionClosed": "Verbindung zur entfernten Laufzeitumgebung geschlossen.",
         "streamClosed": "Remote-Terminal-Stream geschlossen.",
         "streamEnded": "Remote-Terminal-Stream beendet.",
         "streamStopped": "Der Remote-Terminal-Stream reagiert nicht mehr."
@@ -23017,7 +23017,7 @@
       },
       "errors": {
         "hostChangedInFlight": "Der Host hat sich geändert, während {{method}} ausgeführt wurde. Aktualisiere die Ansicht, um zu prüfen, ob der Aufruf ausgeführt wurde.",
-        "linearFilterUpdateRequired": "Diese entfernte Laufzeit muss aktualisiert werden, um Linear-Issues zu filtern.",
+        "linearFilterUpdateRequired": "Diese entfernte Laufzeitumgebung muss aktualisiert werden, um Linear-Issues zu filtern.",
         "quickOpenUpdateRequired": "Die Schnellöffnen-Suche erfordert einen neueren gekoppelten Orca-Host. Aktualisiere den Remote-Host und verbinde dich erneut.",
         "remoteDownloadUpdateRequired": "Der Remote-Dateidownload erfordert einen neueren Orca-Server. Aktualisiere den Headless-Server und versuche es erneut."
       },
@@ -23266,7 +23266,7 @@
         "antigravityNotSignedIn": "Antigravity ist nicht angemeldet. Unter Einstellungen → Konten bei KI-Anbietern → Antigravity anmelden. Anschließend die Nachricht erneut senden.",
         "antigravitySystemNotSignedIn": "Antigravity ist nicht angemeldet. Zum Anmelden `agy` auf dem Computer ausführen, auf dem dieser Chat läuft, und die Nachricht dann erneut senden.",
         "antigravityAccountTypeUnsupported": "Antigravity unterstützt den ausgewählten Kontotyp nicht. Antigravity aktualisieren oder den Kontotyp in den Einstellungen ändern.",
-        "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
+        "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google-Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
         "antigravityApiKeyUnreadable": "Der für Antigravity gespeicherte Gemini-API-Schlüssel kann auf diesem Computer nicht gelesen werden. Unter Einstellungen → Konten bei KI-Anbietern → Antigravity erneut speichern.",
         "antigravityApiKeyMissing": "Für Antigravity ist kein Gemini-API-Schlüssel gespeichert und GEMINI_API_KEY ist nicht gesetzt. Unter Einstellungen → Konten bei KI-Anbietern → Antigravity einen Schlüssel hinzufügen.",
         "cliMissing": "{{agent}} wurde auf dem Computer, auf dem dieser Chat läuft, nicht gefunden. Installieren oder den Befehl unter Einstellungen → Agenten prüfen.",
@@ -26661,8 +26661,8 @@
         "credentials": {
           "dialog": {
             "createToken": "Token erstellen",
-            "environmentManagedLine": "Durch ORCA_BITBUCKET_*-Umgebungsvariablen festgelegt. Entferne sie, um hier eines zu speichern.",
-            "accessTokenNeeds": "Benötigt Lesezugriff auf Pull-Requests.",
+            "environmentManagedLine": "Durch ORCA_BITBUCKET_*-Umgebungsvariablen festgelegt. Entferne sie, um hier Zugangsdaten zu speichern.",
+            "accessTokenNeeds": "Benötigt Lesezugriff auf Pull Requests.",
             "atlassianEmail": "Atlassian-E-Mail",
             "requiredScopes": "Erforderliche Bereiche",
             "apiBaseUrl": "API-Basis-URL",
@@ -26776,7 +26776,7 @@
         "account": {
           "signedOutHeading": "Von Orca abgemeldet",
           "expiredHeading": "Anmeldung abgelaufen",
-          "signedOutDetail": "Für den direkten Smartphone-Zugriff erforderlich.",
+          "signedOutDetail": "Für den direkten Smartphone-Zugriff ist eine Anmeldung erforderlich.",
           "updateFirst": "Aktualisiere Orca, um dich für den direkten Smartphone-Zugriff anzumelden.",
           "cantSave": "Anmeldung kann nicht gespeichert werden: {{reason}}",
           "confirmCode": "Bestätige <userCode>{{code}}</userCode> in deinem Browser.",
@@ -26786,10 +26786,10 @@
           "mobileSignedOutShort": "Abgemeldet",
           "mobileExpiredShort": "Anmeldung abgelaufen",
           "mobileUpdateFirstShort": "Zuerst Orca aktualisieren",
-          "mobileSingleSignedOut": "ist nicht angemeldet – für den direkten Smartphone-Zugriff erforderlich.",
-          "mobileSingleExpired": "Anmeldung abgelaufen – für den direkten Smartphone-Zugriff erforderlich.",
+          "mobileSingleSignedOut": "ist nicht angemeldet. Für den direkten Smartphone-Zugriff ist eine Anmeldung erforderlich.",
+          "mobileSingleExpired": "braucht für den direkten Smartphone-Zugriff eine neue Anmeldung, weil die bisherige abgelaufen ist.",
           "mobileSingleUpdateFirst": "benötigt ein Orca-Update für den direkten Smartphone-Zugriff.",
-          "mobileSingleCantSave": "Anmeldung kann nicht gespeichert werden: {{reason}}"
+          "mobileSingleCantSave": "kann die Anmeldung nicht speichern: {{reason}}"
         }
       },
       "TerminalPredictiveEcho": {
@@ -28567,7 +28567,7 @@
       "terminalAccountFallbackDescription": "{{selected}} konnte nicht verwendet werden: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity-Konten konnten nicht geladen werden.",
-        "missingGcpFields": "Gib ein Google Cloud-Projekt und einen Standort ein."
+        "missingGcpFields": "Gib ein Google-Cloud-Projekt und einen Standort ein."
       },
       "addAdc": "Dieser Host verwendet gcloud. Entferne AGY_ADC_AUTH, um ein Google-Konto hinzuzufügen.",
       "addCheck": "Verfügbarkeit der Antigravity-Anmeldung wird geprüft…",
@@ -30816,7 +30816,7 @@
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen.",
       "earlierRunQueued": "Ein früherer geplanter Lauf wartete noch auf seinen Start, daher hat Orca diesen übersprungen.",
       "sessionBusy": "Sitzung beschäftigt",
-      "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
+      "precheckDidNotExit": "Die Vorabprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
       "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet.",
@@ -32838,7 +32838,7 @@
           "deploy": "Deployment",
           "email": "E-Mail",
           "event": "Ereignis",
-          "githubActionsBuild": "GitHub Actions-Build",
+          "githubActionsBuild": "GitHub-Actions-Build",
           "githubEvent": "GitHub-Ereignis",
           "githubIssue": "GitHub-Issue",
           "githubReply": "GitHub-Antwort",
