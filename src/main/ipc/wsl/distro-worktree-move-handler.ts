@@ -6,9 +6,7 @@ import type {
   DistroWorktreeMoveResult
 } from '../../../shared/wsl-move/distro-worktree-move-types'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
-import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
 import { wslMoveResumeWhen } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-run-end'
@@ -18,9 +16,13 @@ import {
   DEFAULT_WSL_AUTOMOUNT_ROOT,
   wslAutomountRootFor
 } from '../../wsl/filesystem/wsl-automount-roots'
-import type { WslDriveProjectDeps } from '../../wsl/filesystem/wsl-drive-project-windows-git'
+import {
+  alignWslDriveProjectLineEndings,
+  previewWslDriveProjectWindowsGit,
+  type WslDriveProjectDeps
+} from '../../wsl/filesystem/wsl-drive-project-windows-git'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
+import { distroWorktreeMovePlanDeps, readSavedProfileState } from './distro-worktree-move-wiring'
 import { restartToFinishMove } from './restart-to-finish-move'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
 
@@ -34,7 +36,8 @@ export function registerDistroWorktreeMoveHandler(
   ipc.handle(
     'wslDriveProject:moveWorktrees',
     async (event, args: unknown): Promise<DistroWorktreeMoveResult> => {
-      const plan = distroWorktreeMovePlanDeps(store, projectDeps())
+      const driveDeps = projectDeps()
+      const plan = distroWorktreeMovePlanDeps(store, driveDeps)
       const request = parseRequest(args)
       const { activeProfileId } = getOrcaProfileListState()
       const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
@@ -45,6 +48,8 @@ export function registerDistroWorktreeMoveHandler(
           userDataPath: app.getPath('userData'),
           profileId: activeProfileId,
           plan,
+          previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
+          alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
           inDistro: (name, windowsPath) => {
             distro = name
             const mounted = windowsDrivePathToLinux(windowsPath)
@@ -53,10 +58,7 @@ export function registerDistroWorktreeMoveHandler(
             }
             return `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
           },
-          readProfileState: async () => {
-            await store.flushPendingOrThrowAsync()
-            return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
-          },
+          readProfileState: () => readSavedProfileState(store),
           hasAgentTerminal: async (scope) =>
             (await pauseDeps.gateInputs(scope)).panes.some(({ agent }) => agent?.ownsForeground),
           pause: (scope) => pauseWslMoveScope(pauseDeps, scope),
@@ -77,12 +79,7 @@ export function registerDistroWorktreeMoveHandler(
 }
 
 function parseRequest(value: unknown): DistroWorktreeMoveRequest {
-  if (
-    !isPlainRecord(value) ||
-    !isText(value.projectId) ||
-    !isText(value.repoId) ||
-    !Array.isArray(value.worktrees)
-  ) {
+  if (!isPlainRecord(value) || !isText(value.projectId) || !Array.isArray(value.worktrees)) {
     throw new Error('distro_worktree_move_invalid_args')
   }
   const worktrees = value.worktrees.map((row: unknown) => {
@@ -98,7 +95,11 @@ function parseRequest(value: unknown): DistroWorktreeMoveRequest {
     const { path, branch, commit, targetPath } = row
     return { path, branch, commit, targetPath }
   })
-  return { projectId: value.projectId, repoId: value.repoId, worktrees }
+  return {
+    projectId: value.projectId,
+    worktrees,
+    alignLineEndings: value.alignLineEndings === true
+  }
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0

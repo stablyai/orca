@@ -8,7 +8,6 @@ import { WSL_DRIVE_UNC_MAIN_STORE_IDS } from '../wsl-drive-unc-conversion-stores
 import { movedFoldersOf } from './distro-worktree-move-rekey'
 import {
   listDistroWorktreeMoves,
-  removeDistroWorktreeMove,
   writeDistroWorktreeMove,
   type DistroWorktreeMove
 } from './distro-worktree-move-journal'
@@ -50,10 +49,9 @@ export function recordDistroWorktreeWindowStore(
     return { recorded: false, reason: 'not-pending' }
   }
   const next = { ...move, rewrittenStores: [...move.rewrittenStores, request.storeId] }
-  if (isDistroWorktreeMoveComplete(next)) {
-    removeDistroWorktreeMove(userDataPath, next.migrationId)
-  } else {
-    writeDistroWorktreeMove(userDataPath, next)
-  }
+  writeDistroWorktreeMove(
+    userDataPath,
+    isDistroWorktreeMoveComplete(next) ? { ...next, phase: 'finished' } : next
+  )
   return { recorded: true }
 }

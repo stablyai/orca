@@ -1,98 +1,111 @@
-/** The saved state of a worktree whose branch and files are in their new folder. */
+/** The saved state of worktrees whose branches and files are in their new folders. */
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
-import { toWindowsWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { MovedFolders } from '../../../../shared/wsl-move/moved-folder-path'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { forgottenPathUpdate } from '../../../persistence/tracking-repos/forgotten-path-update'
 import { rekeyMovedWorktrees } from '../moved-worktree-rekey'
 import type { SavedStateRekey } from '../saved-state-rekey'
-import type { DistroWorktreeMove } from './distro-worktree-move-journal'
+import { WslDriveUncKeyCollisionError } from '../wsl-drive-unc-identity-rewrite'
+import { withWindowsGit } from '../wsl-drive-unc-state-rewrite'
+import type { DistroWorktreeMove, MovingDistroWorktree } from './distro-worktree-move-journal'
+import { savedCheckouts } from './distro-worktree-saved-state'
 
-export type MovedDistroWorktree = Pick<
-  DistroWorktreeMove,
-  'distro' | 'repoId' | 'oldPath' | 'targetPath' | 'targetInDistro' | 'stayed'
->
-
-export function movedFoldersOf(move: MovedDistroWorktree, stayed: readonly string[]): MovedFolders {
+export function movedFoldersOf(
+  { distro, worktrees }: Pick<DistroWorktreeMove, 'distro' | 'worktrees'>,
+  stayed: readonly string[]
+): MovedFolders {
   return {
-    distro: move.distro,
-    moved: [{ from: move.oldPath, to: move.targetPath, toInDistro: move.targetInDistro }],
+    distro,
+    moved: worktrees
+      .filter(({ keepsSavedState }) => !keepsSavedState)
+      .map(({ oldPath, targetPath, targetInDistro }) => ({
+        from: oldPath,
+        to: targetPath,
+        toInDistro: targetInDistro
+      })),
     stayed
   }
 }
 
-/** Safe to repeat. The old folder stays on disk, so it is remembered as removed from Orca. */
-export function rekeyDistroWorktree(
+export type DistroWorktreesRekey = SavedStateRekey &
+  Pick<DistroWorktreeMove, 'worktrees' | 'stayed'>
+
+/**
+ * Every moved worktree's saved state, and the project on Git for Windows. Safe to repeat. A worktree
+ * with other saved data under its new folder keeps both.
+ */
+export function rekeyDistroWorktrees(
   saved: PersistedState,
-  move: MovedDistroWorktree
-): SavedStateRekey & { stayed: string[] } {
-  const { distro, repoId, oldPath, targetPath } = move
-  const oldFolder = toWindowsWslUncPath(oldPath, distro)
-  // Out before the re-key, which would else hide the new folder in the old one's place.
-  const visible = withForgottenPaths(saved, repoId, [oldFolder, targetPath], 'release')
-  const stayed = new Set([...move.stayed, ...savedCheckouts(saved, distro)])
-  stayed.delete(oldPath)
-  const { state, worktreeIds } = rekeyMovedWorktrees(visible, {
-    repoIds: [repoId],
-    folders: movedFoldersOf(move, [...stayed])
+  move: Pick<DistroWorktreeMove, 'projectId' | 'distro' | 'worktrees' | 'stayed'>
+): DistroWorktreesRekey {
+  const { distro } = move
+  const moved = new Set(move.worktrees.map(({ oldPath }) => oldPath))
+  const stayed = [...new Set([...move.stayed, ...savedCheckouts(saved, distro)])].filter(
+    (path) => !moved.has(path)
+  )
+  const worktreeIds = new Map<string, string>()
+  let state = saved
+  const worktrees = move.worktrees.map((worktree): MovingDistroWorktree => {
+    try {
+      const rekeyed = rekeyDistroWorktree(state, distro, worktree, stayed)
+      state = rekeyed.state
+      rekeyed.worktreeIds.forEach((to, from) => worktreeIds.set(from, to))
+      return worktree
+    } catch (error) {
+      if (error instanceof WslDriveUncKeyCollisionError) {
+        return { ...worktree, keepsSavedState: true }
+      }
+      throw error
+    }
   })
   return {
-    state: withForgottenPaths(state, repoId, [oldFolder], 'forget'),
+    state: withProjectOnWindowsGit(state, move.projectId, distro),
     worktreeIds,
-    stayed: [...stayed]
+    worktrees,
+    stayed
   }
 }
 
-/**
- * Agents look their conversation up by folder, so one that sleeps, or a chat, could not go on in
- * the new one. Null when there is none; otherwise the open chats by name.
- */
-export function findResumableAgents(
-  { workspaceSession }: PersistedState,
-  worktreeIds: ReadonlySet<string>
-): { openChats: string[] } | null {
-  const sleeps = Object.values(workspaceSession.sleepingAgentSessionsByPaneKey ?? {}).some(
-    ({ worktreeId }) => worktreeIds.has(worktreeId)
-  )
-  const openChats = Object.entries(workspaceSession.unifiedTabs ?? {})
-    .filter(([owner]) => worktreeIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(owner)))
-    .flatMap(([, tabs]) => tabs)
-    .filter(({ contentType }) => contentType === 'agent-session')
-    .map(({ customLabel, label }) => customLabel || label)
-  return sleeps || openChats.length > 0 ? { openChats } : null
+/** The old folder stays on disk, so it is remembered as removed from Orca. */
+function rekeyDistroWorktree(
+  saved: PersistedState,
+  distro: string,
+  worktree: MovingDistroWorktree,
+  stayed: readonly string[]
+): SavedStateRekey {
+  const { repoId, oldPath, targetPath } = worktree
+  const oldFolder = toWindowsWslUncPath(oldPath, distro)
+  // Out before the re-key, which would else hide the new folder in the old one's place.
+  const visible = withForgottenPaths(saved, repoId, [oldFolder, targetPath], 'release')
+  const { state, worktreeIds } = rekeyMovedWorktrees(visible, {
+    repoIds: [repoId],
+    folders: movedFoldersOf({ distro, worktrees: [worktree] }, stayed)
+  })
+  return { state: withForgottenPaths(state, repoId, [oldFolder], 'forget'), worktreeIds }
 }
 
-/**
- * Every checkout saved state names in the distro, also hidden or forgotten ones Git no longer
- * lists: one inside the old folder stays there with its files.
- */
-function savedCheckouts(saved: PersistedState, distro: string): string[] {
-  const { tabsByWorktree, unifiedTabs, openFilesByWorktree } = saved.workspaceSession
-  const ids = [
-    ...Object.keys(saved.worktreeMeta),
-    ...[tabsByWorktree, unifiedTabs, openFilesByWorktree]
-      .flatMap((byOwner) => Object.keys(byOwner ?? {}))
-      .map(normalizeWorkspaceSessionKeyToWorkspaceId)
-  ]
-  const folders = [
-    ...ids.flatMap((id) => splitWorktreeId(id)?.worktreePath ?? []),
-    ...saved.repos.flatMap((repo) =>
-      isFolderRepo(repo)
-        ? []
-        : [
-            repo.path,
-            ...(repo.forgottenWorktreePaths ?? []),
-            ...(repo.importedExternalWorktreePaths ?? [])
-          ]
-    )
-  ]
-  return folders.flatMap((folder) => wslUncPathToLinux(folder, distro) ?? [])
+/** WSL Git can't follow the links Git for Windows wrote into the new folders. */
+function withProjectOnWindowsGit(
+  state: PersistedState,
+  projectId: string,
+  distro: string
+): PersistedState {
+  const project = state.projects.find(({ id }) => id === projectId)
+  return project
+    ? {
+        ...state,
+        projects: withWindowsGit(
+          state.projects,
+          state.repos,
+          new Set(project.sourceRepoIds),
+          distro
+        )
+      }
+    : state
 }
 
 function withForgottenPaths(

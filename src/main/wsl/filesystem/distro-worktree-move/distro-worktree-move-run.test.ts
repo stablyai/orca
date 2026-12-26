@@ -1,106 +1,195 @@
-// When the journal is written and dropped; the Git steps themselves have their own real-Git test.
-import { mkdtempSync, rmSync } from 'node:fs'
+// Real Git and journal: two worktrees move together or not at all, wherever a crash stops them.
+import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { promisify } from 'node:util'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DistroWorktreeMoveCheck } from '../../../../shared/wsl-move/distro-worktree-move-types'
-import * as branchMove from './distro-worktree-move-git'
-import { listDistroWorktreeMoves } from './distro-worktree-move-journal'
-import {
-  runDistroWorktreeMove,
-  settleDistroWorktreeMoves,
-  type ConfirmedDistroWorktree
-} from './distro-worktree-move-run'
+import { listDistroWorktreeMoves, type MovingDistroWorktree } from './distro-worktree-move-journal'
+import { runDistroWorktreeMove, settleDistroWorktreeMoves } from './distro-worktree-move-run'
 
-vi.mock('./distro-worktree-move-git')
-const moveBranch = vi.mocked(branchMove.moveBranchToTarget)
-const recover = vi.mocked(branchMove.recoverBranchMove)
+const run = promisify(execFile)
+const NAMES = ['one', 'two']
 
-const confirmed: ConfirmedDistroWorktree = {
-  profileId: 'profile-1',
-  distro: 'Ubuntu',
-  repoId: 'r',
-  repoPath: 'C:\\app',
-  entry: 'C:\\app\\.git\\worktrees\\feat',
-  oldPath: '/home/dev/feat',
-  targetPath: 'C:\\orca\\app\\feat',
-  targetInDistro: '/mnt/c/orca/app/feat',
-  stayed: [],
-  onlyInOldFolder: { names: [], total: 0 },
-  branch: 'refs/heads/feat',
-  commit: 'a'.repeat(40)
-}
-const movable: DistroWorktreeMoveCheck = {
-  path: confirmed.oldPath,
+let root: string
+let worktrees: MovingDistroWorktree[]
+
+const git = async (args: string[], cwd: string): Promise<string> =>
+  (
+    await run('git', args, {
+      cwd,
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
+        GIT_CONFIG_NOSYSTEM: '1'
+      }
+    })
+  ).stdout
+const headRef = async (folder: string): Promise<string> =>
+  (await git(['rev-parse', '--symbolic-full-name', 'HEAD'], folder)).trim()
+const phases = () => listDistroWorktreeMoves(root).map(({ phase }) => phase)
+const checkOf = (worktree: MovingDistroWorktree): DistroWorktreeMoveCheck => ({
+  path: worktree.oldPath,
   canMove: true,
-  branch: confirmed.branch,
-  commit: confirmed.commit,
-  targetPath: confirmed.targetPath,
-  onlyInOldFolder: { names: [], total: 0 }
+  branch: worktree.branch,
+  commit: worktree.commit,
+  targetPath: worktree.targetPath,
+  onlyInOldFolder: worktree.onlyInOldFolder
+})
+const start = (runGit = git, check = async (worktree: MovingDistroWorktree) => checkOf(worktree)) =>
+  runDistroWorktreeMove(
+    { userDataPath: root, git: runGit, check, now: () => new Date(0) },
+    { profileId: 'p1', projectId: 'p', distro: 'Ubuntu', worktrees, stayed: [] }
+  )
+const nextStart = (profileId = 'p1') =>
+  settleDistroWorktreeMoves({ userDataPath: root, git }, profileId)
+const expectAllOld = async (): Promise<void> => {
+  for (const { oldPath, branch, targetPath } of worktrees) {
+    expect(await headRef(oldPath)).toBe(branch)
+    expect(existsSync(targetPath)).toBe(false)
+  }
+}
+const expectAllMoved = async (): Promise<void> => {
+  for (const { oldPath, branch, targetPath } of worktrees) {
+    expect(await headRef(targetPath)).toBe(branch)
+    expect(await headRef(oldPath)).toBe('HEAD')
+  }
 }
 
-let userDataPath: string
-const phases = (): string[] => listDistroWorktreeMoves(userDataPath).map(({ phase }) => phase)
-const start = (check: DistroWorktreeMoveCheck = movable) =>
-  runDistroWorktreeMove(
-    { userDataPath, git: vi.fn(), check: async () => check, now: () => new Date(0) },
-    confirmed
-  )
-const nextStart = (profileId = 'profile-1') =>
-  settleDistroWorktreeMoves({ userDataPath, git: vi.fn() }, profileId)
+const setUp = async (): Promise<void> => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'distro-move-run-')))
+  const repoPath = join(root, 'app')
+  await writeFile(join(root, 'gitconfig'), '[user]\n\tname = t\n\temail = t@example.com\n')
+  await git(['init', '-q', '-b', 'main', repoPath], root)
+  await writeFile(join(repoPath, 'a.txt'), 'a')
+  await git(['add', '-A'], repoPath)
+  await git(['commit', '-qm', 'first'], repoPath)
+  const commit = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+  worktrees = NAMES.map((name) => ({
+    repoId: 'r',
+    repoPath,
+    entry: join(repoPath, '.git', 'worktrees', name),
+    oldPath: join(root, 'home', name),
+    targetPath: join(root, 'windows', name),
+    targetInDistro: `/mnt/c/${name}`,
+    onlyInOldFolder: { names: [], total: 0 },
+    branch: `refs/heads/${name}`,
+    commit
+  }))
+  for (const name of NAMES) {
+    await git(['worktree', 'add', '-q', '-b', name, join(root, 'home', name)], repoPath)
+  }
+}
+const cleanUp = () => rm(root, { recursive: true, force: true })
 
-beforeEach(() => {
-  userDataPath = mkdtempSync(join(tmpdir(), 'distro-move-journal-'))
-})
-afterEach(() => {
-  vi.resetAllMocks()
-  rmSync(userDataPath, { recursive: true, force: true })
-})
-
-it('has the commit in the journal before Git changes anything', async () => {
-  moveBranch.mockImplementation(async () => {
-    expect(listDistroWorktreeMoves(userDataPath)).toMatchObject([
-      { phase: 'prepared', commit: confirmed.commit, branch: confirmed.branch }
-    ])
+describe.skipIf(process.platform === 'win32')('moving worktrees together', () => {
+  beforeEach(setUp)
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await cleanUp()
   })
-  expect(await start()).toMatchObject({ outcome: 'checked-out' })
-  expect(phases()).toEqual(['checked-out'])
-})
 
-it.each<[string, DistroWorktreeMoveCheck]>([
-  [
-    'it has uncommitted changes now',
-    { path: '', canMove: false, blocker: { kind: 'uncommitted-changes' } }
-  ],
-  ['it has a new commit', { ...movable, commit: 'b'.repeat(40) }],
-  ['it is on another branch', { ...movable, branch: 'refs/heads/other' }],
-  ['the confirmed folder is taken', { ...movable, targetPath: 'C:\\orca\\app\\feat-2' }]
-])('changes nothing when %s', async (_name, check) => {
-  expect(await start(check)).toEqual({ outcome: 'changed', check })
-  expect(moveBranch).not.toHaveBeenCalled()
-  expect(phases()).toEqual([])
-})
+  it('has every commit in the journal before Git runs, and moves all', async () => {
+    let first: unknown
+    const outcomes = await start(async (args, cwd) => {
+      first ??= listDistroWorktreeMoves(root)
+      return git(args, cwd)
+    })
+    expect(first).toMatchObject([
+      { phase: 'prepared', worktrees: worktrees.map(({ branch, commit }) => ({ branch, commit })) }
+    ])
+    expect(outcomes.map(({ outcome }) => outcome)).toEqual(['checked-out', 'checked-out'])
+    expect(phases()).toEqual(['checked-out'])
+    await expectAllMoved()
+  })
 
-it('goes back when Git refuses a step, and forgets the move', async () => {
-  moveBranch.mockRejectedValue(new Error('disk full'))
-  recover.mockResolvedValue('put-back')
-  expect(await start()).toEqual({ outcome: 'put-back', detail: 'disk full' })
-  expect(phases()).toEqual([])
-})
+  it('has all or none moved after a crash at any step, also between the two', async () => {
+    let steps = 0
+    await start(async (args, cwd) => {
+      steps += 1
+      return git(args, cwd)
+    })
+    const ends = new Set<string>()
+    for (let last = 1; last <= steps; last += 1) {
+      await cleanUp()
+      await setUp()
+      let step = 0
+      // Every later step fails too: the process is gone.
+      const crashing: typeof git = async (args, cwd) => {
+        step += 1
+        if (step > last) {
+          throw new Error('crash')
+        }
+        return git(args, cwd)
+      }
+      await start(crashing).catch(() => {})
+      await nextStart()
+      const end = phases().join() || 'put-back'
+      ends.add(end)
+      await (end === 'checked-out' ? expectAllMoved() : expectAllOld())
+    }
+    expect([...ends].toSorted()).toEqual(['checked-out', 'put-back'])
+  }, 60_000)
 
-it('settles a stopped move at a later start of its own profile', async () => {
-  moveBranch.mockRejectedValue(new Error('crash'))
-  recover.mockRejectedValue(new Error('drive missing'))
-  await expect(start()).rejects.toThrow('drive missing')
-  expect(await nextStart()).toEqual([])
-  expect(phases()).toEqual(['prepared'])
+  it('goes on when it stopped after the last worktree', async () => {
+    let step = 0
+    let steps = 0
+    await start(async (args, cwd) => {
+      steps += 1
+      return git(args, cwd)
+    })
+    await cleanUp()
+    await setUp()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(
+      start(async (args, cwd) => {
+        step += 1
+        // The very last look at the second new folder.
+        if (step >= steps) {
+          throw new Error('crash')
+        }
+        return git(args, cwd)
+      })
+    ).rejects.toThrow('crash')
+    expect(phases()).toEqual(['prepared'])
+    await nextStart('another profile')
+    expect(phases()).toEqual(['prepared'])
+    await nextStart()
+    expect(phases()).toEqual(['checked-out'])
+    await expectAllMoved()
+  })
 
-  recover.mockResolvedValue('finished')
-  expect(await nextStart('profile-2')).toEqual([])
-  expect(await nextStart()).toMatchObject([{ outcome: 'checked-out' }])
-  expect(phases()).toEqual(['checked-out'])
-  // From here only forward.
-  recover.mockClear()
-  expect(await nextStart()).toEqual([])
-  expect(recover).not.toHaveBeenCalled()
+  it('puts the first back when the second changed since the confirmation', async () => {
+    const changed: DistroWorktreeMoveCheck = {
+      path: worktrees[1]!.oldPath,
+      canMove: false,
+      blocker: { kind: 'uncommitted-changes' }
+    }
+    const outcomes = await start(git, async (worktree) =>
+      worktree === worktrees[1] ? changed : checkOf(worktree)
+    )
+    expect(outcomes).toEqual([
+      { path: worktrees[0]!.oldPath, outcome: 'put-back', detail: null },
+      { path: worktrees[1]!.oldPath, outcome: 'changed', check: changed }
+    ])
+    expect(phases()).toEqual([])
+    await expectAllOld()
+  })
+
+  it('puts the first back when Git refuses the second, and says why', async () => {
+    const outcomes = await start(async (args, cwd) => {
+      if (args[0] === 'worktree' && args[1] === 'add' && args.includes('two')) {
+        throw new Error('disk full')
+      }
+      return git(args, cwd)
+    })
+    expect(outcomes).toMatchObject([
+      { outcome: 'put-back', detail: null },
+      { outcome: 'put-back', detail: 'disk full' }
+    ])
+    expect(phases()).toEqual([])
+    await expectAllOld()
+  })
 })

@@ -1,7 +1,7 @@
 /**
- * Moves the worktrees a user confirmed out of a distro: checks them again, puts their terminals to
- * sleep, gives each branch its new folder and restarts. The next startup lets saved state follow
- * (distro-worktree-move-startup.ts) before the window opens.
+ * Moves all of a project's worktrees out of its distro: checks them again, puts their terminals to
+ * sleep, gives each branch its new folder and restarts. The next startup lets saved state follow and
+ * switches the project to Git for Windows (distro-worktree-move-startup.ts) before the window opens.
  */
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
@@ -11,18 +11,30 @@ import type {
   DistroWorktreeMoveResult,
   MovedDistroWorktreeOutcome
 } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import type {
+  WslDriveProjectBlocker,
+  WslDriveProjectPreview
+} from '../../../../shared/wsl-move/wsl-drive-project-types'
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveTerminalScope } from '../../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
-import { WslDriveUncKeyCollisionError } from '../wsl-drive-unc-identity-rewrite'
-import { listDistroWorktreeMoves } from './distro-worktree-move-journal'
+import {
+  isDistroWorktreeMoveSettled,
+  listDistroWorktreeMoves,
+  type MovingDistroWorktree
+} from './distro-worktree-move-journal'
 import { checkDistroWorktrees, type DistroWorktreeMovePlanDeps } from './distro-worktree-move-plan'
-import { findResumableAgents, rekeyDistroWorktree } from './distro-worktree-move-rekey'
-import { runDistroWorktreeMove, type ConfirmedDistroWorktree } from './distro-worktree-move-run'
+import { rekeyDistroWorktrees } from './distro-worktree-move-rekey'
+import { runDistroWorktreeMove, type ConfirmedDistroWorktrees } from './distro-worktree-move-run'
+import { findResumableAgents } from './distro-worktree-saved-state'
 
 export type DistroWorktreeMoveStartDeps = {
   userDataPath: string
   profileId: string
   plan: DistroWorktreeMovePlanDeps
+  /** What keeps the project from switching to Git for Windows. */
+  previewProject: (projectId: string) => Promise<WslDriveProjectPreview>
+  /** Gives WSL Git the line endings Git for Windows uses; only when the user asked for it. */
+  alignLineEndings: (projectId: string) => Promise<unknown>
   /** A drive path as the distro names it. */
   inDistro: (distro: string, windowsPath: string) => string
   /** The saved profile, flushed first. */
@@ -57,41 +69,53 @@ async function checkSleepAndMove(
   request: DistroWorktreeMoveRequest
 ): Promise<DistroWorktreeMoveResult> {
   const { userDataPath, profileId } = deps
+  const { projectId } = request
   if (
     listDistroWorktreeMoves(userDataPath).some(
-      (move) => move.profileId === profileId && move.phase !== 'profile-rewritten'
+      (move) => move.profileId === profileId && !isDistroWorktreeMoveSettled(move)
     )
   ) {
     return { outcome: 'move-pending' }
   }
   const targets = new Map(request.worktrees.map(({ path, targetPath }) => [path, targetPath]))
-  const checks = await checkDistroWorktrees(deps.plan, request, targets)
+  const checks = await checkDistroWorktrees(deps.plan, projectId, targets)
   if (checks.outcome !== 'checked') {
     return checks
   }
-  const confirmed: ConfirmedDistroWorktree[] = []
-  for (const { path, branch, commit, targetPath } of request.worktrees) {
-    const found = checks.worktrees.find(({ check }) => check.path === path)
-    if (!found?.check.canMove || found.check.branch !== branch || found.check.commit !== commit) {
-      return { outcome: 'changed', worktrees: checks.worktrees.map(({ check }) => check) }
+  const { distro } = checks
+  const worktrees: MovingDistroWorktree[] = []
+  for (const { repoId, repoPath, entry, check } of checks.worktrees) {
+    const asked = request.worktrees.find(({ path }) => path === check.path)
+    // One that isn't asked for would be left without a Git that can read it.
+    if (!check.canMove || check.branch !== asked?.branch || check.commit !== asked.commit) {
+      return { outcome: 'changed', worktrees: checks.worktrees.map((row) => row.check) }
     }
-    confirmed.push({
-      profileId,
-      distro: checks.distro,
-      repoId: request.repoId,
-      repoPath: checks.repoPath,
-      entry: found.entry,
-      oldPath: path,
-      targetPath,
-      targetInDistro: deps.inDistro(checks.distro, targetPath),
-      stayed: checks.recordedPaths.filter((recorded) => recorded !== path),
-      onlyInOldFolder: found.check.onlyInOldFolder,
-      branch,
-      commit
+    worktrees.push({
+      repoId,
+      repoPath,
+      entry,
+      oldPath: check.path,
+      targetPath: asked.targetPath,
+      targetInDistro: deps.inDistro(distro, asked.targetPath),
+      onlyInOldFolder: check.onlyInOldFolder,
+      branch: check.branch,
+      commit: check.commit
     })
   }
-  if (confirmed.length === 0) {
-    return { outcome: 'changed', worktrees: [] }
+  if (worktrees.length === 0 || worktrees.length !== request.worktrees.length) {
+    return { outcome: 'changed', worktrees: checks.worktrees.map((row) => row.check) }
+  }
+  const moving = new Set(worktrees.map(({ oldPath }) => oldPath))
+  const blockers = blockersWithout(await deps.previewProject(projectId), moving)
+  if (blockers.length > 0) {
+    return { outcome: 'project-blocked', blockers }
+  }
+  const confirmed: ConfirmedDistroWorktrees = {
+    profileId,
+    projectId,
+    distro,
+    worktrees,
+    stayed: checks.recordedPaths.filter((path) => !moving.has(path))
   }
   // Before the terminals sleep, and again after, on what Sleep saved.
   const before = readScope(await deps.readProfileState(), confirmed)
@@ -112,65 +136,76 @@ async function checkSleepAndMove(
   if ('outcome' in after) {
     return after
   }
-  const check = async (path: string): Promise<DistroWorktreeMoveCheck> => {
-    const target = targets.get(path)
+  const checkAgain = async ({
+    oldPath,
+    targetPath
+  }: MovingDistroWorktree): Promise<DistroWorktreeMoveCheck> => {
     const again = await checkDistroWorktrees(
       deps.plan,
-      request,
-      new Map([[path, target ?? '']])
+      projectId,
+      new Map([[oldPath, targetPath]]),
+      oldPath
     ).catch((error: unknown) => {
       console.warn('[distro-worktree-move] Could not check a worktree again:', error)
       return null
     })
     return (
       (again?.outcome === 'checked' ? again.worktrees[0]?.check : undefined) ?? {
-        path,
+        path: oldPath,
         canMove: false,
         blocker: { kind: 'check-failed' }
       }
     )
   }
-  const worktrees: MovedDistroWorktreeOutcome[] = []
-  for (const worktree of confirmed) {
-    const path = worktree.oldPath
-    try {
-      const outcome = await runDistroWorktreeMove(
-        { userDataPath, git: deps.plan.runWindowsGit, check: () => check(path), now: deps.now },
-        worktree
-      )
-      worktrees.push({ path, ...outcome })
-    } catch (error) {
-      // Its journal stays, and only a startup settles it.
-      worktrees.push({ path, outcome: 'unsettled', detail: errorMessage(error) })
-      break
-    }
+  let outcomes: MovedDistroWorktreeOutcome[]
+  try {
+    outcomes = await runDistroWorktreeMove(
+      { userDataPath, git: deps.plan.runWindowsGit, check: checkAgain, now: deps.now },
+      confirmed
+    )
+  } catch (error) {
+    // Its journal stays, and only a startup settles it.
+    deps.restart()
+    return { outcome: 'restarting-unsettled', detail: errorMessage(error) }
   }
-  if (!worktrees.some(({ outcome }) => outcome === 'checked-out' || outcome === 'unsettled')) {
-    return { outcome: 'not-moved', worktrees }
+  if (outcomes.some(({ outcome }) => outcome !== 'checked-out')) {
+    return { outcome: 'not-moved', worktrees: outcomes }
+  }
+  if (request.alignLineEndings) {
+    await deps.alignLineEndings(projectId).catch((error: unknown) => {
+      console.warn('[distro-worktree-move] Could not align line endings:', errorMessage(error))
+    })
   }
   deps.restart()
-  return { outcome: 'restarting', worktrees }
+  return { outcome: 'restarting' }
+}
+
+/** What else keeps Git for Windows from taking the project over. */
+function blockersWithout(
+  { blockers }: WslDriveProjectPreview,
+  moving: ReadonlySet<string>
+): WslDriveProjectBlocker[] {
+  return blockers.flatMap((blocker): WslDriveProjectBlocker[] => {
+    if (blocker.kind === 'wsl-authored-worktrees') {
+      const paths = blocker.paths.filter((path) => !moving.has(path))
+      return paths.length > 0 ? [{ ...blocker, paths }] : []
+    }
+    // It may be on Git for Windows already.
+    return blocker.kind === 'not-wsl-runtime' ? [] : [blocker]
+  })
 }
 
 /** The workspaces that move, or why their saved state can't follow. */
 function readScope(
   saved: PersistedState,
-  confirmed: readonly ConfirmedDistroWorktree[]
+  confirmed: ConfirmedDistroWorktrees
 ): { ids: Set<string> } | DistroWorktreeMoveResult {
-  const ids = new Set<string>()
-  let state = saved
-  try {
-    for (const worktree of confirmed) {
-      const rekeyed = rekeyDistroWorktree(state, worktree)
-      state = rekeyed.state
-      ;[...rekeyed.worktreeIds.keys()].forEach((id) => ids.add(id))
-    }
-  } catch (error) {
-    if (error instanceof WslDriveUncKeyCollisionError) {
-      return { outcome: 'saved-data-conflict', detail: errorMessage(error) }
-    }
-    throw error
+  const { worktreeIds, worktrees } = rekeyDistroWorktrees(saved, confirmed)
+  const both = worktrees.find(({ keepsSavedState }) => keepsSavedState)
+  if (both) {
+    return { outcome: 'saved-data-conflict', detail: both.oldPath }
   }
+  const ids = new Set(worktreeIds.keys())
   const agents = findResumableAgents(saved, ids)
   return agents ? { outcome: 'agents-open', ...agents } : { ids }
 }

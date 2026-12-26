@@ -9,14 +9,14 @@ import { hasErrorCode } from '../../../../shared/errors/errno-code'
 import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune-guard'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import { isThere } from './distro-worktree-move-check'
-import type { DistroWorktreeMove } from './distro-worktree-move-journal'
+import type { MovingDistroWorktree } from './distro-worktree-move-journal'
 
-type Move = Pick<DistroWorktreeMove, 'repoPath' | 'entry' | 'targetPath' | 'branch' | 'commit'>
+type Move = Pick<MovingDistroWorktree, 'repoPath' | 'entry' | 'targetPath' | 'branch' | 'commit'>
 
 // Git for Windows can't see the old folder, so without a lock its prune would drop the record.
 const LOCK_REASON = 'Orca moved this worktree to a Windows folder; this one is kept.'
 
-/** Throws when Git refuses a step; `recoverBranchMove` then puts things back. */
+/** Throws when Git refuses a step; `putBranchBack` then puts things back. */
 export async function moveBranchToTarget(git: WindowsGitRunner, move: Move): Promise<void> {
   const { entry, repoPath, branch, commit, targetPath } = move
   await lockOldRecord(entry)
@@ -51,39 +51,33 @@ export async function moveBranchToTarget(git: WindowsGitRunner, move: Move): Pro
     ],
     repoPath
   )
-  if (!(await isTargetComplete(git, move))) {
+  if (!(await isBranchMoved(git, move))) {
     throw new Error('distro_worktree_target_incomplete')
   }
 }
 
 /**
- * After a crash or a refused step. `finished`: the new folder holds everything. `put-back`: the old
- * folder has its branch again. `left`: someone changed a side since; nothing more was touched.
+ * Undoes a move, finished or not. `put-back`: the old folder has its branch again. `left`: someone
+ * changed a side since; nothing more was touched. Safe to repeat, and for a move that never began.
  */
-export async function recoverBranchMove(
+export async function putBranchBack(
   git: WindowsGitRunner,
   move: Move
-): Promise<'finished' | 'put-back' | 'left'> {
-  const outcome = await settleBranchMove(git, move)
-  if (outcome !== 'finished') {
-    await unlockOldRecord(move.entry)
-  }
+): Promise<'put-back' | 'left'> {
+  const outcome = await undoBranchMove(git, move)
+  await unlockOldRecord(move.entry)
   return outcome
 }
 
-async function settleBranchMove(
-  git: WindowsGitRunner,
-  move: Move
-): Promise<'finished' | 'put-back' | 'left'> {
+async function undoBranchMove(git: WindowsGitRunner, move: Move): Promise<'put-back' | 'left'> {
   const { entry, repoPath, branch, commit, targetPath } = move
   const target = await targetRecord(move)
   if (target) {
-    if (await isTargetComplete(git, move)) {
-      return 'finished'
-    }
-    if (!(await isThere(join(target, 'index'))) && (await holdsOnlyCommittedFiles(git, move))) {
-      // Git writes the index last, so this checkout never finished. Twice: Git keeps its own lock
-      // on it until then.
+    // Git writes the index last: without one, this checkout never finished.
+    const isAsGitLeftIt =
+      !(await isThere(join(target, 'index'))) || (await isBranchMoved(git, move))
+    if (isAsGitLeftIt && (await holdsOnlyCommittedFiles(git, move))) {
+      // Twice: Git keeps its own lock on it until the checkout is done.
       await git(['worktree', 'remove', '--force', '--force', '--', targetPath], repoPath)
     } else {
       const head = await headOf(git, move, target)
@@ -133,7 +127,7 @@ async function holdsOnlyCommittedFiles(git: WindowsGitRunner, move: Move): Promi
 }
 
 /** The new folder has the branch at the commit and every file as committed. */
-async function isTargetComplete(git: WindowsGitRunner, move: Move): Promise<boolean> {
+export async function isBranchMoved(git: WindowsGitRunner, move: Move): Promise<boolean> {
   const target = await targetRecord(move)
   if (!target || !(await isThere(join(target, 'index')))) {
     return false

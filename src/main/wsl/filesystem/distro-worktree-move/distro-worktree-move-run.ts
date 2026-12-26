@@ -1,40 +1,38 @@
-/** Moves one worktree out of a distro up to its finished checkout, journaled before Git changes. */
+/** Moves a project's worktrees out of a distro up to their finished checkouts, or none of them. */
 import { randomUUID } from 'node:crypto'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type {
   DistroWorktreeMoveCheck,
-  DistroWorktreeMoveOutcome
+  MovedDistroWorktreeOutcome
 } from '../../../../shared/wsl-move/distro-worktree-move-types'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
-import { moveBranchToTarget, recoverBranchMove } from './distro-worktree-move-git'
+import { isBranchMoved, moveBranchToTarget, putBranchBack } from './distro-worktree-move-git'
 import {
   listDistroWorktreeMoves,
   removeDistroWorktreeMove,
   writeDistroWorktreeMove,
-  type DistroWorktreeMove
+  type DistroWorktreeMove,
+  type MovingDistroWorktree
 } from './distro-worktree-move-journal'
 
 /** What the user confirmed. */
-export type ConfirmedDistroWorktree = Omit<
+export type ConfirmedDistroWorktrees = Pick<
   DistroWorktreeMove,
-  'version' | 'migrationId' | 'phase' | 'worktreeIds' | 'rewrittenStores' | 'createdAt'
+  'profileId' | 'projectId' | 'distro' | 'worktrees' | 'stayed'
 >
 
 type MoveDeps = { userDataPath: string; git: WindowsGitRunner }
 
+/** The worktree that stopped the move, and why. */
+type Failure = { path: string; detail: string } | { path: string; check: DistroWorktreeMoveCheck }
+
 export async function runDistroWorktreeMove(
-  deps: MoveDeps & { check: () => Promise<DistroWorktreeMoveCheck>; now: () => Date },
-  confirmed: ConfirmedDistroWorktree
-): Promise<DistroWorktreeMoveOutcome> {
-  const check = await deps.check()
-  if (
-    !check.canMove ||
-    check.branch !== confirmed.branch ||
-    check.commit !== confirmed.commit ||
-    check.targetPath !== confirmed.targetPath
-  ) {
-    return { outcome: 'changed', check }
-  }
+  deps: MoveDeps & {
+    check: (worktree: MovingDistroWorktree) => Promise<DistroWorktreeMoveCheck>
+    now: () => Date
+  },
+  confirmed: ConfirmedDistroWorktrees
+): Promise<MovedDistroWorktreeOutcome[]> {
   const move: DistroWorktreeMove = {
     ...confirmed,
     version: 1,
@@ -45,51 +43,79 @@ export async function runDistroWorktreeMove(
     createdAt: deps.now().toISOString()
   }
   writeDistroWorktreeMove(deps.userDataPath, move)
-  try {
-    await moveBranchToTarget(deps.git, move)
-  } catch (error) {
-    return settle(deps, move, errorMessage(error))
+  for (const worktree of move.worktrees) {
+    const path = worktree.oldPath
+    const check = await deps.check(worktree)
+    if (
+      !check.canMove ||
+      check.branch !== worktree.branch ||
+      check.commit !== worktree.commit ||
+      check.targetPath !== worktree.targetPath
+    ) {
+      return putBack(deps, move, { path, check })
+    }
+    try {
+      await moveBranchToTarget(deps.git, worktree)
+    } catch (error) {
+      return putBack(deps, move, { path, detail: errorMessage(error) })
+    }
   }
   return checkedOut(deps, move)
 }
 
 /**
- * At a start, before the profile loads: a move that stopped halfway finishes or goes back. One that
- * can't be read now, such as on a missing drive, stays journaled for the next start.
+ * At a start, before the profile loads: a move that stopped halfway goes on if every branch is in
+ * its new folder, else all go back. One that can't be read now, such as on a missing drive, stays
+ * journaled for the next start.
  */
-export async function settleDistroWorktreeMoves(
-  deps: MoveDeps,
-  profileId: string
-): Promise<DistroWorktreeMoveOutcome[]> {
-  const outcomes: DistroWorktreeMoveOutcome[] = []
+export async function settleDistroWorktreeMoves(deps: MoveDeps, profileId: string): Promise<void> {
   for (const move of listDistroWorktreeMoves(deps.userDataPath)) {
     if (move.profileId !== profileId || move.phase !== 'prepared') {
       continue
     }
     try {
-      outcomes.push(await settle(deps, move, 'interrupted'))
+      if (await areAllMoved(deps, move)) {
+        checkedOut(deps, move)
+      } else {
+        await putBack(deps, move, null)
+      }
     } catch (error) {
       console.warn('[distro-worktree-move] Could not settle a move yet:', errorMessage(error))
     }
   }
-  return outcomes
+}
+
+async function areAllMoved(deps: MoveDeps, move: DistroWorktreeMove): Promise<boolean> {
+  for (const worktree of move.worktrees) {
+    if (!(await isBranchMoved(deps.git, worktree))) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Throws with the journal kept when Git can't say or do more now. */
-async function settle(
+async function putBack(
   deps: MoveDeps,
   move: DistroWorktreeMove,
-  detail: string
-): Promise<DistroWorktreeMoveOutcome> {
-  const outcome = await recoverBranchMove(deps.git, move)
-  if (outcome === 'finished') {
-    return checkedOut(deps, move)
+  failure: Failure | null
+): Promise<MovedDistroWorktreeOutcome[]> {
+  const outcomes: MovedDistroWorktreeOutcome[] = []
+  for (const worktree of move.worktrees) {
+    const path = worktree.oldPath
+    const outcome = await putBranchBack(deps.git, worktree)
+    const failed = failure?.path === path ? failure : null
+    outcomes.push(
+      failed && 'check' in failed
+        ? { path, outcome: 'changed', check: failed.check }
+        : { path, outcome, detail: failed?.detail ?? null }
+    )
   }
   removeDistroWorktreeMove(deps.userDataPath, move.migrationId)
-  return { outcome, detail }
+  return outcomes
 }
 
-function checkedOut(deps: MoveDeps, move: DistroWorktreeMove): DistroWorktreeMoveOutcome {
+function checkedOut(deps: MoveDeps, move: DistroWorktreeMove): MovedDistroWorktreeOutcome[] {
   writeDistroWorktreeMove(deps.userDataPath, { ...move, phase: 'checked-out' })
-  return { outcome: 'checked-out', migrationId: move.migrationId }
+  return move.worktrees.map(({ oldPath }) => ({ path: oldPath, outcome: 'checked-out' }))
 }

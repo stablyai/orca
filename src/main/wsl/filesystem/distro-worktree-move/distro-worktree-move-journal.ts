@@ -1,21 +1,19 @@
 /**
- * The journal of a worktree moving out of a distro: `distro-worktree-moves/<id>.json` beside the
- * profile, written before anything changes. Its own directory, so an older build ignores it.
+ * The journal of a project's worktrees moving out of a distro together:
+ * `distro-worktree-moves/<id>.json` beside the profile, written before anything changes. Its own
+ * directory, so an older build ignores it.
  *
- * - `prepared`: Git may be anywhere between the two folders; distro-worktree-move-git.ts sorts it out.
- * - `checked-out`: the new folder holds the branch and all files; from here only forward.
- * - `profile-rewritten`: the profile names the new folder; other stores follow, again only forward.
+ * - `prepared`: Git may be anywhere between the folders; all go on or all go back.
+ * - `checked-out`: every new folder holds its branch and files; from here only forward.
+ * - `profile-rewritten`: the profile names the new folders and Git for Windows; other stores follow.
+ * - `finished`: kept, because the old folders' records stay in the repo and no longer count.
  */
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { createMigrationJournalDirectory } from '../../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
 
-const PHASES = ['prepared', 'checked-out', 'profile-rewritten'] as const
+const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished'] as const
 
-export type DistroWorktreeMove = {
-  version: 1
-  migrationId: string
-  profileId: string
-  distro: string
+export type MovingDistroWorktree = {
   repoId: string
   /** On the Windows drive, like `entry`. */
   repoPath: string
@@ -26,14 +24,25 @@ export type DistroWorktreeMove = {
   targetPath: string
   /** The new folder as the distro names it. */
   targetInDistro: string
-  /** The project's other worktrees in the distro; saved state keeps naming them where they are. */
-  stayed: string[]
   /** Ignored files that exist only in the old folder: names, never contents. */
   onlyInOldFolder: { names: string[]; total: number }
   /** `refs/heads/…`; null when the worktree had a detached HEAD. */
   branch: string | null
   /** What the old folder has checked out, before and after. */
   commit: string
+  /** Orca had saved data for both folders, so each keeps its own. */
+  keepsSavedState?: true
+}
+
+export type DistroWorktreeMove = {
+  version: 1
+  migrationId: string
+  profileId: string
+  projectId: string
+  distro: string
+  worktrees: MovingDistroWorktree[]
+  /** The project's other checkouts in the distro; saved state keeps naming them where they are. */
+  stayed: string[]
   phase: (typeof PHASES)[number]
   /** Old → new ids, from the re-key of the profile; empty before it. */
   worktreeIds: [string, string][]
@@ -64,13 +73,19 @@ export const listDistroWorktreeMoves = journals.list
 /** True when the journal can't be read: the startup pass then says so. */
 export function mayHaveDistroWorktreeMoves(userDataPath: string, profileId: string): boolean {
   try {
-    return journals.list(userDataPath).some((move) => move.profileId === profileId)
+    return journals
+      .list(userDataPath)
+      .some((move) => move.profileId === profileId && move.phase !== 'finished')
   } catch {
     return true
   }
 }
 export const writeDistroWorktreeMove = journals.write
 export const removeDistroWorktreeMove = journals.remove
+
+/** Git and the profile are done with it: nothing may count its old folders any more. */
+export const isDistroWorktreeMoveSettled = ({ phase }: DistroWorktreeMove): boolean =>
+  phase === 'profile-rewritten' || phase === 'finished'
 
 function parseMove(value: unknown): DistroWorktreeMove {
   const phase = isPlainRecord(value) && PHASES.find((entry) => entry === value.phase)
@@ -80,22 +95,12 @@ function parseMove(value: unknown): DistroWorktreeMove {
     value.version !== 1 ||
     !isText(value.migrationId) ||
     !isText(value.profileId) ||
+    !isText(value.projectId) ||
     !isText(value.distro) ||
-    !isText(value.repoId) ||
-    !isText(value.repoPath) ||
-    !isText(value.entry) ||
-    !isText(value.oldPath) ||
-    !isText(value.targetPath) ||
-    !isText(value.targetInDistro) ||
+    !Array.isArray(value.worktrees) ||
     !isTextList(value.stayed) ||
-    !isPlainRecord(value.onlyInOldFolder) ||
-    !isTextList(value.onlyInOldFolder.names) ||
-    typeof value.onlyInOldFolder.total !== 'number' ||
     !isPairList(value.worktreeIds) ||
     !isTextList(value.rewrittenStores) ||
-    !(value.branch === null || (isText(value.branch) && value.branch.startsWith('refs/heads/'))) ||
-    !isText(value.commit) ||
-    !/^[0-9a-f]{40,64}$/.test(value.commit) ||
     !isText(value.createdAt)
   ) {
     throw new Error('distro_worktree_move_malformed')
@@ -104,21 +109,46 @@ function parseMove(value: unknown): DistroWorktreeMove {
     version: 1,
     migrationId: value.migrationId,
     profileId: value.profileId,
+    projectId: value.projectId,
     distro: value.distro,
+    worktrees: value.worktrees.map(parseWorktree),
+    stayed: value.stayed,
+    phase,
+    worktreeIds: value.worktreeIds,
+    rewrittenStores: value.rewrittenStores,
+    createdAt: value.createdAt
+  }
+}
+
+function parseWorktree(value: unknown): MovingDistroWorktree {
+  if (
+    !isPlainRecord(value) ||
+    !isText(value.repoId) ||
+    !isText(value.repoPath) ||
+    !isText(value.entry) ||
+    !isText(value.oldPath) ||
+    !isText(value.targetPath) ||
+    !isText(value.targetInDistro) ||
+    !isPlainRecord(value.onlyInOldFolder) ||
+    !isTextList(value.onlyInOldFolder.names) ||
+    typeof value.onlyInOldFolder.total !== 'number' ||
+    !(value.branch === null || (isText(value.branch) && value.branch.startsWith('refs/heads/'))) ||
+    !isText(value.commit) ||
+    !/^[0-9a-f]{40,64}$/.test(value.commit)
+  ) {
+    throw new Error('distro_worktree_move_malformed')
+  }
+  return {
     repoId: value.repoId,
     repoPath: value.repoPath,
     entry: value.entry,
     oldPath: value.oldPath,
     targetPath: value.targetPath,
     targetInDistro: value.targetInDistro,
-    stayed: value.stayed,
     onlyInOldFolder: { names: value.onlyInOldFolder.names, total: value.onlyInOldFolder.total },
     branch: value.branch,
     commit: value.commit,
-    phase,
-    worktreeIds: value.worktreeIds,
-    rewrittenStores: value.rewrittenStores,
-    createdAt: value.createdAt
+    ...(value.keepsSavedState === true ? { keepsSavedState: true } : {})
   }
 }
 

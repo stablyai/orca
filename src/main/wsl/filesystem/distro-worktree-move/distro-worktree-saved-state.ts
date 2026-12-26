@@ -1,0 +1,61 @@
+/** What the saved profile knows of worktrees in a distro: their chats, and checkouts inside them. */
+import { wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
+
+/**
+ * Agents look their conversation up by folder, so one that sleeps, or a chat, could not go on in
+ * the new one. Null when there is none; otherwise the open chats by name.
+ */
+export function findResumableAgents(
+  { workspaceSession }: PersistedState,
+  worktreeIds: ReadonlySet<string>
+): { openChats: string[] } | null {
+  const sleeps = Object.values(workspaceSession.sleepingAgentSessionsByPaneKey ?? {}).some(
+    ({ worktreeId }) => worktreeIds.has(worktreeId)
+  )
+  const openChats = Object.entries(workspaceSession.unifiedTabs ?? {})
+    .filter(([owner]) => worktreeIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(owner)))
+    .flatMap(([, tabs]) => tabs)
+    .filter(({ contentType }) => contentType === 'agent-session')
+    .map(({ customLabel, label }) => customLabel || label)
+  return sleeps || openChats.length > 0 ? { openChats } : null
+}
+
+/**
+ * Every checkout saved state names in the distro, also hidden or forgotten ones Git no longer
+ * lists: one inside the old folder stays there with its files.
+ */
+export function savedCheckouts(saved: PersistedState, distro: string): string[] {
+  const { tabsByWorktree, unifiedTabs, openFilesByWorktree } = saved.workspaceSession
+  const ids = [
+    ...Object.keys(saved.worktreeMeta),
+    ...[tabsByWorktree, unifiedTabs, openFilesByWorktree]
+      .flatMap((byOwner) => Object.keys(byOwner ?? {}))
+      .map(normalizeWorkspaceSessionKeyToWorkspaceId)
+  ]
+  const folders = [
+    ...ids.flatMap((id) => splitWorktreeId(id)?.worktreePath ?? []),
+    ...saved.repos.flatMap((repo) =>
+      isFolderRepo(repo)
+        ? []
+        : [
+            repo.path,
+            ...(repo.forgottenWorktreePaths ?? []),
+            ...(repo.importedExternalWorktreePaths ?? [])
+          ]
+    )
+  ]
+  return folders.flatMap((folder) => wslUncPathToLinux(folder, distro) ?? [])
+}
+
+/** The conversations open in a tab of any workspace. */
+export function openChatIds({ workspaceSession }: PersistedState): Set<string> {
+  return new Set(
+    Object.values(workspaceSession.unifiedTabs ?? {})
+      .flat()
+      .flatMap((tab) => (tab.contentType === 'agent-session' ? [tab.entityId] : []))
+  )
+}

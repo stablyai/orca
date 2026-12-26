@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { isThere } from './distro-worktree-move-check'
-import { moveBranchToTarget, recoverBranchMove } from './distro-worktree-move-git'
+import { isBranchMoved, moveBranchToTarget, putBranchBack } from './distro-worktree-move-git'
 
 const run = promisify(execFile)
 const BRANCH = 'refs/heads/feat'
@@ -30,6 +30,8 @@ const headRef = async (folder: string): Promise<string> =>
   (await git(['rev-parse', '--symbolic-full-name', 'HEAD'], folder)).trim()
 const commitOf = async (folder: string): Promise<string> =>
   (await git(['rev-parse', 'HEAD'], folder)).trim()
+const recoverBranchMove = async (runGit: typeof git, moving: typeof move): Promise<string> =>
+  (await isBranchMoved(runGit, moving)) ? 'finished' : putBranchBack(runGit, moving)
 const isLocked = (): Promise<boolean> => isThere(join(move.entry, 'locked'))
 
 const setUp = async (): Promise<void> => {
@@ -165,6 +167,23 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     expect(await recoverBranchMove(git, move)).toBe('put-back')
     expect(await headRef(old)).toBe(BRANCH)
     expect(await isThere(move.targetPath)).toBe(false)
+  })
+
+  it('puts a finished move back too, and removes the new folder', async () => {
+    await moveBranchToTarget(git, move)
+    expect(await putBranchBack(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await isLocked()).toBe(false)
+    expect(await isThere(move.targetPath)).toBe(false)
+    await expectOldFolderIntact()
+  })
+
+  it('keeps an ignored file someone made in the new folder when it goes back', async () => {
+    await moveBranchToTarget(git, move)
+    await writeFile(join(move.targetPath, '.env'), 'NEW=1')
+    expect(await putBranchBack(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await readFile(join(move.targetPath, '.env'), 'utf8')).toBe('NEW=1')
   })
 
   it('keeps a file someone put into a checkout that was killed halfway', async () => {

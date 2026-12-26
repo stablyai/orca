@@ -20,6 +20,7 @@ import { wslMoveAutomationsPending } from '../desktop-state/wsl-move-host-automa
 import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
+  isDistroWorktreeMoveSettled,
   listDistroWorktreeMoves,
   onDistroWorktreeMoveJournalChange
 } from '../../../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
@@ -85,15 +86,15 @@ export function onWslMoveFenceJournalChange(listener: (userDataPath: string) => 
 export function resolveWslMoveFence(userDataPath: string): WslMoveFenceState {
   return withWslDriveUncConversions(wslMoveFenceFromCutovers(scanWslMoveCutovers(userDataPath)), [
     ...listWslDriveUncConversions(userDataPath),
-    // A worktree moving out of the distro holds its project the same way until saved state follows.
+    // Worktrees moving out of the distro hold their project the same way until saved state follows.
     ...listDistroWorktreeMoves(userDataPath)
-      .filter(({ phase }) => phase !== 'profile-rewritten')
-      .map(({ distro, repoId, oldPath }) => ({
+      .filter((move) => !isDistroWorktreeMoveSettled(move))
+      .map(({ distro, worktrees }) => ({
         phase: 'prepared' as const,
         distro,
-        repoIds: [repoId],
+        repoIds: worktrees.map(({ repoId }) => repoId),
         folderWorkspaceIds: [],
-        rootPaths: [oldPath]
+        rootPaths: worktrees.map(({ oldPath }) => oldPath)
       }))
   ])
 }

@@ -3,6 +3,7 @@
  * again on the Windows drive by Git for Windows. Checked only; nothing is moved. Desktop-only IPC.
  */
 
+import type { WslDriveProjectBlocker } from './wsl-drive-project-types'
 import type { WslMoveBlocker } from './wsl-move-driver-types'
 
 /** Why a worktree stays where it is. Paths are relative to it unless said otherwise. */
@@ -64,6 +65,8 @@ export type DistroWorktreeChat = {
   /** The worktree folder as the distro names it. */
   path: string
   name: string | null
+  /** Open ones have to be closed before the move. */
+  isOpen: boolean
 }
 
 /** `chats` is null when the saved chats couldn't be read. */
@@ -73,36 +76,36 @@ export type DistroWorktreeMovePlan =
       distro: string
       worktrees: DistroWorktreeMoveCheck[]
       chats: DistroWorktreeChat[] | null
+      /** Other checkouts Orca knows inside one of these folders; they stay there. */
+      nestedCheckouts: string[]
     }
   /** The distro isn't running, or may not be; it is never started for this. */
   | { outcome: 'distro-stopped' | 'distro-unverifiable'; distro: string }
   | { outcome: 'windows-git-missing' }
   /** The project's worktree records couldn't all be read, so nothing is known. */
   | { outcome: 'records-unreadable' }
-  /** Not a WSL-runtime project with this repo on a Windows drive. */
+  /** Not a WSL-runtime project with its repos on a Windows drive. */
   | { outcome: 'not-applicable' }
 
 /** What the user confirmed, as the check reported it. */
 export type DistroWorktreeMoveRequest = {
   projectId: string
-  repoId: string
+  /** Every worktree the project has in the distro: they move together or not at all. */
   worktrees: { path: string; branch: string | null; commit: string; targetPath: string }[]
+  /** Also writes Git for Windows' `core.autocrlf` into the repos, as the switch without a move does. */
+  alignLineEndings: boolean
 }
 
 /** What became of one confirmed worktree; the old folder and its files stay in every case. */
-export type DistroWorktreeMoveOutcome =
-  /** The new folder is complete; saved state still names the old one. */
-  | { outcome: 'checked-out'; migrationId: string }
-  /** The worktree is no longer as confirmed, or can't move any more; nothing changed. */
-  | { outcome: 'changed'; check: DistroWorktreeMoveCheck }
-  /** Git refused, and the old folder has its branch again. */
-  | { outcome: 'put-back'; detail: string }
-  /** Someone changed a folder meanwhile, so Orca left both as they are. */
-  | { outcome: 'left'; detail: string }
-
 export type MovedDistroWorktreeOutcome = { path: string } & (
-  | DistroWorktreeMoveOutcome
-  | { outcome: 'unsettled'; detail: string }
+  | { outcome: 'checked-out' }
+  /** No longer as confirmed, or can't move any more, so none of them moved. */
+  | { outcome: 'changed'; check: DistroWorktreeMoveCheck }
+  /**
+   * `put-back`: the old folder has its branch again. `left`: someone changed a folder meanwhile, so
+   * Orca left both as they are. `detail` is why, on the worktree that stopped the move.
+   */
+  | { outcome: 'put-back' | 'left'; detail: string | null }
 )
 
 export type DistroWorktreeMoveResult =
@@ -110,14 +113,16 @@ export type DistroWorktreeMoveResult =
   /** An earlier move waits for the next start. */
   | { outcome: 'move-pending' }
   | { outcome: 'changed'; worktrees: DistroWorktreeMoveCheck[] }
+  /** Git for Windows couldn't take the project over even with these worktrees moved. */
+  | { outcome: 'project-blocked'; blockers: WslDriveProjectBlocker[] }
   /** An agent runs or sleeps there, or a chat is open: it could not go on in another folder. */
   | { outcome: 'agents-open'; openChats: string[] }
   /** Orca saved different data under the old and the new folder. */
   | { outcome: 'saved-data-conflict'; detail: string }
   | { outcome: 'terminals-blocked'; blockers: WslMoveBlocker[] }
   | { outcome: 'pause-failed'; detail: string }
-  | {
-      /** `restarting`: at least one moved, or waits for a startup to settle it. */
-      outcome: 'restarting' | 'not-moved'
-      worktrees: MovedDistroWorktreeOutcome[]
-    }
+  /** All moved. */
+  | { outcome: 'restarting' }
+  /** Git couldn't go on or back; the next startup settles it. */
+  | { outcome: 'restarting-unsettled'; detail: string }
+  | { outcome: 'not-moved'; worktrees: MovedDistroWorktreeOutcome[] }

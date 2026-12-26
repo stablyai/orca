@@ -14,12 +14,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Project } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { checkWorktreeFolder } from '../../../git/worktrees/removal/worktree-git-file-link'
 import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
-import { moveBranchToTarget } from './distro-worktree-move-git'
 import { checkDistroWorktrees, planDistroWorktreeMoves } from './distro-worktree-move-plan'
 import { findCheckoutProblem, parseIndexEntries } from './windows-checkout-fit'
 
@@ -265,12 +266,14 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
 
   describe('in the plan', () => {
     let taken: string[]
+    let saved: PersistedState
     let planDeps: Parameters<typeof planDistroWorktreeMoves>[0]
-    const plan = () => planDistroWorktreeMoves(planDeps, { projectId: 'p', repoId: 'r' })
+    const plan = () => planDistroWorktreeMoves(planDeps, 'p')
 
     beforeEach(async () => {
       await git(['worktree', 'add', '-q', '-b', 'two', join(root, 'other', 'feat')], repo)
       taken = []
+      saved = getDefaultPersistedState('/home/me')
       // The catalog names a drive folder; both Gits run in the fixture's.
       const drive = 'C:\\app'
       planDeps = {
@@ -295,32 +298,67 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
         readWorktreeRecords: () => readWorktreeLinks(join(repo, '.git', 'worktrees')),
         newWorktreePath: (_repo, name) => `C:\\orca\\app\\${name}`,
         isTaken: async (_repo, path) => taken.includes(path),
-        listChats: async () => []
+        listChats: async () => [],
+        readProfileState: async () => saved
       }
     })
 
     it('names the chats saved for its worktrees, in any spelling of the share', async () => {
       const share = (host: string, path: string) => `${host}${path.replaceAll('/', '\\')}`
+      const chat = (sessionId: string, id: string) => ({ sessionId, workspaceId: id, name: null })
+      const id = `r::${share('\\\\wsl.localhost\\Ubuntu', worktree)}`
       planDeps.listChats = async () => [
-        { workspaceId: `r::${share('\\\\wsl.localhost\\Ubuntu', worktree)}`, name: 'Fix login' },
-        { workspaceId: `r::${share('\\\\wsl$\\ubuntu', worktree)}`, name: null },
-        { workspaceId: `r::${share('\\\\wsl.localhost\\Debian', worktree)}`, name: 'other distro' },
-        {
-          workspaceId: `other::${share('\\\\wsl.localhost\\Ubuntu', worktree)}`,
-          name: 'other repo'
-        },
-        { workspaceId: 'r::C:\\app', name: 'main checkout' }
+        { ...chat('open', id), name: 'Fix login' },
+        chat('closed', `r::${share('\\\\wsl$\\ubuntu', worktree)}`),
+        chat('other distro', `r::${share('\\\\wsl.localhost\\Debian', worktree)}`),
+        chat('other repo', `other::${share('\\\\wsl.localhost\\Ubuntu', worktree)}`),
+        chat('main checkout', 'r::C:\\app')
       ]
-      expect(await plan()).toMatchObject({
-        chats: [
-          { path: worktree, name: 'Fix login' },
-          { path: worktree, name: null }
+      saved.workspaceSession.unifiedTabs = {
+        [id]: [
+          {
+            id: 'tab',
+            entityId: 'open',
+            groupId: 'g',
+            worktreeId: id,
+            contentType: 'agent-session',
+            label: '',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 0
+          }
         ]
-      })
+      }
+      const result = await plan()
+      expect(result.outcome === 'checked' && result.chats).toEqual([
+        { path: worktree, name: 'Fix login', isOpen: true },
+        { path: worktree, name: null, isOpen: false }
+      ])
       planDeps.listChats = async () => {
         throw new Error('locked')
       }
       expect(await plan()).toMatchObject({ outcome: 'checked', chats: null })
+    })
+
+    it('names other checkouts Orca knows inside a folder', async () => {
+      const share = (path: string) => `\\\\wsl.localhost\\Ubuntu${path.replaceAll('/', '\\')}`
+      saved.repos = [`${worktree}/vendor/lib`, `${worktree}-2`].map((path) => ({
+        ...folder,
+        id: path,
+        path: share(path)
+      }))
+      expect(await plan()).toMatchObject({ nestedCheckouts: [`${worktree}/vendor/lib`] })
+    })
+
+    it('checks every repo of the project, each for a folder of its own', async () => {
+      planDeps.getProjects = () => [{ ...project, sourceRepoIds: ['r', 'r2'] }]
+      planDeps.getRepos = () => ['r', 'r2'].map((id) => ({ ...folder, id, path: 'C:\\app' }))
+      const result = await plan()
+      expect(
+        result.outcome === 'checked' &&
+          new Set(result.worktrees.map((entry) => entry.canMove && entry.targetPath)).size
+      ).toBe(4)
     })
 
     it('leaves out a worktree the distro reaches on a Windows drive', async () => {
@@ -383,8 +421,8 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
 
     it('checks one worktree again for the folder it was confirmed with', async () => {
       const again = async (targetPath: string) => {
-        const only = new Map([[worktree, targetPath]])
-        const result = await checkDistroWorktrees(planDeps, { projectId: 'p', repoId: 'r' }, only)
+        const confirmed = new Map([[worktree, targetPath]])
+        const result = await checkDistroWorktrees(planDeps, 'p', confirmed, worktree)
         return result.outcome === 'checked' ? result : null
       }
       const second = 'C:\\orca\\app\\feat-2'
@@ -403,21 +441,6 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
       expect((await again('C:\\elsewhere\\feat'))?.worktrees).toMatchObject([
         { check: { blocker: { kind: 'no-free-folder' } } }
       ])
-    })
-
-    it('no longer lists the old folder of a worktree that moved', async () => {
-      const move = {
-        repoPath: repo,
-        entry: join(repo, '.git', 'worktrees', 'feat'),
-        targetPath: join(root, 'windows', 'feat'),
-        branch: 'refs/heads/feat',
-        commit: (await git(['rev-parse', 'HEAD'], worktree)).trim()
-      }
-      await moveBranchToTarget(git, move)
-      const result = await plan()
-      const paths = result.outcome === 'checked' ? result.worktrees.map(({ path }) => path) : []
-      expect(paths).not.toContain(worktree)
-      expect(paths.length).toBeGreaterThan(0)
     })
 
     it.each(['stopped', 'unverifiable'] as const)(

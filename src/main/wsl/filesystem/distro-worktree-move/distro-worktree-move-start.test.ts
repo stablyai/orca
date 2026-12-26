@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { DistroWorktreeMoveCheck } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import type { WslDriveProjectBlocker } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import {
   repo,
   terminalTab,
@@ -21,7 +22,7 @@ import {
 vi.mock('./distro-worktree-move-git')
 vi.mock('./distro-worktree-move-plan')
 const moveBranch = vi.mocked(branchMove.moveBranchToTarget)
-const recover = vi.mocked(branchMove.recoverBranchMove)
+const putBack = vi.mocked(branchMove.putBranchBack)
 
 type Movable = Extract<DistroWorktreeMoveCheck, { canMove: true }>
 const movable = (name: string): Movable => ({
@@ -47,11 +48,16 @@ const agentRecord = (worktreeId: string) => ({
 let userDataPath: string
 let saved: PersistedState
 let checks: DistroWorktreeMoveCheck[]
+let blockers: WslDriveProjectBlocker[]
 let order: string[]
 let deps: DistroWorktreeMoveStartDeps
 
 const start = (names = ['one', 'two']) =>
-  startDistroWorktreeMove(deps, { projectId: 'p', repoId: 'r', worktrees: names.map(movable) })
+  startDistroWorktreeMove(deps, {
+    projectId: 'p',
+    worktrees: names.map(movable),
+    alignLineEndings: false
+  })
 const phases = () => listDistroWorktreeMoves(userDataPath).map(({ phase }) => phase)
 
 beforeEach(() => {
@@ -63,24 +69,35 @@ beforeEach(() => {
     worktreeMeta: { [idOf('one')]: worktreeMeta('one'), [idOf('two')]: worktreeMeta('two') }
   }
   checks = [movable('one'), movable('two')]
+  blockers = [
+    { kind: 'wsl-authored-worktrees', repoId: 'r', paths: ['/home/dev/one', '/home/dev/two'] }
+  ]
   order = []
-  vi.mocked(plan.checkDistroWorktrees).mockImplementation(async (_deps, _request, only) => ({
-    outcome: 'checked',
-    distro: 'Ubuntu',
-    repoPath: 'C:\\app',
-    recordedPaths: ['/home/dev/one', '/home/dev/two', '/home/dev/three'],
-    worktrees: checks
-      .filter(({ path }) => only?.has(path))
-      .map((check) => ({ entry: `C:\\app\\.git\\worktrees${check.path}`, check }))
-  }))
+  vi.mocked(plan.checkDistroWorktrees).mockImplementation(
+    async (_deps, _project, _confirmed, only) => ({
+      outcome: 'checked',
+      distro: 'Ubuntu',
+      recordedPaths: ['/home/dev/one', '/home/dev/two', '/home/dev/drive-made'],
+      worktrees: checks
+        .filter(({ path }) => !only || only === path)
+        .map((check) => ({
+          repoId: 'r',
+          repoPath: 'C:\\app',
+          entry: `C:\\app\\.git\\worktrees${check.path}`,
+          check
+        }))
+    })
+  )
   moveBranch.mockImplementation(async (_git, { branch }) => void order.push(`move ${branch}`))
-  recover.mockResolvedValue('put-back')
+  putBack.mockResolvedValue('put-back')
   deps = {
     userDataPath,
     profileId: 'p1',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the checks and Git steps that use it are mocked.
     plan: { runWindowsGit: vi.fn() } as unknown as DistroWorktreeMoveStartDeps['plan'],
     inDistro: (_distro, path) => path.replace('C:', '/mnt/c').replaceAll('\\', '/'),
+    previewProject: async () => ({ projectId: 'p', distro: 'Ubuntu', repos: [], blockers }),
+    alignLineEndings: vi.fn(async () => void order.push('line endings')),
     readProfileState: async () => saved,
     hasAgentTerminal: async () => false,
     pause: vi.fn(async () => {
@@ -97,20 +114,30 @@ afterEach(() => {
 })
 
 it('sleeps the terminals of both, then moves both, then restarts once', async () => {
-  expect(await start()).toMatchObject({
-    outcome: 'restarting',
-    worktrees: [{ outcome: 'checked-out' }, { outcome: 'checked-out' }]
-  })
+  expect(await start()).toEqual({ outcome: 'restarting' })
   expect(order).toEqual(['sleep', 'move refs/heads/one', 'move refs/heads/two', 'restart'])
   const [scope] = vi.mocked(deps.pause).mock.calls[0] ?? []
   expect(scope?.workspaceIds).toEqual([idOf('one'), idOf('two')])
-  const moves = listDistroWorktreeMoves(userDataPath)
-  expect(moves.find(({ oldPath }) => oldPath === '/home/dev/one')).toMatchObject({
-    targetInDistro: '/mnt/c/orca/app/one',
-    stayed: ['/home/dev/two', '/home/dev/three'],
-    onlyInOldFolder: { names: ['.env'], total: 1 }
-  })
+  expect(listDistroWorktreeMoves(userDataPath)).toMatchObject([
+    {
+      worktrees: [
+        {
+          oldPath: '/home/dev/one',
+          targetInDistro: '/mnt/c/orca/app/one',
+          onlyInOldFolder: { names: ['.env'], total: 1 }
+        },
+        { oldPath: '/home/dev/two' }
+      ],
+      stayed: ['/home/dev/drive-made']
+    }
+  ])
   expect(await start()).toEqual({ outcome: 'move-pending' })
+})
+
+it('writes line endings only when asked, and only once all moved', async () => {
+  const worktrees = ['one', 'two'].map(movable)
+  await startDistroWorktreeMove(deps, { projectId: 'p', worktrees, alignLineEndings: true })
+  expect(order.slice(-3)).toEqual(['move refs/heads/two', 'line endings', 'restart'])
 })
 
 it('lets only one of two clicks at the same time move anything', async () => {
@@ -150,6 +177,20 @@ it.each<[string, () => void, string]>([
     },
     'agents-open'
   ],
+  [
+    'the project has another worktree in the distro than confirmed',
+    () => checks.push(movable('three')),
+    'changed'
+  ],
+  [
+    'WSL Git made another worktree that stays',
+    () => {
+      blockers = [
+        { kind: 'wsl-authored-worktrees', repoId: 'r', paths: ['/home/dev/one', '/mnt/c/x'] }
+      ]
+    },
+    'project-blocked'
+  ],
   ['an agent runs in a terminal', () => (deps.hasAgentTerminal = async () => true), 'agents-open']
 ])('touches no terminal and no folder when %s', async (_name, change, outcome) => {
   change()
@@ -183,9 +224,12 @@ it('changes and restarts nothing when the last check breaks off', async () => {
   vi.mocked(plan.checkDistroWorktrees)
     .mockImplementationOnce(check)
     .mockRejectedValue(new Error('drive missing'))
-  expect(await start(['one'])).toMatchObject({
+  expect(await start()).toMatchObject({
     outcome: 'not-moved',
-    worktrees: [{ outcome: 'changed', check: { blocker: { kind: 'check-failed' } } }]
+    worktrees: [
+      { outcome: 'changed', check: { blocker: { kind: 'check-failed' } } },
+      { outcome: 'put-back', detail: null }
+    ]
   })
   expect(order).toEqual(['sleep'])
   expect(phases()).toEqual([])
@@ -201,27 +245,17 @@ it('moves nothing when Sleep left an agent to resume', async () => {
   expect(order).toEqual([])
 })
 
-it('goes on with the next worktree when one goes back', async () => {
-  moveBranch.mockRejectedValueOnce(new Error('disk full'))
-  expect(await start()).toMatchObject({
-    outcome: 'restarting',
-    worktrees: [{ outcome: 'put-back' }, { outcome: 'checked-out' }]
-  })
-})
-
-it('does not restart when nothing moved', async () => {
+it('does not restart when they went back', async () => {
   moveBranch.mockRejectedValue(new Error('disk full'))
   expect(await start()).toMatchObject({ outcome: 'not-moved' })
   expect(order).toEqual(['sleep'])
 })
 
-it('restarts, and starts no other move, when only a startup can settle one', async () => {
+it('restarts, and starts no other move, when only a startup can settle it', async () => {
   moveBranch.mockRejectedValue(new Error('git died'))
-  recover.mockRejectedValue(new Error('drive missing'))
-  expect(await start()).toEqual({
-    outcome: 'restarting',
-    worktrees: [{ path: '/home/dev/one', outcome: 'unsettled', detail: 'drive missing' }]
-  })
-  expect(moveBranch).toHaveBeenCalledTimes(1)
+  putBack.mockRejectedValue(new Error('drive missing'))
+  expect(await start()).toEqual({ outcome: 'restarting-unsettled', detail: 'drive missing' })
+  expect(order).toEqual(['sleep', 'restart'])
   expect(phases()).toEqual(['prepared'])
+  expect(await start()).toEqual({ outcome: 'move-pending' })
 })

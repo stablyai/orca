@@ -1,6 +1,11 @@
-import { join } from 'node:path'
-import { readWorktreeLinks as readWorktreeAdminLinks } from '../../git/worktrees/removal/worktree-prune-guard'
+import { app } from 'electron'
+import { readWorktreeRecordsInUse } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-kept-records'
+
+export const readWorktreeRecords = (
+  commonDir: string
+): Promise<{ entry: string; link: string }[]> =>
+  readWorktreeRecordsInUse(app.getPath('userData'), commonDir)
 
 export async function readWorktreeLinks(commonDir: string): Promise<string[]> {
-  return (await readWorktreeAdminLinks(join(commonDir, 'worktrees'))).map(({ link }) => link)
+  return (await readWorktreeRecords(commonDir)).map(({ link }) => link)
 }

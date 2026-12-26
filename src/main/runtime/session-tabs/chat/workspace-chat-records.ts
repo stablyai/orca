@@ -56,7 +56,9 @@ export class WorkspaceChatRecords {
   }
 
   /** This computer's chats an agent holds a conversation for, also ones this build can't fully read. */
-  async listContinuable(): Promise<{ workspaceId: string; name: string | null }[]> {
+  async listContinuable(): Promise<
+    { sessionId: string; workspaceId: string; name: string | null }[]
+  > {
     const chats = this.host.hasSavedRecords()
       ? (await this.host.openRecords()).listConversations()
       : []
@@ -65,7 +67,8 @@ export class WorkspaceChatRecords {
         ({ location, neverStarted }) =>
           location.executionHostId === LOCAL_EXECUTION_HOST_ID && !neverStarted
       )
-      .map(({ location, conversationName }) => ({
+      .map(({ sessionId, location, conversationName }) => ({
+        sessionId,
         workspaceId: location.workspaceId,
         name: conversationName ?? null
       }))

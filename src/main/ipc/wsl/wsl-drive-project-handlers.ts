@@ -6,7 +6,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { registerWslDriveUncConversionHandlers } from './wsl-drive-unc-conversion-handlers'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { readWorktreeLinks } from './wsl-drive-worktree-links'
+import { readWorktreeLinks, readWorktreeRecords } from './wsl-drive-worktree-links'
 import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution-host/local-project-runtime-resolution'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
@@ -29,7 +29,7 @@ import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-veri
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
-import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
+import { distroWorktreeMovePlanDeps, readSavedProfileState } from './distro-worktree-move-wiring'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
 export function registerWslDriveProjectHandlers(
@@ -85,12 +85,10 @@ function registerWindowsTargetHandlers(
     return planDistroWorktreeMoves(
       {
         ...distroWorktreeMovePlanDeps(store, gatedDeps(store, 'windows-git')),
-        listChats: () => runtime.workspaceChatRecords.listContinuable()
+        listChats: () => runtime.workspaceChatRecords.listContinuable(),
+        readProfileState: () => readSavedProfileState(store)
       },
-      {
-        projectId: requireId('projectId' in request ? request.projectId : undefined),
-        repoId: requireId('repoId' in request ? request.repoId : undefined)
-      }
+      requireId('projectId' in request ? request.projectId : undefined)
     )
   })
   ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
@@ -174,6 +172,7 @@ function gatedDeps(store: Store, target: WslDriveProjectTarget): WslDriveProject
     runWindowsGit: async (args, cwd) =>
       (await gitExecFileAsync(args, { cwd, hostGit: true })).stdout,
     readWorktreeLinks,
+    readWorktreeRecords,
     driveMapsIntoWsl: (path) => isWslMappedDriveLastKnownInWsl(path.slice(0, 1))
   }
 }

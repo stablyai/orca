@@ -1,6 +1,6 @@
 /**
  * Before the profile loads: finishes the worktree moves that journaled themselves. Git is settled
- * first, then the profile and the other stores follow the branch to its new folder.
+ * first, then the profile and the other stores follow the branches to their new folders.
  */
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { getHistoryRoot, listWslHistoryRoots } from '../../../pty/history/terminal-history-paths'
@@ -8,7 +8,6 @@ import { journalDomainDatabasePath } from '../../../native-chat/agent-session-jo
 import { orchestrationDbFile } from '../../../runtime/orchestration/db/orchestration-db-file'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { commitSavedStateRekey } from '../saved-state-rekey-commit'
-import { WslDriveUncKeyCollisionError } from '../wsl-drive-unc-identity-rewrite'
 import {
   runRekeyStores,
   wslDriveUncConversionStores,
@@ -17,11 +16,10 @@ import {
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import {
   listDistroWorktreeMoves,
-  removeDistroWorktreeMove,
   writeDistroWorktreeMove,
   type DistroWorktreeMove
 } from './distro-worktree-move-journal'
-import { rekeyDistroWorktree } from './distro-worktree-move-rekey'
+import { rekeyDistroWorktrees, type DistroWorktreesRekey } from './distro-worktree-move-rekey'
 import { settleDistroWorktreeMoves } from './distro-worktree-move-run'
 import { isDistroWorktreeMoveComplete } from './distro-worktree-move-window-stores'
 
@@ -62,7 +60,11 @@ export async function finishDistroWorktreeMoves(
 ): Promise<void> {
   await settleDistroWorktreeMoves(deps, deps.profileId)
   for (const move of listDistroWorktreeMoves(deps.userDataPath)) {
-    if (move.profileId !== deps.profileId || move.phase === 'prepared') {
+    if (
+      move.profileId !== deps.profileId ||
+      move.phase === 'prepared' ||
+      move.phase === 'finished'
+    ) {
       continue
     }
     deps.onProgress?.()
@@ -84,27 +86,17 @@ async function followBranch(
     writeDistroWorktreeMove(deps.userDataPath, move)
   }
   if (move.phase === 'checked-out') {
-    let { stayed } = move
-    try {
-      commitSavedStateRekey(
-        deps,
-        (saved) => {
-          const rekeyed = rekeyDistroWorktree(saved, move)
-          stayed = rekeyed.stayed
-          return rekeyed
-        },
-        // The window's stores follow later, by the same folders.
-        (ids) => update({ stayed, worktreeIds: [...new Map([...move.worktreeIds, ...ids])] })
-      )
-    } catch (error) {
-      if (error instanceof WslDriveUncKeyCollisionError) {
-        // Someone used the new folder in an older build meanwhile: both keep what they have.
-        console.warn('[distro-worktree-move] Both folders have saved data:', errorMessage(error))
-        removeDistroWorktreeMove(deps.userDataPath, move.migrationId)
-        return
-      }
-      throw error
-    }
+    let rekeyed: DistroWorktreesRekey | null = null
+    commitSavedStateRekey(
+      deps,
+      (saved) => (rekeyed = rekeyDistroWorktrees(saved, move)),
+      // The window's stores follow later, by the same folders.
+      (ids) =>
+        update({
+          ...(rekeyed && { stayed: rekeyed.stayed, worktrees: rekeyed.worktrees }),
+          worktreeIds: [...new Map([...move.worktreeIds, ...ids])]
+        })
+    )
     update({ phase: 'profile-rewritten' })
   }
   const failed = await runRekeyStores(deps, move, (rewrittenStores) => update({ rewrittenStores }))
@@ -112,6 +104,6 @@ async function followBranch(
     throw new Error(`${failed.store}: ${failed.detail}`)
   }
   if (isDistroWorktreeMoveComplete(move)) {
-    removeDistroWorktreeMove(deps.userDataPath, move.migrationId)
+    update({ phase: 'finished' })
   }
 }
