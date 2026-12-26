@@ -108,6 +108,14 @@ export function consumeCodebuddySessionLine(state: CodebuddySessionParseState, l
     return
   }
 
+  if (record.type === 'credit-usage') {
+    const credit = finiteNonNegative(asRecord(record.providerData)?.credit)
+    if (credit !== undefined) {
+      accumulator.creditsSpent = credit
+    }
+    return
+  }
+
   if (record.type !== 'message') {
     return
   }
@@ -133,11 +141,28 @@ export function consumeCodebuddySessionLine(state: CodebuddySessionParseState, l
   }
   if (role === 'assistant') {
     addSessionText(accumulator, { role: 'assistant', text, timestamp: record.timestamp })
-    const model = extractString(asRecord(record.providerData)?.model)
+    const providerData = asRecord(record.providerData)
+    const model = extractString(providerData?.model)
     if (model) {
       accumulator.model = model
     }
+    const rawUsage = asRecord(providerData?.rawUsage)
+    const usage = asRecord(record.usage)
+    const responseTokens =
+      finiteNonNegative(rawUsage?.total_tokens) ?? finiteNonNegative(usage?.totalTokens)
+    if (responseTokens !== undefined) {
+      accumulator.totalTokens += responseTokens
+      accumulator.lastResponseTokens = responseTokens
+    }
+    const credit = finiteNonNegative(rawUsage?.credit) ?? finiteNonNegative(providerData?.credit)
+    if (credit !== undefined) {
+      accumulator.creditsSpent = credit
+    }
   }
+}
+
+function finiteNonNegative(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
 export function finalizeCodebuddySessionParseState(

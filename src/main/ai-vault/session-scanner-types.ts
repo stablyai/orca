@@ -212,6 +212,8 @@ export type SessionAccumulator = {
   modifiedAt: string
   messageCount: number
   totalTokens: number
+  creditsSpent?: number
+  lastResponseTokens?: number
   previewMessages: AiVaultSessionPreviewMessage[]
   // The earliest retained preview is no longer the opening turn.
   previewMessagesTruncated: boolean

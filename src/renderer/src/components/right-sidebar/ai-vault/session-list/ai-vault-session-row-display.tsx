@@ -18,7 +18,7 @@ import {
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { SessionTime } from './ai-vault-session-time'
 import { aiVaultSessionMessageCountKnown } from '../../../../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { sessionModelLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
@@ -50,13 +50,33 @@ export function SessionMetadata({
   sourceHostLabel?: string
 }) {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const modelLabel = sessionModelLabel(session)
   const origin = antigravitySessionOrigin(session.filePath)
+  const creditsSpent = session.creditsSpent
+  const lastResponseTokens = session.lastResponseTokens
+  const hasUsage = creditsSpent !== undefined || lastResponseTokens !== undefined
   return (
     <div
       data-testid="ai-vault-session-metadata"
       className="mt-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-0.5 text-[11px] leading-4 text-muted-foreground"
     >
+      {hasUsage ? (
+        <div className="col-span-2 flex min-w-0 items-center gap-4 tabular-nums">
+          {creditsSpent !== undefined ? (
+            <span>
+              {`${t('auto.components.status.bar.tooltip.f21b2ba897', 'Credits')}: ${creditsSpent.toLocaleString(intlLocale, { maximumFractionDigits: 2 })}`}
+            </span>
+          ) : null}
+          {lastResponseTokens !== undefined ? (
+            <span>
+              {t('auto.components.stats.usage.overview.sections.tokenTotal', '{{tokens}} tokens', {
+                tokens: lastResponseTokens.toLocaleString(intlLocale)
+              })}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
         <AgentIcon agent={session.agent} size={14} />
       </span>

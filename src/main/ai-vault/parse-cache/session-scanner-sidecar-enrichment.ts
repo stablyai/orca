@@ -38,7 +38,9 @@ export function reuseUnchangedSidecarSession(
     previous.updatedAt === next.updatedAt &&
     previous.resumeCommand === next.resumeCommand &&
     previous.model === next.model &&
-    previous.totalTokens === next.totalTokens
+    previous.totalTokens === next.totalTokens &&
+    previous.creditsSpent === next.creditsSpent &&
+    previous.lastResponseTokens === next.lastResponseTokens
   ) {
     return previous
   }
@@ -50,7 +52,11 @@ export function reuseUnchangedSidecarSession(
     updatedAt: next.updatedAt,
     resumeCommand: next.resumeCommand,
     model: next.model,
-    totalTokens: next.totalTokens
+    totalTokens: next.totalTokens,
+    ...(next.creditsSpent !== undefined ? { creditsSpent: next.creditsSpent } : {}),
+    ...(next.lastResponseTokens !== undefined
+      ? { lastResponseTokens: next.lastResponseTokens }
+      : {})
   }
 }
 

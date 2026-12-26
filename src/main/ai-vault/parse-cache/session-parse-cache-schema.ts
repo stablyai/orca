@@ -32,6 +32,7 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   ['grok_query_unicode_rows_version', "rows.path GLOB '*[/\\]summary.json'"],
   ['pi_title_rows_version', `instr(rows.session, '"agent":"pi"') > 0`],
   ['codebuddy_title_rows_version', "rows.path GLOB '*[/\\].codebuddy[/\\]projects[/\\]*'"],
+  ['codebuddy_usage_rows_version', "rows.path GLOB '*[/\\].codebuddy[/\\]projects[/\\]*'"],
   [
     'claude_harness_title_rows_version',
     `instr(rows.session, '"agent":"claude"') > 0 AND instr(rows.session, '"title":"<') > 0`

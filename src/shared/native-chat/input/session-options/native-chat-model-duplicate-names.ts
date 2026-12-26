@@ -1,6 +1,10 @@
 import type { SessionOptionSelectChoice } from '../native-chat-session-options'
 
-/** Details distinguish catalog rows which share the same visible model name. */
+export function isNativeChatModelCreditMultiplier(description: string | undefined): boolean {
+  return /^x\d+(?:\.\d+)?\s+credits?$/i.test(description?.trim() ?? '')
+}
+
+/** Details distinguish catalog rows which share the same visible model name, and always show a credit multiplier. */
 export function nativeChatModelDuplicateNameDetails(
   rows: readonly SessionOptionSelectChoice[],
   name: (choice: SessionOptionSelectChoice) => string
@@ -12,7 +16,7 @@ export function nativeChatModelDuplicateNameDetails(
   }
   const details = new Map<string, string>()
   for (const row of rows) {
-    if ((counts.get(name(row)) ?? 0) > 1) {
+    if ((counts.get(name(row)) ?? 0) > 1 || isNativeChatModelCreditMultiplier(row.description)) {
       details.set(row.value, row.description?.trim() || row.value)
     }
   }

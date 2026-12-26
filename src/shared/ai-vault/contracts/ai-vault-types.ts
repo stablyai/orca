@@ -139,6 +139,10 @@ export type AiVaultSession = {
   modifiedAt: string
   messageCount: number
   totalTokens: number
+  /** Credits the session's latest completed response consumed (CodeBuddy). */
+  creditsSpent?: number
+  /** Tokens the session's latest completed response used, when the provider reports it per response. */
+  lastResponseTokens?: number
   previewMessages: AiVaultSessionPreviewMessage[]
   /** The preview is empty because nothing read it, not because the conversation has no messages. */
   previewMessagesUnread?: boolean
