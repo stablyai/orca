@@ -65,7 +65,7 @@ function createHarness() {
     [...(state.claudeSubagentRosterByPaneKey.get('pane') ?? [])]
       .filter(([, tracked]) => tracked.state === 'working')
       .map(([id]) => id)
-  return { transcriptPath, state, published, poller, send, working }
+  return { transcriptPath, state, published, poller, send, working, current: () => row }
 }
 
 it('retires a turn-limited background agent from its lead notification, not an earlier run', async () => {
@@ -107,5 +107,39 @@ it('keeps a restored agent working when a restart replays its earlier turn-limit
   await poller.poll('pane')
   expect(working()).toEqual([AGENT])
   expect(published).toHaveLength(0)
+  poller.clearAll()
+})
+
+it('marks only a shell whose end it can read as watched, and settles the row when that shell is killed', async () => {
+  const { transcriptPath, published, poller, send, current } = createHarness()
+  send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'serve it' })
+  send('2026-12-07T10:19:06.000Z', {
+    hook_event_name: 'Stop',
+    background_tasks: [{ type: 'shell', status: 'running', command: 'pnpm dev' }]
+  })
+  expect(current()?.payload).toMatchObject({ state: 'working', workingMode: 'monitoring' })
+  expect(current()?.payload.mainAgent?.shellEndWatched).toBeUndefined()
+
+  send('2026-12-07T10:19:07.000Z', {
+    hook_event_name: 'Stop',
+    background_tasks: [{ id: 'b1', type: 'shell', status: 'running', command: 'pnpm dev' }]
+  })
+  expect(current()?.payload.mainAgent?.shellEndWatched).toBe(true)
+
+  appendFileSync(
+    transcriptPath,
+    `${JSON.stringify({
+      type: 'queue-operation',
+      operation: 'enqueue',
+      timestamp: '2026-12-07T13:19:08.000Z',
+      sessionId: SESSION,
+      content:
+        '<task-notification>\n<task-id>b1</task-id>\n<status>killed</status>\n<summary>Background command was stopped</summary>\n</task-notification>'
+    })}\n`
+  )
+  await poller.poll('pane')
+  expect(published).toHaveLength(1)
+  expect(published[0].payload.state).toBe('done')
+  expect(published[0].payload.mainAgent?.shellEndWatched).toBeUndefined()
   poller.clearAll()
 })

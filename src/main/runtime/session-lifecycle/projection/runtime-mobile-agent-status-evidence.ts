@@ -1,5 +1,5 @@
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { isLeadDoneUnderMonitoring } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
+import { isClaudeLeadAwaitingWatchedShell } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { foldMainAgentWithRowChildWork } from '../../../../shared/agent-hook-listener/state/agent-hook-row-child-work-fold'
 
@@ -22,7 +22,8 @@ export function workingHookOwnsIdleTitleInterval(
     status.state === 'working' &&
     pty?.lastAgentStatus === 'idle' &&
     !terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle) &&
-    (isLeadDoneUnderMonitoring(status) ||
+    ((isClaudeLeadAwaitingWatchedShell(status) &&
+      observedAt > (pty.providerGenerationResetAtEpochMs ?? 0)) ||
       ((codexHookReportsRunningTurn(status, observedAt, pty) ||
         observedAt >
           Math.max(

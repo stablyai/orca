@@ -3,7 +3,7 @@ import {
   agentStatusEvidenceObservedAt,
   isAgentStatusFresh
 } from '../contracts/agent-status-freshness'
-import { isLeadDoneUnderMonitoring } from '../lifecycle/agent-lead-status-fold'
+import { isClaudeLeadAwaitingWatchedShell } from '../lifecycle/agent-lead-status-fold'
 import type { AgentStatusEntry, AgentStatusState } from '../contracts/agent-status-types'
 
 /** Row states: the hook-reported statuses plus the two Orca derives when an entry goes stale. */
@@ -44,7 +44,7 @@ export function agentRowStateDecaysAfter(
   return canDecay &&
     entry.restoredUnconfirmed !== true &&
     entry.structuredHostOwned !== true &&
-    !isLeadDoneUnderMonitoring(entry)
+    !isClaudeLeadAwaitingWatchedShell(entry)
     ? agentStatusEvidenceObservedAt(entry) + AGENT_STATUS_STALE_AFTER_MS
     : undefined
 }

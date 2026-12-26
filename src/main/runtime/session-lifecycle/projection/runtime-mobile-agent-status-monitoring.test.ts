@@ -80,15 +80,32 @@ const restingClaudeTitle: RuntimePtyWorktreeRecord = {
   waitBlockedAt: null
 }
 
-it('keeps a turn held only by background shells live after hours without hooks', () => {
-  const monitoring = hookRow({
-    workingMode: 'monitoring',
-    mainAgent: { state: 'done', stateStartedAt: now - 3 * hour }
-  })
+const monitoring = hookRow({
+  workingMode: 'monitoring',
+  mainAgent: { state: 'done', shellEndWatched: true, stateStartedAt: now - 3 * hour }
+})
+
+it('keeps a turn held by a watched background shell live after hours without hooks', () => {
   const { live } = selectRuntimeHookAgentRowForPane([monitoring])
   const shown = resolveRuntimeHookLiveAgentRow(live, restingClaudeTitle, false)
   expect(shown?.payload.state).toBe('working')
   expect(shown?.payload.workingMode).toBe('monitoring')
+})
+
+it.each<[string, Partial<AgentStatusIpcPayload>]>([
+  ['another agent', { agentType: 'antigravity' }],
+  ['work nothing watches', { mainAgent: { state: 'done', stateStartedAt: now - 3 * hour } }],
+  ['a restored row', { restoredUnconfirmed: true }]
+])('still bounds a silent monitoring row of %s', (_case, overrides) => {
+  const row = selectRuntimeHookAgentRowForPane([{ ...monitoring, ...overrides }])
+  expect(row.live).toBeNull()
+  expect(row.agentIsLive).toBe(false)
+})
+
+it('does not hand a replaced process the monitoring row of the one before it', () => {
+  const { live } = selectRuntimeHookAgentRowForPane([monitoring])
+  const replaced = { ...restingClaudeTitle, providerGenerationResetAtEpochMs: now - hour }
+  expect(resolveRuntimeHookLiveAgentRow(live, replaced, false)).toBeNull()
 })
 
 it('still lets a silent foreground turn fall back to the title', () => {

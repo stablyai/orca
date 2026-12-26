@@ -69,6 +69,8 @@ export function buildClaudeStatusPayload(
             .get(paneKey)
             ?.flatMap(({ command }) => command ?? [])
         : undefined,
-    mainAgent: mainAgentRecord ? claudeMainAgentStatusForPayload(mainAgentRecord) : undefined
+    mainAgent: mainAgentRecord
+      ? claudeMainAgentStatusForPayload(state, paneKey, mainAgentRecord)
+      : undefined
   })
 }

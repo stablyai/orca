@@ -17,10 +17,11 @@ function entry(overrides: Partial<AgentStatusEntry>): AgentStatusEntry {
   }
 }
 
-it('shows a turn held only by background shells as working, however long it is quiet', () => {
+it('shows a turn held by a watched background shell as working, however long it is quiet', () => {
   const monitoring = entry({
+    agentType: 'claude',
     workingMode: 'monitoring',
-    mainAgent: { state: 'done', stateStartedAt: now - 3 * hour }
+    mainAgent: { state: 'done', shellEndWatched: true, stateStartedAt: now - 3 * hour }
   })
   expect(resolveAgentRowState(monitoring, now, true)).toBe('working')
   expect(agentRowStateDecaysAfter(monitoring)).toBeUndefined()

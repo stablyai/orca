@@ -8,10 +8,7 @@ import {
   claudeRosterHasRuntimeWorkingSubagent,
   stopClaudeSubagent
 } from '../lifecycle/claude-subagent-roster'
-import {
-  claudeIdlePaneAwaitsShellEnd,
-  retireEndedClaudeShells
-} from '../background-tasks/claude-ended-shell-notices'
+import { retireEndedClaudeShells } from '../background-tasks/claude-ended-shell-notices'
 import { stopOwingClaudeAgentTaskNotification } from '../background-tasks/claude-owed-task-notifications'
 import type { HookListenerState } from '../../../listener-state'
 import type { ParsedAgentStatusPayload } from '../../../../agent-status/contracts/agent-status-types'
@@ -20,7 +17,10 @@ import {
   buildClaudeCachedLeadStatusPayload,
   normalizeClaudeSubagentLifecycleEvent
 } from '../lifecycle/claude-lifecycle-events'
-import { clearClaudePendingWaitForAgent } from '../lifecycle/claude-roster-state'
+import {
+  claudeIdlePaneAwaitsShellEnd,
+  clearClaudePendingWaitForAgent
+} from '../lifecycle/claude-roster-state'
 import { claudeRowHasUnlistedLiveWork } from '../lifecycle/claude-pane-hold-evidence'
 import {
   createClaudeTranscriptCursor,

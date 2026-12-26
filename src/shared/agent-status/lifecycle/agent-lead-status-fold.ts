@@ -1,6 +1,6 @@
 import type { AgentChildWorkLiveness } from '../child-work/agent-status-child-work-liveness'
 import type { AgentMainAgentStatus } from './main-agent-status'
-import type { AgentStatusState, AgentWorkingMode } from '../contracts/agent-status-types'
+import type { AgentStatusState, AgentType, AgentWorkingMode } from '../contracts/agent-status-types'
 
 export type AgentLeadStatusFoldInput = {
   /** Lead state wins except human-waiting children outrank working. */
@@ -70,6 +70,22 @@ export function isLeadDoneUnderMonitoring(row: {
     row.workingMode === 'monitoring' &&
     row.mainAgent?.state === 'done' &&
     row.claudeTaskWakeupPending === undefined
+  )
+}
+
+/** Silence is expected, not staleness: Claude sends no hook while it waits, and its host watches for that shell's end. */
+export function isClaudeLeadAwaitingWatchedShell(row: {
+  state?: AgentStatusState
+  agentType?: AgentType | null
+  workingMode?: AgentWorkingMode
+  mainAgent?: Pick<AgentMainAgentStatus, 'state' | 'shellEndWatched'>
+  restoredUnconfirmed?: boolean
+}): boolean {
+  return (
+    row.agentType === 'claude' &&
+    row.restoredUnconfirmed !== true &&
+    row.mainAgent?.shellEndWatched === true &&
+    isLeadDoneUnderMonitoring(row)
   )
 }
 

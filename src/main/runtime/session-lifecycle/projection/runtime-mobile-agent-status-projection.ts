@@ -9,7 +9,7 @@ import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusAuthorityObservedAt
 } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { isLeadDoneUnderMonitoring } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
+import { isClaudeLeadAwaitingWatchedShell } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
@@ -200,7 +200,7 @@ export function selectRuntimeHookAgentRowForPane(
       (entry.providerSessionOnly !== true ||
         (entry.agentType === 'pi' && entry.providerSession != null)) &&
       (entry.paneSleep ||
-        isLeadDoneUnderMonitoring(entry) ||
+        isClaudeLeadAwaitingWatchedShell(entry) ||
         (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter) &&
       (!agent || entry.receivedAt > agent.receivedAt)
     ) {
@@ -217,7 +217,7 @@ export function selectRuntimeHookAgentRowForPane(
       // Restored rows cannot prove liveness because the turn may have ended while offline (#12346).
       entry.restoredUnconfirmed !== true &&
       (entry.paneSleep ||
-        isLeadDoneUnderMonitoring(entry) ||
+        isClaudeLeadAwaitingWatchedShell(entry) ||
         (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter) &&
       (!live || entry.receivedAt > live.receivedAt)
     ) {
