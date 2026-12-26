@@ -26,12 +26,16 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
+import { settleRestartSelection } from './structured-agent-session-input-readiness'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import {
+  handOverQueuedCard,
+  handOverSteersAheadOfSend
+} from './structured-agent-session-queued-steer-ahead'
 import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
@@ -102,7 +106,9 @@ type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string 
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string },
+  /** Binds this send to an account in the same step that checks it, or says why not. */
+  bindAccount?: (row: QueuedMessageRow) => Promise<string | undefined>
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId, expectedBodyFingerprint } = fields
   const operationId = envelope.clientOperationId
@@ -151,9 +157,11 @@ export async function sendQueuedStructuredAgentMessage(
       // A returned card's Retry follows the staged switch, as its dispatch below does.
       const staged = row.state === 'returned' && record?.stagedTargetSelection
       const sent = staged ? { ...row, targetSelection: staged } : row
-      const limited = queuedCardLeavesProvider(context, record, sent)
-        ? null
-        : await usageLimitRefusal(context, ctx, record)
+      // The chat's own limit says nothing about another account.
+      const limited =
+        bindAccount || queuedCardLeavesProvider(context, record, sent)
+          ? null
+          : await usageLimitRefusal(context, ctx, record)
       if (limited) {
         return limited
       }
@@ -181,24 +189,27 @@ export async function sendQueuedStructuredAgentMessage(
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
         }
       }
+      const unbound = await bindAccount?.(row)
+      if (unbound) {
+        return invalid(unbound)
+      }
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        await ctx.journal.appendSubmission(
-          {
-            clientMessageId: operationId,
-            origin: 'client',
-            payloadFingerprint: row.fingerprint,
-            body: row.body,
-            ...(prepared.options ? { options: prepared.options } : {}),
-            ...(prepared.targetSelection ? { targetSelection: prepared.targetSelection } : {}),
-            fence: ctx.fence,
-            handoverRecorded: true
-          },
-          { messageId, expect: row.state, ...(owed && { owed }) },
-          ctx.operationReceipt,
-          () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
-        )
+        // A card about to be refused below sends nothing ahead of it.
+        if (!owed || owed() === 'owed') {
+          await handOverSteersAheadOfSend(context, ctx, record, work, row)
+        }
+        await handOverQueuedCard(context, ctx, row, {
+          clientMessageId: operationId,
+          options: prepared.options,
+          targetSelection: prepared.targetSelection,
+          expect: row.state,
+          owed,
+          switchesAgent: prepared.switchesAgent,
+          receipt: ctx.operationReceipt
+        })
       } catch (error) {
+        settleRestartSelection(context.sessions.get(ctx.sessionId), operationId)
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }

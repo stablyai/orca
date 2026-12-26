@@ -140,7 +140,7 @@ describe.skipIf(process.platform === 'win32')(
       })
       const deliver = (payload: Parameters<Parameters<typeof adapter.onData>[0]>[0]): void => {
         const rawLength = payload.sequenceChars ?? payload.data.length
-        const seq = runtime.onPtyData(
+        const seq = runtime.parts.ingestion.onPtyData(
           payload.id,
           payload.data,
           ++outputTimestamp,
@@ -152,7 +152,7 @@ describe.skipIf(process.platform === 'win32')(
       if (onLoss) {
         adapter.onWriteUnavailable((payload) => {
           onLoss()
-          runtime.notePtyEndpointLoss(payload.id, payload.lostConnection)
+          runtime.parts.recovery.notePtyEndpointLoss(payload.id, payload.lostConnection)
         })
       }
     }

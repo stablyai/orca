@@ -20,6 +20,7 @@ import { TerminalPaneHeaderDropSurface } from '../input/file-drop/TerminalPaneHe
 import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChatButton'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
+import { TerminalPaneAccountLine } from './TerminalPaneAccountLine'
 import { TerminalPaneSplitButton } from './TerminalPaneSplitButton'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
 import { usePaneHeaderTabSources } from './use-pane-header-title'
@@ -370,6 +371,11 @@ export default function TerminalPaneHeaderOverlay({
                 {canShowTerminal && isActivePane ? <NativeChatSettingsButton /> : null}
               </div>
             ) : null}
+            <TerminalPaneAccountLine
+              paneKey={makePaneKey(tabId, pane.leafId)}
+              worktreeId={worktreeId}
+              visible={terminalContentVisible}
+            />
           </>
         )}
       </TerminalPaneHeaderDropSurface>

@@ -36,6 +36,7 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
     this.antigravityPaneMoves = this.paneMoves.antigravity
     this.mcpStaleTerminals = this.paneMoves.mcpStale
     this.terminalUsageLimit = new TerminalUsageLimit({
+      runFacts: deps.records.terminalRunFacts,
       isSwitchingEnabled: () => host.store?.getSettings().automaticAccountSwitching === true,
       adapters: () => this.getAutomaticSwitchRuntime().adapters,
       paneMover: () => this.getAutomaticSwitchRuntime().paneMover,

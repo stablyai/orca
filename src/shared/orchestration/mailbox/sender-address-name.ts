@@ -6,7 +6,7 @@ import { isTerminalHandle } from '../../terminal/terminal-handle-prefix'
 const SHOWN_SESSION_ID_LENGTH = 8
 const ORCA_ADDRESS = new RegExp(`^(dispatch:|run:|${ORCA_SESSION_ADDRESS_PREFIX})`)
 /** What a send with no `--from` is recorded as; it names no one. */
-const UNNAMED_SENDER = 'unknown'
+export const UNNAMED_SENDER = 'unknown'
 /** A paired computer's mail is labelled `<address> on <computer>`; an address has no spaces. */
 const PAIRED_SUFFIX = ' on '
 

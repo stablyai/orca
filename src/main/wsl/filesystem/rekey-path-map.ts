@@ -9,6 +9,7 @@ import {
   type MovedFolders
 } from '../../../shared/wsl-move/moved-folder-path'
 import type { OrcadMigrationPathRewriter } from '../../persistence/migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 export type RekeyPathMap = {
   /** A path inside an id whose owner is in scope. */
@@ -22,11 +23,11 @@ export type RekeyPathMap = {
 /** The distro's `/mnt/<x>` folders as drive paths; a bare path only at or under one of `folders`. */
 export function windowsDrivePathMap(distro: string, folders: readonly string[]): RekeyPathMap {
   const fileUrl = new RegExp(
-    `^file://(?:wsl\\.localhost|wsl\\$)/${escapeRegExp(distro)}(/mnt/[a-z](?:/[^?#]*)?)([?#].*)?$`,
+    `^file://(?:wsl\\.localhost|wsl\\$)/${escapeRegex(distro)}(/mnt/[a-z](?:/[^?#]*)?)([?#].*)?$`,
     'i'
   )
   const comparisonForm = new RegExp(
-    `^//wsl/${escapeRegExp(distro.toLowerCase())}/mnt/([a-z])(/[\\s\\S]*)?$`
+    `^//wsl/${escapeRegex(distro.toLowerCase())}/mnt/([a-z])(/[\\s\\S]*)?$`
   )
   const roots = folders.flatMap((root) => {
     const drive = wslUncDrivePathToWindows(root, distro)
@@ -108,8 +109,4 @@ function safeDecode(value: string): string | null {
   } catch {
     return null
   }
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

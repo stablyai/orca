@@ -8,7 +8,7 @@ export type NativeChatDockJoinTarget = 'composer' | 'prompt' | 'standalone'
 
 type JoinedCard = { target: NativeChatDockJoinTarget; card: ReactNode }
 
-const NativeChatDockJoinedCardContext = createContext<JoinedCard | null>(null)
+export const NativeChatDockJoinedCardContext = createContext<JoinedCard | null>(null)
 
 export const NativeChatDockJoinedCardProvider = NativeChatDockJoinedCardContext.Provider
 
