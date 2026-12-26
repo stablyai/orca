@@ -32,7 +32,7 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
   }
 
   const parent = items.find((m) => m.messageId === parentId) ?? items[0]
-  if (!parent || parent.deleted || (parent.chatId && parent.chatId !== routed.event.chatId)) {
+  if (!parent || parent.deleted || parent.chatId !== routed.event.chatId) {
     return { note: UNREADABLE_NOTE, attachments: [] }
   }
 

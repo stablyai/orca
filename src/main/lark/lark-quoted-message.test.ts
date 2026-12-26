@@ -173,7 +173,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
 
   const quotable = (
     id: string,
-    chatId: string,
+    chatId: string | undefined,
     sender: object,
     msgType: string,
     content: object
@@ -277,7 +277,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     expect(srv.ops.some((op) => op.content?.includes('Skipped'))).toBe(false)
   })
 
-  it('includes files inside a quoted forward, and says when a quoted file cannot be downloaded', async () => {
+  it('includes files inside a quoted forward, but none it cannot download or from outside this chat', async () => {
     const paz = person('ou_outsider_paz')
     const { server: srv, deliveries } = await boot(
       {
@@ -290,6 +290,12 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
           ],
           om_gone_img: [
             quotable('om_gone_img', 'oc_private_grp', paz, 'image', { image_key: 'img_gone_1' })
+          ],
+          om_other_chat: [
+            quotable('om_other_chat', 'oc_elsewhere', paz, 'image', { image_key: 'img_other_1' })
+          ],
+          om_no_chat: [
+            quotable('om_no_chat', undefined, paz, 'image', { image_key: 'img_no_chat_1' })
           ]
         }
       },
@@ -309,6 +315,18 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
         (op) => op.targetId === 'om_ask_gone' && op.content?.includes('Could not download image')
       )
     ).toBe(true)
+
+    // Only a message known to be in this chat is passed on.
+    const downloads = srv.resourceRequests.length
+    await pushQuote(srv, 'om_ask_other', 'om_other_chat', GROUP, 'ou_owner_mira')
+    await vi.waitFor(() => expect(deliveries).toHaveLength(3))
+    await pushQuote(srv, 'om_ask_no_chat', 'om_no_chat', GROUP, 'ou_owner_mira')
+    await vi.waitFor(() => expect(deliveries).toHaveLength(4))
+    for (const { asker } of deliveries.slice(2)) {
+      expect(asker?.context).toEqual([])
+      expect(asker?.note).toContain("Couldn't read the quoted message.")
+    }
+    expect(srv.resourceRequests).toHaveLength(downloads)
   })
 
   it('keeps a photo ahead of the text sent after it without holding up other chats', async () => {
