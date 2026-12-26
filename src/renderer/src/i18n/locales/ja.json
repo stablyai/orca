@@ -29104,6 +29104,9 @@
     "copyCommitId": "コミット ID をコピー"
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "{{value0}} を検索できませんでした。"
+    },
     "branchChoice": {
       "title": "このワークツリーのブランチ",
       "existing": "既存のブランチ",
