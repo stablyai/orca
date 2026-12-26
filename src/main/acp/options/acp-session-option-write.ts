@@ -4,6 +4,8 @@ import {
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import { AcpAgentError } from '../transport/acp-errors'
+import { acpModelProviderSelect, confirmAcpModelProviderWrite } from './acp-model-provider'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpOptionWrite, AcpStructuredOptions } from './acp-structured-options'
@@ -83,14 +85,19 @@ export async function applyAcpSessionOption(
       key: input.key,
       value: input.value
     })
-    if (input.key === 'model') {
+    if (input.key === 'model' || input.key === 'modelProvider') {
       onModelSwitched?.()
     }
   }
-  if (input.key === 'model' || input.key === 'effort') {
+  if (input.key === 'model' || input.key === 'effort' || input.key === 'modelProvider') {
     session.syncResumeCursor?.()
   }
-  return session.options.reported()
+  const reported = session.options.reported()
+  const provider =
+    input.key === 'modelProvider'
+      ? acpModelProviderSelect(session.options.dialect, session.options.configOptions)
+      : null
+  return provider ? { ...reported, modelProvider: provider.currentValue } : reported
 }
 
 /** A native setter carries its own call deadline, so an unanswered one fails only its send. */
@@ -98,7 +105,7 @@ export async function writeAcpSessionOption(
   connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'>,
   options: AcpStructuredOptions,
   write: AcpOptionWrite,
-  { onUncertain: _retire, ...bound }: AcpOptionWriteBound & { key: string; value: string }
+  { onUncertain, ...bound }: AcpOptionWriteBound & { key: string; value: string }
 ): Promise<void> {
   const { timeoutMs } = bound
   rejectInvalidOption(
@@ -106,9 +113,13 @@ export async function writeAcpSessionOption(
     bound.key,
     write.method === 'config' ? write.value : write.modelId
   )
-  return boundAcpOptionWrite(options, bound, (onWire) => {
+  const writeBound = bound.key === 'modelProvider' ? { ...bound, onUncertain } : bound
+  return boundAcpOptionWrite(options, writeBound, (onWire) => {
     if (write.method === 'config') {
       const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
+        if (bound.key === 'modelProvider') {
+          confirmAcpModelProviderWrite(result.configOptions ?? [], write.configId, write.value)
+        }
         assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
         options.adoptConfigOptions(result.configOptions)
         if (options.dialect.requiresModelWrite && bound.key === 'model') {
@@ -132,7 +143,12 @@ export async function writeAcpSessionOption(
           onWire ? (result) => onWire(apply(result)) : undefined,
           timeoutMs
         )
-        .then(apply)
+        .then(apply, (error: unknown) => {
+          if (bound.key === 'modelProvider' && error instanceof AcpAgentError) {
+            throw new AgentSessionOptionRejectedError(error)
+          }
+          throw error
+        })
     }
     const apply = () => options.adoptModel(write.modelId)
     return connection
@@ -214,6 +230,9 @@ export function boundAcpOptionWrite(
       } else if (!completed) {
         // A local deadline/abort cannot cancel an already-sent native control.
         options.holdUntilSettled(native, bound.key)
+        if (bound.key === 'modelProvider') {
+          options.invalidateInput('model')
+        }
         bound.onUncertain?.(error)
       }
       reject(error)

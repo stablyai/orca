@@ -1,4 +1,28 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+
+export function captureSetupModelEnter(
+  event: KeyboardEvent<HTMLDivElement>,
+  enterPick: RefObject<boolean>,
+  confirmCurrent?: () => void
+): void {
+  const target = event.target
+  const enter =
+    event.key === 'Enter' &&
+    !(target instanceof HTMLButtonElement) &&
+    !(target instanceof Element && target.closest('[data-slot="select-content"]')) &&
+    !isImeOwnedKeyboardEvent(event)
+  enterPick.current = enter
+  if (
+    enter &&
+    confirmCurrent &&
+    event.currentTarget.querySelector('[cmdk-item][data-selected="true"][data-current="true"]')
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+    confirmCurrent()
+  }
+}
 
 const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End'])
 // Why: cmdk highlights its first row whenever its value is empty; a value no row has keeps it clear.

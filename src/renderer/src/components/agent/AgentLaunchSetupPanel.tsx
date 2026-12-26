@@ -7,7 +7,7 @@ import {
   agentLaunchSetupModelRows
 } from './agent-launch-setup-option-rows'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
-import { useSetupModelHighlight } from './use-setup-model-highlight'
+import { captureSetupModelEnter, useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
 import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
@@ -46,6 +46,7 @@ export type AgentLaunchSetupPanelProps = {
   getDraft: () => AgentPickerDraft | undefined
   disabled?: boolean
   optionWriteInFlight?: boolean
+  modelOptionsLocked?: boolean
   autoFocus?: boolean
   onDraftChange: (draft: AgentPickerDraft, edit: AgentPickerEdit['kind']) => void
   onUse: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
@@ -120,7 +121,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const state = useAgentLaunchSetupState(entry, draft, disabled, props.effortDefault ?? true)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
-  const modelPicksDisabled = state.modelDisabled
+  const modelOptionsLocked = Boolean(props.optionWriteInFlight || props.modelOptionsLocked)
+  const modelPicksDisabled = state.modelDisabled || modelOptionsLocked
   useDemandSetupModelEfforts(entry, currentModel)
   const installed = entry.surfaces.length > 0
   const { searching, results, agentResults, choices, choiceResults, startKey } =
@@ -210,6 +212,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         event.stopPropagation()
         if (
           !disabled &&
+          !modelOptionsLocked &&
           !isImeOwnedKeyboardEvent(event) &&
           event.key === 'Enter' &&
           (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
@@ -230,25 +233,15 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           onPointerDownCapture={() => {
             enterPick.current = false
           }}
-          onKeyDownCapture={(event) => {
-            const enter = event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)
-            enterPick.current = enter && !isImeOwnedKeyboardEvent(event)
-            if (
-              !disabled &&
-              !props.optionWriteInFlight &&
-              installed &&
-              !searching &&
-              !isImeOwnedKeyboardEvent(event) &&
-              enter &&
-              event.currentTarget.querySelector(
-                '[cmdk-item][data-selected="true"][data-current="true"]'
-              )
-            ) {
-              event.preventDefault()
-              event.stopPropagation()
-              use(enterSurface)
-            }
-          }}
+          onKeyDownCapture={(event) =>
+            captureSetupModelEnter(
+              event,
+              enterPick,
+              !disabled && !modelOptionsLocked && installed && !searching
+                ? () => use(enterSurface)
+                : undefined
+            )
+          }
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' && !searching && choices.length) {
               const items = event.currentTarget.querySelectorAll(
@@ -365,7 +358,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
       )}
       <AgentLaunchSetupSelectFooter
         {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
-        {...{ density, onEdit: editDraft, optionWriteInFlight: props.optionWriteInFlight }}
+        {...{ density, onEdit: editDraft, optionWriteInFlight: modelOptionsLocked }}
         effortSlot={isSwitcher ? null : props.effortSlot}
       >
         {props.children}

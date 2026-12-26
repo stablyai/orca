@@ -84,7 +84,7 @@ export async function readStructuredAgentSessionOptions(
     capabilities?.contextUsage === true
   )
   const contextFloor = floor ? { contextFloor: floor } : {}
-  if (live && fillsLiveModelsFromCatalog(agent)) {
+  if (live && !live.modelProvider && fillsLiveModelsFromCatalog(agent)) {
     const listed = restingOptions.inventory.origin === 'unknown' ? null : restingOptions.inventory
     options = {
       ...options,

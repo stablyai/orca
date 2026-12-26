@@ -4,6 +4,7 @@ import type { AgentSessionConversationCommand } from '../../conversation-context
 import type { AgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage'
 import type { AgentSessionRewindSupport } from '../../lifecycle/rewind/agent-session-rewind'
 import type {
+  AgentSessionOptionChoice,
   AgentSessionFastModeState,
   AgentSessionFastModeSupport
 } from '../../agent-session-wire'
@@ -46,6 +47,8 @@ export type AgentSessionOptionsResult = {
   acceptsImages?: boolean
   /** Under `queue`, a mid-turn send cancels the running turn first. Absent = unknown (an older host). */
   steering?: AgentSessionCapabilities['steering']
+  /** A live ACP model-provider selector; its current value scopes the model inventory. */
+  modelProvider?: { current: string; choices: AgentSessionOptionChoice[] }
   models: AgentSessionModelOption[]
   /** False means inventory is unknown; retain existing rows. Absent keeps older hosts' authoritative-list behavior. */
   modelsKnown?: false

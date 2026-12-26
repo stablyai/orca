@@ -68,9 +68,13 @@ export function admitsStructuredAgentSessionOption(
     !context.providerStarting &&
     id !== AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
     controller.isPending(id)
+  const provider = controller.current('modelProvider')
+  const providerChanging = provider && provider.outcome?.kind !== 'refused'
   return !(
     !context.isCurrentContext() ||
     !context.ready ||
+    ((id === 'model' || id === 'effort' || id === 'modelProvider') && providerChanging) ||
+    (id === 'modelProvider' && (context.providerStarting || controller.pending().length > 0)) ||
     (!view.catalog && id !== 'interactionMode') ||
     encoded === null ||
     (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
@@ -84,8 +88,29 @@ export function admitsStructuredAgentSessionOption(
 export function structuredAgentSessionOptionAvailability(
   context: WriteAdmissionContext
 ): SessionOptionDescriptor[] {
-  return context.snapshot.map((descriptor) =>
-    descriptor.id === 'interactionMode' && descriptor.kind.type === 'select'
+  const provider = context.controller.current('modelProvider')
+  return context.snapshot.map((descriptor) => {
+    if (
+      provider &&
+      provider.outcome?.kind !== 'refused' &&
+      (descriptor.id === 'model' || descriptor.id === 'effort')
+    ) {
+      return { ...descriptor, settable: false }
+    }
+    if (descriptor.id === 'modelProvider' && descriptor.kind.type === 'select') {
+      const { choices, currentValue } = descriptor.kind
+      return {
+        ...descriptor,
+        settable:
+          descriptor.settable &&
+          choices.some(
+            ({ value }) =>
+              value !== currentValue &&
+              admitsStructuredAgentSessionOption(context, descriptor.id, value)
+          )
+      }
+    }
+    return descriptor.id === 'interactionMode' && descriptor.kind.type === 'select'
       ? {
           ...descriptor,
           settable:
@@ -97,7 +122,7 @@ export function structuredAgentSessionOptionAvailability(
             )
         }
       : descriptor
-  )
+  })
 }
 
 export type StructuredAgentSessionOptionWriteOptions = {

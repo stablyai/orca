@@ -66,7 +66,8 @@ export function reportAcpModelOptionSwitch(
   session: Parameters<typeof emitOptionsReported>[0],
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
 ): void {
-  if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
+  const { dialect } = session.options
+  if (dialect.effortChangesModel || dialect.probesModelEfforts || dialect.modelProviderConfigId) {
     emitOptionsReported(session, onEvent)
   }
 }

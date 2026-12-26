@@ -10,6 +10,14 @@ import { isAgentSessionInteractionMode } from '../../../shared/agent-session/opt
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
+export function acpSelectById(
+  options: readonly SessionConfigOption[],
+  id: string | undefined
+): SelectOption | null {
+  const option = id ? options.find((entry) => entry.id === id) : undefined
+  return option?.type === 'select' ? option : null
+}
+
 type GroupedSelectChoice = SessionConfigSelectOption & { groupName?: string }
 
 function acpGroupedSelectChoices(option: SelectOption): GroupedSelectChoice[] {

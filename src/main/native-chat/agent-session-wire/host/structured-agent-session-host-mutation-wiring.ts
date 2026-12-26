@@ -5,9 +5,9 @@ import {
 import {
   cancelStructuredAgentSessionTurn,
   respondToStructuredAgentSessionPrompt,
-  setStructuredAgentSessionOption,
   changeStructuredAgentSessionThreadGoal
 } from '../operations/structured-agent-session-host-mutations'
+import { setStructuredAgentSessionOption } from '../operations/structured-agent-session-set-option'
 import type { ChatStopSurface } from '../operations/structured-agent-session-chat-stop'
 import { setStructuredAgentSessionTargetSelection } from '../operations/structured-agent-session-target-selection'
 

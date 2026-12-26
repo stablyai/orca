@@ -174,7 +174,13 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     },
     [pickerOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
   )
-  const { demandModelCatalog } = hostCatalog
+  const demandCatalog = hostCatalog.demandModelCatalog
+  const demandModelCatalog = useCallback(() => {
+    demandCatalog()
+    if (controller.current('modelProvider')) {
+      rereadOptions()
+    }
+  }, [controller, demandCatalog, rereadOptions])
   // The updated CLI lists the models it was too old for.
   const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
   // Opening the model picker refreshes this agent's CLI update & 5-min model list on demand.

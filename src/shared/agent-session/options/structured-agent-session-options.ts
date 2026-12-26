@@ -66,6 +66,7 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   reportedPermissionMode?: string | null
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
+  modelProvider?: AgentSessionOptionsResult['modelProvider']
   /** The answering child's provider fallback; the model pill names it while `model` stays the selection. */
   fallbackModel?: string
   /** The host is still listing models; it only keeps a seed from settling to built-in, since controls follow their data. */
@@ -108,6 +109,9 @@ export function applyStructuredAgentSessionModelCatalog(
   catalog: AgentSessionModelCatalogResult,
   options: { newLaunch: boolean; coherentCatalog?: boolean }
 ): StructuredAgentSessionOptionState {
+  if (state.modelProvider) {
+    return state
+  }
   const installed = usesInstalledAgentModelCatalog(state.record.agent, options.coherentCatalog)
   const listingInProgress = catalog.listingInProgress === true
   const catalogSignedOut = catalog.unavailable?.reason === 'notSignedIn'
@@ -181,7 +185,7 @@ export function applyStructuredAgentSessionOptions(
   const installed = usesInstalledAgentModelCatalog(state.record.agent, launch.coherentCatalog)
   const keepCatalog = installed || result.modelsKnown === false
   let answeredCatalog = structuredAgentSessionOptionCatalog(seed, result, state.record.agent)
-  if (usesModelSpecificAcpEfforts(state.record.agent)) {
+  if (!result.modelProvider && usesModelSpecificAcpEfforts(state.record.agent)) {
     answeredCatalog = {
       ...answeredCatalog,
       models: fillUnknownCatalogEfforts(answeredCatalog.models, state.catalog?.models ?? [])
@@ -214,6 +218,7 @@ export function applyStructuredAgentSessionOptions(
     interactionModeSupported: current.interactionMode !== undefined,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
+    modelProvider: result.modelProvider,
     fallbackModel: current.fallbackModel,
     catalog: keepCatalog ? state.catalog : answeredCatalog,
     fastModeRestricted:

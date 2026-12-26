@@ -74,10 +74,7 @@ export type AcpModelVariantFamilies = {
     rawModels: readonly AcpListedModelChoice[],
     currentRawModel?: string
   ): string | null
-  efforts(
-    family: string,
-    rawModels: readonly AcpListedModelChoice[]
-  ): AcpAdvertisedEfforts | undefined
+  efforts(family: string, models: readonly AcpListedModelChoice[]): AcpAdvertisedEfforts | undefined
   /** Pre-indexes variant efforts for all families in one pass when building a model menu. */
   effortsByFamily?(
     rawModels: readonly AcpListedModelChoice[]
@@ -440,6 +437,7 @@ export type AcpDialect = AcpDialectBase & {
   ): (command: AvailableCommand, reported: readonly AvailableCommand[]) => boolean
   /** This agent's fast parameter, mapped to Orca's fast mode toggle. */
   fastConfigId?: string
+  modelProviderConfigId?: string
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
