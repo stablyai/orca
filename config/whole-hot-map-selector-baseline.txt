@@ -452,9 +452,7 @@
 1 src/renderer/src/components/wsl-move/WslBridgeMovePrompts.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogController.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogModal.tsx:wildcard
-1 src/renderer/src/components/wsl-move/WslMoveProjectMenuItem.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMovedProjectsSectionSurface.tsx:wildcard
-2 src/renderer/src/components/wsl-move/use-wsl-bridge-offline-distro.ts:wildcard
 1 src/renderer/src/components/wsl-move/wsl-move-entry.ts:wildcard
 1 src/renderer/src/components/wsl-move/wsl-move-orchestrator-status.ts:wildcard
 1 src/renderer/src/app-shell/app-commands/agent-dashboard-command.ts:wildcard
