@@ -53,7 +53,7 @@ export class Session extends SessionProcessInspection {
   private readonly wslShellExit: WslShellExitMarkerScanner | null
 
   constructor(opts: SessionOptions) {
-    super(opts.subprocess)
+    super(opts.subprocess, opts)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
     this.incarnationId = opts.incarnationId ?? randomUUID()
@@ -84,7 +84,7 @@ export class Session extends SessionProcessInspection {
       shellReady = createSessionShellReady(opts, this.output, this)
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
-        this.noteOutput()
+        this.noteOutput(data)
         this.wslShellExit?.observe(data)
         if (!this._disposed) {
           this.shellReady.ingestSubprocessData(data)
@@ -291,6 +291,7 @@ export class Session extends SessionProcessInspection {
     }
     this._disposed = true
     this.output.markDisposed()
+    this.programResume.dispose()
     this.producerPause.release({ resume: true, reason: 'exited' })
     this.termination.cancelForceKillFallback()
     this.shellReady.dispose()
@@ -318,6 +319,7 @@ export class Session extends SessionProcessInspection {
       return
     }
     this._disposed = true
+    this.programResume.dispose()
     detachSessionResourcesForHandover({
       markDisposed: () => {},
       ...this.teardownContext(),

@@ -3,6 +3,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
+import type { SessionProgramResumeHandover } from '../program-resume/session-program-resume'
 import type { PendingOutputRecord } from '../protocol/daemon-rpc-contract'
 import type { RustPtySubprocessMeta } from './session-subprocess-handle'
 import type {
@@ -59,6 +60,7 @@ export type HandoverSessionRecord = {
   ownerBackend?: PtyOwnerBackend
   cols: number
   rows: number
+  programResume?: SessionProgramResumeHandover
   output: OutputPlaneHandoverState
   rustPty: HandoverRustPtyRecord
 }
@@ -199,6 +201,7 @@ export function buildHandoverSessionRecord(params: {
   launchAgent: TuiAgent | null
   wslDistro: string | null
   ownerBackend?: PtyOwnerBackend
+  programResume?: SessionProgramResumeHandover | undefined
   appliedSize: { cols: number; rows: number } | null
   output: OutputPlaneHandoverState
   meta: RustPtySubprocessMeta
@@ -214,6 +217,7 @@ export function buildHandoverSessionRecord(params: {
     ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
     ...(params.wslDistro ? { wslDistro: params.wslDistro } : {}),
     ...(params.ownerBackend ? { ownerBackend: params.ownerBackend } : {}),
+    ...(params.programResume ? { programResume: params.programResume } : {}),
     cols: params.appliedSize?.cols ?? output.checkpoint.cols,
     rows: params.appliedSize?.rows ?? output.checkpoint.rows,
     output,

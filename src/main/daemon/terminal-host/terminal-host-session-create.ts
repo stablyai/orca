@@ -26,6 +26,7 @@ export type TerminalHostSessionCreateDependencies = {
   spawnGate: TerminalSpawnGate | undefined
   onDeadSessionRemoved: (sessionId: string) => void
   onSessionCreated: (sessionId: string, generation: string | undefined, isAlive: boolean) => void
+  onSessionProgramResume?: TerminalHostOptions['onSessionProgramResume']
   onSessionExit: (sessionId: string, generation: string | undefined) => void
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
 }

@@ -2,6 +2,7 @@ import { rememberPtyCellSize } from '../../pty/resize-native-pty'
 import type { FileHandle, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
+import type { ProgramResumeChange } from '../../../shared/program-resume/command'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createDaemonPtySubprocessHandle } from '../pty-subprocess/subprocess-handle'
@@ -225,6 +226,9 @@ export function adoptHandoverSessionRecord(params: {
       }),
       shellReadySupported: false,
       scrollback,
+      ...(record.programResume ? { programResumeHandover: record.programResume } : {}),
+      onProgramResumeChange: (change: ProgramResumeChange) =>
+        access.onSessionProgramResume?.(record.sessionId, change),
       reportReadinessEvent: access.reportReadinessEvent,
       onExit: adoptedSessionExitHandler(access, record.sessionId)
     }

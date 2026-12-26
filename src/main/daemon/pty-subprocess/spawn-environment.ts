@@ -29,6 +29,7 @@ import type { PtySubprocessOptions } from './pty-subprocess'
 import { FIGTERM_SESSION_ENV_KEYS } from '../../pty/shell-startup/figterm-session-env'
 import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/clipboard/remote-viewer-clipboard-env'
 import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { stampProgramResumeToken } from '../program-resume/session-program-resume'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { promoteAgentTeamsShimPath } from '../../pty/environment/agent-teams-shim-path'
 
@@ -245,6 +246,7 @@ export function finalizeDaemonPtyEnvironment(
       delete env[key]
     }
   }
+  stampProgramResumeToken(env)
   // A Bun AOT binary cannot run arbitrary .cjs hook scripts; let hook scripts use their Electron/Node path.
   if (process.platform === 'win32' && !isBunAotExecutable()) {
     env.ORCA_AGENT_HOOK_NODE = process.execPath

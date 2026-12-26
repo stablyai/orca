@@ -202,6 +202,15 @@ export class DaemonTerminalAdmission {
         payload: { background: true }
       })
     }
+    const programResume = this.options.host.sessionProgramResume(routedSessionId)
+    if (programResume) {
+      this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {
+        type: 'event',
+        event: 'transientFact',
+        sessionId: routedSessionId,
+        payload: { kind: 'program-resume', command: programResume }
+      })
+    }
     this.options.log.log(result.isNew ? 'session-created' : 'session-attached', {
       sessionId: routedSessionId,
       pid: result.pid

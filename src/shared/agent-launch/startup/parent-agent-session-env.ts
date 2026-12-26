@@ -1,3 +1,4 @@
+import { PROGRAM_RESUME_TOKEN_ENV } from '../../program-resume/command'
 import { CLAUDE_ENTRYPOINT_ENV } from './claude-chat-entrypoint'
 import { stripAutoAppliedWindowsCompatLayers } from './windows-compat-layer-env'
 
@@ -25,6 +26,8 @@ export const PARENT_AGENT_SESSION_STAMP_ENV_KEYS = [
   'CODEX_PERMISSION_PROFILE',
   'CODEX_APPLY_PATCH_PRESERVE_LINE_ENDINGS',
   'CODEX_PLUGIN_METRICS_OUTPUT',
+  // The terminal Orca was started from owns this token; a child holding it could set what resumes there.
+  PROGRAM_RESUME_TOKEN_ENV,
   // Registered Core needs Codex Desktop's package identity, which no Orca-launched process has (#39272).
   'CODEX_WINDOWS_REGISTERED_CORE'
 ] as const

@@ -66,7 +66,7 @@ export class TerminalHost {
   private pendingCreations = new Map<string, PendingTerminalCreation>()
   private sessionTeardown = new TerminalSessionTeardown(this.sessions)
   private killedTombstones: TerminalHostTombstones
-  private readonly spawnOptions: Pick<TerminalHostOptions, 'spawnSubprocess' | 'spawnGate'>
+  private readonly spawnOptions: TerminalHostOptions
   private onSessionReaped: TerminalHostOptions['onSessionReaped']
   private reportReadinessEvent: TerminalHostOptions['reportReadinessEvent']
   private onFinalCheckpoint: TerminalHostOptions['onFinalCheckpoint']
@@ -137,6 +137,7 @@ export class TerminalHost {
               killedTombstones: this.killedTombstones,
               spawnSubprocess: this.spawnOptions.spawnSubprocess,
               spawnGate: this.spawnOptions.spawnGate,
+              onSessionProgramResume: this.spawnOptions.onSessionProgramResume,
               onDeadSessionRemoved: (sessionId) => this.agentSessionGenerations.forget(sessionId),
               onSessionCreated: (sessionId, generation, isAlive) =>
                 this.agentSessionGenerations.remember(sessionId, generation, isAlive),
@@ -331,9 +332,12 @@ export class TerminalHost {
         this.spawnOptions.spawnGate?.onSessionExit(id)
         this.handleSessionExit(id, undefined)
       },
+      onSessionProgramResume: this.spawnOptions.onSessionProgramResume,
       reportReadinessEvent: this.reportReadinessEvent
     }
   }
+
+  sessionProgramResume = (id: string) => this.sessions.get(id)?.programResume.current ?? null
 
   dispose(): Promise<void> {
     this.creationFenced = true
