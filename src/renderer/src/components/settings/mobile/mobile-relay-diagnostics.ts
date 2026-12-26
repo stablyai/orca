@@ -16,14 +16,12 @@ export async function copyMobileRelayDiagnostics(args: {
     selectedAddress: args.selectedAddress ?? null,
     at: new Date().toISOString()
   }
-  if (!args.isMounted()) {
-    return false
-  }
   return copyClipboardText({
     text: JSON.stringify(payload, null, 2),
     failureMessage: translate(
       'auto.components.settings.MobilePane.diagnosticsCopyFailed',
       'Failed to copy diagnostics'
-    )
+    ),
+    isMounted: args.isMounted
   })
 }

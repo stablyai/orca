@@ -179,7 +179,8 @@ export default function MobilePage(): React.JSX.Element {
       failureMessage: translate(
         'auto.components.mobile.MobilePage.diagnosticsCopyFailed',
         'Failed to copy diagnostics'
-      )
+      ),
+      isMounted: () => mountedRef.current
     })
   }, [connectionMode, mountedRef, relayMintFailure])
 
