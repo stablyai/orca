@@ -11904,8 +11904,8 @@
           "setUpRecipes": "Configurar receitas"
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Parar a limpeza?",
-          "description": "A VM pode continuar em execução e gerar cobranças. Você pode tentar a limpeza novamente depois.",
+          "title": "Parar a limpeza de {{name}}?",
+          "description": "A VM pode continuar em execução e gerar cobranças. Você pode tentar novamente depois.",
           "cancel": "Continuar limpando",
           "stopping": "Interrompendo…",
           "confirm": "Parar limpeza"
@@ -12604,7 +12604,11 @@
           "title": "Restaurar hosts removidos?",
           "description": "Restaure hosts removidos de ~/.ssh/config nas Configurações e em todos os seletores de host.",
           "none": "Nenhum host removido de ~/.ssh/config.",
-          "confirm": "Restaurar"
+          "confirm": "Restaurar",
+          "showHosts": "Mostrar hosts",
+          "titleCount_one": "Restaurar {{count}} host removido?",
+          "titleCount_many": "Restaurar {{count}} hosts removidos?",
+          "titleCount_other": "Restaurar {{count}} hosts removidos?"
         },
         "SshTargetList": {
           "addedInOrca": "Adicionado no Orca",
@@ -17962,7 +17966,7 @@
           "copy": "Copiar"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Substituir pela cópia do Orca (mantém um backup)"
+          "replaceWithOrca": "Substituir pela cópia desta versão do Orca (mantém um backup)"
         },
         "SkillCard": {
           "d25a1b8ae6": "Compartilhar skill",
