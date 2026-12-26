@@ -35,11 +35,6 @@ export function unreadableRelayedDevicesMessage(audience: RelayedClientAudience)
     : 'This computer cannot read its paired phones right now.'
 }
 
-/** The next contact or phone change reads the record again. */
-function warnUnreadableServers(error: unknown): void {
-  console.warn('[mobile-relay] Could not read the servers holding relayed phones:', error)
-}
-
 /** Each server's delegated phone grants, synced once per fence and shared by racing phones.
  *  A phone dropped here reaches every server that may hold it: now if in contact, else on return. */
 export class DelegatedPhoneGrantCache {
@@ -66,7 +61,7 @@ export class DelegatedPhoneGrantCache {
             this.inContact.delete(id)
             this.check(id)
           }
-        }, warnUnreadableServers)
+        }, this.serversUnreadable)
         return
       }
       const wasInContact = this.inContact.get(contact.environmentId) === true
@@ -113,7 +108,7 @@ export class DelegatedPhoneGrantCache {
           this.check(environmentId)
         }
       }
-    }, warnUnreadableServers)
+    }, this.serversUnreadable)
   }
 
   /** `phoneKey: null` accepts any answered sync; a phone the sync never asked about re-syncs. */
@@ -136,6 +131,16 @@ export class DelegatedPhoneGrantCache {
     return answered && cached.result ? Promise.resolve(cached.result) : this.sync(host)
   }
 
+  // Servers in contact report no return, so their next status must count as one to be checked again.
+  private readonly serversUnreadable = (error: unknown): void => {
+    console.warn('[mobile-relay] Could not read the servers holding relayed phones:', error)
+    for (const [environmentId, inContact] of this.inContact) {
+      if (inContact) {
+        this.inContact.delete(environmentId)
+      }
+    }
+  }
+
   // Whether the server may hold a phone no longer listed. Unknown servers hold one only if recorded.
   private async needsSync(environmentId: string): Promise<boolean> {
     const phones = this.listPhones(environmentId)
@@ -146,7 +151,12 @@ export class DelegatedPhoneGrantCache {
     const entry = this.entries.get(environmentId)
     // An older server answered nothing about phones; one upgraded in place is checked again.
     if (!entry || entry.result?.kind === 'update-needed') {
-      return await this.servers.has(environmentId)
+      try {
+        return await this.servers.has(environmentId)
+      } catch (error) {
+        this.serversUnreadable(error)
+        return false
+      }
     }
     const listed = new Set(phones.map((phone) => phone.phoneKey))
     return [...entry.sent].some((phoneKey) => !listed.has(phoneKey))

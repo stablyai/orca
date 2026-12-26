@@ -147,6 +147,25 @@ describe('DelegatedPhoneGrantCache revocation reach', () => {
     }
   )
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'sends an unpaired phone when the servers could not be read as the server came into contact',
+    async () => {
+      const desktop = relayingDesktop()
+      await desktop.launch().cache.get(host, 'kept')
+      desktop.setPhones([kept])
+
+      chmodSync(desktop.recordPath, 0)
+      const next = desktop.launch()
+      next.contact(true)
+      await expect(next.servers.list()).rejects.toThrow('EACCES')
+      await new Promise((resolve) => setImmediate(resolve))
+      chmodSync(desktop.recordPath, 0o600)
+      // The server never left: only its next regular status arrives.
+      next.contact(true)
+      await vi.waitFor(() => expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept']]))
+    }
+  )
+
   it('refuses with the phone’s text when this desktop cannot read its own device list', async () => {
     const desktop = relayingDesktop()
     desktop.setPhones(null)
