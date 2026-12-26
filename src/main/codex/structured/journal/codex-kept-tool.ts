@@ -6,6 +6,7 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { keepAgentJournalToolTiming } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { JournalTimelineView } from '../../../native-chat/agent-session-journal/writing/journal-timeline-view'
 import type * as timeline from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
 import { codexToolTurnKey } from '../../../native-chat/agent-session-journal/provider-history/journal-codex-tool-turn'
@@ -165,12 +166,13 @@ function attachApp(
   const body = saved.codexHelperSnapshot
     ? { ...incoming, codexHelperSnapshot: true as const }
     : incoming
+  const timed = keepAgentJournalToolTiming(body, saved)
   if (sameResult) {
-    return { kind: 'resolved', item: { ...item, body } }
+    return { kind: 'resolved', item: { ...item, body: timed } }
   }
   const output = item.retainedRevision === undefined ? undefined : readSavedCall(write)?.output
   return output
-    ? { kind: 'resolved', item: { ...item, body: { ...body, output } } }
+    ? { kind: 'resolved', item: { ...item, body: { ...timed, output } } }
     : { kind: 'dropped' }
 }
 
@@ -178,18 +180,23 @@ function mergeWithinReservation(
   {
     item,
     row,
+    saved,
     reservedBytes
-  }: Pick<KeptToolWrite, 'item' | 'reservedBytes'> & { row?: AgentJournalRenderItem },
+  }: Pick<KeptToolWrite, 'item' | 'reservedBytes'> & {
+    row?: AgentJournalRenderItem
+    saved?: AgentJournalToolCallItem
+  },
   body: AgentJournalToolCallItem,
   refresh = false
 ): timeline.JournalTimelineItemResult {
-  const bytes = estimateStructuredAgentSessionItemBytes(item.identity, body)
+  const timed = keepAgentJournalToolTiming(body, saved)
+  const bytes = estimateStructuredAgentSessionItemBytes(item.identity, timed)
   const revision = row?.revision ?? 0
   if (bytes > reservedBytes) {
     return { kind: 'dropped', retainedOutput: { revision, bytes } }
   }
   const retainedOutput = refresh ? { revision: revision + 1, bytes, refresh } : undefined
-  return { kind: 'resolved', item: { ...item, body }, retainedOutput }
+  return { kind: 'resolved', item: { ...item, body: timed }, retainedOutput }
 }
 
 /** Adds the incoming status, name or duration to the saved output. */
@@ -240,7 +247,10 @@ function replaceApp(
   const keep = old?.hasAppData && !item.appData && item.capture === old.resourceUri
   return {
     kind: 'resolved',
-    item: { ...item, body: keep ? { ...incoming, mcpApp: old } : incoming },
+    item: {
+      ...item,
+      body: keepAgentJournalToolTiming(keep ? { ...incoming, mcpApp: old } : incoming, saved)
+    },
     retainedOutput: { revision: row.revision + 1, app: old, bytes: 0, refresh: !keep }
   }
 }

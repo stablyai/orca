@@ -1,11 +1,16 @@
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import { getNativeChatMessageTimeFormatter } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-time'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import {
   type NativeChatMcpIdentity,
   formatToolDuration,
   mcpToolIdentity,
+  toolCallDurationMs,
   toolWebSearchResults
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
 
@@ -28,19 +33,76 @@ export function NativeChatToolName({
   )
 }
 
+// Client-clock first-sighting anchors by host start stamp: subtracting client times never imports host skew.
+const runningToolAnchors = new Map<string, number>()
+const MAX_RUNNING_TOOL_ANCHORS = 256
+
+function runningToolAnchor(key: string): number {
+  const existing = runningToolAnchors.get(key)
+  if (existing !== undefined) {
+    return existing
+  }
+  const anchor = Date.now()
+  if (runningToolAnchors.size >= MAX_RUNNING_TOOL_ANCHORS) {
+    const oldest = runningToolAnchors.keys().next().value
+    if (oldest !== undefined) {
+      runningToolAnchors.delete(oldest)
+    }
+  }
+  runningToolAnchors.set(key, anchor)
+  return anchor
+}
+
+/** Mounted only by running rows with a start stamp, so settled rows hold no 1s subscription. */
+function NativeChatRunningToolElapsed({ anchorKey }: { anchorKey: string }): React.JSX.Element {
+  const t = useTranslate()
+  const anchor = runningToolAnchor(anchorKey)
+  const elapsed = useNowSnapshot(
+    1_000,
+    (now) => formatNativeChatDuration(Math.max(0, now - anchor) / 1000, t),
+    true
+  )
+  return <span>{elapsed}</span>
+}
+
 export function NativeChatCommandMetadata({
   block
 }: {
   block: NativeChatToolCallBlock
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const duration = formatToolDuration(block.durationMs, t)
+  const intlLocale = useIntlLocale()
+  const duration = formatToolDuration(toolCallDurationMs(block), t)
   const exitCode = Number.isSafeInteger(block.exitCode) ? block.exitCode : undefined
-  if (exitCode === undefined && duration === null) {
+  const startedAt =
+    typeof block.startedAt === 'number' && Number.isFinite(block.startedAt) && block.startedAt > 0
+      ? block.startedAt
+      : undefined
+  const liveElapsed = block.state === 'running' && startedAt !== undefined
+  const showDuration = liveElapsed || duration !== null
+  if (startedAt === undefined && exitCode === undefined && !showDuration) {
     return null
   }
+  const date = startedAt !== undefined ? new Date(startedAt) : null
+  const formatter = date ? getNativeChatMessageTimeFormatter(intlLocale) : null
+  const startLabel = date && formatter ? formatter.formatTimeOfDay(date) : null
+  const fullStartLabel = date && formatter ? formatter.formatFull(date) : undefined
+
   return (
     <span className="ml-auto flex shrink-0 gap-1.5 pl-2 font-sans text-xs tabular-nums text-chat-foreground-faint">
+      {startLabel && date && fullStartLabel ? (
+        <Tooltip>
+          <TooltipTrigger asChild aria-describedby={undefined}>
+            <time dateTime={date.toISOString()} aria-label={fullStartLabel}>
+              {startLabel}
+            </time>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {fullStartLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+      {startLabel && exitCode !== undefined ? <span aria-hidden="true">·</span> : null}
       {exitCode !== undefined ? (
         <span className={cn(exitCode !== 0 && 'text-destructive')}>
           {t('components.native-chat.tool.exitCode', 'exit {{value0}}', {
@@ -48,8 +110,16 @@ export function NativeChatCommandMetadata({
           })}
         </span>
       ) : null}
-      {exitCode !== undefined && duration ? <span aria-hidden="true">·</span> : null}
-      {duration ? <span>{duration}</span> : null}
+      {(startLabel !== null || exitCode !== undefined) && showDuration ? (
+        <span aria-hidden="true">·</span>
+      ) : null}
+      {showDuration ? (
+        liveElapsed && startedAt !== undefined ? (
+          <NativeChatRunningToolElapsed anchorKey={`${block.callId ?? block.name}:${startedAt}`} />
+        ) : (
+          <span>{duration}</span>
+        )
+      ) : null}
     </span>
   )
 }

@@ -195,19 +195,16 @@ function writeStep(
         seen.add(canonical)
       }
     }
-    const commit = applyJournalDomainLifecycle(
-      db,
-      target,
-      {
-        settlementId: step.settlementId,
-        fence: step.fence,
-        ownerFence: step.ownerFence,
-        recovered: step.recovered,
-        mutations
-      },
-      savedAt,
-      command.facts?.stopSettle
-    )
+    const input = {
+      settlementId: step.settlementId,
+      fence: step.fence,
+      ownerFence: step.ownerFence,
+      recovered: step.recovered,
+      liveToolTiming: resolution.kind !== 'history-catch-up',
+      mutations
+    }
+    const stopSettle = command.facts?.stopSettle
+    const commit = applyJournalDomainLifecycle(db, target, input, savedAt, stopSettle)
     return { commit, outcome: { kind: 'committed', wrote: commit.coordinates.length > 0 } }
   }
   let identity
