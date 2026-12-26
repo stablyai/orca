@@ -33,18 +33,19 @@ const MAX_SYNC_DOCUMENT_BYTES =
   6 * STORAGE_SYNC_QUOTAS.QUOTA_BYTES + 4 * STORAGE_SYNC_QUOTAS.MAX_ITEMS + 2
 
 const MAX_PENDING_BYTES = 8 * 1024 * 1024
+const MAX_REQUEST_BYTES = MAX_PENDING_BYTES / 4
 
 export class BrowserExtensionStorageError extends Error {}
 
 // Estimate retained arguments without re-serializing them. Leave room for other callers.
 function pendingBytes(args: unknown[], remaining: number): number {
-  const limit = Math.min(remaining, MAX_PENDING_BYTES / 4)
+  const limit = Math.min(remaining, MAX_REQUEST_BYTES)
   let bytes = 0
   const charge = (amount: number): void => {
     bytes += amount
     if (Math.max(1024, bytes) > limit) {
       throw new BrowserExtensionStorageError(
-        bytes > MAX_PENDING_BYTES / 4
+        bytes > MAX_REQUEST_BYTES
           ? 'Storage request is too large'
           : 'Too many pending storage requests'
       )
@@ -76,6 +77,7 @@ type StorageDocument = {
   items?: BrowserExtensionProfileDocumentItems
   loading?: Promise<BrowserExtensionProfileDocumentItems>
   readFailed?: boolean
+  queuedBytes?: number
 }
 
 function isItems(value: unknown): value is BrowserExtensionProfileDocumentItems {
@@ -162,7 +164,14 @@ export class BrowserExtensionProfileDocumentStore {
     }
     const document = this.document(profileId, extensionId)
     if (!document.items || document.loading) {
-      const bytes = pendingBytes(args, MAX_PENDING_BYTES - this.queuedBytes)
+      // Reserve one full request for a different document's first read.
+      const budget = document.loading ? MAX_PENDING_BYTES - MAX_REQUEST_BYTES : MAX_PENDING_BYTES
+      const queued = document.queuedBytes ?? 0
+      const bytes = pendingBytes(
+        args,
+        Math.min(MAX_PENDING_BYTES / 2 - queued, budget - this.queuedBytes)
+      )
+      document.queuedBytes = queued + bytes
       this.queuedBytes += bytes
       // Writers fire onChanged from the reply, so send each reply before the next event.
       const pending = document.loading
@@ -186,6 +195,7 @@ export class BrowserExtensionProfileDocumentStore {
         }
         throw new BrowserExtensionStorageError('Could not read the saved items', { cause: error })
       } finally {
+        document.queuedBytes -= bytes
         this.queuedBytes -= bytes
         if (document.loading === loading) {
           delete document.loading
@@ -195,6 +205,9 @@ export class BrowserExtensionProfileDocumentStore {
         throw new BrowserExtensionStorageError('Extension storage was reset')
       }
       document.items ??= items
+    } else {
+      // Apply the same request size limit to cached documents.
+      pendingBytes(args, MAX_PENDING_BYTES)
     }
     return apply(document.items)
   }

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { getBrowserExtensionContextSignal } from '../api-runtime/browser-extension-context-lifetime'
+import { getHostSessionState } from '../api-runtime/browser-extension-contexts'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
@@ -72,11 +74,21 @@ function storageMethod<Params extends z.ZodType<unknown[]>>(
   ) => unknown
 ) {
   return defineBrowserExtensionMethod(params, async (caller, ...args) => {
+    const state = getHostSessionState(caller.session)
+    if (!state) {
+      throw new BrowserExtensionApiError('Extension context invalidated')
+    }
+    const lifetime = getBrowserExtensionContextSignal(state, caller.extension.id)
     try {
       return await getBrowserExtensionSyncStorageStore().withSyncItems(
         caller.browserProfileId,
         caller.extension.id,
-        (items) => handle(caller, items, ...args),
+        (items) => {
+          if (lifetime.aborted) {
+            throw new BrowserExtensionApiError('Extension context invalidated')
+          }
+          return handle(caller, items, ...args)
+        },
         args
       )
     } catch (error) {
