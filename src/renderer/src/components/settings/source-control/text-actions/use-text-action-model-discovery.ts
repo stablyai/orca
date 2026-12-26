@@ -140,8 +140,9 @@ export function useTextActionModelDiscovery(
 } {
   const [listing, setListing] = useState<TuiAgent | null>(null)
   const [hiddenOmpModelIds, setHiddenOmpModelIds] = useState(NO_HIDDEN_MODELS)
-  // Other hosts are asked through one of their worktrees, whose scope isn't the card's.
-  const asksThisMachine = hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY && !remoteEnvironmentId
+  // The listing reads this user's own OMP scope; a repository or another host can have a different one.
+  const usesOwnOmpScope =
+    hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY && !repoId && !remoteEnvironmentId
   const mounted = useRef(true)
   const sourceOverrideRef = useRef(sourceOverride)
   useLayoutEffect(() => {
@@ -185,17 +186,17 @@ export function useTextActionModelDiscovery(
       void run.then((hidden) => {
         if (mounted.current) {
           setListing((current) => (current === agent ? null : current))
-          if (agent === 'omp' && asksThisMachine) {
+          if (agent === 'omp' && usesOwnOmpScope) {
             setHiddenOmpModelIds(hidden)
           }
         }
       })
     },
-    [hostKey, repoId, writeSourceControlAiSettings, remoteEnvironmentId, asksThisMachine]
+    [hostKey, repoId, writeSourceControlAiSettings, remoteEnvironmentId, usesOwnOmpScope]
   )
   return {
     listing,
-    hiddenOmpModelIds: asksThisMachine ? hiddenOmpModelIds : NO_HIDDEN_MODELS,
+    hiddenOmpModelIds: usesOwnOmpScope ? hiddenOmpModelIds : NO_HIDDEN_MODELS,
     discover
   }
 }
