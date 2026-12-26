@@ -10,6 +10,8 @@ import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
+import { NativeChatTypstFailure, NativeChatTypstPreview } from './typst/NativeChatTypstPreview'
+import { useTypstDrawing } from './typst/use-typst-drawing'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { useNativeChatFindInDrawnSource } from '../../viewport/find/NativeChatFindDrawnSource'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
@@ -28,7 +30,7 @@ export function NativeChatCodeBlock({
   sourceLine?: number
   fenceClosed?: boolean
   plain?: boolean
-  /** Color only once on screen (an item's clamped, unvirtualized text); chat colors at once. */
+  /** Color and draw only once on screen (an item's clamped, unvirtualized text); chat does at once. */
   deferHighlight?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -42,15 +44,23 @@ export function NativeChatCodeBlock({
     false
   )
   const htmlDocument = !plain && isHtmlDocumentCodeBlock(language, code)
+  const typst = !plain && isTypstLanguage(language) && code.trim() !== ''
+  const hasPreview = htmlDocument || typst
   const { open: previewOpen, setOpen: setPreviewing } = useNativeChatDisclosure(
     blockKey && `code-preview:${blockKey}`,
-    false
+    typst
   )
   const previewAvailable = !growing || fenceClosed
-  const previewing = htmlDocument && previewAvailable && previewOpen
-  // Find counts the page's source, so a match in it shows the source under the preview.
-  const foundUnderPreview = useNativeChatFindInDrawnSource(previewing ? code : null)
-  const sourceHidden = previewing && !foundUnderPreview
+  const previewing = hasPreview && previewAvailable && previewOpen
+  const block = useRef<HTMLDivElement | null>(null)
+  const drawsTypst = typst && previewing
+  const typstSeen = useSeenOnScreen(block, drawsTypst && deferHighlight)
+  const typstResult = useTypstDrawing(drawsTypst && typstSeen ? code : null, block)
+  const typstShown = typstResult !== null && 'drawing' in typstResult
+  const drawn = previewing && (htmlDocument || typstShown)
+  // Find counts the drawing's source, so a match in it shows the source under the preview.
+  const foundUnderPreview = useNativeChatFindInDrawnSource(drawn ? code : null)
+  const sourceHidden = drawn && !foundUnderPreview
   const content = useRef<HTMLPreElement | null>(null)
   const highlights = Boolean(language && code && !plain)
   const colored = useSeenOnScreen(content, highlights && deferHighlight && !sourceHidden)
@@ -67,6 +77,7 @@ export function NativeChatCodeBlock({
 
   return (
     <div
+      ref={block}
       dir="ltr"
       data-native-chat-code-block={code ? '' : undefined}
       className="group/code relative my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface"
@@ -75,11 +86,12 @@ export function NativeChatCodeBlock({
         <div
           className={cn(
             'flex items-center justify-between px-3',
-            htmlDocument ? 'h-8.5 gap-2' : 'h-7.5'
+            hasPreview ? 'h-8.5 gap-2' : 'h-7.5'
           )}
         >
-          {htmlDocument ? (
+          {hasPreview ? (
             <NativeChatHtmlViewToggle
+              kind={typst ? 'typst' : 'html'}
               previewing={previewing}
               previewAvailable={previewAvailable}
               onChange={setPreviewing}
@@ -97,7 +109,13 @@ export function NativeChatCodeBlock({
           {code ? <div className="flex shrink-0 items-center gap-0.5">{actions}</div> : null}
         </div>
       ) : null}
-      {previewing ? <NativeChatHtmlPreview code={code} /> : null}
+      {previewing && htmlDocument ? <NativeChatHtmlPreview code={code} /> : null}
+      {typstResult && 'drawing' in typstResult ? (
+        <NativeChatTypstPreview drawing={typstResult.drawing} />
+      ) : null}
+      {typstResult && 'error' in typstResult ? (
+        <NativeChatTypstFailure reason={typstResult.error} />
+      ) : null}
       <pre
         ref={content}
         data-native-chat-code-content
@@ -106,7 +124,7 @@ export function NativeChatCodeBlock({
           'scrollbar-sleek m-0 max-w-full font-mono text-chat-code text-chat-code-foreground',
           wrapped ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
           // Margin, not padding: overflowing text scrolls under padding, so only a margin keeps it out from under the actions.
-          htmlDocument
+          hasPreview
             ? cn(
                 'px-3 pb-3',
                 foundUnderPreview ? 'border-t border-chat-code-border pt-3' : 'pt-0.5'
@@ -141,8 +159,8 @@ export function NativeChatCodeBlock({
   )
 }
 
-/** Tokens are a DOM node each: a deferred block off screen (or cut by a clamp) stays plain until
- *  first seen, then stays colored. */
+/** Tokens are a DOM node each, and Typst loads an engine: a deferred block off screen (or cut by a
+ *  clamp) stays plain until first seen, then stays as it became. */
 function useSeenOnScreen(node: React.RefObject<HTMLElement | null>, waits: boolean): boolean {
   const [seen, setSeen] = useState(false)
   useEffect(() => {
@@ -201,6 +219,9 @@ export function NativeChatPlainCodeBlock(props: {
 }): React.JSX.Element {
   return <NativeChatCodeBlock {...props} plain />
 }
+
+const isTypstLanguage = (language: string | undefined): boolean =>
+  /^typ(?:st)?$/i.test(language?.trim() ?? '')
 
 function extractCodeText(node: React.ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') {
