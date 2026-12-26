@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import {
   closeCachedAntigravitySummaryDb,
   queryCachedAntigravitySummaryTitles,
@@ -70,6 +71,33 @@ export async function handleOpenCodeSqliteRequest(
   request: OpenCodeSqliteWorkerRequest
 ): Promise<OpenCodeSqliteWorkerResponse> {
   try {
+    if (request.kind === 'codex-conversation-markdown') {
+      const { readCodexConversationMarkdown } =
+        await import('../../../transcripts/codex-conversation-markdown')
+      const { readCodexGoneRunRollout } =
+        await import('../../../../foreign-sqlite-readers/readers/codex-gone-run-rollout')
+      const { filePath, sessionsRoot, sessionId } = request
+      const value = await readCodexConversationMarkdown(filePath, [sessionsRoot], {
+        sessionsRoot,
+        unindexedThreadId: sessionId,
+        read: () =>
+          readCodexGoneRunRollout({
+            codexHomePath: dirname(sessionsRoot),
+            includeArchived: true,
+            threadId: sessionId,
+            sqliteHomeEnv: process.env.CODEX_SQLITE_HOME ?? null
+          })
+      })
+      return { id: request.id, ok: true, value }
+    }
+    if (
+      request.kind === 'conversation-markdown' ||
+      request.kind === 'imported-conversation-markdown'
+    ) {
+      const { readSqliteConversationMarkdown } =
+        await import('../../../transcripts/sqlite-conversation-markdown')
+      return { id: request.id, ok: true, value: readSqliteConversationMarkdown(request) }
+    }
     if (request.kind === 'fork-coverage') {
       const value = readOpenCodeDatabase({
         dbPath: request.dbPath,

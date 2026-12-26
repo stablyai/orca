@@ -1,5 +1,6 @@
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileCandidate } from '../session-scanner-types'
+import type { DecodedSessionMessage } from './session-decoded-message'
 
 // Publish reads so new consumers do not require reader or cache changes.
 
@@ -18,11 +19,14 @@ export type TranscriptMessageSink = {
   /** False when nobody is listening: parsers skip the extraction entirely. */
   readonly active: boolean
   push(message: TranscriptMessage): void
+  /** A user-requested export consumes display blocks before search text budgets apply. */
+  pushDisplayMessage?: (message: DecodedSessionMessage) => void
   /** A later duplicate JSON array replaces every message emitted from the earlier array. */
   drain?: () => Promise<void>
   reset?: () => void
   /** Discard the read for consumers while allowing a bounded preview to be returned. */
   markIncomplete?: () => void
+  invalidRecord?: () => void
 }
 
 export const NO_TRANSCRIPT_MESSAGES: TranscriptMessageSink = {

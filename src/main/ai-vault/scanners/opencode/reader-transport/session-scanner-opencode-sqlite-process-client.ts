@@ -38,6 +38,7 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
   })
   const events = new EventEmitter()
   let retired = false
+  let markdown: { id: unknown; parts: string[] } | undefined
   let deadline = Infinity
   const fault = (error: Error): void => {
     if (!retired) {
@@ -56,6 +57,29 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
       (!response.ok && (!('error' in response) || typeof response.error !== 'string'))
     ) {
       throw new Error('Invalid OpenCode SQLite process response.')
+    }
+    if ('markdownChunk' in response) {
+      if (
+        !markdown ||
+        response.id !== markdown.id ||
+        !response.ok ||
+        typeof response.markdownChunk !== 'string'
+      ) {
+        throw new Error('Unexpected SQLite conversation chunk.')
+      }
+      markdown.parts.push(response.markdownChunk)
+      return
+    }
+    if (markdown && response.id === markdown.id) {
+      const parts = markdown.parts
+      markdown = undefined
+      if (response.ok && parts.length) {
+        if (!('value' in response) || typeof response.value !== 'string') {
+          throw new Error('Incomplete SQLite conversation.')
+        }
+        parts.push(response.value)
+        response.value = parts.join('')
+      }
     }
     deadline = Infinity
     events.emit('message', response)
@@ -86,6 +110,17 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
     postMessage(request: unknown): void {
       if (retired || child.stdin.destroyed) {
         throw new Error('OpenCode SQLite reader process is unavailable.')
+      }
+      if (
+        request &&
+        typeof request === 'object' &&
+        'kind' in request &&
+        (request.kind === 'conversation-markdown' ||
+          request.kind === 'codex-conversation-markdown' ||
+          request.kind === 'imported-conversation-markdown') &&
+        'id' in request
+      ) {
+        markdown = { id: request.id, parts: [] }
       }
       if (typeof request === 'object' && request !== null && 'timeoutMs' in request) {
         deadline = performance.now() + Number(request.timeoutMs)

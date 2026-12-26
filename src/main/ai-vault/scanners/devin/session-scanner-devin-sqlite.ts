@@ -199,7 +199,12 @@ export function parseDevinSqliteSession(args: {
       if (!row) {
         return null
       }
-      const chain = readMainChain(db, args.sessionId, row.main_chain_id)
+      const chain = readMainChain(
+        db,
+        args.sessionId,
+        row.main_chain_id,
+        !args.messages?.pushDisplayMessage
+      )
       if (chain.incomplete) {
         if (shouldCaptureFullFirstUserPrompt()) {
           return null
@@ -262,7 +267,8 @@ type DevinMessage = { role: 'assistant' | 'user'; content: unknown; timestamp: s
 function readMainChain(
   db: SyncDatabase,
   sessionId: string,
-  head: unknown
+  head: unknown,
+  bounded: boolean
 ): {
   messages: DevinMessage[]
   incomplete: boolean
@@ -282,7 +288,10 @@ function readMainChain(
     nodeId = node.parent_node_id
     const json = node.visible_message
     chars += typeof json === 'string' ? json.length : 0
-    if (seen.size > OPENCODE_CAPTURE_RECORD_LIMIT || chars > OPENCODE_CAPTURE_TEXT_LIMIT) {
+    if (
+      bounded &&
+      (seen.size > OPENCODE_CAPTURE_RECORD_LIMIT || chars > OPENCODE_CAPTURE_TEXT_LIMIT)
+    ) {
       return { messages: messages.toReversed(), incomplete: true }
     }
     const message = typeof json === 'string' ? parseJsonObject(json) : null

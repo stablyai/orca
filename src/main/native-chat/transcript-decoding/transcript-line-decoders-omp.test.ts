@@ -11,6 +11,12 @@ import {
 } from './transcript-line-decoders-omp'
 
 describe('decodeOmpTranscriptLine', () => {
+  it('preserves Markdown indentation and hard breaks in imported message blocks', () => {
+    const content = [{ type: 'text', text: '    example  \n' }]
+    const line = JSON.stringify({ type: 'message', message: { role: 'user', content } })
+    expect(decodeOmpChatTranscriptLine(line, 'example')?.blocks).toEqual(content)
+  })
+
   it('preserves callId on toolCall and toolResult blocks for pairing in imported history', () => {
     const callLine = JSON.stringify({
       type: 'message',

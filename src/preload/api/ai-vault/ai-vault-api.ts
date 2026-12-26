@@ -13,6 +13,7 @@ import type {
 } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import type {
   AiVaultFirstUserPromptArgs,
+  AiVaultConversationMarkdownArgs,
   AiVaultFirstUserPromptResult,
   AiVaultListArgs,
   AiVaultListResult,
@@ -53,6 +54,7 @@ export type AiVaultApi = {
   /** Rebuilds the local index after deletion. */
   clearSearchIndex: () => Promise<void>
   listSessions: (args?: AiVaultListArgs) => Promise<AiVaultListResult>
+  exportConversationMarkdown: (args: AiVaultConversationMarkdownArgs) => Promise<string>
   resolveSessionTitles: (args: AiVaultSessionTitlesArgs) => Promise<AiVaultSessionTitlesResult>
   cancelListSessions: (args: { requestToken: string }) => Promise<void>
   prepareSessionResume: (

@@ -31,9 +31,12 @@ export function decodeOpenCode2Message(
   data: string,
   role: AiVaultSessionPreviewMessage['role'],
   timestamp: string | null,
-  options: SessionMessageDecodeOptions = {}
+  options: SessionMessageDecodeOptions & { onInvalid?: () => void } = {}
 ) {
   const record = parseJsonObject(data)
+  if (!record) {
+    options.onInvalid?.()
+  }
   const content = Array.isArray(record?.content)
     ? record.content.flatMap((value) => {
         const item = asRecord(value)

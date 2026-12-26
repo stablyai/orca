@@ -95,8 +95,7 @@ export function readOpenCodeTranscriptSignal(
     return {
       cwd: columnExists(db, 'session', 'directory')
         ? extractString(
-            asRecord(db.prepare('SELECT directory FROM session WHERE id = ?').get(sessionId))
-              ?.directory
+            db.prepare('SELECT directory FROM session WHERE id = ?').get(sessionId)?.directory
           )
         : null,
       messageCount: messageRow?.message_count ?? 0,
@@ -112,14 +111,19 @@ export function readOpenCodeTranscriptSignal(
   }
 }
 
-export function readOpenCodeTranscriptPage(args: {
+type TranscriptPageArgs = {
   dbPath: string
   sessionId: string
   limit: number
   beforeMessageRowId?: number
   agent?: 'zcode'
-}): OpenCodeTranscriptPage | null {
-  const db = openOpenCodeDatabaseReadonly(args.dbPath)
+}
+
+export function readOpenCodeTranscriptPage(
+  args: TranscriptPageArgs,
+  snapshot?: SyncDatabase
+): OpenCodeTranscriptPage | null {
+  const db = snapshot ?? openOpenCodeDatabaseReadonly(args.dbPath)
   try {
     const v2 = readOpenCode2TranscriptPage(db, args)
     if (v2) {
@@ -210,7 +214,9 @@ export function readOpenCodeTranscriptPage(args: {
       beforeMessageRowId: overshot ? items[0]!.rowid : (cursor ?? null)
     }
   } finally {
-    db.close()
+    if (!snapshot) {
+      db.close()
+    }
   }
 }
 

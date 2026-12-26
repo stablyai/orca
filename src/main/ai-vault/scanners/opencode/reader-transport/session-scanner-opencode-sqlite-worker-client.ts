@@ -19,6 +19,7 @@ import type {
   SqliteReaderAgent
 } from './session-scanner-opencode-sqlite-worker-protocol'
 import { parseOpenCodeSqliteCaptureValue } from './session-scanner-opencode-sqlite-worker-response'
+import { markdownReadRequest } from './session-scanner-opencode-sqlite-worker-protocol'
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { runOpenCodeSqliteScanRequest } from '../sqlite/session-scanner-opencode-sqlite-scan-scope'
@@ -46,6 +47,10 @@ function sessionReadFailure(err: unknown): Error {
 /** Serialize timed worker reads and fail closed; never run synchronous SQLite on the main thread. */
 export class OpenCodeSqliteWorkerClient {
   private readonly requestTimeoutMs: number | undefined
+  private readonly exports: WorkerThreadRequestQueue<
+    OpenCodeSqliteWorkerRequest,
+    OpenCodeSqliteWorkerResponse
+  >
   private readonly requests: WorkerThreadRequestQueue<
     OpenCodeSqliteWorkerRequest,
     OpenCodeSqliteWorkerResponse
@@ -59,20 +64,26 @@ export class OpenCodeSqliteWorkerClient {
   }) {
     this.requestTimeoutMs = options.requestTimeoutMs
     const log = options.log ?? ((message: string) => console.warn(message))
-    this.requests = new WorkerThreadRequestQueue({
-      factory: options.workerFactory,
-      idleTeardownMs: options.idleTeardownMs ?? IDLE_TEARDOWN_MS,
-      queueCap: { maxQueuedCalls: 64, describeFull: () => 'OpenCode SQLite reader queue is full.' },
-      maxConsecutiveDeaths: MAX_CONSECUTIVE_DEATHS,
-      createUnavailableError: (message) => new OpenCodeSqliteWorkerUnavailableError(message),
-      describeTimeout: (timeoutMs) => `OpenCode SQLite worker timed out after ${timeoutMs}ms`,
-      describeExit: (code) => `OpenCode SQLite worker exited with code ${code}`,
-      describeCrashLoop: (lastError) =>
-        `OpenCode SQLite worker crashed repeatedly; skipping remaining sessions (${lastError})`,
-      // Missing bundles or failed spawns must not reintroduce main-thread SQLite hangs (#8864).
-      onUnavailable: (err) =>
-        log(`OpenCode SQLite worker unavailable; skipping its history. ${errorMessage(err)}`)
-    })
+    const queue = () =>
+      new WorkerThreadRequestQueue<OpenCodeSqliteWorkerRequest, OpenCodeSqliteWorkerResponse>({
+        factory: options.workerFactory,
+        idleTeardownMs: options.idleTeardownMs ?? IDLE_TEARDOWN_MS,
+        queueCap: {
+          maxQueuedCalls: 64,
+          describeFull: () => 'OpenCode SQLite reader queue is full.'
+        },
+        maxConsecutiveDeaths: MAX_CONSECUTIVE_DEATHS,
+        createUnavailableError: (message) => new OpenCodeSqliteWorkerUnavailableError(message),
+        describeTimeout: (timeoutMs) => `OpenCode SQLite worker timed out after ${timeoutMs}ms`,
+        describeExit: (code) => `OpenCode SQLite worker exited with code ${code}`,
+        describeCrashLoop: (lastError) =>
+          `OpenCode SQLite worker crashed repeatedly; skipping remaining sessions (${lastError})`,
+        // Missing bundles or failed spawns must not reintroduce main-thread SQLite hangs (#8864).
+        onUnavailable: (err) =>
+          log(`OpenCode SQLite worker unavailable; skipping its history. ${errorMessage(err)}`)
+      })
+    this.requests = queue()
+    this.exports = queue()
   }
 
   /** Return no candidates and a scope issue when the background worker fails. */
@@ -188,6 +199,26 @@ export class OpenCodeSqliteWorkerClient {
     }
   }
 
+  async conversationMarkdown(
+    args: Parameters<typeof markdownReadRequest>[0],
+    signal?: AbortSignal
+  ): Promise<string> {
+    const timeoutMs = this.requestTimeoutMs ?? CAPTURE_TIMEOUT_MS
+    const response = await this.exports.dispatch(
+      (id) => markdownReadRequest(args, id, timeoutMs),
+      timeoutMs,
+      signal
+    )
+    if (!response.ok) {
+      throw new Error(response.error)
+    }
+    const value = response.value
+    if (typeof value !== 'string') {
+      throw new Error('Invalid conversation Markdown response.')
+    }
+    return value
+  }
+
   async readNativeChat(
     args: Omit<OpenCodeNativeChatReadRequest, 'id'>,
     signal?: AbortSignal
@@ -269,6 +300,7 @@ export class OpenCodeSqliteWorkerClient {
 
   dispose(): void {
     this.requests.dispose()
+    this.exports.dispose()
   }
 
   private async dispatch(

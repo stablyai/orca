@@ -25,13 +25,12 @@ import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
   isAiVaultScanCancelledError,
-  type AiVaultFirstUserPromptArgs,
   type AiVaultListArgs,
   type AiVaultListResult,
   type AiVaultSubagentListArgs,
   type AiVaultSubagentListResult
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { handleAiVaultGetFirstUserPrompt } from '../../ai-vault/prompts/session-first-user-prompt-handler'
+import { registerAiVaultTranscriptHandlers } from './ai-vault-transcript-handlers'
 import { registerAiVaultResumeHandler, type AiVaultResumeHandlerOptions } from './ai-vault-resume'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -289,13 +288,11 @@ export function registerAiVaultHandlers(
     }
   )
   registerAiVaultResumeHandler(options, ipc, invalidateAiVaultHostLegCache)
+  registerAiVaultTranscriptHandlers(ipc, options.getUserDataPath)
   ipc.handle(
     'aiVault:listSubagentSessions',
     (_event, args?: AiVaultSubagentListArgs): Promise<AiVaultSubagentListResult> =>
       listAiVaultSubagentSessions(args)
-  )
-  ipc.handle('aiVault:getFirstUserPrompt', (_event, args?: AiVaultFirstUserPromptArgs) =>
-    handleAiVaultGetFirstUserPrompt(args)
   )
   registerAiVaultDeleteHandler(aiVaultDeleteDeps, ipc, options)
   registerAiVaultScanProgressBroadcast(

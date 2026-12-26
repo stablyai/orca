@@ -53,6 +53,16 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
           value.beforeMessageRowId >= 0))
     )
   }
+  if (value.kind === 'codex-conversation-markdown') {
+    return (
+      'sessionsRoot' in value &&
+      typeof value.sessionsRoot === 'string' &&
+      'filePath' in value &&
+      typeof value.filePath === 'string' &&
+      'sessionId' in value &&
+      typeof value.sessionId === 'string'
+    )
+  }
   if (value.kind === 'fork-coverage') {
     return ['dbPath', 'sessionId', 'sourceSessionId'].every(
       (key) => typeof Reflect.get(value, key) === 'string'
@@ -99,7 +109,12 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
     )
   }
   return (
-    (value.kind === 'parse' || value.kind === 'capture') &&
+    (value.kind === 'parse' ||
+      value.kind === 'capture' ||
+      value.kind === 'conversation-markdown' ||
+      (value.kind === 'imported-conversation-markdown' &&
+        'imported' in value &&
+        !!value.imported)) &&
     'dbPath' in value &&
     typeof value.dbPath === 'string' &&
     'sessionId' in value &&
@@ -131,6 +146,33 @@ if (!isMainThread) {
   port.on('message', (request: OpenCodeSqliteWorkerRequest) => {
     void handleOpenCodeSqliteRequest(request).then((response) => {
       try {
+        if (
+          (request.kind === 'conversation-markdown' ||
+            request.kind === 'codex-conversation-markdown' ||
+            request.kind === 'imported-conversation-markdown') &&
+          response.ok &&
+          typeof response.value === 'string'
+        ) {
+          // Bound each JSON frame, including escapes. The client publishes only the final response.
+          const text = response.value
+          const chunkSize = Math.floor(OPENCODE_SQLITE_RESPONSE_MAX_BYTES / 8)
+          let start = 0
+          while (text.length - start > chunkSize) {
+            const line = encodeOpenCodeSqliteFrame(
+              { id: request.id, ok: true, markdownChunk: text.slice(start, start + chunkSize) },
+              OPENCODE_SQLITE_RESPONSE_MAX_BYTES
+            )
+            port.postMessage({ line })
+            start += chunkSize
+          }
+          port.postMessage(
+            encodeOpenCodeSqliteFrame(
+              { ...response, value: text.slice(start) },
+              OPENCODE_SQLITE_RESPONSE_MAX_BYTES
+            )
+          )
+          return
+        }
         port.postMessage(encodeOpenCodeSqliteFrame(response, OPENCODE_SQLITE_RESPONSE_MAX_BYTES))
       } catch {
         port.postMessage(
@@ -153,7 +195,11 @@ if (!isMainThread) {
   const stop = (code: number): never => process.exit(code)
   worker.on('error', () => stop(1))
   worker.on('exit', () => stop(1))
-  worker.on('message', (line: string) => {
+  worker.on('message', (line: string | { line: string }) => {
+    if (typeof line !== 'string') {
+      process.stdout.write(line.line)
+      return
+    }
     clearTimeout(deadline)
     activeId = null
     process.stdout.write(line)

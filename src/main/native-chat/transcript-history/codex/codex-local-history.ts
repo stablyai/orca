@@ -3,7 +3,11 @@ import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
-import { codexHistorySources, codexPhysicalRolloutId } from './codex-rollout-history-source'
+import {
+  codexHistorySources,
+  codexPhysicalRolloutId,
+  type CodexHistorySources
+} from './codex-rollout-history-source'
 import { readCodexRolloutBytes } from './codex-rollout-history-stream'
 import { splitTranscriptStreamLines } from '../../transcript-streaming/transcript-stream-lines'
 import { isCodexVisibleHistoryRecord } from '../../transcript-decoding/transcript-line-decoders-codex'
@@ -38,10 +42,13 @@ export type CodexHistoryRecord = {
 export async function readCodexLocalHistory(input: {
   filePath: string
   roots?: readonly string[]
+  codexSources?: CodexHistorySources
+  /** Explicit whole-conversation exports may include individual messages beyond the import budget. */
+  maxRecordBytes?: number
   visitRecord?: (record: CodexHistoryRecord) => void
   visit: (line: string, fallbackId: string, selected: boolean, recordId?: string) => void
 }): Promise<number> {
-  const sources = await codexHistorySources(input.filePath, input.roots)
+  const sources = input.codexSources ?? (await codexHistorySources(input.filePath, input.roots))
   const seen = new Set<string>()
   const segments: HistorySegment[] = []
   let path = sources.path
@@ -57,7 +64,7 @@ export async function readCodexLocalHistory(input: {
       throw new Error('The conversation history source identity is invalid.')
     }
     let header: string | null = null
-    for await (const raw of lines(path, end)) {
+    for await (const raw of lines(path, end, input.maxRecordBytes)) {
       if (raw.line.trim()) {
         header = raw.line
         break
@@ -90,7 +97,7 @@ export async function readCodexLocalHistory(input: {
     let ordinal = segment.start
     let first = true
     const strictOrdinals = segment.end !== undefined
-    for await (const raw of lines(segment.path, segment.end)) {
+    for await (const raw of lines(segment.path, segment.end, input.maxRecordBytes)) {
       offset += raw.byteLength
       bytes += raw.byteLength
       if (!raw.line.trim()) {
@@ -153,10 +160,10 @@ const COMPACTED_RECORD_HEAD =
   /^\{"timestamp":"[^"\\]*",(?:"ordinal":\d+,)?"type":"compacted","payload":\{/
 
 /** Codex does not bound compaction checkpoints and Orca shows none of their content. */
-function lines(path: string, end?: HistoryPosition) {
+function lines(path: string, end?: HistoryPosition, maxRecordBytes = 16 * 1024 * 1024) {
   return splitTranscriptStreamLines(
     readCodexRolloutBytes(path, end?.end_byte_offset),
-    16 * 1024 * 1024,
+    maxRecordBytes,
     (head) => COMPACTED_RECORD_HEAD.exec(head)?.[0].concat('}}')
   )
 }

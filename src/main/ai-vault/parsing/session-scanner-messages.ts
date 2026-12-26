@@ -68,7 +68,9 @@ export function addDecodedSessionMessage(
   ) {
     accumulator.firstUserPrompt = extractFullFirstUserPromptText(textParts)
   }
-  if (accumulator.messages.active) {
+  if (accumulator.messages.pushDisplayMessage) {
+    accumulator.messages.pushDisplayMessage(display)
+  } else if (accumulator.messages.active) {
     for (const transcript of transcriptMessagesFromDecodedMessage(message)) {
       accumulator.messages.push(transcript)
     }

@@ -50,6 +50,11 @@ export function isAiVaultScanCancelledError(error: unknown): boolean {
 
 export type AiVaultAgent = (typeof AI_VAULT_AGENTS)[number]
 
+export type AiVaultConversationMarkdownArgs = Pick<
+  AiVaultSession,
+  'agent' | 'filePath' | 'sessionId' | 'executionHostId'
+>
+
 export function isAiVaultAgent(value: unknown): value is AiVaultAgent {
   return AI_VAULT_AGENTS.some((agent) => agent === value)
 }

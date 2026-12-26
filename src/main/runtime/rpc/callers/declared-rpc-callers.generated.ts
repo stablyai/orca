@@ -71,6 +71,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentTeams.prepareLaunch': { phone: 'execution-host', teammate: 'refused' },
   'agentTeams.tmuxCompat': { phone: 'execution-host', teammate: 'refused' },
   'aiVault.deleteSession': { phone: 'refused', teammate: 'refused' },
+  'aiVault.exportConversationMarkdown': { phone: 'refused', teammate: 'refused' },
   'aiVault.listSessions': { phone: 'execution-host', teammate: 'refused' },
   'aiVault.prepareSessionHandoff': { phone: 'refused', teammate: 'refused' },
   'aiVault.prepareSessionHandoffPrompt': { phone: 'execution-host', teammate: 'refused' },

@@ -14,6 +14,40 @@ import type { TranscriptMessage } from '../../../transcripts/session-transcript-
 /** Session stores the reader serves besides OpenCode 1; absent means OpenCode 1. */
 export type SqliteReaderAgent = Exclude<SqliteSessionAgent, 'opencode'>
 
+export type ImportedOpenCodePrefix = {
+  cwd: string
+  count: number
+  digest: string
+}
+
+export type MarkdownReadArgs = {
+  dbPath: string
+  sessionId: string
+  agent?: SqliteReaderAgent
+  imported?: ImportedOpenCodePrefix
+}
+
+export type CodexMarkdownReadArgs = {
+  kind: 'codex-conversation-markdown'
+  sessionsRoot: string
+  filePath: string
+  sessionId: string
+}
+
+export function markdownReadRequest(
+  args: MarkdownReadArgs | CodexMarkdownReadArgs,
+  id: number,
+  timeoutMs: number
+): OpenCodeSqliteWorkerRequest {
+  if ('kind' in args) {
+    return { ...args, id, timeoutMs }
+  }
+  const base = { ...args, id, timeoutMs, platform: process.platform }
+  return args.imported
+    ? { ...base, kind: 'imported-conversation-markdown', imported: args.imported }
+    : { ...base, kind: 'conversation-markdown' }
+}
+
 export type OpenCodeSqliteListRequest = {
   id: number
   kind: 'list'
@@ -103,6 +137,12 @@ export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeSqliteListRequest
   | OpenCodeSqliteParseRequest
   | OpenCodeSqliteCaptureRequest
+  | (CodexMarkdownReadArgs & { id: number })
+  | (Omit<OpenCodeSqliteCaptureRequest, 'kind'> & { kind: 'conversation-markdown' })
+  | (Omit<OpenCodeSqliteCaptureRequest, 'kind'> & {
+      kind: 'imported-conversation-markdown'
+      imported: ImportedOpenCodePrefix
+    })
   | OpenCodeNativeChatReadRequest
   | OpenCodeForkCoverageRequest
   | OpenCodeStoredSessionIdsRequest

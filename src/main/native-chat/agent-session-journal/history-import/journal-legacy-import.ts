@@ -42,6 +42,8 @@ export type LegacyImportOptions = ResolveSessionFileOptions & {
   source?: AdoptedTranscriptSource
   limits?: JournalPayloadLimits
   decodedMessageIdentities?: true
+  requestedPiItems?: ReadonlySet<string>
+  codexSources?: Parameters<typeof decodeJsonlReplacementItems>[0]['codexSources']
   signal?: AbortSignal
 }
 
@@ -89,6 +91,21 @@ export async function prepareLegacyTranscriptImport(input: {
   sessionId: string
   options?: LegacyImportOptions
 }): Promise<PreparedLegacyImport> {
+  return readLegacyTranscriptItems(
+    input,
+    input.agent === 'pi' ? createPiTranscriptCollector : undefined
+  )
+}
+
+/** Export compares raw source rows. Only a journal import needs Pi's SQLite-backed compaction projection. */
+export async function readLegacyTranscriptItems(
+  input: {
+    agent: AgentType
+    sessionId: string
+    options?: LegacyImportOptions
+  },
+  createCollector?: Parameters<typeof decodeJsonlReplacementItems>[0]['createCollector']
+): Promise<PreparedLegacyImport> {
   const options = input.options ?? {}
   const limits = options.limits ?? LEGACY_IMPORT_BLOCK_LIMITS
   // OMP retained Pi's format, so its decoder also reads Pi sessions.
@@ -138,8 +155,10 @@ export async function prepareLegacyTranscriptImport(input: {
         : options.codexSessionsDirs,
       signal: options.signal,
       decodedMessageIdentities: options.decodedMessageIdentities,
+      requestedPiItems: options.requestedPiItems,
+      codexSources: options.codexSources,
       limits,
-      createCollector: input.agent === 'pi' ? createPiTranscriptCollector : undefined
+      createCollector
     })
     return { ok: true, items, sourceEmpty, forkTipItemIds }
   } catch (err) {

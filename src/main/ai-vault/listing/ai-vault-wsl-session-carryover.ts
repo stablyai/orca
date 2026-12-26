@@ -3,7 +3,7 @@ import type {
   AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath, parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 
 // The WSL rows of the last scan whose WSL roots a confirmed running list named, per scope key.
 // Past the cap, the scope whose latest scan is oldest is evicted, so retired scopes don't pile up.
@@ -21,18 +21,25 @@ export function startAiVaultWslSessionScan(): number {
   return ++latestScan
 }
 
+// A stopped distro vanishes from lists, but its last displayed rows can still authorize a user wake.
+const wakeableWslRows = new Map<string, Map<string, Set<string>>>()
+type HistoryRowIdentity = Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath'>
+const rowKey = (row: HistoryRowIdentity) => JSON.stringify([row.agent, row.sessionId, row.filePath])
+
 /** Scopes kept: the active one plus a few recently switched away from, for switching back. */
 export const AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT = 4
 
 function rememberConfirmedWslSessions(
   scopeKey: string,
   sessions: AiVaultSession[],
-  scan: number
+  scan: number,
+  runningHomes: readonly string[]
 ): void {
   if (scan <= (latestConfirmedScan.get(scopeKey) ?? ignoredThroughScan)) {
     return
   }
   latestConfirmedScan.set(scopeKey, scan)
+  rememberWakeableRows(scopeKey, sessions, runningHomes)
   if (latestConfirmedScan.size > CONFIRMED_SCAN_LIMIT) {
     const [[oldestKey, oldestScan]] = [...latestConfirmedScan].sort(([, a], [, b]) => a - b)
     latestConfirmedScan.delete(oldestKey)
@@ -54,6 +61,38 @@ function rememberConfirmedWslSessions(
 
 const isWslSession = (session: AiVaultSession): boolean => isWslUncPath(session.filePath)
 
+function rememberWakeableRows(
+  scope: string,
+  rows: AiVaultSession[],
+  runningHomes: readonly string[]
+) {
+  const byDistro = wakeableWslRows.get(scope) ?? new Map<string, Set<string>>()
+  for (const home of runningHomes) {
+    const name = parseWslUncPath(home)?.distro.toLowerCase()
+    if (name) {
+      byDistro.delete(name)
+    }
+  }
+  const current = Map.groupBy(rows, (row) => parseWslUncPath(row.filePath)!.distro.toLowerCase())
+  // Keep the last scan of recently stopped distros alongside every currently displayed distro.
+  for (const name of current.keys()) {
+    byDistro.delete(name)
+  }
+  while (byDistro.size > AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT) {
+    byDistro.delete(byDistro.keys().next().value!)
+  }
+  for (const [name, sessions] of current) {
+    byDistro.set(name, new Set(sessions.map(rowKey)))
+  }
+  wakeableWslRows.delete(scope)
+  if (byDistro.size) {
+    wakeableWslRows.set(scope, byDistro)
+  }
+  if (wakeableWslRows.size > AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT) {
+    wakeableWslRows.delete(wakeableWslRows.keys().next().value!)
+  }
+}
+
 /**
  * A failed running-list probe says nothing about WSL: keep the last confirmed WSL rows, marked
  * partial, rather than letting every WSL session vanish until the probe recovers.
@@ -62,10 +101,11 @@ export function carryOverUnconfirmedWslSessions(
   scopeKey: string,
   result: AiVaultListResult,
   wslConfirmed: boolean,
-  scan: number
+  scan: number,
+  runningHomes: readonly string[]
 ): AiVaultListResult {
   if (wslConfirmed) {
-    rememberConfirmedWslSessions(scopeKey, result.sessions.filter(isWslSession), scan)
+    rememberConfirmedWslSessions(scopeKey, result.sessions.filter(isWslSession), scan, runningHomes)
     return result
   }
   const confirmed = lastConfirmedWslSessions.get(scopeKey)
@@ -99,4 +139,14 @@ export function resetAiVaultWslSessionCarryover(): void {
   lastConfirmedWslSessions.clear()
   latestConfirmedScan.clear()
   ignoredThroughScan = latestScan
+  wakeableWslRows.clear()
+}
+
+/** A prior confirmed scan can authorize waking a displayed row after the list cache expires. */
+export function isConfirmedWslHistoryRow(source: HistoryRowIdentity) {
+  const key = rowKey(source)
+  const name = parseWslUncPath(source.filePath)?.distro.toLowerCase()
+  return (
+    !!name && Array.from(wakeableWslRows.values()).some((distros) => distros.get(name)?.has(key))
+  )
 }
