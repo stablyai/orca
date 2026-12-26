@@ -4,6 +4,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
+import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { onAnyRepoActivity } from '../../../workspaces/catalog/worktree-activity-signal'
 import { createLocalAdminFingerprintVerifier } from './repo-worktree-admin-fingerprint'
 import type { RepoWorktreeScans } from './repo-worktree-scans'
@@ -61,14 +62,19 @@ export function installWindowlessWorktreeChangeCheck(
       return
     }
     const repo = localRepo(repoId)
-    // Rows read through a distro carry no fingerprint, so this never touches a stopped one.
-    const listed = repo && host.repoScans.peekObservation(repo)?.observation.adminFingerprint
-    if (!listed) {
+    // Reading a distro's files from Windows starts a stopped one.
+    const known = repo && host.repoScans.peekObservation(repo)?.observation
+    if (
+      !known?.adminFingerprint ||
+      isWslBackedPath(repo.path) ||
+      (known.outcome.kind === 'rows' &&
+        known.outcome.worktrees.some((row) => isWslBackedPath(row.path)))
+    ) {
       return
     }
     // Taken now: another reader may list the new workspace before the check, and announces nothing.
     if (!knownFingerprints.has(repoId)) {
-      knownFingerprints.set(repoId, listed)
+      knownFingerprints.set(repoId, known.adminFingerprint)
     }
     const nextAllowedIn = (lastCheckedAt.get(repoId) ?? 0) + MIN_CHECK_INTERVAL_MS - Date.now()
     const timer = setTimeout(
