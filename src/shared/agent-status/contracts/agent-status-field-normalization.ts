@@ -1,6 +1,7 @@
 // Share single-line previews and multiline bodies with surrogate-safe cuts; agent-status-types.ts owns payload shapes and caps.
 
 import { flattenRetainedSlice } from '../../text/flatten-retained-slice'
+import { ownRetainedString } from '../../text/own-retained-string'
 import { compactDispatchPromptForStatus } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../bot-created-kickoff'
 import { tookOverStatusLabel } from '../../native-chat/took-over-notice'
@@ -240,13 +241,13 @@ export function normalizeInteractivePromptField(
   }
   const fitted = fitInteractivePrompt(value, (candidate) => candidate.length <= maxLength)
   if (fitted !== null) {
-    return fitted
+    return ownRetainedString(fitted)
   }
   // Why: labels alone over the cap keep the plain cut; readers treat unparseable JSON as capped.
   console.warn(
     `[agent-status] interactivePrompt of ${value.length} chars cannot fit ${maxLength} with its option labels; no card will show`
   )
-  return truncatePreservingSurrogates(value, maxLength)
+  return ownRetainedString(truncatePreservingSurrogates(value, maxLength))
 }
 
 export function normalizeOptionalField(value: unknown, maxLength: number): string | undefined {
