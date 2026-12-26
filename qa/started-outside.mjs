@@ -1,5 +1,8 @@
 // #84019: a stopped distro started from outside Orca must get its waiting automatic move. Automatic moves come from the QA switch, the real rollout percent isn't covered. No agent, no sign-in
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import * as q from './lib.mjs'
+import { openIt } from './drafts.mjs'
 import { app } from './repoint.mjs'
 import { asPrerelease, presence } from './released.mjs'
 import { cases, verdict } from './mv.mjs'
@@ -31,7 +34,23 @@ async function outside(tag, w, t, moves) {
   if (moves) verdict(`${t}: the host is added and the project moves by itself`, m && !s.paths?.includes(paths(w)[0]) && s.hosts?.includes('qarun=ready'), m ? `moved ${took} s after the distro was started; ${short([s.paths, s.hosts])}` : [s.paths, s.hosts, record(tag)])
   else verdict(`${t}: nothing moves in 11 min`, !m && !!s.paths?.includes(paths(w)[0]), [took, s.paths, s.hosts, record(tag)])
 }
+/** one log line in the built app each time a distro's automatic move is asked to take a step; nothing else in the app changes */
+function noteChecks() {
+  const dir = join(q.root, 'out/main'), hits = []
+  for (const f of readdirSync(dir, { recursive: true }).filter((f) => /\.(js|cjs|mjs)$/.test(f))) { const file = join(dir, f), t = readFileSync(file, 'utf8'); if (!t.includes('project-restored')) continue; const n = [...t.matchAll(/async trigger\(([^)]*)\)\s*\{/g)]; for (const m of n) hits.push([file, m[0], m[1].split(',').map((a) => a.split('=')[0].trim())]) }
+  log('places that ask for a step ' + short(hits)); if (hits.length !== 1) setup('the step function was not found exactly once')
+  const [file, head, [distro, why]] = hits[0]; writeFileSync(file, readFileSync(file, 'utf8').replace(head, () => `${head}console.log('[qa] automatic move asked for a step',new Date().toISOString(),String(${distro}),String(${why}));`))
+}
+const checks = () => readdirSync(q.out).filter((f) => /^app-.*\.log$/.test(f)).sort().slice(-1).flatMap((f) => readFileSync(join(q.out, f), 'utf8').split(/\r?\n/).filter((l) => l.includes('[qa] automatic move')))
 const all = {
+  async first() {
+    const t = 'no workspace open, not offline', tag = 'sof', w = 'sof1'; ON = AUTO; noteChecks(); await begin(tag, w, false, true); await stop(); await step('start, window hidden', () => q.startApp(tag, ON)); await away()
+    for (let i = 0; i < 4; i++) { await sleep(30000); if (up()) setup('Orca started the distro') } log('steps asked while it was stopped ' + short(checks())); q.hold('qarun'); const t0 = Date.now(); log('qarun started from outside Orca: ' + q.running())
+    let m = false; for (let i = 0; i < 25 && !m; i++) { m = await watch(tag, w, 60000, (x) => x, true); await away() }
+    log(`RESULT ${t}: ${m ? `moved by itself ${Math.round((Date.now() - t0) / 1000)} s after the outside start` : 'NOT moved in 25 min'}; steps asked ${short(checks())}; record ${short(record(tag))}; ${short(await page().catch(String))}`); await q.shot('first-25-min'); if (m) return
+    log('the project is opened now ' + short(await openIt(paths(w)[0]).catch(String), 300)); const o = Date.now(); for (let i = 0; i < 9 && !m; i++) { m = await watch(tag, w, 60000, (x) => x, true); await away() }
+    log(`RESULT ${t}, after the project was opened: ${m ? `moved ${Math.round((Date.now() - o) / 1000)} s later` : 'NOT moved in 9 min'}; steps asked ${short(checks())}; record ${short(record(tag))}`); await q.shot('first-after-opening')
+  },
   async a() { const t = 'stopped from the start', tag = 'soa', w = 'soa1'; await begin(tag, w); await stop(); await step('start, window hidden', () => q.startApp(tag, ON)); await away(); if (await stopped(tag, w, t)) await outside(tag, w, t, true) },
   async b() {
     const t = 'seen running first', tag = 'sob', w = 'sob1'; await begin(tag, w); if (!up()) q.hold('qarun'); await step('start, qarun running', () => q.startApp(tag, ON)); log('user counted as present (visible window and no idle time, both replaced in the check) ' + short(await presence(true))); await sleep(90000)
