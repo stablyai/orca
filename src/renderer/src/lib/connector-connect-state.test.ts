@@ -317,12 +317,16 @@ it('does not forward a loopback callback to another window’s newer paired host
 it.each([
   { host: 'current', destination: 'regular' },
   { host: 'current', destination: 'paired' },
+  { host: 'older', destination: 'regular' },
   { host: 'older', destination: 'paired' }
 ] as const)(
   'opens Add org in the chosen browser ($host host, $destination)',
   async ({ host, destination }) => {
     const installUrl = 'https://example.test/install'
     const start = host === 'current' ? { addAccess: true } : {}
+    if (host === 'older') {
+      capabilities([])
+    }
     rpc.mockImplementation(async (_target, method) => {
       switch (method) {
         case 'bots.github.state':

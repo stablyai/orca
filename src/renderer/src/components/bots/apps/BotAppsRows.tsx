@@ -3,6 +3,7 @@ import { Link2, Plus, Webhook } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import {
   BOT_MAX_CONNECTOR_WORKSPACES,
   botTelegramBots,
@@ -157,9 +158,17 @@ export function DirectAppRow({
         name={row.name}
         tag={'tag' in row ? row.tag : startupTag}
         line={directAppLine(row.app)}
+        splitAction={row.added && connector?.id === 'github'}
         action={
           row.added ? (
-            <span className="flex min-w-0 max-w-1/2 shrink items-center gap-1">
+            <span
+              className={cn(
+                'flex min-w-0 max-w-1/2 shrink items-center gap-1',
+                // Manage keeps its label: Add org truncates, and a narrow row makes room for the 24px arrow.
+                connector?.id === 'github' &&
+                  '@max-[380px]/app-row:max-w-[calc(50%+1.5rem)] @min-[380px]/app-row:*:last:shrink-0'
+              )}
+            >
               {another && connector?.id === 'github' ? (
                 <ConnectorPageBrowserPicker
                   bot={bot}
@@ -172,12 +181,17 @@ export function DirectAppRow({
                       >
                         <Plus aria-hidden />
                       </span>
-                      <span className="@max-[380px]/app-row:hidden">{another.label}</span>
+                      <span
+                        title={another.label}
+                        className="min-w-0 truncate @max-[380px]/app-row:hidden"
+                      >
+                        {another.label}
+                      </span>
                     </>
                   }
                   ariaLabel={another.aria}
                   size="xs"
-                  className="w-auto shrink-0 @max-[380px]/app-row:[&_.lucide-external-link]:hidden"
+                  className="w-auto min-w-0 shrink @max-[380px]/app-row:shrink-0 @max-[380px]/app-row:[&_.lucide-external-link]:hidden"
                   choices={connectorBrowserChoices('loopback', {
                     hostId: bot.hostId,
                     pairedFallback: true

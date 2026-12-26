@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCardBot } from '@/lib/bot-catalog'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
@@ -140,7 +141,12 @@ function OfferCard({
   // Its sign-in starts right from the card, so the card asks which browser opens it.
   const onGitHub = offer.source === 'github' && connectorAdded(bot, 'github')
   const addButton = !onGitHub ? null : (
-    <div className="flex min-w-max self-stretch py-0! [&_button]:h-auto [&_button]:min-h-8 @max-[280px]/card:[&_.lucide-external-link]:hidden">
+    <div
+      className={cn(
+        'flex self-stretch py-0! [&_button]:h-auto [&_button]:min-h-8 @max-[280px]/card:[&_.lucide-external-link]:hidden',
+        connected ? 'min-w-0' : 'min-w-max'
+      )}
+    >
       <ConnectorPageBrowserPicker
         bot={bot}
         service={label}

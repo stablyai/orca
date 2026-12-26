@@ -302,7 +302,10 @@ export function ConnectorPageBrowserPicker({
           <ExternalLink />
         </Button>
         {variant === 'default' ? (
-          <span aria-hidden className="w-px bg-primary">
+          <span
+            aria-hidden
+            className={cn('w-px bg-primary', (disabled || resolving) && 'opacity-50')}
+          >
             <span className="block h-full bg-primary-foreground/20" />
           </span>
         ) : null}
