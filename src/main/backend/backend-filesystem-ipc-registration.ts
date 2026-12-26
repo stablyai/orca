@@ -9,7 +9,7 @@ import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-han
 import { registerFilesystemWriteHandlersOn } from '../ipc/filesystem/mutations/filesystem-write-ipc-registration'
 import { registerFilesystemReadAndSearchHandlersOn } from '../ipc/filesystem/reads/filesystem-read-ipc-registration'
 import { registerFilesystemGitHandlersOn } from '../ipc/filesystem/source-control/filesystem-git-ipc-registration'
-import { disposeWatcherProcessAndWait } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
+import { disposeWatcherProcessAndWait } from '../filesystem/watcher-process/parcel-watcher-process'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
 import {
   clearFilesystemChannels,
