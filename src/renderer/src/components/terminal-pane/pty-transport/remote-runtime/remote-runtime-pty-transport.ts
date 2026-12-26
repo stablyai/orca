@@ -343,6 +343,7 @@ export function createRemoteRuntimePtyTransport(
   // A terminal this pane just created has no history, so an empty first image there is not a gap.
   let spawnedHandle: string | null = null
   let inputReadySubscription: number | null = null
+  let gridHoldSubscription: number | null = null
 
   function setAttachmentReady(ready: boolean): void {
     attachmentReady = ready
@@ -3711,6 +3712,7 @@ export function createRemoteRuntimePtyTransport(
             unconfirmedClaim = null
           }
           if (isCurrentSubscription() && subscribedPtyId) {
+            gridHoldSubscription = generation
             setFitOverride(subscribedPtyId, event.mode, event.cols, event.rows)
           }
         },
@@ -3719,6 +3721,8 @@ export function createRemoteRuntimePtyTransport(
             unconfirmedClaim = null
           }
           if (isCurrentSubscription() && subscribedPtyId) {
+            // Why: it follows the first grid report, which goes unheard when its size is still 0x0.
+            gridHoldSubscription = generation
             setDriverForPty(subscribedPtyId, driver)
           }
         },
@@ -4722,6 +4726,8 @@ export function createRemoteRuntimePtyTransport(
       viewportBatcher.queue(cols, rows)
       return true
     },
+
+    isGridHoldKnown: () => gridHoldSubscription === subscriptionGeneration,
 
     isConnected() {
       return (

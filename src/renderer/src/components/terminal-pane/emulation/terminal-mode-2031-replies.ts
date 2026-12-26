@@ -12,7 +12,10 @@ export const lastKnownMode2031ByPtyId = new BoundedMap<string, TerminalColorSche
   maxEntries: 1_000
 })
 
-type Mode2031ReplyTransport = Pick<PtyTransport, 'isConnected' | 'sendInputImmediate' | 'getPtyId'>
+type Mode2031ReplyTransport = Pick<
+  PtyTransport,
+  'isConnected' | 'isGridHoldKnown' | 'sendInputImmediate' | 'getPtyId'
+>
 
 function sendMode2031Reply(
   transport: Mode2031ReplyTransport,
@@ -32,7 +35,8 @@ export function maybePushMode2031Flip(
   paneMode2031: Map<number, boolean>,
   paneLastThemeMode: Map<number, TerminalColorSchemeMode>
 ): boolean {
-  if (!transport.isConnected()) {
+  // A remote host names the grid holder around its first image; that report catches up.
+  if (!transport.isConnected() || transport.isGridHoldKnown?.() === false) {
     return false
   }
   // The phone or paired desktop holding this PTY's grid reports its own appearance; catch up on release.

@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
+import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import {
   resolveTerminalColorSchemeMode,
   scanMode2031ReplyDecision,
@@ -109,11 +110,16 @@ export function bindHiddenPaneMode2031Facts(
     if (session.disposed || session.deps.paneMode2031Ref.current.get(session.pane.id)) {
       return
     }
-    const known =
-      lastKnownMode2031ByPtyId.get(session.transport.getPtyId() ?? '') ??
-      resolveTerminalColorSchemeMode(useAppStore.getState().settings, getSystemPrefersDark())
+    const ptyId = session.transport.getPtyId() ?? ''
+    // A viewer holding the grid may report its own mode, so none is known until release.
+    const known = getFitOverrideForPty(ptyId)
+      ? null
+      : (lastKnownMode2031ByPtyId.get(ptyId) ??
+        resolveTerminalColorSchemeMode(useAppStore.getState().settings, getSystemPrefersDark()))
     session.deps.paneMode2031Ref.current.set(session.pane.id, true)
-    session.deps.paneLastThemeModeRef.current.set(session.pane.id, known)
+    if (known) {
+      session.deps.paneLastThemeModeRef.current.set(session.pane.id, known)
+    }
     notePtyMode2031(session, known)
     session.catchUpMode2031()
   }

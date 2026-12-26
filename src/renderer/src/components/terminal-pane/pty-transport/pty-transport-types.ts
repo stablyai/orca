@@ -271,6 +271,8 @@ export type PtyTransport = {
     }
   ) => boolean
   isConnected: () => boolean
+  /** False until the host's first word on who holds the grid; absent when no host reports it. */
+  isGridHoldKnown?: () => boolean
   getRecoveryState?: () => PtyTransportRecoveryState
   /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
   retryRecovery?: (askedByUser?: boolean) => boolean
