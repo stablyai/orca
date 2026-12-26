@@ -38,10 +38,18 @@ import {
 } from './workspace-cleanup-companion-evidence'
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
+const UNREADABLE_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
+  'main-worktree',
+  'folder-repo',
+  'wsl-stopped'
+])
+
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
   worktree: Worktree
   lockedByGit: boolean
+  /** Its folder is in a WSL distro not known to run: nothing in it was read. */
+  wslStopped?: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -77,6 +85,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
   }
   if (args.lockedByGit) {
     blockers.push('locked-by-git')
+  }
+  if (args.wslStopped) {
+    blockers.push('wsl-stopped')
   }
   if (worktree.isPinned) {
     blockers.push('pinned')
@@ -269,7 +280,7 @@ function shouldReadWorkspaceCleanupGitEvidence(args: {
   if (blockers.includes('pinned') && !forceGitCheck) {
     return false
   }
-  if (blockers.includes('main-worktree') || blockers.includes('folder-repo')) {
+  if (blockers.some((blocker) => UNREADABLE_GIT_BLOCKERS.has(blocker))) {
     return false
   }
 
