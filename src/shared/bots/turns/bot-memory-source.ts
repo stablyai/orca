@@ -35,7 +35,7 @@ export function withBotMemoryLink(label: string, url: string | undefined): strin
 }
 
 const OWNER = 'the owner'
-const ANOTHER_AGENT = 'another agent'
+export const ANOTHER_AGENT = 'another agent'
 
 /** An outside name, as a label shows it: it can't end its entry or read as Orca's own `OWNER`, not
  *  even where the label's cut ends it ("the ownership"). */

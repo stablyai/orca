@@ -16,6 +16,7 @@ import {
   type AgentJournalTurnOpenerRows
 } from '../../../shared/agent-session/journal/agent-session-journal-turn-opener'
 import {
+  ANOTHER_AGENT,
   type BotMemorySources,
   type BotMemoryAfter,
   botMemorySourceLabel,
@@ -325,10 +326,14 @@ export function besideTurn(
           }))
           const peerSources =
             peerBatch.length > 0 ? await chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
-          return botMemorySourceLabel(
+          const both = ownerAndAgentTurn(own.journal, own.turnId)
+          const label = botMemorySourceLabel(
             [...(ownHistory ? [ownHistory] : []), turnSources(), peerSources],
-            ownerAndAgentTurn(own.journal, own.turnId)
+            // Never where a line may be another chat's, or left by a turn from before Orca started.
+            both && since !== null && writers.length === 0
           )
+          // The turn's mail may be read already: still never the owner's alone.
+          return label ?? (both ? ANOTHER_AGENT : null)
         })()
       }
       return source
