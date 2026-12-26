@@ -46,7 +46,7 @@ export function reading(
 
 export async function relaunchedChat(
   reset: number | null = RESET,
-  rigOptions: Parameters<typeof createQueuedMessageTestRig>[0] = {}
+  rigOptions: Omit<Parameters<typeof createQueuedMessageTestRig>[0], 'now' | 'sessionId'> = {}
 ) {
   let clock = NOW
   let enabled = true
