@@ -247,7 +247,7 @@ export function ChatBehaviorSetting({
                 ? entries.queueFollowUps.description
                 : t(
                     'components.settings.nativeChat.followUpBehaviorShortcutCopy',
-                    'Hold messages and images until the turn ends. {{shortcut}} reverses this for one message. With an empty box, it sends the first queued message now.',
+                    'In project chats, hold messages and images until the turn ends. {{shortcut}} reverses this for one message. With an empty box, it sends the first queued message now. For bot chats, use Settings → Bots on desktop.',
                     { shortcut: getNativeChatSendShortcutLabel(sendShortcut, 'alternate') }
                   )
             }
