@@ -3,7 +3,7 @@ import type { TerminalCursorContext } from './terminal-composer-draft'
 // Why: Kimi boxes its editor under a `╭…╮` rule (`├…┤` below a panel): `│ > text │`, or `!` in shell
 // mode, then `│   text │` rows. It hides the native cursor but parks it at the caret, fades the whole box
 // on focus-out, and paints argument hints and a predicted prompt right of a first-row caret in colours that
-// need not be dim. So raw rows are read, and text right of a first-row caret is never the user's.
+// need not be dim. So raw rows are read, and text right of a first-row caret may not be the user's.
 const TEXT_COLUMN = 4
 const BOX_SIDE = '│'
 
@@ -20,7 +20,7 @@ function rowText(row: string): string {
 }
 
 /** Kimi's composer text, led by `!` in shell mode; '' when empty, null when the cursor is outside it
- *  or on the first character of its only row: a recalled prompt, or a newer Kimi's predicted one. */
+ *  or its only text is right of the caret: a draft or a predicted prompt, which look the same. */
 export function readKimiComposerDraft(
   context: TerminalCursorContext | null | undefined
 ): string | null {
@@ -51,5 +51,5 @@ export function readKimiComposerDraft(
   if (shellMode) {
     return `!${text}`
   }
-  return text || first[TEXT_COLUMN] === ' ' ? text : null
+  return text || rowText(first) === '' ? text : null
 }

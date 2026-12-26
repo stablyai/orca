@@ -48,7 +48,12 @@ it.each([
   [
     'a coloured predicted prompt',
     `${TOP}\n│ > ‸ \x1b[38;2;136;136;136mrun the tests\x1b[39m            │\n${BOTTOM}`,
-    ''
+    null
+  ],
+  [
+    'an indented draft with the caret at its start',
+    `${TOP}\n│ > ‸  deploy it               │\n${BOTTOM}`,
+    null
   ],
   [
     'an argument hint',

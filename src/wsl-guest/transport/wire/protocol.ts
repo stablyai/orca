@@ -15,7 +15,6 @@ export const MessageType = {
 } as const
 
 export const KEEPALIVE_SEND_MS = 5_000
-export const TIMEOUT_MS = 20_000
 
 export const RelayErrorCode = {
   TooManyStreams: -33006,

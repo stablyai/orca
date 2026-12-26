@@ -18,6 +18,7 @@ import type { TerminalAgent } from '../../../../shared/agent-status/identity/ter
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RetainedTailRedrawCursor } from '../output/tail/terminal-tail-redraw-buffer'
+import type { EndedTerminalOutput } from '../output/tail/ended-terminal-output'
 import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
 import type { TerminalTailWaitState } from '../wait/terminal-wait-tail-state'
 import type { TerminalCommandPaint } from '../input/terminal-command-paint'
@@ -151,6 +152,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   spawnPaneKey?: string | null
   /** The line count its released transcript reached, where a slept agent's cursors continue from. */
   releasedLinesTotal?: number
+  /** What its process printed last before it ended on its own. */
+  endedOutput?: EndedTerminalOutput | null
   /** The stopped process whose handle (and line cursors) this one took over, counted once. */
   linesContinuedFrom?: string
   launchConfig: SleepingAgentLaunchConfig | null

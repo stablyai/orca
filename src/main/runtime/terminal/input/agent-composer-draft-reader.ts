@@ -231,6 +231,7 @@ export function verifyDeferredPointerOnProviderScreen(
     agent === 'opencode2' ||
     agent === 'pi' ||
     agent === 'omp' ||
+    agent === 'kimi' ||
     agent === 'copilot'
   ) {
     return composerDraft && isHeldAgentPromptDraft(composerDraft, pointer, 0)

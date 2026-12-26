@@ -10,7 +10,7 @@ import type { BotOwnTool } from '../../../../../shared/bot-tools'
 import {
   botMcpAppUrlPlace,
   type BotMcpAppUrlVariable
-} from '../../../../../shared/bots/bot-mcp-apps'
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { LoadedEditor } from '../tools/AddBotToolDialog'
 import {
   addBotTool,

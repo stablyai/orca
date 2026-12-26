@@ -120,7 +120,8 @@ async function kimiWorker(statusReport = '\x1b]7501;state=working:app=kimi\x1b\\
       runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       return id
     },
-    type: () => runtime['terminalRunFacts'].recordInput(PTY_ID, 'driving', 'x', Date.now()),
+    type: () =>
+      runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'x', Date.now()),
     deliveredAt: (id: string) => db.inbox.getMessageById(id)?.delivered_at,
     enters: () => write.mock.calls.filter(([, payload]) => payload === '\r').length
   }
@@ -159,6 +160,23 @@ it('presses no Enter when Kimi exits after its notice is typed', async () => {
   worker.write.mockImplementation((_ptyId: string, data: string) => {
     if (isMailboxPointer(data)) {
       worker.foreground.name = 'zsh'
+    }
+    return true
+  })
+  worker.send()
+  await vi.advanceTimersByTimeAsync(60_000)
+
+  expect(pointerCount(worker.write)).toBe(1)
+  expect(worker.enters()).toBe(0)
+})
+
+it('presses no deferred Enter while a dialog covers its notice', async () => {
+  const worker = await kimiWorker()
+  worker.hook('Stop')
+  worker.write.mockImplementation((_ptyId: string, data: string) => {
+    if (isMailboxPointer(data)) {
+      worker.type()
+      void worker.print('\x1b[2J\x1b[HAllow this command?')
     }
     return true
   })
