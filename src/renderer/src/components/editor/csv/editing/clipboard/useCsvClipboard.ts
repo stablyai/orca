@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type ClipboardEvent } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import { copyCsvSelection, pasteCsvSelection } from './csv-cell-clipboard'
+import { shouldApplyCsvClipboardText } from './csv-clipboard-paste-guard'
 import type { CsvCellSelection } from '../../grid/csv-cell-selection'
 import type { CsvCellEditSession } from '../../grid/csv-grid-interaction'
 import type { CsvCellEdit, CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
@@ -123,9 +124,21 @@ export function useCsvClipboard({
       return
     }
     event.preventDefault()
-    if (event.clipboardData.types.includes('text/plain')) {
-      pasteText(event.clipboardData.getData('text/plain'))
+    const types = Array.from(event.clipboardData.types)
+    const hasTextPlain = types.includes('text/plain')
+    const text = hasTextPlain ? event.clipboardData.getData('text/plain') : ''
+    // Image/file-only pastes often still list empty text/plain; applying it clears the selection.
+    if (
+      !shouldApplyCsvClipboardText({
+        hasTextPlain,
+        text,
+        types,
+        fileCount: event.clipboardData.files.length
+      })
+    ) {
+      return
     }
+    pasteText(text)
   }
   useEffect(() => {
     const handle = (event: Event): void => {
