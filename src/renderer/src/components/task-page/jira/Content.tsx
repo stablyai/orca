@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { jiraListGridStyle } from './listing/jira-list-columns'
+import { useJiraListColumnWidths } from './listing/jira-list-column-widths'
 import { JiraListColumnsMenu } from './listing/jira-list-columns-menu'
 import { TaskPageJiraSortControls } from './listing/task-page-jira-sort-controls'
 import { TaskPageJiraErrorBanner } from './listing/task-page-jira-error-banner'
@@ -74,6 +75,7 @@ export function TaskPageJiraContent({
   } = groups.jiraListing
   const { setJiraConnectOpen } = groups.connectDialogs
   const { handleUseJiraItem } = groups.composerActions
+  const columnWidths = useJiraListColumnWidths()
   const boardTarget = ipcOrRuntimeTargetForHostId(
     jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId
   )
@@ -112,7 +114,7 @@ export function TaskPageJiraContent({
       </div>
     ) : (
       <div
-        style={jiraListGridStyle(jiraColumns)}
+        style={jiraListGridStyle(jiraColumns, columnWidths.widths)}
         className="@container flex min-h-0 max-h-full flex-col overflow-hidden bg-background"
       >
         <div className="flex min-h-10 flex-none flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/35 px-(--rail-page-gutter) py-1">
@@ -149,6 +151,9 @@ export function TaskPageJiraContent({
           {jiraViewMode === 'list' ? (
             <TaskPageJiraSortControls
               columns={jiraColumns}
+              columnWidths={columnWidths.widths}
+              onColumnWidthsChange={columnWidths.changeWidths}
+              onFitColumn={columnWidths.requestFit}
               direction={jiraOrderDirection}
               onSort={handleJiraSort}
               orderBy={jiraOrderBy}
@@ -246,6 +251,8 @@ export function TaskPageJiraContent({
                 }
               }}
               columns={jiraColumns}
+              fitColumn={columnWidths.fitRequest?.column}
+              onFitMeasured={columnWidths.applyFit}
               formatUpdatedAt={formatRelativeTime}
               getStatusTone={getJiraStatusTone}
               issues={sortedJiraIssues}
