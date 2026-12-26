@@ -32,8 +32,9 @@ export function useMcpServerDetails(
       .request(client, { id: server.id })
       .then((reply) => {
         if (live) {
+          const details = mcpServerDetailsRead.interpret(reply)
           succeeded.current = { client, key }
-          setLoaded({ key, details: mcpServerDetailsRead.interpret(reply) })
+          setLoaded({ key, details })
         }
       })
       .catch(() => {})
