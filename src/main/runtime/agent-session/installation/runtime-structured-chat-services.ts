@@ -8,7 +8,7 @@ import { prepareStructuredWorkspaceAuthority } from '../../session-tabs/chat/str
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { StructuredAgentCliSourceRoute } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import type { TerminalLaunchResult } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { RefusedPaneResume } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'

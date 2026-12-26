@@ -150,6 +150,11 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
       this.invalidateResolvedWorktreeCache()
       this.notifyReposChanged()
     },
+    resolveWorkspace: (worktreeId) => this.resolveWorkspaceSelector(`id:${worktreeId}`),
+    tabsImported: (worktreeId) => {
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
+      this.notifyMobileSessionTabsChanged(worktreeId)
+    },
     // Migrated history belongs here; same-id SSH twins never write it.
     hasLiveShells: (worktreeId) =>
       this.getLivePtyIdsForWorktree(worktreeId, 'every', undefined, { resolvedConnectionId: null })
@@ -190,16 +195,4 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
     resume: this.terminalWorkerRestartResume,
     failLost: (dispatchId) => this.failLostRestartWorker(dispatchId)
   })
-
-  override onPtyExit(
-    ...args: Parameters<OrcaRuntimeWithTerminalTurnStops['onPtyExit']>
-  ): ReturnType<OrcaRuntimeWithTerminalTurnStops['onPtyExit']> {
-    // Read first: the exit may prune the PTY's record.
-    const worktreeId = this.ptysById.get(args[0])?.worktreeId
-    const result = super.onPtyExit(...args)
-    if (worktreeId) {
-      this.orcadMigration.installDeferredShellHistory(worktreeId)
-    }
-    return result
-  }
 }

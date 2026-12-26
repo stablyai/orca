@@ -14,7 +14,7 @@ import {
 import { markSimulatorDeviceShutdown, runningAvdName } from '../devices/emulator-device-state'
 import { useSimulatorLaunchHandoff } from './use-simulator-launch-handoff'
 import { useEmulatorPaneControls } from './use-emulator-pane-controls'
-import { useEmulatorPaneSessionEvents } from './use-emulator-pane-session-events'
+import { useEmulatorPaneSessionEvents } from '@/lib/simulator/launch/use-emulator-pane-session-events'
 import { isManualSimulatorLaunchPending } from '@/lib/simulator/launch/simulator-launch-coordination'
 import { shutdownManagedSimulatorIfNoPane } from '@/lib/simulator/tabs/simulator-pane-shutdown-scheduler'
 import { buildPrelaunchedEmulatorSessionState } from './emulator-prelaunched-session'

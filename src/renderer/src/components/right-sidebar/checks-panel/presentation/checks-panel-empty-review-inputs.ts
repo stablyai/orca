@@ -6,17 +6,15 @@ import type {
   ChecksPanelReviewStateInput
 } from '../review-state/checks-panel-review-state-model'
 import { checksPanelDivergedTwins } from './checks-panel-empty-state'
-import type { ChecksPanelEmptyContentModel } from './empty-content-props'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function checksPanelEmptyRefreshInput({
-  checksPanelHasHardRefreshError,
-  hardRefreshError,
-  isGitHubReviewContext,
-  prRefreshState
-}: Pick<
-  ChecksPanelEmptyContentModel,
-  'checksPanelHasHardRefreshError' | 'hardRefreshError' | 'isGitHubReviewContext' | 'prRefreshState'
->): ChecksPanelRefreshInput | undefined {
+  creation: { hardRefreshError },
+  review: { prRefreshState },
+  eligibility: { checksPanelHasHardRefreshError, isGitHubReviewContext }
+}: Pick<ChecksPanelGroups, 'creation' | 'review' | 'eligibility'>):
+  | ChecksPanelRefreshInput
+  | undefined {
   if (!isGitHubReviewContext) {
     return undefined
   }
@@ -36,13 +34,10 @@ export function checksPanelEmptyRefreshInput({
 }
 
 function emptyGitStatusPhase({
-  gitStatusInputs,
-  gitStatusProbeErrorContextKey,
-  panelContextKey
-}: Pick<
-  ChecksPanelEmptyContentModel,
-  'gitStatusInputs' | 'gitStatusProbeErrorContextKey' | 'panelContextKey'
->): 'loading' | 'ready' | 'error' {
+  panel: { panelContextKey },
+  gitStatus: { gitStatusProbeErrorContextKey },
+  eligibility: { gitStatusInputs }
+}: Pick<ChecksPanelGroups, 'panel' | 'gitStatus' | 'eligibility'>): 'loading' | 'ready' | 'error' {
   if (gitStatusInputs.hasUncommittedChanges !== undefined) {
     return 'ready'
   }
@@ -50,21 +45,7 @@ function emptyGitStatusPhase({
 }
 
 export function checksPanelEmptyReviewStateInput(
-  model: Pick<
-    ChecksPanelEmptyContentModel,
-    | 'branch'
-    | 'checksPanelReviewLookup'
-    | 'checksPanelReviewLookupResult'
-    | 'confirmedReadiness'
-    | 'gitStatusInputs'
-    | 'gitStatusProbeErrorContextKey'
-    | 'hostedReviewCreateCopy'
-    | 'hostedReviewCreateProvider'
-    | 'hostedReviewCreation'
-    | 'orcaRebase'
-    | 'panelContextKey'
-    | 'publishActionRemoteStatus'
-  >,
+  groups: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'gitStatus' | 'eligibility'>,
   {
     operationLabel,
     reviewCopy,
@@ -77,29 +58,31 @@ export function checksPanelEmptyReviewStateInput(
     pushTarget: GitPushTarget | undefined
   }
 ): ChecksPanelReviewStateInput {
+  const { branch } = groups.workspace
+  const { eligibility } = groups
   return {
     operationLabel,
     reviewLabel: reviewCopy.reviewLabel,
     reviewShortLabel: reviewCopy.shortLabel,
-    providerName: model.hostedReviewCreateCopy.providerName,
-    isGitHubProvider: model.hostedReviewCreateProvider === 'github',
-    reviewLookup: model.checksPanelReviewLookup,
-    openReviewUrl: model.checksPanelReviewLookupResult.openReviewUrl,
-    eligibilityBlockedReason: model.hostedReviewCreation?.blockedReason,
+    providerName: eligibility.hostedReviewCreateCopy.providerName,
+    isGitHubProvider: eligibility.hostedReviewCreateProvider === 'github',
+    reviewLookup: eligibility.checksPanelReviewLookup,
+    openReviewUrl: eligibility.checksPanelReviewLookupResult.openReviewUrl,
+    eligibilityBlockedReason: eligibility.hostedReviewCreation?.blockedReason,
     // Preserved-composer mode uses confirmed readiness rather than the live create gate.
-    confirmedReadiness: model.confirmedReadiness.confirmed,
-    confirmedNeedsPush: model.confirmedReadiness.needsPush,
+    confirmedReadiness: eligibility.confirmedReadiness.confirmed,
+    confirmedNeedsPush: eligibility.confirmedReadiness.needsPush,
     refresh,
-    gitStatusPhase: emptyGitStatusPhase(model),
-    hasUpstream: model.publishActionRemoteStatus?.hasUpstream,
-    hasCurrentBranch: Boolean(model.branch),
+    gitStatusPhase: emptyGitStatusPhase(groups),
+    hasUpstream: eligibility.publishActionRemoteStatus?.hasUpstream,
+    hasCurrentBranch: Boolean(branch),
     requiresForcePushWithLease: shouldForcePushWithLeaseForUpstream(
-      model.publishActionRemoteStatus
+      eligibility.publishActionRemoteStatus
     ),
     divergedTwins: checksPanelDivergedTwins(
-      model.publishActionRemoteStatus,
-      model.orcaRebase,
-      model.branch,
+      eligibility.publishActionRemoteStatus,
+      groups.gitStatus.orcaRebase,
+      branch,
       pushTarget
     )
   }

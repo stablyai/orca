@@ -82,17 +82,21 @@ export function buildWebSessionTabsFinalPatch(
           now,
           batchContext
         )
-  const agentStatusPatch = buildMirroredAgentStatusPatch(
-    state,
-    currentTerminalTabs,
-    terminalSurfaceTabs,
-    mirroredTerminalTabs,
-    environmentId,
-    worktreeId,
-    new Set(isWebSessionTabsWorktreeRemovalFrame(snapshot) ? [] : removedTerminalResourceIds),
-    now,
-    batchContext
-  )
+  // A paired desktop's frame carries no terminals, so it is no evidence about the owner's agents.
+  const agentStatusPatch =
+    context.options?.contentScope === 'browser'
+      ? null
+      : buildMirroredAgentStatusPatch(
+          state,
+          currentTerminalTabs,
+          terminalSurfaceTabs,
+          mirroredTerminalTabs,
+          environmentId,
+          worktreeId,
+          new Set(isWebSessionTabsWorktreeRemovalFrame(snapshot) ? [] : removedTerminalResourceIds),
+          now,
+          batchContext
+        )
   // A tombstone clears this host's view of a worktree; it is not a terminal retraction.
   const retractedTabSweepPatch = isWebSessionTabsWorktreeRemovalFrame(snapshot)
     ? null
