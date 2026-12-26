@@ -6,13 +6,13 @@ import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { LivePrCheckResult } from './bot-item-close-guard'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots-items-write-methods'
-import type * as WriteSupport from '../../runtime/rpc/methods/bots-items-write-support'
-import type * as CloseActsFor from '../../runtime/rpc/methods/bots-items-close-acts-for'
+import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots/items/write-methods'
+import type * as WriteSupport from '../../runtime/rpc/methods/bots/items/write-support'
+import type * as CloseActsFor from '../../runtime/rpc/methods/bots/items/close-acts-for'
 
 const BOT = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } as const
 
-vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => ({
+vi.mock('../../runtime/rpc/methods/bots/items/write-support', async (actual) => ({
   ...(await actual<typeof WriteSupport>()),
   writerOf: () => ({
     bot: { id: BOT.botId },
@@ -23,7 +23,7 @@ vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => 
   writeResult: async (_ctx: unknown, outcome: unknown) => outcome
 }))
 
-vi.mock('../../runtime/rpc/methods/bots-items-close-acts-for', async (actual) => ({
+vi.mock('../../runtime/rpc/methods/bots/items/close-acts-for', async (actual) => ({
   ...(await actual<typeof CloseActsFor>()),
   closingChatActsFor: async () => [{ kind: 'owner' }]
 }))

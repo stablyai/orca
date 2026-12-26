@@ -2,7 +2,7 @@
 // notices; transcript folding passively tracks resolved asks without eagerly reading historical ones.
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
-import { botItemLastRead } from '@/components/bots/items/use-bot-items'
+import { botItemLastRead } from '@/components/bots/items/list/use-bot-items'
 import { parseBotItemEventId, type BotItem } from '#shared/bots/items/bot-items'
 import { botItemHostWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
