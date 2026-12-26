@@ -274,6 +274,7 @@ export const eventSchemas = {
   ssh_host_server_decided: sshHostServer.sshHostServerDecidedSchema,
   ssh_host_server_conversion: sshHostServer.sshHostServerConversionSchema,
   ssh_host_server_deploy_failed: sshHostServer.sshHostServerDeployFailedSchema,
+  ssh_host_server_runtime: sshHostServer.sshHostServerRuntimeSchema,
   ...remoteOutcomesEventSchemas,
   agent_share_failed: agentShareFailedSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServer.sshHostServerLegacyRelayBridgeSchema,
