@@ -240,6 +240,7 @@ export function planGroupRecovery(params: {
   waitForOpenings?: readonly Promise<void>[]
   needsRecoveryNow: boolean
   trackOpening: boolean
+  trackDelegatedOpening: boolean
   hasMainChatInGroup: () => boolean
 } {
   const {
@@ -282,13 +283,17 @@ export function planGroupRecovery(params: {
     (hasOpening || canLookup)
   )
   const mayRecover = eligible || resolveBotAsker
+  const trackDelegatedOpening = Boolean(
+    unboundOpening && mentionedBot && event.senderType !== 'user' && hasAsking && bot && !bot.paused
+  )
   return {
     eligible,
     resolveBotAsker,
     waitForOpenings:
       parentUnboundNow && mayRecover && hasOpening ? [...activeOpenings!] : undefined,
     needsRecoveryNow: Boolean(parentUnboundNow && mayRecover && canLookup),
-    trackOpening: Boolean(unboundOpening && mentionedBot && eligible),
+    trackOpening: Boolean(unboundOpening && mentionedBot && eligible && !trackDelegatedOpening),
+    trackDelegatedOpening,
     hasMainChatInGroup
   }
 }

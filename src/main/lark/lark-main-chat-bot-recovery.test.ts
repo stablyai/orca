@@ -370,4 +370,393 @@ describe('Lark main_chat delegated bot-asker (writtenFor) parent recovery and pe
       deliveryId: 'om_pip_in_allowed_group'
     })
   })
+
+  it('tracks authorized delegated top-level openings for pre-onOpened follow-ups in FIFO order while never tracking or blocking on unauthorized, revoked, self-bot, or untrusted bot mentions', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let members: Bot['members'] = [
+      { id: 'ou_revoked', name: 'Revoked User', source: 'lark', workspaceId: APP_ID }
+    ]
+    const bot = makeTestBot({
+      id: 'bot-recovery',
+      name: 'RecoveryBot',
+      larkGroupReplyMode: 'main_chat'
+    })
+    const pipBot = makeTestBot({ id: 'bot-pip', name: 'Pip', larkGroupReplyMode: 'main_chat' })
+    const linked = new Set<string>()
+    const deliveries: { kind: 'start' | 'send'; externalId: string; deliveryId: string }[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test seam for start/send capture.
+    const seam = {
+      watch: () => () => {},
+      linkedChat: (key: { externalId: string }) =>
+        linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
+      start: async (_host: unknown, key: { externalId: string }, deliveryId: string) => {
+        linked.add(key.externalId)
+        deliveries.push({ kind: 'start', externalId: key.externalId, deliveryId })
+        return { conversation: key, initial: { outcome: 'accepted' as const } }
+      },
+      send: async (_host: unknown, key: { externalId: string }, deliveryId: string) => {
+        deliveries.push({ kind: 'send', externalId: key.externalId, deliveryId })
+        return { outcome: 'accepted' as const }
+      }
+    } as unknown as ExternalConversationSeam
+
+    const host = new LarkHostService({
+      userDataPath: dir,
+      domainOverride: server!.baseUrl,
+      seam: () => seam,
+      host: () => ({}),
+      getBots: () => [{ ...bot, members }, pipBot],
+      isEnabled: () => true
+    })
+    service = host
+    await host.credentialStore.saveApp({
+      botId: bot.id,
+      appId: APP_ID,
+      appSecret: 'sec_rec',
+      region: 'feishu',
+      botOpenId: BOT_OPEN_ID,
+      botName: 'RecoveryBot',
+      ownerOpenId: 'ou_owner'
+    })
+    await host.credentialStore.saveApp({
+      botId: pipBot.id,
+      appId: PIP_APP_ID,
+      appSecret: 'sec_pip',
+      region: 'feishu',
+      botOpenId: 'ou_bot_pip',
+      botName: 'Pip',
+      ownerOpenId: 'ou_owner'
+    })
+    await host.credentialStore.saveApp({
+      botId: bot.id,
+      appId: SAME_BOT_APP_2,
+      appSecret: 'sec_same2',
+      region: 'feishu',
+      botOpenId: 'ou_bot_same2',
+      botName: 'RecoveryBot2',
+      ownerOpenId: 'ou_owner'
+    })
+    await host.start()
+    await server!.waitForClient(APP_ID)
+
+    appConfig!.messagesById!['om_owner_ask_pip'] = [
+      {
+        message_id: 'om_owner_ask_pip',
+        chat_id: CHAT_ID,
+        msg_type: 'text',
+        sender: { id: 'ou_owner', sender_type: 'user' },
+        body: { content: JSON.stringify({ text: 'Owner asked Pip' }) }
+      }
+    ]
+    appConfig!.messagesById!['om_stranger_ask_pip'] = [
+      {
+        message_id: 'om_stranger_ask_pip',
+        chat_id: CHAT_ID,
+        msg_type: 'text',
+        sender: { id: 'ou_stranger', sender_type: 'user' },
+        body: { content: JSON.stringify({ text: 'Stranger asked Pip' }) }
+      }
+    ]
+    appConfig!.messagesById!['om_revoked_ask_pip'] = [
+      {
+        message_id: 'om_revoked_ask_pip',
+        chat_id: CHAT_ID,
+        msg_type: 'text',
+        sender: { id: 'ou_revoked', sender_type: 'user' },
+        body: { content: JSON.stringify({ text: 'Revoked asked Pip' }) }
+      }
+    ]
+
+    const pushUser = (
+      messageId: string,
+      text: string,
+      extra: Record<string, unknown> = {},
+      mention = false
+    ) =>
+      server!.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner' }, sender_type: 'user' },
+        message: {
+          message_id: messageId,
+          chat_id: CHAT_ID,
+          chat_type: 'group',
+          message_type: 'text',
+          content: JSON.stringify({ text }),
+          ...(mention
+            ? { mentions: [{ key: '@_user_1', id: { open_id: BOT_OPEN_ID }, name: 'RecoveryBot' }] }
+            : {}),
+          ...extra
+        }
+      })
+
+    const pushBot = (
+      messageId: string,
+      senderOpenId: string,
+      text: string,
+      extra: Record<string, unknown> = {}
+    ) =>
+      server!.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: senderOpenId }, sender_type: 'app' },
+        message: {
+          message_id: messageId,
+          chat_id: CHAT_ID,
+          chat_type: 'group',
+          message_type: 'text',
+          content: JSON.stringify({ text }),
+          mentions: [{ key: '@_user_1', id: { open_id: BOT_OPEN_ID }, name: 'RecoveryBot' }],
+          ...extra
+        }
+      })
+
+    const heldCards = new Map<
+      string,
+      {
+        created: ReturnType<typeof Promise.withResolvers<string>>
+        release: ReturnType<typeof Promise.withResolvers<void>>
+      }
+    >()
+    for (const id of ['om_pip_open_quoted', 'om_pip_open_bare', 'om_direct_open_quoted']) {
+      heldCards.set(id, {
+        created: Promise.withResolvers<string>(),
+        release: Promise.withResolvers<void>()
+      })
+    }
+    const realReply = LarkRestClient.prototype.replyMessage
+    vi.spyOn(LarkRestClient.prototype, 'replyMessage').mockImplementation(async function (
+      this: LarkRestClient,
+      input
+    ) {
+      const res = await realReply.call(this, input)
+      const gate = heldCards.get(input.messageId)
+      if (gate) {
+        gate.created.resolve(res.messageId)
+        await gate.release.promise
+      }
+      return res
+    })
+
+    // 1. Real main_chat delegated opening (Pip replies to om_owner_ask_pip with @Scout, NOT a member):
+    // Unmentioned, mentioned, and delegated follow-ups arriving before onOpened MUST stay in FIFO order on om_pip_open_quoted.
+    await sendOwnLarkAnswer(
+      { appId: PIP_APP_ID, botName: 'Pip', requests: ['om_owner_ask_pip'] },
+      async () => 'om_pip_open_quoted'
+    )
+    await sendOwnLarkAnswer(
+      { appId: PIP_APP_ID, botName: 'Pip', requests: ['om_owner_ask_pip'] },
+      async () => 'om_follow_delegated'
+    )
+    const getsBeforeQuoted = server!.getMessageRequests.length
+    await pushBot('om_pip_open_quoted', 'ou_bot_pip', '@_user_1 handle owner ask', {
+      parent_id: 'om_owner_ask_pip',
+      root_id: 'om_owner_ask_pip'
+    })
+    const quotedCardId = await heldCards.get('om_pip_open_quoted')!.created.promise
+    await pushUser(
+      'om_follow_plain',
+      'early plain follow-up',
+      { parent_id: quotedCardId, root_id: 'om_owner_ask_pip' },
+      false
+    )
+    await pushUser(
+      'om_follow_mention',
+      '@_user_1 early mention follow-up',
+      { parent_id: quotedCardId, root_id: 'om_owner_ask_pip' },
+      true
+    )
+    await pushBot('om_follow_delegated', 'ou_bot_pip', '@_user_1 early delegated follow-up', {
+      parent_id: quotedCardId,
+      root_id: 'om_owner_ask_pip'
+    })
+    heldCards.get('om_pip_open_quoted')!.release.resolve()
+    await vi.waitFor(() => expect(deliveries).toHaveLength(4))
+    expect(deliveries).toEqual([
+      {
+        kind: 'start',
+        externalId: `${APP_ID}:om_pip_open_quoted`,
+        deliveryId: 'om_pip_open_quoted'
+      },
+      { kind: 'send', externalId: `${APP_ID}:om_pip_open_quoted`, deliveryId: 'om_follow_plain' },
+      { kind: 'send', externalId: `${APP_ID}:om_pip_open_quoted`, deliveryId: 'om_follow_mention' },
+      {
+        kind: 'send',
+        externalId: `${APP_ID}:om_pip_open_quoted`,
+        deliveryId: 'om_follow_delegated'
+      }
+    ])
+    expect(
+      server!.getMessageRequests.slice(getsBeforeQuoted).filter((r) => r.messageId === quotedCardId)
+    ).toEqual([])
+
+    // 2. Pure top-level delegated opening WITH prior main_chat thread: both standard root_id and parent-only follow-ups
+    // wait on activeOpenings with ZERO wasted getMessage(bareCardId) calls.
+    await sendOwnLarkAnswer(
+      { appId: PIP_APP_ID, botName: 'Pip', requests: ['om_owner_ask_pip'] },
+      async () => 'om_pip_open_bare'
+    )
+    const getsBeforeBare = server!.getMessageRequests.length
+    await pushBot('om_pip_open_bare', 'ou_bot_pip', '@_user_1 bare top-level ask')
+    const bareCardId = await heldCards.get('om_pip_open_bare')!.created.promise
+    await pushUser(
+      'om_bare_follow_root',
+      'bare follow with root_id',
+      { parent_id: bareCardId, root_id: 'om_pip_open_bare' },
+      false
+    )
+    await pushUser(
+      'om_bare_follow_parent_only',
+      'bare follow parent-only',
+      { parent_id: bareCardId },
+      false
+    )
+    heldCards.get('om_pip_open_bare')!.release.resolve()
+    await vi.waitFor(() => expect(deliveries).toHaveLength(7))
+    expect(deliveries.slice(4)).toEqual([
+      { kind: 'start', externalId: `${APP_ID}:om_pip_open_bare`, deliveryId: 'om_pip_open_bare' },
+      { kind: 'send', externalId: `${APP_ID}:om_pip_open_bare`, deliveryId: 'om_bare_follow_root' },
+      {
+        kind: 'send',
+        externalId: `${APP_ID}:om_pip_open_bare`,
+        deliveryId: 'om_bare_follow_parent_only'
+      }
+    ])
+    expect(
+      server!.getMessageRequests.slice(getsBeforeBare).filter((r) => r.messageId === bareCardId)
+    ).toEqual([])
+
+    // 3. Direct authorized member control: quoted top-level opening preserves FIFO with zero getMessage calls.
+    const getsBeforeDirect = server!.getMessageRequests.length
+    await pushUser(
+      'om_direct_open_quoted',
+      '@_user_1 direct owner opening',
+      { parent_id: 'om_earlier', root_id: 'om_earlier' },
+      true
+    )
+    const directCardId = await heldCards.get('om_direct_open_quoted')!.created.promise
+    await pushUser(
+      'om_direct_follow_plain',
+      'direct plain follow-up',
+      { parent_id: directCardId, root_id: 'om_earlier' },
+      false
+    )
+    await pushUser(
+      'om_direct_follow_mention',
+      '@_user_1 direct mention follow-up',
+      { parent_id: directCardId, root_id: 'om_earlier' },
+      true
+    )
+    heldCards.get('om_direct_open_quoted')!.release.resolve()
+    await vi.waitFor(() => expect(deliveries).toHaveLength(10))
+    expect(deliveries.slice(7)).toEqual([
+      {
+        kind: 'start',
+        externalId: `${APP_ID}:om_direct_open_quoted`,
+        deliveryId: 'om_direct_open_quoted'
+      },
+      {
+        kind: 'send',
+        externalId: `${APP_ID}:om_direct_open_quoted`,
+        deliveryId: 'om_direct_follow_plain'
+      },
+      {
+        kind: 'send',
+        externalId: `${APP_ID}:om_direct_open_quoted`,
+        deliveryId: 'om_direct_follow_mention'
+      }
+    ])
+    expect(
+      server!.getMessageRequests.slice(getsBeforeDirect).filter((r) => r.messageId === directCardId)
+    ).toEqual([])
+
+    // 4. Unauthorized delegated, mid-flight revoked, self-bot, whitelisted-bot-for-stranger, and untrusted bot openings:
+    // MUST NOT dispatch, MUST NOT open cards, and MUST NOT block an authorized follow-up via activeOpenings.
+    appConfig!.messagesById!['om_unpersisted_after_denied'] = [
+      {
+        message_id: 'om_unpersisted_after_denied',
+        chat_id: CHAT_ID,
+        parent_id: 'om_direct_open_quoted',
+        root_id: 'om_earlier',
+        msg_type: 'interactive',
+        sender: { id: APP_ID, sender_type: 'app' },
+        body: { content: JSON.stringify({ title: 'Existing unpersisted card' }) }
+      }
+    ]
+    await sendOwnLarkAnswer(
+      { appId: PIP_APP_ID, botName: 'Pip', requests: ['om_stranger_ask_pip'] },
+      async () => 'om_unauth_open_stranger'
+    )
+    await sendOwnLarkAnswer(
+      { appId: PIP_APP_ID, botName: 'Pip', requests: ['om_revoked_ask_pip'] },
+      async () => 'om_unauth_open_revoked'
+    )
+    await sendOwnLarkAnswer(
+      { appId: SAME_BOT_APP_2, botName: 'RecoveryBot2', requests: ['om_owner_ask_pip'] },
+      async () => 'om_unauth_open_self'
+    )
+    await sendOwnLarkAnswer(
+      { appId: PIP_APP_ID, botName: 'Pip', requests: ['om_stranger_ask_pip'] },
+      async () => 'om_unauth_open_member_bot_stranger'
+    )
+
+    const strangerAskStarted = Promise.withResolvers<void>()
+    const strangerAskRelease = Promise.withResolvers<void>()
+    let blockFirstStrangerLookup = true
+    const realGet = LarkRestClient.prototype.getMessage
+    vi.spyOn(LarkRestClient.prototype, 'getMessage').mockImplementation(async function (
+      this: LarkRestClient,
+      messageId,
+      opts
+    ) {
+      if (messageId === 'om_stranger_ask_pip' && blockFirstStrangerLookup) {
+        blockFirstStrangerLookup = false
+        strangerAskStarted.resolve()
+        await strangerAskRelease.promise
+      }
+      if (messageId === 'om_revoked_ask_pip') {
+        members = []
+      }
+      return realGet.call(this, messageId, opts)
+    })
+
+    const opsBeforeDenied = server!.ops.length
+    await pushBot('om_unauth_open_stranger', 'ou_bot_pip', '@_user_1 stranger bare open')
+    await strangerAskStarted.promise
+    await pushBot('om_unauth_open_revoked', 'ou_bot_pip', '@_user_1 revoked bare open')
+    await pushBot('om_unauth_open_self', 'ou_bot_same2', '@_user_1 self-bot bare open')
+    await pushBot('om_unauth_open_evil', 'ou_evil_bot', '@_user_1 untrusted bare open')
+
+    // Authorized follow-up MUST NOT wait for the stalled unauthorized delegated opening!
+    await pushUser(
+      'om_owner_unblocked_follow',
+      'owner unblocked follow-up',
+      { parent_id: 'om_unpersisted_after_denied', root_id: 'om_earlier' },
+      false
+    )
+    await vi.waitFor(() => expect(deliveries).toHaveLength(11))
+    expect(deliveries[10]).toEqual({
+      kind: 'send',
+      externalId: `${APP_ID}:om_direct_open_quoted`,
+      deliveryId: 'om_owner_unblocked_follow'
+    })
+
+    strangerAskRelease.resolve()
+    // Even if Pip is in Who can ask, writing for an unauthorized stranger MUST NOT open or dispatch.
+    members = [{ id: 'ou_bot_pip', name: 'Pip', kind: 'app', source: 'lark', workspaceId: APP_ID }]
+    await pushBot(
+      'om_unauth_open_member_bot_stranger',
+      'ou_bot_pip',
+      '@_user_1 member bot for stranger'
+    )
+    await pushUser(
+      'om_final_sync',
+      'sync after member-bot stranger',
+      { parent_id: directCardId, root_id: 'om_earlier' },
+      false
+    )
+    await vi.waitFor(() => expect(deliveries).toHaveLength(12))
+    expect(deliveries[11]?.deliveryId).toBe('om_final_sync')
+    expect(
+      server!.ops
+        .slice(opsBeforeDenied)
+        .filter((op) => op.kind === 'reply' && op.targetId?.startsWith('om_unauth_open_'))
+    ).toEqual([])
+  })
 })

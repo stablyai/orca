@@ -39,16 +39,15 @@ function mapFor<V>(
   return inner
 }
 
+type GroupOrderDeps = {
+  stateStore: LarkStateStore
+  getApp?: (appId: string) => Pick<LarkAppCredential, 'botId'> | null
+  getBot?: (botId: string) => Pick<Bot, 'paused' | 'members'> | null
+  resolveMainChatParent?: (app: LarkAppCredential, event: LarkInboundMessageEvent) => Promise<void>
+}
+
 async function waitForGroupParent(
-  deps: {
-    stateStore: LarkStateStore
-    getApp?: (appId: string) => Pick<LarkAppCredential, 'botId'> | null
-    getBot?: (botId: string) => Pick<Bot, 'paused' | 'members'> | null
-    resolveMainChatParent?: (
-      app: LarkAppCredential,
-      event: LarkInboundMessageEvent
-    ) => Promise<void>
-  },
+  deps: GroupOrderDeps,
   app: LarkAppCredential,
   event: LarkInboundMessageEvent,
   options: {
@@ -91,17 +90,31 @@ async function waitForGroupParent(
   }
 }
 
+/** Registers opening tracking only after delegated identity resolves and passes live authorization. */
+async function runWithDelegatedOpening(
+  deps: Pick<GroupOrderDeps, 'getApp' | 'getBot'>,
+  app: LarkAppCredential,
+  event: LarkInboundMessageEvent,
+  asking: Promise<LarkInboundMessageEvent>,
+  openingsMap: Map<string, Set<Promise<void>>>,
+  chatKey: string,
+  run: () => Promise<void>
+): Promise<void> {
+  let finishOpening: (() => void) | undefined
+  try {
+    const resolved = await asking.catch(() => event)
+    if (canRecoverMainChatParent(deps.getBot?.(app.botId), app, resolved, true, deps.getApp)) {
+      finishOpening = registerChatOpening(openingsMap, chatKey)
+    }
+    return await run()
+  } finally {
+    finishOpening?.()
+  }
+}
+
 /** Runs a group inbound handler in per-thread or opening-mention order without early release while opening. */
 export async function runLarkGroupInOrder(
-  deps: {
-    stateStore: LarkStateStore
-    getApp?: (appId: string) => Pick<LarkAppCredential, 'botId'> | null
-    getBot?: (botId: string) => Pick<Bot, 'paused' | 'members'> | null
-    resolveMainChatParent?: (
-      app: LarkAppCredential,
-      event: LarkInboundMessageEvent
-    ) => Promise<void>
-  },
+  deps: GroupOrderDeps,
   topicQueues: Map<string, Promise<void>>,
   app: LarkAppCredential,
   event: LarkInboundMessageEvent,
@@ -151,11 +164,13 @@ export async function runLarkGroupInOrder(
       pending(event.rootId) ||
       (mentionedBot ? event.messageId : undefined)
     const releaseEarly = !threadId && Boolean(existing)
-    return key
-      ? serialize(topicQueues, `${appId}:${key}`, (release?: () => void) =>
-          run(releaseEarly ? release : undefined)
-        )
-      : run()
+    const invoke = (release?: () => void) => {
+      const call = () => run(releaseEarly ? release : undefined)
+      return !existing && plan.trackDelegatedOpening && openingsMap && asking
+        ? runWithDelegatedOpening(deps, app, event, asking, openingsMap, chatKey, call)
+        : call()
+    }
+    return key ? serialize(topicQueues, `${appId}:${key}`, invoke) : run()
   }
 
   const gates = !threadId ? mapFor(chatRecoveryGates, topicQueues) : undefined
