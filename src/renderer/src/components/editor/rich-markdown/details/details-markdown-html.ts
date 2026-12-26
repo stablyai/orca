@@ -1,9 +1,5 @@
 import type { MarkdownToken } from '@tiptap/core'
-import {
-  getMarkdownFenceRanges,
-  isInsideMarkdownFenceRange,
-  type MarkdownFenceRanges
-} from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { maskMarkdownCode, replaceOutsideMarkdownCode } from './markdown-code-mask'
 
 // Match the slash menu and toolbar’s heading scales.
 export type ToggleHeadingVariant =
@@ -69,11 +65,9 @@ export function parseDetailsAttributes(rawAttributes: string): Record<string, un
 }
 
 export function detailsBodyHtmlToMarkdown(body: string): string {
-  return body
-    .replace(/<p\b[^>]*>/gi, '')
-    .replace(/<\/p>/gi, '\n\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .trim()
+  const unwrapped = replaceOutsideMarkdownCode(body, /<p\b[^>]*>/gi, '')
+  const separated = replaceOutsideMarkdownCode(unwrapped, /<\/p>/gi, '\n\n')
+  return replaceOutsideMarkdownCode(separated, /<br\s*\/?>/gi, '\n').trim()
 }
 
 export function renderDetailsOpeningTag(attrs: Record<string, unknown> | undefined): string {
@@ -93,17 +87,17 @@ export function renderDetailsOpeningTag(attrs: Record<string, unknown> | undefin
 }
 
 export function createDetailsMatcher(content: string): (start: number) => DetailsHtmlBlock | null {
-  let fenceRanges: MarkdownFenceRanges | undefined
+  let masked: string | undefined
   return (start) =>
     /^<details\b[^>]*>/i.test(content.slice(start))
-      ? matchDetailsHtmlBlock(content, start, (fenceRanges ??= getMarkdownFenceRanges(content)))
+      ? matchDetailsHtmlBlock(content, start, (masked ??= maskMarkdownCode(content)))
       : null
 }
 
 export function matchDetailsHtmlBlock(
   content: string,
   start: number,
-  precomputedFenceRanges?: MarkdownFenceRanges
+  precomputedMask?: string
 ): DetailsHtmlBlock | null {
   const openingMatch = content.slice(start).match(/^<details\b[^>]*>/i)
   if (!openingMatch) {
@@ -111,22 +105,19 @@ export function matchDetailsHtmlBlock(
   }
 
   const detailsTagPattern = /<\/?details\b[^>]*>/gi
-  detailsTagPattern.lastIndex = start
-  const fenceRanges = precomputedFenceRanges ?? getMarkdownFenceRanges(content)
+  // The opening tag is counted as asked for; only later tags must be outside code.
+  detailsTagPattern.lastIndex = start + openingMatch[0].length
+  const masked = precomputedMask ?? maskMarkdownCode(content)
 
-  let depth = 0
+  let depth = 1
 
   for (;;) {
-    const tagMatch = detailsTagPattern.exec(content)
+    const tagMatch = detailsTagPattern.exec(masked)
     if (!tagMatch) {
       return null
     }
 
     const tag = tagMatch[0]
-    if (tagMatch.index !== start && isInsideMarkdownFenceRange(tagMatch.index, fenceRanges)) {
-      continue
-    }
-
     const isClosingTag = /^<\/details\b/i.test(tag)
 
     if (isClosingTag) {
@@ -194,7 +185,11 @@ export function extractDetailsSummaryHtml(inner: string): DetailsSummaryHtml | n
     return null
   }
   const closingTag = '</summary>'
-  const closingStartIndex = indexOfAsciiIgnoreCase(inner, closingTag, openingEndIndex + 1)
+  const closingStartIndex = indexOfAsciiIgnoreCase(
+    maskMarkdownCode(inner),
+    closingTag,
+    openingEndIndex + 1
+  )
   if (closingStartIndex === -1) {
     return null
   }
@@ -252,11 +247,11 @@ const MAX_DETAILS_NESTING_LEVELS = 16
 function stripEditableNestedDetails(bodyHtml: string, nestingLevel: number): string | null {
   let result = ''
   let index = 0
-  // Share fence ranges so sibling toggles cannot rescan the entire body per sibling.
-  let fenceRanges: MarkdownFenceRanges | null = null
+  // Share one mask so sibling toggles cannot rescan the entire body per sibling.
+  const masked = maskMarkdownCode(bodyHtml)
 
   for (;;) {
-    const nestedStart = indexOfAsciiIgnoreCase(bodyHtml, '<details', index)
+    const nestedStart = indexOfAsciiIgnoreCase(masked, '<details', index)
     if (nestedStart === -1) {
       return result + bodyHtml.slice(index)
     }
@@ -265,8 +260,7 @@ function stripEditableNestedDetails(bodyHtml: string, nestingLevel: number): str
       return null
     }
 
-    fenceRanges ??= getMarkdownFenceRanges(bodyHtml)
-    const nested = matchDetailsHtmlBlock(bodyHtml, nestedStart, fenceRanges)
+    const nested = matchDetailsHtmlBlock(bodyHtml, nestedStart, masked)
     if (!nested || !isEditableDetailsHtmlBlock(nested, nestingLevel + 1)) {
       return null
     }
@@ -290,7 +284,7 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
     return false
   }
 
-  if (/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(summary.content)) {
+  if (/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(maskMarkdownCode(summary.content))) {
     return false
   }
 
@@ -299,11 +293,12 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
     return false
   }
 
-  if (!hasOnlyPlainParagraphAndBreakTags(bodyHtml)) {
+  const bodyMarkup = maskMarkdownCode(bodyHtml)
+  if (!hasOnlyPlainParagraphAndBreakTags(bodyMarkup)) {
     return false
   }
 
-  const allowedHtmlRemoved = bodyHtml.replace(/<\/?p\b[^>]*>/gi, '').replace(/<br\s*\/?>/gi, '')
+  const allowedHtmlRemoved = bodyMarkup.replace(/<\/?p\b[^>]*>/gi, '').replace(/<br\s*\/?>/gi, '')
 
   return !/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(allowedHtmlRemoved)
 }
