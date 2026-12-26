@@ -119,9 +119,7 @@ export function useAddRepoServerPathFlow({
         ? toRuntimeExecutionHostId(activeRuntimeEnvironmentId)
         : null
       const access = getWindowsPathAccess(hostId)
-      const typedPath = access
-        ? withoutPastedWindowsPathWrapping(serverPath.trim())
-        : serverPath.trim()
+      const typedPath = withoutPastedWindowsPathWrapping(serverPath.trim())
       // A WSL host refuses /mnt/<drive> up front, before a slow drvfs scan; the host re-checks by mount.
       // A path pasted from Explorer is checked and mapped as the folder picker does.
       const driveRefusal = access
