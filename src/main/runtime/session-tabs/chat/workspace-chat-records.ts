@@ -1,3 +1,4 @@
+import type { Repo } from '#shared/repository/repo-types'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
@@ -44,8 +45,11 @@ export class WorkspaceChatRecords {
   }
 
   /** This host's native-chat sessions of one workspace, matched on host, distro, id and kind. */
-  async ofWorkspace(worktreeId: string) {
-    const location = await this.locations.resolve(`id:${worktreeId}`)
+  async ofWorkspace(worktreeId: string, folderProject?: Repo) {
+    // A local folder instance and its SSH counterpart can have the same id.
+    const location = folderProject
+      ? this.locations.ofRepo(folderProject, { id: worktreeId, path: folderProject.path })
+      : await this.locations.resolve(`id:${worktreeId}`)
     return (await this.host.openRecords()).listWorkspaceSessions(location)
   }
 

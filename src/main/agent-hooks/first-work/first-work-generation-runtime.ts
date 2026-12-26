@@ -1,7 +1,16 @@
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import {
+  getRepoIdFromWorktreeId,
+  isFolderWorkspaceInstanceId,
+  repoCatalogCoversWorktree
+} from '../../../shared/worktree/id'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  isRepoOnCatalogHost
+} from '../../../shared/execution-host/execution-host'
 import { resolveQualifiedFolderWorkspaceResult } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import {
@@ -37,9 +46,27 @@ function repairRequired(
     : null
 }
 
+type GenerationStore = LaunchScopeRuntimeStore & Pick<RuntimeStore, 'getRepoForHost'>
+
+export function localFolderProject(store: GenerationStore, id: string) {
+  if (!isFolderWorkspaceInstanceId(id)) {
+    return undefined
+  }
+  const repoId = getRepoIdFromWorktreeId(id)
+  const repo = store.getRepoForHost
+    ? store.getRepoForHost(repoId, LOCAL_EXECUTION_HOST_ID)
+    : store.getRepo?.(repoId)
+  return repo &&
+    isFolderRepo(repo) &&
+    isRepoOnCatalogHost(repo) &&
+    repoCatalogCoversWorktree(repo, id)
+    ? repo
+    : undefined
+}
+
 /** Routes by the project runtime, as commit-message generation does, never by path alone. */
 export function firstWorkGenerationRuntime(
-  store: LaunchScopeRuntimeStore,
+  store: GenerationStore,
   worktreeId: string
 ): FirstWorkGenerationRuntime {
   const scope = parseWorkspaceKey(worktreeId)
@@ -47,7 +74,8 @@ export function firstWorkGenerationRuntime(
     return folderGenerationRuntime(store, worktreeId, scope.folderWorkspaceId)
   }
   // A repo on another host resolves no local runtime, so it names on this host as before.
-  const repo = store.getRepo?.(getRepoIdFromWorktreeId(worktreeId))
+  const repo =
+    localFolderProject(store, worktreeId) ?? store.getRepo?.(getRepoIdFromWorktreeId(worktreeId))
   if (!repo) {
     return HOST
   }

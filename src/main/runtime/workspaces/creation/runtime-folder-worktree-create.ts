@@ -5,7 +5,7 @@ import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-iden
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
-import { resolveWorktreeCreateDisplayNameRequest } from '../../../workspaces/creation/worktree-display-name'
+import { folderWorkspaceName } from './runtime-folder-workspace-name'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -86,14 +86,12 @@ export async function createRuntimeFolderWorktree(args: {
   const settings = deps.store.getSettings()
   const instanceId = randomUUID()
   const worktreeId = getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
-  const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(
-    request.displayName,
-    request.displayNameKind,
-    request.name,
-    request.cliProvenance?.kind === 'created-by-cli',
-    request.nameWasGenerated === true
+  const { name, metadata } = folderWorkspaceName(
+    request,
+    repo,
+    args.createdWithAgent,
+    settings.autoRenameBranchFromWork
   )
-  const resolvedFolderDisplayName = displayNameRequest.value
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store: deps.store,
     repo,
@@ -102,7 +100,7 @@ export async function createRuntimeFolderWorktree(args: {
       refreshLocalBaseRefOnWorktreeCreate:
         request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
     },
-    requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
+    requestedName: request.branchNameOverride || name,
     branchNameOverride: request.branchNameOverride,
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
@@ -113,10 +111,8 @@ export async function createRuntimeFolderWorktree(args: {
     deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
       ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups(), repo),
-      ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
-      ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
-        ? { displayNameIsPinned: true }
-        : {}),
+      ...taskFolderMetaFields(materializedTaskFolder, name),
+      ...metadata,
       lastActivityAt: now,
       createdAt: now,
       orcaCreatedAt: now,

@@ -12,7 +12,7 @@ import type { GenerationTargetPreparation } from './first-work-generation-target
 /** What the generator names from: the event's prompt, or a click-time lookup. */
 export type FirstWorkContextResolution =
   | { kind: 'context'; context: BranchNameWorkContext }
-  | { kind: 'outcome'; outcome: BranchAutoRenameOutcome }
+  | { kind: 'outcome'; outcome: BranchAutoRenameOutcome; atCapacity?: true }
 export type FirstWorkContextSource = () => Promise<FirstWorkContextResolution>
 
 type RenameErrorSink = {

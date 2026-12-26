@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import { movingFolderSources } from './moving-folder-rename-source'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeStoredTaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import { normalizeWorkspaceLinkedItem } from '../../../../shared/workspace-attachments/workspace-linked-item'
@@ -83,6 +84,25 @@ export function mergeWorktreeMetaForWrite(
     Boolean(existing?.instanceId) &&
     Boolean(nextInstanceId) &&
     existing!.instanceId !== nextInstanceId
+  if (updated.folderRenameSource && (rotatingInstance || !updated.pendingFirstAgentMessageRename)) {
+    delete updated.folderRenameSource
+  } else if (
+    base &&
+    updated.pendingFirstAgentMessageRename &&
+    !rotatingInstance &&
+    base.folderRenameSource === updated.folderRenameSource
+  ) {
+    const held = movingFolderSources.get(base)
+    if (
+      held &&
+      base.hostId === updated.hostId &&
+      base.createdAt === updated.createdAt &&
+      base.orcaCreatedAt === updated.orcaCreatedAt &&
+      base.orcaCreationSource === updated.orcaCreationSource
+    ) {
+      movingFolderSources.set(updated, held)
+    }
+  }
   for (const key of [
     'botOwner',
     'automationProvenance',

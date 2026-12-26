@@ -50,7 +50,7 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
     linkedTask,
     updatedAt: _updatedAt,
     orcadRetained: _orcadRetained,
-    // First-message rename state is folder-title state; project instance ids have no title-rename path.
+    // Migration pins the existing title, so a pending rename must not follow it.
     pendingFirstAgentMessageRename: _pendingFirstAgentMessageRename,
     firstAgentMessageRenameError: _firstAgentMessageRenameError,
     ...shared

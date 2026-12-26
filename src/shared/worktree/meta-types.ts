@@ -93,6 +93,13 @@ export type WorktreeMeta = {
   createdWithAgent?: TuiAgent
   /** See {@link Worktree.pendingFirstAgentMessageRename}. */
   pendingFirstAgentMessageRename?: boolean
+  /** Bound folder title recovery to the first turn without saving its text. */
+  folderRenameSource?: {
+    observedAt: number
+    fromTerminal?: boolean
+    workspaceAgent?: string
+    historyUnavailable?: true
+  }
   /** See {@link Worktree.firstAgentMessageRenameError}. */
   firstAgentMessageRenameError?: string | null
   sparseDirectories?: string[]
