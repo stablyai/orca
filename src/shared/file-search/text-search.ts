@@ -47,6 +47,8 @@ export type SearchOptionsLike = Pick<
 > & {
   /** Root-relative, `/`-separated folders to skip. */
   excludePathPrefixes?: readonly string[]
+  /** File name globs that, unlike an include glob, do not override .gitignore. */
+  includeNameGlobs?: readonly string[]
 }
 
 // Windows fails to start a process whose command line exceeds 32,767 characters.
@@ -68,11 +70,17 @@ function excludeFolderGlobs(prefixes: readonly string[], otherArgs: readonly str
 /** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
 export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
   const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex)
+  const nameGlobs = opts.includeNameGlobs ?? []
   const globs = [
     ...toRgIncludeGlobs(opts.includePattern ?? ''),
     // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
     ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.')
   ].flatMap((glob) => ['--glob', glob])
+  const filters = [
+    ...nameGlobs.flatMap((glob) => ['--type-add', `orca:${glob}`]),
+    ...(nameGlobs.length > 0 ? ['--type', 'orca'] : []),
+    ...globs
+  ]
   const args: string[] = [
     '--no-config',
     '--json',
@@ -85,8 +93,8 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
     ...(opts.wholeWord ? ['--word-regexp'] : []),
     ...modeArgs,
-    ...globs,
-    ...excludeFolderGlobs(opts.excludePathPrefixes ?? [], [...globs, pattern]).flatMap((glob) => [
+    ...filters,
+    ...excludeFolderGlobs(opts.excludePathPrefixes ?? [], [...filters, pattern]).flatMap((glob) => [
       '--glob',
       glob
     ]),
