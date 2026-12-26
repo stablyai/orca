@@ -18,7 +18,7 @@ function normalizeCommandLines(command: string): string[] {
   const normalized: string[] = []
 
   for (const rawLine of rawLines) {
-    const trimmedRight = rawLine.replace(/\s+$/u, '')
+    const trimmedRight = rawLine.trimEnd()
     if (trimmedRight.trim().length === 0) {
       if (normalized.length > 0 && normalized.at(-1) !== '') {
         normalized.push('')
@@ -68,7 +68,7 @@ export function summarizeCommandHoverPreview(
     const withEllipsis =
       joined.length < maxChars
         ? `${joined}…`
-        : `${sliceAtCodeUnitLimit(joined, maxChars - 1).replace(/\s+$/u, '')}…`
+        : `${sliceAtCodeUnitLimit(joined, maxChars - 1).trimEnd()}…`
     return {
       text: withEllipsis,
       truncated: true

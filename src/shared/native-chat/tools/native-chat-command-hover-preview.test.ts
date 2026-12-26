@@ -43,4 +43,13 @@ describe('summarizeCommandHoverPreview', () => {
     expect(preview?.text.endsWith('…')).toBe(true)
     expect(preview?.text.length).toBeLessThanOrEqual(COMMAND_HOVER_MAX_CHARS)
   })
+
+  it('trims long trailing whitespace runs without pathological backtracking', () => {
+    const command = `printf '${' '.repeat(32000)}x'${' '.repeat(32000)}`
+    const preview = summarizeCommandHoverPreview(command)
+    expect(preview).not.toBeNull()
+    expect(preview?.truncated).toBe(true)
+    expect(preview?.text.startsWith("printf '")).toBe(true)
+    expect(preview?.text.length).toBeLessThanOrEqual(COMMAND_HOVER_MAX_CHARS)
+  })
 })
