@@ -2893,7 +2893,7 @@
         "agentOn": "{{name}} für {{agent}} aktiviert",
         "agentOff": "{{name}} für {{agent}} deaktiviert",
         "saved": "{{name}} gespeichert",
-        "sharedOn": "{{name}} teilt sich einen Prozess",
+        "sharedOn": "{{name}} nutzt einen gemeinsamen Prozess",
         "sharedOff": "{{name}} läuft einmal pro Sitzung",
         "signedOut": "Von {{name}} abgemeldet",
         "removed": "{{name}} entfernt",
@@ -2974,7 +2974,7 @@
         "headers": "Header"
       },
       "shared": {
-        "title": "Einen Prozess für alle Agenten teilen",
+        "title": "Einen Prozess für alle Agenten nutzen",
         "line": "Verbraucht weniger Arbeitsspeicher. Der Server läuft außerhalb des Arbeitsbereichsordners."
       },
       "status": {
@@ -3874,7 +3874,7 @@
           "localBaseRefRefreshFailedDetailError": "Git hat beim Aktualisieren des lokalen Branches {{value0}} einen Fehler zurückgegeben. Das Repo auf gesperrte Referenzen oder einen ungewöhnlichen Worktree-Zustand prüfen und anschließend den lokalen Branch {{value0}} manuell aktualisieren.",
           "localBaseRefNotUpdated": "{{value0}} nicht aktualisiert",
           "localBaseRefNotUpdatedDirty": "Nicht committete Änderungen in {{value0}}.",
-          "localBaseRefNotUpdatedNotFastForward": "Nur lokale Commits auf {{value0}}.",
+          "localBaseRefNotUpdatedNotFastForward": "Rein lokale Commits auf {{value0}}.",
           "localBaseRefNotUpdatedError": "Git-Fehler.",
           "localBaseRefShallowHistoryTitle": "Lokaler Branch {{value0}} nicht aktualisiert: flacher Klon",
           "localBaseRefShallowHistoryNamed": "„{{value0}}“ wurde aus {{value1}} erstellt und ist nicht betroffen. Orca konnte den lokalen Branch {{value2}} nicht zusätzlich aktualisieren, da dieser Klon nur den jüngsten Verlauf enthält. Git kann daher nicht bestätigen, dass der lokale Branch {{value2}} lediglich zurückliegt. Um dies für alle neuen Arbeitsbereiche zu beheben, einmalig Folgendes ausführen:",
@@ -4507,7 +4507,7 @@
         "folderWorkspaceRemoved": "Der Ordner-Arbeitsbereich wurde entfernt.",
         "chatStillStarting": "Chat startet noch. Versuche es gleich erneut.",
         "chatOpenFailed": "Chat konnte nicht geöffnet werden",
-        "chatOpenDismiss": "Verwerfen",
+        "chatOpenDismiss": "Ausblenden",
         "chatOpenRetry": "Erneut versuchen",
         "chatOpenShowDetails": "Details anzeigen",
         "chatOpenHideDetails": "Details ausblenden",
@@ -33929,7 +33929,7 @@
     "googleSetup": {
       "receipt": {
         "change": "Ändern",
-        "dismissed": "✓ Übersprungen",
+        "dismissed": "✓ Einrichtung gestoppt",
         "imported": "✓ Du hast die Datei deines Teams hinzugefügt",
         "signedInAs": "✓ Angemeldet als {{email}}",
         "signedIn": "✓ Angemeldet",
@@ -33992,7 +33992,7 @@
         "headingCount": "Du bist dran · {{n}} von {{total}}",
         "openInBrowser": "Im Browser öffnen"
       },
-      "takeOver": "Ab hier übernehmen",
+      "takeOver": "Bot ab hier übernehmen lassen",
       "ownerStep": "Schritt {{step}} von 3",
       "otherAccount": "Konto wechseln",
       "keyMissed": "Schlüssel heruntergeladen, aber Orca hat ihn nicht erkannt?",
