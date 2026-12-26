@@ -112,7 +112,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
   const measured = ({ pty, rows }: { pty: PtyRegistration; rows: ProcRow[] }): boolean =>
     rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
-  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed).filter(measured)
+  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed, true).filter(
+    measured
+  )
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
@@ -172,10 +174,15 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
       memory: clampMemoryMetric(sessionMemory),
       ...optionalCommitField(hasPrivateMemory, sessionPrivateMemory)
     }
-    if (rows.length > 0 && ptysBeforeSweep.has(pty)) {
+    const metric = rows[0]?.memoryMetric
+    if (
+      rows.length > 0 &&
+      ptysBeforeSweep.has(pty) &&
+      (!metric || rows.every((row) => row.memoryMetric === metric))
+    ) {
       recordPtyMemory(pty, {
         bytes: session.memory,
-        metric: processIndex.memoryMetric,
+        metric: metric ?? processIndex.memoryMetric,
         collectedAt: now
       })
     }

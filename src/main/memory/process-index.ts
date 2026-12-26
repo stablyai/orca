@@ -11,6 +11,8 @@ export type ProcRow = {
   cpu: number
   /** Bytes in the snapshot's processMemoryMetric (footprint on macOS when available, else RSS/working set). */
   memory: number
+  /** A cached macOS footprint table may omit new processes, which keep their RSS. */
+  memoryMetric?: ProcessMemoryMetric
   /** Committed bytes, including paged-out memory; absent when unavailable. */
   privateMemory?: number
   /** Executable basename; never a path or command line. */
@@ -38,6 +40,9 @@ export function buildProcessIndex(
   let hasPrivateMemory = false
   for (const row of rows) {
     const footprint = footprints?.get(row.pid)
+    if (footprints) {
+      row.memoryMetric = footprint === undefined ? fallbackMetric : 'footprint'
+    }
     if (footprint !== undefined) {
       row.memory = footprint
     }
