@@ -8,7 +8,7 @@ import { isValidTerminalTabId } from '../../../../shared/workspace-layout/termin
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { routesFreshSpawnsToLocalProvider } from '../host-env/fresh-spawn-routing'
-import { parseValidPaneKey } from '../pane/key-state'
+import { parseValidPaneKey } from '../../../pty/pane/key-state'
 import { shouldRefreshNativeClaudeAgentTeamsEnv } from '../pane/launch-authority'
 import { selectWindowJcodeRuntimeDir, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import type { PtyIpcSpawnState } from './spawn-state'
@@ -70,7 +70,9 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
   const runtime = ctx.deps.runtime
   // A resume into an Agent-slept pane takes the handle the pane already answers to.
   const sleptPaneHandle =
-    ctx.preAdoptedStablePane || !runtime ? null : runtime.sleptPaneHandleForSpawn(ctx.stablePaneKey)
+    ctx.preAdoptedStablePane || !runtime
+      ? null
+      : runtime.sleptAgents.handleForSpawn(ctx.stablePaneKey)
   ctx.preAllocatedHandle =
     shouldPreAllocateTerminalHandle || sleptPaneHandle
       ? (ctx.preAdoptedStablePane?.owner.handle ??
@@ -80,7 +82,7 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
       : null
   if (shouldRefreshAgentTeamsEnv && ctx.preAllocatedHandle && runtime) {
     // Agent Teams tokens are process-local; regenerate them for the new leader PTY.
-    const prepared = await runtime.prepareClaudeAgentTeamsLeaderForHandle({
+    const prepared = await runtime.claudeTeamLeads.prepareLeaderForHandle({
       handle: ctx.preAllocatedHandle,
       baseEnv: ctx.baseEnv ?? {}
     })

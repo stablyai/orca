@@ -15,7 +15,7 @@ import {
   botItemMailOwner,
   isBotItemMailSource,
   resolveBotItemOwnerName
-} from '../../../../../shared/bots/bot-item-owner'
+} from '../../../../../shared/bots/items/bot-item-owner'
 import { NativeChatWaitingAgentMailRowsContext } from './NativeChatWaitingAgentMailActions'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import type { OrchestrationSessionWorker } from '../../../../../shared/orchestration-session-workers'

@@ -15,7 +15,7 @@ import { pluginTrustWarnings } from './plugin-consent-copy'
 import { pluginPublisherNotice } from './plugin-publisher-trust'
 
 /** Which warning the install confirmation gives; content kinds get the softer copy. */
-export type PluginInstallTrustKind =
+type PluginInstallTrustKind =
   | 'theme'
   | 'content'
   | 'translations'
@@ -38,8 +38,6 @@ export type PluginInstallTrustPrompt = {
   /** What a code plugin may do once enabled; empty for content. */
   access: string[]
 }
-
-export { pluginRepositoryOrigin }
 
 const THEME_POINTS = ['themes', 'iconThemes', 'terminalThemes'] as const
 

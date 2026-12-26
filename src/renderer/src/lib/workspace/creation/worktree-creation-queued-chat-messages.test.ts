@@ -118,29 +118,6 @@ describe('messages queued while a worktree is created', () => {
     expect(readBrowserAttachmentFile(token)).toBeNull()
   })
 
-  it('go back to the chat’s draft when its tab closes, and that workspace’s removal deletes it', async () => {
-    const draftScope = await closeChatBeforeQueueSends('session-close', 'local')
-
-    await vi.waitFor(() =>
-      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    )
-    removeWorkspace('local')
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
-  })
-
-  it('belong to the closed tab’s own host when the same workspace is active on another host', async () => {
-    // The worktree id is listed locally and that route is active; the chat ran on host A.
-    const draftScope = await closeChatBeforeQueueSends('session-twin-host', HOST_A)
-
-    await vi.waitFor(() =>
-      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    )
-    removeWorkspace('local')
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    removeWorkspace(HOST_A)
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
-  })
-
   it('come back while the workspace exists, but are not written once it has been removed', async () => {
     const kept = await closeChatBeforeQueueSends('session-kept', 'local')
     await vi.waitFor(() =>

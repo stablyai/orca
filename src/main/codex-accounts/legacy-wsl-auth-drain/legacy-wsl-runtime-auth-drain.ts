@@ -25,8 +25,8 @@ import {
   noteLegacyWslAuthDrainOutcome,
   type LegacyWslAuthDrainOutcome
 } from './legacy-wsl-auth-drain-outcomes'
-
-const DRAIN_MARKER_NAME = 'direct-home-auth-drain-v1.json'
+import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
+import { dropLegacyWslAuthProof } from './legacy-wsl-auth-free-distros'
 
 export type LegacyWslRuntimeAuthDestination = {
   authContents: string
@@ -97,6 +97,9 @@ export function startLegacyWslRuntimeAuthDrain(
       }
     },
     (error: unknown) => {
+      if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
+        void dropLegacyWslAuthProof(options.distro, 'unknown')
+      }
       noteLegacyWslAuthDrainOutcome(
         key,
         error instanceof LegacyWslAuthInspectUnavailableError ? 'deferred' : 'failed'
@@ -166,6 +169,7 @@ export async function drainLegacyWslRuntimeAuth(
     )
   }
   assertSuccessfulDrainStep('inspect', inspection)
+  void dropLegacyWslAuthProof(options.distro, 'left')
 
   const payload = inspectPayload(inspection.stdout)
   const inspected = payload === null ? null : parseLegacyRuntimeInspection(payload)

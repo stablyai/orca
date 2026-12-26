@@ -18,6 +18,13 @@ export function wslMovePauseErrorReason(message: string): WslMovePauseReason {
     : 'other'
 }
 
+/** The window whose part of the pause failed, unless it is the main one. */
+export function wslMovePauseErrorWindow(error: unknown): string | undefined {
+  return error instanceof Error && 'windowTitle' in error && typeof error.windowTitle === 'string'
+    ? error.windowTitle
+    : undefined
+}
+
 function quiescePauseReason(
   quiesced: Extract<WslMoveQuiesceResult, { outcome: 'refused' }>
 ): WslMovePauseReason {
@@ -57,6 +64,7 @@ export function wslMoveQuiesceRefusal(
     pauseReason: quiescePauseReason(quiesced),
     ...(quiesced.otherDaemon ? { otherDaemon: quiesced.otherDaemon } : {}),
     ...(quiesced.terminalNames?.length ? { terminalNames: quiesced.terminalNames } : {}),
+    ...(quiesced.windowTitle ? { windowTitle: quiesced.windowTitle } : {}),
     ...(quiesced.failedWorktreeIds?.length
       ? { reasons: wslMovePauseFailedReasons(quiesced.failedWorktreeIds) }
       : {})

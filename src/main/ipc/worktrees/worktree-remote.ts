@@ -1,113 +1,30 @@
-import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
-import {
-  canCheckoutExistingLocalBranch,
-  getSelectedHostedReviewForBranch,
-  resolveCandidateBranchConflict,
-  resolveCreateBranchName
-} from '../../workspaces/creation/worktree-create-branch'
-import {
-  getSelectedReviewBranch,
-  isAllowedPushTargetRemoteConflict,
-  isMatchingSelectedGitHubPr
-} from '../../workspaces/creation/selected-review-branch'
-import { resolveTaskFolderForCheckout } from '../../runtime/workspaces/task-folder/task-folder-initial-commits'
-import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 /* eslint-disable max-lines */
 
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
+import { resolveTaskFolderForCheckout } from '../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
-import { releaseForgottenWorktreePaths } from './removal/forgotten-worktree-paths'
-import {
-  broadcastToFullWindowsOrFallback,
-  type BroadcastableWindow
-} from '../../host/full-window-broadcast-port'
+import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import { existsSync } from 'node:fs'
 import { join as joinPath } from 'node:path'
-import { resolveProjectPrimaryMembersForWorktree } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
-import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
-import {
-  buildChainedTaskFolderSetupScript,
-  resolveTrustedCompanionSetupSteps
-} from '../../runtime/workspaces/task-folder/companion-setup-script'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
   CreateWorktreeArgs,
-  CreateWorktreeProgressEvent,
-  CreateWorktreeResult,
-  SetupTrustMismatch,
-  WorktreeCreateBaseFallback
+  CreateWorktreeResult
 } from '../../../shared/worktree/create-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
-import type {
-  AutomationWorkspaceProvenance,
-  CliWorkspaceProvenance,
-  GitPushTarget,
-  Worktree
-} from '../../../shared/worktree/types'
-import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
+import type { GitPushTarget, Worktree } from '../../../shared/worktree/types'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
-import type { VerifiedWorktreeBase } from '../../git/worktrees/worktree-operation-options'
 import type { PreparationRearmHolder } from '../../workspaces/creation/preparation/worktree-create-preparation'
-import {
-  BranchNamespaceConflictError,
-  getBranchConflictKind
-} from '../../git/refs/resolution/repo-branch-conflict'
-import { readDefaultBaseRefWithLocalGit } from '../../git/refs/resolution/repo-default-base-ref'
-import { WorktreeCreateCollisionError } from '../../../shared/new-workspace/worktree-create-collision'
-import { resolveLocalGitUsername } from '../../git/repositories/git-username'
-import {
-  hasLocalWorktreeBaseRef,
-  probeLocalExactCommitRef,
-  probeLocalWorktreeBaseRef,
-  resolveExactLocalBranchRef
-} from '../../git/worktrees/creation/worktree-base-ref-probe'
-import { resolveLocalWorktreeCreateBase } from '../../workspaces/creation/local-worktree-create-base'
 import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type {
-  RemoteFetchResult,
-  RemoteTrackingBase
-} from '../../runtime/repositories/runtime-remote-fetch-controller'
-import { resolveRemoteOnlyBase } from '../../runtime/repositories/remote-tracking-base-resolution'
-import { staleRemoteTrackingBaseWarning } from '../../runtime/repositories/runtime-remote-tracking-base-fetch'
-import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
-import {
-  createSetupRunnerScript,
-  resolveSetupScriptRunner,
-  resolveSetupRunnerShellAsync
-} from '../../workspace-hooks/worktree-runner-script'
-import {
-  getDefaultTabsLaunch,
-  getEffectiveHooksFromConfig,
-  shouldRunSetupForCreate
-} from '../../workspace-hooks/effective-hook-config'
-import {
-  checkCreatedWorktreeSetupTrust,
-  defaultTabsWithoutCommands,
-  sharedSetupLacksApproval
-} from '../../workspace-hooks/created-worktree-setup-trust'
-import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import { getEffectiveHooksAsync } from '../../workspace-hooks/hooks'
+import { shouldRunSetupForCreate } from '../../workspace-hooks/effective-hook-config'
 import { notifyWorktreesChanged } from './worktree-change-notifications'
-import { extendOrcaWorktreeSettle } from './listing/orca-worktree-mutation-echo'
-
-type CreateWorktreeArgsWithSystemProvenance = CreateWorktreeArgs & {
-  automationProvenance?: AutomationWorkspaceProvenance
-  cliProvenance?: CliWorkspaceProvenance
-}
-import {
-  getWorktreeNameGitPlatform,
-  sanitizeWorktreeName,
-  sanitizeWorktreeBranchName,
-  computeWorktreePath,
-  computeWorkspaceRootAsync,
-  ensurePathWithinWorkspace,
-  getWorktreePathSettings
-} from '../../workspaces/paths/worktree-logic'
-import { resolveWorktreeCreateDisplayNameRequest } from '../../workspaces/creation/worktree-display-name'
-import { mergeWorktree } from '../../workspaces/catalog/worktree-metadata-merge'
+import { extendOrcaWorktreeSettle } from '../../workspaces/catalog/orca-worktree-mutation-echo'
+import { computeWorkspaceRootAsync } from '../../workspaces/paths/worktree-logic'
 import { notifyLineageRepos } from '../../workspaces/catalog/worktree-lineage-change-notification'
 import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import {
@@ -149,46 +66,13 @@ import {
 } from '../../git/refs/fork-remotes/fork-remote-refspec'
 import { migrateForkRemoteRefspecs } from '../../git/remotes/worktree-push-target-refspec-migration'
 import {
-  registerCreatedWorktreeRoot,
-  registerWorktreeRootsForRepo
-} from './removal/registered-worktree-roots-cache'
-import { normalizeSparseDirectories } from '../repos/sparse-checkout-directories'
-import { attributedSparsePresetId } from '../repos/sparse-preset-attribution'
-import {
-  buildSetupRunnerCommand,
-  getSetupRunnerCommandPlatformForPath
-} from '../../../shared/agent-launch/startup/setup-runner-command'
-import { createSequencedSetupAgentCommands } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
-import {
   createWorktreeCreateTimingRecorder,
-  localWorktreeCreateExecutionHost,
   type WorktreeCreateTimingRecorder
 } from '../../workspaces/creation/worktree-create-timing'
-import {
-  getLocalProjectGitExecOptions,
-  getLocalProjectWorktreeGitOptions,
-  getWorktreeCreationMirrorDistro
-} from '../../workspaces/execution-host/project-runtime-git-options'
-import {
-  getBranchNameOverrideCandidate,
-  getGeneratedWorktreeCreateCandidate,
-  getSuffixAfterHighestTakenBranch,
-  getWorktreeCreateCandidate,
-  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
-} from '../../workspaces/creation/worktree-create-candidates'
-import { isGeneratedWorktreeCreateName } from '../../../shared/new-workspace/worktree-create-retry-policy'
-import { getRetiredNameRegistryForRepo } from '../../workspaces/removal/retirement/worktree-name-retirement'
-import { createRetiredNameLookup } from '../../../shared/worktree/naming/retired-name-registry'
-import { assertNoPendingWorktreeRemovalConflict } from '../../workspaces/removal/worktree-removal-table'
 import { isWorktreePathReserved } from '../../workspaces/creation/reserved-worktree-path'
 import { materializeWorktreeContentPaths } from '../../workspaces/creation/worktree-content-paths'
 import { addLocalWorktreeCheckout } from '../../workspaces/creation/worktree-create-checkout'
-import { buildCreatedWorktreeMeta } from '../../workspaces/creation/worktree-create-meta'
-import {
-  materializeTaskFolderAroundAnchor,
-  rollBackMaterializedTaskFolder
-} from '../../workspaces/creation/worktree-create-task-folder'
-import { exactNameTakenError } from '../../workspaces/creation/worktree-create-exact-name'
+import { materializeTaskFolderAroundAnchor } from '../../workspaces/creation/worktree-create-task-folder'
 import {
   openWorktreeCreatePathClaim,
   type WorktreeCreatePathClaim
@@ -198,44 +82,44 @@ import {
   hostWorktreeTarget,
   type HostWorktreeTarget
 } from '../../../shared/worktree/host-qualified-identity'
-import { errorMessage } from '../../../shared/errors/error-message'
 import {
-  hostWorktreeTargetForRepo,
   readAllWorktreeMetaForHost,
   readWorktreeMetaForHost,
   worktreeRowTarget
 } from '../../persistence/host-qualified-worktree-meta'
+import {
+  openLocalWorktreeCreate,
+  localCreatePath,
+  emitLocalCreateProgress,
+  type LocalWorktreeCreateRequest
+} from './create/local/local-create-context'
+import { chooseLocalCreateBase, startLocalCreateBase } from './create/local/local-create-base'
+import { settleLocalCreateBaseAndName } from './create/local/local-create-settlement'
+import { resolveReusedBranch } from './create/local/local-create-reused-branch'
+import {
+  assertNoPendingRemovalOfLocalCreate,
+  resolveLocalCreateName,
+  shouldRetireLocalCreateName
+} from './create/local/local-create-name'
+import {
+  authorizeLocalCreateRoots,
+  persistLocalCreate,
+  resolveLocalCreateSparseCheckout
+} from './create/local/local-create-metadata'
+import { prepareLocalCreateSetup } from './create/local/local-create-setup'
+import { startLocalCreateTerminals } from './create/local/local-create-terminals'
+import { buildLocalCreateResult } from './create/local/local-create-result'
 
 // Removal imports both from here; the notifier lives apart so light callers skip this module.
 export { notifyWorktreesChanged }
 
-// Bound network fetches so Windows credential-manager GUI hangs cannot wedge creation (STA-1292).
-const CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS = 60_000
-// Deferred materialization also fetches outside the create path and needs the same hang bound.
+// Bound network fetches so Windows credential-manager GUI hangs cannot wedge a push target (STA-1292).
 const DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS = 60_000
 // Coalesce spawn/sync materialization so competing remote adds cannot strand duplicates.
 const worktreePushTargetMaterializeInflight = new Map<string, Promise<GitPushTarget>>()
 
 function worktreePushTargetMaterializeKey(repoPath: string, remoteName: string): string {
   return `${repoPath}::${remoteName}`
-}
-
-type StagedStartupResult = {
-  startupTerminal?: CreateWorktreeResult['startupTerminal']
-  activationSetup?: CreateWorktreeResult['setup']
-  didSpawnSetup: boolean
-  warning?: string
-}
-
-function appendWorktreeCreateWarning(current: string | undefined, next: string): string {
-  return current ? `${current} Also ${next[0]?.toLowerCase() ?? ''}${next.slice(1)}` : next
-}
-
-function getSetupRunnerCommandPlatformForLaunch(
-  setup: CreateWorktreeResult['setup'],
-  fallbackPlatform: 'windows' | 'posix'
-): 'windows' | 'posix' {
-  return getSetupRunnerCommandPlatformForPath(setup?.runnerScriptPath ?? '', fallbackPlatform)
 }
 
 /** Missing parent picks degrade to no nesting; malformed or self-referential keys still fail. */
@@ -412,131 +296,6 @@ async function assertCreatableCrossStoreParent(
   await assertParentInAnotherStore(parent, () => runtime.readStoreInstallationId())
 }
 
-async function spawnLocalStartupAndSetupTerminals(args: {
-  runtime: OrcaRuntimeService
-  worktree: Worktree
-  startup: CreateWorktreeArgs['startup']
-  setup: CreateWorktreeResult['setup']
-  defaultTabs: CreateWorktreeResult['defaultTabs']
-  createdWithAgent: CreateWorktreeArgs['createdWithAgent']
-  /** An automation's create is background work: its terminals never start a stopped WSL distro (E9). */
-  automationCreate: boolean
-}): Promise<StagedStartupResult> {
-  const { runtime, worktree, startup, defaultTabs, createdWithAgent } = args
-  const userAct = args.automationCreate ? {} : { wslUserAct: true as const }
-  let { setup } = args
-  if (!startup || defaultTabs?.tabs.length) {
-    return { didSpawnSetup: false }
-  }
-
-  let warning: string | undefined
-  let startupTerminalHandle: string | null = null
-  let startupTerminal: CreateWorktreeResult['startupTerminal']
-
-  let sequencedStartup = startup
-  let wrappedSetupCommandStr: string | undefined
-  if (startup && setup?.waitForAgentStartup === true) {
-    const platform = getSetupRunnerCommandPlatformForLaunch(
-      setup,
-      process.platform === 'win32' ? 'windows' : 'posix'
-    )
-    const sequenced = createSequencedSetupAgentCommands({
-      runnerScriptPath: setup.runnerScriptPath,
-      startupCommand: startup.command,
-      platform,
-      shell: setup.shell
-    })
-    sequencedStartup = {
-      ...startup,
-      command: sequenced.startupCommand,
-      ...(sequenced.startupEnv ? { env: { ...startup.env, ...sequenced.startupEnv } } : {})
-    }
-    wrappedSetupCommandStr = sequenced.setupCommand
-    setup = { ...setup, envVars: { ...setup.envVars, ...sequenced.setupEnv } }
-  }
-
-  try {
-    // Git add and metadata registration must finish before runtime PTYs can safely resolve this workspace.
-    const terminal = await runtime.createTerminal(
-      `id:${worktree.id}`,
-      {
-        command: sequencedStartup.command,
-        ...(setup ? { claudeAgentTeamsSourceCommand: startup.command } : {}),
-        env: sequencedStartup.env,
-        ...(sequencedStartup.launchConfig ? { launchConfig: sequencedStartup.launchConfig } : {}),
-        ...(isTuiAgent(createdWithAgent) ? { launchAgent: createdWithAgent } : {}),
-        ...(sequencedStartup.viewMode ? { viewMode: sequencedStartup.viewMode } : {}),
-        startupCommandDelivery: sequencedStartup.startupCommandDelivery,
-        telemetry: sequencedStartup.telemetry,
-        // Submitting renderer owns activation; background completion must not yank users who moved on (#9944).
-        surfaceOwner: false,
-        ...userAct
-      },
-      worktree
-    )
-    startupTerminalHandle = terminal.handle
-    startupTerminal = {
-      spawned: true,
-      surface: terminal.surface
-    }
-  } catch (error) {
-    const message = readableWslDistroHoldText(errorMessage(error))
-    warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
-    console.warn(`[worktree-create] ${warning}`)
-    return { didSpawnSetup: false, warning }
-  }
-
-  let didSpawnSetup = false
-  if (setup) {
-    try {
-      const setupCommand =
-        wrappedSetupCommandStr ??
-        buildSetupRunnerCommand(
-          setup.runnerScriptPath,
-          getSetupRunnerCommandPlatformForLaunch(
-            setup,
-            process.platform === 'win32' ? 'windows' : 'posix'
-          ),
-          setup.shell
-        )
-      await runtime.createTerminal(
-        `id:${worktree.id}`,
-        {
-          title: runtime.getSetupTerminalTitle(),
-          command: setupCommand,
-          env: setup.envVars,
-          activate: false,
-          surfaceOwner: false,
-          ...userAct
-        },
-        worktree
-      )
-      didSpawnSetup = true
-    } catch (error) {
-      const message = readableWslDistroHoldText(errorMessage(error))
-      const nextWarning = `failed to create the setup terminal for ${worktree.path}: ${message}`
-      warning = appendWorktreeCreateWarning(warning, nextWarning)
-      console.warn(`[worktree-create] ${warning}`)
-    }
-  }
-
-  return {
-    ...(setup && !didSpawnSetup
-      ? {
-          activationSetup: {
-            ...setup,
-            ...(startupTerminalHandle && wrappedSetupCommandStr
-              ? { command: wrappedSetupCommandStr }
-              : {})
-          }
-        }
-      : {}),
-    ...(startupTerminal ? { startupTerminal } : {}),
-    didSpawnSetup,
-    ...(warning ? { warning } : {})
-  }
-}
-
 export async function prepareWorktreePushTarget(
   repoPath: string,
   target: GitPushTarget,
@@ -668,13 +427,18 @@ async function adoptExistingForkRemoteForBranch(
     !(await forkRemoteTrackingRefExists(execGit, repoPath, target.remoteName, target.branchName))
   ) {
     // Bound this network fetch like the full-mint path.
-    await gitExecFileAsync(
+    await fetchDespiteSubmoduleFailure(
       [
         'fetch',
         target.remoteName,
         buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
       ],
-      { cwd: repoPath, ...gitOptions, timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS }
+      (args) =>
+        gitExecFileAsync(args, {
+          cwd: repoPath,
+          ...gitOptions,
+          timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS
+        })
     )
   }
   const restored = await restoreUpstreamAfterMaterialize(execGit, repoPath, target)
@@ -790,19 +554,14 @@ export async function cleanupUnusedWorktreePushTargetRemote(
   )
 }
 
-// Report fetching/creating separately; checkout carries Git progress and null marks completion.
-export function emitCreateWorktreeProgress(
-  mainWindow: BroadcastableWindow | null,
-  phase: 'fetching' | 'creating',
-  creationId?: string,
-  detail?: Pick<CreateWorktreeProgressEvent, 'checkout' | 'worktreeId'>
-): void {
-  const event: CreateWorktreeProgressEvent = { creationId, phase, ...detail }
-  broadcastToFullWindowsOrFallback(mainWindow, 'createWorktree:progress', event)
+type LocalCreateRun = {
+  pathClaim: WorktreeCreatePathClaim
+  rearm: PreparationRearmHolder
+  onWorkspaceCreated: ((worktreeId: string) => void) | undefined
 }
 
 export function createLocalWorktree(
-  args: CreateWorktreeArgsWithSystemProvenance,
+  args: LocalWorktreeCreateRequest['args'],
   repo: Repo,
   store: Store,
   mainWindow: BroadcastableWindow | null,
@@ -816,15 +575,8 @@ export function createLocalWorktree(
   return worktreeCreateGit
     .run(() =>
       performLocalWorktreeCreate(
-        args,
-        repo,
-        store,
-        mainWindow,
-        rearm,
-        timing,
-        runtime,
-        pathClaim,
-        onWorkspaceCreated
+        { args, repo, store, mainWindow, runtime, timing },
+        { pathClaim, rearm, onWorkspaceCreated }
       )
     )
     .finally(() => {
@@ -836,16 +588,10 @@ export function createLocalWorktree(
 }
 
 async function performLocalWorktreeCreate(
-  args: CreateWorktreeArgsWithSystemProvenance,
-  repo: Repo,
-  store: Store,
-  mainWindow: BroadcastableWindow | null,
-  rearm: PreparationRearmHolder,
-  timing: WorktreeCreateTimingRecorder,
-  runtime: OrcaRuntimeService,
-  pathClaim: WorktreeCreatePathClaim,
-  onWorkspaceCreated?: (worktreeId: string) => void
+  request: LocalWorktreeCreateRequest,
+  { pathClaim, rearm, onWorkspaceCreated }: LocalCreateRun
 ): Promise<CreateWorktreeResult> {
+  const { args, repo, store, runtime, timing } = request
   // Why: no await without a ref, so the common create keeps its synchronous probe start.
   if (args.crossStoreParent !== undefined) {
     await assertCreatableCrossStoreParent(runtime, args.crossStoreParent)
@@ -857,967 +603,172 @@ async function performLocalWorktreeCreate(
           .resolveLineageForWorktreeCreate({ comment: args.comment }, repo)
           .catch(() => undefined)
       : undefined
-  const settings = store.getSettings()
-  const worktreePathSettings = getWorktreePathSettings(
-    repo,
-    settings,
-    getWorktreeCreationMirrorDistro(store, repo)
-  )
-  const localGitExecOptions = getLocalProjectGitExecOptions(store, repo)
-  const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  timing.recordExecutionHost(localWorktreeCreateExecutionHost(localGitExecOptions))
-  const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
-  const localWorktreeGitOptionArgs: [] | [{ wslDistro?: string }] = hasLocalWorktreeGitOptions
-    ? [localWorktreeGitOptions]
-    : []
-  const creationId = args.creationId
+  const create = openLocalWorktreeCreate(request)
 
-  const requestedName = args.name
-  const gitPlatform = getWorktreeNameGitPlatform(repo.path, localWorktreeGitOptions)
-  const sanitizedName = sanitizeWorktreeName(args.name, gitPlatform)
-  const branchSafeName = sanitizeWorktreeBranchName(args.name, gitPlatform)
-  const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(
-    args.displayName,
-    args.displayNameKind,
-    args.name,
-    args.cliProvenance?.kind === 'created-by-cli',
-    args.nameWasGenerated === true
-  )
-  const requestedDisplayName = displayNameRequest.value
-  // Resolve username only for generated username-prefixed branches; overlap its independent probe with base resolution.
-  const usernamePromise =
-    !args.branchNameOverride && settings.branchPrefix === 'git-username'
-      ? resolveLocalGitUsername(repo.path)
-      : Promise.resolve('')
-  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
-  // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
-  const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
-    ? await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
-    : undefined
-  if (anchorMemberPlan && taskFolderWorkspaceRoot) {
-    assertTaskFolderGitMembersShareRootFilesystem(
-      anchorMemberPlan,
-      () => taskFolderWorkspaceRoot,
-      localGitExecOptions.wslDistro
-    )
-  }
-  const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
-    anchorMemberPlan?.anchor,
-    args.memberBaseBranches
-  )
-  const chosenBasePromise = resolveLocalWorktreeCreateBase({
-    repoPath: repo.path,
-    requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
-    repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
-    resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(localGitExecOptions),
-    gitOptions: localWorktreeGitOptions,
-    probes: runtime
-  })
-  const [username, chosenBase] = await Promise.all([usernamePromise, chosenBasePromise])
-  if (!chosenBase) {
-    throw new Error(
-      'Could not resolve a default base ref for this repo. Pick a base branch explicitly and try again.'
-    )
-  }
-  let { baseBranch } = chosenBase
-
-  let remoteTrackingBase: RemoteTrackingBase | null = null
-  let baseFallback: WorktreeCreateBaseFallback | undefined
-  let remoteTrackingRefresh: {
-    base: RemoteTrackingBase
-    hadLocalBaseRef: boolean
-    promise: Promise<RemoteFetchResult>
-  } | null = null
-  let legacyFetchPromise: Promise<void> | null = null
-  let verifiedBase: VerifiedWorktreeBase | undefined
-
-  if (runtime) {
-    const reusedTrackingBase = chosenBase.trackingBase
-    remoteTrackingBase =
-      reusedTrackingBase ??
-      (await runtime.resolveRemoteTrackingBase(
-        repo.path,
-        baseBranch,
-        ...localWorktreeGitOptionArgs
-      ))
-    if (remoteTrackingBase) {
-      let hasRemoteTrackingBaseRef =
-        reusedTrackingBase !== undefined ||
-        (await runtime.hasRemoteTrackingRef(
-          repo.path,
-          remoteTrackingBase,
-          ...localWorktreeGitOptionArgs
-        ))
-      if (!hasRemoteTrackingBaseRef) {
-        // Confirm true absence before switching to a local fallback so a transient object read error never picks a different branch.
-        const exactProbe = await probeLocalExactCommitRef(
-          repo.path,
-          remoteTrackingBase.ref,
-          localGitExecOptions
-        )
-        if (exactProbe.status === 'present') {
-          hasRemoteTrackingBaseRef = true
-        } else if (exactProbe.status === 'unknown') {
-          throw new Error(
-            `Could not verify base ref "${baseBranch}". Check your repository and try again.`
-          )
-        }
-      }
-      if (hasRemoteTrackingBaseRef) {
-        emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
-        remoteTrackingRefresh = {
-          base: remoteTrackingBase,
-          hadLocalBaseRef: true,
-          promise: runtime.getOrStartRemoteTrackingBaseRefresh(
-            repo.path,
-            remoteTrackingBase,
-            ...localWorktreeGitOptionArgs
-          )
-        }
-      } else {
-        const namedLocalRef = await resolveExactLocalBranchRef(
-          repo.path,
-          baseBranch,
-          localGitExecOptions
-        )
-        const fallbackLocalRef = !namedLocalRef
-          ? await resolveExactLocalBranchRef(
-              repo.path,
-              remoteTrackingBase.branch,
-              localGitExecOptions
-            )
-          : null
-        if (namedLocalRef || fallbackLocalRef) {
-          // Offline creation can still use an exact local branch when tracking ref is missing.
-          const localDisplayRef = fallbackLocalRef ? remoteTrackingBase.branch : baseBranch
-          baseBranch = fallbackLocalRef ?? namedLocalRef!
-          baseFallback = {
-            requestedRef: remoteTrackingBase.base,
-            localRef: localDisplayRef
-          }
-          remoteTrackingBase = null
-        } else {
-          emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
-          remoteTrackingRefresh = {
-            base: remoteTrackingBase,
-            hadLocalBaseRef: false,
-            promise: runtime.getOrStartRemoteTrackingBaseRefresh(
-              repo.path,
-              remoteTrackingBase,
-              ...localWorktreeGitOptionArgs
-            )
-          }
-        }
-      }
-    } else {
-      const localBase = await probeLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions)
-      verifiedBase = localBase.verified
-      if (!localBase.usable) {
-        emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
-        const refreshBase = (base: RemoteTrackingBase): Promise<RemoteFetchResult> =>
-          runtime.getOrStartRemoteTrackingBaseRefresh(
-            repo.path,
-            base,
-            ...localWorktreeGitOptionArgs
-          )
-        const originFetch = runtime
-          .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
-          .then(() => undefined)
-          .catch(() => undefined)
-        legacyFetchPromise = originFetch
-        remoteTrackingBase = await resolveRemoteOnlyBase(
-          repo.path,
-          baseBranch,
-          localGitExecOptions,
-          refreshBase,
-          () => originFetch
-        )
-        if (remoteTrackingBase) {
-          baseBranch = remoteTrackingBase.base
-          remoteTrackingRefresh = {
-            base: remoteTrackingBase,
-            hadLocalBaseRef: true,
-            promise: refreshBase(remoteTrackingBase)
-          }
-        }
-      }
-    }
-  } else if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions))) {
-    legacyFetchPromise = gitExecFileAsync(['fetch', 'origin'], {
-      ...localGitExecOptions,
-      timeout: CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS
-    })
-      .then(() => undefined)
-      .catch(() => undefined)
-    emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
-  }
+  const { username, chosenBase, taskFolderWorkspaceRoot } = await chooseLocalCreateBase(create)
+  const startedBase = await startLocalCreateBase(create, chosenBase)
   const workspaceRoot =
-    taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, worktreePathSettings))
+    taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, create.pathSettings))
 
   // Hook validation is ref-independent and can overlap required tracking-base refresh.
-  const primarySetupScript = (await getEffectiveHooksAsync(repo))?.scripts.setup
-  if (primarySetupScript) {
+  if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
     shouldRunSetupForCreate(repo, args.setupDecision)
   }
-  const sparseDirectories = args.sparseCheckout
-    ? normalizeSparseDirectories(args.sparseCheckout.directories)
-    : []
-  if (args.sparseCheckout && sparseDirectories.length === 0) {
-    throw new Error('Sparse checkout requires at least one repo-relative directory.')
+  const sparse = resolveLocalCreateSparseCheckout(create)
+
+  await assertNoPendingRemovalOfLocalCreate(create, username, workspaceRoot)
+  const naming = {
+    username,
+    claimPath: (sanitizedName: string): string | null => {
+      const candidatePath = localCreatePath(create, workspaceRoot, sanitizedName)
+      // Pending removals and archived workspaces still own paths Git may already have deleted.
+      return !existsSync(candidatePath) &&
+        !isWorktreePathReserved(store, repo, candidatePath) &&
+        pathClaim.claim(candidatePath)
+        ? candidatePath
+        : null
+    }
   }
-  const sparsePresetId = attributedSparsePresetId(
-    () => store.getSparsePresets(repo.id),
-    repo.id,
-    args.sparseCheckout?.presetId,
-    sparseDirectories
+  const reusedBranch = await resolveReusedBranch(create, startedBase.base, username)
+  const startedName = await resolveLocalCreateName(create, {
+    ...naming,
+    base: startedBase.base,
+    reusedBranch
+  })
+  const { base, name, staleBaseWarning } = await settleLocalCreateBaseAndName(
+    create,
+    startedBase,
+    startedName,
+    (settledBase) => {
+      pathClaim.release()
+      return resolveLocalCreateName(create, { ...naming, base: settledBase, reusedBranch: null })
+    }
   )
-
-  let effectiveRequestedName = requestedName
-  let effectiveSanitizedName = sanitizedName
-  let branchName = ''
-  let worktreePath = ''
-
-  const branchConflictSubject = args.branchNameOverride ? 'branch name' : 'worktree name'
-  let resolved = false
-  let checkoutExistingBranch = false
-  let selectedExistingLocalBranchName: string | null = null
-  let selectedReuseBranchName: string | null = null
-  let lastBranchConflictKind: 'local' | 'remote' | null = null
-  let lastExistingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>> | null = null
-  let lastExistingReviewNumber: number | null = null
-  const shouldRetireGeneratedName =
-    args.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
-  const exactName = args.branchIntent === 'create-exact'
-  if (args.nameWasGenerated !== true || args.branchNameOverride) {
-    assertNoPendingWorktreeRemovalConflict(repo.path, {
-      worktreePath:
-        args.nameWasGenerated === true
-          ? undefined
-          : ensurePathWithinWorkspace(
-              computeWorktreePath(sanitizedName, repo.path, worktreePathSettings, workspaceRoot),
-              workspaceRoot
-            ),
-      branch:
-        args.branchNameOverride ||
-        (await resolveCreateBranchName(
-          repo.path,
-          undefined,
-          branchSafeName,
-          settings,
-          username,
-          localWorktreeGitOptions
-        ))
-    })
-  }
-  if (
-    args.branchIntent === 'open-existing' &&
-    args.branchNameOverride &&
-    !args.pushTarget &&
-    getSelectedReviewBranch(args) === null
-  ) {
-    branchName = await resolveCreateBranchName(
-      repo.path,
-      args.branchNameOverride,
-      branchSafeName,
-      settings,
-      username,
-      localWorktreeGitOptions
-    )
-    let conflict: 'local' | 'remote' | null
-    try {
-      conflict = await getBranchConflictKind(
-        repo.path,
-        branchName,
-        baseBranch,
-        localWorktreeGitOptions
-      )
-    } catch (error) {
-      if (!(error instanceof BranchNamespaceConflictError)) {
-        throw error
-      }
-      conflict = error.conflictKind
-    }
-    if (conflict === null) {
-      selectedReuseBranchName = branchName
-    }
-  }
-  if (args.branchIntent === 'open-existing-v2') {
-    if (!args.branchNameOverride || args.pushTarget || getSelectedReviewBranch(args)) {
-      throw new Error(
-        'Reuse branch requires an explicit branch selection without a review push target.'
-      )
-    }
-    branchName = await resolveCreateBranchName(
-      repo.path,
-      args.branchNameOverride,
-      branchSafeName,
-      settings,
-      username,
-      localWorktreeGitOptions
-    )
-    checkoutExistingBranch = await canCheckoutExistingLocalBranch(
-      repo.path,
-      branchName,
-      baseBranch,
-      localWorktreeGitOptions,
-      true
-    )
-    if (!checkoutExistingBranch) {
-      if (remoteTrackingBase?.branch !== branchName) {
-        throw new Error(
-          `Branch "${branchName}" was not found locally. Select its remote branch again, or turn off Reuse branch.`
-        )
-      }
-      const conflict = await getBranchConflictKind(
-        repo.path,
-        branchName,
-        remoteTrackingBase.ref,
-        localWorktreeGitOptions
-      )
-      if (conflict) {
-        throw new WorktreeCreateCollisionError(
-          `Cannot reuse branch "${branchName}" because its name conflicts with an existing branch. Choose a different branch or turn off Reuse branch.`
-        )
-      }
-    }
-    selectedReuseBranchName = branchName
-  }
-  const pathIsAvailable = (): boolean => {
-    worktreePath = ensurePathWithinWorkspace(
-      computeWorktreePath(effectiveSanitizedName, repo.path, worktreePathSettings, workspaceRoot),
-      workspaceRoot
-    )
-    // Pending removals and archived workspaces still own paths Git may already have deleted.
-    return (
-      !existsSync(worktreePath) &&
-      !isWorktreePathReserved(store, repo, worktreePath) &&
-      pathClaim.claim(worktreePath)
-    )
-  }
-  const resolveCandidateName = async (): Promise<void> => {
-    await timing.time('resolve_name', async () => {
-      const retiredNameRegistry = shouldRetireGeneratedName
-        ? await getRetiredNameRegistryForRepo(store, repo, store.getRepos(), settings)
-        : null
-      const isRetiredName = retiredNameRegistry
-        ? createRetiredNameLookup(retiredNameRegistry)
-        : null
-      const maxAttempts =
-        shouldRetireGeneratedName || selectedReuseBranchName || args.branchNameOverride
-          ? WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
-          : WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS * 2
-      // Existing review branches need matching branch/path suffixes rather than blocking creation.
-      for (let suffix = 1, attempts = 0; attempts < maxAttempts; suffix += 1) {
-        if (exactName && suffix > 1) {
-          throw exactNameTakenError(requestedName)
-        }
-        if (attempts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
-          suffix = await getSuffixAfterHighestTakenBranch(
-            repo.path,
-            branchName,
-            suffix - 1,
-            localWorktreeGitOptions
-          )
-        }
-        effectiveSanitizedName = shouldRetireGeneratedName
-          ? getGeneratedWorktreeCreateCandidate(
-              sanitizedName,
-              suffix,
-              retiredNameRegistry?.exhaustedTiers
-            )
-          : getWorktreeCreateCandidate(sanitizedName, suffix)
-        effectiveRequestedName = shouldRetireGeneratedName
-          ? effectiveSanitizedName
-          : requestedName.trim()
-            ? getWorktreeCreateCandidate(requestedName, suffix)
-            : effectiveSanitizedName
-        if (isRetiredName?.(effectiveSanitizedName)) {
-          continue
-        }
-        attempts += 1
-        if (selectedReuseBranchName) {
-          if (pathIsAvailable()) {
-            resolved = true
-            break
-          }
-          continue
-        }
-        lastExistingReviewNumber = null
-
-        branchName = await resolveCreateBranchName(
-          repo.path,
-          selectedExistingLocalBranchName
-            ? selectedExistingLocalBranchName
-            : getBranchNameOverrideCandidate(args.branchNameOverride, suffix),
-          shouldRetireGeneratedName
-            ? effectiveSanitizedName
-            : getWorktreeCreateCandidate(branchSafeName, suffix),
-          settings,
-          username,
-          localWorktreeGitOptions
-        )
-        // Explicit branch selections retain the adoption-first path.
-        const resolvedBranch = await resolveCandidateBranchConflict({
-          repoPath: repo.path,
-          branchName,
-          baseBranch: remoteTrackingBase ? remoteTrackingBase.ref : baseBranch,
-          exactName,
-          preferExistingBranch: Boolean(args.branchNameOverride || selectedExistingLocalBranchName),
-          allowImplicitReuse: args.branchIntent !== 'create-new' && !exactName,
-          gitOptions: localWorktreeGitOptions
-        })
-        branchName = resolvedBranch.branchName
-        lastBranchConflictKind = resolvedBranch.conflict
-        checkoutExistingBranch = resolvedBranch.checkoutExistingBranch
-        if (checkoutExistingBranch && !selectedExistingLocalBranchName) {
-          // Path retries must retain the adopted branch.
-          selectedExistingLocalBranchName = branchName
-        }
-        // A selected review may adopt its remote branch, but exact mode only creates a new one.
-        const allowedPushTargetRemoteConflict =
-          !exactName &&
-          lastBranchConflictKind &&
-          isAllowedPushTargetRemoteConflict(lastBranchConflictKind, branchName, args)
-        if (lastBranchConflictKind && allowedPushTargetRemoteConflict) {
-          lastExistingPR = null
-          let lookupFailed = false
-          const selectedReview = getSelectedReviewBranch(args)
-          if (selectedReview?.provider === 'github') {
-            try {
-              lastExistingPR = await getLocalGitHubPrForBranch(
-                repo.path,
-                branchName,
-                localWorktreeGitOptions,
-                {
-                  number: selectedReview.number,
-                  request: args,
-                  preference: repo.issueSourcePreference
-                }
-              )
-            } catch {
-              lookupFailed = true
-            }
-            if (!lookupFailed && isMatchingSelectedGitHubPr(lastExistingPR, args, branchName)) {
-              lastBranchConflictKind = null
-            } else if (lastExistingPR) {
-              lastExistingReviewNumber = lastExistingPR.number
-            }
-          } else if (selectedReview) {
-            let hostedReview: Awaited<ReturnType<typeof getSelectedHostedReviewForBranch>> = null
-            try {
-              hostedReview = await getSelectedHostedReviewForBranch(repo, branchName, args, {})
-            } catch {
-              lookupFailed = true
-            }
-            if (!lookupFailed && hostedReview?.matchesSelected) {
-              lastBranchConflictKind = null
-            } else if (hostedReview) {
-              lastExistingReviewNumber = hostedReview.number
-            }
-          }
-        }
-        if (lastBranchConflictKind) {
-          continue
-        }
-
-        // Probe PR conflicts only after collision (or for an exact name); avoid the common-path gh network round trip.
-        if ((suffix > 1 || exactName) && !checkoutExistingBranch) {
-          lastExistingPR = null
-          try {
-            lastExistingPR = await getLocalGitHubPrForBranch(
-              repo.path,
-              branchName,
-              localWorktreeGitOptions
-            )
-          } catch {
-            // GitHub API may be unreachable, rate-limited, or token missing
-          }
-          if (lastExistingPR && !isMatchingSelectedGitHubPr(lastExistingPR, args, branchName)) {
-            lastExistingReviewNumber = lastExistingPR.number
-            continue
-          }
-        }
-
-        if (!pathIsAvailable()) {
-          continue
-        }
-
-        resolved = true
-        break
-      }
-    })
-
-    if (!resolved) {
-      // Snapshot callback-assigned review state for narrowing and report collision exhaustion precisely.
-      const existingReviewNumber = lastExistingReviewNumber
-      if (existingReviewNumber !== null) {
-        throw new WorktreeCreateCollisionError(
-          `Branch "${branchName}" already has PR #${String(existingReviewNumber)}. Pick a different ${branchConflictSubject}.`
-        )
-      }
-      if (lastBranchConflictKind) {
-        throw new WorktreeCreateCollisionError(
-          `Branch "${branchName}" already exists ${lastBranchConflictKind === 'local' ? 'locally' : 'on a remote'}. Pick a different ${branchConflictSubject}.`
-        )
-      }
-      throw new Error(
-        `Could not find an available worktree name for "${sanitizedName}". Pick a different worktree name.`
-      )
-    }
-  }
-  await resolveCandidateName()
-
-  let staleBaseWarning: string | undefined
-  let settledRemoteTrackingRefresh: RemoteFetchResult | null = null
-  let remoteTrackingRefreshFellBack = false
-  const isExplicitLocalCheckout = args.branchIntent === 'open-existing-v2' && checkoutExistingBranch
-  if (remoteTrackingRefresh) {
-    await timing.time('refresh_base_ref', async () => {
-      const result = await remoteTrackingRefresh.promise
-      settledRemoteTrackingRefresh = result
-      if (isExplicitLocalCheckout) {
-        // Explicit local branch checkouts do not need a tracking base; skip fallback/absence throws.
-        return
-      }
-      if (!result.ok || result.cached) {
-        if (!remoteTrackingRefresh.hadLocalBaseRef && !result.ok) {
-          throw new Error(
-            `Could not refresh base ref "${baseBranch}" from "${remoteTrackingRefresh.base.remote}". Check your network and try again.`
-          )
-        }
-        const trackingRefStillPresent = Boolean(
-          await runtime?.hasRemoteTrackingRef(
-            repo.path,
-            remoteTrackingRefresh.base,
-            ...localWorktreeGitOptionArgs
-          )
-        )
-        if (!trackingRefStillPresent) {
-          // Confirm true absence before switching bases so a transient object read error never picks a different branch.
-          const exactProbe = await probeLocalExactCommitRef(
-            repo.path,
-            remoteTrackingRefresh.base.ref,
-            localGitExecOptions
-          )
-          if (exactProbe.status === 'absent') {
-            if (remoteTrackingRefresh.hadLocalBaseRef) {
-              const namedLocalRef = await resolveExactLocalBranchRef(
-                repo.path,
-                baseBranch,
-                localGitExecOptions
-              )
-              const fallbackLocalRef = !namedLocalRef
-                ? await resolveExactLocalBranchRef(
-                    repo.path,
-                    remoteTrackingRefresh.base.branch,
-                    localGitExecOptions
-                  )
-                : null
-              if (namedLocalRef || fallbackLocalRef) {
-                const localDisplayRef = fallbackLocalRef
-                  ? remoteTrackingRefresh.base.branch
-                  : baseBranch
-                baseBranch = fallbackLocalRef ?? namedLocalRef!
-                baseFallback = {
-                  requestedRef: remoteTrackingRefresh.base.base,
-                  localRef: localDisplayRef
-                }
-                remoteTrackingBase = null
-                remoteTrackingRefreshFellBack = true
-                return
-              }
-            }
-            throw new Error(
-              !result.ok
-                ? `Could not refresh base ref "${baseBranch}" from "${remoteTrackingRefresh.base.remote}". Check your network and try again.`
-                : `Base ref "${baseBranch}" was not found after fetching.`
-            )
-          }
-          if (exactProbe.status === 'unknown' && !remoteTrackingRefresh.hadLocalBaseRef) {
-            throw new Error(
-              !result.ok
-                ? `Could not refresh base ref "${baseBranch}" from "${remoteTrackingRefresh.base.remote}". Check your network and try again.`
-                : `Base ref "${baseBranch}" was not found after fetching.`
-            )
-          }
-        }
-      }
-      if (
-        !remoteTrackingRefresh.hadLocalBaseRef &&
-        !(result.ok && result.cached) &&
-        !(await runtime?.hasRemoteTrackingRef(
-          repo.path,
-          remoteTrackingRefresh.base,
-          ...localWorktreeGitOptionArgs
-        ))
-      ) {
-        throw new Error(`Base ref "${baseBranch}" was not found after fetching.`)
-      }
-    })
-  }
-  const finalNamingBase = remoteTrackingBase ? remoteTrackingBase.ref : baseBranch
-  if (
-    remoteTrackingRefresh &&
-    args.branchIntent !== 'open-existing-v2' &&
-    checkoutExistingBranch &&
-    !(await canCheckoutExistingLocalBranch(
-      repo.path,
-      branchName,
-      finalNamingBase,
-      localWorktreeGitOptions
-    ))
-  ) {
-    // Re-run naming against the settled exact base so implicit branch reuse never opens a branch at the wrong commit.
-    pathClaim.release()
-    resolved = false
-    checkoutExistingBranch = false
-    selectedExistingLocalBranchName = null
-    selectedReuseBranchName = null
-    await resolveCandidateName()
-  }
-  if (remoteTrackingRefresh && settledRemoteTrackingRefresh && !remoteTrackingRefreshFellBack) {
-    staleBaseWarning = staleRemoteTrackingBaseWarning(
-      settledRemoteTrackingRefresh,
-      remoteTrackingRefresh.base,
-      checkoutExistingBranch
-    )
-  }
 
   assertAttachableParentWorkspace(
     store,
     args.parentWorkspace,
-    worktreeWorkspaceKey(`${repo.id}::${worktreePath}`)
+    worktreeWorkspaceKey(composeWorktreeId(repo.id, name.worktreePath))
   )
-
-  if (legacyFetchPromise) {
+  const { legacyFetch } = startedBase
+  if (legacyFetch) {
     await timing.time('refresh_base_ref', async () => {
-      await legacyFetchPromise
+      await legacyFetch
     })
   }
-  const multiMemberPlan = await resolveTaskFolderForCheckout(store, repo, args)
-  const taskFolderRootPath = multiMemberPlan ? worktreePath : undefined
-  if (multiMemberPlan && taskFolderRootPath) {
-    worktreePath = joinPath(taskFolderRootPath, multiMemberPlan.anchor.segment)
-  }
+
+  const taskFolderPlan = await resolveTaskFolderForCheckout(store, repo, args)
+  const worktreePath = taskFolderPlan
+    ? joinPath(name.worktreePath, taskFolderPlan.anchor.segment)
+    : name.worktreePath
   // Why: the catalog watcher can publish the checkout mid-create; the renderer must not seed it a shell yet.
-  emitCreateWorktreeProgress(mainWindow, 'creating', args.creationId, {
+  emitLocalCreateProgress(create, 'creating', {
     worktreeId: composeWorktreeId(repo.id, worktreePath)
   })
-
-  const {
-    addResult,
-    configuredPushTarget,
-    created,
-    worktrees: gitWorktrees,
-    listingComplete
-  } = await addLocalWorktreeCheckout({
+  const checkout = await addLocalWorktreeCheckout({
     repo,
     store,
-    settings,
+    settings: create.settings,
     workspaceRoot,
     worktreePath,
-    branchName,
+    branchName: name.branchName,
     branchIntent: args.branchIntent,
-    checkoutExistingBranch,
-    baseBranch,
-    remoteTrackingBase,
-    verifiedBase,
-    sparseDirectories,
+    checkoutExistingBranch: name.checkoutExistingBranch,
+    baseBranch: base.baseBranch,
+    remoteTrackingBase: base.remoteTrackingBase,
+    verifiedBase: base.verifiedBase,
+    sparseDirectories: sparse.directories,
     pushTarget: args.pushTarget,
-    generatedNameToRetire: shouldRetireGeneratedName ? effectiveSanitizedName : undefined,
-    gitOptions: localWorktreeGitOptions,
-    onCheckoutProgress: creationId
-      ? (checkout) => emitCreateWorktreeProgress(mainWindow, 'creating', creationId, { checkout })
+    generatedNameToRetire: shouldRetireLocalCreateName(create) ? name.sanitizedName : undefined,
+    gitOptions: create.gitOptions,
+    onCheckoutProgress: args.creationId
+      ? (progress) => emitLocalCreateProgress(create, 'creating', { checkout: progress })
       : undefined,
-    allowPreparedCheckout: !multiMemberPlan,
+    allowPreparedCheckout: !taskFolderPlan,
     pathExists: async (path) => existsSync(path),
     rearm,
     timing
   })
-
-  const worktreeId = `${repo.id}::${created.path}`
+  const { created } = checkout
+  const worktreeId = composeWorktreeId(repo.id, created.path)
   if (created.path !== worktreePath) {
-    emitCreateWorktreeProgress(mainWindow, 'creating', args.creationId, { worktreeId })
+    emitLocalCreateProgress(create, 'creating', { worktreeId })
   }
+
   const anchorCheckout = {
     repoPath: repo.path,
     checkoutPath: created.path,
-    checkoutExistingBranch,
-    gitOptions: localWorktreeGitOptions
+    checkoutExistingBranch: name.checkoutExistingBranch,
+    gitOptions: create.gitOptions
   }
-  const materializedTaskFolder =
-    multiMemberPlan && taskFolderRootPath
-      ? await materializeTaskFolderAroundAnchor(anchorCheckout, {
-          plan: multiMemberPlan,
-          taskRootPath: taskFolderRootPath,
-          branchName,
-          refreshRemoteBase: settings.refreshLocalBaseRefOnWorktreeCreate,
-          memberBaseBranches: args.memberBaseBranches
-        })
-      : null
-  const now = Date.now()
-  const metaUpdates = {
-    ...buildCreatedWorktreeMeta({
-      request: args,
-      source: 'desktop',
-      repo,
-      projectHostSetups: store.getProjectHostSetups(),
-      settings,
-      createdAt: now,
-      taskFolder: materializedTaskFolder,
-      baseRef: remoteTrackingBase?.ref ?? baseBranch,
-      branchName,
-      checkoutExistingBranch,
-      pushTarget: configuredPushTarget,
-      sparseDirectories,
-      sparsePresetId,
-      displayName: {
-        requested: requestedDisplayName,
-        kind: displayNameRequest.kind,
-        fallback: { requestedName: effectiveRequestedName, sanitizedName: effectiveSanitizedName }
-      },
-      createdWithAgent: isTuiAgent(args.createdWithAgent) ? args.createdWithAgent : undefined
-    }),
-    creatorProvenance: { kind: 'host' as const },
-    ...(args.comment ? { comment: args.comment } : {}),
-    ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
-    ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {})
-  }
-  let worktree: Worktree
-  try {
-    const persisted = timing.timeSync('persist_metadata', () => {
-      const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
-      releaseForgottenWorktreePaths(store, repo, created.path, materializedTaskFolder?.members)
-      return { worktree: mergeWorktree(repo.id, created, meta) }
-    })
-    worktree = persisted.worktree
-  } catch (error) {
-    if (materializedTaskFolder) {
-      await rollBackMaterializedTaskFolder(anchorCheckout, materializedTaskFolder)
-    }
-    throw error
-  }
+  const taskFolder = taskFolderPlan
+    ? await materializeTaskFolderAroundAnchor(anchorCheckout, {
+        plan: taskFolderPlan,
+        taskRootPath: name.worktreePath,
+        branchName: name.branchName,
+        refreshRemoteBase: create.settings.refreshLocalBaseRefOnWorktreeCreate,
+        memberBaseBranches: args.memberBaseBranches
+      })
+    : null
+
+  const createdAt = Date.now()
+  const worktree = await persistLocalCreate(create, {
+    worktreeId,
+    createdAt,
+    checkout: created,
+    name,
+    base,
+    pushTarget: checkout.configuredPushTarget,
+    sparse,
+    taskFolder,
+    anchorCheckout
+  })
   onWorkspaceCreated?.(worktreeId)
-  const {
-    lineage: worktreeLineage,
-    workspaceLineage,
-    crossStoreLineage
-  } = recordWorkspaceLineageForCreatedWorktree(store, args, worktree, now, noteLineage)
-  const taskFolderExtraRoots = materializedTaskFolder
-    ? [
-        materializedTaskFolder.taskFolderRoot,
-        ...materializedTaskFolder.members.map((member) => member.checkoutPath)
-      ]
-    : []
-  // Reuse complete listing roots for authorization; incomplete recovery must not replace the repo's full root set.
-  if (listingComplete) {
-    registerWorktreeRootsForRepo(
-      store,
-      repo,
-      [repo.path, ...gitWorktrees.map((worktree) => worktree.path), ...taskFolderExtraRoots],
-      localWorktreeGitOptions
-    )
-  } else {
-    // Incomplete recovery authorizes only the created root until a complete listing repopulates the cache.
-    registerCreatedWorktreeRoot(store, repo, created.path)
-    for (const extraRoot of taskFolderExtraRoots) {
-      registerCreatedWorktreeRoot(store, repo, extraRoot)
-    }
-  }
+  const lineage = recordWorkspaceLineageForCreatedWorktree(
+    store,
+    args,
+    worktree,
+    createdAt,
+    noteLineage
+  )
+  authorizeLocalCreateRoots(create, checkout, taskFolder)
 
   // Shared paths and private copies must exist before setup scripts need them.
   const { includeCopyWarning } = await materializeWorktreeContentPaths(
     repo,
     created.path,
-    localWorktreeGitOptions,
+    create.gitOptions,
     timing
   )
-
-  // Created branch hooks are authoritative; benign divergence from primary must not disable setup (#1280).
-  let setup: CreateWorktreeResult['setup']
-  let defaultTabs: CreateWorktreeResult['defaultTabs']
-  const companionSetupWarnings: string[] = []
-  let setupTrustMismatch: SetupTrustMismatch | undefined
-  let setupApprovalWarning: string | undefined
-  await timing.time('prepare_setup', async () => {
-    const createdYamlHooks = await loadHooksAsync(worktreePath)
-    const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
-    setupTrustMismatch = checkCreatedWorktreeSetupTrust(
-      repo,
-      createdYamlHooks,
-      args.setupDecision,
-      args
-    )
-    const lacksApproval = sharedSetupLacksApproval(
-      repo,
-      createdYamlHooks,
-      args.setupDecision,
-      args,
-      { trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store), repos: store.getRepos() }
-    )
-    if (lacksApproval) {
-      setupApprovalWarning =
-        'orca.yaml setup skipped because it was not approved; approve it in Orca or pass --setup run to run it.'
-    }
-    // Only the approved content may run; the client re-prompts with the branch's.
-    const setupDecision = setupTrustMismatch || lacksApproval ? 'skip' : args.setupDecision
-    try {
-      const launch = getDefaultTabsLaunch(createdYamlHooks, repo, setupDecision)
-      // Approving the branch's commands opens the command tabs later.
-      defaultTabs =
-        setupTrustMismatch || lacksApproval ? defaultTabsWithoutCommands(launch) : launch
-    } catch (error) {
-      // Unapproved target-branch tab commands may create tabs but must not execute.
-      console.warn(`[hooks] default tab commands skipped for ${worktreePath}:`, error)
-      defaultTabs = createdYamlHooks?.defaultTabs
-        ? { tabs: createdYamlHooks.defaultTabs, runCommands: false }
-        : undefined
-    }
-    const anchorSetupScript = createdEffectiveHooks?.scripts.setup
-    if (setupTrustMismatch || lacksApproval || (!anchorSetupScript && !materializedTaskFolder)) {
-      return
-    }
-    try {
-      if (!shouldRunSetupForCreate(repo, setupDecision)) {
-        return
-      }
-    } catch (error) {
-      console.warn(`[hooks] setup hook skipped for ${worktreePath}:`, error)
-      return
-    }
-    try {
-      const setupShell = await resolveSetupRunnerShellAsync(settings)
-      const companionSetup = materializedTaskFolder
-        ? await resolveTrustedCompanionSetupSteps({
-            anchorRepo: repo,
-            anchorCheckoutPath: created.path,
-            members: materializedTaskFolder.members,
-            setupDecision,
-            approvals: args.companionSetupApprovals,
-            getCommittedTrust: () => ({
-              repos: store.getRepos(),
-              trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store)
-            })
-          })
-        : { steps: [] }
-      if (companionSetup.unapprovedMembers?.length) {
-        companionSetupWarnings.push(
-          `Skipped unapproved orca.yaml setup for ${companionSetup.unapprovedMembers.join(', ')}. Review setup in each linked repository before running it.`
-        )
-      }
-      if (companionSetup.skippedByPolicy?.length) {
-        companionSetupWarnings.push(
-          `Setup is not automatic for ${companionSetup.skippedByPolicy.join(', ')}. Run setup in each linked repository if needed.`
-        )
-      }
-      const setupScript = buildChainedTaskFolderSetupScript({
-        anchorRepo: repo,
-        anchorScript: anchorSetupScript,
-        companionSteps: companionSetup.steps,
-        resolveRunner: (script) =>
-          resolveSetupScriptRunner(worktreePath, script, localWorktreeGitOptionArgs[0], setupShell)
-      })
-      if (!setupScript) {
-        return
-      }
-      // Main generates setup scripts without executing them; generation failure leaves the created workspace usable.
-      setup = await createSetupRunnerScript(
-        repo,
-        worktreePath,
-        setupScript,
-        localWorktreeGitOptionArgs[0],
-        setupShell,
-        createdYamlHooks?.setupAgentStartupPolicy
-      )
-    } catch (error) {
-      console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
-    }
+  const preparedSetup = await prepareLocalCreateSetup(create, {
+    worktreePath,
+    createdPath: created.path,
+    taskFolder
   })
 
   // Startup resolves the new id before lifecycle notifications invalidate runtime caches.
-  runtime?.invalidateWorktreeCatalog?.(repo.id)
-  const stagedStartup = await timing.time('spawn_startup_terminal', () =>
-    spawnLocalStartupAndSetupTerminals({
-      runtime,
-      worktree,
-      startup: args.startup,
-      setup,
-      defaultTabs,
-      createdWithAgent: args.createdWithAgent,
-      automationCreate: Boolean(args.automationProvenance)
-    })
-  )
-
-  // Automation terminals are host-provisioned, so return none for renderer launch.
-  const provisionedByHost = Boolean(args.automationProvenance)
-  if (provisionedByHost && (setup || defaultTabs?.tabs.length)) {
-    void runtime.provisionManagedWorktreeTerminals(
-      {
-        worktreeSelector: `id:${worktree.id}`,
-        worktreeId: worktree.id,
-        worktreePath: worktree.path,
-        ...(setup ? { setup } : {}),
-        ...(defaultTabs ? { defaultTabs } : {}),
-        hasStartupTerminal: false,
-        setupCommandPlatform: getSetupRunnerCommandPlatformForLaunch(setup, 'posix'),
-        surfaceOwner: false
-      },
-      worktree
-    )
-  }
+  runtime.invalidateWorktreeCatalog(repo.id)
+  const stagedStartup = await startLocalCreateTerminals(create, worktree, preparedSetup)
 
   extendOrcaWorktreeSettle(repo.id)
   notifyLineageRepos(
     (repoId) => {
-      notifyWorktreesChanged(mainWindow, repoId)
+      notifyWorktreesChanged(request.mainWindow, repoId)
       // Paired clients otherwise hear of the new checkout only once its held watcher echoes flush.
       runtime.notifyWorktreesChangedForRemoteClients(repoId)
     },
     repo.id,
-    worktreeLineage?.parentWorktreeId
+    lineage.lineage?.parentWorktreeId
   )
-  const createWarning = [
+  return buildLocalCreateResult(create, {
+    worktree,
+    lineage,
+    addResult: checkout.addResult,
+    baseFallback: base.baseFallback,
     staleBaseWarning,
-    materializedTaskFolder?.staleBaseWarning,
+    taskFolder,
     includeCopyWarning,
-    ...companionSetupWarnings,
-    addResult.upstreamWarning,
-    setupApprovalWarning,
-    stagedStartup.warning
-  ]
-    .filter((warning): warning is string => Boolean(warning))
-    .reduce<string | undefined>(appendWorktreeCreateWarning, undefined)
-  return {
-    worktree: {
-      ...worktree,
-      workspaceLineage,
-      ...(worktreeLineage
-        ? { lineage: worktreeLineage, parentWorktreeId: worktreeLineage.parentWorktreeId }
-        : {})
-    },
-    ...(worktreeLineage ? { lineage: worktreeLineage } : {}),
-    ...(workspaceLineage ? { workspaceLineage } : {}),
-    ...(crossStoreLineage ? { crossStoreLineage } : {}),
-    ...(provisionedByHost
-      ? {}
-      : {
-          ...(stagedStartup.activationSetup
-            ? { setup: stagedStartup.activationSetup }
-            : setup && !stagedStartup.didSpawnSetup
-              ? { setup }
-              : {}),
-          ...(defaultTabs ? { defaultTabs } : {})
-        }),
-    ...(addResult.localBaseRefRefresh
-      ? { localBaseRefRefresh: addResult.localBaseRefRefresh }
-      : {}),
-    ...(addResult.localBaseRefUpdateSuggestion
-      ? { localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion }
-      : {}),
-    ...(stagedStartup.startupTerminal ? { startupTerminal: stagedStartup.startupTerminal } : {}),
-    ...(baseFallback ? { baseFallback } : {}),
-    ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-    ...(createWarning ? { warning: createWarning } : {}),
-    timing: timing.finish()
-  }
+    preparedSetup,
+    stagedStartup
+  })
 }

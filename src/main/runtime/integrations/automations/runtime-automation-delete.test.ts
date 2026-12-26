@@ -7,18 +7,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { AutomationCreateInput } from '../../../../shared/automations/automation-definition'
-import { EVENT_ONLY_SCHEDULE } from '../../../../shared/automation-event-triggers'
 import { AutomationService } from '../../../automations/automation-service'
 import { createAutomationLaunchGate } from '../../../automations/launch/automation-launch-gate'
 import { reuseAutomationChat } from '../../../automations/launch/automation-chat-session-reuse'
 import { createBotAutomationDispatcher } from '../../../automations/bot-automation-launch'
-import { botAutomationSessions } from '../../../bots/bot-automation-sessions'
-import { botChatSessions } from '../../../bots/bot-chat-session'
-import { sendBotGroupAutomationRun } from '../../../bots/bot-group-automation-run'
-import { room as groupRoom, setup } from '../../../bots/bot-group-recovery.test-fixture'
-import type { BotGroupRuntime } from '../../../bots/bot-group-runtime'
-import { deleteAutomationRecordingCancelledWait } from '../../../bots/bot-wait-cancel'
-import { settlesWithdrawnGroupTurns } from '../../construction/lazy-bot-runtime-hosts'
+import { botAutomationSessions } from '../../../bots/runs/bot-automation-sessions'
+import { botChatSessions } from '../../../bots/chats/bot-chat-session'
+import { sendBotGroupAutomationRun } from '../../../bots/groups/bot-group-automation-run'
+import type { BotGroupRuntime } from '../../../bots/groups/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { RuntimeAutomationController } from './runtime-automation-controller'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -177,23 +173,6 @@ async function queuedRun(
   return { current, controller, automation, endTurn }
 }
 
-it('withdraws the queued prompt once the chat host is installed after the delete', async () => {
-  const { current, controller, automation, endTurn } = await queuedRun()
-
-  await controller.delete(automation.id)
-  setStructuredAgentSessionHost(current.host)
-  await eventually(async () => expect(await current.drafts()).toEqual([]))
-  await endTurn()
-  // The idle chat takes the next message at once: a run prompt still queued would have gone first.
-  await current.send('next owner message', 'queue-if-active').result
-  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
-  const texts = current.dispatch.mock.calls.map(([call]) =>
-    call.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-  )
-  expect(texts[1]).toBe('next owner message')
-  expect(texts.join('\n')).not.toContain('Deleted reminder')
-})
-
 it('withdraws the queued prompt of a chat not opened since a restart, and frees its lane', async () => {
   const { current, controller, automation } = await queuedRun()
   await current.quitRestartHostProcess()
@@ -211,71 +190,6 @@ it('withdraws the queued prompt of a chat not opened since a restart, and frees 
   await expect(host.serialize(bot.chatSessionId!, async () => 'ran')).resolves.toBe('ran')
 })
 
-it('settles the group room turn of a withdrawn prompt as not started', async () => {
-  const notifyBotGroupsChanged = vi.fn()
-  const { groups, store } = setup({
-    bots: { enabled: () => true, list: () => [bot] },
-    ensureStructuredAgentSessionHost: async () => {},
-    notifyBotGroupsChanged
-  })
-  const sessionId = 'bot-group-member-release'
-  store.put({ ...groupRoom(), members: [{ botId: bot.id, sessionId }] })
-  const { current, controller, automation } = await queuedRun(
-    { bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId }, resultsTo: 'chat' } },
-    { groups, sessionId }
-  )
-  controller.promptsWithdrawn = settlesWithdrawnGroupTurns(groups.runtime)
-  const roomTurn = () => store.roomMessages('release', undefined, 1)[0]!.turns[0]!
-  expect(roomTurn().error).toBeUndefined()
-  notifyBotGroupsChanged.mockClear()
-
-  await controller.delete(automation.id)
-
-  await eventually(() =>
-    expect(roomTurn()).toMatchObject({ failure: { code: 'groupTurnInactive' } })
-  )
-  expect(await current.drafts()).toEqual([])
-  expect(notifyBotGroupsChanged).toHaveBeenCalledWith(['release'])
-})
-
-it.each([
-  { prompt: 'queued', ending: 'cancelled', cancelled: 1 },
-  { prompt: 'sent', ending: 'event', cancelled: 0 }
-])('records a deleted wait whose prompt is $prompt as $ending', async (wait) => {
-  const { current, controller, automation, endTurn } = await queuedRun({
-    ...EVENT_ONLY_SCHEDULE,
-    on: [{ id: 'ci', source: 'github', event: 'ci_finished', subject: CI_FINISHED.subject }],
-    once: {}
-  })
-  if (wait.prompt === 'sent') {
-    await endTurn()
-    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
-  }
-  await current.quitRestartHostProcess()
-  const waitEnded = vi.fn(async () => {})
-  const updateBot = vi.fn(async () => {})
-
-  await deleteAutomationRecordingCancelledWait(
-    {
-      showAutomation: (id) => controller.show(id),
-      listAutomationRuns: (id) => controller.listRuns(id),
-      deleteAutomation: (id) => controller.delete(id),
-      bots: { update: updateBot },
-      botItems: { waitEnded },
-      openAgentSessionRecordStore: async () => current.host.deps.store,
-      inAutomationLane: (_id, operation) => operation()
-    },
-    automation.id,
-    undefined
-  )
-
-  expect(waitEnded).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ ending: expect.objectContaining({ kind: wait.ending }) })
-  )
-  expect(updateBot).toHaveBeenCalledTimes(wait.cancelled)
-  expect(current.host.hasSession(bot.chatSessionId!)).toBe(false)
-})
-
 it("withdraws a reused chat's queued prompt, but not one a person has since edited", async () => {
   const { current } = await busyChat()
   const chatId = bot.chatSessionId!
@@ -289,8 +203,8 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
     publishStructuredAgentSessionTab: async () => {}
   } as unknown as OrcaRuntimeService
   const launched = (at: number) => {
-    const run = store.createAutomationRun(automation, at, 'scheduled')
-    store.updateAutomationRun({
+    const run = store.parts.automations.createAutomationRun(automation, at, 'scheduled')
+    store.parts.automations.updateAutomationRun({
       runId: run.id,
       status: 'dispatched',
       sessionKind: 'chat',

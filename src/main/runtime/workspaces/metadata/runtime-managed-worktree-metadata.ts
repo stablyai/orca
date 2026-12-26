@@ -45,7 +45,7 @@ type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
   }
 } & MobileDiffReviewMutation
 
-type Ports = {
+export type RuntimeManagedWorktreeMetadataPorts = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
   /** The parent by its real kind; throws `selector_not_found` when absent. */
   resolveParent: (
@@ -64,7 +64,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
   updates: Updates
   store: RuntimeStore
-  ports: Ports
+  ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
   const { lineage, handedOverBotOwner, ...metaUpdates } = args.updates
@@ -179,8 +179,8 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   if (handedOverBotOwner) {
-    const { installationId, botId } = handedOverBotOwner
-    metadataUpdates.botOwner = { installationId, botId, how: 'handed-over' }
+    const { placement: _placement, released: _released, ...stamp } = handedOverBotOwner
+    metadataUpdates.botOwner = { ...stamp, how: 'handed-over' }
   } else if (lineage?.noParent === true) {
     metadataUpdates.botOwner = undefined
   }
@@ -264,7 +264,7 @@ function recordFolderParent(
 }
 
 function recordWorktreeParent(
-  args: { store: RuntimeStore; ports: Ports },
+  args: { store: RuntimeStore; ports: RuntimeManagedWorktreeMetadataPorts },
   target: HostTarget,
   worktree: ResolvedWorktree,
   parent: ResolvedWorktree

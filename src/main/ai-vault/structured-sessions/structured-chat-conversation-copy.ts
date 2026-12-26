@@ -28,6 +28,9 @@ export async function copyStructuredChatConversation(
   if (!host || !ownership || !record || !copy) {
     throw new Error('This chat is no longer in Orca, so it cannot be copied to a new CLI.')
   }
+  if (ownership.role === 'past') {
+    throw new Error('This chat cannot be copied to a new CLI.')
+  }
   return copyStructuredChatRecordConversation(record, ownership.providerSessionId)
 }
 

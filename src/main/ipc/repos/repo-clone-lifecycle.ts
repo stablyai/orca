@@ -20,6 +20,7 @@ import {
   type ClaimedCloneTarget,
   cleanupClaimedCloneTarget,
   claimCloneTarget,
+  cloneUrlFromGitHubPage,
   deriveValidatedClonePath,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
@@ -84,7 +85,8 @@ export function registerRepoCloneHandlers(
     checkCloneTarget(args, findLocalSaved, LOCAL_EXECUTION_HOST_ID)
   )
 
-  ipc.handle('repos:clone', async (event, args: RepoCloneArgs): Promise<Repo> => {
+  ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
+    const args = { ...requested, url: cloneUrlFromGitHubPage(requested.url) }
     const clonePath = deriveValidatedClonePath(args)
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()

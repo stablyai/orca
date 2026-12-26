@@ -34,6 +34,8 @@ export const SNAPSHOT_CREATION_TIME_EXPORT = 'getSnapshotProcessCreationTime'
 export const SPAWN_WITH_JOB_LIST_EXPORT = 'spawnSuspendedWithJobList'
 
 const CREATION_TIME_PATCH_MARKERS = [
+  // Without it, exiting during a table read aborts the app.
+  ['binding.gyp', 'NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS'],
   ['src/process.h', 'CREATIONTIME = 4'],
   ['src/process.h', 'ULONGLONG creationTimeMs'],
   // The table reads creation times from the process snapshot: OpenProcess misses other accounts' processes.

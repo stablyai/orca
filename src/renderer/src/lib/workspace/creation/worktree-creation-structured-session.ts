@@ -7,7 +7,7 @@ import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
-import { handOffWorktreeCreationChatDraft } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
+import { handOffWorktreeCreationChatDraft } from '@/components/native-chat/drafts/worktree-creation-chat-draft-handoff'
 import {
   applyCrossWindowWorktreeChatHandoffInput,
   resolveStructuredSessionHandoffSource,
@@ -22,6 +22,7 @@ import {
   detachNativeChatStagedFiles,
   hasNativeChatStagedFiles
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
+import { placeCreatedChatBeforeSetup } from '@/lib/workspace/creation/worktree-creation-chat-tab-placement'
 import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
 import { nativeChatComposerHasUserContent } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
 
@@ -42,6 +43,8 @@ type LaunchStructuredWorktreeSessionArgs = {
   shouldActivateOnCompletion: boolean
   activation: ActivateAndRevealResult | false
   primaryTabId: string | null
+  /** The Setup tab this create opened. */
+  setupTabId?: string
   crossWindowHandoff?: WorktreeCreationCrossWindowHandoff
 }
 
@@ -201,6 +204,9 @@ export async function launchStructuredWorktreeSession(
       beforeOpen: () => !abandoned.signal.aborted && !isCancelled(),
       onTabOpenSettled: (tabId, reason) => {
         layoutRefused = reason === 'layout-refused'
+        if (tabId && args.setupTabId) {
+          placeCreatedChatBeforeSetup(args.worktreeId, tabId, args.setupTabId)
+        }
         void handOffDraft(tabId).then(
           () => tabOpen.resolve(tabId),
           (error: unknown) => {

@@ -14,6 +14,7 @@ import {
 import { dirname, join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { createZstdDecompress } from 'node:zlib'
 import { runProcess } from '@orca/process-host'
 import { DAEMON_JIT_RUNTIME_NAME } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -39,6 +40,8 @@ const MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 /** Leaves room for the user after both files are on disk. */
 const MIN_FREE_BYTES = 512 * 1024 * 1024
 const SELF_CHECK_TIMEOUT_MS = 30_000
+const BUSY_FILE_RETRIES = 20
+const BUSY_FILE_RETRY_MS = 50
 
 export function daemonJitInstallPath(userDataPath: string, appVersion: string): string {
   const exeSuffix = process.platform === 'win32' ? '.exe' : ''
@@ -122,18 +125,45 @@ export async function removeDaemonJitRuntime(binaryPath: string): Promise<void> 
   await rm(binaryPath, { force: true })
 }
 
+/** On Linux another child, forked while the file was being written, holds it open until its own exec. */
+async function runOnceNotBusy(
+  options: Parameters<typeof runProcess>[0],
+  signal: AbortSignal
+): ReturnType<typeof runProcess> {
+  for (let retriesLeft = BUSY_FILE_RETRIES; ; retriesLeft -= 1) {
+    try {
+      return await runProcess(options)
+    } catch (error) {
+      const isBusy = error instanceof Error && 'code' in error && error.code === 'ETXTBSY'
+      if (!isBusy || retriesLeft === 0) {
+        throw error
+      }
+      await delay(BUSY_FILE_RETRY_MS, undefined, { signal })
+    }
+  }
+}
+
 /** Proves on this computer that the file runs, is this version's build, and loads the whole daemon. */
-async function selfCheck(binaryPath: string, appVersion: string): Promise<void> {
+export async function selfCheckDaemonJitRuntime(
+  binaryPath: string,
+  appVersion: string,
+  signal: AbortSignal
+): Promise<void> {
   const expected = `${normalizeTagToVersion(appVersion)} ${process.platform}-${process.arch}`
   const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
   const run = async (args: string[], extraEnv: Record<string, string>): Promise<string> => {
-    const result = await runProcess({
-      program: binaryPath,
-      args,
-      timeoutMs: SELF_CHECK_TIMEOUT_MS,
-      maxOutputBytes: 4096,
-      env: { ...env, ...extraEnv }
-    })
+    const result = await runOnceNotBusy(
+      {
+        program: binaryPath,
+        args,
+        timeoutMs: SELF_CHECK_TIMEOUT_MS,
+        maxOutputBytes: 4096,
+        env: { ...env, ...extraEnv },
+        signal
+      },
+      signal
+    )
+    throwIfAborted(signal)
     return result.code === 0 && !result.timedOut
       ? result.stdout.trim()
       : `exit ${String(result.code)}${result.timedOut ? ' after a timeout' : ''}`
@@ -148,6 +178,7 @@ async function selfCheck(binaryPath: string, appVersion: string): Promise<void> 
       answer = loaded === '' ? expected : loaded
     }
   } catch (error) {
+    throwIfAborted(signal)
     answer = error instanceof Error ? error.message : String(error)
   }
   if (answer !== expected) {
@@ -158,28 +189,28 @@ async function selfCheck(binaryPath: string, appVersion: string): Promise<void> 
   }
 }
 
-/**
- * Downloads, verifies and publishes one version's daemon runtime. Every attempt uses its own
- * temporary files, so app instances sharing this folder cannot damage each other's.
- */
-export async function installDaemonJitRuntime(options: {
+export type DaemonJitInstallOptions = {
   url: string
-  installPath: string
   appVersion: string
   signal: AbortSignal
   isWanted: () => boolean
   retryDelayMs?: number
-}): Promise<{ downloadedBytes: number }> {
-  const { url, installPath, appVersion, retryDelayMs } = options
-  const attempt = `${installPath}.${String(process.pid)}.${randomUUID().slice(0, 8)}`
+}
+
+/** Downloads one version's asset to its own temporary file and hands over only bytes that match both checksums. */
+export async function withDownloadedDaemonJit(
+  options: DaemonJitInstallOptions,
+  attempt: string,
+  publish: (unpackedPath: string, signal: AbortSignal) => Promise<void>
+): Promise<{ downloadedBytes: number }> {
+  const { url, retryDelayMs } = options
   const packedPath = `${attempt}.zst.download.tmp`
   const unpackedPath = `${attempt}.download.tmp`
   const refusal = new AbortController()
   const signal = AbortSignal.any([options.signal, refusal.signal])
   let tooLarge = false
   try {
-    await mkdir(dirname(installPath), { recursive: true })
-    const volume = await statfs(dirname(installPath))
+    const volume = await statfs(dirname(attempt))
     if (volume.bavail * volume.bsize < MIN_FREE_BYTES) {
       throw new BunAotDownloadError('no_space', 'Not enough free disk space for the runtime.')
     }
@@ -209,26 +240,48 @@ export async function installDaemonJitRuntime(options: {
       throw new BunAotDownloadError('checksum_mismatch', 'The unpacked file does not match.')
     }
     await rm(packedPath, { force: true })
-    // A power cut after the rename must not leave an empty file under the final name.
-    const file = await open(unpackedPath, 'r+')
-    await file.sync().finally(() => file.close())
-    await chmod(unpackedPath, 0o755)
-    await selfCheck(unpackedPath, appVersion)
-    throwIfAborted(signal)
-    if (!options.isWanted()) {
-      throw new BunAotDownloadError('aborted', 'The runtime is no longer wanted.')
-    }
-    await rename(unpackedPath, installPath)
-    await writeFile(checkedMarkerPath(installPath), await describeBinary(installPath))
+    await publish(unpackedPath, signal)
     return { downloadedBytes }
   } catch (error) {
     if (tooLarge) {
       throw new BunAotDownloadError('too_large', 'The daemon runtime download is too large.')
     }
+    throwIfAborted(signal)
     throw asDownloadError(error, 'write_error')
   } finally {
     await Promise.all(
       [packedPath, unpackedPath].map((path) => rm(path, { force: true }).catch(() => {}))
     )
   }
+}
+
+export function throwIfUnwanted({ isWanted }: DaemonJitInstallOptions, signal: AbortSignal): void {
+  throwIfAborted(signal)
+  if (!isWanted()) {
+    throw new BunAotDownloadError('aborted', 'The runtime is no longer wanted.')
+  }
+}
+
+/**
+ * Downloads, verifies and publishes one version's daemon runtime. Every attempt uses its own
+ * temporary files, so app instances sharing this folder cannot damage each other's.
+ */
+export async function installDaemonJitRuntime(
+  options: DaemonJitInstallOptions & { installPath: string }
+): Promise<{ downloadedBytes: number }> {
+  const { installPath, appVersion } = options
+  await mkdir(dirname(installPath), { recursive: true }).catch((error: unknown) => {
+    throw asDownloadError(error, 'write_error')
+  })
+  const attempt = `${installPath}.${String(process.pid)}.${randomUUID().slice(0, 8)}`
+  return withDownloadedDaemonJit(options, attempt, async (unpackedPath, signal) => {
+    // A power cut after the rename must not leave an empty file under the final name.
+    const file = await open(unpackedPath, 'r+')
+    await file.sync().finally(() => file.close())
+    await chmod(unpackedPath, 0o755)
+    await selfCheckDaemonJitRuntime(unpackedPath, appVersion, signal)
+    throwIfUnwanted(options, signal)
+    await rename(unpackedPath, installPath)
+    await writeFile(checkedMarkerPath(installPath), await describeBinary(installPath))
+  })
 }
