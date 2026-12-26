@@ -1,20 +1,16 @@
 import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isPtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import { isRecord } from '#shared/validation/record'
 
 /** The Orca launch running in a session, kept by the daemon so it outlives a main restart. */
 export type DaemonLaunchNote = {
   launchToken: string
   launchConfig: SleepingAgentLaunchConfig
-  /** Set only by a handover. Null when the old host couldn't identify a foreground job. */
-  handoverPgid?: number | null
+  /** The launch's foreground group, set only by a handover; main must find it in front again. */
+  handoverPgid?: number
 }
 
 /** Main arms the launch it admits and retires it by token, so a stale retire cannot clear a newer launch. */
-export type DaemonLaunchNoteChange =
-  | { arm: DaemonLaunchNote }
-  | { retire: string }
-  | { retireUnknown: string }
+export type DaemonLaunchNoteChange = { arm: DaemonLaunchNote } | { retire: string }
 
 export type SetLaunchNoteRequest = {
   id: string
@@ -30,12 +26,9 @@ export function parseDaemonLaunchNoteChange(raw: unknown): DaemonLaunchNoteChang
   if (!isRecord(raw)) {
     return null
   }
-  const { arm, retire, retireUnknown } = raw
+  const { arm, retire } = raw
   if (isString(retire)) {
     return { retire }
-  }
-  if (isPtyIncarnationId(retireUnknown)) {
-    return { retireUnknown }
   }
   const note = parseDaemonLaunchNote(arm)
   return note ? { arm: note } : null

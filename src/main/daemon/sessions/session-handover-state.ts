@@ -56,7 +56,7 @@ export type HandoverSessionRecord = {
   incarnationId: string
   terminalHandle?: string
   launchAgent?: TuiAgent
-  /** Null for none; older daemons omit it, which says nothing. */
+  /** Null for none or an unproven one; older daemons omit it. */
   launchNote?: DaemonLaunchNote | null
   wslDistro?: string
   ownerBackend?: PtyOwnerBackend
@@ -200,7 +200,7 @@ export function buildHandoverSessionRecord(params: {
   incarnationId: string
   terminalHandle: string | null
   launchAgent: TuiAgent | null
-  launchNote: DaemonLaunchNote | null | undefined
+  launchNote: DaemonLaunchNote | null
   wslDistro: string | null
   ownerBackend?: PtyOwnerBackend
   appliedSize: { cols: number; rows: number } | null
@@ -216,7 +216,7 @@ export function buildHandoverSessionRecord(params: {
     incarnationId: params.incarnationId,
     ...(params.terminalHandle ? { terminalHandle: params.terminalHandle } : {}),
     ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
-    ...(params.launchNote !== undefined ? { launchNote: params.launchNote } : {}),
+    launchNote: params.launchNote,
     ...(params.wslDistro ? { wslDistro: params.wslDistro } : {}),
     ...(params.ownerBackend ? { ownerBackend: params.ownerBackend } : {}),
     cols: params.appliedSize?.cols ?? output.checkpoint.cols,

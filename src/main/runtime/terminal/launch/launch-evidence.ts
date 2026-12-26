@@ -138,5 +138,5 @@ export function recordReattachedLaunch(
   // A finish can beat the foreground read. Keep the token for retirement only.
   const pending: LaunchEvidence = { kind: 'unknown', token: note?.launchToken }
   pty.launchEvidence = pending
-  return incarnationId ? pending : null
+  return note && incarnationId ? pending : null
 }

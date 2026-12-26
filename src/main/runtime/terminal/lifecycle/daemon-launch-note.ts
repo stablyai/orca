@@ -80,13 +80,6 @@ export class DaemonLaunchNotes {
     const evidence = pty?.launchEvidence
     if (evidence && evidence.kind !== 'gone' && evidence.token) {
       this.host.getPtyController()?.setLaunchNote?.(ptyId, { retire: evidence.token })
-    } else if (
-      evidence?.kind === 'unknown' &&
-      pty?.incarnationId &&
-      pty.launchAgent &&
-      !pty.connectionId
-    ) {
-      this.host.getPtyController()?.setLaunchNote?.(ptyId, { retireUnknown: pty.incarnationId })
     }
     if (pty) {
       retireLaunch(pty)
@@ -103,7 +96,7 @@ export class DaemonLaunchNotes {
     agent: TuiAgent | undefined
   ): void {
     const pending = recordReattachedLaunch(pty, incarnationId, note)
-    if (pending && incarnationId && agent && (note || !pty.connectionId)) {
+    if (pending && note && incarnationId && agent) {
       void this.checkReattached(pty, pending, incarnationId, note, agent)
     }
   }
@@ -112,11 +105,11 @@ export class DaemonLaunchNotes {
     pty: RuntimePtyWorktreeRecord,
     pending: LaunchEvidence,
     incarnationId: PtyIncarnationId,
-    note: DaemonLaunchNote | null | undefined,
+    note: DaemonLaunchNote,
     agent: TuiAgent
   ): Promise<void> {
     const job: ExactAgentName | undefined =
-      note?.handoverPgid !== undefined ? { named: false } : undefined
+      note.handoverPgid === undefined ? undefined : { named: false }
     const foreground = await this.host
       .readLaunchedAgentForeground(pty.ptyId, agent, job)
       .catch(() => 'unknown' as const)
@@ -128,23 +121,13 @@ export class DaemonLaunchNotes {
     ) {
       return
     }
-    if (foreground === 'shell') {
+    const agentInFront = foreground === 'agent' && pty.launchAgent === agent
+    // A surviving terminal alone doesn't prove the command survived the update.
+    const unproven = job && !(agentInFront && job.named && job.foregroundPgid === note.handoverPgid)
+    if (foreground === 'shell' || unproven) {
       this.retireHeld(pty.ptyId)
-      return
+    } else if (agentInFront) {
+      holdLaunch(pty, incarnationId, { agent, token: note.launchToken, config: note.launchConfig })
     }
-    if (!note || foreground !== 'agent' || pty.launchAgent !== agent) {
-      return
-    }
-    if (job) {
-      // A surviving terminal alone doesn't prove the command survived the update.
-      if (!job.named || !job.foregroundPgid || !note.handoverPgid) {
-        return
-      }
-      if (job.foregroundPgid !== note.handoverPgid) {
-        this.retireHeld(pty.ptyId)
-        return
-      }
-    }
-    holdLaunch(pty, incarnationId, { agent, token: note.launchToken, config: note.launchConfig })
   }
 }

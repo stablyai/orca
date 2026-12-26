@@ -17,7 +17,7 @@ export type DaemonCreateOrAttachResult = {
   historySeeded?: boolean
   historySeedShellPosition?: string
   launchAgent?: TuiAgent
-  /** The launch main armed and has not retired, null for none; omitted when this daemon can't tell. */
+  /** The launch main armed and has not retired, null for none; older daemons omit it. */
   launchNote?: DaemonLaunchNote | null
   /** Undefined only when talking to a daemon predating WSL session context. */
   wslDistro?: string | null
@@ -37,13 +37,13 @@ export type DaemonCreateOrAttachResult = {
 
 export function getDaemonSessionResultMetadata(session: {
   launchAgent: TuiAgent | null
-  launchNote: { current: DaemonLaunchNote | null | undefined }
+  launchNote: { current: DaemonLaunchNote | null }
   historySeeded: boolean | undefined
   historySeedShellPosition?: string | undefined
   wslDistro: string | null
 }): {
   launchAgent?: TuiAgent
-  launchNote?: DaemonLaunchNote | null
+  launchNote: DaemonLaunchNote | null
   historySeeded?: boolean
   historySeedShellPosition?: string
   wslDistro: string | null

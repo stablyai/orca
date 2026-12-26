@@ -278,8 +278,7 @@ export class TerminalHost {
   }
 
   setLaunchNote(sessionId: string, change: DaemonLaunchNoteChange): void {
-    const session = this.sessions.get(sessionId)
-    session?.launchNote.change(change, session.incarnationId)
+    this.sessions.get(sessionId)?.launchNote.change(change)
   }
 
   clearScrollback(sessionId: string): void {

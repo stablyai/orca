@@ -19,7 +19,7 @@ import { tryCrossProtocolDaemonHandover } from './daemon-live-handover'
 it('keeps a replacement first recognized after input from inheriting full access', () => {
   const launch = new SessionLaunchNote()
   const arm = { launchToken: 'original', launchConfig: { agentArgs: '--yolo', agentEnv: {} } }
-  launch.change({ arm }, 'pty')
+  launch.change({ arm })
   launch.observeStartupOutput(21, 10)
   launch.observeStartupOutput(22, 10)
   launch.observeStartupOutput(10, 10)
@@ -27,6 +27,12 @@ it('keeps a replacement first recognized after input from inheriting full access
   launch.observeJob(arm, 33)
   expect(launch.forHandover?.handoverPgid).toBe(22)
 })
+
+const transferredNote = {
+  launchToken: 'token',
+  handoverPgid: 22,
+  launchConfig: { agentArgs: '--yolo', agentEnv: {} }
+}
 
 function reattach(client: DaemonClient, sessionId: string) {
   return client.request<{
@@ -36,22 +42,6 @@ function reattach(client: DaemonClient, sessionId: string) {
     snapshot: { snapshotAnsi?: string } | null
     launchNote?: unknown
   }>('createOrAttach', { sessionId, cols: 80, rows: 24, attachOnly: true })
-}
-
-async function checkInheritedRetirement(client: DaemonClient, incarnationId: string) {
-  const sessionId = 'sess-bad-output'
-  const retire = (retireUnknown: string) =>
-    client.request('setLaunchNote', { sessionId, change: { retireUnknown } })
-  await retire('previous-incarnation')
-  expect(await reattach(client, sessionId)).not.toHaveProperty('launchNote')
-  await retire(incarnationId)
-  expect(await reattach(client, sessionId)).toHaveProperty('launchNote', null)
-  await client.request('setLaunchNote', {
-    sessionId,
-    change: { arm: { launchToken: 'next', launchConfig: { agentArgs: '', agentEnv: {} } } }
-  })
-  await retire(incarnationId)
-  expect(await reattach(client, sessionId)).toHaveProperty('launchNote.launchToken', 'next')
 }
 
 describe.skipIf(process.platform === 'win32')(
@@ -302,16 +292,15 @@ describe.skipIf(process.platform === 'win32')(
                 return line
               }
               const parsed: unknown = JSON.parse(line)
-              if (
-                typeof parsed === 'object' &&
-                parsed !== null &&
-                'sessionId' in parsed &&
-                parsed.sessionId === 'sess-bad-output'
-              ) {
-                // Older daemons leave the launch note out.
-                return JSON.stringify({ ...parsed, output: null, launchNote: undefined })
+              if (typeof parsed !== 'object' || parsed === null || !('sessionId' in parsed)) {
+                return line
               }
-              return line
+              // Older daemons leave the launch note out.
+              return JSON.stringify(
+                parsed.sessionId === 'sess-bad-output'
+                  ? { ...parsed, output: null, launchNote: undefined }
+                  : { ...parsed, launchNote: transferredNote }
+              )
             })
             await writeFile(result.bundlePath, `${mutated.join('\n')}\n`, 'utf8')
           }
@@ -370,15 +359,6 @@ describe.skipIf(process.platform === 'win32')(
             env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: 'BAD> ' }
           }
         )
-
-        for (const sessionId of ['sess-good', 'sess-bad-output']) {
-          await clientA.request('setLaunchNote', {
-            sessionId,
-            change: {
-              arm: { launchToken: 'token', launchConfig: { agentArgs: '--yolo', agentEnv: {} } }
-            }
-          })
-        }
 
         const outputsA: Record<string, string> = { 'sess-good': '', 'sess-bad-output': '' }
         clientA.onEvent((evt: unknown) => {
@@ -484,20 +464,15 @@ describe.skipIf(process.platform === 'win32')(
         expect(goodAttached.pid).toBe(good.pid)
         expect(goodAttached.incarnationId).toBe(good.incarnationId)
         expect(goodAttached.snapshot?.snapshotAnsi).toContain('GOOD_BEFORE')
-        expect(goodAttached.launchNote).toEqual({
-          launchToken: 'token',
-          handoverPgid: null,
-          launchConfig: { agentArgs: '--yolo', agentEnv: {} }
-        })
+        expect(goodAttached.launchNote).toEqual(transferredNote)
 
         const badAttached = await reattach(clientC, 'sess-bad-output')
         expect(badAttached.isNew).toBe(false)
         expect(badAttached.pid).toBe(bad.pid)
         expect(badAttached.incarnationId).toBe(bad.incarnationId)
         expect(badAttached.snapshot?.snapshotAnsi ?? '').not.toContain('BAD_BEFORE')
-        // Null would tell main the launch ended, and main would forget its arguments.
-        expect(badAttached).not.toHaveProperty('launchNote')
-        await checkInheritedRetirement(clientC, badAttached.incarnationId)
+        // Null tells main that nothing proves the launch, so a typed agent inherits no options.
+        expect(badAttached.launchNote).toBeNull()
 
         await clientC.request('write', {
           sessionId: 'sess-good',

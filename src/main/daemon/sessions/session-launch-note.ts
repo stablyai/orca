@@ -6,8 +6,7 @@ import type {
 /** Main's live launch here, so a reattach after a main restart can re-arm it.
  * Why no output scan: a finish while main is down is caught by reattach's foreground check. */
 export class SessionLaunchNote {
-  /** Undefined after a takeover from a daemon that sent none: main must not read that as an ended launch. */
-  current: DaemonLaunchNote | null | undefined = null
+  current: DaemonLaunchNote | null = null
   private startupPgid: number | null = null
   private pinnedPgid: number | null | undefined
 
@@ -31,27 +30,23 @@ export class SessionLaunchNote {
     }
   }
 
-  get forHandover(): DaemonLaunchNote | null | undefined {
-    const note = this.current
-    return note && note.handoverPgid === undefined
-      ? { ...note, handoverPgid: this.pinnedPgid ?? null }
-      : note
+  /** Null without an observed job: the next daemon could never prove the launch still runs. */
+  get forHandover(): DaemonLaunchNote | null {
+    const handoverPgid = this.current?.handoverPgid ?? this.pinnedPgid
+    return this.current && handoverPgid ? { ...this.current, handoverPgid } : null
   }
 
-  change(change: DaemonLaunchNoteChange, incarnationId: string): void {
-    if ('arm' in change) {
-      if (this.current && this.current.launchToken !== change.arm.launchToken) {
+  change(change: DaemonLaunchNoteChange): void {
+    if ('retire' in change) {
+      if (change.retire === this.current?.launchToken) {
+        this.current = null
         this.pinnedPgid = null
       }
-      this.current = change.arm
-    } else if ('retireUnknown' in change) {
-      // A tokenless retirement can only settle the same inherited, still unknown launch.
-      if (this.current === undefined && change.retireUnknown === incarnationId) {
-        this.current = null
-      }
-    } else if (this.current === undefined || change.retire === this.current?.launchToken) {
-      this.current = null
+      return
+    }
+    if (this.current && this.current.launchToken !== change.arm.launchToken) {
       this.pinnedPgid = null
     }
+    this.current = change.arm
   }
 }

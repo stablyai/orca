@@ -85,11 +85,12 @@ export class Session extends SessionProcessInspection {
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
-        // Only the startup command has been written. A login wrapper hides the shell PID.
-        if (this.launchAgent && this.inputWrites === 1 && !this.shellIsRootChild) {
+        // Only the startup command has been written. Under a login wrapper the shell names its own PID.
+        const shellPid = this.shellIsRootChild ? this.shellReady.startupShellPid : this.pid
+        if (this.launchAgent && this.inputWrites === 1 && shellPid) {
           this.launchNote.observeStartupOutput(
             this.subprocess.rustPtyMeta?.getForegroundProcessGroup(),
-            this.pid
+            shellPid
           )
         }
         this.wslShellExit?.observe(data)
