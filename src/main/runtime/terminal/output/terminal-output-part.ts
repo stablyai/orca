@@ -146,6 +146,10 @@ export class TerminalOutputPart implements TerminalOutput {
     return this.terminalSideEffects.titleSnapshot(ptyId)
   }
 
+  isMode2031Subscribed(ptyId: string): boolean {
+    return this.terminalSideEffects.isMode2031Subscribed(ptyId)
+  }
+
   /** The raw title, for main's synthetic title producer, which must see its own frames. */
   getTrackedPtyTitle(ptyId: string): string | null {
     return this.deps.records.terminalTitles.raw(ptyId)
