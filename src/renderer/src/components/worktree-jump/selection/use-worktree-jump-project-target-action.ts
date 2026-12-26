@@ -1,4 +1,3 @@
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Worktree } from '#shared/worktree/types'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import { useCallback } from 'react'
@@ -41,14 +40,14 @@ export function useWorktreeJumpProjectTargetAction({
       // Why switch: picking a project row explicitly asks to see it in the workspace list.
       appStoreActions.setSidebarBody('workspaces')
       // The legacy sidebar header key is shared by same-ID checkouts. Reveal an owned row instead.
-      const hostId = result.kind === 'project' ? getRepoExecutionHostId(result.repo) : undefined
+      const hostId = result.kind === 'project' ? result.checkoutHostId : undefined
       const workspace =
-        result.kind === 'project' && result.separateTwin
+        result.kind === 'project' && hostId
           ? workspaces.find(
               (row) =>
                 !row.isArchived &&
                 row.repoId === result.repo.id &&
-                (getPaletteWorktreeExecutionHostId(row) ?? 'local') === hostId
+                getPaletteWorktreeExecutionHostId(row) === hostId
             )
           : undefined
       if (workspace && hostId) {

@@ -35,13 +35,13 @@ export default function PaletteFilterChips({
         id,
         label: hostLabels.get(id) ?? id
       })),
-      ...filter.repoKeys.map((id) => ({
+      ...filter.repoIds.map((id) => ({
         field: 'repository' as const,
         id,
-        label: repositoryLabels.get(id) ?? id.slice(id.indexOf('\0') + 1)
+        label: repositoryLabels.get(id) ?? id
       }))
     ]
-  }, [filter.hostIds, filter.repoKeys, model.hosts, model.repositories])
+  }, [filter.hostIds, filter.repoIds, model.hosts, model.repositories])
 
   if (!isPaletteFilterActive(filter)) {
     return null

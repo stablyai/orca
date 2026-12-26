@@ -1,3 +1,9 @@
+import {
+  getRepoExecutionHostIdOrDefault,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
 import { isCmdJPaletteQueryTooLarge } from './palette-results'
 import type { ProjectGroupingSettings } from '../../../../shared/project/grouping/project-grouping-settings'
 import {
@@ -35,7 +41,7 @@ export type CmdJProjectResult = {
   id: string
   kind: 'project'
   projectKey: string
-  separateTwin: boolean
+  checkoutHostId?: ExecutionHostId
   title: string
   description: string
   rowKey: string
@@ -75,7 +81,8 @@ function buildCmdJProjectSearchCandidates(
     projects,
     projectHostSetups,
     groupingSettings,
-    renderableRepoKeys
+    renderableRepoKeys,
+    defaultHostId = LOCAL_EXECUTION_HOST_ID
   }: {
     projectGroups: readonly ProjectGroup[]
     repos: readonly Repo[]
@@ -83,6 +90,7 @@ function buildCmdJProjectSearchCandidates(
     projectHostSetups: readonly ProjectHostSetup[]
     groupingSettings?: ProjectGroupingSettings
     renderableRepoKeys?: ReadonlySet<string>
+    defaultHostId?: ExecutionHostId
   },
   t: Translate = translate
 ): CmdJProjectSearchResult[] {
@@ -102,33 +110,42 @@ function buildCmdJProjectSearchCandidates(
   })
 
   const seenRowKeys = new Set<string>()
-  buildPaletteProjectTargets(repos, projectGrouping).forEach(
-    ({ repo, identity, target, key, separateTwin }, repoIndex) => {
-      if (renderableRepoKeys && !renderableRepoKeys.has(identity)) {
-        return
-      }
-      if (seenRowKeys.has(key)) {
-        return
-      }
-      seenRowKeys.add(key)
-      candidates.push({
-        id: `project:${separateTwin ? encodeURIComponent(key) : key}`,
-        kind: 'project',
-        projectKey: key,
-        separateTwin,
-        title: target.label,
-        description: t('auto.components.cmd.j.palette.project.results.project', 'Project'),
-        rowKey: target.key,
-        repo,
-        order: projectGroups.length + repoIndex,
-        keywords: uniqueNormalizedCmdJPaletteKeywords([
-          target.label,
-          repo.displayName,
-          ...PROJECT_ALIASES
-        ])
-      })
-    }
+  const { targetsByRepoId, splitRepoIds } = buildPaletteProjectTargets(
+    repos,
+    projectGrouping,
+    defaultHostId
   )
+  repos.forEach((repo, repoIndex) => {
+    const targets = targetsByRepoId.get(repo.id) ?? []
+    const split = splitRepoIds.has(repo.id)
+    const hostId = getRepoExecutionHostIdOrDefault(repo, defaultHostId)
+    const filterId = split ? getRepoHostIdentityForParts(repo.id, hostId) : repo.id
+    const entry = targets.find((candidate) => candidate.filterId === filterId)
+    if (!entry || (renderableRepoKeys && !renderableRepoKeys.has(filterId))) {
+      return
+    }
+    const { target, key } = entry
+    if (seenRowKeys.has(key)) {
+      return
+    }
+    seenRowKeys.add(key)
+    candidates.push({
+      id: `project:${split ? encodeURIComponent(key) : key}`,
+      kind: 'project',
+      projectKey: key,
+      ...(split ? { checkoutHostId: hostId } : {}),
+      title: target.label,
+      description: t('auto.components.cmd.j.palette.project.results.project', 'Project'),
+      rowKey: target.key,
+      repo: entry.repo,
+      order: projectGroups.length + repoIndex,
+      keywords: uniqueNormalizedCmdJPaletteKeywords([
+        target.label,
+        repo.displayName,
+        ...PROJECT_ALIASES
+      ])
+    })
+  })
 
   return candidates
 }
@@ -140,7 +157,8 @@ export function hasCmdJProjectSearchCandidates(
     projects,
     projectHostSetups,
     groupingSettings,
-    renderableRepoKeys
+    renderableRepoKeys,
+    defaultHostId = LOCAL_EXECUTION_HOST_ID
   }: {
     projectGroups: readonly ProjectGroup[]
     repos: readonly Repo[]
@@ -148,6 +166,7 @@ export function hasCmdJProjectSearchCandidates(
     projectHostSetups: readonly ProjectHostSetup[]
     groupingSettings?: ProjectGroupingSettings
     renderableRepoKeys?: ReadonlySet<string>
+    defaultHostId?: ExecutionHostId
   },
   t?: Translate
 ): boolean {
@@ -159,7 +178,8 @@ export function hasCmdJProjectSearchCandidates(
         projects,
         projectHostSetups,
         groupingSettings,
-        renderableRepoKeys
+        renderableRepoKeys,
+        defaultHostId
       },
       t
     ).length > 0
@@ -210,7 +230,8 @@ export function searchCmdJProjectResults(
     projects,
     projectHostSetups,
     groupingSettings,
-    renderableRepoKeys
+    renderableRepoKeys,
+    defaultHostId = LOCAL_EXECUTION_HOST_ID
   }: {
     query: string
     projectGroups: readonly ProjectGroup[]
@@ -219,6 +240,7 @@ export function searchCmdJProjectResults(
     projectHostSetups: readonly ProjectHostSetup[]
     groupingSettings?: ProjectGroupingSettings
     renderableRepoKeys?: ReadonlySet<string>
+    defaultHostId?: ExecutionHostId
   },
   t?: Translate
 ): CmdJRankedProjectSearchResult[] {
@@ -243,7 +265,8 @@ export function searchCmdJProjectResults(
       projects,
       projectHostSetups,
       groupingSettings,
-      renderableRepoKeys
+      renderableRepoKeys,
+      defaultHostId
     },
     t
   )
