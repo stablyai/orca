@@ -26,7 +26,7 @@ type Slot<C> = {
   acceptsReply: boolean
   survivesTurnEnd: boolean
   /** Null while posting, or when the post left no card to close (a note, a text fallback). */
-  card: C | null
+  card: PostedCard<C> | null
   retired: PromptCardRetirement | null
 }
 
@@ -87,7 +87,9 @@ export class ConnectorPromptCards<C> {
       return true
     }
     const key = `${externalId}\n${promptId}`
-    if (this.slots.has(key)) {
+    const existing = this.slots.get(key)
+    if (existing) {
+      await this.activate(existing, ops)
       return true
     }
     const slot: Slot<C> = {
@@ -113,30 +115,42 @@ export class ConnectorPromptCards<C> {
       }
       throw error
     }
+    slot.card = card
     if (card && slot.retired) {
       this.markSettled(this.cardKey(card))
       await ops.retire([card], slot.retired)
-    } else {
-      slot.card = card
-      // A lost edit acknowledgement can leave the question visible. Keep its reply target live.
-      if (card?.activate) {
-        const activate = card.activate
-        delete card.activate
-        try {
-          await activate()
-        } catch {
-          if (!slot.retired) {
-            await activate().catch(() =>
-              console.warn('[connectors] question card edit unconfirmed')
-            )
-          }
-        }
-      }
-      if (card && !slot.retired && event.prompt.kind !== 'unsupported') {
-        ops.onShown?.(promptId)
-      }
+    } else if (card?.activate) {
+      await this.activate(slot, ops)
+    } else if (card && event.prompt.kind !== 'unsupported') {
+      ops.onShown?.(promptId)
     }
     return true
+  }
+
+  private async activate(slot: Slot<C>, ops: PromptCardOps<C>): Promise<void> {
+    const card = slot.card
+    if (!card?.activate) {
+      return
+    }
+    // Keep replies routable while editing, but let only one replay try this message at a time.
+    const edit = card.activate
+    delete card.activate
+    for (let attempt = 0; attempt < 2 && !slot.retired; attempt++) {
+      try {
+        await edit()
+        break
+      } catch {
+        if (attempt === 1) {
+          card.activate = edit
+        }
+      }
+    }
+    if (slot.retired) {
+      // The question edit may have landed after the closing edit.
+      await ops.retire([card], slot.retired)
+    } else if (!card.activate) {
+      ops.onShown?.(slot.promptId)
+    }
   }
 
   /** The open card a button tap belongs to. */

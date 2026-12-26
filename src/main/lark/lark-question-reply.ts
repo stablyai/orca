@@ -34,7 +34,7 @@ export async function answerLarkReply(
     host: deps.host,
     cards,
     card,
-    text: event.msgType === 'text' ? text : '',
+    text: event.msgType === 'text' || event.msgType === 'post' ? text : '',
     allowed:
       !routed.via &&
       event.senderType === 'user' &&
