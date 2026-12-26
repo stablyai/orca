@@ -393,6 +393,7 @@ export function AgentCatalogRow({
                     runtimeLabel={sessionSourceHome.runtimeLabel}
                     value={sessionSourceHome.value}
                     onSave={sessionSourceHome.onSave}
+                    undoField={`${agentId}:sessionSourceHome`}
                   />
                 </div>
               )}

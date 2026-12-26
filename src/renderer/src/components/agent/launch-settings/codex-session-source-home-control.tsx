@@ -6,6 +6,7 @@ import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 
 export type AgentSessionSourceHomeControl = {
@@ -36,20 +37,22 @@ export function buildCodexSessionSourceHomeControl(
 export function AgentSessionSourceHomeInput({
   runtimeLabel,
   value,
-  onSave
-}: AgentSessionSourceHomeControl): React.JSX.Element {
+  onSave,
+  undoField
+}: AgentSessionSourceHomeControl & { undoField: string }): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState(value)
   const { pending, write } = useAgentLaunchFieldWrite()
+  const label = t(
+    'auto.components.settings.AgentsPane.codexSessionSource',
+    'Import Codex conversations from'
+  )
+  const offerUndo = useResetUndo({ field: undoField, label, atDefault: draft === '' })
 
   const commit = (): void => {
     const trimmed = draft.trim()
     write(trimmed, () => onSave(trimmed))
   }
-  const label = t(
-    'auto.components.settings.AgentsPane.codexSessionSource',
-    'Import Codex conversations from'
-  )
 
   return (
     <div className="flex flex-col gap-1">
@@ -109,8 +112,20 @@ export function AgentSessionSourceHomeInput({
             variant="ghost"
             size="xs"
             onClick={() => {
-              write('', () => onSave(''))
-              setDraft('')
+              const previous = draft.trim()
+              write(
+                '',
+                () => onSave(''),
+                () => {
+                  setDraft('')
+                  if (previous) {
+                    offerUndo(() => {
+                      setDraft(previous)
+                      write(previous, () => onSave(previous))
+                    })
+                  }
+                }
+              )
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
