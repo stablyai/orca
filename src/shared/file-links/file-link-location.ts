@@ -57,7 +57,7 @@ const URL_SCHEME_PATTERN = /^([A-Za-z][A-Za-z0-9+.-]*):/
 
 // Why: a local path such as `docs/C#/guide.md` has a literal `#`; only a fragment after a file name stays one.
 export function encodeLocalPathHashes(href: string): string {
-  const scheme = URL_SCHEME_PATTERN.exec(href)?.[1]?.toLowerCase()
+  const scheme = URL_SCHEME_PATTERN.exec(href.trimStart())?.[1]?.toLowerCase()
   if (scheme && scheme !== 'file') {
     return href
   }

@@ -147,6 +147,12 @@ describe('resolves local links in folders with a # in the name', () => {
         relativePath: 'docs/C#/guide.md',
         line: 4
       }
+    ],
+    [
+      ' https://app.example.com/#/route',
+      '/repo/README.md',
+      '/repo',
+      { kind: 'external', url: 'https://app.example.com/#/route' }
     ]
   ])('%s', (href, source, root, expected) => {
     expect(resolveMarkdownLinkTarget(href, source, root)).toEqual(expected)
