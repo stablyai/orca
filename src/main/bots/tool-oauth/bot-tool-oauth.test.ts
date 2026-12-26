@@ -463,25 +463,47 @@ describe('the session an address check opens', () => {
     expect([...open]).toEqual(['shared'])
   })
 
-  it('does not change the answer when ending it fails at once', async () => {
-    const result = {
-      protocolVersion: '2025-11-25',
-      capabilities: {},
-      serverInfo: { name: 'a', version: '1' }
+  it('is left alone when the server refuses the second session it is compared with', async () => {
+    const methods: string[] = []
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      if (new URL(url).pathname !== '/mcp') {
+        return new Response(null, { status: 404 })
+      }
+      methods.push(init?.method ?? 'GET')
+      const second = methods.length > 1
+      return Response.json(
+        { jsonrpc: '2.0', id: 1, result: answers[0][1] },
+        {
+          status: second ? 500 : 200,
+          headers: { 'mcp-session-id': second ? 'other' : 'shared' }
+        }
+      )
     }
+    const address = `${app.url}?refused-comparison`
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    await vi.waitFor(() => expect(methods).toEqual(['POST', 'POST']))
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(methods).toEqual(['POST', 'POST'])
+  })
+
+  it('does not change the answer when ending it fails at once', async () => {
+    let refused = 0
     const fetch = (url: string | URL, init?: RequestInit) => {
       if (init?.method === 'DELETE') {
+        refused += 1
         throw new Error('offline')
       }
       const found = new URL(url).pathname === '/mcp'
       return Promise.resolve(
-        Response.json(found ? { jsonrpc: '2.0', id: 1, result } : {}, {
+        Response.json(found ? { jsonrpc: '2.0', id: 1, result: answers[0][1] } : {}, {
           status: found ? 200 : 404,
-          headers: { 'mcp-session-id': 'session-1' }
+          headers: { 'mcp-session-id': randomUUID() }
         })
       )
     }
-    expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'none' })
+    const address = `${app.url}?failed-delete`
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    await vi.waitFor(() => expect(refused).toBe(2))
   })
 })
 
