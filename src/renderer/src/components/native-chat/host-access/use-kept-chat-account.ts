@@ -64,7 +64,7 @@ function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): s
 
 type Answer = { messageId: string; account: KeptChatAccount | null | undefined }
 
-/** `account` is undefined where the host could not answer, and null once the chat can run again. */
+/** `account` is undefined where the host could not answer, and null once it can run again. */
 function useKeptAccountAnswer(
   target: RuntimeClientTarget,
   sessionId: string,
