@@ -1,6 +1,6 @@
-import { accessSync, constants, existsSync } from 'node:fs'
+import { accessSync, constants, statSync } from 'node:fs'
 import { arch, platform } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import {
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
@@ -17,7 +17,7 @@ function hostLibcs(): ('glibc' | 'musl')[] {
   return platform() === 'linux' ? ['glibc', 'musl'] : ['glibc']
 }
 
-export function resolveOrcadAgentBrowserBinary(): string | null {
+export function resolveOrcadAgentBrowserBinary(configuredPath?: string): string | null {
   const checkoutRoot = resolveDevCheckoutRoot(currentWorkerEntryLayout(__dirname))
   // A relative or Electron argv[1] is not an entry script; fall back to the install dir, never process.cwd().
   const entryDir = resolveEntryScriptDir() ?? installSiblingDir(dirname(__filename))
@@ -27,11 +27,15 @@ export function resolveOrcadAgentBrowserBinary(): string | null {
       ? [join(checkoutRoot, ...agentBrowserDependencyBinaryPath(platform(), arch(), libc))]
       : [])
   ])
+  // Cross-platform installs can omit the host driver. Never search PATH or the workspace.
+  if (configuredPath && isAbsolute(configuredPath)) {
+    candidates.push(configuredPath)
+  }
   for (const candidate of candidates) {
-    if (!existsSync(candidate)) {
-      continue
-    }
     try {
+      if (!statSync(candidate).isFile()) {
+        continue
+      }
       accessSync(candidate, process.platform === 'win32' ? constants.F_OK : constants.X_OK)
       return candidate
     } catch {
