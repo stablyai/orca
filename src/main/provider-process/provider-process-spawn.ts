@@ -85,7 +85,7 @@ export function spawnProviderProcess(
   allowHost = true
 ): ProviderChild {
   assertProviderSpawnAllowed()
-  const bootId = spec.supervised ? providerOwnershipBootId() : null
+  const bootId = spec.supervised && !spec.scriptOwner ? providerOwnershipBootId() : null
   const child = spawnChild(spec, spawnImpl, allowHost, bootId)
   bindClaudeRefreshWait(child, spec)
   return child
