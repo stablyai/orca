@@ -229,7 +229,13 @@ export class ConversationEvents {
   replyTarget(paneKey: string): ReplyTarget | null {
     const linked = this.linkedFor(paneKey)
     const opener = linked && this.deps.turnOpener(linked.link.sessionId)
-    return linked && replyTargetOf(linked, this.chats.turnOf(paneKey), opener)
+    if (!linked) {
+      return null
+    }
+    const target = replyTargetOf(linked, this.chats.turnOf(paneKey), opener)
+    return target.answerDeliveryId && this.deps.turnNamesOpener?.(linked.link.sessionId)
+      ? { ...target, provenRequest: target.answerDeliveryId }
+      : target
   }
 
   private linkedFor(paneKey: string): LinkedConversation | null {

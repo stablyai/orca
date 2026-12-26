@@ -284,6 +284,7 @@ export function createFollowupJournalDb(sessionId: string) {
   }
 
   return {
+    db,
     orchDb,
     reads,
     writeItem,

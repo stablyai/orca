@@ -113,7 +113,8 @@ export function createTelegramTurnUi(p: {
           text: TELEGRAM_WORKING_TEXT,
           messageThreadId: topicOf(target),
           replyToMessageId,
-          replyMarkup: buildStopKeyboard(s.stopToken)
+          replyMarkup: buildStopKeyboard(s.stopToken),
+          disableNotification: true
         })
         .catch(() => null)
       if (!msg) {

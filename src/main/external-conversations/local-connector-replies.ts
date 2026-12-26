@@ -124,7 +124,7 @@ export function localReplyAccount(key: ConversationKey): string | null {
 /** `orca bot reply` in a local connector's chat: a report row its own drainer posts, once per reply id. */
 export async function queueLocalReply(
   journal: ConnectorReplyJournal | null | undefined,
-  { paneKey, replyId, key, text, turnId }: LocalReply
+  { paneKey, replyId, key, text, turnId, provenRequest }: LocalReply
 ): Promise<void> {
   const account = localReplyAccount(key)
   if (!journal?.enqueueFilled || !account) {
@@ -148,7 +148,9 @@ export async function queueLocalReply(
     sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
     prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
     filledAt: Date.now(),
-    turnStartedAt: turnId
+    turnStartedAt: turnId,
+    // The turn's end still rings.
+    ...(key.source === 'telegram' && provenRequest ? { silentFor: provenRequest } : {})
   })
     .then((saved) => {
       if (!saved) {
@@ -166,6 +168,7 @@ type LocalReply = {
   key: ConversationKey
   text: string
   turnId: number
+  provenRequest?: string
 }
 
 function rawOwnedTurnReplyProse(

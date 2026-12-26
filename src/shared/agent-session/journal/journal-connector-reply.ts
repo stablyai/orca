@@ -84,6 +84,8 @@ export type JournalConnectorFilledReply = {
   filledAt: number
   turnStartedAt?: number
   bindingId?: string
+  /** Posts without a sound, in the turn that answers this request (its `answerDeliveryId`). */
+  silentFor?: string
 }
 
 /** An outbox row not yet accepted by the cloud. */
@@ -106,7 +108,10 @@ export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
   acknowledged?: true
   /** An earlier turn in this request's retry may have acted. */
   retryToolsRan?: true
-  fill?: Omit<JournalConnectorReplyFill, keyof JournalConnectorReplyKey> & { filledAt: number }
+  fill?: Omit<JournalConnectorReplyFill, keyof JournalConnectorReplyKey> & {
+    filledAt: number
+    silentFor?: string
+  }
   /** The quiet-marker rule in effect when it was admitted: 'trailing' drops only the trailing
    *  marker. Absent (admitted by an older build): the marker silences the whole reply, except an
    *  owner's own DM. */

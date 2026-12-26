@@ -182,12 +182,17 @@ export async function sendLocalFiles(input: {
   journal: ConnectorReplyJournal | null | undefined
   paneKey: string
   replyId: string
-  target: { key: { source: ConnectorSource; externalId: string }; place?: string; turnId: number }
+  target: {
+    key: { source: ConnectorSource; externalId: string }
+    place?: string
+    turnId: number
+    provenRequest?: string
+  }
   text?: string
   files: readonly { path: string; name: string }[]
 }): Promise<{ status: 'posted'; place?: string; local: true; files: number; posts: number }> {
   const { paneKey, replyId, journal, runtime } = input
-  const { key, place, turnId } = input.target
+  const { key, place, turnId, provenRequest } = input.target
   const { source, externalId } = key
   if (!isLocal(source) || !LOCAL_FILE_OUT_LIMITS[source]) {
     throw localTextOnlyRefusal(source)
@@ -215,7 +220,14 @@ export async function sendLocalFiles(input: {
   }
   const text = input.text?.trim()
   if (text) {
-    await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
+    await queueLocalReply(journal, {
+      paneKey,
+      replyId,
+      key,
+      text: input.text!,
+      turnId,
+      provenRequest
+    })
     wakeReplyDrainers(runtime)
   }
   const { sent, failed, failedDetail } = await host.bridge.sendFiles(externalId, replyId, prepared)
