@@ -9,7 +9,6 @@ import {
 } from '../input/terminal-command-paint-record'
 import type { TerminalInput, TerminalInputDeps } from '../input/terminal-input-contract'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { mainBindsUnendedTerminal } from '../surface/main-pane-verdict'
 import { settlesForMidTurnInput } from './terminal-delivery-refusal'
 import { TUI_IDLE_POLL_INTERVAL_MS } from './terminal-idle-policy'
 import {
@@ -161,7 +160,7 @@ export class TerminalWaits {
 }
 
 function createTerminalWait({
-  host,
+  mainSurfaces,
   records,
   ptyHost,
   output,
@@ -186,7 +185,7 @@ function createTerminalWait({
           : records.getTerminalPtyForHandle(handle),
       exitUnsettled: (pty) =>
         pty.lastExitCode === null &&
-        mainBindsUnendedTerminal(host.service, pty.ptyId, ptyHost.ptyLiveness.tracked(pty.ptyId)),
+        mainSurfaces.bindsUnendedTerminal(pty.ptyId, ptyHost.ptyLiveness.tracked(pty.ptyId)),
       startVisibleReadProbe: (waiter, waiterTimeoutMs, agent) =>
         visibleReadProbe.start(waiter, waiterTimeoutMs, agent)
     },

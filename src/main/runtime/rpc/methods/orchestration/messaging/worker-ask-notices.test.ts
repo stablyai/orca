@@ -37,7 +37,8 @@ function setupCoordinator() {
   })
 
   const from = coordinator.address
-  const reply = (id: string) => harness.call('orchestration.reply', { from, id, body: 'Yes' }, chat)
+  const reply = (id: string, body = 'Yes') =>
+    harness.call('orchestration.reply', { from, id, body }, chat)
   const send = (dispatchId: string, type: 'handoff' | 'status' | 'question', threadId?: string) =>
     harness.call(
       'orchestration.send',
@@ -91,6 +92,15 @@ it('keeps ask --wait open for a threaded hold until the reply, but not for the n
 
   const next = await ask('none')
   await expect(next.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
+})
+
+it('keeps a worker question open after a blank reply and delivers the first real answer intact', async () => {
+  const { ask, reply, db } = setup()
+  const { id, answer } = await ask('threaded')
+  await expect(reply(id, ' \t\n')).rejects.toThrow('Missing --body')
+  expect(db.questions.getQuestion(id)).toMatchObject({ status: 'pending', answer_message_id: null })
+  await reply(id, '  Yes  ')
+  await expect(answer).resolves.toMatchObject({ answer: '  Yes  ', timedOut: false })
 })
 
 it('releases a held wait when the coordinator is retired', async () => {

@@ -7,6 +7,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import type { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { jiraAddIssueCommentForTarget } from '@/runtime/jira/runtime-jira-detail-client'
 
 type JiraIssueCommentSubmissionArgs = {
@@ -64,9 +65,8 @@ export function useJiraIssueCommentSubmission({
       return true
     }).catch((error: unknown) => {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : translate('auto.components.JiraIssueWorkspace.fa132c8aed', 'Failed to add comment.')
+        readIpcErrorDetail(error) ??
+          translate('auto.components.JiraIssueWorkspace.fa132c8aed', 'Failed to add comment.')
       )
     })
   }, [body, displayed, loadedRequestKeyRef, optimisticCommentsRef, owner, send, setComments])

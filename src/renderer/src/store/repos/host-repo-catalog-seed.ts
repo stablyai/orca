@@ -1,4 +1,4 @@
-// Stopped WSL hosts still list their projects after a restart: seed rows from the desktop's saved answer.
+// Seed what unreached hosts last listed: a stopped WSL host's rows, and which projects a paired server lacks.
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { HostRepoCatalogSeed } from '../../../../shared/execution-host/host-repo-catalog-snapshot'
@@ -24,7 +24,11 @@ export function withHostCatalogSnapshotRepos(
   const added: Repo[] = []
   for (const [environmentId, snapshot] of Object.entries(snapshots)) {
     const hostId = toRuntimeExecutionHostId(environmentId)
-    if (isRemovedRuntimeHostId(hostId, removedEnvironmentIds) || hasLiveList(hostId)) {
+    if (
+      snapshot.openWorkspacesOnly ||
+      isRemovedRuntimeHostId(hostId, removedEnvironmentIds) ||
+      hasLiveList(hostId)
+    ) {
       continue
     }
     const target = { kind: 'environment' as const, environmentId }
@@ -59,10 +63,14 @@ export async function seedReposFromHostCatalogSnapshots(
     return
   }
   set((s) => {
-    for (const environmentId of Object.keys(snapshots)) {
+    for (const [environmentId, snapshot] of Object.entries(snapshots)) {
       const hostId = toRuntimeExecutionHostId(environmentId)
       if (!isRemovedRuntimeHostId(hostId, s.removedRuntimeEnvironmentIds)) {
-        noteSavedRepoCatalogSeeded(get, hostId)
+        noteSavedRepoCatalogSeeded(
+          get,
+          hostId,
+          snapshot.repos.map((repo) => repo.id)
+        )
       }
     }
     const repos = withHostCatalogSnapshotRepos(

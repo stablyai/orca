@@ -130,4 +130,31 @@ describe('unwrapLocalLinks', () => {
       '`[stay](/Users/x/a.pdf)\\` and report.pdf'
     )
   })
+
+  it('unwraps sandbox:/ links and autolinks without leaking host paths', () => {
+    expect(
+      unwrapLocalLinks(
+        'See [/Users/alice/secret/report.pdf](sandbox:/Users/alice/secret/report.pdf) and [`/Users/alice/secret/report.pdf`](sandbox:/Users/alice/secret/report.pdf).'
+      )
+    ).toBe('See report.pdf and report.pdf.')
+    expect(
+      unwrapLocalLinks(
+        'Win [C:\\Users\\alice\\secret\\a.ts](sandbox:/C:/Users/alice/secret/a.ts) and [/src/C#/Program.cs](sandbox:/src/C#/Program.cs).'
+      )
+    ).toBe('Win a.ts and Program.cs.')
+    expect(
+      unwrapLocalLinks('Open [Quarterly Report](sandbox:/Users/alice/secret/report.pdf).')
+    ).toBe('Open Quarterly Report.')
+    expect(unwrapLocalLinks('Autolink <sandbox:/Users/alice/secret/report.pdf>.')).toBe(
+      'Autolink report.pdf.'
+    )
+    expect(
+      unwrapLocalLinks(
+        'See [/Users/alice/secret/a.pdf](sandbox:///Users/alice/secret/a.pdf) and <sandbox:///C:/secret/b.ts>.'
+      )
+    ).toBe('See a.pdf and b.ts.')
+    expect(unwrapLocalLinks('Keep <sandbox://remote/file.pdf> untouched.')).toBe(
+      'Keep <sandbox://remote/file.pdf> untouched.'
+    )
+  })
 })
