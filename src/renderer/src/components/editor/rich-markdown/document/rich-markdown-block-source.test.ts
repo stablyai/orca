@@ -295,6 +295,20 @@ it.each<[string, string, (editor: Editor) => void, string]>([
       editor.commands.deleteRange({ from: end - 3, to: end })
     },
     '1. \n   ```sh\n   npm i\n   ```\n2. Look\n'
+  ],
+  [
+    'an answer in the quote whose text above it becomes a heading, where GitHub would end the quote,',
+    '> Title\nanswer\n\n__b__\n',
+    (editor) =>
+      editor.chain().setTextSelection(endOfText(editor, 'Title')).toggleHeading({ level: 2 }).run(),
+    '> ## Title\n>\n> answer\n\n__b__\n'
+  ],
+  [
+    'text in the list step whose line above it becomes a heading, where GitHub would end the list,',
+    '1. a\nLogs\nc\n\n__b__\n',
+    (editor) =>
+      editor.chain().setTextSelection(endOfText(editor, 'Logs')).toggleHeading({ level: 2 }).run(),
+    '1. a\n   ## Logs\n\n   c\n\n__b__\n'
   ]
 ])('keeps %s when an editor that splits lines saves', (_, source, edit, saved) => {
   const editor = createEditor(source.replaceAll('\r\n', '\n'))

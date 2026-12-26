@@ -16,7 +16,7 @@ import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
 } from './rich-markdown-source-reconcile'
-import { toLf } from '../../../../../../shared/editor/saving/editor-line-endings'
+import { toLf } from '#shared/editor/saving/editor-line-endings'
 
 /** The separator to keep where `blocks` went away: a blank line between them must survive. */
 function widestSeparator(blocks: SourceBlock[]): string {

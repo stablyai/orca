@@ -42,7 +42,7 @@ import {
 import { GitHubMarkdownImageInput } from './github-markdown-image-input'
 import { useImageInput } from '@/components/github/use-image-input'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import { toLf } from '../../../../shared/editor/saving/editor-line-endings'
+import { toLf } from '#shared/editor/saving/editor-line-endings'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {

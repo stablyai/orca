@@ -1,4 +1,4 @@
-import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
 
 const LIST_ITEM = /^((?:[ \t]*>)*[ \t]*)(?:([-+*])|(\d{1,9})([.)]))(?:[ \t]|$)/
 const QUOTE_PREFIX = /^(?:[ \t]*>)*[ \t]*/

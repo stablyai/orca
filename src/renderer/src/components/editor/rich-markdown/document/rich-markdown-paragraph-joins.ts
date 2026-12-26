@@ -1,10 +1,7 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays } from 'diff'
-import {
-  HEADING_OR_BREAK_LINE,
-  HTML_BLOCK_TAG
-} from '../../../../../../shared/markdown/markdown-code-span-scanner'
-import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { HEADING_OR_BREAK_LINE, HTML_BLOCK_TAG } from '#shared/markdown/markdown-code-span-scanner'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
 
 type ParagraphLine = { text: string; startsParagraph: boolean }
 
@@ -85,6 +82,7 @@ function readMisplacedText(source: string): Set<string> {
   let inTask = false
   let inHtml = false
   let hasOpenText = false
+  let afterBlankLine = true
   // marked ends the item below such a line too.
   let afterHash = false
   // GitHub ends an item without text at a blank line.
@@ -99,6 +97,7 @@ function readMisplacedText(source: string): Set<string> {
       itemIndent = 0
     }
     inHtml &&= depth === quoteDepth && indent >= itemIndent && text.trim() !== ''
+    const leavesQuote = depth < quoteDepth
     quoteDepth = depth
     const item = LIST_ITEM.exec(text)
     if (text.trim()) {
@@ -129,14 +128,21 @@ function readMisplacedText(source: string): Set<string> {
       hasOpenText = !HEADING_OR_BREAK_LINE.test(itemText)
       afterHash = itemText.startsWith('#')
     } else {
-      if (!hasOpenText) {
+      if (hasOpenText) {
+        if (indent < itemIndent && (inTask || afterHash || ENDS_ITEM.test(text))) {
+          misplaced.add(text)
+        }
+      } else {
+        // marked keeps such a line in the quote or item above, GitHub only below open text.
+        if (!afterBlankLine && (leavesQuote || indent < itemIndent)) {
+          misplaced.add(text)
+        }
         itemIndent = Math.min(itemIndent, indent)
-      } else if (indent < itemIndent && (inTask || afterHash || ENDS_ITEM.test(text))) {
-        misplaced.add(text)
       }
       hasOpenText = true
       afterHash = text.trimStart().startsWith('#')
     }
+    afterBlankLine = !text.trim()
   }
   return misplaced
 }
