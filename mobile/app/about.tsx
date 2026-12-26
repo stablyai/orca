@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Linking, Platform } from 'react-native'
 import { useRouter } from 'expo-router'
-import Constants from 'expo-constants'
+import { installedAppVersion, installedAppBuildVersion } from '../src/native-app-version'
 import AboutScreen from '../src/settings/about-screen'
 import { SettingsAppUpdateSection } from '../src/settings/settings-app-update-section'
 import {
@@ -9,13 +9,9 @@ import {
   MobileCrashTestSheet
 } from '../src/diagnostics/crash/MobileCrashTestSheet'
 
-// Read version and native build id from expo-constants to match app.json: iOS buildNumber and Android versionCode.
 function getVersionLabel(): string {
-  const version = Constants.expoConfig?.version ?? '?.?.?'
-  const build =
-    Platform.OS === 'ios'
-      ? Constants.expoConfig?.ios?.buildNumber
-      : String(Constants.expoConfig?.android?.versionCode ?? '')
+  const version = installedAppVersion ?? '?.?.?'
+  const build = installedAppBuildVersion
   return build ? `v${version} (${build})` : `v${version}`
 }
 
