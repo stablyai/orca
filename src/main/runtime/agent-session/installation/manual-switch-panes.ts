@@ -24,7 +24,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
   if (!terminal?.resumes || !terminal.paneForKey || counted?.length === 0) {
     return
   }
-  const { paneMover: mover } = runtime.getAutomaticSwitchRuntime()
+  const { paneMover: mover } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const scan = async () => {
     const changed = new Set<string | null>()
     const off = runtime.watchPtyChanges((id) => changed.add(id))
@@ -90,9 +90,13 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       const key = identity(cut.source, cut.dispatchId)
       if (pick.auto) {
         const run = async () => {
-          runtime.reconcileHydratedTerminalLimit(paneKey)
+          runtime.parts.usageLimits.reconcileHydratedTerminalLimit(paneKey)
           const pending =
-            row && runtime.terminalUsageLimit.awaitLimitSwitch(paneKey, row.stateStartedAt)
+            row &&
+            runtime.parts.usageLimits.terminalUsageLimit.awaitLimitSwitch(
+              paneKey,
+              row.stateStartedAt
+            )
           const result = pending && (await withTimeout(pending, timeout, undefined))
           if (!result || (result.outcome === 'unmoved' && result.mayContinue)) {
             return 'unconfirmed'

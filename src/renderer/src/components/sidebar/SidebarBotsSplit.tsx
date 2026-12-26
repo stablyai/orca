@@ -381,7 +381,7 @@ export function SidebarSectionSplit({
       data-sidebar-threads-split={threads ? '' : undefined}
       className={cn(
         'relative flex min-h-12 flex-col border-worktree-sidebar-section-divider pb-2',
-        threads && !collapsed && 'min-h-28',
+        threads && !collapsed && 'min-h-34',
         threads && projectsFirst && 'mt-auto',
         !hideDivider && (projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b'),
         'has-[>:where([role=status]:not(:empty))]:min-h-22',

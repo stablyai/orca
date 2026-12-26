@@ -37,7 +37,7 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
         launchFence: 1
       })
     )
-    expect(rig.host.agentRunning(id)).toBe(false)
+    expect(rig.host.reads.agentRunning(id)).toBe(false)
   } finally {
     rmSync(home, { force: true, recursive: true })
   }
@@ -52,7 +52,7 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
   const { home, runtime, store } = await fixture()
   try {
     const service = claudeService(store, home)
-    const adapter = runtime.getAutomaticSwitchRuntime().adapters.get('claude')!
+    const adapter = runtime.parts.usageLimits.getAutomaticSwitchRuntime().adapters.get('claude')!
     adapter.idle = service.accountMutationIdle
     adapter.terminal!.hostAccount = () => 'a'
     const result = await desktopSelection(service.selectAccount('a'), 'a', 'desktop')
@@ -114,7 +114,7 @@ it('asks again if a sleeping chat starts before confirmation', async () => {
     await sent.result
     expect(again).toMatchObject({ action: 'offer', count: 1, liveCount: 1 })
     expect(await answer(offer.offerId)).toEqual({ action: 'none' })
-    expect(rig.host.agentRunning(id)).toBe(true)
+    expect(rig.host.reads.agentRunning(id)).toBe(true)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
@@ -192,7 +192,7 @@ it('lets a handed-over limit recovery resolve its target inside the move', async
     const target = selectedMoveTarget({
       ...rig.host.deps,
       usageLimitAutoContinue: Object.assign({}, rig.host.deps.usageLimitAutoContinue, {
-        automaticSwitchAdapters: runtime.getAutomaticSwitchRuntime().adapters,
+        automaticSwitchAdapters: runtime.parts.usageLimits.getAutomaticSwitchRuntime().adapters,
         accountWitness: () => 'same'
       })
     })

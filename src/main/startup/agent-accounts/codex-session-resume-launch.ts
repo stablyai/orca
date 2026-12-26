@@ -6,8 +6,8 @@ const desktopResumeLaunch = createCodexSessionResumeLaunchPreparation({
   getSettings: () => state.store?.getSettings(),
   getRateLimits: () => state.core.rateLimits,
   advanceBlockedSelection: async (input) =>
-    (await state.core.runtime
-      ?.getAutomaticSwitchRuntime()
+    (await state.core.runtime?.parts.usageLimits
+      .getAutomaticSwitchRuntime()
       .adapters.get('codex')
       ?.advanceBlockedSelectionForResume?.(input)) ?? false
 })

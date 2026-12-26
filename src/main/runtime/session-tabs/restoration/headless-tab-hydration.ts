@@ -80,7 +80,7 @@ export class HeadlessTabHydration {
         options.workspaceSession ??
         (worktreeId
           ? this.host.getSession(worktreeId)
-          : this.host.getStore()?.getWorkspaceSession?.())
+          : this.host.getStore()?.getWorkspaceSession())
       if (!session) {
         return reconciledWorktreeIds
       }
@@ -155,7 +155,7 @@ export class HeadlessTabHydration {
           persistedTabs,
           session,
           this.host.getStore()?.getSettings?.()?.tabAutoGenerateTitle === true,
-          this.host.getStore()?.getWorkspaceSession?.()
+          this.host.getStore()?.getWorkspaceSession()
         ).filter(
           (tab) =>
             !runtimeOwnedOnly ||

@@ -8,12 +8,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import type { BotSkillProjectView } from '../../../../../shared/bots/skills/bot-skill-projects'
 import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 import { useHostProjectsCatalog } from '../mcp-servers/use-mcp-host-workspaces'
 
@@ -222,4 +223,27 @@ export function NoHostProjects({ bot }: { bot: BotOnHost }): React.JSX.Element {
       </Button>
     </div>
   )
+}
+
+/** Why a linked project's skills are unknown on this host. */
+export function unreadDescription(
+  t: Translate,
+  { distro, why }: NonNullable<BotSkillProjectView['unread']>
+): string {
+  switch (why) {
+    case 'stopped':
+      return t('repoBaseRefPicker.wslDistroStopped', "WSL distro '{{distro}}' is not running.", {
+        distro
+      })
+    case 'unverifiable':
+      return t(
+        'auto.components.sidebar.RepoScanUnavailableIndicator.wslUnverifiableTitle',
+        "Couldn't confirm WSL distro {{value0}} is running",
+        { value0: distro }
+      )
+    case 'offlineDrive':
+      return t('wslMove.offline.driveTitle', 'Offline: opened through {{distro}}', { distro })
+    case 'offline':
+      return t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', { distro })
+  }
 }

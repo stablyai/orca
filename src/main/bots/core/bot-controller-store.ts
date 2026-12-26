@@ -45,10 +45,9 @@ export type BotOfferStore = BotStore &
 
 export function requireBotOfferStore(store: BotStore): asserts store is BotOfferStore {
   if (
-    !store.parts?.bots?.getBotOfferRow ||
+    !store.parts.bots?.getBotOfferRow ||
     !store.parts.bots.saveBotOfferRow ||
     !store.saveBotOfferDraft ||
-    !store.flushPendingOrThrowAsync ||
     !store.getBotsIncludingPending
   ) {
     throw new Error('runtime_unavailable')
@@ -58,7 +57,7 @@ export function requireBotOfferStore(store: BotStore): asserts store is BotOffer
 // Its home folder is already made or gone on disk, so the record must not wait out the save debounce: a
 // quit or crash inside it would bring back a deleted bot, or lose a new one's record beside its folder.
 export async function persistBotStore(store: BotStore): Promise<void> {
-  await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true })
+  await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
 }
 
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {

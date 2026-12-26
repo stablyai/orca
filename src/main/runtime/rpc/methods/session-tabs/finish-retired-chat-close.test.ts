@@ -35,9 +35,9 @@ it('only confirms a retired chat once its provider exits and preserves a reopene
     await eventually(() =>
       expect(rig.host.collaboratorsForTests().sessions.get(id)?.child?.phase).toBe('ready')
     )
-    await rig.host.setSessionTabVisibility(id, true)
+    await rig.host.tabs.setSessionTabVisibility(id, true)
     await rig.store.backfillBackgroundSessions(() => false)
-    await rig.host.setSessionTabVisibility(id, false)
+    await rig.host.tabs.setSessionTabVisibility(id, false)
     rig.closeSession.mockResolvedValueOnce(false)
     await expect(retry()).rejects.toThrow()
     expect(rig.store.getConversation(id)?.ownerObservation.claimStatus).not.toBe('released')
@@ -48,9 +48,9 @@ it('only confirms a retired chat once its provider exits and preserves a reopene
     })
     expect(rig.store.getConversation(id)?.ownerObservation.claimStatus).toBe('released')
     await expect(retry()).resolves.toMatchObject({ agentStopped: true })
-    await rig.host.setSessionTabVisibility(id, true, 'agent-chat-tab-v1-new')
+    await rig.host.tabs.setSessionTabVisibility(id, true, 'agent-chat-tab-v1-new')
     await expect(retry()).resolves.toMatchObject({ refused: true })
-    expect(rig.host.getSessionTabId(id)).toBe('agent-chat-tab-v1-new')
+    expect(rig.host.tabs.getSessionTabId(id)).toBe('agent-chat-tab-v1-new')
   } finally {
     setStructuredAgentSessionHost(null)
     await rig.dispose()
