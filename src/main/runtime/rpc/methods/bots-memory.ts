@@ -21,7 +21,7 @@ import type {
 } from '../../../../shared/bots/soul-memory/bot-memory-history'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { namedOrCallerBot } from './bots-caller-bot'
-import { readBotChats } from './bots-chats'
+import { readBotChats } from './bots-chat-list'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 

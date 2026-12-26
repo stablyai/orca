@@ -136,12 +136,12 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
     command: WindowLayoutCommand,
     run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'durable'>
   ): Promise<LayoutApplyReply> {
-    const { host, records, ptyHost, restoredPanes } = this.deps
+    const { mainSurfaces, records, ptyHost, restoredPanes } = this.deps
     return this.applyLayoutCommand(
       command,
       withClosedTabPtyCleanup(
         {
-          owner: host.service,
+          mainSurfaces,
           ptysById: records.ptysById,
           ptyController: ptyHost.ptyController,
           getLeavesForPty: (ptyId) => records.getLeavesForPty(ptyId),
