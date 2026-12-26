@@ -2,6 +2,7 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { MAIN_WINDOW_KEY } from '../../../../src/shared/window-ownership/window-claims'
 import {
   LEAF_A,
+  PTY_A,
   TAB_ID,
   WORKTREE_ID,
   REPO,
@@ -28,6 +29,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) =>
 afterEach(async () => {
   await layoutApplyTestTransport.settle()
   layoutApplyTestTransport.reset()
+  useAppStore.setState(useAppStore.getInitialState(), true)
   vi.restoreAllMocks()
 })
 
@@ -105,4 +107,50 @@ it('delivers a close for an already removed tab without reconnecting the window'
   await layoutApplyTestTransport.settle()
   expect(layoutApplyTestTransport.sentOfType('createTerminalTab')).toEqual([])
   expect(state().sleepingAgentSessionsByPaneKey[paneKey]).toBeUndefined()
+})
+
+it("keeps a closed tab's agent row until its terminal exits, as a refused stop leaves it running", async () => {
+  const exits: ((exit: { id: string; code: number }) => void)[] = []
+  const unheard = () => () => {}
+  vi.stubGlobal('window', {
+    api: {
+      pty: {
+        onData: unheard,
+        onReplay: unheard,
+        onExit: (listener: (typeof exits)[number]) => {
+          exits.push(listener)
+          return () => {}
+        }
+      }
+    }
+  })
+  onTestFinished(() => vi.unstubAllGlobals())
+  const { runtime } = await setupMainOwnedWorkspace()
+  useAppStore.setState({ repos: [REPO], groupsByWorktree: { [WORKTREE_ID]: [] } })
+  const sync = openWorkspaceLayoutFrameSync(useAppStore)
+  onTestFinished(() => sync.close())
+  sync.start()
+  const sub = runtime.subscribeWorkspaceLayoutsForWindow(MAIN_WINDOW_KEY, sync.receive)
+  onTestFinished(sub.unsubscribe)
+  sync.receive({ type: 'snapshot', workspaces: sub.snapshot, seq: sub.seq, epoch: sub.epoch })
+  await Promise.resolve()
+  const paneKey = `${TAB_ID}:${LEAF_A}`
+  const state = useAppStore.getState
+  state().setAgentStatus(paneKey, { state: 'waiting', prompt: 'worker task', agentType: 'claude' })
+  useAppStore.setState({ unreadAgentCompletionPanes: { [paneKey]: 'agent-completion' } })
+
+  await runtime.applyLayoutCommand({
+    type: 'closeTabs',
+    workspace: WORKTREE_ID,
+    tabIds: [TAB_ID],
+    recordClose: 'user'
+  })
+  await Promise.resolve()
+  expect(state().tabsByWorktree[WORKTREE_ID]).toEqual([])
+  expect(state().agentStatusByPaneKey.get(paneKey)?.state).toBe('waiting')
+  expect(state().unreadAgentCompletionPanes[paneKey]).toBe('agent-completion')
+
+  exits.forEach((exit) => exit({ id: PTY_A, code: 0 }))
+  expect(state().agentStatusByPaneKey.has(paneKey)).toBe(false)
+  expect(state().unreadAgentCompletionPanes).toEqual({})
 })

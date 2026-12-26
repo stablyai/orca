@@ -1,5 +1,9 @@
 import { retireClaimedSleepRecord } from '@/lib/agent-session/resume/sleep-record-retirement'
 import { recordTabWasClosed } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
+// upward-import-ok: the window's one PTY exit fan-out lives with the terminal panes.
+import { subscribeToPtyExit } from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
+// upward-import-ok: an exit heard before the close's frame is kept only there.
+import { hasPreHandlerPtyExit } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { recordDraft } from '../../record-transitions/keyed-record-transitions'
 import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
@@ -61,14 +65,36 @@ function frameClosedTerminalTabsPatch(
   }
 }
 
+type TabOwners = Pick<
+  AppState,
+  'tabsByWorktree' | 'unifiedTabsByWorktree' | 'terminalLayoutsByTabId'
+>
+
 type RetirementStore = {
   getState: () => AppState
   setState: (patch: Partial<AppState>) => void
 }
 
+/** Drops a closed tab's agent rows and unread markers, as in this window's own close. */
+function retireClosedTab(store: RetirementStore, tabId: string, owners: TabOwners): void {
+  const set: AppStoreSet = (partial) =>
+    store.setState(typeof partial === 'function' ? partial(store.getState()) : partial)
+  const { unreadTerminalTabs, unreadAgentCompletionPanes } = store.getState()
+  settleAttentionRemovedBy(
+    set,
+    store.getState,
+    () => set((state) => removeTabsAttention(state, [tabId])),
+    { before: { ...owners, unreadTerminalTabs, unreadAgentCompletionPanes } }
+  )
+  // No workspace named: this window may not hold all its tabs, so their Done rows would read as orphans.
+  sweepRetiredTerminalTabState(store.getState(), tabId)
+}
+
 export function createFrameClosedTerminalTabs() {
   const pending = new Set<string>()
   const newlyClosed = new Set<string>()
+  /** The terminals each closed tab still ran in the frame before its close. */
+  const runningPtyIds = new Map<string, string[]>()
   return {
     noteFrame(
       frame: WorkspaceLayoutChangeFrame,
@@ -84,8 +110,18 @@ export function createFrameClosedTerminalTabs() {
         }
       }
       for (const [key, prior] of previous) {
-        if (prior?.closedTerminalTabs !== after[key]?.closedTerminalTabs) {
-          pending.add(key)
+        const closes = after[key]?.closedTerminalTabs
+        if (prior?.closedTerminalTabs === closes) {
+          continue
+        }
+        pending.add(key)
+        for (const { entityId, terminal } of prior?.tabs ?? []) {
+          if (terminal && closes && Object.hasOwn(closes, entityId)) {
+            runningPtyIds.set(
+              entityId,
+              terminal.panes.flatMap(({ ptyId, status }) => (ptyId && !status ? [ptyId] : []))
+            )
+          }
         }
       }
     },
@@ -98,25 +134,33 @@ export function createFrameClosedTerminalTabs() {
       pending.clear()
       return patch
     },
-    /** Once the frame is shown: the closed tabs' agent rows and unread markers go, as in this window's own close. */
+    /** Once the frame is shown. Main records a close before it stops the terminal, and a refused stop
+     *  leaves the agent running: its row goes only when the terminal has exited. */
     retire(store: RetirementStore, before: AppState): void {
       if (newlyClosed.size === 0) {
+        runningPtyIds.clear()
         return
       }
-      const closed = [...newlyClosed]
-      newlyClosed.clear()
-      const set: AppStoreSet = (partial) =>
-        store.setState(typeof partial === 'function' ? partial(store.getState()) : partial)
-      settleAttentionRemovedBy(
-        set,
-        store.getState,
-        () => set((state) => removeTabsAttention(state, closed)),
-        { before }
-      )
-      // No workspace named: this window may not hold all its tabs, so their Done rows would read as orphans.
-      for (const tabId of closed) {
-        sweepRetiredTerminalTabState(store.getState(), tabId)
+      const { tabsByWorktree, unifiedTabsByWorktree, terminalLayoutsByTabId } = before
+      const owners = { tabsByWorktree, unifiedTabsByWorktree, terminalLayoutsByTabId }
+      for (const tabId of newlyClosed) {
+        const running = new Set(
+          runningPtyIds.get(tabId)?.filter((ptyId) => !hasPreHandlerPtyExit(ptyId))
+        )
+        if (running.size === 0) {
+          retireClosedTab(store, tabId, owners)
+        }
+        for (const ptyId of running) {
+          subscribeToPtyExit(ptyId, () => {
+            running.delete(ptyId)
+            if (running.size === 0) {
+              retireClosedTab(store, tabId, owners)
+            }
+          })
+        }
       }
+      newlyClosed.clear()
+      runningPtyIds.clear()
     }
   }
 }
