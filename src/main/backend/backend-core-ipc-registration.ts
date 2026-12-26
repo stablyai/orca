@@ -224,8 +224,8 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     ])
     search.registerAiVaultSearchHandlers(
       {
-        callRuntimeSearch: (envId, method, params) =>
-          searchCall.callRuntimeSessionSearch(userDataPath, envId, method, params),
+        callRuntimeSearch: (envId, method, params, target) =>
+          searchCall.callRuntimeSessionSearch(userDataPath, envId, method, params, target),
         ensureStructuredSessionOwnership
       },
       ipc

@@ -1,3 +1,4 @@
+import type { AiVaultSearchTarget } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 
 /**
@@ -11,20 +12,26 @@ export async function callRuntimeSessionSearch(
   userDataPath: string,
   environmentId: string,
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  target?: AiVaultSearchTarget
 ): Promise<unknown> {
-  const response = BACKGROUND_SESSION_SEARCH_METHODS.has(method)
-    ? await callRuntimeEnvironment(
-        userDataPath,
-        environmentId,
-        method,
-        params,
-        undefined,
-        undefined,
-        undefined,
-        { background: true }
-      )
-    : await callRuntimeEnvironment(userDataPath, environmentId, method, params)
+  const background = BACKGROUND_SESSION_SEARCH_METHODS.has(method)
+  const response =
+    background || target
+      ? await callRuntimeEnvironment(
+          userDataPath,
+          environmentId,
+          method,
+          params,
+          undefined,
+          target?.pairingRevision,
+          undefined,
+          {
+            ...(background ? { background: true } : {}),
+            ...(target?.runtimeId ? { expectedEnvironmentRuntimeId: target.runtimeId } : {})
+          }
+        )
+      : await callRuntimeEnvironment(userDataPath, environmentId, method, params)
   if (response.ok === true) {
     return response.result
   }

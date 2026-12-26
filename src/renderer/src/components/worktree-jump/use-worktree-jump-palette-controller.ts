@@ -21,7 +21,8 @@ import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/us
 import { usePaletteSearchEvaluationContext } from '@/lib/workspace/search/palette/use-palette-search-evaluation-context'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { usePaletteChatHistory } from './results/use-palette-chat-history'
 
 export function useWorktreeJumpPaletteController({
   visible,
@@ -155,7 +156,15 @@ export function useWorktreeJumpPaletteController({
     visibleExtraSections: sections.paletteSections.visibleExtraSections,
     handleExpandSection: sections.handleExpandSection
   })
+  const { chatHistoryItems, searchHistory, chatProjectLimit } = usePaletteChatHistory({
+    ...storeState,
+    ...localState,
+    ...filter,
+    ...worktrees,
+    ...openTabs
+  })
   const listEntries = useWorktreeJumpPaletteListEntries({
+    chatHistoryItems,
     ...localState,
     ...botScopeEntries,
     ...worktrees,
@@ -192,9 +201,18 @@ export function useWorktreeJumpPaletteController({
     botScope
   })
   const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
+  const { handleQueryChange } = selectionLifecycle
+  // Only edits in the field (including typing during load), never a plugin's prefilled query.
+  const onValueChange = useCallback(
+    (value: string) => {
+      handleQueryChange(value)
+      searchHistory(value)
+    },
+    [handleQueryChange, searchHistory]
+  )
   const emojiInput = useWorkspaceEmojiShortcodeInput({
     inputRef: localState.inputRef,
-    onValueChange: selectionLifecycle.handleQueryChange,
+    onValueChange,
     pendingShortcodes,
     value: localState.query
   })
@@ -238,6 +256,7 @@ export function useWorktreeJumpPaletteController({
     ...selectionActions,
     botScope,
     botScopeNote: botScopeEntries.botScopeNote,
+    chatProjectLimit,
     paletteNowMs: worktrees.hasQuery ? paletteSearchContext.nowMs : storeState.paletteNowMs,
     emojiInput,
     handleOpenAutoFocus,

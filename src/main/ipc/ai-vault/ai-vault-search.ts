@@ -17,6 +17,7 @@ import {
   AiVaultSetSearchEnabledParamsSchema
 } from '../../../shared/ai-vault/search/ai-vault-search-contract'
 import type {
+  AiVaultSearchTarget,
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
@@ -41,7 +42,8 @@ import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-des
 export type RuntimeSessionSearchCall = (
   environmentId: string,
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  target?: AiVaultSearchTarget
 ) => Promise<unknown>
 
 export type AiVaultSearchHandlerOptions = {
@@ -57,6 +59,12 @@ const SSH_ENABLE_MESSAGE = 'unsupported'
 const HOST_TOO_OLD_MESSAGE = 'host-too-old'
 const scopeSchema = lazyZodSchema(() => z.string().min(1).optional())
 
+const targetSchema = lazyZodSchema(() =>
+  z
+    .object({ pairingRevision: z.number().finite(), runtimeId: z.string().min(1).optional() })
+    .optional()
+)
+
 let handlerOptions: AiVaultSearchHandlerOptions = {}
 
 export function registerAiVaultSearchHandlers(
@@ -65,15 +73,26 @@ export function registerAiVaultSearchHandlers(
 ): void {
   handlerOptions = options
   // Async so a refused scope reaches the renderer as a rejection, like every other parse failure.
-  ipc.handle('aiVault:searchSessions', async (_event, raw: unknown, rawScope?: unknown) => {
-    const request = AiVaultSearchRequestSchema.parse(raw)
-    // Only the desktop fans out: a runtime or CLI caller would make it two hops.
-    const response =
-      scopeSchema.parse(rawScope) === ALL_EXECUTION_HOSTS_SCOPE
-        ? await searchAllExecutionHosts(request, await allExecutionHostLegs())
-        : await searchByExecutionHostScope(request, requestedSearchScope(rawScope))
-    return AiVaultSearchResponseSchema.parse(response)
-  })
+  ipc.handle(
+    'aiVault:searchSessions',
+    async (_event, raw: unknown, rawScope?: unknown, rawTarget?: unknown) => {
+      const target = targetSchema.parse(rawTarget)
+      if (
+        target &&
+        (rawScope === ALL_EXECUTION_HOSTS_SCOPE ||
+          requestedSearchScope(rawScope).kind !== 'runtime')
+      ) {
+        return { kind: 'unavailable', reason: 'no-service' }
+      }
+      const request = AiVaultSearchRequestSchema.parse(raw)
+      // Only the desktop fans out: a runtime or CLI caller would make it two hops.
+      const response =
+        scopeSchema.parse(rawScope) === ALL_EXECUTION_HOSTS_SCOPE
+          ? await searchAllExecutionHosts(request, await allExecutionHostLegs())
+          : await searchByExecutionHostScope(request, requestedSearchScope(rawScope), target)
+      return AiVaultSearchResponseSchema.parse(response)
+    }
+  )
   ipc.handle('aiVault:searchStatus', async (_event, rawScope?: unknown) => {
     const scope = requestedSearchScope(rawScope)
     return AiVaultSearchStatusSchema.parse(await statusByExecutionHost(scope))
@@ -135,12 +154,13 @@ function requestedSearchScope(raw: unknown): ParsedExecutionHost {
 
 async function searchByExecutionHostScope(
   request: AiVaultSearchRequest,
-  scope: ParsedExecutionHost
+  scope: ParsedExecutionHost,
+  target?: AiVaultSearchTarget
 ): Promise<AiVaultSearchResponse> {
   if (scope.kind === 'local') {
     return searchLocalSessions(request)
   }
-  const client = remoteSearchClient(scope, handlerOptions.callRuntimeSearch)
+  const client = remoteSearchClient(scope, handlerOptions.callRuntimeSearch, target)
   if (!client) {
     return { kind: 'unavailable', reason: 'no-service' }
   }
@@ -220,14 +240,16 @@ async function runtimeHostStatus(environmentId: string): Promise<AiVaultSearchSt
 /** Null for local scope or runtimes without injected transport. */
 function remoteSearchClient(
   host: ParsedExecutionHost,
-  call: RuntimeSessionSearchCall | undefined
+  call: RuntimeSessionSearchCall | undefined,
+  target?: AiVaultSearchTarget
 ): ReturnType<typeof createSessionSearchClient> | null {
   if (host.kind === 'runtime' && call) {
     const { environmentId } = host
     // This desktop is a trusted paired client: keep the resume fields its session list already has.
     return createSessionSearchClient(
-      (method, params) => call(environmentId, method, params),
-      'runtime'
+      (method, params) => call(environmentId, method, params, target),
+      'runtime',
+      !!target
     )
   }
   return null

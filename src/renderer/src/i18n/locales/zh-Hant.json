@@ -3702,6 +3702,8 @@
       "githubPr": "GitHub PR",
       "gitlabMr": "GitLab MR"
     },
+    "chatHistoryHeader": "聊天記錄",
+    "chatProjectLimit": "搜尋已索引的聊天時，最多可選取 {{value0}} 個專案。",
     "tasksHeader": "任務",
     "taskCreate": "建立工作區",
     "retrySettings": "重新搜尋設定",

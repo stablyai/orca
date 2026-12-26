@@ -11,6 +11,7 @@ export function getWorktreeJumpPaletteResultCount(
         controller.middleItems.length +
         controller.openTabItems.length +
         controller.taskItems.length +
+        controller.chatHistoryItems.length +
         controller.extraSections.reduce((count, section) => count + section.items.length, 0)
     : controller.selectableItems.length
 }

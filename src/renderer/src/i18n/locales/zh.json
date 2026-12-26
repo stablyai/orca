@@ -2569,6 +2569,8 @@
       "githubPr": "GitHub 拉取请求",
       "gitlabMr": "GitLab 合并请求"
     },
+    "chatHistoryHeader": "聊天历史",
+    "chatProjectLimit": "搜索已索引的聊天时，最多可选择 {{value0}} 个项目。",
     "tasksHeader": "任务",
     "taskCreate": "创建工作区",
     "retrySettings": "重新搜索设置",

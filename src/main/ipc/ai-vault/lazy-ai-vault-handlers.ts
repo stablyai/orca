@@ -74,12 +74,13 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
 
     registerAiVaultSearchHandlers(
       {
-        callRuntimeSearch: (environmentId, method, params) =>
+        callRuntimeSearch: (environmentId, method, params, target) =>
           callRuntimeSessionSearch(
             getRuntimeEnvironmentRegistryRoot(),
             environmentId,
             method,
-            params
+            params,
+            target
           ),
         ensureStructuredSessionOwnership: options.ensureStructuredSessionOwnership
       },
