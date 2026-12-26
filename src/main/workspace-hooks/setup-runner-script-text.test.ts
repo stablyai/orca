@@ -16,10 +16,10 @@ const HEADER =
 const CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
 
 function runnerBody(script: string): string[] {
-  const runner = buildWindowsRunnerScript(script).replace(
-    'set ",orca_caret=^x"\r\nset ",orca_percent=%%"\r\n',
-    ''
-  )
+  const escapeVariables = 'set ",orca_caret=^x"\r\nset ",orca_percent=%%"\r\n'
+  const text = buildWindowsRunnerScript(script)
+  const runner = text.replace(escapeVariables, '')
+  expect(text.includes(escapeVariables)).toBe(runner.includes('%%,orca_'))
   expect(runner.startsWith(HEADER)).toBe(true)
   return runner.slice(HEADER.length).split('\r\n').slice(0, -1)
 }
