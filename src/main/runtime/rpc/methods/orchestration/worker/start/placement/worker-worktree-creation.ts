@@ -145,6 +145,8 @@ export async function createWorkerWorktree(args: {
   params: {
     name?: string
     baseBranch?: string
+    selectedGitMemberIds?: string[]
+    memberBaseBranches?: Record<string, string>
     displayName?: string
     comment?: string
     setup?: 'run' | 'skip' | 'inherit'
@@ -190,6 +192,8 @@ export async function createWorkerWorktree(args: {
     repoSelector: target.repoSelector,
     ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
     baseBranch: params.baseBranch,
+    selectedGitMemberIds: params.selectedGitMemberIds,
+    memberBaseBranches: params.memberBaseBranches,
     displayName: params.displayName,
     ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
     comment: params.comment,
@@ -242,6 +246,32 @@ export async function createWorkerWorktree(args: {
         }
   })
   const terminalHandle = created.startupTerminal?.handle
+  const { path: rootPath, baseRef: rootBaseRef } = created.worktree
+  const [onlyMemberId] = params.selectedGitMemberIds ?? []
+  // Member IDs repeat across projects, so the name comes from this workspace's own project.
+  const onlyMember = runtime
+    .listProjects()
+    .find((project) => project.id === created.worktree.projectId)
+    ?.members?.find((member) => member.id === onlyMemberId)
+  const repositories =
+    created.worktree.taskFolderMembers
+      ?.filter((member) => member.kind === 'git')
+      .map(({ memberId, displayName, checkoutPath, baseRef }) => ({
+        id: memberId,
+        name: displayName,
+        // The root repository's ref is recorded on the worktree itself.
+        baseRef: checkoutPath === rootPath ? rootBaseRef : baseRef
+      })) ??
+    // Choosing only the root makes an ordinary worktree, with no task folder.
+    (onlyMemberId
+      ? [
+          {
+            id: onlyMemberId,
+            name: onlyMember?.displayName ?? repo.displayName,
+            baseRef: rootBaseRef
+          }
+        ]
+      : [])
   effects.push({
     kind: 'worktree',
     action,
@@ -249,7 +279,8 @@ export async function createWorkerWorktree(args: {
     name: created.worktree.displayName,
     createdAt: created.worktree.createdAt ?? Date.now(),
     hostScope: repoWorktreeHostScope(repo),
-    baseRef: created.worktree.baseRef
+    baseRef: created.worktree.baseRef,
+    ...(repositories.length ? { repositories } : {})
   })
   db.workerStages.recordWorkerStage({
     dispatchId,

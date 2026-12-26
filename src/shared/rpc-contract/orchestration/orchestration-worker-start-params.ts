@@ -5,6 +5,10 @@ import {
   CrossStoreParentRefSchema,
   WorkspaceBotOwnerSchema
 } from '../workspaces/cross-store-parent-params'
+import {
+  memberBaseBranchesSchema,
+  selectedGitMemberIdsSchema
+} from '../workspaces/project-member-selection-params'
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
   z
@@ -32,6 +36,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       name: OptionalString,
       repo: OptionalString,
       baseBranch: OptionalString,
+      selectedGitMemberIds: selectedGitMemberIdsSchema.optional(),
+      memberBaseBranches: memberBaseBranchesSchema.optional(),
       displayName: OptionalString,
       comment: OptionalString,
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
@@ -59,6 +65,22 @@ export const WorkerStartParams = lazyZodSchema(() =>
       chatLineage: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
+      // Member ids belong to this Orca's project, and an older server would drop them.
+      if (params.on && (params.selectedGitMemberIds || params.memberBaseBranches)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['on'],
+          message: "--member and --member-base can't be combined with --on"
+        })
+      }
+      const selected = params.selectedGitMemberIds ?? []
+      if (Object.keys(params.memberBaseBranches ?? {}).some((id) => !selected.includes(id))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['memberBaseBranches'],
+          message: 'Every member base branch must name a repository in selectedGitMemberIds'
+        })
+      }
       if (!params.task && !params.spec) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

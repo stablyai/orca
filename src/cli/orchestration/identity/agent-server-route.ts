@@ -86,9 +86,13 @@ export async function refuseAgentServerRoute(
       `${command} with ${route} runs on that WSL host and nothing comes back to you, and --on can’t name a WSL host relayed by another computer yet. To ${verb} there, run the command from a terminal on that computer.`
     )
   }
+  // --on refuses --project, whose members are this Orca's.
+  const instead = ctx.flags.has('project')
+    ? `replace ${route} with --on ${name}, and --project, --member and --member-base with --repo <selector> from that server.`
+    : `use: ${withOn(ctx.rawArgs, name)}`
   throw new RuntimeClientError(
     'agent_server_route_refused',
-    `${command} with ${route} runs on ${name} and nothing comes back to you. To ${verb} on ${name}, use: ${withOn(ctx.rawArgs, name)}`
+    `${command} with ${route} runs on ${name} and nothing comes back to you. To ${verb} on ${name}, ${instead}`
   )
 }
 

@@ -10,7 +10,10 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { getFolderWorkspaceMissingRepoError } from '../workspace-selection/caller-folder-workspace'
-import { resolveSelectedProjectGitMemberIds } from './worktree-project-members'
+import {
+  resolveProjectMemberSelection,
+  type ProjectMemberSelection
+} from './worktree-project-members'
 
 export type ProjectCreateTarget = {
   repoSelector: string
@@ -37,12 +40,15 @@ export function assertWorkspaceTargetFlagsCompatible(flags: Map<string, string |
       '--host requires --project unless --project-host-setup is provided.'
     )
   }
-  if (flags.has('member')) {
-    getPresentNonBlankRepeatedStringFlag(flags, 'member')
+  for (const name of ['member', 'member-base']) {
+    if (!flags.has(name)) {
+      continue
+    }
+    getPresentNonBlankRepeatedStringFlag(flags, name)
     if (!flags.has('project') && !flags.has('project-host-setup')) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--member requires --project or --project-host-setup.'
+        `--${name} requires --project or --project-host-setup.`
       )
     }
   }
@@ -178,18 +184,13 @@ export async function getCreateRepoTarget(
   cwdParentWorktree: { worktreeId: string } | undefined,
   client: RuntimeClient,
   resolvedParentWorkspace?: string
-): Promise<CliRepoTarget & { selectedGitMemberIds?: string[] }> {
+): Promise<CliRepoTarget & ProjectMemberSelection> {
   const projectTarget = await resolveProjectCreateTarget(flags, client)
   if (projectTarget) {
-    const selectedGitMemberIds = await resolveSelectedProjectGitMemberIds(
-      flags,
-      client,
-      projectTarget.setup
-    )
     return {
       repo: projectTarget.repoSelector,
       repoHostId: projectTarget.repoHostId,
-      ...(selectedGitMemberIds ? { selectedGitMemberIds } : {})
+      ...(await resolveProjectMemberSelection(flags, client, projectTarget.setup))
     }
   }
   const explicitRepo = getPresentStringFlag(flags, 'repo')

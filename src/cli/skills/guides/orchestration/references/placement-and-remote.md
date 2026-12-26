@@ -18,6 +18,14 @@ Every new worktree, `new-child` included, starts from the project's default base
 branch, not from your branch. When a worker needs your commits, commit them and
 pass `--base-branch <your-branch>`. The receipt's `baseRef` names the ref used.
 
+In a Multi-Repo Project whose root is a Git repo, replace `--repo` with
+`--project <id-or-name>` and repeat `--member <repository>` for the root and only
+the repositories the Task needs; without `--member` every one is checked out.
+`--member-base <repository>=<ref>` starts one from another ref. The receipt's
+`repositories` lists them. Not with `--on`. When the root is a plain folder, run
+`worktree create --project ... --member ...` first, then pass that workspace to
+`worker-start --worktree`.
+
 ```text
 # Child of the current worktree.
 ORCA orchestration worker-start --environment local --task <task_id> --worktree new-child --agent <agent> --setup run

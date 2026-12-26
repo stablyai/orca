@@ -18,7 +18,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  orca environment show --environment <selector> [--json]',
   '  orca environment rm --environment <selector> [--json]',
   '  orca worktree list [--repo <selector>] [--limit <n>] [--json]',
-  '  orca worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>] [--member <id-or-name>...]|--project-host-setup <id> [--member <id-or-name>...]] [--agent <id>] [--prompt <text>] [--model <id>] [--effort <level>] [--setup run|skip|inherit] [--base-branch <ref>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector> [--parent-environment <environment>]] [--no-parent] [--run-hooks] [--activate] [--json]',
+  '  orca worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>] [--member <id-or-name>...] [--member-base <member>=<ref>...]|--project-host-setup <id> [--member <id-or-name>...] [--member-base <member>=<ref>...]] [--agent <id>] [--prompt <text>] [--model <id>] [--effort <level>] [--setup run|skip|inherit] [--base-branch <ref>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector> [--parent-environment <environment>]] [--no-parent] [--run-hooks] [--activate] [--json]',
   '  orca worktree show --worktree <selector> [--json]',
   '  orca worktree activate --worktree <selector> [--json]',
   '  orca worktree current [--json]',

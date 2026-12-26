@@ -233,6 +233,30 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
   return undefined
 }
 
+/** Refuses a missing requested base before the first checkout, which would then need undoing. */
+export async function assertTaskFolderMemberBases(
+  companions: readonly {
+    memberId: string
+    displayName: string
+    kind: 'git' | 'folder'
+    sourcePath: string
+    defaultRemote?: string
+  }[],
+  memberBaseBranches: Record<string, string> | undefined
+): Promise<void> {
+  for (const member of companions) {
+    const override = memberBaseBranches?.[member.memberId]
+    if (member.kind === 'git' && override) {
+      await resolveTaskFolderMemberBaseRef({
+        repoPath: member.sourcePath,
+        memberDisplayName: member.displayName,
+        memberOverrideBase: override,
+        memberDefaultRemote: member.defaultRemote
+      })
+    }
+  }
+}
+
 /** Returns the base ref the member's branch started from, if one was named. */
 export async function addTaskFolderGitMember(
   args: MemberBase & {

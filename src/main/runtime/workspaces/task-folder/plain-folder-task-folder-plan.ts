@@ -37,6 +37,7 @@ import {
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 import { assertTaskFolderInitialCommits } from './task-folder-initial-commits'
+import { assertTaskFolderMemberBases } from './task-folder-git'
 import { assertTaskFolderGitMembersShareRootFilesystem } from './task-folder-wsl-member-placement'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
@@ -226,6 +227,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     computeWorkspaceRoot(args.repo.path, getWorktreePathSettings(args.repo, args.settings))
   )
   await assertTaskFolderInitialCommits(plan, args)
+  await assertTaskFolderMemberBases(plan.companions, args.memberBaseBranches)
   const gitUsername =
     !args.branchNameOverride && args.settings.branchPrefix === 'git-username'
       ? await resolveMemberGitUsername(args.store, plan)

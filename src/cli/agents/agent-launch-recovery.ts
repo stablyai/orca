@@ -24,9 +24,10 @@ export async function withCliAgentLaunchRecovery<T>(
       !recovery.replayed &&
       error instanceof RuntimeClientError &&
       !(error instanceof RuntimeRpcFailureError) &&
-      error.code === 'incompatible_runtime' &&
       isRequestUnsent(error) &&
-      hasNoEffects(error.data)
+      // A local invalid_argument is this CLI refusing its own request, such as one a relay can't check.
+      (error.code === 'invalid_argument' ||
+        (error.code === 'incompatible_runtime' && hasNoEffects(error.data)))
     ) {
       throw error
     }
