@@ -6,6 +6,7 @@ import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../shared/agent-account
 import { errorMessage } from '../../shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
 import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
+import { writeOnceWslDistroRuns } from '../wsl/discovery/wsl-write-once-running'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 import { isClaudeAccountFolderMismatchedAsync } from './profiles/routing/claude-account-usage-preparation'
@@ -113,14 +114,14 @@ export class ClaudeRuntimeAuthService {
   }
 
   async syncForCurrentSelection(target?: ClaudeAccountSelectionTarget): Promise<void> {
-    await this.serializeMutation(async () => {
-      const wsl = this.wslRouteFor(target)
-      if (wsl) {
-        await this.publishWsl(wsl.router, wsl.distro)
-      } else {
-        this.router.publish()
-      }
-    })
+    const wsl = this.wslRouteFor(target)
+    if (wsl) {
+      await writeOnceWslDistroRuns(wsl.distro, 'claude-account', () =>
+        this.serializeMutation(() => this.publishWsl(wsl.router, wsl.distro))
+      )
+      return
+    }
+    await this.serializeMutation(async () => this.router.publish())
   }
 
   /** Startup and rollback must not boot stopped distros. */

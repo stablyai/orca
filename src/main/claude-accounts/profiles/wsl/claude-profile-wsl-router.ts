@@ -287,7 +287,9 @@ async function writePointer(distro: string, pointer: string, home: string): Prom
   }
   // wsl.exe --exec rejects an empty argument (E_INVALIDARG), and System default writes ''; pass content on stdin.
   await runGuest(distro, {
-    script: 'umask 077; mkdir -p -- "${1%/*}" && cat > "$1.tmp" && mv -f -- "$1.tmp" "$1"',
+    // A selection and the push to the distro's host write at once: a shared temp name fails one.
+    script:
+      'umask 077; mkdir -p -- "${1%/*}" && cat > "$1.$$.tmp" && mv -f -- "$1.$$.tmp" "$1" || { rm -f -- "$1.$$.tmp"; exit 1; }',
     args: [pointer],
     input: home,
     loginPath: 'none'
