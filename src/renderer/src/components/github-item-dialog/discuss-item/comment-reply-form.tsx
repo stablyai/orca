@@ -1,12 +1,16 @@
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import React, { useCallback, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
 import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
 import type { GitHubImageUploadAddress } from '@/components/github/github-image-upload'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function CommentReplyForm({
   commentId,
@@ -32,15 +36,25 @@ export function CommentReplyForm({
     discard
   } = useUnsentGitHubText(`reply:${commentId}`)
   const [uploading, setUploading] = useState(false)
+  const mountedRef = useMountedRef()
 
   const submit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
     if (bodyState.status !== 'ready' || submitting || uploading) {
       return
     }
-    // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
-    await send(() => onSubmit(body))
-  }, [body, onSubmit, send, submitting, uploading])
+    try {
+      // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+      await send(() => onSubmit(body))
+    } catch (error) {
+      if (mountedRef.current) {
+        toast.error(
+          readIpcErrorDetail(error) ??
+            translate('auto.components.GitHubItemDialog.283699bc82', 'Failed to post reply.')
+        )
+      }
+    }
+  }, [body, mountedRef, onSubmit, send, submitting, uploading])
   const field = useCommentField(body)
 
   return (
