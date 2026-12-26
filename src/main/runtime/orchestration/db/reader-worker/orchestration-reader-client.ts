@@ -64,6 +64,12 @@ const IN_PLACE: {
 } = {
   peerWorkerReportPage: readPeerWorkerReportPage,
   consumedWorkerReports: readConsumedWorkerReports,
+  workerDispatchesAwaitingUsage: () => {
+    throw new Error('workerDispatchesAwaitingUsage needs an orchestration database file')
+  },
+  workerDispatchUsage: () => {
+    throw new Error('workerDispatchUsage needs an orchestration database file')
+  },
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),

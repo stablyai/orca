@@ -18,6 +18,7 @@ import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot
 } from '../sessions/antigravity-session-store'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 
 const AGY_CLI_HOME = 'antigravity-cli'
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'
@@ -39,21 +40,37 @@ export type FindAntigravityTranscriptResult =
   | { kind: 'missing' }
   | { kind: 'too-large'; cacheKey: string }
 
-async function statWithSignal(filePath: string, signal: AbortSignal) {
+/** Collects I/O errors other than absence, so a caller can tell "no transcript" from "unreadable". */
+export type AntigravityDiscoveryIoErrors = { first: unknown }
+
+function noteUnlessAbsent(error: unknown, ioErrors?: AntigravityDiscoveryIoErrors): null {
+  const code = errnoCodeOrUnknown(error)
+  if (ioErrors && ioErrors.first === undefined && code !== 'ENOENT' && code !== 'ENOTDIR') {
+    ioErrors.first = error
+  }
+  return null
+}
+
+async function statWithSignal(
+  filePath: string,
+  signal: AbortSignal,
+  ioErrors?: AntigravityDiscoveryIoErrors
+) {
   signal.throwIfAborted()
   return waitForPromiseWithSignal(
-    stat(filePath, { bigint: true }).catch(() => null),
+    stat(filePath, { bigint: true }).catch((error) => noteUnlessAbsent(error, ioErrors)),
     signal
   )
 }
 
 async function listChunkNames(
   chunkDir: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  ioErrors?: AntigravityDiscoveryIoErrors
 ): Promise<string[] | 'too-large' | null> {
   signal.throwIfAborted()
   const entries = await waitForPromiseWithSignal(
-    readdir(chunkDir, { withFileTypes: true }).catch(() => null),
+    readdir(chunkDir, { withFileTypes: true }).catch((error) => noteUnlessAbsent(error, ioErrors)),
     signal
   )
   if (!entries) {
@@ -82,11 +99,12 @@ export function formatAntigravityFileStamp(
 
 async function computeFilesStamp(
   files: readonly string[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  ioErrors?: AntigravityDiscoveryIoErrors
 ): Promise<string | null> {
   const parts: string[] = []
   for (const filePath of files) {
-    const info = await statWithSignal(filePath, signal)
+    const info = await statWithSignal(filePath, signal, ioErrors)
     if (!info?.isFile()) {
       return null
     }
@@ -119,12 +137,13 @@ async function probeLogsDir(
   providerSessionId: string,
   isFullTranscript: boolean,
   isPrimaryDir: boolean,
-  signal: AbortSignal
+  signal: AbortSignal,
+  ioErrors?: AntigravityDiscoveryIoErrors
 ): Promise<FindAntigravityTranscriptResult | null> {
   const monoName = isFullTranscript ? FULL_TRANSCRIPT : COMPACT_TRANSCRIPT
   const filePath = join(logs, monoName)
   if (antigravityConversationIdFromTranscriptPath(filePath) === providerSessionId) {
-    const stamp = await computeFilesStamp([filePath], signal)
+    const stamp = await computeFilesStamp([filePath], signal, ioErrors)
     if (stamp !== null) {
       return {
         kind: 'found',
@@ -139,7 +158,7 @@ async function probeLogsDir(
     }
   }
   const chunkDir = join(logs, 'chunks', isFullTranscript ? 'transcript_full' : 'transcript')
-  const names = await listChunkNames(chunkDir, signal)
+  const names = await listChunkNames(chunkDir, signal, ioErrors)
   if (names === 'too-large') {
     return { kind: 'too-large', cacheKey: chunkDir }
   }
@@ -152,7 +171,7 @@ async function probeLogsDir(
   ) {
     return null
   }
-  const stamp = await computeFilesStamp(files, signal)
+  const stamp = await computeFilesStamp(files, signal, ioErrors)
   if (stamp === null) {
     return null
   }
@@ -172,8 +191,12 @@ async function probeLogsDir(
 export async function findAntigravityTranscriptSource(
   record: StructuredAgentSessionGoneRun['record'],
   providerSessionId: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  options?: { rejectOnIoError?: boolean }
 ): Promise<FindAntigravityTranscriptResult> {
+  const ioErrors: AntigravityDiscoveryIoErrors | undefined = options?.rejectOnIoError
+    ? { first: undefined }
+    : undefined
   const logDirs: string[] = []
   const seenDirs = new Set<string>()
   const addLogsDir = (appDataDir: string) => {
@@ -211,7 +234,7 @@ export async function findAntigravityTranscriptSource(
   // before falling back, and never let a compact source override an oversized full transcript.
   let oversizedFull: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null = null
   for (const [index, logs] of logDirs.entries()) {
-    const result = await probeLogsDir(logs, providerSessionId, true, index === 0, signal)
+    const result = await probeLogsDir(logs, providerSessionId, true, index === 0, signal, ioErrors)
     if (result?.kind === 'found') {
       return result
     }
@@ -225,13 +248,16 @@ export async function findAntigravityTranscriptSource(
   let oversizedCompact: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null =
     null
   for (const logs of logDirs) {
-    const result = await probeLogsDir(logs, providerSessionId, false, false, signal)
+    const result = await probeLogsDir(logs, providerSessionId, false, false, signal, ioErrors)
     if (result?.kind === 'found') {
       return result
     }
     if (result?.kind === 'too-large' && !oversizedCompact) {
       oversizedCompact = result
     }
+  }
+  if (!oversizedCompact && ioErrors?.first !== undefined) {
+    throw ioErrors.first
   }
   return oversizedCompact ?? { kind: 'missing' }
 }

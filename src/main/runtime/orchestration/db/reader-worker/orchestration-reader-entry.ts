@@ -33,6 +33,10 @@ import {
   readAutomationRunsDailyOutcomes,
   readOrchestrationDailyOutcomes
 } from '../telemetry/orchestration-outcomes-daily-read'
+import {
+  readWorkerDispatchesAwaitingUsage,
+  readWorkerDispatchUsage
+} from '../../workers/usage/worker-dispatch-usage'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -133,6 +137,10 @@ function runRead(
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
     case 'linkedWorkerPrints':
       return readPrints(connection, request.args.kept)
+    case 'workerDispatchesAwaitingUsage':
+      return readWorkerDispatchesAwaitingUsage(connection, request.args)
+    case 'workerDispatchUsage':
+      return readWorkerDispatchUsage(connection, request.args)
     case 'linkedWorkerReportsAndReasons':
       return {
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),

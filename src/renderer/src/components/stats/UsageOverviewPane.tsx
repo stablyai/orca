@@ -1,6 +1,6 @@
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Activity, CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../ui/badge'
@@ -9,19 +9,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
-import { formatTokens, formatUpdatedAt } from './usage-formatters'
+import { formatSharePercent, formatTokens, formatUpdatedAt } from './usage-formatters'
+import { PromptCacheOverviewCard } from './PromptCacheOverviewCard'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-function formatPercent(value: number | null): string {
-  if (value === null) {
-    return 'n/a'
-  }
-  return `${Math.round(value * 100)}%`
-}
-
-export function UsageOverviewPane(): React.JSX.Element {
+export function UsageOverviewPane({
+  onViewPromptCache
+}: {
+  /** Switches the analytics picker to the Prompt cache view. */
+  onViewPromptCache: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const claudeFailure = useAppStoreKey('claudeUsageFailure')
@@ -120,12 +119,10 @@ export function UsageOverviewPane(): React.JSX.Element {
     muse: museScanState
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
-  const canRefresh =
-    overview.hasAnyEnabledProvider ||
-    failureGroups.size > 0 ||
-    Object.values(knownProviders).some((state) => !state)
+  const [promptCacheRefresh, setPromptCacheRefresh] = useState(0)
 
   const handleRefresh = (): void => {
+    setPromptCacheRefresh((count) => count + 1)
     void Promise.all([
       claudeScanState?.enabled || claudeFailure || !claudeScanState
         ? refreshClaudeUsage()
@@ -141,6 +138,16 @@ export function UsageOverviewPane(): React.JSX.Element {
         : Promise.resolve()
     ])
   }
+
+  // Prompt cache numbers come from recorded runs, not from the log scans the tiles need.
+  const promptCacheCard = (
+    <div className="mt-4">
+      <PromptCacheOverviewCard
+        onViewBreakdown={onViewPromptCache}
+        refreshKey={promptCacheRefresh}
+      />
+    </div>
+  )
 
   return (
     <div className="space-y-4" data-testid="usage-overview-pane">
@@ -171,7 +178,8 @@ export function UsageOverviewPane(): React.JSX.Element {
                 variant="ghost"
                 size="icon-xs"
                 onClick={handleRefresh}
-                disabled={!canRefresh || isScanning}
+                // Always available: the prompt cache card reads recorded runs, whatever scans are on.
+                disabled={isScanning}
                 aria-label={t(
                   'auto.components.stats.UsageOverviewPane.e06d1baf5c',
                   'Refresh usage overview'
@@ -267,10 +275,11 @@ export function UsageOverviewPane(): React.JSX.Element {
               />
               <StatCard
                 label={t('auto.components.stats.UsageOverviewPane.70f36452d4', 'Cache share')}
-                value={formatPercent(overview.cacheShare)}
+                value={formatSharePercent(overview.cacheShare)}
                 icon={<DatabaseZap className="size-4" />}
               />
             </div>
+            {promptCacheCard}
 
             {!overview.hasAnyData && allProvidersKnown ? (
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
@@ -287,6 +296,7 @@ export function UsageOverviewPane(): React.JSX.Element {
             ) : null}
           </>
         ) : null}
+        {overview.hasAnyEnabledProvider ? null : promptCacheCard}
       </section>
 
       <section className="@container space-y-3">

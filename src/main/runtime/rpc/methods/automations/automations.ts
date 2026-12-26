@@ -1,5 +1,4 @@
-import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
-import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+import { mutationOwner } from './automation-mutation-owner'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
@@ -32,24 +31,9 @@ import {
   assertWslMoveAutomationRunsHere,
   withoutWslMoveHostHeldAutomations
 } from '../../../../persistence/moving-wsl-projects/quiescence/wsl-move-host-held-automations'
+import { AUTOMATION_PROMPT_CACHE_STATS_METHOD } from './automation-prompt-cache-stats'
 
 const userDataPath = (): string => getAppEnvironment().getPath('userData')
-
-function mutationOwner(
-  id: string,
-  expectedOwner: AutomationOwnerPrecondition | undefined,
-  context: RpcContext
-): AutomationOwnerPrecondition | undefined {
-  if (
-    expectedOwner ||
-    context.clientCapabilities === undefined ||
-    context.clientCapabilities.includes(AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY)
-  ) {
-    return expectedOwner
-  }
-  // Legacy clients cannot echo owner metadata, so snapshot it at the RPC boundary.
-  return context.runtime.automationOwnerPrecondition(id) ?? undefined
-}
 
 /** A session id names a chat only on its own host, so a paired client's claim names none. */
 function chatOfCaller(
@@ -68,6 +52,7 @@ function refuseFromLookAround(callerSessionId: string | undefined, context: RpcC
 }
 
 export const AUTOMATION_METHODS = [
+  AUTOMATION_PROMPT_CACHE_STATS_METHOD,
   defineMethod({
     name: 'automation.list',
     permission: 'workspace',

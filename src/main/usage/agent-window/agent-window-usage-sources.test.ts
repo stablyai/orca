@@ -1,0 +1,243 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { antigravitySessionSlotDir } from '../../antigravity/sessions/antigravity-session-store'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { readChatRecords } from './chat-records'
+import { collectAgentWindowUsage } from './agent-window-usage'
+import { sumAntigravityTranscriptUsage } from './antigravity-transcript-usage'
+import { recordChatResponseUsage, sumChatResponseUsage } from './chat-response-usage-ledger'
+
+vi.mock('./chat-records', () => ({ readChatRecords: vi.fn() }))
+vi.mock('../../orca-profiles/profile-storage-paths', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getProfileUserDataPath: vi.fn()
+}))
+
+const tempDirs: string[] = []
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+const step = (createdAt: string, tokens: Record<string, number> | null) =>
+  JSON.stringify({
+    step_index: 0,
+    source: 'MODEL',
+    type: tokens ? 'PLANNER_RESPONSE' : 'GENERIC',
+    status: 'DONE',
+    created_at: createdAt,
+    ...(tokens ? { model: 'model-a', ...tokens } : {})
+  })
+
+describe('Antigravity transcript usage', () => {
+  it('sums the model steps in the window, counting a step stamped in its first second', () => {
+    const transcript = [
+      step('2026-06-01T10:00:00Z', {
+        input_tokens: 9_000,
+        cache_read_tokens: 0,
+        output_tokens: 10
+      }),
+      step('2026-06-01T10:05:00Z', null),
+      step('2026-06-01T10:05:01Z', {
+        input_tokens: 2_000,
+        cache_read_tokens: 7_000,
+        output_tokens: 20
+      }),
+      'not json',
+      step('2026-06-01T10:06:00Z', { input_tokens: 1_000, cache_read_tokens: 9_000 }),
+      step('2026-06-01T11:00:00Z', { input_tokens: 5_000, cache_read_tokens: 0, output_tokens: 5 })
+    ].join('\n')
+    // The run started 400 ms into 10:05:01, after the step agy stamped with that second.
+    const from = Date.parse('2026-06-01T10:05:01.400Z')
+    const to = Date.parse('2026-06-01T10:30:00Z')
+    expect(sumAntigravityTranscriptUsage(transcript, from, to)).toEqual({
+      steps: 2,
+      inputTokens: 3_000,
+      cacheReadTokens: 16_000,
+      outputTokens: 20,
+      model: 'model-a'
+    })
+  })
+})
+
+describe('Antigravity chat window usage', () => {
+  it("reads the transcript agy wrote in the chat's own session slot", async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agy-window-usage-'))
+    tempDirs.push(root)
+    const dataDir = join(root, 'data')
+    vi.mocked(getProfileUserDataPath).mockReturnValue(dataDir)
+    const logs = join(
+      antigravitySessionSlotDir(dataDir, 'chat-1'),
+      'brain',
+      'conversation-1',
+      '.system_generated',
+      'logs'
+    )
+    await mkdir(logs, { recursive: true })
+    await writeFile(
+      join(logs, 'transcript.jsonl'),
+      [
+        step('2026-06-01T10:00:05Z', {
+          input_tokens: 9_000,
+          cache_read_tokens: 0,
+          output_tokens: 10
+        }),
+        step('2026-06-01T10:01:00Z', {
+          input_tokens: 1_000,
+          cache_read_tokens: 8_000,
+          output_tokens: 20
+        })
+      ].join('\n')
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only the record's id, provider, homes and chain.
+    vi.mocked(readChatRecords).mockReturnValue({
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: join(root, 'account-home') },
+        // The newest link wrote no steps, so the usage names the conversation that did.
+        providerHandleChain: [
+          { handle: { nativeId: 'conversation-1' } },
+          { handle: { nativeId: 'conversation-2' } }
+        ]
+      })
+    } as unknown as ReturnType<typeof readChatRecords>)
+
+    const result = await collectAgentWindowUsage(
+      'antigravity',
+      {
+        worktreeId: null,
+        terminalSessionId: null,
+        startedAt: Date.parse('2026-06-01T10:00:00Z'),
+        completedAt: Date.parse('2026-06-01T10:02:00Z'),
+        chatSessionId: 'chat-1'
+      },
+      { claudeUsage: null, codexUsage: null }
+    )
+    expect(result).toMatchObject({
+      status: 'known',
+      inputTokens: 10_000,
+      cacheReadTokens: 8_000,
+      outputTokens: 30,
+      providerSessionId: 'conversation-1'
+    })
+  })
+})
+
+describe('chat response usage ledger', () => {
+  it('sums only the given sessions inside the window', () => {
+    const usage = (input: number, read: number, write: number) => ({
+      inputTokens: input,
+      cacheReadInputTokens: read,
+      cacheCreationInputTokens: write,
+      outputTokens: 1
+    })
+    recordChatResponseUsage('session-a', 1_000, usage(100, 900, 50))
+    recordChatResponseUsage('session-a', 2_000, usage(10, 990, 0))
+    recordChatResponseUsage('session-b', 2_000, usage(7, 7, 7))
+    recordChatResponseUsage('session-a', 9_000, usage(5, 5, 5))
+    expect(sumChatResponseUsage(['session-a', 'session-a'], 1_000, 2_000)).toEqual({
+      responses: 2,
+      complete: true,
+      inputTokens: 110,
+      cacheReadInputTokens: 1_890,
+      cacheCreationInputTokens: 50,
+      outputTokens: 2
+    })
+    expect(sumChatResponseUsage(['session-c'], 0, 10_000).responses).toBe(0)
+  })
+
+  it('says a window is short once a session dropped a response inside it', () => {
+    const usage = {
+      inputTokens: 1,
+      cacheReadInputTokens: 1,
+      cacheCreationInputTokens: 0,
+      outputTokens: 1
+    }
+    // One more than a session keeps: the first response, at 1, is dropped.
+    for (let at = 1; at <= 4_097; at++) {
+      recordChatResponseUsage('session-long', at, usage)
+    }
+    expect(sumChatResponseUsage(['session-long'], 1, 5_000).complete).toBe(false)
+    expect(sumChatResponseUsage(['session-long'], 2, 5_000)).toMatchObject({
+      complete: true,
+      responses: 4_096
+    })
+    // A clock that stepped back: the newest loss stays the mark, not the last one dropped.
+    recordChatResponseUsage('session-back', 10_000, usage)
+    recordChatResponseUsage('session-back', 9_000, usage)
+    for (let at = 20_001; at <= 24_096; at++) {
+      recordChatResponseUsage('session-back', at, usage)
+    }
+    expect(sumChatResponseUsage(['session-back'], 9_500, 30_000).complete).toBe(false)
+  })
+})
+
+describe('Grok chat window usage', () => {
+  it('reads a session named twice in the chain once, and stops where the next run started', async () => {
+    const link = { handle: { nativeId: 'grok-session' } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
+    vi.mocked(readChatRecords).mockReturnValue({
+      getRecord: () => ({ provider: 'grok', providerHandleChain: [link, link] })
+    } as unknown as ReturnType<typeof readChatRecords>)
+    // After the ledger's start, whenever the suite runs.
+    const start = Date.parse('2099-01-01T00:00:00Z')
+    const usage = (read: number) => ({
+      inputTokens: 1_000,
+      cacheReadInputTokens: read,
+      cacheCreationInputTokens: 0,
+      outputTokens: 10
+    })
+    recordChatResponseUsage('grok-session', start + 100, usage(40_000))
+    recordChatResponseUsage('grok-session', start + 30_000, usage(45_000))
+    // The next Dispatch's first response, inside the first one's tail.
+    recordChatResponseUsage('grok-session', start + 50_000, usage(90_000))
+
+    const result = await collectAgentWindowUsage(
+      'grok',
+      {
+        worktreeId: null,
+        terminalSessionId: null,
+        startedAt: start,
+        completedAt: start + 40_000,
+        chatSessionId: 'chat-1',
+        nextStartedAt: start + 45_000
+      },
+      { claudeUsage: null, codexUsage: null }
+    )
+    expect(result).toMatchObject({ status: 'known', inputTokens: 2_000, cacheReadTokens: 85_000 })
+  })
+
+  it('names the last session that answered in the window, not a newer empty link', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
+    vi.mocked(readChatRecords).mockReturnValue({
+      getRecord: () => ({
+        provider: 'grok',
+        providerHandleChain: [
+          { handle: { nativeId: 'grok-answered' } },
+          { handle: { nativeId: 'grok-silent' } }
+        ]
+      })
+    } as unknown as ReturnType<typeof readChatRecords>)
+    const start = Date.parse('2099-02-01T00:00:00Z')
+    recordChatResponseUsage('grok-answered', start + 100, {
+      inputTokens: 1_000,
+      cacheReadInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      outputTokens: 10
+    })
+    const result = await collectAgentWindowUsage(
+      'grok',
+      {
+        worktreeId: null,
+        terminalSessionId: null,
+        startedAt: start,
+        completedAt: start + 40_000,
+        chatSessionId: 'chat-1'
+      },
+      { claudeUsage: null, codexUsage: null }
+    )
+    expect(result).toMatchObject({ status: 'known', providerSessionId: 'grok-answered' })
+  })
+})
