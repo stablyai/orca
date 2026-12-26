@@ -6,17 +6,16 @@
 import { IBufferRange, ILinkifier2 } from '../Types';
 import { getCoordsRelativeToElement } from '../input/Mouse';
 import { moveToCellSequence } from '../input/MoveToCell';
+import { withKittyCellsAsSpaces } from '../selection/KittyCellsAsSpaces';
 import { SelectionModel } from '../selection/SelectionModel';
 import { ISelectionRedrawRequestEvent, ISelectionRequestScrollLinesEvent } from '../selection/Types';
 import { ICoreBrowserService, IMouseCoordsService, IRenderService, ISelectionService } from './Services';
-import { KITTY_PLACEHOLDER } from '../../common/KittyPlaceholder';
 import { Disposable, MutableDisposable, toDisposable } from '../../common/Lifecycle';
 import * as Browser from '../../common/Platform';
 import { IDisposable } from '../../common/Types';
 import { IBuffer, IBufferLine, ICellData } from '../../common/buffer/Types';
 import { getRangeLength } from '../../common/buffer/BufferRange';
 import { CellData } from '../../common/buffer/CellData';
-import { WHITESPACE_CELL_CHAR } from '../../common/buffer/Constants';
 import { IBufferService, ICoreService, IMouseStateService, IOptionsService } from '../../common/services/Services';
 import { Emitter } from '../../common/Event';
 
@@ -43,26 +42,6 @@ const enum Constants {
 
 const NON_BREAKING_SPACE_CHAR = String.fromCharCode(160);
 const ALL_NON_BREAKING_SPACE_REGEX = new RegExp(NON_BREAKING_SPACE_CHAR, 'g');
-const KITTY_PLACEHOLDER_CHAR = String.fromCodePoint(KITTY_PLACEHOLDER);
-
-function getSelectionLine(line: IBufferLine | undefined, start = 0, end?: number): string {
-  if (!line) {
-    return '';
-  }
-  const text = line.translateToString(true, start, end);
-  if (!text.includes(KITTY_PLACEHOLDER_CHAR)) {
-    return text;
-  }
-
-  // Orca: only marks in the placeholder cell are image coordinates. The next cell may be a mark.
-  const limit = Math.min(end ?? line.length, line.getTrimmedLength());
-  let result = '';
-  for (let col = start; col < limit; col += line.getWidth(col) || 1) {
-    const chars = line.getString(col) || WHITESPACE_CELL_CHAR;
-    result += chars.startsWith(KITTY_PLACEHOLDER_CHAR) ? WHITESPACE_CELL_CHAR : chars;
-  }
-  return result;
-}
 
 /**
  * Represents a position of a word on a line.
@@ -237,7 +216,8 @@ export class SelectionService extends Disposable implements ISelectionService {
       return '';
     }
 
-    const buffer = this._bufferService.buffer;
+    // Orca: image cells copy as spaces, not as their coordinate characters.
+    const buffer = withKittyCellsAsSpaces(this._bufferService.buffer);
     const result: string[] = [];
 
     if (this._activeSelectionMode === SelectionMode.COLUMN) {
@@ -251,18 +231,18 @@ export class SelectionService extends Disposable implements ISelectionService {
       const startCol = start[0] < end[0] ? start[0] : end[0];
       const endCol = start[0] < end[0] ? end[0] : start[0];
       for (let i = start[1]; i <= end[1]; i++) {
-        const lineText = getSelectionLine(buffer.lines.get(i), startCol, endCol);
+        const lineText = buffer.translateBufferLineToString(i, true, startCol, endCol);
         result.push(lineText);
       }
     } else {
       // Get first row
       const startRowEndCol = start[1] === end[1] ? end[0] : undefined;
-      result.push(getSelectionLine(buffer.lines.get(start[1]), start[0], startRowEndCol));
+      result.push(buffer.translateBufferLineToString(start[1], true, start[0], startRowEndCol));
 
       // Get middle rows
       for (let i = start[1] + 1; i <= end[1] - 1; i++) {
         const bufferLine = buffer.lines.get(i);
-        const lineText = getSelectionLine(bufferLine);
+        const lineText = buffer.translateBufferLineToString(i, true);
         if (bufferLine?.isWrapped) {
           result[result.length - 1] += lineText;
         } else {
@@ -273,7 +253,7 @@ export class SelectionService extends Disposable implements ISelectionService {
       // Get final row
       if (start[1] !== end[1]) {
         const bufferLine = buffer.lines.get(end[1]);
-        const lineText = getSelectionLine(bufferLine, 0, end[0]);
+        const lineText = buffer.translateBufferLineToString(end[1], true, 0, end[0]);
         if (bufferLine && bufferLine!.isWrapped) {
           result[result.length - 1] += lineText;
         } else {
