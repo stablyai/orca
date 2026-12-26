@@ -1,5 +1,6 @@
 import { normalizeAgentSessionConversationName } from '../conversation-naming/agent-session-conversation-name'
 import { defaultAgentChatLabel } from '../conversation-naming/agent-session-chat-label'
+import { consumeContinuationContext } from '../view/messages/antigravity-orca-context-blocks'
 
 export const CONTINUE_OPENING = 'Continue work from the prior Orca session using the context below.'
 export const NEXT_MESSAGE_OPENING =
@@ -34,7 +35,13 @@ export function readAgentSessionContinuationSourceTitle(prompt: string): string 
     : null
   // A source chat handed off before it was named carries the opening line's seed as its title; that
   // is no name, so a later hand-off must seed from its own prompt rather than repeat the boilerplate.
-  return title && title !== defaultAgentChatLabel(agent) && title !== OPENING_NAME_SEED
-    ? title
-    : null
+  if (title && title !== defaultAgentChatLabel(agent) && title !== OPENING_NAME_SEED) {
+    return title
+  }
+  if (lines[0] !== NEXT_MESSAGE_OPENING) {
+    return null
+  }
+  // The next-message block is prepended to the user's own message; that message names the session.
+  const end = consumeContinuationContext(prompt, 0, prompt.length)
+  return end === -1 ? null : normalizeAgentSessionConversationName(prompt.slice(end))
 }
