@@ -54,28 +54,31 @@ export function removeFailedGitHubBodyHtml<T>(
       return true
     }
     const path = error.path
-    if (
-      !Array.isArray(path) ||
-      path[0] !== 'repository' ||
-      (path[1] !== 'issue' && path[1] !== 'pullRequest') ||
-      path.at(-1) !== 'bodyHTML'
-    ) {
+    if (!Array.isArray(path) || path.at(-1) !== 'bodyHTML') {
       return true
     }
+    const isRepoItem =
+      path[0] === 'repository' && (path[1] === 'issue' || path[1] === 'pullRequest')
     const owned =
-      path.length === 3 ||
-      (path.length === 6 &&
-        (path[2] === 'comments' || (path[1] === 'pullRequest' && path[2] === 'reviews')) &&
-        path[3] === 'nodes' &&
-        isIndex(path[4])) ||
-      (path.length === 9 &&
-        path[1] === 'pullRequest' &&
-        path[2] === 'reviewThreads' &&
-        path[3] === 'nodes' &&
-        isIndex(path[4]) &&
-        path[5] === 'comments' &&
-        path[6] === 'nodes' &&
-        isIndex(path[7]))
+      (path.length === 5 &&
+        path[0] === 'node' &&
+        path[1] === 'comments' &&
+        path[2] === 'nodes' &&
+        isIndex(path[3])) ||
+      (isRepoItem &&
+        (path.length === 3 ||
+          (path.length === 6 &&
+            (path[2] === 'comments' || (path[1] === 'pullRequest' && path[2] === 'reviews')) &&
+            path[3] === 'nodes' &&
+            isIndex(path[4])) ||
+          (path.length === 9 &&
+            path[1] === 'pullRequest' &&
+            path[2] === 'reviewThreads' &&
+            path[3] === 'nodes' &&
+            isIndex(path[4]) &&
+            path[5] === 'comments' &&
+            path[6] === 'nodes' &&
+            isIndex(path[7]))))
     if (!owned) {
       return true
     }

@@ -143,3 +143,74 @@ it('carries the comments it read only when a whole source is missing', async () 
   expect(missingPage).toBeInstanceOf(Error)
   expect(missingPage).not.toBeInstanceOf(PartialPRCommentsError)
 })
+
+it('falls back to Markdown body on paginated review thread replies only when bodyHTML fails beside a string body', async () => {
+  const paginatedThread = {
+    ...reviewThread,
+    comments: {
+      ...reviewThread.comments,
+      pageInfo: { hasNextPage: true, endCursor: 'cursor-1' }
+    }
+  }
+  const mockReplyPage = (body: string | null, path: (string | number)[]) => {
+    vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
+      if (args.includes('threadId=thread-1')) {
+        throw Object.assign(new Error('gh: partial answer'), {
+          stdout: JSON.stringify({
+            data: {
+              node: {
+                ...reviewThread,
+                comments: {
+                  nodes: [
+                    {
+                      id: 'comment-2',
+                      databaseId: 2,
+                      author: null,
+                      body,
+                      bodyHTML: null,
+                      createdAt,
+                      url,
+                      path: 'src/a.ts'
+                    }
+                  ],
+                  pageInfo
+                }
+              }
+            },
+            errors: [{ path }]
+          }),
+          stderr: ''
+        })
+      }
+      return {
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              pullRequest: {
+                ...pullRequest,
+                reviewThreads: { nodes: [paginatedThread], pageInfo }
+              }
+            }
+          }
+        }),
+        stderr: ''
+      }
+    })
+  }
+
+  mockReplyPage('Follow-up reply', ['node', 'comments', 'nodes', 0, 'bodyHTML'])
+  expect(await getPRComments('/repo', 3)).toMatchObject([
+    { id: 1, threadId: 'thread-1', body: 'Rename this' },
+    { id: 2, threadId: 'thread-1', body: 'Follow-up reply' }
+  ])
+
+  const incompleteReplies = {
+    message: 'GitHub conversation pagination failed',
+    cause: expect.objectContaining({ message: 'Incomplete GitHub review thread replies' })
+  }
+  mockReplyPage(null, ['node', 'comments', 'nodes', 0, 'bodyHTML'])
+  await expect(getPRComments('/repo', 3)).rejects.toMatchObject(incompleteReplies)
+
+  mockReplyPage('Follow-up reply', ['node', 'comments', 'nodes', 0, 'author'])
+  await expect(getPRComments('/repo', 3)).rejects.toMatchObject(incompleteReplies)
+})
