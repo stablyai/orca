@@ -230,6 +230,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
 
   return {
     channel: {
+      getWorkerCaller: options.getWorkerCaller,
       claim(data) {
         if (viewState.claim(data)) {
           return true
@@ -308,9 +309,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
         post(pluginRequest(requestId, EDITOR_METHODS.flush))
       })
     },
-    currentText() {
-      return frameText ?? options.getDocument().text
-    },
+    currentText: () => frameText ?? options.getDocument().text,
     reset() {
       // Why apply, not drop: a view switch unmounts the frame, and a held edit is the newest content.
       if (heldEdit !== null) {

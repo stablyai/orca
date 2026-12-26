@@ -28,6 +28,9 @@ import {
   usePluginEditorCaptureReport,
   usePluginEditorCaptureView
 } from './plugin-editor-capture-status'
+import { useAppStore } from '@/store'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { pluginEditorDocumentId, pluginEditorWorkerDocument } from './plugin-editor-worker-document'
 import { createCustomEditorHost } from './plugin-custom-editor-host'
 import type {
   CustomEditorBinaryDocument,
@@ -41,8 +44,7 @@ import {
 
 type PluginCustomEditorFrameProps = {
   editor: ActivePluginCustomEditor
-  /** The tab's file id; every save of it first flushes this frame. */
-  fileId?: string
+  file: OpenFile
   /** Pane-scoped key for the view the editor posts, so it reopens where the person left it. */
   viewStateKey: string
   /** Pins the view while this tab stays open, as Monaco's view state is. */
@@ -69,7 +71,7 @@ function FrameMessage({ children }: { children: React.ReactNode }): React.JSX.El
 /** A plugin's sandboxed editor for the open file. It only exchanges the document with this tab. */
 export default function PluginCustomEditorFrame({
   editor,
-  fileId,
+  file,
   viewStateKey,
   viewStateOwner,
   content,
@@ -81,6 +83,7 @@ export default function PluginCustomEditorFrame({
   onBytesChange
 }: PluginCustomEditorFrameProps): React.JSX.Element {
   const t = useTranslate()
+  const fileId = file.id
   const [refusal, setRefusal] = useState<CustomEditorEditRefusal | null>(null)
   const [saveBlocked, setSaveBlocked] = useState(false)
   const frameRef = useRef<PluginFrameElement | null>(null)
@@ -88,8 +91,11 @@ export default function PluginCustomEditorFrame({
   const [frameName] = useState(
     () => `${PLUGIN_PANEL_FRAME_NAME_PREFIX}editor:${createBrowserUuid()}`
   )
+  const { tabId } = viewStateOwner
+  const documentId = useMemo(() => pluginEditorDocumentId(tabId), [tabId])
   // Why refs: the host is built once per frame; props change on every keystroke.
   const latestRef = useRef({
+    file,
     content,
     readOnly,
     viewStateKey,
@@ -102,6 +108,7 @@ export default function PluginCustomEditorFrame({
   })
   useLayoutEffect(() => {
     latestRef.current = {
+      file,
       content,
       readOnly,
       viewStateKey,
@@ -129,6 +136,10 @@ export default function PluginCustomEditorFrame({
 
   const host = useMemo(() => {
     const created = createCustomEditorHost({
+      getWorkerCaller: () => ({
+        documentId,
+        document: pluginEditorWorkerDocument(useAppStore.getState(), latestRef.current.file)
+      }),
       getFrameWindow: () => pluginFrameWindowOf(frameRef.current),
       getDocument: () => ({
         text: latestRef.current.content,
@@ -177,7 +188,7 @@ export default function PluginCustomEditorFrame({
       }
     })
     return created
-  }, [isBinary])
+  }, [isBinary, documentId])
 
   const entry = useCustomEditorReloadFlush(liveEntry, host.flush)
   const { captureLoad, captureSize } = usePluginEditorCaptureView(fileId)

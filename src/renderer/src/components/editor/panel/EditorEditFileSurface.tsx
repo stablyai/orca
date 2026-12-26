@@ -310,7 +310,7 @@ export function EditorEditFileSurface({
     <PluginCustomEditorFrame
       key={`${viewStateScopeId}\u0000${activeFile.id}\u0000${customEditor.key}`}
       editor={customEditor}
-      fileId={activeFile.id}
+      file={activeFile}
       viewStateKey={`${editorViewStateKey}:plugin-editor:${customEditor.key}`}
       viewStateOwner={viewStateOwner}
       content={currentContent}
