@@ -5,6 +5,8 @@ import type { PtyTransport } from '../../pty-transport-types'
 import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useManagedPairingRefusal } from './use-managed-pairing-refused'
 import { CalmRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
+// Not lazy: Orca Web would load it from the server that just went down.
+import { RemoteServerOutageNotice } from '../../recovery/server-outage/RemoteServerOutageNotice'
 import { useRetryingServerOutage } from '../../recovery/server-outage/remote-server-outage'
 import { useWorkspaceRuntimeEnvironmentId } from '../../../../../lib/workspace/ownership/workspace-runtime-environment'
 import {
@@ -13,6 +15,8 @@ import {
 } from '../../recovery/server-outage/remote-server-notice-claims'
 import { useRelayedHostPairing } from '../../recovery/wsl/use-relayed-host-pairing'
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
+import { WslHostStartingCard } from '../../recovery/wsl/WslHostStartingCard'
+import { useWslHostStartingPanes } from '../../recovery/wsl/use-wsl-host-starting-panes'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import {
   selectWslHostWait,
@@ -26,11 +30,6 @@ import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-r
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
 
-const RemoteServerOutageNotice = lazy(() =>
-  import('../../recovery/server-outage/RemoteServerOutageNotice').then((module) => ({
-    default: module.RemoteServerOutageNotice
-  }))
-)
 const WslHostStoppedCard = lazy(() =>
   import('../../recovery/wsl/WslHostStoppedCard').then((module) => ({
     default: module.WslHostStoppedCard
@@ -142,6 +141,8 @@ export function TerminalPaneRecoveryPortals({
     paneTransportsRef,
     clearHostRefusalErrors
   )
+  // After the retry above: it reopens the panes this then waits for.
+  const isStartingPane = useWslHostStartingPanes(ownerWslHost, controller)
   const isolated = controller.isolatedPaneKey !== null
   // Why: a pane waiting for SSH sign-in says so itself; "reconnecting" over it would be false.
   const awaitingSignInHere = managedPanes.some(
@@ -156,6 +157,7 @@ export function TerminalPaneRecoveryPortals({
     !wslHostUnavailable &&
     // Why: "retrying automatically" would be false; each pane offers Start instead.
     stoppedWslDistro === null &&
+    !managedPanes.some((pane) => isStartingPane(pane.id)) &&
     distroToSetAside === undefined &&
     pairingRefusedEnvironmentId === null
   const serverDown = useRetryingServerOutage(ownerEnvironmentId)
@@ -183,13 +185,11 @@ export function TerminalPaneRecoveryPortals({
   return (
     <>
       {noticeEnvironmentId ? (
-        <Suspense fallback={null}>
-          <RemoteServerOutageNotice
-            key={noticeEnvironmentId}
-            environmentId={noticeEnvironmentId}
-            reveal={noticeReveal}
-          />
-        </Suspense>
+        <RemoteServerOutageNotice
+          key={noticeEnvironmentId}
+          environmentId={noticeEnvironmentId}
+          reveal={noticeReveal}
+        />
       ) : null}
       {managedPanes.map((pane) => {
         const recoveryState = ptyRecoveryStatesByPaneId[pane.id]
@@ -220,11 +220,30 @@ export function TerminalPaneRecoveryPortals({
               <WslHostStoppedCard
                 environmentId={ownerEnvironmentId}
                 distro={stoppedWslDistro}
+                // The button goes at once, so the terminal takes the focus now, never later from elsewhere.
+                onStart={() => pane.terminal.focus()}
                 onStarted={onReconnect}
               />
             </Suspense>,
             pane.container,
             `wsl-host-stopped-${pane.id}`
+          )
+        }
+        if (
+          ownerWslHost &&
+          isStartingPane(pane.id) &&
+          paneShowsWslHostStoppedCard({
+            wslHostUnavailable: wslHostUnavailable !== null,
+            stoppedWslDistro: ownerWslHost.distro,
+            ownerEnvironmentId,
+            paneEnvironmentId
+          })
+        ) {
+          return createPortal(
+            // Why not lazy: while its chunk loads, the pane would look ready.
+            <WslHostStartingCard distro={ownerWslHost.distro} />,
+            pane.container,
+            `wsl-host-starting-${pane.id}`
           )
         }
         if (

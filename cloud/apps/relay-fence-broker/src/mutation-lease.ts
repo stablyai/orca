@@ -44,9 +44,7 @@ export class GoogleStorageMutationLease {
   ): Promise<MutationLease> {
     const token = await metadataAccessToken(this.fetcher)
     const existing = await this.read(token)
-    const requestDigest = createHash('sha256')
-      .update(JSON.stringify(request))
-      .digest('hex')
+    const requestDigest = createHash('sha256').update(JSON.stringify(request)).digest('hex')
     const exactTakeover =
       existing &&
       expectedExisting?.generation === existing.metadata.generation &&
@@ -84,7 +82,9 @@ export class GoogleStorageMutationLease {
     if (response.status === 412) {
       throw new MutationLeaseConflict('relay mutation lease changed concurrently')
     }
-    if (!response.ok) throw new Error(`mutation lease acquisition failed: ${response.status}`)
+    if (!response.ok) {
+      throw new Error(`mutation lease acquisition failed: ${response.status}`)
+    }
     const metadata = (await response.json()) as Partial<ObjectMetadata>
     if (!/^[1-9][0-9]{0,30}$/.test(metadata.generation ?? '')) {
       throw new Error('mutation lease has no valid generation')
@@ -112,7 +112,9 @@ export class GoogleStorageMutationLease {
     const metadataResponse = await this.fetcher(this.metadataUrl(), {
       headers: { Authorization: `Bearer ${token}` }
     })
-    if (metadataResponse.status === 404) return null
+    if (metadataResponse.status === 404) {
+      return null
+    }
     if (!metadataResponse.ok) {
       throw new Error(`mutation lease inspection failed: ${metadataResponse.status}`)
     }

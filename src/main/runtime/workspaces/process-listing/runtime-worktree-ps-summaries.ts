@@ -15,7 +15,7 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { botOwnerOf } from '../../../bots/bot-workspace-place'
+import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'

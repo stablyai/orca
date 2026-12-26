@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../agent-hook-server'
-import { refusesPaneResume } from '../../pane-agent-identity'
+import { refusesPaneResume } from '../../panes/pane-agent-identity'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { agentHookRuntimeDeps } from '../../../runtime/agent-hook-runtime-deps'
 import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
@@ -18,7 +18,7 @@ const shutdownState = vi.hoisted(() => ({
   hostShuttingDown: false,
   systemSessionEnding: false
 }))
-vi.mock('../../../../../shared/agent-status/process/agent-process-presence-probe', () => ({
+vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: probe
 }))
 vi.mock('../../../../startup/quit/host-shutdown-state', () => ({
@@ -37,14 +37,10 @@ class PaneRuntime extends OrcaRuntimeService {
       checkHookAgentPresence: deps.checkHookAgentPresence,
       retireAgentHookCompatibilityAuthority: deps.retireAgentHookCompatibilityAuthority
     })
-  }
-
-  protected override collectAgentStatusPaneKeysForPty(): Set<string> {
-    return new Set([PANE])
-  }
-
-  protected override retirePtyAgentLaunchAuthority(_ptyId: string, confirmedExit?: boolean): void {
-    this.retireAgentHookCompatibilityAuthorityFn?.(PANE, { confirmedExit })
+    Object.assign(this.parts.records, { collectAgentStatusPaneKeysForPty: () => new Set([PANE]) })
+    this.parts.orchestration.retirePtyAgentLaunchAuthority = (_ptyId, confirmedExit) => {
+      deps.retireAgentHookCompatibilityAuthority(PANE, { confirmedExit })
+    }
   }
 }
 

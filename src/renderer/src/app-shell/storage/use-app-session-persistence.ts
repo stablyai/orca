@@ -1,5 +1,6 @@
 import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
 import { registerSessionWriteBaselineRunner } from '../../lib/workspace/persistence/window-layout-copy-state'
+import { registerSessionWriteFlush } from '../../lib/workspace/persistence/open-draft-save'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
 import { dropDepartedWslMovedFolderChats } from '../../store/repos/wsl-moved-folder-chat-departure'
@@ -9,8 +10,8 @@ import {
   wslMovedFoldersUnsavedOnHost
 } from '../../store/repos/wsl-moved-local-session-rows'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
-import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
-import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
+import { createWindowOwnershipMoveInRehydrator } from '@/app-shell/window-ownership/window-ownership-move-in-rehydrator'
+import { installWindowOwnershipReleaseListener } from '@/app-shell/window-ownership/window-ownership-release-listener'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
   isIntentionalAppRestartInProgress,
@@ -95,6 +96,7 @@ export function useAppSessionPersistence(): void {
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
       onReady: (controls) => {
         flushPendingSessionWrite = controls.flushNow
+        registerSessionWriteFlush(controls.flushNowOrThrow)
         resumeAfterHold = controls.resumeAfterHold
         runHydration = controls.runHydration
         registerSessionWriteBaselineRunner({

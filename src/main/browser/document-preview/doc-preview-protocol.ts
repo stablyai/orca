@@ -66,12 +66,7 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
     ])
   const grant = getDocPreviewGrant(target.grantId)
   if (!grant) {
-    // Keep missing and revoked grants indistinguishable; tell the shell to replace the error body.
-    publishDocPreviewFailure({
-      grantId: target.grantId,
-      relativePath: target.relativePath,
-      reason: 'unreadable'
-    })
+    // Keep missing and revoked grants indistinguishable; neither has a live preview to notify.
     return notFound('Not found')
   }
   const relativePath = target.relativePath || grant.entryRelativePath
