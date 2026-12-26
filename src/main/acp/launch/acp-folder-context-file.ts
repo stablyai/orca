@@ -120,11 +120,13 @@ export async function folderContextFileHasOrcaText(
   agentName: string
 ): Promise<boolean> {
   const target = join(await realpath(cwd).catch(() => cwd), path)
-  const file = await readContextFile(target, PRIVATE_MODE).catch(() => undefined)
-  return (
-    file !== undefined &&
-    (file.text.startsWith(header(agentName)) || orcaBlockRange(file.text) !== null)
-  )
+  // A non-fatal decode: the ASCII markers stay readable even when the user's text is not UTF-8.
+  const raw = await readFile(target, 'utf-8').catch(() => undefined)
+  if (raw === undefined) {
+    return false
+  }
+  const text = raw.startsWith('\uFEFF') ? raw.slice(1) : raw
+  return text.startsWith(header(agentName)) || orcaBlockRange(text) !== null
 }
 
 async function readContextFile(target: string, mode: number): Promise<ContextFile | undefined> {
