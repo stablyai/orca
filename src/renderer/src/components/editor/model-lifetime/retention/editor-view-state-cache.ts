@@ -152,6 +152,10 @@ export const scrollTopCache = new EditorViewStateCache<number>()
 // Keep cursor/selection changes outside Zustand for the same no-rerender reason.
 export const editorSelectionCache = new EditorViewStateCache<readonly ISelection[]>()
 
+// ProseMirror document offsets, which Monaco's line-and-column selections cannot hold.
+export type RichMarkdownSelection = { anchor: number; head: number; text: string }
+export const richMarkdownSelectionCache = new EditorViewStateCache<RichMarkdownSelection>()
+
 // Store pdf.js user-space locations; pixel offsets drift when pane width/zoom rebuilds page layout.
 export type PdfViewPosition = { pageNumber: number; top: number; left: number }
 export const pdfViewPositionCache = new EditorViewStateCache<PdfViewPosition>()
