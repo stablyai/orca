@@ -4,6 +4,8 @@ import type {
 } from '../../../shared/agent-session/failures/agent-session-availability'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
+import { AgentModelCatalogProbeError } from './agent-model-catalog-probe-runner'
+import { providerExecutableMissing } from '../../provider-process/provider-executable-missing'
 import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 // Probes and Command lookups establish chat unavailability; live listings cannot replace it.
@@ -22,9 +24,20 @@ export function agentModelCatalogCommandRefusal(error: unknown): AgentSessionUna
 export function agentModelCatalogProbeUnavailability(
   error: unknown
 ): AgentSessionUnavailable | null {
-  return error instanceof AgentModelCatalogUnavailableError
-    ? error.unavailable
-    : agentModelCatalogCommandRefusal(error)
+  if (error instanceof AgentModelCatalogUnavailableError) {
+    return error.unavailable
+  }
+  const refusal = agentModelCatalogCommandRefusal(error)
+  if (refusal) {
+    return refusal
+  }
+  if (
+    providerExecutableMissing(error) ||
+    (error instanceof AgentModelCatalogProbeError && error.executableMissing)
+  ) {
+    return { reason: 'cliMissing' }
+  }
+  return null
 }
 
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
