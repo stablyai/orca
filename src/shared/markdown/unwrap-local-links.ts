@@ -11,7 +11,8 @@ const FILE_SCHEME_RE = /^(?:file:(?:\/\/(?:localhost)?)?|sandbox:(?:\/\/)?(?=\/(
 const WINDOWS_DRIVE_PREFIX_RE = /^\/([A-Za-z]:(?:\/|$))/
 const FILE_AUTOLINK_RE = /<((?:file:\/\/|sandbox:(?:\/\/)?\/(?!\/))[^\s<>]+)>/gi
 const LITERAL_FILE_AUTOLINK_RE = /<((?:file:|sandbox:(?:\/\/)?\/(?!\/))[^\s<>]+)>/gi
-const LOCAL_URI_LABEL_RE = /^(\s*)((?:file:|sandbox:(?:\/\/)?\/(?!\/))[^\s<>\uE000]+)/i
+const LOCAL_URI_LABEL_RE =
+  /^(\s*)((?:file:(?=[^\s<>\uE000])|sandbox:(?:\/\/)?\/(?![/\s<>\uE000]))[^<>\uE000]*)/i
 const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
 
 function stripQueryAndHash(value: string): string {
@@ -113,10 +114,10 @@ function unwrapFileAutolinks(text: string, literal: boolean): string {
 }
 
 function maskLocalLabel(label: string): string {
-  return label.replace(
-    LOCAL_URI_LABEL_RE,
-    (_, space: string, uri: string) => space + fileNameFromTarget(uri)
-  )
+  return label.replace(LOCAL_URI_LABEL_RE, (_, space: string, rawUri: string) => {
+    const uri = rawUri.trimEnd()
+    return space + fileNameFromTarget(uri) + rawUri.slice(uri.length)
+  })
 }
 
 // The depth fallback only sees destinations. Mask paired URI prefixes before
@@ -126,14 +127,17 @@ function maskOuterLabels(text: string): string {
   for (const { index, destStart } of balancedOpenings(text)) {
     ends.set(index, destStart - 2)
   }
-  return text.replace(/\[\s*(?:file:|sandbox:)[^\s<>\uE000]*/gi, (raw, index: number) => {
-    const end = ends.get(index)
-    if (end === undefined) {
-      return raw
+  return text.replace(
+    /\[\s*(?:file:(?=[^\s<>\uE000])|sandbox:(?:\/\/)?\/(?![/\s<>\uE000]))[^[\]<>\uE000]*/gi,
+    (raw, index: number) => {
+      const end = ends.get(index)
+      if (end === undefined) {
+        return raw
+      }
+      const length = end - index
+      return `[${maskLocalLabel(raw.slice(1, length))}${raw.slice(length)}`
     }
-    const length = end - index
-    return `[${maskLocalLabel(raw.slice(1, length))}${raw.slice(length)}`
-  })
+  )
 }
 
 function unwrapOutsideFences(segment: string, literal: boolean): string {

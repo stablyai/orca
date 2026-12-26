@@ -94,6 +94,9 @@ const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 export const isLarkCardContentRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230099
 
+export const isLarkMessageTypeRefusal = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === 230054
+
 const isLarkMessageRecalled = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230011
 
@@ -114,7 +117,8 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus >= 400 &&
   error.httpStatus < 500 &&
   error.httpStatus !== 401 &&
-  !isLarkCardContentRefusal(error)
+  !isLarkCardContentRefusal(error) &&
+  !isLarkMessageTypeRefusal(error)
 
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
 export async function replyPreferringThread<T>(

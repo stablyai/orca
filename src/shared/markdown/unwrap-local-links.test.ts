@@ -144,7 +144,9 @@ describe('unwrapLocalLinks', () => {
     expect(result).not.toContain('/private/')
     const remaining = result.split('order')[0]!.split('[').length - 1
     expect(remaining).toBeGreaterThan(0)
-    expect(result.endsWith(`order${']'.repeat(remaining)} ${copy}`)).toBe(true)
+    expect(result).toBe(
+      `${'[ref '.repeat(remaining)}${'ref '.repeat(400 - remaining)}order${']'.repeat(remaining)} ${copy}`
+    )
   })
 
   it('masks relative file URI labels but keeps the literal ID and adjacent code', () => {
@@ -202,6 +204,29 @@ describe('unwrapLocalLinks', () => {
     expect(result).not.toContain('/tmp/')
     expect(result).toContain('order')
     expect(result.endsWith('](001234)')).toBe(true)
+  })
+
+  it('masks spaced file: and sandbox:/ URI labels without leaving directory segments', () => {
+    const nest = `${'[ref '.repeat(400)}order${'](/tmp/x)'.repeat(400)}`
+    expect(
+      unwrapLocalLinks(
+        '[file:///Users/alice/My Documents/report.pdf](001234) [sandbox:/Users/alice/My Docs/a.pdf](https://example.com)',
+        'literal'
+      )
+    ).toBe('[report.pdf](001234) [a.pdf](https://example.com)')
+    expect(
+      unwrapLocalLinks(
+        '[file:///Users/alice/My Documents/my report.pdf#L2 `ID`](001234)',
+        'literal'
+      )
+    ).toBe('[my report.pdf `ID`](001234)')
+    const nested = unwrapLocalLinks(
+      `[file:///Users/alice/My Documents/report.pdf ${nest}](001234)`,
+      'literal'
+    )
+    expect(nested).not.toContain('My Documents')
+    expect(nested.startsWith('[report.pdf ')).toBe(true)
+    expect(nested.endsWith('](001234)')).toBe(true)
   })
 
   it('keeps links inside fenced code blocks and inline code spans untouched', () => {

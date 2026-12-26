@@ -151,6 +151,29 @@ describe('an answer whose words Lark refuses', () => {
     }
   )
 
+  it('falls back to a plain notice when interactive cards are disallowed (230054)', async () => {
+    owe('private words', 'om_copy', true)
+    const sender = run({
+      refuses: ({ body }) => body.includes('private words') || body.includes('"interactive"'),
+      refusal: (body) =>
+        Response.json(
+          {
+            code: body.includes('"interactive"') ? 230054 : 230022,
+            msg: body.includes('"interactive"') ? 'message type not allowed' : 'blocked'
+          },
+          { status: 400 }
+        )
+    })
+    await sender.drain()
+    expect(sender.posts).toHaveLength(3)
+    const sent = replies()
+    expect(sent.map((op) => op.msgType)).toEqual(['text'])
+    const postedText: unknown = JSON.parse(sent[0]!.content!).text
+    expect(typeof postedText === 'string' && postedText.length > 0).toBe(true)
+    expect(postedText).not.toContain('private words')
+    expect(rows).toEqual([])
+  })
+
   it('keeps a blocked plain message owed without retrying its words outside the thread', async () => {
     owe('Copy **004**', 'om_copy', true)
     const blocked = run({ refuses: ({ path }) => path.includes('/im/') })

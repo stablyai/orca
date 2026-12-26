@@ -7,6 +7,7 @@ import {
   deliverLarkCard,
   deliverLarkMessage,
   isLarkCardContentRefusal,
+  isLarkMessageTypeRefusal,
   isLarkTextRefusal,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
@@ -102,7 +103,21 @@ export async function deliverLarkAnswer(
       cannotSendPlain ? words.plainAnswerUnavailable : fillLarkWords(words.refusedAnswer, { app })
     )
     const lineOptions = { ...textOptions, updateStatusCard: undefined }
-    await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
+    try {
+      await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
+    } catch (error) {
+      if (!options.plain || !isLarkMessageTypeRefusal(error)) {
+        throw error
+      }
+      // Some destinations forbid interactive cards (230054); deliver the short notice as text instead.
+      await deliverLarkMessage(
+        client,
+        target,
+        'text',
+        { text: line.content },
+        { ...lineOptions, uuid: larkActionUuid(lineOptions.uuid, 'notice') }
+      )
+    }
   } else if (sent.fileKey) {
     const content = { file_key: sent.fileKey }
     await deliverLarkMessage(client, target, 'file', content, partOptions('file'))
