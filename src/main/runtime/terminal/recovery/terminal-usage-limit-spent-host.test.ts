@@ -416,21 +416,35 @@ describe('terminal limit when host is already on a spent account', () => {
   })
 })
 
-it('keeps the opened turn after a foreign stop and consumes its own end once', async () => {
-  const g = await createClaudeHookGate([PANE], { processless: true })
-  try {
-    await g.triggerQuotaOnA(PANE)
-    await g.followupAndAccept(PANE)
-    const expired = 'Login expired · Please run /login'
-    await g.stopAuth(PANE, expired, { oldProcess: true, promptId: '' })
-    expect(g.moves).toEqual(['1:acc-b'])
-    await g.stopAuth(PANE, expired)
-    await g.stopAuth(PANE, expired)
-    expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
-  } finally {
-    g.cleanup()
+it.each(['stop', 'tool work'])(
+  'keeps the opened turn after foreign %s and consumes its own end once',
+  async (event) => {
+    const g = await createClaudeHookGate([PANE], { processless: true })
+    try {
+      await g.triggerQuotaOnA(PANE)
+      await g.followupAndAccept(PANE)
+      const expired = 'Login expired · Please run /login'
+      const foreign = { oldProcess: true, promptId: '' }
+      if (event === 'stop') {
+        await g.stopAuth(PANE, expired, foreign)
+      } else {
+        for (const hook_event_name of ['PreToolUse', 'PostToolUse']) {
+          await g.post(
+            PANE,
+            { hook_event_name, tool_name: 'Read', tool_input: {}, tool_use_id: 'late' },
+            foreign
+          )
+        }
+      }
+      expect(g.moves).toEqual(['1:acc-b'])
+      await g.stopAuth(PANE, expired)
+      await g.stopAuth(PANE, expired)
+      expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+    } finally {
+      g.cleanup()
+    }
   }
-})
+)
 
 it.each(['normal end', 'new prompt', 'retired launch', 'restart'])(
   'drops a pending continuation on %s before a late sign-out',

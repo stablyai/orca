@@ -62,7 +62,8 @@ export function trackTerminalWorkingTurn(
     if (previousStop?.resolvedAccount) {
       previousStop.opening ??= opening
     }
-    if (pending?.provider === 'claude' && opening) {
+    // Late work of the replaced process neither opens nor cancels the resumed launch's turn.
+    if (pending?.provider === 'claude' && opening?.launchToken === pending.launchToken && opening) {
       pending.opening ??= opening
       if (!matchesClaudeOpening(pending, row)) {
         pendingByPane.delete(paneIdentityKey(change.paneKey))
