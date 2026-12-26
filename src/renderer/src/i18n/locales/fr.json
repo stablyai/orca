@@ -28073,6 +28073,11 @@
     }
   },
   "sourceControl": {
+    "fileMenu": {
+      "stageChanges": "Stager les modifications",
+      "unstageChanges": "Déstager les modifications",
+      "discardChanges": "Abandonner les modifications"
+    },
     "multiRepo": {
       "heading": "Dépôts de l’espace de travail ({{count}})",
       "clean": "Copie de travail propre",
