@@ -20,6 +20,7 @@ export function isStartRetryable(
 ): boolean {
   const state = useAppStore.getState()
   const startup = session.paneStartup
+  const queued = state.pendingStartupByTabId[session.deps.tabId]
   return (
     isWslLoginCheckTimeout(message) &&
     !session.runtimeEnvironmentId &&
@@ -29,8 +30,8 @@ export function isStartRetryable(
     startup?.telemetry?.request_kind !== 'resume' &&
     !startup?.resumeProviderSession &&
     !findColdRestoreResumeSource(session, state) &&
-    // Without its own startup the pane must not run one the tab still queues for a closed pane.
-    (startup !== null || !state.pendingStartupByTabId[session.deps.tabId])
+    // A remount runs what the tab still queues, which may be a closed pane's.
+    (queued === undefined || queued === startup)
   )
 }
 

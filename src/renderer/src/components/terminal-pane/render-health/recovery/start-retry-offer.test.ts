@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import { RECOVERY_WINDOW_MS } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 import { isStartRetryOffered } from './manual-recovery-offer'
 import {
   captureTerminalPaneRecoveryGeneration,
@@ -115,13 +116,14 @@ it('leaves the capped tab to the Reconnect banner and its timer', async () => {
   await failStart()
   expect(vi.getTimerCount()).toBe(1)
   expect(isStartRetryOffered(TAB)).toBe(false)
+  // The timer's own request is declined for good, with the banner still up.
+  await vi.advanceTimersByTimeAsync(RECOVERY_WINDOW_MS)
+  expect(vi.getTimerCount()).toBe(0)
+  expect(isStartRetryOffered(TAB)).toBe(false)
 })
 
-it('withdraws Retry when recovery finds another way on later', async () => {
-  await failStart()
-  await failStart()
-  expect(isStartRetryOffered(TAB)).toBe(true)
-  // Another reason inside the cooldown: recovery schedules a remount of the tab.
+/** Another reason inside the cooldown: recovery schedules a remount of the tab. */
+async function scheduleOtherRemount(): Promise<void> {
   await requestTerminalPaneRecovery({
     tabId: TAB,
     ptyId: null,
@@ -130,5 +132,20 @@ it('withdraws Retry when recovery finds another way on later', async () => {
     terminalRecoveryInstanceId: pane.id
   })
   expect(vi.getTimerCount()).toBe(1)
+}
+
+it('withdraws Retry when recovery finds another way on later', async () => {
+  await failStart()
+  await failStart()
+  expect(isStartRetryOffered(TAB)).toBe(true)
+  await scheduleOtherRemount()
+  expect(isStartRetryOffered(TAB)).toBe(false)
+})
+
+it('offers no Retry on giving up while another remount is already scheduled', async () => {
+  await failStart()
+  settleTerminalPaneRecovery(TAB, captureTerminalPaneRecoveryGeneration(TAB), 'failed')
+  await scheduleOtherRemount()
+  await failStart()
   expect(isStartRetryOffered(TAB)).toBe(false)
 })
