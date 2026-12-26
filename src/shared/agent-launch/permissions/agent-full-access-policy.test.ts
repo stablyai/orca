@@ -211,6 +211,26 @@ describe('withoutFullAccessCommand', () => {
       "codex -c 'sandbox_mode=read-only' resume abc",
       "codex -c 'sandbox_mode=read-only' resume abc"
     ],
+    [
+      'codex',
+      'codex --config=sandbox_mode=workspace-write resume abc',
+      'codex --config=sandbox_mode=workspace-write resume abc'
+    ],
+    [
+      'codex',
+      'codex -c=sandbox_mode=workspace-write resume abc',
+      'codex -c=sandbox_mode=workspace-write resume abc'
+    ],
+    [
+      'codex',
+      'codex fork abc -csandbox_mode=workspace-write',
+      'codex fork abc -csandbox_mode=workspace-write'
+    ],
+    [
+      'codex',
+      'codex --config=approval_policy=never resume abc',
+      'codex -s read-only --config=approval_policy=never resume abc'
+    ],
     ['codex', 'codex -- resume', 'codex -- resume'],
     ['kiro', 'kiro-cli chat -a', 'kiro-cli chat'],
     ['devin', 'devin --permission-mode dangerous', 'devin'],

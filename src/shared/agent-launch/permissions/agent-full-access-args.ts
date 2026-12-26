@@ -193,6 +193,7 @@ export function withoutBlockedFullAccessWords(
 const CODEX_NAMES_SANDBOX =
   /^(?:-s|--sandbox(?:=|$)|--approve-for-me$|--full-auto$|sandbox_mode\s*=)/
 const CODEX_NAMES_APPROVAL = /^(?:-a|--ask-for-approval(?:=|$)|approval_policy\s*=)/
+const CODEX_ATTACHED_CONFIG_FLAG = /^(?:-c=?|--config=)/
 
 /** Codex restores a thread's saved full access unless the launch names a permission, so a resume
  *  that names none asks. */
@@ -219,7 +220,10 @@ function withCodexResumePermission(command: string, shell: AgentStartupShell): s
     return command
   }
   const end = ends(subcommand)
-  const args = all.filter((_, index) => index < end && isWord(index))
+  // `--config=key=value` and `-ckey=value` name a key as `-c key=value` does.
+  const args = all
+    .filter((_, index) => index < end && isWord(index))
+    .map((arg) => arg.replace(CODEX_ATTACHED_CONFIG_FLAG, ''))
   if (args.some((arg) => CODEX_NAMES_SANDBOX.test(arg))) {
     return command
   }
