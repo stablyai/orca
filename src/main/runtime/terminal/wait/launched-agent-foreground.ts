@@ -1,7 +1,9 @@
 import {
+  isAgentForegroundProcess,
   isExpectedAgentProcess,
   isNodeInterpreterOfAgent,
-  recognizeAgentProcess
+  recognizeAgentProcess,
+  requiresVerifiedForegroundAgent
 } from '../../../../shared/agent-status/process/agent-process-recognition'
 import { PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS } from '../../../../shared/process-observation/tables/process-table-snapshot'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
@@ -60,7 +62,14 @@ function isLaunchShell(processName: string): boolean {
   return isShellProcess(processName.replace(/^-/, ''))
 }
 
-function isLaunchedAgent(processName: string, agent: TuiAgent | null): boolean {
+function isLaunchedAgent(
+  processName: string,
+  agent: TuiAgent | null,
+  verifiedForegroundAgent?: TuiAgent | null
+): boolean {
+  if (agent !== null && requiresVerifiedForegroundAgent(agent)) {
+    return isAgentForegroundProcess(processName, agent, { verifiedForegroundAgent })
+  }
   return (
     agent !== null &&
     (recognizeAgentProcess(processName)?.agent === agent ||
@@ -130,7 +139,21 @@ export async function readLaunchedAgentForeground(
         }
         if (exact) {
           exact.named =
-            agent !== null && recognizeAgentProcess(observation.processName)?.agent === agent
+            agent !== null &&
+            (requiresVerifiedForegroundAgent(agent)
+              ? result.verifiedForegroundAgent === agent
+              : recognizeAgentProcess(observation.processName)?.agent === agent)
+        }
+        if (agent !== null && requiresVerifiedForegroundAgent(agent)) {
+          if (observation.foregroundKind === 'shell') {
+            return 'shell'
+          }
+          return observation.processName &&
+            isAgentForegroundProcess(observation.processName, agent, {
+              verifiedForegroundAgent: result.verifiedForegroundAgent
+            })
+            ? 'agent'
+            : 'unknown'
         }
         // Local policy has always admitted any non-shell, including user wrappers.
         if (!host.remote) {
@@ -142,15 +165,27 @@ export async function readLaunchedAgentForeground(
     if (!host.remote) {
       const rootPid = await readLocalPtyRootPid(controller, ptyId, expectedIncarnationId)
       const rows = rootPid ? await readTerminalProcessRows(rootPid) : null
-      return rows && rootPid ? judgeTerminalForeground(rows, rootPid, agent) : 'unknown'
+      if (!rows || !rootPid) {
+        return 'unknown'
+      }
+      const judged = judgeTerminalForeground(rows, rootPid, agent)
+      if (judged === 'agent' && agent !== null && requiresVerifiedForegroundAgent(agent)) {
+        return confirmAgentNameAtOwner(controller, ptyId, agent)
+      }
+      return judged
     }
     const askedAt = Date.now()
-    const evidence = (await controller.inspectProcess?.(ptyId))?.foregroundProcessEvidence
+    const inspection = await controller.inspectProcess?.(ptyId)
+    const evidence = inspection?.foregroundProcessEvidence
+    const verifiedAgent =
+      inspection && 'verifiedForegroundAgent' in inspection
+        ? inspection.verifiedForegroundAgent
+        : undefined
     if (
       evidence?.verdict === 'live' &&
       evidence.fence.platform === 'posix' &&
       evidence.processName &&
-      isLaunchedAgent(evidence.processName, agent)
+      isLaunchedAgent(evidence.processName, agent, verifiedAgent === agent ? agent : null)
     ) {
       // Begun no more than one TTL before the read was asked (so any age within one TTL), however long ps took.
       if (
@@ -185,7 +220,7 @@ export async function readLaunchedAgentForeground(
     }
     // Legacy: relays that send no evidence (older versions) keep the possibly cached name.
     if (!evidence) {
-      return 'agent'
+      return requiresVerifiedForegroundAgent(agent) ? 'unknown' : 'agent'
     }
     if (!completable) {
       return 'unknown'
@@ -212,7 +247,10 @@ export async function readExactAgentForeground(
       exact?: ExactAgentName
     ): Promise<LaunchedAgentForeground>
   },
-  controller: Pick<RuntimePtyController, 'confirmForegroundProcess'> | null | undefined,
+  controller:
+    | Pick<RuntimePtyController, 'confirmForegroundProcess' | 'inspectProcess'>
+    | null
+    | undefined,
   ptyId: string,
   agent: TuiAgent
 ): Promise<LaunchedAgentForeground> {
@@ -227,7 +265,10 @@ export async function readExactAgentForeground(
 /** The same exact read for a local owner without foreground observation, scoped to the terminal of
  *  the root PID its reattach discovery listed rather than refetching the owner's every session. */
 export async function readAdoptedRootAgentForeground(
-  controller: Pick<RuntimePtyController, 'confirmForegroundProcess'> | null | undefined,
+  controller:
+    | Pick<RuntimePtyController, 'confirmForegroundProcess' | 'inspectProcess'>
+    | null
+    | undefined,
   rootPid: number,
   ptyId: string,
   agent: TuiAgent
@@ -261,10 +302,22 @@ export async function readNamedAgentForeground(
 }
 
 async function confirmAgentNameAtOwner(
-  controller: Pick<RuntimePtyController, 'confirmForegroundProcess'> | null | undefined,
+  controller:
+    | Pick<RuntimePtyController, 'confirmForegroundProcess' | 'inspectProcess'>
+    | null
+    | undefined,
   ptyId: string,
   agent: TuiAgent
 ): Promise<LaunchedAgentForeground> {
+  if (requiresVerifiedForegroundAgent(agent)) {
+    const inspection = await controller?.inspectProcess?.(ptyId).catch(() => null)
+    return inspection &&
+      isAgentForegroundProcess(inspection.foregroundProcess, agent, {
+        verifiedForegroundAgent: inspection.verifiedForegroundAgent
+      })
+      ? 'agent'
+      : 'unknown'
+  }
   const name = (await controller?.confirmForegroundProcess?.(ptyId)) ?? null
   return recognizeAgentProcess(name)?.agent === agent ? 'agent' : 'unknown'
 }

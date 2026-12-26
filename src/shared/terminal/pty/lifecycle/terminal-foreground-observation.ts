@@ -1,3 +1,5 @@
+import type { TerminalAgent } from '../../../agent-status/identity/terminal-agent'
+
 /** Fresh recipient observation, never child-census or destructive-action evidence. */
 export type TerminalForegroundObservation = {
   ptyId: string
@@ -13,6 +15,7 @@ export type TerminalForegroundSample =
       source: 'pty-master' | 'posix-process-table' | 'windows-console'
       foregroundKind: 'shell' | 'non-shell'
       processName: string | null
+      verifiedForegroundAgent?: TerminalAgent | null
       tty?: string
       foregroundPgid?: number
     }

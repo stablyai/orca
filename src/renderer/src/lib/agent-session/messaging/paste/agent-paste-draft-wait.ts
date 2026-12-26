@@ -104,7 +104,7 @@ export async function waitForAgentOnPty(
         return false
       }
       const foreground = process.foregroundProcess?.toLowerCase() ?? ''
-      if (isAgentForegroundProcess(foreground, agent)) {
+      if (isAgentForegroundProcess(foreground, agent, process)) {
         return true
       }
     } catch {

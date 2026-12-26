@@ -966,6 +966,7 @@
 1 src/main/provider-process/provider-process-spawn.ts
 1 src/main/provider-process/supervised-provider-child-location.ts
 1 src/main/providers/foreground/agent-process.ts
+1 src/main/providers/foreground/foreground-process-executable-reader.ts # one-shot: cached windows-process-tree loader readFileSync only; per-check creation time opens one process via native getProcessCreationTime
 1 src/main/providers/foreground/windows/process-rows.ts
 5 src/main/providers/local-pty/local-pty-executable-spawn.ts
 3 src/main/providers/local-pty/local-pty-finalize-environment.ts

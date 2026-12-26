@@ -1,4 +1,3 @@
-import { win32 as pathWin32 } from 'node:path'
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
 import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
 import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
@@ -32,16 +31,11 @@ import {
   steadyPollJudgesByJobMembership,
   type PtyProcessInspectionOptions
 } from '../../providers/pty/process-inspection'
+import { HostForeground, isGitBashLauncher } from './terminal-host-verified-foreground'
 
 const WINDOWS_FOREGROUND_REFRESH_SETTLE_MS = 1_000
 /** Longer than a cached census can lag: its 500 ms reuse window plus a slow scan. */
 const WINDOWS_IDLE_PROOF_QUIET_MS = 5_000
-/** Any `bin\\bash.exe`, without touching the disk; a direct MSYS bash just keeps its slow re-check too. */
-const MAY_BE_GIT_BASH_LAUNCHER = /(?:^|\\)bin\\bash\.exe$/i
-
-function mayBeGitBashLauncher(session: Session): boolean {
-  return MAY_BE_GIT_BASH_LAUNCHER.test(pathWin32.normalize(session.shellPath ?? ''))
-}
 
 export type TerminalHostProcessInspection = HostProcessInspection
 export type TerminalHostProcessInspectionOptions = PtyProcessInspectionOptions & {
@@ -137,6 +131,7 @@ export async function inspectTerminalHostProcess(args: {
     }
   }
   args.onTier?.('full')
+  const foreground = new HostForeground(session, args.steadyState !== true)
 
   const windowsDecision = process.platform === 'win32' && args.steadyState !== true
   let foregroundProcess = windowsDecision ? null : session.getForegroundProcess()
@@ -161,7 +156,7 @@ export async function inspectTerminalHostProcess(args: {
         !session.wslDistro &&
         !/(?:^|[\\/])WindowsApps[\\/]/i.test(session.shellPath ?? '') &&
         !isWslShellName(session.shellPath) &&
-        !mayBeGitBashLauncher(session)
+        !isGitBashLauncher(session)
       ) {
         childProcessEvidence = await session.inspectChildProcesses(
           true,
@@ -205,7 +200,7 @@ export async function inspectTerminalHostProcess(args: {
             !(
               foregroundProcess !== null &&
               isShellProcess(foregroundProcess) &&
-              !mayBeGitBashLauncher(session) &&
+              !isGitBashLauncher(session) &&
               proofEligible
             ))
       )
@@ -216,10 +211,11 @@ export async function inspectTerminalHostProcess(args: {
         foregroundProcess !== null &&
         isShellProcess(foregroundProcess) &&
         // The Git Bash launcher's census accepts any bash chain, so a nested bash at work reads as idle there.
-        !mayBeGitBashLauncher(session) &&
+        !isGitBashLauncher(session) &&
         proofEligible &&
         !session.startupInputQueued() &&
         paneActivity(session) === activity
+      await foreground.windows(foregroundProcess)
     }
     // Windows cannot provide this POSIX evidence; avoid spawning an MSYS ps.exe console.
     evidence = unverifiableRemoteForegroundEvidence(
@@ -286,6 +282,7 @@ export async function inspectTerminalHostProcess(args: {
         snapshot.rows
       )
       if (!args.signal?.aborted) {
+        await foreground.posix(snapshot.rows, evidence, foregroundProcess)
         await rememberSteadyStateAnchor(session, evidence, snapshot.rows)
       }
       idleShellProven &&= paneActivity(session) === activity
@@ -303,6 +300,7 @@ export async function inspectTerminalHostProcess(args: {
   if (!session.isAlive || (args.currentSession && args.currentSession() !== session)) {
     childProcessEvidence = 'unverifiable'
     evidence = unverifiableRemoteForegroundEvidence(args, session.incarnationId, 'session_changed')
+    foreground.reset()
     idleShellProven = false
     foregroundCommandLines = undefined
   }
@@ -315,6 +313,7 @@ export async function inspectTerminalHostProcess(args: {
       evidence.verdict === 'live'
         ? (evidence.processName ?? ordinaryForeground)
         : foregroundProcess,
+    ...foreground.result(),
     hasChildProcesses:
       childProcessEvidence === undefined
         ? nonShellForeground

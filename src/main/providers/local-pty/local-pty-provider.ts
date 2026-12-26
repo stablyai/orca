@@ -37,6 +37,8 @@ import {
   type DataCallback,
   type ExitCallback
 } from './local-pty-provider-state'
+import { ptyShellProcessId } from '../../windows/windows-pty-job'
+import { resolveLocalPtyVerifiedForegroundAgent } from './local-pty-verified-foreground'
 import {
   clearLocalPtyBuffer,
   closeLocalPtyStartupQueryAuthority,
@@ -180,6 +182,9 @@ export class LocalPtyProvider implements IPtyProvider {
       )
       return {
         foregroundProcess: sample.verdict === 'observed' ? sample.processName : null,
+        ...(sample.verdict === 'observed' && sample.verifiedForegroundAgent !== undefined
+          ? { verifiedForegroundAgent: sample.verifiedForegroundAgent }
+          : {}),
         hasChildProcesses: true,
         childProcessEvidence: 'unverifiable',
         foregroundObservation: {
@@ -204,6 +209,13 @@ export class LocalPtyProvider implements IPtyProvider {
       options?.jobMembershipOnly === true ||
         steadyPollJudgesByJobMembership(options, foregroundProcess)
     )
+    const verifiedForegroundAgent = await resolveLocalPtyVerifiedForegroundAgent({
+      id,
+      foregroundProcess,
+      steadyState: options?.steadyState === true,
+      procPid: proc.pid,
+      shellPid: ptyShellProcessId(proc) ?? proc.pid
+    })
     // Neither asynchronous inspection may publish a replacement pane's identity.
     if (ptyProcesses.get(id) !== proc || ptyIncarnations.get(id) !== incarnation) {
       return {
@@ -214,6 +226,7 @@ export class LocalPtyProvider implements IPtyProvider {
     }
     return {
       foregroundProcess,
+      ...(verifiedForegroundAgent !== undefined ? { verifiedForegroundAgent } : {}),
       hasChildProcesses: childProcessEvidence !== 'no-children',
       childProcessEvidence
     }

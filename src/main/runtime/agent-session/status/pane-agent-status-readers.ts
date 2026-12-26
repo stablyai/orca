@@ -95,6 +95,7 @@ export function createPaneAgentStatusReaders(
     getForegroundProcess: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId) ?? null,
     confirmForegroundProcess: (ptyId) =>
       ptyHost.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
+    inspectProcess: (ptyId) => ptyHost.ptyController?.inspectProcess?.(ptyId) ?? null,
     getTitleDisplayClear
   })
 
