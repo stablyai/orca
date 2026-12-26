@@ -36,6 +36,7 @@ export class SharedControlSocketGeneration {
     everReady: boolean
     subscriptions: Map<string, SharedControlLogicalSubscription<unknown>>
     closeSocket: () => void
+    beforeSubscriberNotification?: () => void
   }): boolean {
     if (!this.isCurrent(args.generation)) {
       return false
@@ -43,6 +44,7 @@ export class SharedControlSocketGeneration {
     // Why: error, close, and liveness callbacks can race for one socket; only its first callback owns recovery.
     this.current += 1
     args.closeSocket()
+    args.beforeSubscriberNotification?.()
     if (args.everReady) {
       for (const subscription of Array.from(args.subscriptions.values())) {
         try {

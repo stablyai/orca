@@ -1,4 +1,5 @@
 import type { AuthenticatedRuntimeChannel } from './remote-runtime-authenticated-channel'
+import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { logSharedControlSocketClose } from './remote-runtime-shared-control-diagnostics-log'
 import {
   closeSharedControlSocketState,
@@ -10,14 +11,24 @@ import type {
   SharedControlLogicalSubscription,
   SharedControlPendingRequest,
   SharedControlReadyWaiter,
-  SharedControlSocketClose
+  SharedControlSocketClose,
+  SharedControlSocketCloseCause
 } from './remote-runtime-shared-control-types'
 
 export const LOCAL_CLOSE: SharedControlSocketClose = { cause: 'local', errorCode: null }
 
+/** A failed socket's close keeps its own cause and error code. */
+export function failedClose(
+  cause: SharedControlSocketCloseCause,
+  refused: RemoteRuntimeClientError
+): SharedControlSocketClose {
+  return { cause, errorCode: refused.code }
+}
+
 export function closeSharedControlSocket(args: {
+  close: SharedControlSocketClose
   /** Records the close cause; runs only when a socket existed, like the log below. */
-  reportClose: () => void
+  reportClose: (close: SharedControlSocketClose) => void
   environmentId?: string
   state: SharedControlConnectionState
   channel: AuthenticatedRuntimeChannel | null
@@ -30,9 +41,10 @@ export function closeSharedControlSocket(args: {
   clearReadinessTimer: () => void
 }): () => void {
   if (args.channel) {
-    args.reportClose()
+    args.reportClose(args.close)
     logSharedControlSocketClose({
       environmentId: args.environmentId ?? 'unknown',
+      cause: args.close.cause,
       state: args.state,
       pendingRequests: args.pendingRequests,
       subscriptions: args.subscriptions,
