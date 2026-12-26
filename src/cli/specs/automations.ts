@@ -24,10 +24,13 @@ const AUTOMATION_STATE_FLAGS = [...AUTOMATION_STATE_SWITCHES, 'missed-run-grace-
 export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['automations', 'list'],
-    summary: 'List scheduled Orca automations',
+    summary: 'List automations and one-time bot waits',
     rootHelp: { section: 'Automations' },
     usage: 'orca automations list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      "The desktop Automations page omits one-time waits (--once). Find pending waits under Automations in the bot's panel in the right sidebar. Fired waits stay in this list until the run finishes."
+    ],
     examples: ['orca automations list', 'orca automations list --json']
   },
   {
