@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import { nativeChatAutomationTurnKeys } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatActingTurnKeys } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { nativeChatUndrawnQuietAnswers } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
@@ -14,13 +13,11 @@ export function useMobileNativeChatQuietAnswers({
   enabled,
   rows,
   turnKeys,
-  receipts,
   inLiveWorkingTurn
 }: {
   enabled: boolean
   rows: readonly NativeChatMessage[]
   turnKeys: readonly (string | undefined)[]
-  receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null | undefined
   inLiveWorkingTurn: (index: number) => boolean
 }): {
   automationTurns: ReadonlySet<string>
@@ -42,11 +39,10 @@ export function useMobileNativeChatQuietAnswers({
             automationTurns,
             actingTurns,
             working: inLiveWorkingTurn,
-            botAnswers,
-            receipts
+            botAnswers
           })
         : NO_ROWS,
-    [actingTurns, automationTurns, botAnswers, enabled, inLiveWorkingTurn, receipts, rows, turnKeys]
+    [actingTurns, automationTurns, botAnswers, enabled, inLiveWorkingTurn, rows, turnKeys]
   )
   const undrawnRows = useMemo(() => {
     const boundaries = rows.flatMap((row, index) =>

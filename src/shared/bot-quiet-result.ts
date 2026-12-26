@@ -21,8 +21,6 @@ const ONLY_MARKER_LINES = new RegExp(
   'u'
 )
 
-const ONE_MARKER = new RegExp(`^${MARKER_LINE}$`, 'u')
-
 /** A standalone marker, including the model's usual Markdown dressing. A stack of marker-only
  *  lines (`NO_REPLYgm` over `NO_REPLY`) reads quiet like repeated marker-only blocks; prose
  *  between marker lines keeps the message non-quiet. */
@@ -194,23 +192,17 @@ function isGrowingMarker(words: string): boolean {
   return bare.length > 0 && (BOT_QUIET_MARKER.startsWith(bare) || isQuietBotResult(bare))
 }
 
+/** Whether a whole reply still arriving may yet end as only the marker. */
+export function mayEndAsQuietMarker(message: string): boolean {
+  const lastLine = message.trim().replace(LEADING_MARKER_LINES, '')
+  return !lastLine.replace(MARKER_DRESSING, '') || isGrowingMarker(lastLine)
+}
+
 /** A quiet answer that said nothing reads "Nothing to report" unless its turn acted. */
 export function quietBotSaysNothingToReport(
   row: Pick<QuietBotAnswerRow, 'inAutomationTurn' | 'inActingTurn'>
 ): boolean {
   return !row.inAutomationTurn && !row.inActingTurn
-}
-
-/** Longer than a marker gets in practice, so a longer reply is ruled out unread. */
-const MAX_DRESSED_MARKER = 64
-
-/** Whether a reply still streaming may end as exactly one marker. */
-function mayBecomeQuiet(words: string): boolean {
-  if (words.length > MAX_DRESSED_MARKER) {
-    return false
-  }
-  const bare = words.trim().replace(MARKER_DRESSING, '')
-  return BOT_QUIET_MARKER.startsWith(bare) || ONE_MARKER.test(bare)
 }
 
 /** A bot chat's answer never draws its marker; only a settled turn that said and did nothing reads
@@ -219,10 +211,6 @@ export function quietBotAnswer(
   words: string,
   row: QuietBotAnswerRow
 ): { quiet: boolean; words: string; nothingToReport: boolean } {
-  // Any chat hides a silent turn once it settles, so what may be its marker doesn't draw first.
-  if (row.streaming && mayBecomeQuiet(words)) {
-    return { quiet: false, words: '', nothingToReport: false }
-  }
   if (!row.botAnswer) {
     return { quiet: false, words, nothingToReport: false }
   }
@@ -242,21 +230,6 @@ export function quietBotAnswer(
     words: '',
     nothingToReport: quietBotSaysNothingToReport(row)
   }
-}
-
-/** Whether nothing of a streaming reply draws yet: all its words may still become the marker. */
-export function isHeldQuietReply(blocks: readonly NativeChatBlock[], botAnswer: boolean): boolean {
-  let length = 0
-  for (const block of blocks) {
-    length += isTextBlock(block) ? block.text.length : Infinity
-    if (length > MAX_DRESSED_MARKER) {
-      return false
-    }
-  }
-  const row = { botAnswer, streaming: true, inAutomationTurn: false, inActingTurn: false }
-  return quietBotAnswerBlocks([...blocks], row).blocks.every(
-    (block) => isTextBlock(block) && !block.text.trim()
-  )
 }
 
 /** A text block with words that are not the quiet marker. */
@@ -285,18 +258,7 @@ export function quietBotAnswerBlocks(
   row: QuietBotAnswerRow
 ): { blocks: NativeChatBlock[]; nothingToReport: boolean } {
   if (!row.botAnswer) {
-    const hasWords = (block: NativeChatBlock) =>
-      isTextBlock(block) && (block.text.length > MAX_DRESSED_MARKER || block.text.trim() !== '')
-    const held = row.streaming ? blocks.find(hasWords) : undefined
-    const isWhole =
-      held &&
-      isTextBlock(held) &&
-      mayBecomeQuiet(held.text) &&
-      blocks.every((block) => block === held || !hasWords(block))
-    return {
-      blocks: isWhole ? blocks.filter((block) => block !== held) : blocks,
-      nothingToReport: false
-    }
+    return { blocks, nothingToReport: false }
   }
   const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
   const hasMarker = (block: NativeChatBlock) => isTextBlock(block) && isQuietBotResult(block.text)

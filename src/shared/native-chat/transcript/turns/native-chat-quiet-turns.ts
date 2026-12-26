@@ -1,6 +1,6 @@
 import {
-  isHeldQuietReply,
   isQuietBotResult,
+  mayEndAsQuietMarker,
   quietBotSaysNothingToReport
 } from '../../../bot-quiet-result'
 import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
@@ -9,11 +9,6 @@ import {
   type TaskTeardownSuffix
 } from '../../../agent-session/requests/turn-reply-task-teardown'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
-import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
-import {
-  nativeChatRowRendersProse,
-  nativeChatRowSpeaksOrActs
-} from '../folding/native-chat-trailing-run'
 import { isNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import { nativeChatRowRunsPullRequestCreate } from '../../tools/native-chat-opened-pull-requests'
 import {
@@ -21,7 +16,10 @@ import {
   type NativeChatToolPairing
 } from '../../tools/native-chat-tool-pairing'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
-import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
+import {
+  deriveNativeChatRowContent,
+  nativeChatRowRendersContent
+} from '../row-content/native-chat-row-content'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
 
 function fromOtherAgent(message: NativeChatMessage): boolean {
@@ -302,33 +300,37 @@ export function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
 }
 
 const NO_ROWS: ReadonlySet<number> = new Set()
-const NO_RECEIPTS: ReadonlyMap<string, NativeChatResolvedPrompt> = new Map()
 
-/** The working turn's newest replies while nothing of them draws. Reads back only to the newest row
- *  that draws words or acts. */
-function heldReplies(
-  rows: readonly NativeChatMessage[],
-  botAnswers: boolean,
-  working: (index: number) => boolean,
-  receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
-): number[] {
-  const held: number[] = []
-  for (let index = rows.length - 1; index >= 0; index -= 1) {
-    const row = rows[index]!
-    if (!nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)) {
-      continue
-    }
-    if (row.role !== 'assistant' || !working(index) || !isHeldQuietReply(row.blocks, botAnswers)) {
-      break
-    }
-    held.push(index)
-  }
-  return held
+/** Longer than a marker gets in practice, so a longer reply is ruled out unread. */
+const MAX_DRESSED_MARKER = 64
+
+/** Whether a reply's whole text may still become the quiet marker. */
+export function nativeChatReplyMayEndQuiet({ role, blocks }: NativeChatMessage): boolean {
+  return (
+    role === 'assistant' &&
+    blocks.every((block) => isTextBlock(block) && block.text.length <= MAX_DRESSED_MARKER) &&
+    mayEndAsQuietMarker(deriveNativeChatRowContent(blocks).markdown)
+  )
 }
 
-/** Replies that take no row, so they leave no gap and never split a tool run: in any chat one still
- *  held back, in a bot's also marker-only answers, of which a settled turn's last may still read
- *  "Nothing to report". */
+/** The reply being written while it may still become the marker, or -1. Anything of the turn's drawn
+ *  after it (another reply, a thought, a notice) means it ended or may have, so it draws. */
+function heldReply(
+  rows: readonly NativeChatMessage[],
+  working: (index: number) => boolean
+): number {
+  const newest = rows.findLastIndex(
+    (row) =>
+      row.role === 'assistant' ||
+      isAgentSessionReplyBoundary(row) ||
+      (row.role !== 'user' && !isNativeChatOrcaCard(row) && nativeChatRowRendersContent(row.blocks))
+  )
+  return newest !== -1 && working(newest) && nativeChatReplyMayEndQuiet(rows[newest]!) ? newest : -1
+}
+
+/** Replies that take no row, so they leave no gap and never split a tool run: in any chat the one
+ *  still held back, in a bot's also marker-only answers, of which a settled turn's last may still
+ *  read "Nothing to report". */
 export function nativeChatUndrawnQuietAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
@@ -337,20 +339,27 @@ export function nativeChatUndrawnQuietAnswers(
     actingTurns: ReadonlySet<string>
     working: (index: number) => boolean
     botAnswers: boolean
-    receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   }
 ): ReadonlySet<number> {
-  const held = heldReplies(rows, turns.botAnswers, turns.working, turns.receipts ?? NO_RECEIPTS)
-  const markerOnly = turns.botAnswers
-    ? rows.flatMap((message, index) => (drawsOnlyQuietMarker(message) ? [index] : []))
-    : []
-  if (held.length + markerOnly.length === 0) {
+  const held = heldReply(rows, turns.working)
+  const quiet = turns.botAnswers ? undrawnBotAnswers(rows, turnKeys, turns) : NO_ROWS
+  return held === -1 || quiet.has(held) ? quiet : new Set([...quiet, held])
+}
+
+function undrawnBotAnswers(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  turns: Parameters<typeof nativeChatUndrawnQuietAnswers>[2]
+): ReadonlySet<number> {
+  const markerOnly = rows.flatMap((message, index) =>
+    drawsOnlyQuietMarker(message) ? [index] : []
+  )
+  if (markerOnly.length === 0) {
     return NO_ROWS
   }
   const lastByTurn = new Map(markerOnly.map((index) => [turnKeys[index], index]))
-  return new Set([
-    ...held,
-    ...markerOnly.filter((index) => {
+  return new Set(
+    markerOnly.filter((index) => {
       const turnKey = turnKeys[index]
       const endsSettledTurn = !turns.working(index) && lastByTurn.get(turnKey) === index
       const nothingToReport = quietBotSaysNothingToReport({
@@ -359,5 +368,5 @@ export function nativeChatUndrawnQuietAnswers(
       })
       return !(endsSettledTurn && nothingToReport)
     })
-  ])
+  )
 }

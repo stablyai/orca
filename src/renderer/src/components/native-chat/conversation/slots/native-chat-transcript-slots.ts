@@ -178,11 +178,12 @@ export function buildNativeChatTranscript(
     leaving: leaving.rows
   })
   // Liveness follows the turn frontier, not a call’s stale running flag; undrawn answers are no frontier.
-  const trailingRunIndex = messages.findLastIndex(
-    (row, i) =>
-      !undrawn.rows.has(i) &&
-      nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
-  )
+  const speaksOrActs = (row: NativeChatMessage) =>
+    nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
+  const frontier = messages.findLastIndex(speaksOrActs)
+  const trailingRunIndex = undrawn.rows.has(frontier)
+    ? messages.findLastIndex((row, i) => !undrawn.rows.has(i) && speaksOrActs(row))
+    : frontier
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
   const foldRows = messages.map((message, index) =>
     nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
@@ -253,7 +254,10 @@ export function buildNativeChatTranscript(
         message,
         turnKey,
         activeTurnIsWorking: workingRows[index]!,
-        trailingRun: index === trailingRunIndex,
+        // Words end once an undrawn answer follows them; a tool run above one stays live.
+        trailingRun:
+          index === trailingRunIndex &&
+          (index === frontier || message.blocks.at(-1)?.type !== 'text'),
         receipt,
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,

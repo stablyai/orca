@@ -33,15 +33,11 @@ type TurnLineFacts = {
 
 function repeatsLiveRun(
   line: NativeChatLiveLine,
-  { rows, listMessages, undrawn, liveRun: { trailingRunIndex, inLiveWorkingTurn } }: TurnLineFacts
+  lastDrawn: NativeChatMessage | undefined,
+  { rows, liveRun: { trailingRunIndex, inLiveWorkingTurn } }: TurnLineFacts
 ): boolean {
   const run = rows[trailingRunIndex]
-  if (
-    line.reasoning ||
-    !run ||
-    listMessages.findLast((row, at) => !undrawn(row, at))?.id !== run.id ||
-    !inLiveWorkingTurn(trailingRunIndex)
-  ) {
+  if (line.reasoning || !run || lastDrawn?.id !== run.id || !inLiveWorkingTurn(trailingRunIndex)) {
     return false
   }
   // The run's spinner already says the turn is working: a bare "Working…" or the step it names would
@@ -61,19 +57,22 @@ export function mobileNativeChatLiveLinePlacement(
   facts: TurnLineFacts
 ): MobileNativeChatLiveLinePlacement {
   const { active, activeTurnKey, bars, quiet, rows, listMessages, undrawn } = facts
-  if (line && repeatsLiveRun(line, facts)) {
-    return 'repeats'
-  }
-  if (!line || !active || activeTurnKey == null || quiet?.turns.has(activeTurnKey)) {
+  if (!line) {
     return 'apart'
   }
-  const bar = bars.get(activeTurnKey)
-  const barRow = bar && !bar.above ? rows[bar.index] : undefined
   // The live line discloses its reasoning, whose own row then draws nothing between them.
   const liveReasoningId = line.reasoning?.message.id
   const lastDrawn = listMessages.findLast(
     (row, at) => row.id !== liveReasoningId && !undrawn(row, at)
   )
+  if (repeatsLiveRun(line, lastDrawn, facts)) {
+    return 'repeats'
+  }
+  if (!active || activeTurnKey == null || quiet?.turns.has(activeTurnKey)) {
+    return 'apart'
+  }
+  const bar = bars.get(activeTurnKey)
+  const barRow = bar && !bar.above ? rows[bar.index] : undefined
   // Only a person's plain message draws the turn line under itself; notices, automations and cards draw their own row.
   if (
     !barRow ||

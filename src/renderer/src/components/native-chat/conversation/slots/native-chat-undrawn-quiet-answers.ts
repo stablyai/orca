@@ -38,10 +38,7 @@ const NO_UNDRAWN_ANSWERS: UndrawnAnswerSlots = {
  *  out). A settled one still answers its turn, so an earlier row must not stand in as the newest
  *  response or the side chat's fork. */
 export function nativeChatUndrawnAnswerSlots(
-  input: Pick<
-    NativeChatTranscriptSlotsInput,
-    'botAnswers' | 'turnKeys' | 'receipts' | 'unfoldBotUpdates'
-  >,
+  input: Pick<NativeChatTranscriptSlotsInput, 'botAnswers' | 'turnKeys' | 'unfoldBotUpdates'>,
   messages: readonly NativeChatMessage[],
   turns: {
     automationTurns: ReadonlySet<string>
@@ -60,17 +57,21 @@ export function nativeChatUndrawnAnswerSlots(
     automationTurns: turns.automationTurns,
     actingTurns: turns.actingTurns,
     working: (index) => turns.workingRows[index]!,
-    botAnswers: input.botAnswers === true && !unfolded,
-    receipts: input.receipts
+    botAnswers: input.botAnswers === true && !unfolded
   })
-  const leaving = unfolded
-    ? []
-    : [...turns.leaving].filter((index) => drawsOnlyQuietMarker(messages[index]!))
-  if (answers.size + leaving.length === 0) {
+  const rows =
+    unfolded || turns.leaving.size === 0
+      ? answers
+      : new Set(
+          [
+            ...answers,
+            ...[...turns.leaving].filter((index) => drawsOnlyQuietMarker(messages[index]!))
+          ].sort((a, b) => a - b)
+        )
+  if (rows.size === 0) {
     return NO_UNDRAWN_ANSWERS
   }
-  const rows = new Set([...answers, ...leaving])
-  const shown = [...rows].filter((index) => !turns.hidden.has(index)).sort((a, b) => a - b)
+  const shown = [...rows].filter((index) => !turns.hidden.has(index))
   const row = (index: number): ForkRow => ({
     message: messages[index]!,
     turnKey: turnKeys[index],

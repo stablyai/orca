@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { isQuietBotResult, quietBotAnswer, quietBotAnswerBlocks } from './bot-quiet-result'
+import { isQuietBotResult, quietBotAnswer } from './bot-quiet-result'
 import type { NativeChatMessage } from './native-chat/native-chat-types'
 import { nativeChatUndrawnQuietAnswers } from './native-chat/transcript/turns/native-chat-quiet-turns'
 
@@ -111,36 +111,23 @@ it.each([
   ).toEqual({ words: expected, quiet: false, nothingToReport: false })
 })
 
-it('holds a streaming reply in any chat only while it may be exactly the marker', () => {
-  const blank = { type: 'text' as const, text: '' }
-  const draws = (text: string, streaming = true): string => {
-    const row = { botAnswer: false, streaming, inAutomationTurn: false, inActingTurn: false }
-    const { words } = quietBotAnswer(text, row)
-    const { blocks } = quietBotAnswerBlocks([blank, { type: 'text', text }], row)
-    expect(blocks).toEqual(words ? [blank, { type: 'text', text: words }] : [blank])
-    return words
-  }
-  // The settled turn hides its marker; its text is left alone.
-  const silent = [draws('**NO_'), draws('**NO_REPLY**'), draws('**NO_REPLY**', false)]
-  expect(silent).toEqual(['', '', '**NO_REPLY**'])
-  expect([draws('NO'), draws('NO, one is open.')]).toEqual(['', 'NO, one is open.'])
-  const leftOut = (text: string, working = true): number[] => {
-    const rows: NativeChatMessage[] = [
-      {
-        id: 'r',
-        role: 'assistant',
-        blocks: [blank, { type: 'text', text }],
-        timestamp: 1,
-        source: 'hook'
-      }
-    ]
+it('holds back only the reply still being written, while it may be exactly the marker', () => {
+  const leftOut = (texts: string[], working = true): number[] => {
+    const rows = texts.map((text, at): NativeChatMessage => {
+      const blocks = ['', text].map((each) => ({ type: 'text' as const, text: each }))
+      return { id: `${at}`, role: 'assistant', blocks, timestamp: at, source: 'hook' }
+    })
     const none = new Set<string>()
     const turns = { automationTurns: none, actingTurns: none, botAnswers: false }
-    return [...nativeChatUndrawnQuietAnswers(rows, ['t'], { ...turns, working: () => working })]
+    const keys = rows.map(() => 't')
+    return [...nativeChatUndrawnQuietAnswers(rows, keys, { ...turns, working: () => working })]
   }
-  // Only a reply still held back takes no row; a real one always gets its own.
-  expect([leftOut('**NO_REPLY**'), leftOut('NO')]).toEqual([[0], [0]])
-  expect([leftOut('NO', false), leftOut('NO, one is open.')]).toEqual([[], []])
+  // A finished reply shows as soon as a newer one starts.
+  expect(leftOut(['NO', 'N'])).toEqual([1])
+  // The marker never shows on its way in; a settled turn hides it on its own.
+  expect([leftOut(['**NO_']), leftOut(['NO_REPLY\n**NO_REPLY**'])]).toEqual([[0], [0]])
+  // A real reply shows once its words or its turn's end rule the marker out.
+  expect([leftOut(['NO, one is open.']), leftOut(['NO'], false)]).toEqual([[], []])
 })
 
 it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming', () => {

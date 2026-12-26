@@ -125,13 +125,7 @@ export function useMobileNativeChatTurnDisclosure({
       ),
     [enabled, isWorking, liveTurnKey, turnKeys, unresolvedRowIds, rows]
   )
-  const answers = useMobileNativeChatQuietAnswers({
-    enabled,
-    rows,
-    turnKeys,
-    receipts,
-    inLiveWorkingTurn
-  })
+  const answers = useMobileNativeChatQuietAnswers({ enabled, rows, turnKeys, inLiveWorkingTurn })
   const activeActivityText = enabled && isWorking ? (activityText ?? null) : null
   const activeRetry = enabled && isWorking ? (retry ?? null) : null
   const gate = mobileLiveLineGate(enabled, isWorking, active, rows, liveTurnKey, turnKeys)
