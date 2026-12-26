@@ -14,12 +14,15 @@ export function normalizeAgentSessionsDir(
     return join(homeDir, agentHomeDirName, 'agent', 'sessions')
   }
   const normalized = expandLeadingHomePath(trimmed, homeDir).replace(/[\\/]+$/, '')
+  // Home itself is an agent dir, whatever its name; as a sessions root it would be walked whole.
+  if (normalized === homeDir.replace(/[\\/]+$/, '')) {
+    return join(homeDir, 'sessions')
+  }
   const leaf = basename(normalized)
   if (leaf === 'sessions') {
     return normalized
   }
-  // Home itself is an agent dir; as a sessions root it would be walked whole.
-  if (leaf === 'agent' || normalized === homeDir) {
+  if (leaf === 'agent') {
     return join(normalized, 'sessions')
   }
   if (leaf === agentHomeDirName) {
