@@ -10,7 +10,11 @@ const AUTOMATION_LOGIN_PATTERNS = [
   /automation/i,
   /actions/i,
   /renovate/i,
-  /dependabot/i
+  /dependabot/i,
+  // GitLab's REST notes don't flag bots; it names access token and service account users this way.
+  /^(?:project|group)_\d+_bot(?:\d*$|_)/i,
+  /^service_account_/i,
+  /^gitlabduo/i
 ]
 
 // GitHub can report regular-account review services as users.
