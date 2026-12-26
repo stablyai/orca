@@ -5,6 +5,7 @@ import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import {
+  caller,
   DOCS_CHAT,
   memoryBotItemsRemote,
   RANGER_CHAT,
@@ -79,6 +80,40 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   const messageCount = () => mail.db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
   const comments = (uid: string) =>
     items.events(uid, 0, 50).filter((event) => event.kind === 'commented')
+
+  it('keeps worker and coordinator updates distinguishable in the item history', async () => {
+    const { uid } = addItem('Check the install docs')
+    const { db } = mail
+    const creator = caller(RANGER_THREAD).orcaSessionId
+    const run = db.runs.createRun({
+      objective: 'Check the install docs',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: creator
+    })
+    const task = db.tasks.createTask({ runId: run.id, spec: 'Check examples' })
+    const worker = '66666666-6666-4666-8666-666666666666'
+    db.dispatches.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: caller(worker).address,
+      creator: { kind: 'session', orcaSessionId: creator },
+      maxDepth: 10
+    })
+    const body = 'x'.repeat(8_000 - 'Status from Ranger for Docs: Ready\n\n'.length)
+    const status = {
+      to: 'bot:Docs',
+      item: String(items.get(uid)!.number),
+      type: 'status',
+      subject: 'Ready',
+      body
+    }
+    await mail.send(worker, status)
+    await mail.send(RANGER_THREAD, status)
+    expect(comments(uid).map((event) => event.data.text)).toEqual([
+      `Ranger's worker for Docs: Ready\n\n${body}`,
+      `Status from Ranger for Docs: Ready\n\n${body}`
+    ])
+  })
 
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')
