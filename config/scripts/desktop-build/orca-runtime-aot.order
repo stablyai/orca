@@ -161,7 +161,7 @@ F 64 0 b0 - 1:1
 F 36 16 b0 - 171:5
 M 65 src/main/memory/host-malloc-tunables.ts
 F 65 0 b0 - 1:1
-M 66 src/main/ipc/pty/host-env/host-process-token.ts
+M 66 src/main/pty/host-env/host-process-token.ts
 F 66 0 b0 - 1:1
 M 67 src/shared/agent-session/identity/orca-session-address-prefix.ts
 F 67 0 b0 - 1:1
@@ -1354,7 +1354,7 @@ M 627 src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
 F 627 0 b0 - 1:1
 M 628 src/main/claude-accounts/runtime-auth/claude-refresh-lock.ts
 F 628 0 b0 - 1:1
-M 629 src/main/startup/quit/host-shutdown-state.ts
+M 629 src/main/host/host-shutdown-state.ts
 F 629 0 b0 - 1:1
 M 630 src/shared/agent-session/failures/agent-session-failure-details.ts
 F 630 0 b0 - 1:1

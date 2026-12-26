@@ -31,7 +31,7 @@ function wordBefore(context: TokenizeContext): string {
 }
 
 /** Reads a Windows path as plain text, as GFM does a bare URL, so `\.` and `\_` stay as written. */
-const windowsPath: Construct = {
+const windowsPath = (inDestination: boolean): Construct => ({
   name: 'windowsPath',
   tokenize(effects, ok, nok) {
     const before = wordBefore(this)
@@ -72,7 +72,7 @@ const windowsPath: Construct = {
       return path
     }
     return effects.check(restOfLine, nok, (code) => {
-      left = windowsPathLength(before, line)
+      left = windowsPathLength(before, line, inDestination)
       if (left === 0) {
         return nok(code)
       }
@@ -80,10 +80,12 @@ const windowsPath: Construct = {
       return path(code)
     })
   }
-}
+})
 
 /** Agent text only: GitHub and the other hosts drop these backslashes, so their bodies must too. */
 export function remarkWindowsPaths(this: Processor): void {
-  const record = { [BACKSLASH]: windowsPath }
-  ;(this.data().micromarkExtensions ??= []).push({ text: record, string: record })
+  ;(this.data().micromarkExtensions ??= []).push({
+    text: { [BACKSLASH]: windowsPath(false) },
+    string: { [BACKSLASH]: windowsPath(true) }
+  })
 }
