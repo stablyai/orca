@@ -1,6 +1,8 @@
+import type { Stats } from 'node:fs'
+import type { ParseError } from 'jsonc-parser'
 import { lstat, readFile, readlink, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -20,6 +22,7 @@ import { claudeManagedSettingsFile } from '../claude/configuration/claude-manage
 import type { AgentCliLookupResult } from './agent-cli-cached-lookup'
 import {
   claudeMacBundleVersion,
+  findOwnAgentCli,
   type AgentCliUpdateSettings,
   type OwnAgentCli
 } from './agent-cli-own-install'
@@ -194,4 +197,120 @@ export async function isAgentCliAutoUpdateEligible({
   } catch {
     return false
   }
+}
+
+const copilotSettings = lazyZodSchema(() =>
+  z.object({
+    autoUpdate: z.literal(true).optional(),
+    autoUpdatesChannel: z.literal('stable').optional()
+  })
+)
+
+export async function allowsDirectUpdate(
+  agent: 'omp' | 'copilot',
+  env: Record<string, string>,
+  read: (path: string) => Promise<string>
+) {
+  if (agent === 'copilot') {
+    if (env.COPILOT_HOME || /^(0|false)$/i.test(env.COPILOT_AUTO_UPDATE ?? '')) {
+      return false
+    }
+    const { parse } = await import('jsonc-parser')
+    try {
+      const json = await read(join(homedir(), '.copilot/settings.json'))
+      const errors: ParseError[] = []
+      const settings = parse(withoutByteOrderMark(json), errors)
+      return errors.length === 0 && copilotSettings.safeParse(settings).success
+    } catch (error) {
+      return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+    }
+  }
+  const { ompAgentDir, ompDefaultAgentDir, readOmpSettings } =
+    await import('../omp/omp-mcp-servers')
+  const dir = ompAgentDir(env) ?? ompDefaultAgentDir(homedir(), env)
+  if (!isAbsolute(dir)) {
+    return false
+  }
+  const config = await readOmpSettings(dir, read)
+  if (!config) {
+    return false
+  }
+  const update = config.update
+  return (
+    (config['update.channel'] === undefined || config['update.channel'] === 'stable') &&
+    config['update.auto'] !== false &&
+    (update === undefined ||
+      (update !== null &&
+        typeof update === 'object' &&
+        (!('channel' in update) || update.channel === 'stable') &&
+        (!('auto' in update) || update.auto !== false)))
+  )
+}
+
+/** Never follow a package shim or an alternate installation, including after a failed replacement. */
+export async function directAutoInstall(
+  agent: 'omp' | 'copilot',
+  settings: AgentCliUpdateSettings,
+  valid: () => boolean
+): Promise<{ cli: OwnAgentCli; stamp: string } | null> {
+  if (
+    !supportsAgentCliAutoUpdate() ||
+    !isTuiAgentEnabled(agent, settings.disabledTuiAgents) ||
+    hasExplicitTuiLaunchCommand(settings, agent)
+  ) {
+    return null
+  }
+  const home = homedir()
+  const program = join(home, '.local/bin', agent)
+  try {
+    const file = await lstat(program)
+    const uid = process.getuid?.()
+    if (
+      !file.isFile() ||
+      file.uid !== uid ||
+      file.nlink !== 1 ||
+      !(file.mode & 0o100) ||
+      file.mode & 0o6022 ||
+      !valid()
+    ) {
+      return null
+    }
+    for (const folder of [home, join(home, '.local'), dirname(program)]) {
+      const dir = await lstat(folder)
+      if (!dir.isDirectory() || dir.uid !== uid || dir.mode & 0o022 || !(dir.mode & 0o200)) {
+        return null
+      }
+    }
+    const cli = await findOwnAgentCli(agent, settings, program)
+    if (
+      !cli ||
+      cli.env.HOME !== home ||
+      disablesUpdates(cli.env) ||
+      (agent === 'omp' && !cli.env.PATH)
+    ) {
+      return null
+    }
+    const head = await readFileHead(program, NATIVE_EXECUTABLE_HEAD_BYTES)
+    if (
+      !hasNativeExecutableMagic(head) ||
+      (process.platform === 'linux' ? head[0] !== 0x7f : ![0xcf, 0xca].includes(head[0]))
+    ) {
+      return null
+    }
+    // OMP selects the update target by searching PATH again.
+    if (agent === 'omp') {
+      cli.env = { ...cli.env, PATH: [dirname(program), cli.env.PATH].join(delimiter) }
+    }
+    return { cli, stamp: fileStamp(file) }
+  } catch {
+    return null
+  }
+}
+
+const fileStamp = (file: Stats) => [file.dev, file.ino, file.ctimeMs, file.size].join(':')
+export async function sameDirectFile({ cli, stamp }: { cli: OwnAgentCli; stamp: string }) {
+  return lstat(cli.program).then(
+    (file) => fileStamp(file) === stamp,
+    () => false
+  )
 }

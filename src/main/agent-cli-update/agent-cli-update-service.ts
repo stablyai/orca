@@ -225,11 +225,12 @@ async function updateAgentCli(
     const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
     try {
       const { auto } = run
+      const revalidate = local?.current ?? cli.resolveDirect
       const valid = () => !auto || (run.auto === auto && auto.valid() && !auto.signal.aborted)
       if (
-        (local && auto !== initial) ||
+        (revalidate && auto !== initial) ||
         (auto && (!version || !valid() || !(await auto.admit(cli, version)))) ||
-        (local && !(await local.current())) ||
+        (revalidate && !(await revalidate())) ||
         !valid()
       ) {
         return { ok: false, output: 'Update deferred' }
@@ -258,12 +259,13 @@ async function updateAgentCli(
       }
     }
     // The update may move the binary or leave its launcher untouched, so the CLI a new chat finds is read anew.
-    const found = await findOwnAgentCli(agent, settings).catch(() => null)
+    const lookup = cli.resolveDirect ? cli.resolveDirect('after') : findOwnAgentCli(agent, settings)
+    const found = await lookup.catch(() => null)
     if (local && initial) {
       return await verifyLocal(local, cli, found, initial.targetVersion, result)
     }
-    const updated = found ?? cli
-    const after = await installedVersion(agent, updated, 'fresh')
+    const next = found ?? cli
+    const after = !found && cli.resolveDirect ? null : await installedVersion(agent, next, 'fresh')
     const target = run.auto?.targetVersion
     if (target) {
       if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
@@ -271,8 +273,8 @@ async function updateAgentCli(
       }
       return { ok: true }
     }
-    const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
-    return await manualUpdateResult(agent, updated, after, latest, result, command, npm)
+    const latest = after ? await latestReleaseFor(agent, next, after, true) : null
+    return await manualUpdateResult(agent, next, after, latest, result, command, npm)
   } finally {
     await cleanupNpmRunLogs(npm)
   }
