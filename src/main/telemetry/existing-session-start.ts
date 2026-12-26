@@ -14,7 +14,10 @@ import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { JournalWriterCommit } from '../native-chat/agent-session-journal/writing/journal-writer-changes'
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
-import { provenAccountId } from '../runtime/agent-session/records/agent-session-account-move'
+import {
+  pendingAccountMove,
+  provenAccountId
+} from '../runtime/agent-session/records/agent-session-account-move'
 import { manualAccountMovesEnabled } from '../runtime/agent-session/launch/structured-agent-account-route'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isTelemetryEnabled, sessionStartStore, track } from './client'
@@ -26,7 +29,7 @@ type Turn = Event['first_turn']
 function observe(
   provider: string | undefined,
   surface: Event['surface'],
-  readOwner: (kept: boolean) => Owner,
+  readOwner: (kept?: readonly { id: string }[]) => Owner,
   key: string,
   fence?: number,
   conversation = key
@@ -51,7 +54,7 @@ function observe(
   const pick = normalizeHostAccountPick(selection?.hostPick, selected)
   const last_pick = pick?.by ?? 'none'
   const enabled = manualAccountMovesEnabled(provider)
-  const owner = readOwner(enabled && !!pick?.keep)
+  const owner = readOwner(enabled && pick?.keep ? accounts : undefined)
   const keep = last_pick === 'person' && (!enabled || pick?.keep)
   const wanted = keep && owner !== undefined ? 'own' : 'current'
   const saved = accounts.find((a) => a.id === owner)
@@ -133,8 +136,13 @@ export function chatStart(record: AgentSessionRecord, target?: { accountId: stri
   return observe(
     record.provider,
     'chat',
-    // Under Keep, a start bound to an account is one a person chose for this chat.
-    (kept) => (kept && target ? target.accountId : provenAccountId(record)),
+    // Under Keep, a chat's own account is the one a person last moved it to.
+    (kept) => {
+      const move = kept && (target ?? pendingAccountMove(record))
+      return move && (move.accountId === null || kept.some(({ id }) => id === move.accountId))
+        ? move.accountId
+        : provenAccountId(record)
+    },
     record.sessionId,
     record.lease.runtimeFence
   )

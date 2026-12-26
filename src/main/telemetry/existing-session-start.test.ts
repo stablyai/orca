@@ -107,6 +107,25 @@ it('uses the child reply, fences old turns, and publishes only closed labels onc
     false
   )
 })
+it('counts a moved chat as kept on its new account when another one is picked before it starts', async () => {
+  vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(true)
+  settings.activeClaudeManagedAccountIdsByRuntime = {
+    host: 'c',
+    wsl: {},
+    hostPick: { id: 'c', by: 'person', keep: true }
+  }
+  chatStart({ ...record, pendingAccountMove: { accountId: 'b', launchFence: 1 } })
+  runningAccount('private', 1, async () => ({ actual: 'b' }))
+  await new Promise((resolve) => setImmediate(resolve))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only published root item bodies are read.
+  const commit = {
+    publication: { items: [{ body: { kind: 'turn', state: 'done', outcome: 'success' } }] }
+  } as unknown as Parameters<typeof chatTurn>[2]
+  chatTurn('private', 1, commit)
+  expect(capture.mock.calls).toMatchObject([
+    ['existing_session_started', { wanted: 'own', ran_on: 'own' }]
+  ])
+})
 it('measures the new terminal hook, sampling selected starts but keeping mismatches', () => {
   settings.activeClaudeManagedAccountIdsByRuntime!.hostPick = { id: 'b', by: 'automatic' }
   function run(actual: string, owner = 'a') {
