@@ -122,7 +122,7 @@ issueCommand: |
   echo "Linked item: {{artifact_url}}"
 ```
 
-`reviewCommand` is the prompt for a workspace created from a linked pull or merge request. With an agent selected and no note, it becomes the agent's draft prompt; it is never run as a command. It takes the same two tokens, and nonempty `.orca/review-command` content wins over YAML. Shared YAML text, or a `.orca/review-command` that Git tracks, needs your approval first; if you decline, the draft is the plain link.
+`reviewCommand` is the prompt for a workspace created from a linked pull or merge request. With an agent selected and no note, it becomes the agent's draft prompt; it is never run as a command. It takes the same two tokens, and nonempty `.orca/review-command` content wins over YAML. Shared YAML text, or a `.orca/review-command` that Git tracks, needs your approval first; if you decline, the draft keeps the usual link without it.
 
 ```yaml
 reviewCommand: |

@@ -12,8 +12,9 @@ A GitLab issue opened from the Tasks page is the exception: its `issueCommand`
 does not run (`enableIssueAutomation` is off there).
 
 `reviewCommand` is prompt-only and is never run as a command. It applies when an
-agent is selected and the user typed no note, and replaces the plain linked URL
-that would otherwise be the draft. The draft is never submitted for the user.
+agent is selected and the user wrote no note, and replaces the usual linked-item
+draft. The note Orca fills in when a review is picked (`PR #7 — title`) does not
+count as the user's. The draft is never submitted for the user.
 Without a template, the draft is `Review {{artifact_url}}`.
 
 The naming is deliberately provider-neutral. One key covers pull requests and
@@ -73,8 +74,8 @@ reviewCommand: |
 Anything from `orca.yaml` or a committed `.orca/` file is repository text, so
 Orca asks before using it. The dialog shows the exact content and says what will
 happen: `issueCommand` runs on your machine, `reviewCommand` becomes the prompt
-Orca sends the agent. Declining a review template leaves the plain linked-URL
-draft.
+Orca sends the agent. Declining a review template leaves the usual draft with
+the link.
 
 Always trust, or an approved script, covers both kinds, as for setup and archive
 scripts (`src/renderer/src/runtime/repo-hooks/hook-script-confirmation.ts`). The

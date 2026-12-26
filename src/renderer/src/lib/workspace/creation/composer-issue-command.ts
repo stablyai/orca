@@ -42,10 +42,12 @@ export function buildTrustedComposerIssueCommand(
 export function getReviewPromptTarget(
   linkedWorkItem: Pick<FolderWorkspaceLinkedTask, 'type' | 'number' | 'url'> | null,
   agent: string | null,
-  note: string
+  note: string,
+  /** The "PR #7 — title" note Orca fills in when a review is picked; the user did not write it. */
+  autoNote: string
 ): { number: number; artifactUrl: string } | undefined {
   const isReview = linkedWorkItem?.type === 'pr' || linkedWorkItem?.type === 'mr'
-  return isReview && linkedWorkItem.url && agent !== null && !note.trim()
+  return isReview && linkedWorkItem.url && agent !== null && (!note.trim() || note === autoNote)
     ? { number: linkedWorkItem.number, artifactUrl: linkedWorkItem.url }
     : undefined
 }

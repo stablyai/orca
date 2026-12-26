@@ -45,8 +45,13 @@ export function useQuickSubmitPreparation(
   const { name, note } = groups.sourceContextState
   const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
     groups.workspaceIdentityState
-  const { branchAutoNameRef, checkedHooksContextKey, revealSetupChoice, setupDecision } =
-    groups.asyncComposerState
+  const {
+    branchAutoNameRef,
+    checkedHooksContextKey,
+    lastAutoNoteRef,
+    revealSetupChoice,
+    setupDecision
+  } = groups.asyncComposerState
   const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
   const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
     groups.derivedComposerState
@@ -152,7 +157,7 @@ export function useQuickSubmitPreparation(
               }
             : undefined,
         reviewPrompt: selectedRepoIsGit
-          ? getReviewPromptTarget(submitLinkedWorkItem, agent, note)
+          ? getReviewPromptTarget(submitLinkedWorkItem, agent, note, lastAutoNoteRef.current)
           : undefined
       }
 
@@ -275,7 +280,8 @@ export function useQuickSubmitPreparation(
       setupDecision,
       setupPolicy,
       smartNameMode,
-      branchAutoNameRef
+      branchAutoNameRef,
+      lastAutoNoteRef
     ]
   )
 
