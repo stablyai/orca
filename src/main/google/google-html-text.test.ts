@@ -60,6 +60,12 @@ describe('htmlToText links', () => {
     expect(htmlToText('<a class="btn"=href="https://acme.test">Open</a>')).toBe('Open')
     expect(htmlToText('<a = href="https://acme.test">Open</a>')).toBe('Open (https://acme.test)')
   })
+
+  it('shows no address for an href whose closing quote is outside the matched tag', () => {
+    expect(htmlToText('<a href="https://good.test><!--@evil.test/" x=-->Reset password</a>')).toBe(
+      'Reset password'
+    )
+  })
 })
 
 it('keeps text on opposite sides of a horizontal rule on separate lines', () => {

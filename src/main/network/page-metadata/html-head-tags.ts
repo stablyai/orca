@@ -52,13 +52,12 @@ export function parseHtmlAttributes(attributeText: string): Map<string, string> 
         index += 1
         const valueStart = index
         const close = attributeText.indexOf(quote, index)
+        // The caller's tag may have ended inside this value, so the full value is not known.
         if (close === -1) {
-          value = attributeText.slice(valueStart)
-          index = length
-        } else {
-          value = attributeText.slice(valueStart, close)
-          index = close + 1
+          break
         }
+        value = attributeText.slice(valueStart, close)
+        index = close + 1
       } else {
         const valueStart = index
         while (index < length) {
