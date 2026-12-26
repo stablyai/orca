@@ -25,8 +25,15 @@ const DEDICATED_CAPS: readonly RuntimeCapability[] = [
 const recordOutcome = (o: StagedReplyOutcome): void =>
   void recordRemoteOutcome(`bot_item_staged_reply_${o}`)
 
-export const desktopDedicatedCapabilitiesForMethod = (m: string): readonly RuntimeCapability[] =>
-  METHODS.has(m) ? DEDICATED_CAPS : BASE_CAPS
+export const desktopDedicatedCapabilitiesForMethod = (
+  m: string,
+  baseCapabilities: readonly RuntimeCapability[] = BASE_CAPS
+): readonly RuntimeCapability[] =>
+  METHODS.has(m)
+    ? baseCapabilities === BASE_CAPS
+      ? DEDICATED_CAPS
+      : [...baseCapabilities, staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY]
+    : baseCapabilities
 
 export const handleDesktopSharedControlRequest: SharedControlRequestHandler = (raw, guard, ...a) =>
   !METHODS.has(a[0]) || a[5]?.binaryChannel !== undefined
@@ -36,7 +43,8 @@ export const handleDesktopSharedControlRequest: SharedControlRequestHandler = (r
 export async function sendDesktopOneShotRequest(
   conn: PairedRuntimeConnection,
   call: RuntimeEnvironmentCall,
-  validateStatus?: Parameters<typeof sendRemoteRuntimeRequestOnSocket>[5]
+  validateStatus?: Parameters<typeof sendRemoteRuntimeRequestOnSocket>[5],
+  baseCapabilities: readonly RuntimeCapability[] = BASE_CAPS
 ): Promise<RuntimeRpcResponse<unknown>> {
   const {
     method,
@@ -63,7 +71,7 @@ export async function sendDesktopOneShotRequest(
     envelope,
     validateStatus,
     signal,
-    desktopDedicatedCapabilitiesForMethod(method),
+    desktopDedicatedCapabilitiesForMethod(method, baseCapabilities),
     undefined,
     prepareRequest,
     undefined,
@@ -88,7 +96,7 @@ export async function sendDesktopOneShotRequest(
             undefined,
             undefined,
             signal,
-            BASE_CAPS
+            baseCapabilities
           ),
         recordOutcome
       )

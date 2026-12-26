@@ -67,3 +67,12 @@ export function desktopRuntimeClientCapabilities(
     ? [...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES, IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY]
     : ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
 }
+
+/** Request and one-shot transports only add workspace sharing for shared hosts, leaving other hosts unchanged. */
+export function desktopRequestClientCapabilities(
+  environmentId: string
+): readonly RuntimeCapability[] {
+  return sharedHostKey(environmentId)
+    ? [...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES, BOTS_SHARE_WORKSPACES_CAPABILITY]
+    : ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+}

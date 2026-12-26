@@ -3,6 +3,7 @@ import {
   setRemoteRuntimeOneLink,
   clearRemoteRuntimeOneLink
 } from '#shared/remote-runtime/control/remote-runtime-one-link'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
@@ -134,6 +135,36 @@ describe('desktop staged reply policy', () => {
       staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
     )
     expect(policy.handleRequest).toBe(handleDesktopSharedControlRequest)
+  })
+
+  it('preserves shared-host base capabilities on dedicated one-shot sockets', async () => {
+    const sharedCaps = [
+      ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+      BOTS_SHARE_WORKSPACES_CAPABILITY
+    ] as const
+    expect(desktopDedicatedCapabilitiesForMethod('bots.items.owner.show', sharedCaps)).toEqual([
+      ...sharedCaps,
+      staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+    ])
+    expect(desktopDedicatedCapabilitiesForMethod('workspaces.list', sharedCaps)).toBe(sharedCaps)
+
+    const large = makeLargePayload(5 * 1024 * 1024)
+    const server = createRealStagingServer(() => large)
+    socketMocks.sendOnSocket.mockImplementation((_conn, method, params, _t, env, _v, _s, caps) =>
+      server.dispatch(method, params, env, caps)
+    )
+    const res = await sendDesktopOneShotRequest(
+      CONN,
+      { method: 'bots.items.owner.show', params: { id: '1' }, timeoutMs: 15_000 },
+      undefined,
+      sharedCaps
+    )
+    expect(res).toEqual({ id: 'req-1', ok: true, result: large, _meta: META })
+    expect(server.calls[0]?.caps).toEqual([
+      ...sharedCaps,
+      staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+    ])
+    expect(server.calls[1]?.caps).toEqual([...sharedCaps])
   })
 
   it('keeps small <= 4 MiB calls at 0 extra RPCs and records no staged telemetry', async () => {

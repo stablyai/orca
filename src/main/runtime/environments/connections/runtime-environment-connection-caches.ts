@@ -3,6 +3,7 @@ import type { RemoteRuntimeSharedControlConnection } from '../../../../shared/re
 
 export type CachedRuntimeConnection = {
   pairingKey: string
+  capabilitiesKey: string
   connection: RemoteRuntimeRequestConnection
 }
 
