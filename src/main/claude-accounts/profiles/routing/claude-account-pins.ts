@@ -1,5 +1,5 @@
 // Which Claude account a chat is pinned to, whatever the host selects: a bot's own account.
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 
 type ClaudeAccountPinLookup = (workspaceId: string) => string | null
 

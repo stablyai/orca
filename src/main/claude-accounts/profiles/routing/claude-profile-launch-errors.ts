@@ -17,7 +17,7 @@ export function claudeProfileSetupFailed(): AgentSessionPreSpawnError {
   })
 }
 
-/** A bot's own account is gone or signed out: its chats never fall back to another account. */
+/** A bot's own account is gone or has no sign-in of its own: its chats never fall back. */
 export function claudeBotAccountUnavailable(): AgentSessionPreSpawnError {
   return new AgentSessionPreSpawnError(new Error(CLAUDE_BOT_ACCOUNT_UNAVAILABLE_MESSAGE), {
     reason: 'claudeBotAccountUnavailable'

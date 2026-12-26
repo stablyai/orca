@@ -1,5 +1,5 @@
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { ClaudeAccountRecipe } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 
 /** Whether the launch resumes its transcript from `launchHome`. Beside a kept agent, history that
  *  home cannot read does not block the reattach, since the agent runs on its own account: when the
