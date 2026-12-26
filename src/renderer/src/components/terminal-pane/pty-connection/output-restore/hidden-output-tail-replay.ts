@@ -43,7 +43,7 @@ export type HiddenOutputTailReplaySession = PaneSessionBase &
     | 'isForegroundRestoreBackpressureContext'
     | 'hiddenRendererStateDirty'
     | 'hiddenStartupRendererQueryPending'
-    | 'deferredReattachLiveData'
+    | 'reattachDeferral'
     | 'pendingReplayData'
     | 'shouldProtectNativeWindowsSynchronizedOutput'
     | 'synchronizedForegroundOutputActive'
@@ -69,7 +69,7 @@ function canContinueFromHiddenTail(
     session.hiddenRendererStateDirty ||
     session.hiddenStartupRendererQueryPending ||
     hasHiddenGraphicsOutputGap(session.transport, ptyId) ||
-    session.deferredReattachLiveData !== null ||
+    session.reattachDeferral.active ||
     session.pendingReplayData !== null ||
     isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) ||
     isTerminalWritePipelineCertifiedDead(terminal) ||

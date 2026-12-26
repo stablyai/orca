@@ -29,7 +29,7 @@ it('withdraws a card only while the queue still holds it', async () => {
   const queued = rig.send('mail to hand over', 'queue-if-active')
   expect(await queued.result).toMatchObject({ ok: true, value: { queued: {} } })
   expect(await rig.sendNow(queued.id)).toMatchObject({ ok: true })
-  const deletes = vi.spyOn(rig.host, 'queuedMessageDelete')
+  const deletes = vi.spyOn(rig.host.queued, 'queuedMessageDelete')
   const mailbox = createStructuredMailboxPointerHost()
 
   expect(await mailbox.withdraw(SESSION, queued.id)).toEqual({ kind: 'waiting' })
