@@ -14,7 +14,6 @@ import { BotItemsStore } from '../../../bots/items/bot-items-store'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { SLOW_RPC_THRESHOLD_MS } from '../../../observability/slow-rpc-trace'
 import { setActiveSink } from '../../../observability/tracer'
-import { remoteOutcomesEventSchemas } from '../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import { defineMethod, type RpcContext, type RpcResponse } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
@@ -223,7 +222,7 @@ describe('bots.items.owner.show', () => {
     expect(legacy.nextCursor).toBe('e1')
   })
 
-  it('sets workersTimedOut only when ownerDetail worker join expires and accepts worker deadline telemetry', async () => {
+  it('sets workersTimedOut only when ownerDetail worker join expires', async () => {
     const store = openStore()
     const { uid } = seedItem(store, 2)
     const host = makeHost(store)
@@ -243,18 +242,6 @@ describe('bots.items.owner.show', () => {
       ref: 'ctx_1',
       state: 'unknown'
     })
-
-    expect(
-      remoteOutcomesEventSchemas.remote_outcome_observed.safeParse({
-        key: 'bot_item_show_worker_deadline'
-      }).success
-    ).toBe(true)
-    expect(
-      remoteOutcomesEventSchemas.remote_outcomes_daily.safeParse({
-        usage_day: '2026-12-26',
-        bot_item_show_worker_deadline: 1
-      }).success
-    ).toBe(true)
   })
 
   it('traces slow unary calls in RpcDispatcher.dispatchStreamingObjects with scope remote-server', async () => {

@@ -89,6 +89,7 @@ describe('item worker links', () => {
     db = new OrchestrationDb(':memory:')
   })
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     db.close()
   })
@@ -231,54 +232,38 @@ describe('item worker links', () => {
     }
   )
 
-  it('bounds stalled ownerDetail state reads with a deadline, avoids late mutation, and recovers on refresh', async () => {
-    const ref = failedWorker('exit')
+  it('shares a stalled cold read and warms finished workers after the caller expires', async () => {
+    const refs = Array.from({ length: 20 }, () => failedWorker('exit'))
     const join = newJoin()
-    const keepSpy = vi.fn()
-    let releaseStall!: () => void
-    const stalled = new Promise<void>((resolve) => {
-      releaseStall = resolve
-    })
-    const original = LinkedWorkerStates.prototype.readStates
-    vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementationOnce(async function (
-      this: LinkedWorkerStates,
-      ...args
-    ) {
-      const snapshot = await original.apply(this, args)
-      await stalled
-      return { ...snapshot, keep: keepSpy }
-    })
-
-    let expired = false
-    const reads = await join.readLinkedWorkers([ref], {
-      ownerDetail: true,
-      deadlineMs: 25,
-      onDeadlineExpired: () => {
-        expired = true
+    const held = Promise.withResolvers<void>()
+    const reader = orchestrationReader()
+    const read = reader.read.bind(reader)
+    const calls = vi.spyOn(reader, 'read').mockImplementation(async (connection, name, args) => {
+      if (name === 'workerLineageRows') {
+        await held.promise
       }
+      return read(connection, name, args)
     })
-    expect(expired).toBe(true)
-    expect(reads.size).toBe(0)
-    expect(
-      join.linkView({ itemUid: 'item', kind: 'dispatch', ref, addedEvent: 1 }, reads.get(ref))
-    ).toMatchObject({ kind: 'dispatch', ref, state: 'unknown' })
-
-    // Releasing the stalled promise later must not mutate the returned map or schedule keep.
-    releaseStall()
-    await new Promise((resolve) => setTimeout(resolve, 15))
-    expect(reads.size).toBe(0)
-    expect(keepSpy).not.toHaveBeenCalled()
-
-    // Next ordinary refresh recovers without extra state.
-    let expiredAgain = false
-    const recovered = await join.readLinkedWorkers([ref], {
-      ownerDetail: true,
-      onDeadlineExpired: () => {
-        expiredAgain = true
-      }
-    })
-    expect(expiredAgain).toBe(false)
-    expect(recovered.get(ref)?.worker?.dispatchId).toBe(ref)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const expired = vi.fn()
+    const options = { ownerDetail: true, deadlineMs: 200, onDeadlineExpired: expired }
+    const first = join.readLinkedWorkers(refs, options)
+    await vi.advanceTimersByTimeAsync(200)
+    const fallback = await first
+    expect(expired).toHaveBeenCalledOnce()
+    expect(fallback.size).toBe(0)
+    for (let i = 1; i < 20; i++) {
+      const pending = join.readLinkedWorkers(refs, options)
+      await vi.advanceTimersByTimeAsync(200)
+      expect((await pending).size).toBe(0)
+    }
+    held.resolve()
+    for (let turn = 0; turn < 3; turn++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(fallback.size).toBe(0)
+    expect((await join.readLinkedWorkers(refs, options)).size).toBe(20)
+    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
   })
 
   function localWorker(dispatchId: string): BotWorkWorker {
@@ -333,41 +318,62 @@ describe('item worker links', () => {
       expect(peak).toBe(8)
       expect(reads.size).toBe(count)
     }
-
-    // Stalled PR probes stop admitting new probes after expiry.
-    const refs = Array.from({ length: 24 }, (_, i) => `ctx_stall_${i}`)
-    vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockResolvedValueOnce({
-      states: new Map(refs.map((ref) => [ref, { worker: localWorker(ref), report: null }])),
-      keep: () => {},
-      stale: async () => false
-    })
-    let started = 0
-    const releases: (() => void)[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spying on private workerPr to stall in-flight lanes.
-    vi.spyOn(join as unknown as { workerPr: () => Promise<null> }, 'workerPr').mockImplementation(
-      () => {
-        started += 1
-        return new Promise<null>((resolve) => {
-          releases.push(() => resolve(null))
-        })
-      }
-    )
-    let expired = false
-    const reads = await join.readLinkedWorkers(refs, {
-      ownerDetail: true,
-      deadlineMs: 25,
-      onDeadlineExpired: () => {
-        expired = true
-      }
-    })
-    expect(expired).toBe(true)
-    expect(reads.size).toBe(0)
-    expect(started).toBe(8)
-    releases.forEach((release) => release())
-    await new Promise((resolve) => setTimeout(resolve, 15))
-    expect(started).toBe(8)
-    expect(reads.size).toBe(0)
   })
+
+  it.each([100, 1_000])(
+    'bounds stalled probes across 20 expired reads of %i refs',
+    async (count) => {
+      const join = newJoin()
+      const refs = Array.from({ length: count }, (_, i) => `ctx_${i}`)
+      let tailReads = 0
+      let snapshots = 0
+      vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => {
+        snapshots++
+        const states = new Map(ids.map((ref) => [ref, { worker: localWorker(ref), report: null }]))
+        // The old pool claimed every remaining index even when the callback skipped the probe.
+        if (ids.length > 8) {
+          Object.defineProperty(ids, 8, {
+            get: () => {
+              tailReads++
+              return refs[8]
+            }
+          })
+        }
+        return {
+          states,
+          keep: () => {},
+          stale: async () => false
+        }
+      })
+      const held = Promise.withResolvers<null>()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold only the workspace lookup pending.
+      const target = join as unknown as { workerPr: () => Promise<null> }
+      const probes = vi.spyOn(target, 'workerPr').mockImplementation(() => held.promise)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      const expired = vi.fn()
+      const fallbacks = []
+      for (let i = 0; i < 20; i++) {
+        const pending = join.readLinkedWorkers(refs, {
+          ownerDetail: true,
+          deadlineMs: 20,
+          onDeadlineExpired: expired
+        })
+        await vi.advanceTimersByTimeAsync(20)
+        fallbacks.push(await pending)
+      }
+      expect(expired).toHaveBeenCalledTimes(20)
+      expect.soft(probes).toHaveBeenCalledTimes(8)
+      expect.soft(snapshots).toBe(1)
+      const recovering = join.readLinkedWorkers(['independent'], { ownerDetail: true })
+      held.resolve(null)
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(tailReads).toBe(0)
+      expect((await recovering).get('independent')?.worker?.dispatchId).toBe('independent')
+      expect(probes).toHaveBeenCalledTimes(9)
+      expect(fallbacks.every((map) => map.size === 0)).toBe(true)
+      expect((await join.readLinkedWorkers(refs, { ownerDetail: true })).size).toBe(count)
+    }
+  )
 
   it('propagates unexpected rejections without masking them as deadlines and leaves non-ownerDetail callers uncapped', async () => {
     const join = newJoin()
