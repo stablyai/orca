@@ -35,6 +35,11 @@ export function unreadableRelayedDevicesMessage(audience: RelayedClientAudience)
     : 'This computer cannot read its paired phones right now.'
 }
 
+/** The next contact or phone change reads the record again. */
+function warnUnreadableServers(error: unknown): void {
+  console.warn('[mobile-relay] Could not read the servers holding relayed phones:', error)
+}
+
 /** Each server's delegated phone grants, synced once per fence and shared by racing phones.
  *  A phone dropped here reaches every server that may hold it: now if in contact, else on return. */
 export class DelegatedPhoneGrantCache {
@@ -61,7 +66,7 @@ export class DelegatedPhoneGrantCache {
             this.inContact.delete(id)
             this.check(id)
           }
-        })
+        }, warnUnreadableServers)
         return
       }
       const wasInContact = this.inContact.get(contact.environmentId) === true
@@ -108,7 +113,7 @@ export class DelegatedPhoneGrantCache {
           this.check(environmentId)
         }
       }
-    })
+    }, warnUnreadableServers)
   }
 
   /** `phoneKey: null` accepts any answered sync; a phone the sync never asked about re-syncs. */
