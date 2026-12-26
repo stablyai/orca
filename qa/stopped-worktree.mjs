@@ -17,6 +17,13 @@ const follow = async (ms) => { const l = [], t0 = Date.now(); while (Date.now() 
 const panel = () => js(`return {open:g().rightSidebarOpen,tab:g().rightSidebarTab,active:(g().activeWorktreeId||'').replace(/^.*?::/,''),tabs:(g().tabsByWorktree[g().activeWorktreeId]||[]).length,text:document.body.innerText.replace(/\\s*\\n+\\s*/g,' | ').slice(-700)}`).catch(String)
 const starts = (rec, from, to) => { const f = join(rec.dir, 'process-starts-wsl.txt'); return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter((l) => l.startsWith('OTHER') && !/--list|--status|wslhost/.test(l)).filter((l) => { const t = l.match(/\d\d:\d\d:\d\d\.\d+/)?.[0]; return t >= from && t <= to }).slice(0, 12).map((l) => l.slice(0, 260)) : ['no record'] }, now = () => new Date().toISOString().slice(11, 23), marks = []
 const cases = {
+  /** the workspace stays in front with the Checks panel visible, without a terminal or a file of the distro; nothing is clicked after the stop, so any start is Orca's own */
+  async panel() {
+    for (const t of [1, 2]) {
+      q.hold('qarun'); const w = await openIt(U('stw-a')); if (!w?.id) throw new Error('SETUP: the worktree is not listed'); await js(`for(const t of [...(g().tabsByWorktree[A.id]||[])])g().closeTab(t.id);for(const f of [...g().openFiles].filter(f=>f.worktreeId===A.id))g().closeFile(f.id);await zz(1500);g().setRightSidebarOpen(true);g().setRightSidebarTab('checks');await zz(8000);return 1`, { id: w.id }); const p0 = await panel(); log(`panel ${t}, distro runs ` + short(p0)); if (!/stw-a$/.test(p0.active) || p0.tabs) { log(`RESULT panel ${t}: SETUP, active ${p0.active}, terminals ${p0.tabs}`); continue }
+      const at = now(); await stop(`panel ${t}`); const l = await follow(180000), p = await panel(); marks.push([`panel ${t}`, at, now()]); await q.shot(`panel-stopped-${t}`); log(`RESULT panel ${t}, workspace in front, Checks visible, nothing clicked, 180 s after the stop: distro ${l.some(([, u]) => u) ? 'STARTED' : 'stayed stopped'} ${short(l)}; active ${p.active}, terminals ${p.tabs}; ${short(p.text)}`)
+    }
+  },
   async checks() {
     // a workspace opened by a click also opens a terminal, and that is a click that may start the distro; so the workspace has a file of its own open and is left first
     for (const how of ['terminal kept closed', 'plain click']) {
