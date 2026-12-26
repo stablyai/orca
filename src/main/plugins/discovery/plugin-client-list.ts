@@ -107,7 +107,8 @@ export async function listInstalledPluginsWhileDisabled(input: {
     },
     contentPacks: {
       commands: { preview: () => [] },
-      vmRecipes: { preview: () => [] }
+      vmRecipes: { preview: () => [] },
+      linkRoutes: { declared: () => [] }
     }
   }
   return buildPluginList(disabledContext, lock, discovered)

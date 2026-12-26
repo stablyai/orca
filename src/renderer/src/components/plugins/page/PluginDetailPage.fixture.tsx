@@ -250,3 +250,52 @@ function renderFullAccess(): React.JSX.Element {
 export const fullAccess = defineFixture({ width: 1100, setup, render: renderFullAccess })
 
 export const fullAccessNarrow = defineFixture({ width: 640, setup, render: renderFullAccess })
+
+const linkRoutesListing: PluginMarketplaceHostListing = {
+  ...communityListing('link-routes', 'Opens your project hosts in Orca.', ['instructions']),
+  release: {
+    ...communityListing('link-routes', '', ['instructions']).release!,
+    execution: 'declarative',
+    minimumOrca: '1.4.324'
+  }
+}
+
+const linkRoutesManifest = parsePluginManifest({
+  manifestVersion: 2,
+  execution: 'declarative',
+  id: 'link-routes',
+  name: 'Link Routes',
+  publisher: 'octocat',
+  version: '1.1.2',
+  engines: { orca: '>=1.4.324' },
+  capabilities: [],
+  contributes: {
+    linkRoutes: [
+      {
+        hostname: 'docs.example.com',
+        destination: 'orca-browser',
+        description: 'Project docs read best next to the terminal.'
+      },
+      { hostname: '*.example.com', destination: 'system-browser' }
+    ]
+  }
+})
+
+function renderLinkRoutes(): React.JSX.Element {
+  if (!linkRoutesManifest.ok) {
+    return <pre className="p-8 text-destructive">{linkRoutesManifest.error}</pre>
+  }
+  const preview: PluginMarketplaceHostInstallPreview = {
+    ...linkRoutesListing,
+    resolvedCommit: linkRoutesListing.release!.commit,
+    contentHash: linkRoutesListing.release!.contentHash,
+    consentFingerprint: 'f',
+    manifest: linkRoutesManifest.manifest
+  }
+  return render([], entryFor(linkRoutesListing), '1.4.324', () =>
+    Promise.resolve({ ok: true, preview })
+  )
+}
+
+// Why: a marketplace plugin's routes must show before it is installed.
+export const linkRoutes = defineFixture({ width: 1100, setup, render: renderLinkRoutes })

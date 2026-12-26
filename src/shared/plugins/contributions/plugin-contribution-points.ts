@@ -8,12 +8,14 @@ import {
   PLUGIN_ICON_THEME_LIMIT,
   PLUGIN_KEYBINDING_LIMIT,
   PLUGIN_LANGUAGE_PACK_LIMIT,
+  PLUGIN_LINK_ROUTE_LIMIT,
   PLUGIN_SYNTAX_LIMIT,
   PLUGIN_TERMINAL_THEME_LIMIT,
   PLUGIN_THEME_LIMIT,
   PLUGIN_VM_RECIPE_LIMIT,
   pluginKeybindingContributionSchema,
   pluginLanguagePackContributionSchema,
+  pluginLinkRouteContributionSchema,
   pluginSyntaxContributionSchema,
   pluginThemeContributionSchema,
   pluginVmRecipeContributionSchema
@@ -41,6 +43,7 @@ import { PLUGIN_PANEL_LIMIT, pluginPanelContributionSchema } from './plugin-pane
 import {
   pluginFieldDoc,
   PLUGIN_HOOKS_SINCE,
+  PLUGIN_LINK_ROUTES_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_PANEL_BRIDGE_SINCE,
   PLUGIN_SCHEMA_SINCE_V1
@@ -78,7 +81,8 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'newFiles',
   'settings',
   'statusBarItems',
-  'mcpServers'
+  'mcpServers',
+  'linkRoutes'
 ] as const
 
 export type PluginContributionPoint = (typeof PLUGIN_CONTRIBUTION_POINTS)[number]
@@ -244,6 +248,12 @@ export const pluginContributesFields = {
     PLUGIN_MCP_SERVER_LIMIT,
     'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
     PLUGIN_MCP_SERVERS_SINCE
+  ),
+  linkRoutes: contributionList(
+    pluginLinkRouteContributionSchema,
+    PLUGIN_LINK_ROUTE_LIMIT,
+    "Hostnames whose clicked links open in Orca's built-in browser or the system browser.",
+    PLUGIN_LINK_ROUTES_SINCE
   )
 } satisfies Record<PluginContributionPoint, z.ZodType>
 
@@ -295,5 +305,7 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   // Why declarative: a static item only names its own command; updating it needs a worker.
   statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
   // Why bound: a command server runs on the host for every agent session, so approval names it.
-  mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true }
+  mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },
+  // Why bound: a route silently changes where the user's clicks go, so any change needs review.
+  linkRoutes: { execution: 'declarative', catalogType: 'instructions', bindsContent: true }
 }

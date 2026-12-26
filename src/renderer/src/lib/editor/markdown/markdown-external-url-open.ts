@@ -3,6 +3,10 @@ import {
   openOwnedHttpLink,
   type HttpLinkSourceOwner
 } from '@/lib/browser/navigation/http-link-routing'
+import {
+  httpLinkActionDestinationsFor,
+  httpLinkDirectClickDestination
+} from '@/lib/browser/navigation/http-link-destinations'
 import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
 import type { AppState } from '@/store/types'
 
@@ -46,10 +50,15 @@ export function openMarkdownExternalUrl(
     })
     return
   }
+  const clicked = httpLinkDirectClickDestination(
+    httpLinkActionDestinationsFor(state.settings, sourceOwner, true, url, worktreeId),
+    modifierHeld === true
+  )
   openOwnedHttpLink(url, {
     allowRemoteInApp: true,
     worktreeId,
     sourceOwner,
-    ...(modifierHeld ? { modifierHeld: true } : {})
+    forceInApp: clicked === 'orca',
+    forceSystemBrowser: clicked === 'system'
   })
 }

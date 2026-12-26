@@ -40,6 +40,7 @@ import {
   teamAllowsMemberPluginSource
 } from '../installation/plugin-team-install-policy'
 import { logPluginManifestWarnings } from './plugin-manifest-warning-log'
+import { validateManifestLinkRoutes } from '../contributions/plugin-link-route-suffix-policy'
 
 const INSTALLED_PLUGIN_DISCOVERY_CONCURRENCY = 8
 
@@ -134,12 +135,12 @@ async function readManifestDir(
   logPluginManifestWarnings(rootDir, pluginKey, parsed.warnings ?? [])
   const manifestPaths = isDev ? recordPluginDevManifest(rootDir, manifest) : undefined
   if (!satisfiesOrcaEngineRange(hostVersion, manifest.engines.orca)) {
-    return {
-      pluginKey,
-      rootDir,
-      error: `requires Orca ${manifest.engines.orca} (this is ${hostVersion})`,
-      isDev
-    }
+    const error = `requires Orca ${manifest.engines.orca} (this is ${hostVersion})`
+    return { pluginKey, rootDir, error, isDev }
+  }
+  const routePolicy = validateManifestLinkRoutes(manifest.contributes.linkRoutes)
+  if (routePolicy) {
+    return { pluginKey, rootDir, error: `invalid link route: ${routePolicy}`, isDev }
   }
   const artifacts = await validateDeclaredPluginArtifacts(rootDir, manifest, {
     allowCaseMismatch: !isDev

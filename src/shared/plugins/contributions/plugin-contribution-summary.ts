@@ -61,11 +61,8 @@ function fileMatchDetail(match: PluginFileMatch): string | undefined {
   return [...match.extensions, ...match.filenames].join(', ') || undefined
 }
 
-/** What a manifest adds, as catalogs list it. Catalog CI generates the summary with this, and
- *  install compares a catalog's summary against it, so a listing cannot misstate a plugin. */
-export function pluginContributionSummary(
-  manifest: PluginManifest
-): PluginContributionSummaryItem[] {
+/** Everything a manifest adds, uncapped: an approval must never leave an item out. */
+export function pluginContributionItems(manifest: PluginManifest): PluginContributionSummaryItem[] {
   const c = manifest.contributes
   const named = <Item>(
     kind: PluginContributionPoint,
@@ -104,8 +101,22 @@ export function pluginContributionSummary(
     ),
     // Each item's text, or its id when it shows only an icon.
     ...named('statusBarItems', c.statusBarItems, (item) => item.text || item.id),
-    ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail)
-  ].slice(0, PLUGIN_CONTRIBUTION_SUMMARY_LIMIT)
+    ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail),
+    ...named(
+      'linkRoutes',
+      c.linkRoutes,
+      (route) => route.hostname,
+      (route) => route.destination
+    )
+  ]
+}
+
+/** What a manifest adds, as catalogs list it. Catalog CI generates the summary with this, and
+ *  install compares a catalog's summary against it, so a listing cannot misstate a plugin. */
+export function pluginContributionSummary(
+  manifest: PluginManifest
+): PluginContributionSummaryItem[] {
+  return pluginContributionItems(manifest).slice(0, PLUGIN_CONTRIBUTION_SUMMARY_LIMIT)
 }
 
 /** Order- and detail-insensitive identity of a summary, for comparing catalog and manifest. */

@@ -216,6 +216,9 @@ export function usePluginPageModel({
         ?.filter((item) => item.kind === 'customEditors')
         .flatMap((item) => (item.detail ? item.detail.split(', ') : [])) ?? null)
 
+  const linkRoutes =
+    (plugin ? plugin.linkRoutes : shownPreview?.manifest.contributes.linkRoutes) ?? []
+
   const images: PluginHostImages | undefined = servedPluginHostImages(
     plugin?.images ?? listing?.images ?? shownPreview?.images
   )
@@ -241,6 +244,7 @@ export function usePluginPageModel({
     shortcuts,
     replacements,
     editorFileTypes: editorFileTypes ? [...new Set(editorFileTypes)] : null,
+    linkRoutes,
     images
   }
 }

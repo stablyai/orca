@@ -16622,7 +16622,9 @@
           "readyToUpdate": "Ready to update",
           "movedRepository": "Comes from a different repository",
           "readsRawBytes": "Can now read and change non-text files it opens, such as images",
-          "changesContentKind": "Now handles the files it opens differently"
+          "changesContentKind": "Now handles the files it opens differently",
+          "linksOpenInOrca": "Opens links to {{value0}} in Orca's built-in browser",
+          "linksOpenInSystem": "Opens links to {{value0}} in your system browser"
         },
         "PluginAuthor": {
           "publisher": "Publisher",
@@ -17073,6 +17075,12 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "PluginLinkRouteConsentPreview": {
+          "orcaBrowser": "Opens in Orca's built-in browser",
+          "systemBrowser": "Opens in your system browser",
+          "heading": "Link destinations",
+          "conflictWithEnabled": "Another enabled plugin claims this hostname, so neither route works while both are enabled."
         }
       },
       "right": {

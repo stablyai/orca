@@ -5,7 +5,7 @@ import {
   type PluginCapability
 } from '../capabilities/plugin-capabilities'
 import {
-  pluginContributionSummary,
+  pluginContributionItems,
   type PluginContributionSummaryItem
 } from '../contributions/plugin-contribution-summary'
 import {
@@ -132,7 +132,7 @@ export function pluginApprovalGrants(manifest: PluginManifest): PluginApprovalGr
       kind: capability.kind,
       description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
     })),
-    contributions: pluginContributionSummary(manifest),
+    contributions: pluginContributionItems(manifest),
     ...withReplacements(manifest)
   }
 }
