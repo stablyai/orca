@@ -1,7 +1,59 @@
 {
   "account": {
+    "title": "Cuenta",
+    "signIn": {
+      "title": "Iniciar sesión en Orca",
+      "apple": "Continuar con Apple",
+      "google": "Continuar con Google",
+      "github": "Continuar con GitHub",
+      "email": "Continuar con correo electrónico",
+      "company": "Iniciar sesión con el SSO de la empresa",
+      "companyRequired": "Tu empresa solo permite iniciar sesión con SSO.",
+      "unreachable": "No se puede conectar con Orca. Comprueba tu conexión a Internet.",
+      "failed": "No se pudo iniciar sesión. Inténtalo de nuevo."
+    },
     "delete": {
-      "unsureMessage": "Comprueba tu conexión a Internet y vuelve a intentarlo o envía un correo a help@stably.ai."
+      "confirmEmail": "Escribe tu correo electrónico para confirmar",
+      "title": "¿Eliminar tu cuenta de Orca?",
+      "message": "Esto elimina de forma permanente {{email}} y sus datos en la nube. Los proyectos y archivos de tus equipos se conservan.",
+      "action": "Eliminar cuenta",
+      "manualTitle": "No podemos eliminar esta cuenta automáticamente",
+      "manualMessage": "Envía un correo a help@stably.ai y la eliminaremos.",
+      "unnamedTeam": "un equipo",
+      "ownerTitle": "Eres propietario de {{name}}",
+      "ownerMessage": "Designa a otra persona como propietaria y pídele que te quite del equipo, o elimina el equipo.",
+      "memberTitle": "Eres miembro de {{name}}",
+      "memberMessage": "Pide a un administrador del equipo que te quite de él y luego elimina tu cuenta.",
+      "startedTitle": "La eliminación comenzó, pero hubo un problema",
+      "startedMessage": "Envía un correo a help@stably.ai si necesitas ayuda.",
+      "unsureTitle": "No se pudo confirmar la eliminación",
+      "unsureMessage": "Comprueba tu conexión a Internet y vuelve a intentarlo o envía un correo a help@stably.ai.",
+      "failedTitle": "No se pudo eliminar tu cuenta",
+      "failedMessage": "No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai.",
+      "failed": "No se pudo eliminar tu cuenta. No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai."
+    },
+    "noComputer": {
+      "message": "Inicia sesión allí como {{email}} y tu equipo aparecerá aquí.",
+      "title": "Abre Orca en\ntu equipo",
+      "scan": "Escanear un código QR en su lugar",
+      "waiting": "Esperando a tu equipo"
+    },
+    "signOut": {
+      "title": "¿Cerrar sesión en Orca?",
+      "message": "Los equipos que emparejaste con un código QR seguirán en este teléfono.",
+      "action": "Cerrar sesión"
+    },
+    "signedInAs": "Sesión iniciada como",
+    "start": {
+      "scan": "Escanear código QR",
+      "or": "o",
+      "title": "Tus agentes,\nen tu teléfono",
+      "message": "Escanea el código en Orca en tu equipo o inicia sesión."
+    },
+    "workEmail": {
+      "placeholder": "Correo electrónico",
+      "title": "Introduce tu correo electrónico del trabajo",
+      "unknownCompany": "Este correo electrónico no está configurado para iniciar sesión con la empresa."
     }
   },
   "accounts": {

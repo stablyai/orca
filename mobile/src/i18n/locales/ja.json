@@ -1,7 +1,59 @@
 {
   "account": {
+    "title": "アカウント",
+    "signIn": {
+      "title": "Orca にサインイン",
+      "apple": "Apple で続行",
+      "google": "Google で続行",
+      "github": "GitHub で続行",
+      "email": "メールで続行",
+      "company": "会社の SSO でサインイン",
+      "companyRequired": "会社では SSO でのサインインのみ許可されています。",
+      "unreachable": "Orca に接続できません。インターネット接続を確認してください。",
+      "failed": "サインインできませんでした。もう一度お試しください。"
+    },
     "delete": {
-      "unsureMessage": "インターネット接続を確認してもう一度お試しいただくか、help@stably.ai にメールをお送りください。"
+      "confirmEmail": "確認のためメールアドレスを入力してください",
+      "title": "Orca アカウントを削除しますか？",
+      "message": "{{email}} とそのクラウドデータを完全に削除します。コンピュータ上のプロジェクトとファイルはそのまま残ります。",
+      "action": "アカウントを削除",
+      "manualTitle": "このアカウントは自動では削除できません",
+      "manualMessage": "help@stably.ai にメールをお送りいただければ、こちらで削除します。",
+      "unnamedTeam": "チーム",
+      "ownerTitle": "{{name}} のオーナーです",
+      "ownerMessage": "他のメンバーにオーナー権限を移譲して自分を外してもらうか、チームを削除してください。",
+      "memberTitle": "{{name}} に所属しています",
+      "memberMessage": "チームの管理者にチームから外してもらってから、アカウントを削除してください。",
+      "startedTitle": "削除を開始しましたが、問題が発生しました",
+      "startedMessage": "サポートが必要な場合は help@stably.ai にメールをお送りください。",
+      "unsureTitle": "削除を確認できませんでした",
+      "unsureMessage": "インターネット接続を確認してもう一度お試しいただくか、help@stably.ai にメールをお送りください。",
+      "failedTitle": "アカウントを削除できませんでした",
+      "failedMessage": "変更は行われていません。もう一度お試しいただくか、help@stably.ai にメールをお送りください。",
+      "failed": "アカウントを削除できませんでした。変更は行われていません。もう一度お試しいただくか、help@stably.ai にメールをお送りください。"
+    },
+    "noComputer": {
+      "message": "コンピュータで {{email}} としてサインインすると、ここに表示されます。",
+      "title": "コンピュータで\nOrca を開く",
+      "scan": "代わりに QR コードをスキャン",
+      "waiting": "コンピュータを待っています"
+    },
+    "signOut": {
+      "title": "Orca からサインアウトしますか？",
+      "message": "QR コードでペアリングしたコンピュータは、このスマートフォンに残ります。",
+      "action": "サインアウト"
+    },
+    "signedInAs": "サインイン中のアカウント",
+    "start": {
+      "scan": "QR コードをスキャン",
+      "or": "または",
+      "title": "Agent を\nスマートフォンで",
+      "message": "コンピュータの Orca に表示されたコードをスキャンするか、サインインしてください。"
+    },
+    "workEmail": {
+      "placeholder": "メールアドレス",
+      "title": "仕事用のメールアドレスを入力",
+      "unknownCompany": "このメールアドレスは会社のサインインに設定されていません。"
     }
   },
   "accounts": {
