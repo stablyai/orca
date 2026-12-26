@@ -78,10 +78,8 @@ function selectExistingLinks(
   )
 }
 
-// Why no closers or `…` before a path: `dir（old）/a.ts` and `…/src/a.ts` would link the rooted tail.
-const SAFE_LEADING_BOUNDARY_PATTERN = /[\s'",;=|→。！？，、；：\p{Ps}\p{Pi}]/u
-const SAFE_TRAILING_BOUNDARY_PATTERN =
-  /[\s>'",;.:|→…。！？，、；：（［｛「『《〈【\p{Pe}\p{Pi}\p{Pf}]/u
+const SAFE_LEADING_BOUNDARY_PATTERN = /[\s([{'",;=]/
+const SAFE_TRAILING_BOUNDARY_PATTERN = /[\s)\]}>'",;.:。！？，、；：]/
 const SENTENCE_PATH_PUNCTUATION_PATTERN =
   /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*([!?—。！？，、；：])/gu
 const QUOTED_TEXT_PATTERN = /"([^"\r\n]+)"|'([^"'\r\n]+)'/gu

@@ -4,7 +4,6 @@ import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence
 } from '../../../../src/shared/native-chat/file-access/native-chat-file-link-existence'
-import { isFilePathCodeSpan } from '../../components/markdown/links/markdown-file-path-detection'
 import {
   useRecheckNativeChatFileLinksWhenSettled,
   type MobileMarkdownLinks
@@ -16,6 +15,8 @@ import { mobileMarkdownLinkFolder, mobileMarkdownWorkspaceFile } from './mobile-
 
 // Why: a generated document can name thousands of paths; those past the cap stay plain.
 const MAX_CHECKED_PATHS = 8 * PATH_EXISTENCE_BATCH_MAX
+// Why: longer text is slow to draw, and its answers draw it again; its paths link unchecked.
+const MAX_CHECKED_DOCUMENT_CHARS = 64_000
 
 /** Paths in a previewed document link once its host confirms the workspace file a tap opens. Paths
  *  one render finds go to the host together, and answers last while the document is open. Null
@@ -33,7 +34,7 @@ export function createMobileMarkdownPreviewFileLinks(
   const checkedPaths = new Set<string>()
   let asked: Promise<boolean>[] = []
   let askedSettled: Promise<unknown> | null = null
-  // Why: every refresh relinks the whole document, so the answers one render asked for land together.
+  // Why: every refresh redraws the whole document, so the answers one render asked for land together.
   const settleAsked = (answer: Promise<boolean>): Promise<unknown> => {
     asked.push(answer)
     askedSettled ??= Promise.resolve().then(() => {
@@ -46,13 +47,8 @@ export function createMobileMarkdownPreviewFileLinks(
   }
   return createNativeChatFileLinkChecker<string>({
     lookup: (link) => {
-      // A file: URI's decoded path may hold spaces or no extension; the URI itself is what links.
-      const isFileUri = /^file:\//i.test(link.displayText)
-      if (!isFilePathCodeSpan(isFileUri ? link.displayText : link.pathText)) {
-        return { kind: 'plain' }
-      }
       const relativePath = mobileMarkdownWorkspaceFile(folder, link.pathText)
-      // Why: the host checks only its workspace; other paths link as the old detector linked them.
+      // Why: the host checks only its workspace; other detected paths link unchecked.
       if (relativePath === null || !hostPaths.checks()) {
         return { kind: 'linked' }
       }
@@ -64,7 +60,7 @@ export function createMobileMarkdownPreviewFileLinks(
       }
       return { kind: 'ask', key: relativePath, target: relativePath }
     },
-    // Why: `lookup` already applied the old detector, so a host that refuses the check links the path.
+    // Why: every path here is a detected one, so a host that refuses the check links it.
     ask: async (relativePath) => {
       const answer = hostPaths.ask(params.worktreeId, relativePath)
       await settleAsked(answer)
@@ -73,11 +69,13 @@ export function createMobileMarkdownPreviewFileLinks(
   })
 }
 
-/** A Markdown preview's links: host-checked file paths, no `#123` or item links. */
+/** The links of the Markdown preview showing `content`: detected file paths the host confirms, no
+ *  `#123` or item links. */
 export function useMobileMarkdownPreviewLinks(
   client: UnvalidatedRpcRequestPort | null | undefined,
   linkParams: MobileFilePreviewRouteParams | null,
-  connected: boolean
+  connected: boolean,
+  content: string
 ): MobileMarkdownLinks {
   const worktreeId = linkParams?.worktreeId
   const relativePath = linkParams?.relativePath
@@ -98,5 +96,9 @@ export function useMobileMarkdownPreviewLinks(
   )
   // Why: answers missed while the host was unreachable stay plain until something asks again.
   useRecheckNativeChatFileLinksWhenSettled(fileLinks, !connected)
-  return useMemo(() => ({ fileLinks, githubRepo: null, openItem: null }), [fileLinks])
+  const detectedFileLinks = content.length > MAX_CHECKED_DOCUMENT_CHARS ? null : fileLinks
+  return useMemo(
+    () => ({ fileLinks: null, detectedFileLinks, githubRepo: null, openItem: null }),
+    [detectedFileLinks]
+  )
 }

@@ -29,7 +29,6 @@ import type { AttachmentTextRead } from '../../../../src/shared/attachment-text/
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import { useMobileMarkdownPreviewLinks } from '../markdown/mobile-markdown-preview-file-links'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
-import { MAX_SETTLED_TREE_ENTRY_CHARS } from '../../components/markdown/parsing/use-mobile-markdown-tree'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
 import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
@@ -172,7 +171,8 @@ export function MobileChatAttachmentDocumentPreview({
   const markdownLinks = useMobileMarkdownPreviewLinks(
     client,
     linkParams,
-    clientState === 'connected'
+    clientState === 'connected',
+    state.status === 'ready' ? state.content : ''
   )
   const retry = useCallback(() => setAttempt((count) => count + 1), [])
   const forceReconnect = useForceReconnect()
@@ -286,9 +286,7 @@ export function MobileChatAttachmentDocumentPreview({
             )}
           </Text>
         ) : null}
-        <MobileMarkdownLinksContext
-          value={state.content.length > MAX_SETTLED_TREE_ENTRY_CHARS ? null : markdownLinks}
-        >
+        <MobileMarkdownLinksContext value={markdownLinks}>
           <MobileMarkdown
             content={withFrontMatterAsCode(state.content)}
             textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}

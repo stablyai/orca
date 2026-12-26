@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
-import { linkNativeChatFilePaths } from '../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
-import { routeMarkdownHref } from '../../components/markdown/links/markdown-href-routing'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { FileLinkExists } from '../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
+import {
+  detectedFilePathLinks,
+  detectFilePathSegments,
+  resolveFilePathCodeSpan
+} from '../../components/markdown/links/markdown-file-path-detection'
 import { parseMobileMarkdownTree } from '../../components/markdown/parsing/mobile-markdown-tree'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import { mobileMarkdownFileLink } from './mobile-markdown-file-link'
@@ -32,24 +36,25 @@ function askedPaths(request: unknown): string[] {
   return request.relativePaths.map(String)
 }
 
-// The paths a tap would open, as the preview passes them to onOpenFile.
-function linkedPaths(node: unknown): string[] {
+// The paths a tap would open, as the preview draws and passes them to onOpenFile.
+function linkedPaths(node: unknown, exists: FileLinkExists): string[] {
   if (!node || typeof node !== 'object') {
     return []
   }
-  const paths: string[] = []
-  if ('type' in node && node.type === 'link' && 'url' in node && typeof node.url === 'string') {
-    const route = routeMarkdownHref(node.url)
-    if (route.kind === 'file') {
-      paths.push(route.pathText)
+  if ('type' in node && 'value' in node && typeof node.value === 'string') {
+    if (node.type === 'inlineCode') {
+      const path = resolveFilePathCodeSpan(node.value)
+      return path && detectedFilePathLinks(node.value, path, exists) ? [path] : []
     }
+    return detectFilePathSegments(node.value).flatMap((segment) =>
+      segment.type === 'file' && detectedFilePathLinks(segment.value, segment.path, exists)
+        ? [segment.path]
+        : []
+    )
   }
-  if ('children' in node && Array.isArray(node.children)) {
-    for (const child of node.children) {
-      paths.push(...linkedPaths(child))
-    }
-  }
-  return paths
+  return 'children' in node && Array.isArray(node.children)
+    ? node.children.flatMap((child) => linkedPaths(child, exists))
+    : []
 }
 
 // The paths linked once the host's answer refreshes the preview.
@@ -65,11 +70,9 @@ async function linkedPathsAfterAnswer(
   const watcher = existence?.watch()
   const refreshed = vi.fn()
   const unsubscribe = watcher?.subscribe(refreshed)
-  const render = (): string[] => {
-    const tree = parseMobileMarkdownTree(content, false, false)
-    linkNativeChatFilePaths(tree, (link) => watcher?.getSnapshot().check(link) ?? false)
-    return linkedPaths(tree)
-  }
+  const tree = parseMobileMarkdownTree(content, false, false)
+  const render = (): string[] =>
+    linkedPaths(tree, (link) => watcher?.getSnapshot().check(link) ?? false)
 
   render()
   await vi.waitFor(() => expect(refreshed).toHaveBeenCalled())
@@ -77,6 +80,10 @@ async function linkedPathsAfterAnswer(
   unsubscribe?.()
   return linked
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('Markdown preview file links', () => {
   it('links only the files the host has, read from the document folder', async () => {
@@ -111,17 +118,20 @@ describe('Markdown preview file links', () => {
     expect(linked).toEqual(['api/setup.md'])
   })
 
-  it('links a file: URI and a path in full-width brackets', async () => {
-    const linked = await linkedPathsAfterAnswer(
-      async (_method, request) => ({
-        id: 'r1',
-        ok: true,
-        result: askedPaths(request).map((path) => ({ exists: path === 'docs/api/setup.md' }))
-      }),
-      params.relativePath,
-      '见（api/setup.md）\n\nLog at file:///tmp/build.log here'
-    )
+  it('retries paths that failed together in as few requests as it first asked', async () => {
+    vi.useFakeTimers()
+    const sendRequest = vi.fn<SendRequest>().mockRejectedValue(new Error('offline'))
+    const watcher = createMobileMarkdownPreviewFileLinks({ sendRequest }, params)?.watch()
+    const unsubscribe = watcher?.subscribe(() => {})
+    for (let index = 0; index < 1_000; index += 1) {
+      const path = `src/file-${index}.ts`
+      detectedFilePathLinks(path, path, watcher?.getSnapshot().check)
+    }
 
-    expect(linked).toEqual(['api/setup.md', '/tmp/build.log'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sendRequest).toHaveBeenCalledTimes(8)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(sendRequest).toHaveBeenCalledTimes(16)
+    unsubscribe?.()
   })
 })
