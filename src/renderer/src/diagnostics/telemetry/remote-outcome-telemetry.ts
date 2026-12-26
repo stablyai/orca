@@ -34,7 +34,8 @@ const STAGE_REASON = new Map<Phase, Reason>([
   ['downloaded', 'install_failed'],
   ['restarting', 'install_failed']
 ])
-const observe = (key: CounterKey) => track('remote_outcome_observed', { key })
+export const observeRemoteOutcome = (key: CounterKey) => track('remote_outcome_observed', { key })
+const observe = observeRemoteOutcome
 const updateSource = (e: Entry): Source =>
   e.managedOverSsh
     ? 'ssh_managed'

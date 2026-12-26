@@ -11,20 +11,20 @@ import {
   botItemPicksText,
   botItemQuickReplyText,
   type BotItemQuestionShape
-} from '../../../../../shared/bots/bot-item-ask'
+} from '../../../../../shared/bots/items/bot-item-ask'
 import {
   botItemAnswer,
   botItemUnsentAnswers
-} from '../../../../../shared/bots/bot-item-answer-lines'
+} from '../../../../../shared/bots/items/bot-item-answer-lines'
 import {
   botItemHeldAnswer,
   botItemHeldAnswersComment
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 import {
   botItemShownAskEnd,
   type BotItemAskEnd
-} from '../../../../../shared/bots/bot-item-question-answers'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-item-question-answers'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'

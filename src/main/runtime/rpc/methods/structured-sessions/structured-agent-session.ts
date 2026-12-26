@@ -1,7 +1,7 @@
 import {
   SHARE_BY_ENVELOPE_SESSION,
   SHARE_BY_SESSION
-} from '../../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../structured-agent-session-cancel-method'
 import { STRUCTURED_AGENT_SESSION_MCP_METHODS } from './catalog/structured-agent-session-mcp'
 import { STRUCTURED_AGENT_SESSION_MCP_APP_METHODS } from './catalog/structured-agent-session-mcp-app'
@@ -85,7 +85,10 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
       await ensureHostInstalled(ctx)
-      return requireSessionHost(ctx, params.envelope.sessionId).rewind(callerFor(ctx), params)
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.rewind(
+        callerFor(ctx),
+        params
+      )
     }
   }),
   defineMethod({
@@ -247,7 +250,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
             ctx
           ),
           ctx,
-          host.sessionAgent(params.sessionId)
+          host.reads.sessionAgent(params.sessionId)
         ),
         ctx
       )

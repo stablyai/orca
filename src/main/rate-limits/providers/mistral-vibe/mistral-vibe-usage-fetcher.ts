@@ -10,7 +10,7 @@ import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { isDefaultMacOSKeychainLocked } from '../../../antigravity/macos-default-keychain-lock'
+import { isDefaultMacOSKeychainLocked } from '../../../antigravity/credentials/macos-default-keychain-lock'
 import { readMistralVibeAccountViaAppServer } from './mistral-vibe-app-server-usage'
 import { readMistralVibeCredential, type MistralVibeCredential } from './mistral-vibe-credentials'
 

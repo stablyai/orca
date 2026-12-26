@@ -1,8 +1,8 @@
 import { useAppStore } from '@/store/index'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { prepareNativeChatCliFork } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
-import type { NativeChatCliForkSubject } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
+import { prepareNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-preparation'
+import type { NativeChatCliForkSubject } from '@/components/tab-bar/session-actions/native-chat-cli-fork-preparation'
 import {
   rememberBoundedNativeChatCliForkOrigin,
   takeNativeChatCliForkOrigin,
@@ -14,14 +14,14 @@ import {
   readAiVaultCliForkLaunchSettings
 } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
-import { notifyAiVaultSessionPreparationFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
+import { notifyAiVaultSessionPreparationFailure } from '@/lib/agent-session/resume/history/ai-vault-session-launch-feedback'
 import { describeAiVaultCliForkFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork'
 import { matchesWebSessionIntentOwner } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import {
   onRuntimeEnvironmentsRetired,
   onRuntimeEnvironmentRevisionsChanged
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   claimNativeChatCliFork,
   isNativeChatCliForkControllerActive,
@@ -32,7 +32,7 @@ import { resolveNativeChatCliForkIdentity } from './tab-session-history-switch'
 import { translate } from '@/i18n/i18n'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { AppState } from '@/store/types'
 import type { AiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'

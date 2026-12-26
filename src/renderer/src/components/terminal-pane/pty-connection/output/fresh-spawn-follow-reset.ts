@@ -1,4 +1,7 @@
-import { replayIntoTerminal, replayIntoTerminalAsync } from '../../snapshots/replay-guard'
+import {
+  replayIntoTerminal,
+  replayIntoTerminalAsync
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { terminalOutputPrefersRenderRefresh } from '@/lib/pane-manager/terminal-rendering/terminal-complex-script'
 import {
   buildPostReplayLiveAgentReattachReset,
@@ -224,7 +227,7 @@ export function bindFreshSpawnFollowReset(session: FreshSpawnFollowResetSession)
 }
 
 /** Nothing on screen or in scrollback, and the cursor home: no content or stale position to fix. */
-function isTerminalBlank(terminal: ManagedPane['terminal']): boolean {
+export function isTerminalBlank(terminal: ManagedPane['terminal']): boolean {
   const buffer = terminal.buffer.active
   if (buffer.baseY > 0 || buffer.cursorX > 0 || buffer.cursorY > 0) {
     return false

@@ -70,9 +70,9 @@ export class AgentResumeRecords {
     }
     const hostId = this.host.getWorkspaceSessionHostIdForWorktree(worktreeId)
     this.inOrder(async () => {
-      this.store?.retireSleepingAgentSession?.(
+      this.store?.parts?.sessionSnapshots?.editSleepingAgentSession?.(
         paneKey,
-        (saved) => saved.updatedAt <= exitedAt,
+        (saved) => (saved.updatedAt <= exitedAt ? null : undefined),
         hostId
       )
     }).catch((error) =>

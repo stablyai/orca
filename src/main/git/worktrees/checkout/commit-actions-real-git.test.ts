@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -99,7 +100,7 @@ describe('shallow-clone boundary revert guard against the real Git binary', () =
     await commitFile('edit.txt', 'v2\n', 'second')
 
     const shallowPath = join(repoPath, '..', 'shallow-clone')
-    await execFileAsync('git', ['clone', '--depth=1', `file://${repoPath}`, shallowPath])
+    await execFileAsync('git', ['clone', '--depth=1', pathToFileURL(repoPath).href, shallowPath])
     const shallowHead = (
       await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: shallowPath })
     ).stdout.trim()
@@ -115,5 +116,38 @@ describe('shallow-clone boundary revert guard against the real Git binary', () =
       await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: shallowPath })
     ).stdout.trim()
     expect(headAfter).toBe(shallowHead)
+  })
+
+  it('refuses cherry-picking a shallow-clone boundary commit while still allowing a true root commit', async () => {
+    await commitFile('keep.txt', 'v1\n', 'initial')
+    await commitFile('edit.txt', 'v2\n', 'second')
+
+    const shallowPath = join(repoPath, '..', 'shallow-cherry-pick')
+    await git(['clone', '--depth=1', pathToFileURL(repoPath).href, shallowPath], scratchDir)
+    await git(['config', 'user.email', 'commit-actions@example.invalid'], shallowPath)
+    await git(['config', 'user.name', 'Commit Actions'], shallowPath)
+    const shallowHead = await git(['rev-parse', 'HEAD'], shallowPath)
+    await git(['rm', '-q', 'keep.txt'], shallowPath)
+    await git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'delete keep'], shallowPath)
+    const afterDelete = await git(['rev-parse', 'HEAD'], shallowPath)
+
+    const refused = await applyCommit(shallowPath, 'cherry-pick', shallowHead)
+
+    expect(refused.outcome).toBe('refused')
+    expect(await git(['rev-parse', 'HEAD'], shallowPath)).toBe(afterDelete)
+    await expect(readFile(join(shallowPath, 'keep.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+
+    const defaultBranch = await git(['branch', '--show-current'])
+    await git(['checkout', '-q', '--orphan', 'independent'])
+    await git(['rm', '-rf', '-q', '.'])
+    const trueRoot = await commitFile('root-only.txt', 'root\n', 'true root')
+    await git(['checkout', '-q', defaultBranch])
+
+    const landed = await applyCommit(repoPath, 'cherry-pick', trueRoot)
+
+    expect(landed.outcome).toBe('landed')
+    expect(await git(['show', 'HEAD:root-only.txt'])).toBe('root')
   })
 })
