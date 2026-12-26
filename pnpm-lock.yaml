@@ -206,8 +206,9 @@ pnpmfileChecksum: sha256-YKYPSRJBXMuAT8LA5TRsoetc/EOg37LxVs4xRg2anhQ=
 patchedDependencies:
   '@radix-ui/react-collapsible@1.1.20': 0a7d7ed8025eb36c149a62238cb71a4eff052e8f159b60414d5946776e134f62
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
+  '@tiptap/core@3.31.3': c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323
   '@tiptap/extension-details@3.31.3': dfb55ce5073bae587173e606c024536b1fa04194b5d6ef95f88c76a813c8640b
-  '@tiptap/extension-list@3.31.3': 2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8
+  '@tiptap/extension-list@3.31.3': c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f
   '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': 67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1
@@ -354,37 +355,37 @@ importers:
         version: 14.6.15(@testing-library/dom@10.4.1)
       '@tiptap/extension-code-block':
         specifier: 3.31.3
-        version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+        version: 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/extension-details':
         specifier: 3.31.3
-        version: 3.31.3(patch_hash=dfb55ce5073bae587173e606c024536b1fa04194b5d6ef95f88c76a813c8640b)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3)))(@tiptap/pm@3.31.3)
+        version: 3.31.3(patch_hash=dfb55ce5073bae587173e606c024536b1fa04194b5d6ef95f88c76a813c8640b)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)))(@tiptap/pm@3.31.3)
       '@tiptap/extension-image':
         specifier: 3.31.3
-        version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
+        version: 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
       '@tiptap/extension-link':
         specifier: 3.31.3
-        version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+        version: 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/extension-list':
         specifier: 3.31.3
-        version: 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+        version: 3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/extension-mathematics':
         specifier: 3.31.3
-        version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/katex@0.16.8)(katex@0.18.10)
+        version: 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/katex@0.16.8)(katex@0.18.10)
       '@tiptap/extension-placeholder':
         specifier: 3.31.3
-        version: 3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+        version: 3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
       '@tiptap/extension-table':
         specifier: 3.31.3
-        version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+        version: 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/markdown':
         specifier: 3.31.3
-        version: 3.31.3(patch_hash=4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+        version: 3.31.3(patch_hash=4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/pm':
         specifier: 3.31.3
         version: 3.31.3
       '@tiptap/react':
         specifier: 3.31.3
-        version: 3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+        version: 3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tiptap/starter-kit':
         specifier: 3.31.3
         version: 3.31.3
@@ -10734,154 +10735,154 @@ snapshots:
     dependencies:
       '@testing-library/dom': 10.4.1
 
-  '@tiptap/core@3.31.3(@tiptap/pm@3.31.3)':
+  '@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)':
     dependencies:
       '@tiptap/pm': 3.31.3
 
-  '@tiptap/extension-blockquote@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-blockquote@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
 
-  '@tiptap/extension-bold@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-bold@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-bubble-menu@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-bubble-menu@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
       '@floating-ui/dom': 1.8.0
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
     optional: true
 
-  '@tiptap/extension-bullet-list@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-bullet-list@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list': 3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-code-block@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-code-block@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
 
-  '@tiptap/extension-code@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-code@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-details@3.31.3(patch_hash=dfb55ce5073bae587173e606c024536b1fa04194b5d6ef95f88c76a813c8640b)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3)))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-details@3.31.3(patch_hash=dfb55ce5073bae587173e606c024536b1fa04194b5d6ef95f88c76a813c8640b)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)))(@tiptap/pm@3.31.3)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
-      '@tiptap/extension-text-style': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
+      '@tiptap/extension-text-style': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
       '@tiptap/pm': 3.31.3
 
-  '@tiptap/extension-document@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-document@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-dropcursor@3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-dropcursor@3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extensions': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extensions': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-floating-menu@3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-floating-menu@3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
       '@floating-ui/dom': 1.8.0
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
     optional: true
 
-  '@tiptap/extension-gapcursor@3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-gapcursor@3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extensions': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extensions': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-hard-break@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-hard-break@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-heading@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-heading@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-horizontal-rule@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-horizontal-rule@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
 
-  '@tiptap/extension-image@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-image@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-italic@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-italic@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-link@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-link@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
       linkifyjs: 4.3.3
 
-  '@tiptap/extension-list-item@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-list-item@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list': 3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-list-keymap@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-list-keymap@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list': 3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-list@3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
       prosemirror-model: 1.25.11
 
-  '@tiptap/extension-mathematics@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/katex@0.16.8)(katex@0.18.10)':
+  '@tiptap/extension-mathematics@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/katex@0.16.8)(katex@0.18.10)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
       katex: 0.18.10
     optionalDependencies:
       '@types/katex': 0.16.8
 
-  '@tiptap/extension-ordered-list@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-ordered-list@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list': 3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-paragraph@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-paragraph@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-placeholder@3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-placeholder@3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extensions': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extensions': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-strike@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-strike@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-table@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-table@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
 
-  '@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-text@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-text@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-underline@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-underline@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
 
-  '@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
 
-  '@tiptap/markdown@3.31.3(patch_hash=4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/markdown@3.31.3(patch_hash=4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
       marked: 17.0.6(patch_hash=9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d)
 
@@ -10901,9 +10902,9 @@ snapshots:
       prosemirror-transform: 1.12.0
       prosemirror-view: 1.42.3(patch_hash=3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7)
 
-  '@tiptap/react@3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+  '@tiptap/react@3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
       '@types/react': 19.3.4
       '@types/react-dom': 19.3.0(@types/react@19.3.4)
@@ -10913,37 +10914,37 @@ snapshots:
       react-dom: 19.3.1(@types/react@19.3.4)(react@19.3.1)
       use-sync-external-store: 1.6.0(@types/react@19.3.4)(react@19.3.1)
     optionalDependencies:
-      '@tiptap/extension-bubble-menu': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
-      '@tiptap/extension-floating-menu': 3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-bubble-menu': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-floating-menu': 3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
     transitivePeerDependencies:
       - '@floating-ui/dom'
       - '@types/floating-ui__dom'
 
   '@tiptap/starter-kit@3.31.3':
     dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
-      '@tiptap/extension-blockquote': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
-      '@tiptap/extension-bold': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-bullet-list': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
-      '@tiptap/extension-code': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-code-block': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
-      '@tiptap/extension-document': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-dropcursor': 3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
-      '@tiptap/extension-gapcursor': 3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
-      '@tiptap/extension-hard-break': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-heading': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-horizontal-rule': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
-      '@tiptap/extension-italic': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-link': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
-      '@tiptap/extension-list-item': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
-      '@tiptap/extension-list-keymap': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
-      '@tiptap/extension-ordered-list': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
-      '@tiptap/extension-paragraph': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-strike': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-text': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-underline': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extensions': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/core': 3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3)
+      '@tiptap/extension-blockquote': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-bold': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extension-bullet-list': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-code': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extension-code-block': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-document': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extension-dropcursor': 3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-gapcursor': 3.31.3(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-hard-break': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extension-heading': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extension-horizontal-rule': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-italic': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extension-link': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list': 3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list-item': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-list-keymap': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-ordered-list': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=c8ab8fefa3fd0ec2667948ecf86b61d2084a17e3ba5d7a75b76c1ccd28e8310f)(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-paragraph': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extension-strike': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extension-text': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extension-underline': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))
+      '@tiptap/extensions': 3.31.3(@tiptap/core@3.31.3(patch_hash=c668a47736e00ab0b838a6e83f48bda5183c9b46cfb3b286a9b6a2c6caf02323)(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
     transitivePeerDependencies:
       - '@types/tiptap__core'
