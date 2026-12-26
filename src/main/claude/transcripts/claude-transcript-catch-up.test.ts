@@ -1,0 +1,183 @@
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, expect, it } from 'vitest'
+import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { readTestJournalItems } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
+import { createTrackedJournalOpener } from '../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
+import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
+import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
+
+const SESSION = 'session-claude-catch-up'
+const PROVIDER = '96fb6fb8-9a80-4a86-8aaf-9b071df5050b'
+const MiB = 1024 * 1024
+const journals = createTrackedJournalOpener()
+const roots: string[] = []
+
+afterAll(async () => {
+  await journals.closeAll()
+  for (const root of roots.splice(0)) {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+const line = (row: Record<string, unknown>) => `${JSON.stringify(row)}\n`
+
+/** A completed turn of about `bytes`; its last row is the leaf a chat saves at the turn's end. */
+function turn(index: number, parentUuid: string, bytes = 0) {
+  const base = { sessionId: PROVIDER, isSidechain: false, timestamp: '2026-11-09T01:00:00.000Z' }
+  const rows = [
+    {
+      ...base,
+      type: 'user',
+      uuid: `u-${index}`,
+      parentUuid,
+      message: { role: 'user', content: `ask ${index}` }
+    },
+    {
+      ...base,
+      type: 'assistant',
+      uuid: `a-${index}`,
+      parentUuid: `u-${index}`,
+      message: {
+        id: `msg_${index}`,
+        role: 'assistant',
+        stop_reason: 'end_turn',
+        content: [{ type: 'text', text: `answer ${index}` }]
+      }
+    },
+    {
+      ...base,
+      type: 'system',
+      subtype: 'turn_duration',
+      uuid: `d-${index}`,
+      parentUuid: `a-${index}`,
+      padding: 'x'.repeat(bytes)
+    }
+  ]
+  return { lines: rows.map(line).join(''), leaf: `d-${index}` }
+}
+
+async function chat() {
+  const root = await mkdtemp(join(tmpdir(), 'orca-claude-catch-up-'))
+  roots.push(root)
+  const bucket = join(root, 'claude', 'projects', '-work-project')
+  await mkdir(bucket, { recursive: true })
+  const transcript = join(bucket, `${PROVIDER}.jsonl`)
+  await writeFile(
+    transcript,
+    line({ type: 'system', subtype: 'init', uuid: 'root', sessionId: PROVIDER })
+  )
+  const journal = await journals.open({
+    identity: {
+      sessionId: SESSION,
+      workspaceId: 'workspace-1',
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: claudeProviderHandle(PROVIDER, null)
+    } satisfies AgentSessionJournalIdentity,
+    stateDirectory: join(root, 'state')
+  })
+  const deferred = createDeferredStructuredAgentSessionEventSink(testEventSinkLogging(SESSION))
+  deferred.bind({ journal, fence: 1, publish: () => {} })
+  return {
+    append: (lines: string) => appendFile(transcript, lines),
+    /** Reopen in Chat from `leafUuid`: what it caught up and the leaf it moved to. */
+    reopen: async (leafUuid: string) => {
+      let advanced: string | undefined
+      const covered = await catchUpClaudeTranscript({
+        sessionId: SESSION,
+        providerSessionId: PROVIDER,
+        leafUuid,
+        claudeConfigDir: join(root, 'claude'),
+        cwd: '/work/project',
+        sink: deferred.sink,
+        newestWindow: (leaf) => {
+          advanced = leaf
+        }
+      })
+      await deferred.drained()
+      return { covered, leaf: advanced ?? leafUuid }
+    },
+    texts: async () =>
+      (await readTestJournalItems(journal)).flatMap((item) => {
+        if (item.body.kind === 'message') {
+          const text = item.body.blocks.map((block) => (block.type === 'text' ? block.text : ''))
+          return [`${item.body.role}:${text.join('')}`]
+        }
+        return item.body.kind === 'status' && item.body.presentation
+          ? [`(${item.body.presentation})`]
+          : []
+      })
+  }
+}
+
+it('shows the newest outside turns under a divider when they exceed the tail budget, then reads on from them', async () => {
+  const session = await chat()
+  const first = turn(0, 'root')
+  await session.append(first.lines)
+  expect((await session.reopen('root')).covered).toBe(true)
+  let parent = first.leaf
+  // 40 MiB written in the terminal after the chat's saved leaf, past the 16 MiB a catch-up reads.
+  for (let index = 1; index <= 40; index += 1) {
+    const outside = turn(index, parent, MiB)
+    await session.append(outside.lines)
+    parent = outside.leaf
+  }
+
+  const opened = await session.reopen(first.leaf)
+  expect(opened).toMatchObject({ covered: true, leaf: 'd-40' })
+  const window = Array.from({ length: 15 }, (_, offset) => [
+    `user:ask ${26 + offset}`,
+    `assistant:answer ${26 + offset}`
+  ]).flat()
+  expect(await session.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    '(continued-outside)',
+    ...window
+  ])
+
+  // The next open reads on from the window's last row.
+  await session.append(turn(41, parent).lines)
+  expect((await session.reopen(opened.leaf)).covered).toBe(true)
+  expect(await session.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    '(continued-outside)',
+    ...window,
+    '(continued-outside)',
+    'user:ask 41',
+    'assistant:answer 41'
+  ])
+})
+
+it('never lands outside turns below a newer turn the chat already holds', async () => {
+  const session = await chat()
+  const first = turn(0, 'root')
+  await session.append(first.lines)
+  await session.reopen('root')
+  let parent = first.leaf
+  for (let index = 1; index <= 20; index += 1) {
+    const outside = turn(index, parent, MiB)
+    await session.append(outside.lines)
+    parent = outside.leaf
+  }
+  // Sent here after a missed catch-up: saved, while the resume leaf stayed at the first turn.
+  await session.append(turn(21, parent).lines)
+  await session.reopen(parent)
+  await session.append(turn(22, 'd-21').lines)
+
+  expect(await session.reopen(first.leaf)).toEqual({ covered: true, leaf: 'd-22' })
+  expect(await session.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    '(continued-outside)',
+    'user:ask 21',
+    'assistant:answer 21',
+    'user:ask 22',
+    'assistant:answer 22'
+  ])
+})

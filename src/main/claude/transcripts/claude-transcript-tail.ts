@@ -11,12 +11,16 @@ let detachedReads = 0
 const CHUNK_BYTES = 64 * 1024
 /** One read's budget; an outside stretch larger than this is not caught up. */
 export const CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES = 16 * 1024 * 1024
+/** Linking a cut tail's rows is synchronous, so a budget full of tiny rows must not stall main. */
+const NEWEST_CHAIN_MAX_ROWS = 8_192
 
 export type ClaudeTranscriptTail = {
   /** The main chain from the saved leaf (exclusive) to the newest row, oldest first. */
   rows: Record<string, unknown>[]
   // The chain leaves this stretch before the saved leaf, indicating an external rewind or edit.
   rewound: boolean
+  /** The read budget ran out before the chain reached the saved leaf: older rows were not read. */
+  partial?: true
 }
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
@@ -33,6 +37,8 @@ export async function readClaudeTranscriptTail(input: {
   onInvalidSuffix?: () => void
   check: () => void
   onLeafAbsent?: () => void
+  /** Past the budget, return the newest main chain read (`partial` unless it reaches the leaf). */
+  newestWindow?: boolean
   /** Instead of `leafUuid`: a message whose saved text may be partial (a streamed block's), so the
    *  tail starts at its own rows, read again. */
   throughMessage?: string
@@ -111,6 +117,15 @@ export async function readClaudeTranscriptTail(input: {
       }
       return seen.through ? mainChain(newestFirst.toReversed(), parentOf(seen.through)) : null
     }
+    const newestChain = (): ClaudeTranscriptTail => {
+      const through = seen.through ? parentOf(seen.through) : ''
+      const leaf = input.throughMessage === undefined ? input.leafUuid : through
+      const tail = mainChain(newestFirst.slice(0, NEWEST_CHAIN_MAX_ROWS).toReversed(), leaf)
+      // Past the budget a chain that stops short was cut, not rewound.
+      return tail.rewound || !tail.rows.length
+        ? { rows: tail.rows, rewound: false, partial: true }
+        : tail
+    }
     // Retain split-line chunks newest first while reading backward.
     let pieces: Buffer[] = []
     // A last line without its newline is a write still landing; it is left for the next read.
@@ -139,7 +154,7 @@ export async function readClaudeTranscriptTail(input: {
     while (position > 0) {
       input.check()
       if (size - position >= maxBytes) {
-        return null
+        return input.newestWindow ? newestChain() : null
       }
       const length = Math.min(CHUNK_BYTES, position)
       position -= length
