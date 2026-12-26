@@ -19,7 +19,9 @@ export function getBashStartupExecGuardArmBlock({
   const marksReady =
     wslReadyMarkerEscaped && '-n "${__orca_ready_marker:-}" && -n "${WSL_DISTRO_NAME:-}"'
   // A WSL pane holds its startup command for the marker, so there an exec inside a function counts too.
-  const traceOther = marksReady ? `if [[ ${marksReady} ]]; then set -T; else set +T; fi` : 'set +T'
+  const traceOther = marksReady
+    ? `if [[ ${marksReady} ]]; then __orca_trace_startup; else __orca_untrace_startup; fi`
+    : '__orca_untrace_startup'
   const markReadyBlock = marksReady
     ? `
       # WSL: the host would hold the startup command until its timeout if the new shell has no wrapper.
@@ -35,17 +37,23 @@ __orca_undo_zsh_handoff() {
   [[ -n "$ZDOTDIR" ]] || unset ZDOTDIR
   unset ORCA_ORIG_ZDOTDIR ${SHELL_STARTUP_FEATURE_ENV} __orca_zsh_handoff
 }
+# Record the functrace the guard itself turned on, so only that is ever turned off.
+__orca_trace_startup() { __orca_exec_guard_traced=1; set -T; }
+__orca_untrace_startup() { [[ -z "$__orca_exec_guard_traced" ]] || set +T; __orca_exec_guard_traced=""; }
 # Always returns 0: under extdebug a nonzero DEBUG return skips the command. The trap's first word is
 # the function, because profile tools that chain the previous DEBUG trap often keep only that word.
 __orca_exec_guard() {
   [[ -n "\${__orca_exec_guard_armed:-}" ]] || return 0
   __orca_undo_zsh_handoff
   # Trace into sourced files but not into functions: tools such as nvm run thousands of commands there.
-  if [[ -z "$__orca_exec_guard_functrace" ]]; then
+  if [[ -z "$__orca_exec_guard_traced" && -o functrace ]]; then
+    # Also catches extdebug, or a set -T inside a function.
+    __orca_exec_guard_functrace=1
+  elif [[ -z "$__orca_exec_guard_functrace" ]]; then
     case "$BASH_COMMAND" in
       # A user trap set here replaces the guard, and must not inherit its functrace.
-      trap[[:space:]]*|'builtin trap'*|'command trap'*|exec[[:space:]]*) set +T ;;
-      .[[:space:]]*|\\\\.[[:space:]]*|source[[:space:]]*|'builtin .'*|'builtin source'*|'command .'*|'command source'*) set -T ;;
+      trap[[:space:]]*|'builtin trap'*|'command trap'*|exec[[:space:]]*) __orca_untrace_startup ;;
+      .[[:space:]]*|\\\\.[[:space:]]*|source[[:space:]]*|'builtin .'*|'builtin source'*|'command .'*|'command source'*) __orca_trace_startup ;;
       *) ${traceOther} ;;
     esac
   fi
@@ -153,9 +161,9 @@ unset __orca_login_file
 unset -f __orca_startup_file_mentions_exec
 if [[ -n "$__orca_exec_guard_armed" ]]; then
   __orca_exec_guard_functrace=""
-  [[ -o functrace ]] && __orca_exec_guard_functrace=1
+  __orca_exec_guard_traced=""
   # Commands in sourced startup files reach a DEBUG trap only under functrace.
-  set -T
+  if [[ -o functrace ]]; then __orca_exec_guard_functrace=1; else __orca_trace_startup; fi
   # Pass $_ through: bash sets $_ to the trap command's last word, so profiles using . "$_" or cd "$_"
   # keep their value.
   trap '__orca_exec_guard "$_"' DEBUG
@@ -168,12 +176,9 @@ if [[ -n "$__orca_exec_guard_armed" ]]; then
   __orca_undo_zsh_handoff
   # Inert from here, or a chained guard would turn functrace back on below.
   __orca_exec_guard_armed=""
-  __orca_debug_trap="$(trap -p DEBUG)"
   # The literal is what trap -p prints for the guard.
-  [[ "$__orca_debug_trap" == 'trap -- '\\''__orca_exec_guard "$_"'\\'' DEBUG' ]] && trap - DEBUG
-  # A trap that replaced the guard keeps the functrace its profile chose; a chained one ran the guard until now.
-  if [[ -z "$__orca_exec_guard_functrace" && ( -z "$__orca_debug_trap" || "$__orca_debug_trap" == *__orca_exec_guard* ) ]]; then set +T; fi
-  unset __orca_debug_trap
+  [[ "$(trap -p DEBUG)" == 'trap -- '\\''__orca_exec_guard "$_"'\\'' DEBUG' ]] && trap - DEBUG
+  [[ -n "$__orca_exec_guard_functrace" ]] || __orca_untrace_startup
 fi
 # The guard stays defined: a profile tool may have chained the trap, and it is inert once disarmed.
-unset __orca_exec_guard_armed __orca_exec_guard_functrace`
+unset __orca_exec_guard_armed __orca_exec_guard_functrace __orca_exec_guard_traced`
