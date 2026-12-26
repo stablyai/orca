@@ -2,6 +2,7 @@ import { useEffect, type ReactNode, type Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { CommandEmpty, CommandItem } from '@/components/ui/command'
+import { ScrollingText } from '@/components/ui/scrolling-text'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
@@ -173,17 +174,23 @@ export function AgentPickerSearchResults({
             selection="palette"
             disabled={disabled}
             data-current={checked}
+            data-scrolling-text-scope=""
             // Why: a click keeps focus in the search field when the pick leaves the picker open.
             onMouseDown={(event) => event.preventDefault()}
             onSelect={() => onPick(setup)}
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
+            <ScrollingText
+              className="min-w-0 flex-1"
+              title={[setup.model.label, effort?.label, details.get(setup)]
+                .filter(Boolean)
+                .join(' · ')}
+            >
               {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
               {details.has(setup) ? (
                 <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
               ) : null}
-            </span>
+            </ScrollingText>
             {showLegacyTag && setup.model.isLegacy ? (
               <span
                 data-legacy-tag=""

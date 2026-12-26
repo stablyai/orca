@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ShieldAlert, type LucideIcon } from 'lucide-react-native'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
+import { ScrollingText } from '../../../../components/text/ScrollingText'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -99,13 +100,10 @@ export function ModelPill({
         />
       ) : null}
       {!Icon ? (
-        <Text
-          style={[styles.pillText, disabled && styles.pillTextDisabled]}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-        >
-          {primary}
-        </Text>
+        <ScrollingText
+          text={primary}
+          textStyle={[styles.pillText, disabled && styles.pillTextDisabled]}
+        />
       ) : null}
       <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
     </Pressable>
@@ -340,7 +338,8 @@ export function selectItemRow(
     <ListRow
       key={item.value}
       title={copy.label}
-      wrapTitle={descriptor.category === 'model' || descriptor.id === 'model'}
+      scrollTitle={descriptor.category === 'model' || descriptor.id === 'model'}
+      titleLines={descriptor.category === 'model' || descriptor.id === 'model' ? 2 : undefined}
       subtitle={copy.description}
       leading={choiceLeading ? (choiceLeading(item.value) ?? null) : undefined}
       value={

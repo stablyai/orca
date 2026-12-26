@@ -214,3 +214,114 @@ export const pendingFromCliPill = defineFixture({
   },
   render: () => <SwitcherFrame harnessSwitch={cliStage} closed />
 })
+
+// Long custom-provider model names, as a self-hosted WorkBuddy gateway lists them.
+const LONG_MODEL_NAME =
+  'WorkBuddy2API (Qoder+WorkBuddy quotas) / DeepSeek-V4.1-Flash (WorkBuddy via wb2api)'
+const longEntries: AgentPickerEntry[] = [
+  ...sampleEntries.filter((entry) => entry.agent !== 'opencode'),
+  makeEntry(
+    'opencode',
+    'OpenCode',
+    [
+      { id: 'wb2api/deepseek-v4.1-flash-sg', name: LONG_MODEL_NAME },
+      {
+        id: 'wb2api/deepseek-v4.1-flash',
+        name: 'WorkBuddy2API (Qoder+WorkBuddy quotas) / DeepSeek-V4.1-Flash (Qoder via wb2api)'
+      },
+      {
+        id: 'wb2api/gemini-4-hydrogen',
+        name: 'WorkBuddy2API (Qoder+WorkBuddy quotas) / Gemini-4-Hydrogen (WorkBuddy via wb2api)'
+      },
+      { id: 'opencode-default', name: 'Default' }
+    ],
+    'wb2api/deepseek-v4.1-flash-sg'
+  )
+]
+
+const longSnapshot: SessionOptionDescriptor[] = [
+  {
+    id: 'model',
+    category: 'model',
+    label: 'Model',
+    transport: 'agent-session',
+    settable: true,
+    valueSource: 'reported',
+    kind: {
+      type: 'select',
+      currentValue: 'wb2api/deepseek-v4.1-flash-sg',
+      choices: [
+        {
+          value: 'wb2api/deepseek-v4.1-flash-sg',
+          label: LONG_MODEL_NAME
+        },
+        {
+          value: 'wb2api/deepseek-v4.1-flash',
+          label: 'WorkBuddy2API (Qoder+WorkBuddy quotas) / DeepSeek-V4.1-Flash (Qoder via wb2api)'
+        },
+        {
+          value: 'wb2api/gemini-4-hydrogen',
+          label: 'WorkBuddy2API (Qoder+WorkBuddy quotas) / Gemini-4-Hydrogen (WorkBuddy via wb2api)'
+        },
+        { value: 'opencode-default', label: 'Default' }
+      ]
+    }
+  },
+  {
+    id: 'effort',
+    category: 'thought_level',
+    label: 'Effort',
+    transport: 'agent-session',
+    settable: true,
+    valueSource: 'reported',
+    kind: {
+      type: 'select',
+      currentValue: 'high',
+      choices: [
+        { value: 'default', label: 'Default' },
+        { value: 'low', label: 'Low' },
+        { value: 'medium', label: 'Medium', shortLabel: 'Med' },
+        { value: 'high', label: 'High' }
+      ]
+    }
+  }
+]
+
+function LongNameFrame({ closed }: { closed?: boolean }): React.JSX.Element {
+  return (
+    <div className="native-chat-appearance flex min-h-[340px] flex-col justify-end bg-chat-pane p-4">
+      <div className="flex items-center justify-end rounded-xl border border-chat-composer-border bg-chat-composer-surface px-2.5 py-2 shadow-xs">
+        <NativeChatSessionOptionPickers
+          surface={{
+            ...surface,
+            getSnapshot: () => longSnapshot,
+            setOption: async () => ({ ok: true as const, snapshot: longSnapshot })
+          }}
+          snapshot={longSnapshot}
+          isWorking={false}
+          harnessSwitch={{
+            activeAgent: 'opencode',
+            pendingSwitch: null,
+            selectedAgent: 'opencode',
+            switching: false,
+            entries: longEntries,
+            switchTo: noopSwitch
+          }}
+          defaultOpen={!closed}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Long custom-provider model names in the open model list. */
+export const longModelNamesOpen = defineFixture({
+  width: 460,
+  render: () => <LongNameFrame />
+})
+
+/** Long model name on the closed composer pill. */
+export const longModelNamesPill = defineFixture({
+  width: 460,
+  render: () => <LongNameFrame closed />
+})

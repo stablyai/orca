@@ -3,6 +3,7 @@ import { ChevronDown, Zap } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ScrollingText } from '@/components/ui/scrolling-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import type {
@@ -67,7 +68,14 @@ export function AgentLaunchModelButton({
           className="min-w-24 max-w-full shrink"
         >
           <AgentIcon agent={entry.agent} size={14} />
-          <span className="truncate font-medium text-foreground">{label}</span>
+          <ScrollingText
+            always
+            className="min-w-0 shrink"
+            textClassName="font-medium text-foreground"
+            title={label}
+          >
+            {label}
+          </ScrollingText>
           {level ? <span className="shrink-0">{level}</span> : null}
           {fast ? <Zap className="size-3 fill-current text-foreground" /> : null}
           <ChevronDown className="size-3" />

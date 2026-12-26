@@ -5668,6 +5668,43 @@ details[open]::details-content {
   animation: feature-wall-marquee-flow 36s linear infinite;
 }
 
+/* Why: a model name too long for its one-line box scrolls back and forth so the whole name is
+   readable (long custom provider prefixes such as "WorkBuddy2API (…) / DeepSeek-V4.1-Flash").
+   ScrollingText sets the distance and cycle per label; a row scope scrolls only while its row is
+   highlighted, focused or hovered, and standalone pills pass data-scrolling-text="always". */
+@keyframes orca-scrolling-text-flow {
+  0%,
+  10% {
+    transform: translateX(0);
+  }
+  50%,
+  60% {
+    transform: translateX(calc(-1 * var(--orca-marquee-distance)));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+[data-scrolling-text='always'] .orca-scrolling-text,
+[data-scrolling-text-scope]:hover .orca-scrolling-text,
+[data-scrolling-text-scope]:focus-within .orca-scrolling-text,
+[data-scrolling-text-scope][data-selected='true'] .orca-scrolling-text,
+[data-scrolling-text-scope][data-highlighted] .orca-scrolling-text,
+[data-scrolling-text-scope]:focus .orca-scrolling-text {
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  animation: orca-scrolling-text-flow var(--orca-marquee-duration, 6s) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orca-scrolling-text {
+    animation: none;
+  }
+}
+
 /* Shared click pulse for feature-wall fake cursors. Matches the Editor tour
    ring so every animated mouse click reads as the same interaction. */
 .feature-wall-click-ring {
