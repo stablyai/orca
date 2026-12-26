@@ -51,20 +51,21 @@ export function setBrowserSitePermissionDecisions(
   permissions: readonly BrowserSitePermissionKey[],
   decision: BrowserSitePermissionDecision | null
 ): void {
-  const current = store.get(profileId, origin)
-  // Coalesced prompts settle once per waiting request; skip the durable write when nothing changes.
-  if (permissions.every((permission) => (current?.[permission] ?? null) === decision)) {
-    return
-  }
-  const decisions = { ...current }
-  for (const permission of permissions) {
-    if (decision) {
-      decisions[permission] = decision
-    } else {
-      delete decisions[permission]
+  store.update(profileId, origin, (current) => {
+    // Coalesced prompts settle once per waiting request; skip the durable write when nothing changes.
+    if (permissions.every((permission) => (current?.[permission] ?? null) === decision)) {
+      return current ?? null
     }
-  }
-  store.set(profileId, origin, Object.keys(decisions).length > 0 ? decisions : null)
+    const decisions = { ...current }
+    for (const permission of permissions) {
+      if (decision) {
+        decisions[permission] = decision
+      } else {
+        delete decisions[permission]
+      }
+    }
+    return Object.keys(decisions).length > 0 ? decisions : null
+  })
 }
 
 export function listBrowserSitePermissions(profileId: string): BrowserSitePermissionEntry[] {

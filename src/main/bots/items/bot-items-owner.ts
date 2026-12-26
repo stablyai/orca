@@ -199,10 +199,17 @@ export class BotItemsOwner {
       ...(plain ? { plain: true } : {}),
       ...(skills.length > 0 ? { skills } : {}),
       ...(askedInConversation === undefined ? {} : { askedInConversation }),
-      ...(skipped.length > 0 ? { skipped } : {}),
-      ...chatQuestionsAnswered(this.db, item.uid, answers)
+      ...(skipped.length > 0 ? { skipped } : {})
     }
-    return this.transactions.appendEvent(item.uid, 'commented', actor, data, true, now)
+    const settled = chatQuestionsAnswered(this.db, item.uid, data)
+    return this.transactions.appendEvent(
+      item.uid,
+      'commented',
+      actor,
+      { ...data, ...settled },
+      true,
+      now
+    )
   }
 
   /** One status for every item named, each its own event, in one transaction. */
