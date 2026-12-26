@@ -26,7 +26,7 @@ import {
 import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
-import { waitsLine } from './home-bot-row-words'
+import { settingsOffer, type SettingsOffer, waitsLine } from './home-bot-row-words'
 import {
   agentDotState,
   agentRowTimeAt,
@@ -82,10 +82,7 @@ export type HomeBotRow =
       itemsNeedingYou?: number
       /** The people asking it for access; absent on a kept row. */
       accessRequests?: readonly ConnectorAccessRequest[]
-      /** Its computer opens its settings for phones, through the route this read took; absent on a
-       *  kept row, so its settings wait for a live read. */
-      takesSettings?: true
-    })
+    } & SettingsOffer)
   | HomeSharedAgentRow
   | (HomeRowBase & {
       kind: 'group'
@@ -242,7 +239,7 @@ export function botRow(
     asking,
     itemsNeedingYou: answer.needsYou[bot.id] ?? 0,
     accessRequests,
-    ...(answer.takesItems ? { takesSettings: true as const } : {}),
+    ...settingsOffer(answer),
     preview: asking
       ? waitsLine(
           {

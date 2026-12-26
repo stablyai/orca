@@ -162,7 +162,7 @@ export function MobileHomeBotsTab(props: {
   const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
   const activeNow = useWhileActive(data.agentList.now, props.active)
-  const { folders, overlay, ...pins } = useHomeBotPins(listedRows, folderSource, barHeight, props.onOpenBot)
+  const { folders, overlay, ...pins } = useHomeBotPins(listedRows, folderSource, barHeight, props)
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
     [listedRows, query, folders]

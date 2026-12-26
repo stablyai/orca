@@ -78,7 +78,7 @@ export function useHomeBotPins(
   rows: readonly HomeBotRow[],
   source: HomeBotFolderSource,
   bottomInset: number,
-  onOpen: (row: HomeBotRow, paneKey?: string) => void
+  home: { onOpenBot: (row: HomeBotRow, paneKey?: string) => void }
 ) {
   const t = useMobileTranslation()
   const { keys, folded: pinsFolded } = store.useHomeBotPinState()
@@ -100,7 +100,7 @@ export function useHomeBotPins(
   // Found among the rows as they are now: none once the bot is gone or its computer is down.
   const settingsOf = (key: string) => {
     const row = rows.find((entry) => entry.key === key)
-    return row && homeBotRowSettings(row, true, onOpen)
+    return row && homeBotRowSettings(row, true, home.onOpenBot)
   }
 
   const run: HomeBotPinHandlers['run'] = (key, action) => {
