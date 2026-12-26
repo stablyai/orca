@@ -1,9 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  type TerminalStreamFrame,
   TerminalStreamOpcode,
+  decodeTerminalInputAck,
   decodeTerminalStreamFrame,
   decodeTerminalStreamText,
-  encodeTerminalStreamJson
+  encodeTerminalStreamJson,
+  encodeTerminalStreamText
 } from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
@@ -26,6 +29,7 @@ afterEach(() => {
 
 function connectionWithSixBytesOfCredit() {
   const events: unknown[] = []
+  const inputAck = Promise.withResolvers<TerminalStreamFrame>()
   const runtime = new OrcaRuntimeService(partialRuntimeStore({ getSettings: () => ({}) }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installers populate the connection before any frames arrive.
   const state = {
@@ -40,6 +44,10 @@ function connectionWithSixBytesOfCredit() {
     emit: (event: unknown) => events.push(event),
     sendBinary: (bytes: Uint8Array) => {
       const frame = decodeTerminalStreamFrame(bytes)!
+      if (frame.opcode === TerminalStreamOpcode.InputAck) {
+        inputAck.resolve(frame)
+        return true
+      }
       events.push([frame.streamId, decodeTerminalStreamText(frame.payload)])
       return true
     }
@@ -55,7 +63,8 @@ function connectionWithSixBytesOfCredit() {
       streamId,
       terminal,
       client: { id: 'desktop', type: 'desktop' },
-      capabilities: { ackOutput: 1, outputPause: 1 }
+      inputSessionId: 'desktop-input',
+      capabilities: { ackOutput: 1, outputPause: 1, inputAck: 1 }
     } as const
     const stream = await initializeMultiplexStream(state, request, terminal, () => {})
     if (!stream) {
@@ -84,7 +93,7 @@ function connectionWithSixBytesOfCredit() {
     stream.outputBatcher.push('tail')
     state.detachStream(stream.streamId, 'exited')
   }
-  return { state, events, open, receive, exitWithTail, runtime }
+  return { state, events, open, receive, exitWithTail, runtime, inputAck: inputAck.promise }
 }
 
 it('keeps the final output through a late pause and drains on the next ACK', async () => {
@@ -171,6 +180,26 @@ it.each(['Resize', 'ClaimViewport'] as const)(
     expect(floor.hasLayoutState(stream.ptyId)).toBe(false)
   }
 )
+
+it('keeps input retryable when a queued viewport claim outlives the PTY', async () => {
+  const { state, open, receive, exitWithTail, inputAck } = connectionWithSixBytesOfCredit()
+  const stream = await open(1)
+  const prior = Promise.withResolvers<boolean>()
+  stream.desktopClaimTail = prior.promise
+  receive(stream, TerminalStreamOpcode.ClaimViewport, { cols: 120, rows: 30 })
+  state.handleSlotFrame(stream, {
+    streamId: 1,
+    opcode: TerminalStreamOpcode.Input,
+    seq: 1,
+    payload: encodeTerminalStreamText('k')
+  })
+  await Promise.resolve()
+  exitWithTail(stream)
+  prior.resolve(true)
+  const ack = await inputAck
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: 6 })
+  expect([ack.seq, decodeTerminalInputAck(ack.payload)]).toEqual([0, 'resend'])
+})
 
 it('does not answer an undelivered query on a new PTY reusing the ID after exit', async () => {
   const { state, runtime, open } = connectionWithSixBytesOfCredit()
