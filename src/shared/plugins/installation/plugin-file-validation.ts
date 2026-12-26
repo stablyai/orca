@@ -143,6 +143,9 @@ function validatePluginCatalog(raw: unknown, readCatalogFile?: PluginCatalogFile
         )
         continue
       }
+      if (releaseIndex >= PLUGIN_CATALOG_RELEASE_LIMIT) {
+        continue
+      }
       if (
         typeof rawRelease === 'object' &&
         rawRelease !== null &&
