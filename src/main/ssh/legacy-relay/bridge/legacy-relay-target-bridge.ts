@@ -13,7 +13,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import type { LegacyRelayClient } from './legacy-relay-client'
 import type { LegacyRelayEndpoint } from '../endpoints/legacy-relay-endpoints'
 import { LegacyRelayRetry, LegacyRelayWaiters } from './legacy-relay-bridge-timers'
-import { lowestServedNodeMajor } from './legacy-relay-node-major'
+import { lowestServedNodeMajor, mergeEndpointNodeMajor } from './legacy-relay-node-major'
 import {
   ATTACH_WAIT_MS,
   liveRouteOf,
@@ -224,6 +224,7 @@ export class LegacyRelayTargetBridge {
   private async listEndpoint(endpoint: LegacyRelayEndpoint): Promise<ListedRow[] | null> {
     const state = this.endpoints.get(endpoint.endpoint) ?? { endpoint, client: null, claim: null }
     this.endpoints.set(endpoint.endpoint, state)
+    state.endpoint = mergeEndpointNodeMajor(state.endpoint, endpoint)
     if (!state.client || state.client.closed) {
       state.client = null
       if (!endpoint.connectCommand) {
@@ -263,7 +264,7 @@ export class LegacyRelayTargetBridge {
       const pane = this.panes.get(ptyId)
       this.deps.owners.noteExit(relayPtyId, endpoint, code)
       if (pane && this.deps.owners.speaksFor(relayPtyId, endpoint, client)) {
-        this.retire(ptyId, pane, code)
+        this.retire(ptyId, pane, code, endpoint)
       }
     })
     client.onClose(() => {
@@ -287,12 +288,12 @@ export class LegacyRelayTargetBridge {
     })
   }
 
-  private retire(ptyId: string, pane: Pane, code: number | null): void {
+  private retire(ptyId: string, pane: Pane, code: number | null, endpoint = pane.endpoint): void {
     // A null code is the relay refusing an attach as proven exited.
     this.deps.owners.forget(pane.relayPtyId)
     this.deps.retireLease(pane.relayPtyId, code === null ? 'absent' : 'exit-observed')
     this.panes.delete(ptyId)
-    this.emitExit(ptyId, code ?? -1, true, pane.endpoint ?? undefined)
+    this.emitExit(ptyId, code ?? -1, true, endpoint ?? undefined)
     this.closeIdleClients(new Set([...this.panes.values()].map((entry) => entry.endpoint ?? '')))
     this.deps.onPanesChanged()
     this.waiters.wake()

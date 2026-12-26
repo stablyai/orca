@@ -40,3 +40,15 @@ export function lowestServedNodeMajor(
   }
   return lowest
 }
+
+/** Backfill a newly discovered major onto a reused client endpoint when both use the same runtime path. */
+export function mergeEndpointNodeMajor(
+  current: LegacyRelayEndpoint,
+  discovered: LegacyRelayEndpoint
+): LegacyRelayEndpoint {
+  return current.nodeMajor === undefined &&
+    discovered.nodeMajor !== undefined &&
+    current.nodePath === discovered.nodePath
+    ? { ...current, nodeMajor: discovered.nodeMajor }
+    : current
+}
