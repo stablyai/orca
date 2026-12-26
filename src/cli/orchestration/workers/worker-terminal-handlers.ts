@@ -54,8 +54,8 @@ const keepWorkerOpen: CommandHandler = async ({ flags, client, json }) => {
 }
 
 function approvalAnswerHandler(decision: 'allow' | 'deny'): CommandHandler {
-  return async ({ flags, client, cwd, json }) => {
-    const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+  return async ({ flags, client, json }) => {
+    const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const reason = getRequiredStringFlag(flags, 'reason')
     const result = await callOrchestrationMutation<WorkerApprovalAnswerView>(
       client,
@@ -153,7 +153,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
   'orchestration worker-keep-open': keepWorkerOpen,
   'orchestration worker-retain': keepWorkerOpen,
 
-  'orchestration worker-list': async ({ flags, client, cwd, json }) => {
+  'orchestration worker-list': async ({ flags, client, json }) => {
     const terminalState = getOptionalStringFlag(flags, 'terminal-state')
     if (
       terminalState &&
@@ -168,7 +168,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     }
     const cursor = getPresentStringFlag(flags, 'cursor')
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
-    const scope = await resolveWorkerListRunScope(flags, cwd, client)
+    const scope = await resolveWorkerListRunScope(flags, client)
     const requiresCurrentListSemantics =
       flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
     const result = await client.call<WorkerListResult>('orchestration.workerList', {
