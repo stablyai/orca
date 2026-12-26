@@ -4,7 +4,8 @@
  * where its anonymous id lives, and is decided once. Nothing is offline before then. Offline only
  * ever reaches an install Stage 2 moves for, where Stage 2 can actually move (main runs the move
  * orchestrator, WSL hosts on, automatic moves allowed), and goes off for the run if Stage 2 narrows
- * past it, so a user is never left with the bridge off and no automatic move. A backend core that
+ * past it, so a user is never left with the bridge off and no automatic move (main also lifts it
+ * while a phone holds those moves, wsl-bridge-offline-main-resolve). A backend core that
  * owns the store runs no orchestrator: it takes main's answer, which stays off there. Deciding it
  * never touches a distro.
  */
