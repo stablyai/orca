@@ -5,6 +5,7 @@ import {
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { sshUrlPort } from '../../git/remotes/ssh-alias-remote'
 import { runCoalescedProbe } from '../../git/remotes/coalesced-probe'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS } from './gitlab-known-host-probe'
@@ -16,25 +17,27 @@ import {
 } from './project-ref-parser'
 import { sshProjectResolutions, sshProjectsInFlight } from './ssh-project-resolution-cache'
 
-/** Shares one confirmation across every checkout of a project in the same execution context. */
+/** Shares one confirmation across every checkout of a project in the same execution context. `sshPort` must match the port the project names. */
 export async function resolveSshProject(
   candidate: ProjectRef,
   mappedHosts: readonly string[],
   executionKey: string,
-  execOptionsForHost: (host: string) => GlabExecOptions
+  execOptionsForHost: (host: string) => GlabExecOptions,
+  sshPort?: number
 ): Promise<ProjectRefResolution> {
   const key = [
     executionKey,
     candidate.host,
     candidate.path.toLowerCase(),
-    mappedHosts.join(',')
+    mappedHosts.join(','),
+    sshPort ?? ''
   ].join('\0')
   const cached = sshProjectResolutions.get(key)
   if (cached && cached.expiresAt > Date.now()) {
     return cached.result
   }
   return runCoalescedProbe(sshProjectsInFlight, key, async (ownsKey) => {
-    const result = await confirmSshProject(candidate, mappedHosts, execOptionsForHost)
+    const result = await confirmSshProject(candidate, mappedHosts, execOptionsForHost, sshPort)
     if (ownsKey()) {
       const ttlMs = result.settled ? NEGATIVE_ENTRY_TTL_MS : KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS
       sshProjectResolutions.set(key, { result, expiresAt: Date.now() + ttlMs })
@@ -47,11 +50,12 @@ export async function resolveSshProject(
 async function confirmSshProject(
   candidate: ProjectRef,
   mappedHosts: readonly string[],
-  execOptionsForHost: (host: string) => GlabExecOptions
+  execOptionsForHost: (host: string) => GlabExecOptions,
+  sshPort: number | undefined
 ): Promise<ProjectRefResolution> {
   // GITLAB_SSH_HOST and CI_SERVER_SHELL_SSH_HOST map every host, so only the project read tells them apart.
   const probes = await Promise.allSettled(
-    mappedHosts.map((host) => probeSshProject(host, candidate, execOptionsForHost(host)))
+    mappedHosts.map((host) => probeSshProject(host, candidate, execOptionsForHost(host), sshPort))
   )
   const settled = probes.every((probe) => probe.status === 'fulfilled')
   if (!settled) {
@@ -68,7 +72,8 @@ async function confirmSshProject(
 async function probeSshProject(
   host: string,
   candidate: ProjectRef,
-  execOptions: GlabExecOptions
+  execOptions: GlabExecOptions,
+  sshPort: number | undefined
 ): Promise<ProjectRef | null> {
   await acquire()
   let stdout: string
@@ -97,8 +102,10 @@ async function probeSshProject(
     return null
   }
   const sshRef = parseGitLabProjectRefCandidate(project.ssh_url_to_repo)
+  const namedPort = sshUrlPort(project.ssh_url_to_repo)
   const expectedPath = candidate.path.toLowerCase()
   return sshRef?.host === candidate.host &&
+    (sshPort === undefined || namedPort === undefined || namedPort === sshPort) &&
     sshRef.path.toLowerCase() === expectedPath &&
     project.path_with_namespace.toLowerCase() === expectedPath
     ? { host, path: project.path_with_namespace }

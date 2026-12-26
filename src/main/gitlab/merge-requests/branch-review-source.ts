@@ -1,7 +1,7 @@
 import type { GitReviewBranchSource } from '../../../shared/git/remotes/git-review-branch-source'
 import { parseRemoteProjectRefCandidate, normalizeGitLabHost } from '../projects/project-ref-parser'
 import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
-import { resolveSshRemoteHostname } from '../../git/remotes/ssh-alias-remote'
+import { resolveSshRemoteEndpoint } from '../../git/remotes/ssh-alias-remote'
 import { readReviewProjectIdentity } from './review-project-identity'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import {
@@ -36,8 +36,8 @@ export async function resolveReviewSourceProject(args: {
           getGlabHostsForSshHost(host, args.connectionId, args.localGitOptions).includes(targetHost)
     let { host } = candidate
     if (!isTargetHost(host) && !args.connectionId) {
-      const sshHostname = await resolveSshRemoteHostname(args.repoPath, url, args.localGitOptions)
-      host = (sshHostname && parseRemoteProjectRefCandidate(url, sshHostname)?.host) || host
+      const ssh = await resolveSshRemoteEndpoint(args.repoPath, url, args.localGitOptions)
+      host = (ssh?.hostname && parseRemoteProjectRefCandidate(url, ssh.hostname)?.host) || host
       if (isTargetHost(host)) {
         rememberSshAliasedGlabHost(targetHost)
       }

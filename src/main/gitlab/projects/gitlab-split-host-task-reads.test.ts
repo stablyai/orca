@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { parseSshGOutput, resolveWithSshG } from '../../ssh/config/ssh-g-config-resolution'
 import { addIssueComment, createIssue, listIssues } from '../issues/gitlab-issue-queries'
+import { getIssueProjectRef } from '../issues/gitlab-issue-source-resolution'
 import { updateIssue } from '../issues/issue-update'
 import { resolveReviewSourceProject } from '../merge-requests/branch-review-source'
 import { listMergeRequests } from '../merge-requests/merge-request-list'
@@ -48,6 +49,8 @@ type GlabFixture = {
   /** Host glab picks by itself for a call that names none. */
   inferredHost?: string
   unreachableHosts?: string[]
+  /** SSH port projects name on their own API host, instead of on `sshHost`. */
+  sshPort?: number
   /** Served projects whose reads fail with a 502. */
   failingProjects?: string[]
 }
@@ -72,11 +75,15 @@ function addRemote(name: string, url: string): void {
   execFileSync('git', ['-C', repoPath, 'remote', 'add', name, url])
 }
 
-/** HostName per `Host` alias, which OpenSSH matches by case; null makes `ssh -G` fail. */
+/** `HostName[:Port]` per `Host` alias, which OpenSSH matches by case; null makes `ssh -G` fail. */
 function mockSshConfig(hostnames: Record<string, string | null>): void {
   vi.mocked(resolveWithSshG).mockImplementation(async (host) => {
     const hostname = host in hostnames ? hostnames[host] : host
-    return hostname === null ? null : parseSshGOutput(`hostname ${hostname}`)
+    if (hostname === null) {
+      return null
+    }
+    const [name, port = '22'] = hostname.split(':')
+    return parseSshGOutput(`hostname ${name}\nport ${port}`)
   })
 }
 
@@ -149,9 +156,10 @@ function mockGlab(fixture: GlabFixture): void {
       if (fixture.failingProjects?.includes(path)) {
         throw new Error('glab: 502 Bad Gateway (HTTP 502)')
       }
-      return reply(
-        JSON.stringify({ id: 5, path_with_namespace: path, ssh_url_to_repo: remote(path) })
-      )
+      const sshUrl = fixture.sshPort
+        ? `ssh://git@${servingHost}:${fixture.sshPort}/${path}.git`
+        : remote(path)
+      return reply(JSON.stringify({ id: 5, path_with_namespace: path, ssh_url_to_repo: sshUrl }))
     }
     if (method === 'POST ' && endpoint.endsWith('/issues')) {
       return reply(JSON.stringify({ iid: 44, web_url: 'https://gitlab.example.test/issues/44' }))
@@ -480,11 +488,32 @@ it('does not read an http host as an SSH alias', async () => {
   expect(await getProjectRef(repoPath, await getGlabKnownHosts())).toBeNull()
 })
 
+it.each([
+  ['the port GitLab names', 2222, [], { host: apiHost, path: 'demo/sample' }],
+  ['the port of another forge on that hostname', 3022, [], null],
+  ['a port that GitLab cannot confirm', 2222, [apiHost], null]
+])('checks an alias to %s', async (_, port, unreachableHosts, project) => {
+  addRemote('origin', `git@forge-${port}:demo/sample.git`)
+  mockSshConfig({ [`forge-${port}`]: `${apiHost}:${port}` })
+  mockGlab({
+    sshHosts: { [apiHost]: '' },
+    projects: { [apiHost]: ['demo/sample'] },
+    sshPort: 2222,
+    unreachableHosts
+  })
+
+  expect(await getProjectRef(repoPath, await getGlabKnownHosts())).toEqual(project)
+})
+
 it('retries an alias whose SSH config could not be read', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   addRemote('origin', 'git@gitlab-retry:demo/sample.git')
+  addRemote('fork', 'https://gitlab.com/me/sample.git')
   mockSshConfig({ 'gitlab-retry': null })
-  mockGlab({ sshHosts: { [apiHost]: '' }, projects: { [apiHost]: ['demo/sample'] } })
+  mockGlab({
+    sshHosts: { 'gitlab.com': '', [apiHost]: '' },
+    projects: { [apiHost]: ['demo/sample'] }
+  })
   const knownHosts = await getGlabKnownHosts()
 
   expect(await getProjectRef(repoPath, knownHosts)).toBeNull()
@@ -492,4 +521,8 @@ it('retries an alias whose SSH config could not be read', async () => {
   mockSshConfig({ 'gitlab-retry': apiHost })
   vi.setSystemTime(Date.now() + 5_001)
   expect(await getProjectRef(repoPath, knownHosts)).toEqual({ host: apiHost, path: 'demo/sample' })
+
+  mockSshConfig({ 'gitlab-retry': null })
+  vi.setSystemTime(Date.now() + 5 * 60_001)
+  expect(await getIssueProjectRef(repoPath, knownHosts)).toBeNull()
 })

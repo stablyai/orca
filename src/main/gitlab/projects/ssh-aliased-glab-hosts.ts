@@ -15,8 +15,20 @@ export function isSshAliasedGlabHost(host: string): boolean {
   return sshAliasedHosts.has(normalizeGitLabHost(host))
 }
 
+/** Aliases that already led to a GitLab project, so a failed read of one must not pass for "not GitLab". */
+const gitLabSshAliases = new Set<string>()
+
+export function rememberGitLabSshAlias(executionKey: string, alias: string): void {
+  gitLabSshAliases.add(`${executionKey}\0${alias}`)
+}
+
+export function isGitLabSshAlias(executionKey: string, alias: string): boolean {
+  return gitLabSshAliases.has(`${executionKey}\0${alias}`)
+}
+
 export function clearSshAliasedGlabHosts(): void {
   sshAliasedHosts.clear()
+  gitLabSshAliases.clear()
 }
 
 /** glab ignores GITLAB_HOST=gitlab.com and looks up a bare -R path on the checkout's host; only a URL names it. */
