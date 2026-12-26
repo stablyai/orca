@@ -20186,7 +20186,8 @@
         "MermaidBlock": {
           "dcc132e691": "Diagram error:",
           "expand": "Expand diagram",
-          "invalidSyntax": "Invalid mermaid syntax"
+          "invalidSyntax": "Invalid mermaid syntax",
+          "copySource": "Copy source"
         },
         "MonacoEditor": {
           "68cb83f4a7": "Add note on selected text",
