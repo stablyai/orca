@@ -144,13 +144,15 @@ export function LazyBotCreationDialog({
   onClose,
   onOpened,
   onCreated,
-  onImport
+  onImport,
+  onTemplates
 }: {
   mode: 'new' | 'import'
   onClose: () => void
   onOpened: () => void
   onCreated?: (bot: Bot) => void
   onImport: () => void
+  onTemplates?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const created = useRef(false)
@@ -204,6 +206,7 @@ export function LazyBotCreationDialog({
             }}
             onCreated={onOpened}
             onImport={onImport}
+            onTemplates={onTemplates}
           />
         )
       }
