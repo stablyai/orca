@@ -26,6 +26,7 @@ import {
   BOT_ITEM_ROW_FOCUS_RING,
   BOT_ITEM_ROW_HOVER_ACTIONS
 } from '../items/bot-item-row-hover-actions'
+import { useBotRowCardKeyboard } from '../sidebar/rows/use-bot-row-card-keyboard'
 import { useBotRowCardPlacement } from '../sidebar/rows/use-bot-row-card-placement'
 
 type BotRowHoverCardProps = {
@@ -38,7 +39,7 @@ export function BotRowHoverCard(props: BotRowHoverCardProps): React.JSX.Element 
 }
 
 function BotRowPreview({ card, children }: BotRowHoverCardProps): React.JSX.Element {
-  const placement = useBotRowCardPlacement()
+  const placement = useBotRowCardKeyboard(useBotRowCardPlacement())
   return (
     <HoverCard openDelay={400} closeDelay={80} {...placement.root}>
       <HoverCardTrigger asChild {...placement.trigger}>

@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useLayoutEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/NativeChatLinkPeek'
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
@@ -18,31 +18,49 @@ import { useBotItemLivePr } from './use-bot-item-live-pr'
  *  below the chip so a second line's card leaves the first line in view; the tooltip otherwise. */
 export function BotItemGitHubChip({
   row: hostRow,
-  visible
+  visible,
+  byRef = false,
+  preview = true,
+  onState
 }: {
   row: BotItemGitHubRow
   visible: boolean
+  /** Named `owner/repo#n` with its state beside it, rather than by its title. */
+  byRef?: boolean
+  /** Off inside a hover card, where a second card would take its first Escape. */
+  preview?: boolean
+  /** Hears the state the chip displays, for a list ordered by it. */
+  onState?: (key: string, state: NonNullable<BotItemGitHubRow['state']>) => void
 }): React.JSX.Element {
   const row = useBotItemLivePr(hostRow, visible)
+  useLayoutEffect(() => {
+    if (row.state) {
+      onState?.(row.key, row.state)
+    }
+  }, [row.key, row.state, onState])
   const t = useTranslate()
   const openWeb = useOpenWeb()
-  const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
+  const peekable = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
+  const card = preview && peekable
+  const state = row.state
+    ? getTaskPageGitHubWorkItemStateLabel({ type: row.type, state: row.state }, t)
+    : null
   const tip = [
-    row.state
-      ? getTaskPageGitHubWorkItemStateLabel({ type: row.type, state: row.state }, t)
-      : t('bots.items.link.notRead', 'Not read yet'),
+    byRef ? row.title : null,
+    state ?? t('bots.items.link.notRead', 'Not read yet'),
     checksLabel(t, row.checks),
-    row.repo
+    byRef ? null : row.repo
   ]
     .filter(Boolean)
     .join(' · ')
-  const label =
+  const title =
     row.title ??
     (row.type === 'pr'
       ? t('bots.items.link.pr', 'PR #{{number}}', { number: row.number })
       : t('bots.items.link.issue', 'Issue #{{number}}', {
           number: row.number
         }))
+  const label = byRef ? `${row.repo}#${row.number}` : title
   const repo = row.showRepo ? row.repo : null
   // The title gives way first, then a long other repo; the number always shows.
   const number = row.title ? `#${row.number}` : null
@@ -59,10 +77,12 @@ export function BotItemGitHubChip({
   const chip = (
     <BotItemChipButton
       icon={gitHubIcon(row)}
-      label={label}
-      suffix={suffix}
+      label={byRef ? row.repo : label}
+      labelEnd={byRef ? `#${row.number}` : undefined}
+      suffix={byRef ? state : suffix}
       tip={tip}
       tooltip={!card}
+      tooltipSide={byRef ? 'left' : 'bottom'}
       onClick={(event) => openWeb(row.url, event)}
     />
   )

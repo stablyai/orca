@@ -13,7 +13,7 @@ import {
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { botItemQuestionLine } from '../../../../src/shared/bots/items/bot-item-ask'
 import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { ListRow } from '../../components/list/ListGroup'
+import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
 import { useTimeAgo } from '../../hooks/use-time-ago'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -25,6 +25,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { MobileBotItemImageThumb } from './MobileBotItemImageThumb'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
+import { MobileBotItemWorkLinks } from './MobileBotItemWorkLinks'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
@@ -152,6 +153,7 @@ export function MobileBotItemRow({
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
       />
+      {asking ? <MobileBotItemWorkLinks links={item.links} style={styles.workLinks} /> : null}
       {answers?.(onPress)}
     </View>
   )
@@ -267,6 +269,13 @@ export function MobileBotItemSelectionBar({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // Tucked under the question, from the title's start, apart from the answers below.
+  workLinks: {
+    marginTop: -spacing.sm,
+    paddingLeft: LIST_LEADING_INSET,
+    paddingRight: LIST_ROW_PADDING,
+    paddingBottom: spacing.sm
+  },
   trailingWithThumb: { alignItems: 'flex-end', gap: spacing.xs },
   owner: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
   ownerText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },

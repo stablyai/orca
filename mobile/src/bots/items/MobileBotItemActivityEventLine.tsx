@@ -18,6 +18,7 @@ import { fieldName, statusWord, str } from './bot-item-activity-words'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
 import { mobileBotItemCommentWords } from './MobileBotItemCommentAttachments'
+import { MobileBotItemLinkedLine } from './MobileBotItemWorkLinks'
 import { MobileItemWaitEndedLine, MobileItemWaitSetLine } from './MobileItemWaitLines'
 
 /** "changed done means ⌄": the before and after open on tap, as on the desktop. */
@@ -120,12 +121,11 @@ export function MobileBotItemEventLine({
       return waits ? (
         <MobileItemWaitSetLine by={by} automations={waits} />
       ) : (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {t('bots.items.activity.linked', 'linked {{links}}', {
-            links: Array.isArray(data.links) ? data.links.join(', ') : ''
-          })}
-        </Text>
+        <MobileBotItemLinkedLine
+          by={by}
+          links={Array.isArray(data.links) ? data.links.map(String) : []}
+          itemLinks={item.links}
+        />
       )
     }
     case 'wait_ended':

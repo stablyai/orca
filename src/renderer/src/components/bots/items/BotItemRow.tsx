@@ -25,14 +25,15 @@ import { BotSearchMarkedText } from '../sidebar/rows/BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
+import { BotItemRowWorkLinks } from './BotItemWorkLinks'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
+import { botItemWaitingCard } from './bot-item-waiting-card'
 
 type BotItemRowProps = {
-  /** The bot owning the row; enables answering Needs you questions directly from its hover card. */
+  /** The bot owning the row: its hover card answers as it and finds the card's PRs from its folder and host. */
   bot: Bot
   item: BotItem
   stale: boolean
@@ -66,8 +67,8 @@ type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts skip, links compare only the active linked wait on Waiting rows, its question by
- *  its event, and joined parts (names, chat) by value. Typed per field, so a new field needs a rule. */
+ *  so its long texts skip; its question by its event; joined parts (names, chat, and the links a Needs
+ *  you or Waiting row's card shows) compare by value. Typed per field, so a new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
@@ -91,10 +92,8 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   commentMail: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: (a, b, now) =>
-    a.status !== 'waiting' && b.status !== 'waiting'
-      ? true
-      : structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now)),
+  links: (a, b) =>
+    (b.status !== 'needs_you' && b.status !== 'waiting') || structuralValuesEqual(a.links, b.links),
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -197,6 +196,8 @@ function BotItemRowView({
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
         BOT_ITEM_ROW_FOCUS_RING,
+        // Focused itself only when its title is disabled (offline): the same outline.
+        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset',
         enterTarget &&
           '[[data-bot-items-scroller]:has([data-bot-items-search-input]:focus)_&]:bg-accent',
         selected && 'bg-accent'
@@ -220,15 +221,20 @@ function BotItemRowView({
       {face ? <BotItemRowFace bot={face} /> : null}
       <BotRowHoverCard
         card={({ close }) => (
-          <BotItemHoverCard
-            bot={bot}
-            item={item}
-            question={question}
-            waitingCard={waitingCard}
-            wait={wait}
-            onOpen={() => onAction(item, { kind: 'open' })}
-            onClose={close}
-          />
+          <>
+            <BotItemHoverCard
+              bot={bot}
+              item={item}
+              question={question}
+              waitingCard={waitingCard}
+              wait={wait}
+              onOpen={() => onAction(item, { kind: 'open' })}
+              onClose={close}
+            />
+            {question || waitingCard || wait ? (
+              <BotItemRowWorkLinks bot={bot} links={item.links} className="mt-2" />
+            ) : null}
+          </>
         )}
       >
         <button

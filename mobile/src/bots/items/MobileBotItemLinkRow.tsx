@@ -32,7 +32,7 @@ import { botWorkerStateWord, MobileBotWorkerRow } from '../chat-tree/MobileBotWo
 
 const ICON = 15
 
-function stateWord(row: BotItemGitHubRow, t: Translate): string {
+export function gitHubStateWord(row: BotItemGitHubRow, t: Translate): string {
   if (!row.state) {
     return t('bots.items.link.notRead', 'Not read yet')
   }
@@ -59,8 +59,8 @@ function checksWord(checks: string | null, t: Translate): string | null {
 }
 
 /** The desktop tooltip's line: "Open · Checks failing · stablyai/orca#41230". */
-function gitHubStateLine(row: BotItemGitHubRow, t: Translate): string {
-  return [stateWord(row, t), checksWord(row.checks, t), `${row.repo}#${row.number}`]
+export function gitHubStateLine(row: BotItemGitHubRow, t: Translate): string {
+  return [gitHubStateWord(row, t), checksWord(row.checks, t), `${row.repo}#${row.number}`]
     .filter(Boolean)
     .join(' · ')
 }
@@ -89,7 +89,7 @@ function automationStatusLine(t: Translate): string {
   return t('bots.items.link.automationOn', 'Will wake the agent for this item')
 }
 
-function GitHubIcon({ row }: { row: BotItemGitHubRow }) {
+export function MobileBotItemGitHubIcon({ row }: { row: BotItemGitHubRow }) {
   const colors = useMobileColors()
   if (!row.state) {
     return row.type === 'pr' ? (
@@ -139,7 +139,11 @@ function CiMark({ row }: { row: BotItemGitHubRow }) {
 export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): string {
   switch (row.kind) {
     case 'github':
-      return [row.title ? null : gitHubTitle(row, t), stateWord(row, t), checksWord(row.checks, t)]
+      return [
+        row.title ? null : gitHubTitle(row, t),
+        gitHubStateWord(row, t),
+        checksWord(row.checks, t)
+      ]
         .filter(Boolean)
         .join('\n')
     case 'server-pr':
@@ -197,8 +201,8 @@ export function MobileBotItemLinkRow({
       const summary = [
         entry.title || entry.showRepo ? reference : null,
         entry.state === 'open' || entry.state === 'draft'
-          ? (checksWord(entry.checks, t) ?? stateWord(entry, t))
-          : stateWord(entry, t)
+          ? (checksWord(entry.checks, t) ?? gitHubStateWord(entry, t))
+          : gitHubStateWord(entry, t)
       ]
         .filter(Boolean)
         .join(' · ')
@@ -212,7 +216,7 @@ export function MobileBotItemLinkRow({
           subtitle={summary || undefined}
           subtitleLines={0}
           leadingAlign="firstLine"
-          leading={<GitHubIcon row={entry} />}
+          leading={<MobileBotItemGitHubIcon row={entry} />}
           accessory={<CiMark row={entry} />}
           accessibilityLabel={`${title}, ${line}`}
           onPress={() => openExternalLink(entry.url)}
