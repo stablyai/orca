@@ -35935,8 +35935,7 @@
     "pins": {
       "saveFailed": "Não foi possível salvar os itens fixados neste dispositivo.",
       "removed": "Fixação de {{name}} removida",
-      "position": "{{name}}, {{at}} de {{count}}",
-      "last": "Última decisão pendente"
+      "position": "{{name}}, {{at}} de {{count}}"
     },
     "folders": {
       "none": "Sem pasta",

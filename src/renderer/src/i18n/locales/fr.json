@@ -36221,8 +36221,7 @@
     "pins": {
       "saveFailed": "Impossible d’enregistrer les éléments épinglés sur cet appareil.",
       "removed": "{{name}} désépinglé",
-      "position": "{{name}}, {{at}} sur {{count}}",
-      "last": "Dernière décision en attente"
+      "position": "{{name}}, {{at}} sur {{count}}"
     },
     "folders": {
       "none": "Aucun dossier",

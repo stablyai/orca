@@ -18,6 +18,7 @@ import {
   useBotAvatarBadgeSleeping
 } from '../../avatars/bot-avatar-status-badge'
 import { BotBatchContextMenuContent } from '../ordering/BotBatchContextMenu'
+import { BotPinnedMark } from '../../folders/BotFolderMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
 import { BOT_ROW_END_CLASS_NAME, BotRowText, type BotRowFold } from './BotRowText'
 import type {
@@ -302,6 +303,7 @@ export function BotSidebarRow({
                   {renaming ? null : (
                     <>
                       {nameMark}
+                      <BotPinnedMark id={entryKey} />
                       <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
                     </>
                   )}

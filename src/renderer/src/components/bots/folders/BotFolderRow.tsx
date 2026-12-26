@@ -32,11 +32,15 @@ import { cn } from '@/lib/class-names'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
-import { FolderMenuContext, FolderGlyph, folderTint, movePinByKey, PinItem } from './BotFolderMenu'
-import { saveBotPins } from '../sidebar/ordering/bot-pins'
+import {
+  BotPinnedMark,
+  FolderMenuContext,
+  FolderGlyph,
+  folderTint,
+  movePinByKey,
+  PinItem
+} from './BotFolderMenu'
 import { revealBotSidebarRow } from '../sidebar/reveal-bot-sidebar-row'
-import { SectionHeaderCollapseAffordance } from '@/components/sidebar/worktree-list/rows/SectionHeaderCollapseAffordance'
-import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
 import { BotFolderNeedsYou } from '../needs-you/BotFolderNeedsYou'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from '../sidebar/rows/BotRowText'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from '../sidebar/rows/BotSidebarRow'
@@ -117,58 +121,6 @@ function FolderSize({ members }: { members: Entry[] }) {
         ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
         : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })}
     </span>
-  )
-}
-
-function PinnedNeedsYou({
-  members,
-  permissions,
-  onReview
-}: {
-  members: Entry[]
-  permissions: BotAskPanes
-  onReview: (review: FolderReview, pinned?: boolean) => void
-}) {
-  const t = useTranslate()
-  const { count, waiting } = useFolderAttention(members, permissions, true)
-  return count ? (
-    <BotFolderNeedsYou
-      name={t('auto.components.sidebar.worktree.list.groups.4aeefc5996', 'Pinned')}
-      count={count}
-      onPress={() => onReview(waiting(), true)}
-    />
-  ) : null
-}
-
-/** Heads the pinned rows. Folded, it says how many pins it holds and what waits on the owner. */
-export function BotPinnedHeader({
-  list,
-  onReview
-}: {
-  list: ReturnType<typeof useBotSidebarList>
-  onReview: (review: FolderReview, pinned?: boolean) => void
-}) {
-  const t = useTranslate()
-  const { pinned, permissions } = list
-  if (!pinned) {
-    return null
-  }
-  const { folded, listed, reached } = pinned
-  const toggle = () => saveBotPins(() => ({ folded: !folded }))
-  return (
-    <div data-bot-pins-header="" className="flex h-7 shrink-0 items-center gap-2 px-3 text-xs">
-      <button
-        type="button"
-        aria-expanded={!folded}
-        className="group flex items-center gap-1.5 rounded-sm text-[13px] leading-4 font-medium text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        onClick={toggle}
-      >
-        {t('auto.components.sidebar.worktree.list.groups.4aeefc5996', 'Pinned')}
-        {folded && <span className="tabular-nums">{listed.length}</span>}
-        <SectionHeaderCollapseAffordance collapsed={folded} highlightOnRowHover onToggle={toggle} />
-      </button>
-      {folded && <PinnedNeedsYou members={reached} permissions={permissions} onReview={onReview} />}
-    </div>
   )
 }
 
@@ -302,6 +254,7 @@ export function BotFolderRow({
                 {folder.name}
                 {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
               </button>
+              <BotPinnedMark id={row.id} />
             </BotRowText>
           </div>
         </ContextMenuTrigger>

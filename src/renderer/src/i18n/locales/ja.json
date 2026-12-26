@@ -35636,8 +35636,7 @@
     "pins": {
       "saveFailed": "このデバイスにピン留めを保存できませんでした。",
       "removed": "{{name}} のピン留めを解除しました",
-      "position": "{{name}}、{{count}} 件中 {{at}} 件目",
-      "last": "最後の保留中の決定です"
+      "position": "{{name}}、{{count}} 件中 {{at}} 件目"
     },
     "folders": {
       "none": "フォルダーなし",

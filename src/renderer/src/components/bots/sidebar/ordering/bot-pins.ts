@@ -8,9 +8,9 @@ import { createListenerSet } from '../../../../../../shared/collections/listener
 import type { FolderRow } from '../../folders/bot-sidebar-folders'
 
 /** This device's pinned rows, in the owner's order: bot, group chat and `folder:` keys. */
-type BotPins = { keys: readonly string[]; folded: boolean }
+type BotPins = { keys: readonly string[] }
 const KEY = 'orca.botSidebarPins.v1'
-const NONE: BotPins = { keys: [], folded: false }
+const NONE: BotPins = { keys: [] }
 const changes = createListenerSet()
 let pins = NONE
 let hydrated = false
@@ -20,9 +20,9 @@ export const canPin = (): boolean => isMainWindow() && !isPairedWebClientWindow(
 
 function parse(raw: string): BotPins | null {
   try {
-    const { keys, folded } = JSON.parse(raw)
+    const { keys } = JSON.parse(raw)
     if (keys.every((key: unknown) => typeof key === 'string')) {
-      return { keys: [...new Set<string>(keys)], folded: folded === true }
+      return { keys: [...new Set<string>(keys)] }
     }
   } catch {}
   return null
@@ -55,7 +55,7 @@ export function useBotPins(enabled = true): BotPins {
   return useSyncExternalStore(changes.subscribe, () => (enabled ? pins : NONE))
 }
 
-export function saveBotPins(edit: (saved: BotPins) => Partial<BotPins>): boolean {
+export function saveBotPins(edit: (saved: BotPins) => BotPins): boolean {
   if (!canPin()) {
     return false
   }
@@ -65,7 +65,7 @@ export function saveBotPins(edit: (saved: BotPins) => Partial<BotPins>): boolean
     if (raw && !saved) {
       localStorage.setItem(`${KEY}.invalid`, raw)
     }
-    const next = { ...(saved ?? NONE), ...edit(saved ?? NONE) }
+    const next = edit(saved ?? NONE)
     localStorage.setItem(KEY, JSON.stringify(next))
     pins = next
     changes.notify()
@@ -76,12 +76,12 @@ export function saveBotPins(edit: (saved: BotPins) => Partial<BotPins>): boolean
   }
 }
 
-/** Pins or unpins, false when it could not be saved. `opens`: nothing is listed in Pinned yet. */
-export function toggleBotPin(id: string, opens: boolean): boolean {
+/** Pins or unpins, false when it could not be saved. */
+export function toggleBotPin(id: string): boolean {
   const pinned = isBotPin(id)
-  return saveBotPins(({ keys, folded }) => {
+  return saveBotPins(({ keys }) => {
     const rest = keys.filter((key) => key !== id)
-    return { keys: pinned ? rest : [...rest, id], folded: folded && !opens }
+    return { keys: pinned ? rest : [...rest, id] }
   })
 }
 
@@ -132,7 +132,7 @@ export function stillDrops(release: PinRelease, { target, keys }: PinDrop): bool
 export function arrangePins<T extends { id: string; kind: string }>(
   rows: readonly (T | FolderRow<T>)[],
   all: readonly T[],
-  { keys, folded }: BotPins
+  { keys }: BotPins
 ) {
   const isFolder = (row: T | FolderRow<T>): row is FolderRow<T> => row.kind === 'folder'
   const byId = new Map([...all, ...rows.filter(isFolder)].map((row) => [row.id, row]))
@@ -145,7 +145,7 @@ export function arrangePins<T extends { id: string; kind: string }>(
   // Each bot and group once, whether pinned, in a pinned folder, or both.
   const reached = new Set(pinned.flatMap((row) => (isFolder(row) ? row.members : [row])))
   const lifted = new Set([...own, ...[...reached].map(({ id }) => id)])
-  const top = (folded ? [] : pinned).flatMap((row) =>
+  const top = pinned.flatMap((row) =>
     isFolder(row) && !row.folder.folded
       ? [row, ...row.members.filter(({ id }) => !own.has(id))]
       : [row]
@@ -154,8 +154,6 @@ export function arrangePins<T extends { id: string; kind: string }>(
   return {
     listed,
     own,
-    folded,
-    reached: [...reached],
     topCount: top.length,
     rows: shown,
     visible: shown.filter((row): row is T => !isFolder(row))

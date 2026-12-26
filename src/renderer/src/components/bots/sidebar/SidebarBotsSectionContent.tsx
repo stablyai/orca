@@ -2,7 +2,7 @@ import { FolderMinus } from 'lucide-react'
 import { botRefKey } from '@/lib/bot-hosts'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
-import { BotFolderRow, BotPinnedHeader } from '../folders/BotFolderRow'
+import { BotFolderRow } from '../folders/BotFolderRow'
 import { BotFolderProvider } from '../folders/BotFolderProvider'
 import { useSidebarBotCreation } from './use-sidebar-bot-creation'
 import { useBotSidebarList } from './use-bot-sidebar-list'
@@ -269,7 +269,7 @@ export function SidebarBotsSectionContent({
               className={cn(
                 'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
                 fillsWindow && 'flex-1',
-                (list.shown || hasRequests || unresolvedClaims.length > 0) && 'pb-1 px-1',
+                (rows.length > 0 || hasRequests || unresolvedClaims.length > 0) && 'pb-1 px-1',
                 collapsed && 'hidden'
               )}
             >
@@ -284,7 +284,6 @@ export function SidebarBotsSectionContent({
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
                     <SidebarBotsEmptyState onNewBot={creation.openNew} />
                   )}
-                  <BotPinnedHeader list={list} onReview={review} />
                   {rows.length > 0 ? (
                     <BotSidebarVirtualRows
                       gapBefore={list.topCount}

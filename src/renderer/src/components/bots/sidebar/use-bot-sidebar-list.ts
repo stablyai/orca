@@ -159,7 +159,6 @@ export function useBotSidebarList(
     rows,
     grouped,
     pinned,
-    shown: rows.length > 0 || pinned !== null,
     topCount: pinned?.topCount ?? 0,
     /** The folder a row is drawn in; a separate pin is drawn in none. */
     folderOf: (id: string) => (pinned?.own.has(id) ? undefined : grouped?.byKey.get(id)),

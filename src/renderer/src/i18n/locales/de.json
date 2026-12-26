@@ -35456,8 +35456,7 @@
     "pins": {
       "saveFailed": "Angeheftete Einträge konnten auf diesem Gerät nicht gespeichert werden.",
       "removed": "Anheftung von {{name}} aufgehoben",
-      "position": "{{name}}, {{at}} von {{count}}",
-      "last": "Letzte ausstehende Entscheidung"
+      "position": "{{name}}, {{at}} von {{count}}"
     },
     "folders": {
       "none": "Kein Ordner",

@@ -102,7 +102,6 @@ type Scene = {
   name?: string
   folded?: readonly string[]
   pins?: readonly string[]
-  pinsFolded?: boolean
   unread?: readonly string[]
   /** A bot whose chats are unfolded. */
   open?: string
@@ -118,7 +117,6 @@ function scene({
   name = 'Engineering',
   folded = ['product', 'marketing'],
   pins = ['local/chief', 'local/launch'],
-  pinsFolded = false,
   unread = [],
   open,
   asks = { research: 1, designer: 1, notes: 1, chief: 2 },
@@ -177,7 +175,7 @@ function scene({
         JSON.stringify({ folders, loose: [...loose, key('assistant')] })
       )
       notifyBotFolders()
-      saveBotPins(() => ({ keys: pins, folded: pinsFolded }))
+      saveBotPins(() => ({ keys: pins }))
       const at = Date.now()
       stubBots(bots, undefined, {
         results: {
@@ -243,6 +241,11 @@ export const germanNarrow = scene({ language: 'de', width: 220, name: 'Infrastru
 export const russian = scene({ language: 'ru', asks: { build: 119 } })
 /** A pinned folder, and a member pinned on its own: its ask shows once, on its own row. */
 export const pinnedFolder = scene({ pins: ['local/chief', 'folder:eng', 'local/ui'] })
-export const pinsFolded = scene({ pins: ['folder:eng', 'local/designer'], pinsFolded: true })
+/** A working bot, a group chat and a folder, each with the pin mark after its name. */
+export const pinnedKinds = scene({
+  name: 'Engineering infrastructure',
+  folded: ['eng', 'product', 'marketing'],
+  pins: ['local/assistant', 'local/launch', 'folder:eng']
+})
 export const openChats = scene({ open: 'ui' })
 export const openLastChats = scene({ open: 'api' })
