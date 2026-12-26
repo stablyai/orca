@@ -36,7 +36,7 @@ export function readUnwatchedOverlaidPartition(
   store: ProjectionStore | null,
   unwatchedOverlays: Map<WorkspaceSessionPartitionId, UnwatchedOverlayEntry>
 ): LoadedWorkspaceLayoutRead | null {
-  const session = store?.getWorkspaceSession?.(hostId)
+  const session = store?.getWorkspaceSession(hostId)
   if (!session) {
     return null
   }
@@ -80,7 +80,7 @@ export function refreshProjectedPartition(args: {
   pending: Set<string> | 'whole' | undefined
 }): { partition: ProjectedPartition; routeKeys: readonly string[] | 'whole' | null } {
   const { hostId, store, cached, pending } = args
-  const session = store?.getWorkspaceSession?.(hostId)
+  const session = store?.getWorkspaceSession(hostId)
   if (!session) {
     return {
       partition: new ProjectedPartition(hostId, null, null, null),
