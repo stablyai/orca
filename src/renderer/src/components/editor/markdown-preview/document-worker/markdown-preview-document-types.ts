@@ -29,7 +29,7 @@ export type MarkdownPreviewDocumentMatch = { block: number; occurrence: number }
 export type MarkdownPreviewWorkerRequest =
   | { id: number; type: 'load'; content: string }
   | { id: number; type: 'blocks'; indices: number[] }
-  | { id: number; type: 'search'; query: string }
+  | { id: number; type: 'search'; query: string; matchCase?: boolean }
   | { id: number; type: 'cancel-search' }
 export type MarkdownPreviewWorkerResult =
   | { id: number; type: 'loaded'; document: MarkdownPreviewDocument }

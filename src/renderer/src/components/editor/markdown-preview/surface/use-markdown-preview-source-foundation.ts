@@ -65,6 +65,7 @@ export function useMarkdownPreviewSourceFoundation({
   const lastAppliedInitialAnchorRef = useRef<string | null>(null)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [matchCase, setMatchCase] = useState(false)
   const [matchCount, setMatchCount] = useState(0)
   const [searchRevision, setSearchRevision] = useState(0)
   const [activeMatchIndex, setActiveMatchIndex] = useState(-1)
@@ -231,6 +232,8 @@ export function useMarkdownPreviewSourceFoundation({
     setIsSearchOpen,
     query,
     setQuery,
+    matchCase,
+    setMatchCase,
     matchCount,
     setMatchCount,
     searchRevision,

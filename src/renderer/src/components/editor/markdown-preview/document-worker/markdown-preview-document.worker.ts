@@ -43,7 +43,7 @@ self.onmessage = async (event: MessageEvent<MarkdownPreviewWorkerRequest>): Prom
         send({ id: request.id, type: 'blocks', blocks: engine.blocks(request.indices) })
         break
       case 'search': {
-        const result = await engine.search(request.query)
+        const result = await engine.search(request.query, request.matchCase)
         if (result) {
           send({ id: request.id, type: 'search', ...result })
         }

@@ -216,6 +216,7 @@ export function MarkdownPreviewSurface({
                   bodyRef={bodyRef}
                   navigationRef={largeNavigationRef}
                   query={foundation.query}
+                  matchCase={foundation.matchCase}
                   matches={documentSearch.matches}
                   activeMatchIndex={foundation.activeMatchIndex}
                   searchInstance={foundation.searchInstanceRef.current}

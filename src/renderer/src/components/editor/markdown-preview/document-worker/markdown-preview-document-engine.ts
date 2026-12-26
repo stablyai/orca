@@ -193,7 +193,8 @@ export class MarkdownPreviewDocumentEngine {
   }
 
   async search(
-    query: string
+    query: string,
+    matchCase = false
   ): Promise<{ matches: MarkdownPreviewDocumentMatch[]; truncated: boolean } | null> {
     const revision = ++this.searchRevision
     const matches: MarkdownPreviewDocumentMatch[] = []
@@ -210,7 +211,10 @@ export class MarkdownPreviewDocumentEngine {
       const values = this.searchableText(blockIndex)
       let occurrence = 0
       for (const value of values) {
-        for (const _range of findTextMatchRanges(value, query, { foldFinalSigma: true })) {
+        for (const _range of findTextMatchRanges(value, query, {
+          matchCase,
+          foldFinalSigma: true
+        })) {
           if (matches.length >= MARKDOWN_PREVIEW_MAX_SEARCH_MATCHES) {
             return { matches, truncated: true }
           }

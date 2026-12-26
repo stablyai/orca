@@ -16,6 +16,7 @@ export function useMarkdownPreviewDomSearch(
     isSearchOpen,
     matchesRef,
     query,
+    matchCase,
     renderedContent,
     setActiveMatchIndex,
     setMatchCount,
@@ -39,7 +40,7 @@ export function useMarkdownPreviewDomSearch(
       return
     }
 
-    const matches = applyMarkdownPreviewSearchHighlights(instanceId, body, query)
+    const matches = applyMarkdownPreviewSearchHighlights(instanceId, body, query, { matchCase })
     matchesRef.current = matches
     setMatchCount(matches.length)
     setSearchRevision((value) => value + 1)
@@ -54,6 +55,7 @@ export function useMarkdownPreviewDomSearch(
     isSearchOpen,
     matchesRef,
     query,
+    matchCase,
     renderedContent,
     searchInstanceRef,
     setActiveMatchIndex,
