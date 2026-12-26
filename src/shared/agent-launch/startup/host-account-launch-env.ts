@@ -19,6 +19,11 @@ export const HostAccountLaunchEnvParams = lazyZodSchema(() =>
 
 export type HostAccountLaunchEnv = z.infer<typeof HostAccountLaunchEnvParams>
 
+/** The owning desktop's "Check Claude usage" switch. */
+export const HostClaudeUsageReadsParams = lazyZodSchema(() =>
+  z.object({ allowed: z.boolean() }).strict()
+)
+
 /** The env a process for `agent` takes; `null` is a plain shell. */
 export function hostAccountLaunchEnvFor(
   launchEnv: HostAccountLaunchEnv | null,

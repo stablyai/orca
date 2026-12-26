@@ -3,7 +3,11 @@ import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { projectWslHostChatNamingPush } from '../../../shared/settings/host-chat-naming-settings'
 import type { Store } from '../../persistence/loading-store/store'
-import { pushWslOrcadHostAccountEnv } from '../../wsl/orcad/wsl-orcad-host-account-push'
+import {
+  changesWslHostAccounts,
+  pushWslOrcadHostAccountEnv
+} from '../../wsl/orcad/wsl-orcad-host-account-push'
+import { pushWslOrcadHostClaudeUsageReads } from '../../wsl/orcad/wsl-orcad-host-claude-usage-push'
 import { pushWslOrcadHostChatAutoName } from '../../wsl/orcad/wsl-orcad-host-chat-naming-push'
 import { seedWslHostAgentPermission } from '../../wsl/host-lifecycle/wsl-host-permission-seed'
 import { wslOrcadHostSupports } from '../../wsl/orcad/wsl-orcad-host-environments'
@@ -61,7 +65,7 @@ export async function addWslHostThenSeedPermission(
   return result
 }
 
-export function pushHostAccounts(
+function pushHostAccounts(
   getUserDataPath: () => string,
   environmentId: string,
   distro: string
@@ -78,21 +82,33 @@ export function pushHostAccounts(
 }
 
 // A hung call must not hold that host's push queue.
-const CHAT_AUTO_NAME_PUSH_TIMEOUT_MS = 15_000
+const SWITCH_PUSH_TIMEOUT_MS = 15_000
 
-export function pushHostChatAutoName(
+function pushHostClaudeUsageReads(
   getUserDataPath: () => string,
   environmentId: string,
   store: Pick<Store, 'getSettings'>
 ): void {
   const call = (method: string, params: unknown) =>
-    callRuntimeEnvironment(
-      getUserDataPath(),
+    callRuntimeEnvironment(getUserDataPath(), environmentId, method, params, SWITCH_PUSH_TIMEOUT_MS)
+  void pushWslOrcadHostClaudeUsageReads(
+    {
       environmentId,
-      method,
-      params,
-      CHAT_AUTO_NAME_PUSH_TIMEOUT_MS
-    )
+      call,
+      hostSupports: (capability) =>
+        wslOrcadHostSupports(environmentId, capability, () => call('status.get', undefined))
+    },
+    () => store.getSettings().claudeOAuthUsageEnabled !== false
+  )
+}
+
+function pushHostChatAutoName(
+  getUserDataPath: () => string,
+  environmentId: string,
+  store: Pick<Store, 'getSettings'>
+): void {
+  const call = (method: string, params: unknown) =>
+    callRuntimeEnvironment(getUserDataPath(), environmentId, method, params, SWITCH_PUSH_TIMEOUT_MS)
   void pushWslOrcadHostChatAutoName(
     {
       environmentId,
@@ -109,4 +125,39 @@ export function pushHostChatAutoName(
       }
     }
   )
+}
+
+type ReadyHost = { environmentId: string; distro: string }
+
+/** A host just connected, so it may have missed any change. */
+export function pushDesktopSettings(
+  getUserDataPath: () => string,
+  { environmentId, distro }: ReadyHost,
+  store: Pick<Store, 'getSettings'>
+): void {
+  // First: turned off while this host was out of reach, it must stop its usage requests now.
+  pushHostClaudeUsageReads(getUserDataPath, environmentId, store)
+  pushHostAccounts(getUserDataPath, environmentId, distro)
+  pushHostChatAutoName(getUserDataPath, environmentId, store)
+}
+
+export function pushChangedDesktopSettings(
+  updates: Partial<GlobalSettings>,
+  getUserDataPath: () => string,
+  { environmentId, distro }: ReadyHost,
+  store: Pick<Store, 'getSettings'>
+): void {
+  if ('claudeOAuthUsageEnabled' in updates) {
+    pushHostClaudeUsageReads(getUserDataPath, environmentId, store)
+  }
+  if (changesWslHostAccounts(updates)) {
+    pushHostAccounts(getUserDataPath, environmentId, distro)
+  }
+  if (
+    'nativeChatAutoName' in updates ||
+    'antigravityChatNaming' in updates ||
+    'sourceControlAi' in updates
+  ) {
+    pushHostChatAutoName(getUserDataPath, environmentId, store)
+  }
 }

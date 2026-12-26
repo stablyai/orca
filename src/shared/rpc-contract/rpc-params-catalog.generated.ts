@@ -2,7 +2,10 @@
 // run `pnpm run generate:rpc-params-catalog`.
 import type { z } from 'zod'
 import { AntigravityChatAuthConfigSchema } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
-import { HostAccountLaunchEnvParams } from '../agent-launch/startup/host-account-launch-env'
+import {
+  HostAccountLaunchEnvParams,
+  HostClaudeUsageReadsParams
+} from '../agent-launch/startup/host-account-launch-env'
 import {
   AiVaultSearchRequestSchema,
   AiVaultSearchStatusRequestSchema,
@@ -1377,6 +1380,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.selectCodex': SelectAccountParams,
   'accounts.selectCodexForTarget': SelectCodexAccountForTargetParams,
   'accounts.selectData': SelectDataAccountParams,
+  'accounts.setHostClaudeUsageReads': HostClaudeUsageReadsParams,
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,

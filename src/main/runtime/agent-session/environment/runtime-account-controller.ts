@@ -64,7 +64,7 @@ export class RuntimeAccountController {
   private services: RuntimeAccountServices | null = null
   readonly onRateLimits = new Set<(service: RateLimitService) => void>()
   private commitMessageAgentEnvironment: CommitMessageAgentEnvironmentResolvers | null = null
-  private readonly hostAccounts = new HostAccountLaunchEnvState(() => this.services !== null)
+  readonly hostAccounts = new HostAccountLaunchEnvState(() => this.services !== null)
 
   constructor(
     private readonly onClaudeAccountSelected: ClaudeAccountSelectedHandler = async () => undefined
@@ -105,6 +105,11 @@ export class RuntimeAccountController {
   /** The desktop-selected account env for a process `agent` starts here; empty when none. */
   hostLaunchEnvFor(agent: string | null | undefined): Readonly<Record<string, string>> {
     return this.hostAccounts.hostLaunchEnvFor(agent)
+  }
+
+  /** The whole account state the owning desktop pushed; null on a host with its own services. */
+  pushedHostAccounts(): HostAccountLaunchEnv | null {
+    return this.services ? null : this.hostAccounts.current
   }
 
   /** Null where the desktop that owns this host's accounts polls usage instead (a WSL host). */

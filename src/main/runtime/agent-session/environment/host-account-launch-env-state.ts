@@ -27,6 +27,8 @@ export class HostAccountLaunchEnvState {
   private persistHostLaunchEnv: ((launchEnv: HostAccountLaunchEnv) => void) | null = null
   private readonly firstHostLaunchEnv = new FirstHostLaunchEnvGate()
   private refreshClaudeProfile: HostClaudeProfileRefresh | null = null
+  // Never saved: a restart must not bring back a permission the desktop withdrew meanwhile.
+  private claudeUsageReadsAllowed = false
 
   constructor(private readonly hasOwnAccountServices: () => boolean) {}
 
@@ -80,6 +82,16 @@ export class HostAccountLaunchEnvState {
       console.warn('[accounts] Could not save the host account env:', error)
     }
   }
+
+  /** The owning desktop's "Check Claude usage" switch. */
+  setClaudeUsageReads(allowed: boolean): void {
+    if (this.hasOwnAccountServices()) {
+      throw new Error('This host manages its own provider accounts.')
+    }
+    this.claudeUsageReadsAllowed = allowed
+  }
+
+  readonly mayReadClaudeUsage = (): boolean => this.claudeUsageReadsAllowed
 
   /** orcad's store: starts from the last pushed env, so launches before a reconnect keep it. */
   restoreHostLaunchEnv(

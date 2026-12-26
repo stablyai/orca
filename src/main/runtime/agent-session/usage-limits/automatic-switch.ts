@@ -5,6 +5,7 @@ import type { AutomaticSwitchProvider } from '../../../providers/accounts/automa
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { createUnsentTextPaneMover } from '../../session-lifecycle/projection/unsent-text-pane-mover'
 import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
+import { DesktopManagedAccountUsage } from '../environment/desktop-managed-account-usage'
 import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
@@ -26,9 +27,16 @@ export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: Account
   const { host, chatHost, commands } = deps
   const settings = (): AccountSwitchSettings => host.requireStore().getSettings()
   const agyHost = watchAgyHost()
+  const pushedAccounts = () => host.accounts.pushedHostAccounts()
+  const desktopManagedUsage = new DesktopManagedAccountUsage(
+    pushedAccounts,
+    host.accounts.hostAccounts.mayReadClaudeUsage,
+    settings
+  )
   const accountSources = withSavedAccounts(
     usageLimitAccountSources({
-      rateLimits: () => host.accounts.usageRateLimits(),
+      rateLimits: () =>
+        host.accounts.usageRateLimits() ?? (pushedAccounts() ? desktopManagedUsage : null),
       settings,
       shellEnvironment: () => hostShellEnvironment(true),
       shellEnvironmentRevision: hostShellEnvironmentRevision,
