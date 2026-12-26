@@ -91,7 +91,10 @@ function runAccountAction(
 /** Runs one account action at a time. A click made while another action is in flight shows the
  *  rows busy and runs once it ends; a background re-read asked for meanwhile runs after that.
  *  `keepShown`: a background re-read, which leaves the rows enabled. */
-export function useAntigravityAccountRun(perform: PerformAccountAction, host: string): {
+export function useAntigravityAccountRun(
+  perform: PerformAccountAction,
+  host: string
+): {
   busy: boolean
   mounted: RefObject<boolean>
   run: (
