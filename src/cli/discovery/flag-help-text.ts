@@ -67,7 +67,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'mouse-button': '--mouse-button <btn>   Mouse button: left, right, or middle',
   modifiers: '--modifiers <chord>  Modifier keys held only for this click',
   name: '--name <name>          Name for the new worktree or automation',
-  'no-parent': '--no-parent            Force no parent lineage for unrelated work',
+  'no-parent':
+    '--no-parent            Force no parent lineage; on set, also clears bot ownership (Move to Project)',
   'no-screenshot': '--no-screenshot       Skip screenshot capture after the operation',
   'screenshot-format': '--screenshot-format <png|jpeg> Screenshot image format (default png)',
   'screenshot-scale':
