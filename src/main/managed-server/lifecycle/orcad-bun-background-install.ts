@@ -7,11 +7,12 @@ import {
 import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
-  BUN_LINUX_SERVER_TARGET,
   downloadBunLinuxServer,
   findBunLinuxServer,
+  isBunLinuxServerTarget,
   removeBunLinuxServer,
-  type BunLinuxServer
+  type BunLinuxServer,
+  type BunLinuxServerTarget
 } from '../../orcad/bun-linux-server/bun-linux-server-delivery'
 import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
 import { BunAotDownloadError } from '../../bun-runtime/bun-aot-runtime-stream'
@@ -73,8 +74,15 @@ export function prepareBunServerInBackground(host: BunServerHost): void {
 
 async function prepare(host: BunServerHost, context: HostContext): Promise<void> {
   const { environmentId } = host
+  const { serverTarget } = context
   const { active } = context.activationRecord
-  if (context.serverTarget !== BUN_LINUX_SERVER_TARGET || !active) {
+  if (
+    !active ||
+    !isBunLinuxServerTarget(serverTarget) ||
+    linuxServerSelection(serverTarget) !== 'on' ||
+    // Not tried in an arm64 distro yet.
+    (isWslOrcadHostTarget(context.target) && serverTarget !== 'linux-x64-glibc')
+  ) {
     return
   }
   await reportServing(context, environmentId, active)
@@ -86,7 +94,7 @@ async function prepare(host: BunServerHost, context: HostContext): Promise<void>
   if (active !== (await bundledManagedOrcadVersion(context.serverTarget))) {
     return
   }
-  const reason = await installBeside(host, context, active)
+  const reason = await installBeside(host, context, serverTarget, active)
   if (reason) {
     console.warn(`[orcad] ${context.target.label} keeps its Node server: ${reason}`)
     trackOnce(environmentId, { ...hostKind(context), phase: 'skipped', reason })
@@ -96,6 +104,7 @@ async function prepare(host: BunServerHost, context: HostContext): Promise<void>
 async function installBeside(
   host: BunServerHost,
   context: HostContext,
+  serverTarget: BunLinuxServerTarget,
   nodeVersion: string
 ): Promise<SkipReason | null> {
   const target = { ...context, conn: context.connection }
@@ -103,16 +112,17 @@ async function installBeside(
   if (!state) {
     return 'host_record_unreadable'
   }
-  let server = await findBunLinuxServer()
+  let server = await findBunLinuxServer(serverTarget)
   if (!server) {
     const startedAt = Date.now()
     try {
-      const download = downloadBunLinuxServer()
+      const download = downloadBunLinuxServer(serverTarget)
       if (!download) {
         return null
       }
       const { downloadedBytes } = await download
-      trackOnce('desktop', {
+      trackOnce(serverTarget, {
+        ...hostArch(context),
         phase: 'downloaded',
         duration_ms: Date.now() - startedAt,
         bytes: downloadedBytes
@@ -128,9 +138,9 @@ async function installBeside(
       console.warn('[orcad] Bun server download failed:', error)
       return code === 'no_space' ? 'download_no_space' : 'download_failed'
     }
-    server = await findBunLinuxServer()
+    server = await findBunLinuxServer(serverTarget)
   }
-  if (!server || linuxServerSelection() !== 'on') {
+  if (!server || linuxServerSelection(serverTarget) !== 'on') {
     return null
   }
   if (!mayRunOrcadOnBun(state, server.bunVersion)) {
@@ -139,7 +149,7 @@ async function installBeside(
   if (!mayMoveOrcadToBun(state, { bun: server.version, bunRuntime: server.bunVersion })) {
     return 'moved_to_node'
   }
-  if (await isBunSlotInstalled(target, server.version)) {
+  if (await isBunSlotInstalled(target, serverTarget, server.version)) {
     return null
   }
   if (failedUploads.has(context.target.id)) {
@@ -159,11 +169,12 @@ async function installBeside(
   if (disks.some((freeKb) => freeKb === null || freeKb < neededKb)) {
     return disks.includes(null) ? 'disk_unknown' : 'low_disk'
   }
-  return await upload(context, server, nodeVersion)
+  return await upload(context, serverTarget, server, nodeVersion)
 }
 
 async function upload(
   context: HostContext,
+  serverTarget: BunLinuxServerTarget,
   server: BunLinuxServer,
   nodeVersion: string
 ): Promise<SkipReason | null> {
@@ -174,7 +185,7 @@ async function upload(
         conn: context.connection,
         host: context.host,
         remoteHome: context.remoteHome,
-        target: context.serverTarget,
+        target: serverTarget,
         localOrcadDir: server.slotDir,
         localWslHost: isWslOrcadHostTarget(context.target),
         packed: {
@@ -198,7 +209,7 @@ async function upload(
     if (isSshCommandExitError(error) && !mayBeStoppedDistro(context, error.exitCode)) {
       failedUploads.add(context.target.id)
       if (error.exitCode === PACKED_SLOT_MISMATCH_EXIT) {
-        await removeBunLinuxServer()
+        await removeBunLinuxServer(serverTarget)
       }
     }
     console.warn('[orcad] Bun server upload failed:', error)
@@ -219,8 +230,13 @@ const mayBeStoppedDistro = ({ target }: HostContext, exitCode: number): boolean 
   exitCode !== PACKED_SLOT_REFUSED_EXIT &&
   exitCode !== PACKED_SLOT_MISMATCH_EXIT
 
-const hostKind = ({ target }: HostContext): { host?: 'wsl' } =>
-  isWslOrcadHostTarget(target) ? { host: 'wsl' } : {}
+const hostArch = ({ serverTarget }: HostContext): { arch?: 'arm64' } =>
+  serverTarget === 'linux-arm64-glibc' ? { arch: 'arm64' } : {}
+
+const hostKind = (context: HostContext): { host?: 'wsl'; arch?: 'arm64' } => ({
+  ...hostArch(context),
+  ...(isWslOrcadHostTarget(context.target) ? { host: 'wsl' } : {})
+})
 
 function trackOnce(scope: string, event: RuntimeEvent): void {
   const key = `${scope}\0${event.phase}\0${'runtime' in event ? event.runtime : 'reason' in event ? event.reason : ''}`
