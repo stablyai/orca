@@ -1,6 +1,6 @@
 // Receiving a shared bot on the phone: the link's review, read on the computer the bot will live on.
 import * as z from 'zod'
-import { BOT_SHARE_RECEIVE_ERRORS } from '../../../../src/shared/bots/bot-share-received'
+import { BOT_SHARE_RECEIVE_ERRORS } from '../../../../src/shared/bots/sharing/bot-share-received'
 import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -76,13 +76,16 @@ const botShareReview = bindDeferredRpcOperation(
   })
 )
 
-/** The version the link serves now; null when it was stopped. */
+/** The version the link serves now, or `versionId` while the link still serves it; null when it was stopped. */
 export async function reviewPhoneBotShare(
   client: RpcClient,
-  shareId: string
+  shareId: string,
+  versionId?: string
 ): Promise<PhoneShareReview | null> {
   return botShareReview.interpret(
-    await botShareReview.request(client, { shareId }, { failWhenDisconnected: true })
+    await botShareReview.request(client, versionId ? { shareId, versionId } : { shareId }, {
+      failWhenDisconnected: true
+    })
   ).review
 }
 

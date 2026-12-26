@@ -88,7 +88,7 @@ const GIT_INPUT_ERRORS: Record<string, string> = {
   'git-url-credentials':
     "Remove the username or token from the URL. Orca uses the Orca host's own Git sign-in (credential helper or SSH agent).",
   'invalid-git-url':
-    'Use owner/repo, an https:// or ssh:// repository URL, git@host:owner/repo.git, or a release, tag or tree page URL.',
+    'Use owner/repo, an https:// or ssh:// repository URL, git@host:owner/repo.git, or a release, tag, tree or file page URL.',
   'invalid-git-ref': "The version after @ or # isn't a valid tag, branch or commit name."
 }
 
@@ -201,7 +201,7 @@ export async function settlePluginCliCandidate(
     request.nextSteps.push(
       previous
         ? `Nothing changed: ${pluginKey} ${previous.version} stays as it is until this is approved.`
-        : 'Nothing was installed.'
+        : 'Nothing was installed; it installs once approved.'
     )
     if (approvalFingerprint !== request.approvalFingerprint) {
       throw new PluginApprovalRequiredError(request, approvalFingerprint !== undefined)

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import { callAntigravityChatAuthDetect } from './runtime-antigravity-accounts-client'
 
 /**
@@ -25,7 +26,8 @@ const FRESH_MS = 5_000
 const UNOBSERVED_KEEP_MS = 10 * 60_000
 
 const entries = new Map<string, Entry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
+const subscribeToNothing = (): (() => void) => () => {}
 let observedHosts = 0
 let removeFocusListener: (() => void) | null = null
 
@@ -93,7 +95,7 @@ export function refreshAntigravityChatAuthDetection(
       entry.fetchedAt = now()
       if (!sameDetection(entry.detection, detection)) {
         entry.detection = detection
-        listeners.forEach((listener) => listener())
+        listeners.notify()
       }
       return true
     })
@@ -115,10 +117,11 @@ export function refreshAntigravityChatAuthDetectionAt(
   if (revision < 0 || entry.revision === revision) {
     return
   }
-  // The first revision seen only records where this client starts; mount already reads.
+  // The first revision seen only records where this client starts; mount already reads,
+  // unless an earlier detection already landed before this revision was observed.
   const first = entry.revision < 0
   entry.revision = revision
-  if (!first) {
+  if (!first || entry.fetchedAt > 0) {
     void refreshAntigravityChatAuthDetection(owner, { force: true })
   }
 }
@@ -150,11 +153,6 @@ function observe(owner: RuntimeClientTarget): () => void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function readAntigravityChatAuthDetection(
   owner: RuntimeClientTarget | null
 ): AntigravityChatAuthDetection | null {
@@ -177,5 +175,6 @@ export function useAntigravityChatAuthDetection(
     [shown, environmentId]
   )
   const read = (): AntigravityChatAuthDetection | null => readAntigravityChatAuthDetection(owner)
-  return useSyncExternalStore(subscribe, read, read)
+  // Panes that follow no host (every non-Antigravity chat) skip this store's publications.
+  return useSyncExternalStore(shown ? listeners.subscribe : subscribeToNothing, read, read)
 }

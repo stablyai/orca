@@ -1,6 +1,6 @@
 import type Database from '../../sqlite/sync-database'
-import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
-import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
+import { invalidateJournalDomainQueue } from './queued-messages/journal-domain-queue-revision'
+import { readJournalDomainQueuePauseContext } from './queued-messages/journal-domain-queue-pauses'
 import { readJournalDomainQueueRow } from './journal-domain-queue-rows'
 import {
   deriveQueuePauses,
@@ -22,7 +22,7 @@ export function queueClearRestatement(
   target: Target
 ): Omit<JournalDomainQueueClear, 'sequence'> | null {
   const members = db
-    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json
+    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json, card.item_owner_json
       FROM journal_queue_clear_members member JOIN journal_queue_cards card
         ON card.session_id=member.session_id AND card.epoch=member.epoch AND card.message_id=member.message_id
       WHERE member.session_id=? AND member.epoch=?`)

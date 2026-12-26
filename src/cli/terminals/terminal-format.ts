@@ -24,6 +24,8 @@ import type {
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 export function formatTerminalList(
   result: WithAnnotatedHostScope<RuntimeTerminalListResult>
@@ -96,7 +98,7 @@ function formatVisualPaneNode(node: RuntimeTerminalVisualPaneNode, depth: number
   }
   const marker = node.active ? '* ' : '  '
   return [
-    `${indent}${marker}${node.handle}  ${node.title ?? '(untitled)'}  tab=${node.tabId} leaf=${node.leafId}`
+    `${indent}${marker}${node.handle}  ${node.paneTitle ?? node.title ?? '(untitled)'}  tab=${node.tabId} leaf=${node.leafId}`
   ]
 }
 
@@ -131,13 +133,23 @@ function formatAgentWait(agentWait: RuntimeTerminalShow['agentWait']): string {
   return `${describeTerminalWaitBlockedReason(agentWait.reason)} (via ${agentWait.source})`
 }
 
-export function formatTerminalRead(result: { terminal: RuntimeTerminalRead }): string {
+/** How the caller reached this page, so the continuation repeats the same read. */
+export type TerminalReadInvocation = {
+  terminal?: string
+  limit?: number
+  serverFlag?: string
+}
+
+export function formatTerminalRead(
+  result: { terminal: RuntimeTerminalRead },
+  invocation: TerminalReadInvocation = {}
+): string {
   const terminal = result.terminal
   const oldestCursor =
     typeof terminal.oldestCursor === 'string' ? [`oldest cursor: ${terminal.oldestCursor}`] : []
   const latestCursor =
     typeof terminal.latestCursor === 'string' ? [`latest cursor: ${terminal.latestCursor}`] : []
-  const limitedWarning = formatTerminalReadLimitedWarning(terminal)
+  const limitedWarning = formatTerminalReadLimitedWarning(terminal, invocation)
   const header = [
     `handle: ${terminal.handle}`,
     `status: ${terminal.status}`,
@@ -157,7 +169,24 @@ export function formatTerminalRead(result: { terminal: RuntimeTerminalRead }): s
   return [...header, '', ...terminal.tail].join('\n')
 }
 
-function formatTerminalReadLimitedWarning(terminal: RuntimeTerminalRead): string | null {
+/** The read this page answered, so its cursor is paged on the same terminal and host. */
+function formatTerminalReadCommand(invocation: TerminalReadInvocation, limit?: number): string {
+  return [
+    resolveInvokedCliCommand(),
+    'terminal',
+    'read',
+    ...(invocation.terminal === undefined
+      ? []
+      : [`--terminal ${quoteCliCommandArgument(invocation.terminal)}`]),
+    ...(limit === undefined ? [] : [`--limit ${limit}`]),
+    ...(invocation.serverFlag === undefined ? [] : [invocation.serverFlag])
+  ].join(' ')
+}
+
+function formatTerminalReadLimitedWarning(
+  terminal: RuntimeTerminalRead,
+  invocation: TerminalReadInvocation
+): string | null {
   if (!terminal.limited) {
     return null
   }
@@ -166,7 +195,8 @@ function formatTerminalReadLimitedWarning(terminal: RuntimeTerminalRead): string
     typeof terminal.latestCursor === 'string' &&
     terminal.nextCursor !== terminal.latestCursor
   ) {
-    return `warning: output limited; continue with --cursor ${terminal.nextCursor}`
+    const command = formatTerminalReadCommand(invocation, invocation.limit)
+    return `warning: output limited; continue with ${command} --cursor ${quoteCliCommandArgument(terminal.nextCursor)}`
   }
   if (
     typeof terminal.oldestCursor === 'string' &&
@@ -174,7 +204,9 @@ function formatTerminalReadLimitedWarning(terminal: RuntimeTerminalRead): string
     terminal.oldestCursor !== terminal.latestCursor
   ) {
     // A tail preview's next cursor is already latest, so oldestCursor is the retained history entry point.
-    return `warning: output limited; page retained output with --cursor ${terminal.oldestCursor} --limit <count>`
+    const command = formatTerminalReadCommand(invocation, invocation.limit)
+    const limit = invocation.limit === undefined ? ' --limit <count>' : ''
+    return `warning: output limited; page retained output with ${command} --cursor ${quoteCliCommandArgument(terminal.oldestCursor)}${limit}`
   }
   return 'warning: output limited'
 }
@@ -186,7 +218,7 @@ export function formatTerminalSend(result: { send: RuntimeTerminalSend }): strin
   }
   const prompt = result.send.prompt
   if (!prompt) {
-    return `Sent ${result.send.bytesWritten} bytes to ${result.send.handle}.`
+    return `Sent ${result.send.bytesWritten} ${result.send.bytesWritten === 1 ? 'byte' : 'bytes'} to ${result.send.handle}.`
   }
   return [
     `Prompt ${prompt.requestId} on ${result.send.handle}: ${prompt.stages.join(' -> ')}.`,
@@ -252,9 +284,9 @@ export function formatTerminalSplit(result: { split: RuntimeTerminalSplit }): st
 
 export function formatTerminalFocus(result: { focus: RuntimeTerminalFocus }): string {
   if (result.focus.navigated === false) {
-    return `Focus request for terminal ${result.focus.handle} was superseded or host navigation was skipped (tab ${result.focus.tabId}).`
+    return `Focus request for terminal ${result.focus.handle} was not confirmed.`
   }
-  return `Focused terminal ${result.focus.handle} (tab ${result.focus.tabId}).`
+  return `Requested focus for terminal ${result.focus.handle}.`
 }
 
 /** "PTY killed." is a claim of observed death, so only a confirmed kill earns it. */
@@ -273,7 +305,7 @@ function describePtyStop(close: RuntimeTerminalClose): string {
 
 export function formatTerminalClose(result: { close: RuntimeTerminalClose }): string {
   if (result.close.closeMode === 'tab') {
-    return `Closed terminal tab ${result.close.tabId} (${result.close.handle}).`
+    return `Closed terminal tab ${result.close.tabId} (${result.close.handle}).${describePtyStop(result.close)}`
   }
   return `Closed terminal ${result.close.handle}.${describePtyStop(result.close)}`
 }

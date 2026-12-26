@@ -16,12 +16,12 @@ import {
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { botItemPickName } from './bot-item-status-name'
 import type { BotRef } from '@/lib/bot-hosts'
-import { botHostTakes } from '../bot-host-capability'
+import { botHostTakes } from '../hosts/bot-host-capability'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 
 export function BotItemSelectionPill({
@@ -35,7 +35,7 @@ export function BotItemSelectionPill({
   snoozing: BotItemSnoozing
   /** Each item's bot, whose host says whether it has Waiting. */
   botOf: (item: BotItem) => BotRef
-  /** Canceled asks for a reason first, Waiting for what it waits on. */
+  /** Waiting asks what it waits on first; every other move is at once. */
   onMove: (to: BotItemStatus) => void
   onClear: () => void
 }): React.JSX.Element {

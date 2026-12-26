@@ -19,7 +19,7 @@ export function resolveTerminalWorkerDispatch(
   if (!db || !handle) {
     return null
   }
-  const dispatch = db.getActiveDispatchForTerminal(handle, paneKey)
+  const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
   if (dispatch) {
     // Its resume waits on a person, as a cut chat's does: nothing tells its coordinator until they act.
     return isWorkerRestartOffered(db, dispatch.id)
@@ -27,9 +27,9 @@ export function resolveTerminalWorkerDispatch(
       : { db, handle, target: { kind: 'local', dispatch } }
   }
   // A paired server holds its remote workers as attachments; their Dispatch lives at the Run home.
-  const attachment = db.findActiveRemoteAttachmentForPane(paneKey)
+  const attachment = db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
   return attachment &&
-    db.isRemoteAttachmentProcessCurrent({
+    db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId: attachment.dispatch_id,
       paneKey,
       processIncarnation: deps.getProcessIncarnation(handle)

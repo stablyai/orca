@@ -2,8 +2,14 @@ import type { EventEmitter } from 'node:events'
 import type { BrowserRouteGuestLifecycleClaim } from './browser-route-page-authority'
 import type { BrowserRouteGuestState } from './browser-route-webcontents-state'
 import type { WebContents } from 'electron'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
-import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
+import {
+  normalizeBrowserNavigationUrl,
+  redactKagiSessionToken
+} from '../../../../shared/browser/navigation/browser-url'
+import {
+  FIRST_LOAD_WAIT_MS,
+  whenBrowserExtensionsReadyForPage
+} from '../../extensions/profile-sessions/browser-extension-page-start'
 
 /** The controlled bootstrap document has finished and stopped before this owner starts. */
 export function initializeBrowserRouteGuest(
@@ -35,7 +41,7 @@ export function initializeBrowserRouteGuest(
       const normalized =
         destination === undefined ? null : normalizeBrowserNavigationUrl(destination)
       if (normalized && !normalized.startsWith('file:') && !signal.aborted && isCurrent()) {
-        resolve(normalized)
+        resolve(redactKagiSessionToken(normalized))
       } else {
         reject(new Error('browser_client_page_initialization_failed'))
       }
@@ -95,6 +101,14 @@ export function initializeBrowserRouteGuest(
   })
 }
 
+// Same bounded hold as a local tab, so content scripts register before the page commits.
+// Main's 3 s bound: this runs in a command, holding one of the host's shared handler slots.
+export function whenRouteGuestExtensionsReady(
+  state: BrowserRouteGuestState | undefined
+): Promise<void> | null {
+  return state ? whenBrowserExtensionsReadyForPage(state.guest, FIRST_LOAD_WAIT_MS) : null
+}
+
 export function initializeClaimedBrowserRouteGuest(
   claim: BrowserRouteGuestLifecycleClaim,
   url: string,
@@ -114,8 +128,7 @@ export function initializeClaimedBrowserRouteGuest(
   if (!state || !isCurrent()) {
     return Promise.reject(new Error('browser_client_page_initialization_stale'))
   }
-  // Same bounded hold as a local tab, so content scripts register before the page commits.
-  const extensionsReady = whenBrowserExtensionsReadyForPage(state.guest)
+  const extensionsReady = whenRouteGuestExtensionsReady(state)
   return extensionsReady
     ? extensionsReady.then(() => initializeBrowserRouteGuest(state.guest, url, signal, isCurrent))
     : initializeBrowserRouteGuest(state.guest, url, signal, isCurrent)

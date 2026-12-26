@@ -1,10 +1,11 @@
-import type { KeyboardEvent } from 'react'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import type {
-  KeybindingInput,
-  KeybindingOverrides
-} from '../../../../../../shared/keybindings/types'
+import {
+  shortcutProducesText,
+  textInputOwnsComposition,
+  type TextShortcutInput
+} from '../../../../../../shared/keybindings/text-input-shortcut-policy'
+import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
 import type { NativeChatContextMenuActions } from '../actions/use-native-chat-context-menu'
 
 export type NativeChatSplitDirection = 'right' | 'down'
@@ -14,14 +15,22 @@ type NativeChatTerminalPaneShortcutActions = Pick<
   NativeChatContextMenuActions,
   'onSplitRight' | 'onSplitDown' | 'canEqualizePaneSizes' | 'onEqualizePaneSizes'
 >
-type NativeChatPaneShortcutEvent = KeybindingInput &
-  Pick<KeyboardEvent, 'repeat' | 'preventDefault' | 'stopPropagation'>
-
+export type NativeChatPaneShortcutInput = TextShortcutInput & {
+  target?: EventTarget | null
+  nativeEvent?: TextShortcutInput
+}
 export function matchNativeChatPaneShortcut(
-  input: KeybindingInput,
+  input: NativeChatPaneShortcutInput,
   platform: NodeJS.Platform,
   keybindings: KeybindingOverrides
 ): NativeChatPaneShortcut | null {
+  const compositionInput = input.nativeEvent ?? input
+  if (
+    textInputOwnsComposition(compositionInput) ||
+    (shortcutProducesText(compositionInput, platform) && isEditableTarget(input.target ?? null))
+  ) {
+    return null
+  }
   if (keybindingMatchesAction('terminal.splitRight', input, platform, keybindings)) {
     return 'right'
   }
@@ -48,21 +57,5 @@ export function runNativeChatTerminalPaneShortcut(
     // A lone or expanded pane can't equalize, so leave the key for the composer.
     return false
   }
-  return true
-}
-
-export function handleNativeChatPaneShortcut(
-  event: NativeChatPaneShortcutEvent,
-  keybindings: KeybindingOverrides,
-  actions?: NativeChatTerminalPaneShortcutActions
-): boolean {
-  const shortcut = event.repeat
-    ? null
-    : matchNativeChatPaneShortcut(event, getShortcutPlatform(), keybindings)
-  if (!shortcut || !actions || !runNativeChatTerminalPaneShortcut(shortcut, actions)) {
-    return false
-  }
-  event.preventDefault()
-  event.stopPropagation()
   return true
 }

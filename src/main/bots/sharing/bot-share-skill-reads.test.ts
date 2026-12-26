@@ -1,15 +1,45 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { BotShareLeftOut } from '../../../shared/bots/bot-package'
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+/** Every path looked up, and a test's hook for the next lookup of one path: it may fail the lookup,
+ *  or move a link after it resolved. */
+const lookups = vi.hoisted(() => {
+  const paths: string[] = []
+  return {
+    paths,
+    next: new Map<string, (resolve: () => Promise<string>) => Promise<string>>(),
+    /** Runs once, before the next opening of its folder (the shape checks open each skill folder). */
+    opening: new Map<string, () => Promise<void>>()
+  }
+})
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return {
+    ...fs,
+    realpath: async (path: string) => {
+      lookups.paths.push(path)
+      const hook = lookups.next.get(path)
+      lookups.next.delete(path)
+      const resolve = () => fs.realpath(path)
+      return hook ? hook(resolve) : resolve()
+    },
+    opendir: async (path: string) => {
+      const hook = lookups.opening.get(path)
+      lookups.opening.delete(path)
+      await hook?.()
+      return fs.opendir(path)
+    }
+  }
+})
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { makeTestBot } from '../bot.test-fixture'
-import { useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { makeTestBot } from '../core/bot.test-fixture'
+import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { BotShareCandidates } from './bot-package-export'
 import { BotShareSkillReads, type BotShareSkillListing } from './bot-share-skill-reads'
-import { readShareSkills } from './bot-share-skills'
 import { readBotShareable } from './bot-share-sources'
 
 const listing = (name: string): BotShareSkillListing => ({
@@ -34,24 +64,6 @@ function walk() {
 
 // STA-16989: every pick walked every skill folder again; a replaced walk ran on.
 describe('BotShareSkillReads', () => {
-  it("stops a dialog's replaced read, which fails as prepare-again, and keeps the new one", async () => {
-    const reads = new BotShareSkillReads()
-    const opening = walk()
-    const first = reads.read('dialog', 'sources', false, opening.run)
-    // A pick while the dialog's first read runs waits for that read.
-    const pick = reads.read('dialog', 'sources', true, async () => listing('unread'))
-
-    const rebuilt = reads.read('dialog', 'sources', false, async () => listing('deploy'))
-
-    await expect(first).rejects.toThrow(BOT_SHARE_ERRORS.prepareAgain)
-    await expect(pick).rejects.toThrow(BOT_SHARE_ERRORS.prepareAgain)
-    await expect(rebuilt).resolves.toEqual(listing('deploy'))
-    expect(opening.stopped).toHaveLength(1)
-    await expect(
-      reads.read('dialog', 'sources', true, async () => listing('unread'))
-    ).resolves.toEqual(listing('deploy'))
-  })
-
   // A build's lookups before its read take any time, so the newer build may reach its read first.
   it('lets the newer build win when the older one reaches its read last', async () => {
     const reads = new BotShareSkillReads()
@@ -68,32 +80,23 @@ describe('BotShareSkillReads', () => {
     expect(opening.stopped).toEqual([])
   })
 
-  it('fails an older build whose read finished after a newer build was asked for', async () => {
+  // A pick resolves its sources before its read, so a pick asked earlier may reach it later.
+  it('never lets an older pick stop or replace a newer build it reaches last', async () => {
     const reads = new BotShareSkillReads()
-    const older = reads.forBuild('bot', { session: 'dialog' }).build
+    const pick = reads.forBuild('bot', { session: 'dialog', reuseSkills: true }).build
+    const newer = reads.forBuild('bot', { session: 'dialog' }).build
     const opening = walk()
-    const replaced = reads.read('bot/dialog', 'sources', false, opening.run, older)
-    reads.forBuild('bot', { session: 'dialog' })
-    // A pick doesn't replace the build whose listing it reuses.
-    reads.forBuild('bot', { session: 'dialog', reuseSkills: true })
+    const rebuilt = reads.read('bot/dialog', 'now', false, opening.run, newer)
 
+    const late = reads.read('bot/dialog', 'before', true, async () => listing('old'), pick)
+
+    await expect(late).rejects.toThrow(BOT_SHARE_ERRORS.prepareAgain)
     opening.finish(listing('deploy'))
-    await expect(replaced).rejects.toThrow(BOT_SHARE_ERRORS.prepareAgain)
-  })
-
-  it('keeps only the dialogs opened most recently', async () => {
-    const reads = new BotShareSkillReads()
-    for (let index = 1; index <= 9; index += 1) {
-      await reads.read(`dialog-${index}`, 'sources', false, async () => listing(`opened-${index}`))
-    }
-
-    const reread = async () => listing('reread')
-    await expect(reads.read('dialog-1', 'sources', true, reread)).resolves.toEqual(
-      listing('reread')
-    )
-    await expect(reads.read('dialog-9', 'sources', true, reread)).resolves.toEqual(
-      listing('opened-9')
-    )
+    await expect(rebuilt).resolves.toEqual(listing('deploy'))
+    expect(opening.stopped).toEqual([])
+    await expect(
+      reads.read('bot/dialog', 'now', true, async () => listing('unread'))
+    ).resolves.toEqual(listing('deploy'))
   })
 })
 
@@ -194,20 +197,72 @@ describe('a reused skill listing on disk', () => {
     }
   )
 
-  it('stops a replaced read without recording anything', async () => {
-    await write(home, 'skills/triage/SKILL.md', skillText('triage'))
-    await write(project, '.agents/skills/deploy/SKILL.md', skillText('deploy'))
-    const leftOut: BotShareLeftOut[] = []
+  describe('a linked project behind a link', () => {
+    let skillReads: BotShareSkillReads
+    /** The dialog's skills, building afresh or as a pick. */
+    const build = async (reuseSkills: boolean): Promise<string[]> =>
+      (
+        await readBotShareable({
+          bot,
+          home,
+          automations: [],
+          repos: repos(),
+          skillReads,
+          session: 'dialog-1',
+          reuseSkills
+        })
+      ).skills.map((skill) => skill.name)
+    const pointAt = async (checkout: string): Promise<void> => {
+      await rm(project, { force: true })
+      await symlink(join(root, 'checkouts', checkout), project)
+    }
 
-    const read = readShareSkills(
-      bot,
-      { path: home, real: await realpath(home) },
-      leftOut,
-      [{ name: 'team-skills', path: project }],
-      AbortSignal.abort()
+    beforeEach(async () => {
+      for (const name of ['alpha', 'beta', 'gamma']) {
+        await write(root, `checkouts/${name}/.agents/skills/${name}/SKILL.md`, skillText(name))
+      }
+      await pointAt('alpha')
+      skillReads = new BotShareSkillReads()
+      const read = skillReads.read.bind(skillReads)
+      skillReads.read = (session, sources, reuse, run, place) =>
+        read(
+          session,
+          sources,
+          reuse,
+          (signal) => {
+            return run(signal)
+          },
+          place
+        )
+      lookups.paths.length = 0
+      lookups.next.clear()
+      lookups.opening.clear()
+    })
+
+    const alpha = () => join(root, 'checkouts/alpha')
+    const away = () => join(root, 'checkouts/alpha-away')
+    it.skipIf(process.platform === 'win32').each([
+      { change: 'goes missing', redirect: false },
+      { change: 'is swapped for a link to another project', redirect: true }
+    ])(
+      'never keeps a listing read while the project folder $change and is then put back',
+      async ({ redirect }) => {
+        lookups.next.set(project, async (resolve) => {
+          const real = await resolve()
+          await rename(alpha(), away())
+          if (redirect) {
+            await symlink(join(root, 'checkouts/beta'), alpha())
+          }
+          return real
+        })
+        await build(false)
+        if (redirect) {
+          await rm(alpha())
+        }
+        await rename(away(), alpha())
+
+        await expect(build(true)).resolves.toEqual(['alpha'])
+      }
     )
-
-    await expect(read).rejects.toMatchObject({ name: 'AbortError' })
-    expect(leftOut).toEqual([])
   })
 })

@@ -1,5 +1,4 @@
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import {
   FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE,
   FILE_BYTES_WRITE_CHUNK_BYTES,
@@ -17,20 +16,16 @@ import {
   callRuntimeFileMutation,
   callRuntimeFileMutationWithCapabilities
 } from './runtime-file-mutation-rpc'
+import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
+import { removeRuntimeTempFile } from './runtime-temp-file-removal'
 import {
   localAccess,
   assertLocalFilesystemFallbackAllowed,
   getRemoteFileArgs,
   withSshMutationExpectation
 } from '../runtime-file-routing'
+import { runtimeSiblingTempPath } from '../runtime-sibling-temp-path'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
-
-function saveTempPath(relativePath: string): string {
-  const normalized = normalizeRelativePath(relativePath)
-  const slash = normalized.lastIndexOf('/')
-  const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-  return `${normalized.slice(0, slash + 1)}.${normalized.slice(slash + 1)}.orca-save-${nonce}`
-}
 
 /**
  * Replaces a binary file atomically, refused when its bytes no longer hash to the precondition's.
@@ -68,7 +63,8 @@ export async function writeRuntimeFileBytes(
   }
   const { target } = remoteArgs
   const pairing = captureRuntimeEnvironmentRequestRevision(target.environmentId)
-  const tempRelativePath = saveTempPath(remoteArgs.relativePath)
+  const contactAtStart = readRuntimeHostContact(target.environmentId)
+  const tempRelativePath = runtimeSiblingTempPath(remoteArgs.relativePath, 'save')
   const params = withSshMutationExpectation(context, { worktree: remoteArgs.worktreeSelector })
   const chunk = (offset: number) => ({
     ...params,
@@ -119,13 +115,11 @@ export async function writeRuntimeFileBytes(
     )
   } catch (error) {
     // The host removes the temp file once it swaps; a failed upload leaves it here.
-    await callRuntimeFileMutation(
-      target,
-      'files.delete',
-      { ...params, relativePath: tempRelativePath, recursive: false },
-      15_000,
-      pairing
-    ).catch(() => {})
+    const temp = { ...params, relativePath: tempRelativePath, recursive: false }
+    const host = { target, expectedEnvironmentPairingRevision: pairing }
+    await removeRuntimeTempFile(host, temp, contactAtStart, () =>
+      callRuntimeFileMutation(target, 'files.delete', temp, 15_000, pairing)
+    )
     throw error
   }
 }

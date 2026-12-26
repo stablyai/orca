@@ -9,7 +9,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
 import { structuredSlashCommands } from '../../../shared/agent-session/view/structured-agent-session-slash-menu'
-import { discoverSkills } from '../../skills/discovery/skill-native-discovery'
+import type { discoverSkills } from '../../skills/discovery/skill-native-discovery'
 import { scanClaudeCommandFolders } from './claude-command-folder-scan'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import type { ClaudeCommandCatalogProbe } from './claude-command-catalog-probe'
@@ -47,8 +47,18 @@ export class ClaudeAtRestCommandCatalog extends AtRestCommandCatalog {
         isLegacyAgentSessionAccountHome(record.accountHome),
       resolveWorkspacePath: deps.resolveWorkspacePath,
       ...(deps.resolveAccountHome ? { resolveAccountHome: deps.resolveAccountHome } : {}),
-      scan: (record, cwd, isCurrent, _generation, signal, admitted, demand) =>
-        scanClaudeAtRest(deps, probes, record, cwd, isCurrent, signal, admitted, demand),
+      scan: (record, cwd, isCurrent, _generation, signal, admitted, demand, _stale, listedEarly) =>
+        scanClaudeAtRest(
+          deps,
+          probes,
+          record,
+          cwd,
+          isCurrent,
+          signal,
+          admitted,
+          demand,
+          listedEarly
+        ),
       ...(deps.now ? { now: deps.now } : {})
     })
   }
@@ -62,7 +72,8 @@ async function scanClaudeAtRest(
   isCurrent: () => boolean,
   signal: AbortSignal,
   admitted: () => void,
-  demand: AtRestCommandDemand
+  demand: AtRestCommandDemand,
+  listedEarly: (commands: AgentSessionSlashCommand[]) => void
 ): Promise<AtRestCommandScan> {
   const account = requireLegacyAgentSessionAccountHome(record.accountHome).path
   const { discovery } = deps
@@ -79,6 +90,9 @@ async function scanClaudeAtRest(
           accountHomePath: account,
           isCurrent,
           signal,
+          // Older clients list every chat they show; only an opened menu needs the prompts.
+          mayContactMcpServers: () => demand.independent,
+          listedEarly,
           ...(discovery
             ? { discovery: (launch: ClaudeCliLaunch) => discovery(record, launch) }
             : {})
@@ -104,12 +118,17 @@ async function scanClaudeAtRest(
         [join(cwd, '.claude', 'commands'), join(account, 'commands')],
         signal
       ),
-      (deps.discover ?? discoverSkills)({
-        signal,
-        repos: [],
-        cwd,
-        providerRootOverrides: { claude: join(account, 'skills') }
-      })
+      (async () => {
+        const discover =
+          deps.discover ??
+          (await import('../../skills/discovery/skill-native-discovery')).discoverSkills
+        return discover({
+          signal,
+          repos: [],
+          cwd,
+          providerRootOverrides: { claude: join(account, 'skills') }
+        })
+      })()
     ]),
     signal
   )
@@ -124,10 +143,7 @@ async function scanClaudeAtRest(
   const names = new Set(builtIn.map((command) => command.name))
   const skills = discovered.skills
     // The default ~/.claude/skills beside a relocated account home is for agents that borrow it.
-    .filter(
-      (skill) =>
-        skill.providers.includes('claude') && isNativeChatSkillForAgent('claude', skill, discovered)
-    )
+    .filter((skill) => isNativeChatSkillForAgent('claude', skill, discovered))
     .map((skill): AgentSessionSlashCommand => ({
       name: skill.name,
       kind: 'skill',

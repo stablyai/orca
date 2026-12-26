@@ -1,5 +1,10 @@
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery,
+  type ComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { boundHostList } from '@/components/host-picker/bounded-host-list'
@@ -7,6 +12,7 @@ import { boundHostList } from '@/components/host-picker/bounded-host-list'
 export type EphemeralVmRecipeOption = NonNullable<OrcaHooks['environmentRecipes']>[number]
 
 export const RUN_TARGET_ADD_HOST_KEY = 'add-host'
+export const RUN_TARGET_MANAGE_HOSTS_KEY = 'manage-hosts'
 export const RUN_TARGET_RECIPES_KEY = 'per-workspace-env'
 
 export type RunTargetHostOption = {
@@ -25,11 +31,12 @@ export type RunTargetHostOption = {
   keepOpen?: boolean
 }
 
-/** A row in the run-target list. Hosts commit; the recipe and Add host rows open a submenu. */
+/** A row in the run-target list. Hosts commit; the last two open a submenu or settings. */
 export type RunTargetRowModel =
   | { key: string; kind: 'host'; option: RunTargetHostOption }
   | { key: typeof RUN_TARGET_RECIPES_KEY; kind: 'recipes' }
   | { key: typeof RUN_TARGET_ADD_HOST_KEY; kind: 'add-host' }
+  | { key: typeof RUN_TARGET_MANAGE_HOSTS_KEY; kind: 'manage-hosts' }
 
 export function getEphemeralVmLabel(t: Translate = translate): string {
   return t('auto.components.NewWorkspaceComposerCard.ephemeralVm', 'Per-Workspace Environment')
@@ -58,20 +65,21 @@ export function getRecipeDetail(recipe: EphemeralVmRecipeOption, t?: Translate):
   return `${getRecipeCommandDisplay(recipe.create)} · ${getRecipeDestroyLabel(recipe, t)}`
 }
 
-function matches(haystack: string, query: string): boolean {
-  return haystack.toLowerCase().includes(query)
+function matches(haystack: string, query: ComposedSearchQuery): boolean {
+  return includesComposedSearchText(haystack.toLowerCase(), query)
 }
 
-/** Split ready hosts from unready ones; bound and rank unready hosts, which may include every configured SSH host. */
+/** Show ready hosts first; bound and rank unready hosts, which may include every configured SSH host. */
 function buildHostRows(
   hostOptions: readonly RunTargetHostOption[],
   query: string
-): { ready: RunTargetRowModel[]; needsSetup: RunTargetRowModel[]; hiddenHostCount: number } {
+): { rows: RunTargetRowModel[]; hiddenHostCount: number } {
+  const searchQuery = toComposedSearchQuery(query)
   const hostMatches = (option: RunTargetHostOption): boolean =>
     query === '' ||
-    matches(option.label, query) ||
-    matches(option.detail, query) ||
-    matches(option.searchText ?? option.description ?? '', query)
+    matches(option.label, searchQuery) ||
+    matches(option.detail, searchQuery) ||
+    matches(option.searchText ?? option.description ?? '', searchQuery)
 
   const isReadyGroup = (option: RunTargetHostOption): boolean =>
     option.group ? option.group === 'ready' : option.available
@@ -88,16 +96,10 @@ function buildHostRows(
     // Why the query again: ranks an exact name first so typing it always reaches the host.
     { query }
   )
-  const toRow = (option: RunTargetHostOption): RunTargetRowModel => ({
-    key: `host:${option.id}`,
-    kind: 'host',
-    option
-  })
-  return {
-    ready: ready.map(toRow),
-    needsSetup: needsSetup.shown.map(({ option }) => toRow(option)),
-    hiddenHostCount: needsSetup.hiddenCount
-  }
+  const rows: RunTargetRowModel[] = [...ready, ...needsSetup.shown.map(({ option }) => option)].map(
+    (option) => ({ key: `host:${option.id}`, kind: 'host', option })
+  )
+  return { rows, hiddenHostCount: needsSetup.hiddenCount }
 }
 
 function matchRecipes(
@@ -105,28 +107,48 @@ function matchRecipes(
   query: string,
   t?: Translate
 ): EphemeralVmRecipeOption[] {
+  const searchQuery = toComposedSearchQuery(query)
   return recipes.filter(
     (recipe) =>
       query === '' ||
-      matches(recipe.name, query) ||
-      matches(getEphemeralVmLabel(t), query) ||
-      matches(recipe.description ?? '', query)
+      matches(recipe.name, searchQuery) ||
+      matches(getEphemeralVmLabel(t), searchQuery) ||
+      matches(recipe.description ?? '', searchQuery)
   )
 }
 
-/** Filter host/recipe rows but always keep Add host reachable; other submenus require matching contents.
- *  Recipes follow the ready hosts: unready hosts need a setup step first and may run to dozens of rows. */
+function buildSubmenuRows(
+  hasRecipes: boolean,
+  hasAddHost: boolean,
+  hasManageHosts: boolean
+): RunTargetRowModel[] {
+  const rows: RunTargetRowModel[] = []
+  if (hasRecipes) {
+    rows.push({ key: RUN_TARGET_RECIPES_KEY, kind: 'recipes' })
+  }
+  if (hasAddHost) {
+    rows.push({ key: RUN_TARGET_ADD_HOST_KEY, kind: 'add-host' })
+  }
+  if (hasManageHosts) {
+    rows.push({ key: RUN_TARGET_MANAGE_HOSTS_KEY, kind: 'manage-hosts' })
+  }
+  return rows
+}
+
+/** Filter host/recipe rows but always keep Add host reachable; other submenus require matching contents. */
 export function buildRunTargetRows(
   {
     hostOptions,
     recipes,
     query,
-    hasAddHost
+    hasAddHost,
+    hasManageHosts = false
   }: {
     hostOptions: readonly RunTargetHostOption[]
     recipes: readonly EphemeralVmRecipeOption[]
     query: string
     hasAddHost: boolean
+    hasManageHosts?: boolean
   },
   t?: Translate
 ): {
@@ -139,12 +161,8 @@ export function buildRunTargetRows(
   const matchedRecipes = matchRecipes(recipes, trimmed, t)
   const hostRows = buildHostRows(hostOptions, trimmed)
   const rows: RunTargetRowModel[] = [
-    ...hostRows.ready,
-    ...(matchedRecipes.length > 0
-      ? [{ key: RUN_TARGET_RECIPES_KEY, kind: 'recipes' } as const]
-      : []),
-    ...hostRows.needsSetup,
-    ...(hasAddHost ? [{ key: RUN_TARGET_ADD_HOST_KEY, kind: 'add-host' } as const] : [])
+    ...hostRows.rows,
+    ...buildSubmenuRows(matchedRecipes.length > 0, hasAddHost, hasManageHosts)
   ]
   return { rows, matchedRecipes, hiddenHostCount: hostRows.hiddenHostCount }
 }

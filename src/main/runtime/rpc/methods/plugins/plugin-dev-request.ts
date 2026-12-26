@@ -1,16 +1,18 @@
 import { defineMethod } from '../../core'
 import { PluginDevRequestParams } from '../../../../../shared/rpc-contract/plugins/plugins-params'
 import { requestPluginDevPanelHandler } from '../../../../plugins/development/plugin-dev-panel-request'
-import { requirePluginService } from './plugins'
+import { requirePluginServiceReady } from './plugins'
 
 export const PLUGIN_DEV_REQUEST_METHODS = [
   defineMethod({
     // Why host-admin: it runs plugin code on the host, like plugins.devEmit.
     name: 'plugins.devRequest',
     permission: 'host-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevRequestParams,
     handler: async (params, ctx) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       return requestPluginDevPanelHandler({
         service,

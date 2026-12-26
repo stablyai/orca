@@ -1,3 +1,7 @@
+import {
+  DEFAULT_AGENTS_READ_FILTER,
+  normalizeThreadReadFilter
+} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import {
   normalizeWorktreeCardProperties,
@@ -71,14 +75,17 @@ export function mergeHostWebUIState(
   const pinned = {
     automationHostFilter: local.automationHostFilter,
     hideWorkspacesFromOtherDevices: local.hideWorkspacesFromOtherDevices === true,
+    hidePoppedOutWorkspaces: local.hidePoppedOutWorkspaces === true,
     manualRepoOrder: local.manualRepoOrder,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
+    uiZoomLevel: local.uiZoomLevel,
+    nativeChatFontSize: undefined,
     activityBarPosition: local.activityBarPosition,
     activityBarOrder: local.activityBarOrder,
     activityBarBotOrder: local.activityBarBotOrder,
     activityBarHidden: local.activityBarHidden,
-    showAgentModels: local.showAgentModels !== false,
+    showAgentModels: local.showAgentModels === true,
     agentsVisibleHostIds: local.agentsVisibleHostIds,
     agentsFilterRepoIds: local.agentsFilterRepoIds,
     agentsHideWorkspacesFromOtherDevices: local.agentsHideWorkspacesFromOtherDevices === true,
@@ -89,17 +96,24 @@ export function mergeHostWebUIState(
     agentsCompactMode: local.agentsCompactMode,
     agentsShowSearch: local.agentsShowSearch,
     agentsReadFilter: local.agentsReadFilter,
+    _agentsReadFilterDefaultedToUnread: local._agentsReadFilterDefaultedToUnread,
     agentsGroupBy: local.agentsGroupBy,
+    agentsCollapsedGroups: local.agentsCollapsedGroups,
+    activityInboxStatusFilter: local.activityInboxStatusFilter,
     activityClearedAtByPaneKey: local.activityClearedAtByPaneKey,
     manuallyUnreadTurnsByPaneKey: local.manuallyUnreadTurnsByPaneKey,
+    teammateActivityMarks: local.teammateActivityMarks,
     wslMovedSectionCollapsed: local.wslMovedSectionCollapsed,
-    hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys
+    hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys,
+    usageMachine: local.usageMachine
   } satisfies Record<PairingLocalUiField, unknown> & Partial<PersistedUIState>
   return {
     ...mergeWebUIState(local, incoming),
     ...pinned,
-    // Old hosts omit this field; a cached arm must not make their strict ui.set reject mode changes.
-    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false
+    // Old hosts omit these fields; cached false values must not misclassify them or make strict ui.set reject writes.
+    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,
+    onboardingSettled: incoming.onboardingSettled !== false,
+    localBaseRefSuggestionFirstSkipped: incoming.localBaseRefSuggestionFirstSkipped !== false
   }
 }
 
@@ -142,7 +156,7 @@ export function mergeContextualTourSeenIds(
 
 export function mergeOsc52ClipboardNoticePending(
   current: PersistedUIState,
-  incoming: PersistedUIState
+  incoming: PairedUiState
 ): boolean {
   return (
     current.osc52ClipboardDefaultOnNoticePending === true ||
@@ -150,24 +164,35 @@ export function mergeOsc52ClipboardNoticePending(
   )
 }
 
-export function readLocalWebUIState(): PersistedUIState {
+type ProjectLocalWebUIState = (stored: Partial<PersistedUIState>) => PersistedUIState
+
+export function readLocalWebUIState(): PersistedUIState
+export function readLocalWebUIState<T>(read: (project: ProjectLocalWebUIState) => T): T
+export function readLocalWebUIState<T>(
+  read?: (project: ProjectLocalWebUIState) => T
+): PersistedUIState | T {
   const defaults = getDefaultUIState()
-  // Settings migration arms OSC 52’s UI notice; reading UI first would later overwrite that arm after its one-shot stamp.
+  // Settings migration can arm OSC 52’s UI notice before the UI read.
   const storedSettings = getStoredSettings()
-  const stored = readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {})
   const base = {
     ...defaults,
-    // Why: mirror the main-process missing-property seed from legacy card layout mode when runtime ui.get is unavailable.
     worktreeCardProperties: getWorktreeCardModeProperties(
       storedSettings.compactWorktreeCards ? 'Compact' : 'Default'
     )
   }
-  if (typeof stored.rightSidebarOpen === 'boolean') {
-    return mergeWebUIState(base, stored)
+  const project: ProjectLocalWebUIState = (stored) => {
+    const migrated = stored._agentsReadFilterDefaultedToUnread === true
+    return mergeWebUIState(base, {
+      ...stored,
+      agentsReadFilter: migrated
+        ? normalizeThreadReadFilter(stored.agentsReadFilter)
+        : DEFAULT_AGENTS_READ_FILTER,
+      _agentsReadFilterDefaultedToUnread: true,
+      rightSidebarOpen:
+        typeof stored.rightSidebarOpen === 'boolean'
+          ? stored.rightSidebarOpen
+          : storedSettings.rightSidebarOpenByDefault
+    })
   }
-  return mergeWebUIState(base, {
-    ...stored,
-    // Why: web fallback lacks main-process normalization; migrate the retired setting only when local UI preference is absent.
-    rightSidebarOpen: storedSettings.rightSidebarOpenByDefault
-  })
+  return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
 }

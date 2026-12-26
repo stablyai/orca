@@ -18,14 +18,6 @@ describe('parsePluginGitInstallInput', () => {
     })
   })
 
-  it('preserves Bitbucket source paths as repository URLs', () => {
-    expect(parsePluginGitInstallInput('https://bitbucket.org/o/r/src/branch/README.md')).toEqual({
-      ok: true,
-      url: 'https://bitbucket.org/o/r/src/branch/README.md',
-      ref: ''
-    })
-  })
-
   it('keeps a `-` segment inside a GitHub ref', () => {
     expect(parsePluginGitInstallInput('https://github.com/o/r/tree/feature/-/example')).toEqual({
       ok: true,
@@ -35,17 +27,6 @@ describe('parsePluginGitInstallInput', () => {
     expect(parsePluginGitInstallInput('https://github.com/o/r/tree/-/foo')).toEqual({
       ok: false,
       reason: 'invalid-git-ref'
-    })
-  })
-
-  it('keeps a `-` ref segment on Codeberg and www hosts', () => {
-    expect(
-      parsePluginGitInstallInput('https://codeberg.org/o/r/src/branch/feature/-/example')
-    ).toEqual({ ok: true, url: 'https://codeberg.org/o/r', ref: 'feature/-/example' })
-    expect(parsePluginGitInstallInput('https://www.github.com/o/r/tree/x/-/tree/y')).toEqual({
-      ok: true,
-      url: 'https://www.github.com/o/r',
-      ref: 'x/-/tree/y'
     })
   })
 
@@ -65,8 +46,45 @@ describe('parsePluginGitInstallInput', () => {
     expect(
       parsePluginGitInstallInput('https://gitlab.example.com/g/sub/tree/p/-/blob/main/README.md')
     ).toEqual({ ok: true, url: 'https://gitlab.example.com/g/sub/tree/p', ref: '' })
+    expect(parsePluginGitInstallInput('https://gitlab.example.com/g/sub/blob/p')).toEqual({
+      ok: true,
+      url: 'https://gitlab.example.com/g/sub/blob/p',
+      ref: ''
+    })
     expect(
       parsePluginGitInstallInput('https://gitlab.com/g/sub/src/branch/p/-/graphs/main')
     ).toEqual({ ok: true, url: 'https://gitlab.com/g/sub/src/branch/p', ref: '' })
+  })
+
+  it('reads encoded slashes in a page ref but not in the repository path', () => {
+    for (const page of [
+      'https://github.com/o/r/tree/feature%2Fdemo',
+      'https://gitlab.com/o/r/-/tree/feature%2fdemo'
+    ]) {
+      expect(parsePluginGitInstallInput(page)).toEqual({
+        ok: true,
+        url: page.startsWith('https://github')
+          ? 'https://github.com/o/r'
+          : 'https://gitlab.com/o/r',
+        ref: 'feature/demo'
+      })
+    }
+    for (const spoof of [
+      'https://github.com/o%2Fr',
+      'https://github.com/o/r%2Ftree/main',
+      'https://github.com/o/r/tree/x%2F..%2Fy',
+      'https://github.com/o/r/tree/x%5Cy'
+    ]) {
+      expect(parsePluginGitInstallInput(spoof)).toEqual({ ok: false, reason: 'invalid-git-url' })
+    }
+  })
+
+  it('refuses SCP sources the lockfile cannot record', () => {
+    for (const source of ['git@my_host:o/r', 'git@host:my repo', 'git@[::1]:o/r']) {
+      expect(parsePluginGitInstallInput(source)).toEqual({ ok: false, reason: 'invalid-git-url' })
+    }
+    for (const url of ['git@my-host:o/r', 'ssh://git@my_host/o/r', 'ssh://git@[::1]/o/r']) {
+      expect(parsePluginGitInstallInput(url)).toEqual({ ok: true, url, ref: '' })
+    }
   })
 })

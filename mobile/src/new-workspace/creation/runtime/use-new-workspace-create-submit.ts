@@ -1,9 +1,11 @@
+import type { RepoChoices } from '../workspace-create-params'
 import { settingsRead } from '../../../settings/mobile-settings-read-operations'
+import { createdWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { RetiredNameRegistry } from '../../../../../src/shared/worktree/naming/retired-name-registry'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { folderCreateBusyMessage, uncertainCreateMessage } from './new-workspace-create-copy'
+import * as createCopy from './new-workspace-create-copy'
 import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
 import type { WorktreeCreateParent } from '../worktree-create-retry'
 import { createBlankWorkspace } from '../blank-workspace-create'
@@ -37,6 +39,7 @@ import type {
   MobileWorkspaceRepo,
   NewWorktreeFolderSubmission,
   NewWorktreeFolderSubmit,
+  NewWorktreeModalProps,
   SetupRunPolicy
 } from '../forms/new-worktree-modal-types'
 import {
@@ -50,7 +53,9 @@ import { suggestCreatureNameForPaths as getSuggestedCreatureName } from '../../.
 type Composer = ReturnType<typeof useMobileComposerSource>
 
 export function useNewWorkspaceCreateSubmit(args: {
+  repoChoices?: RepoChoices
   client: RpcClient | null
+  hostId?: string
   repos: readonly MobileWorkspaceRepo[]
   selectedRepo: MobileWorkspaceRepo | null
   selectedAgent: NewWorktreeAgentOption
@@ -76,7 +81,7 @@ export function useNewWorkspaceCreateSubmit(args: {
   getBranchIntentSupport: (intent: 'open-existing-v2' | 'create-new') => Promise<boolean>
   transitionDrawer: (view: Exclude<NewWorktreeDrawerView, 'transition'>) => void
   setError: Dispatch<SetStateAction<string>>
-  onCreated: (worktreeId: string, name: string, warning?: string) => void
+  onCreated: NewWorktreeModalProps['onCreated']
   onClose: () => void
   /** Opened from a folder: creates on that folder's host, attached to it, owned by the folder screen. */
   folderLaunch?: NewWorktreeFolderSubmit & {
@@ -98,13 +103,9 @@ export function useNewWorkspaceCreateSubmit(args: {
     createInFlight: () => createInFlightRef.current,
     setCreating,
     create: (options) => create(options),
-    finishCreated: (created, notice) => {
+    finishCreated: ({ worktreeId, name, warning }, notice) => {
       args.onClose()
-      args.onCreated(
-        created.worktreeId,
-        created.name,
-        [created.warning, notice].filter(Boolean).join(' ') || undefined
-      )
+      args.onCreated(worktreeId, name, createdWorkspaceWarning(warning, notice))
     }
   })
 
@@ -125,13 +126,22 @@ export function useNewWorkspaceCreateSubmit(args: {
       : undefined
     const presenting = (): boolean => folder?.presenting() ?? true
     let outcome: Parameters<NewWorktreeFolderSubmission['settle']>[0] = 'cancelled'
+    let createRequested = false
+    const showCreateError = (uncertain: boolean, message: string): void => {
+      outcome = uncertain ? 'uncertain' : 'failed'
+      // Uncertain is not a failure to retry: creating again could make a second one.
+      if (!uncertain && presenting()) {
+        triggerError()
+      }
+      args.setError(uncertain ? createCopy.uncertainCreateMessage(folder !== undefined) : message)
+    }
     try {
       if (admission === null) {
-        args.setError(folderCreateBusyMessage())
+        args.setError(createCopy.folderCreateBusyMessage())
         return
       }
       if (args.sshGate.requiresConnection) {
-        args.setError(`Connect ${selectedRepo.displayName} before creating a workspace.`)
+        args.setError(createCopy.connectBeforeCreateMessage(selectedRepo.displayName))
         return
       }
       let latestRuntimeSettings = args.runtimeSettings
@@ -154,7 +164,7 @@ export function useNewWorkspaceCreateSubmit(args: {
           pickPreferredNewWorktreeAgent(latestRuntimeSettings, args.detectedAgentIds)
         )
         args.setAgentOverridden(false)
-        args.setError('Selected agent is disabled. Choose an enabled agent before creating.')
+        args.setError(createCopy.selectedAgentDisabledMessage())
         return
       }
 
@@ -178,7 +188,7 @@ export function useNewWorkspaceCreateSubmit(args: {
           ? selectedRepo
           : args.repos.find((repo) => repo.id === createRepoId)
       if (!setupRepo) {
-        args.setError("This item's project isn't available on this host.")
+        args.setError(createCopy.projectUnavailableOnHostMessage())
         return
       }
       let setupDecision: WorkspaceCreateSetupDecision = 'inherit'
@@ -187,7 +197,7 @@ export function useNewWorkspaceCreateSubmit(args: {
       } else if (args.setupCommand) {
         if (args.setupRunPolicy === 'ask') {
           if (!args.setupDecisionChoice) {
-            args.setError('Choose whether to run the setup script.')
+            args.setError(createCopy.chooseSetupScriptMessage())
             return
           }
           setupDecision = args.setupDecisionChoice
@@ -221,50 +231,41 @@ export function useNewWorkspaceCreateSubmit(args: {
       }
       const createdWithAgentId =
         args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
-      const trimmedNote = args.note.trim() || undefined
+      const common = {
+        client,
+        setupDecision,
+        approvedSetupHash: setupApproval?.approvedSetupHash,
+        worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
+        agentLaunchSupported: args.getAgentLaunchSupport(),
+        repoChoices: createRepoId === selectedRepo.id ? args.repoChoices : undefined,
+        parent: folder?.parent
+      }
+      createRequested = true
       const result = selection
         ? await createWorkspaceFromComposerSource({
-            client,
+            ...common,
+            hostId: args.hostId,
             selection,
             targetRepoId: selectedRepo.id,
-            setupDecision,
-            approvedSetupHash: setupApproval?.approvedSetupHash,
             agent: { choice: normalizeWorkspaceAgent(args.selectedAgent.id) ?? 'blank' },
             workspaceName: trimmedName || undefined,
-            note: trimmedNote,
+            note: args.note.trim() || undefined,
             nameIsAutoManaged: args.composer.isNameAutoManaged,
-            worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
-            agentLaunchSupported: args.getAgentLaunchSupport(),
             branchIntentSupported: args.getBranchIntentSupport(
               selection.kind === 'branch' && selection.reuse ? 'open-existing-v2' : 'create-new'
-            ),
-            parent: folder?.parent
+            )
           })
         : await createBlankWorkspace({
-            client,
+            ...common,
             repoId: selectedRepo.id,
             baseName,
             nameWasGenerated: !trimmedName,
             createdWithAgentId,
-            comment: trimmedNote,
-            setupDecision,
-            approvedSetupHash: setupApproval?.approvedSetupHash,
-            worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
-            agentLaunchSupported: args.getAgentLaunchSupport(),
-            parent: folder?.parent
+            comment: args.note.trim() || undefined
           })
       if ('error' in result) {
         // Refused on a resend after a lost reply: the first send may have created it.
-        outcome = result.replayed ? 'uncertain' : 'failed'
-        if (outcome === 'uncertain') {
-          // Not a failure to retry: creating again could make a second one.
-          args.setError(uncertainCreateMessage(folder !== undefined))
-          return
-        }
-        if (presenting()) {
-          triggerError()
-        }
-        args.setError(result.error)
+        showCreateError(result.replayed === true, result.error)
         return
       }
       outcome = 'created'
@@ -286,19 +287,13 @@ export function useNewWorkspaceCreateSubmit(args: {
         return
       }
       args.onClose()
-      args.onCreated(created.worktreeId, created.name, created.warning)
+      args.onCreated(created.worktreeId, created.name, createdWorkspaceWarning(created.warning))
     } catch (error) {
-      // A lost reply may still have created it.
-      outcome = isRpcDeliveryUnknown(error) ? 'uncertain' : 'failed'
-      if (folder && outcome === 'uncertain') {
-        // The folder screen refreshes and holds it until its list shows it; sending again could create a second one.
-        args.setError(uncertainCreateMessage(true))
-        return
-      }
-      if (presenting()) {
-        triggerError()
-      }
-      args.setError(error instanceof Error ? error.message : 'Failed to create workspace')
+      // A lost create reply may still have created it; an earlier read's can't have.
+      showCreateError(
+        createRequested && isRpcDeliveryUnknown(error),
+        createCopy.createWorkspaceErrorMessage(error)
+      )
     } finally {
       admission?.settle(outcome)
       createInFlightRef.current = false

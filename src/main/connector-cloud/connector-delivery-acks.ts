@@ -11,7 +11,9 @@ import {
   recordedDeliveryResult,
   type DispatchedDelivery
 } from './connector-deliveries'
+import { DELIVER_AGAIN } from './connector-deliver-again'
 import { connectorDeliveryUnits, dispatchBatch } from './connector-delivery-batches'
+import type { WebhookEndReporter } from '../webhooks/webhook-call-ends'
 import type { ConnectorMachine } from './connector-machine'
 import {
   ConnectorOutbox,
@@ -20,6 +22,13 @@ import {
 } from './connector-outbox'
 
 const MAX_ACKS_PER_REQUEST = 100
+// Reasons the cloud reads as a call's end; `call_` keeps them apart from every other refusal.
+const OVER_REASON = 'call_'
+
+const isOver = (ack: ConnectorAck): boolean =>
+  ack.step === 'done' &&
+  ack.result.outcome === 'refused' &&
+  ack.result.reason.startsWith(OVER_REASON)
 
 export class ConnectorDeliveryAcks {
   private readonly acks: ConnectorOutbox<ConnectorAck>
@@ -29,8 +38,10 @@ export class ConnectorDeliveryAcks {
   // Of those, the ones confirmed only by done (a trigger, a pull request event): never `received`, so
   // a quit before done leaves the cloud to resend them rather than reconcile them as unknown.
   private readonly onlyDone = new Set<string>()
-  // Admitted through the reply outbox and not yet settled: `received` waits for the admission commit.
+  // Pickup waits for a committed admission or the outcome of a replay.
   private readonly unadmitted = new Set<string>()
+  // Webhook calls that ended here without a run, until the cloud takes the ack saying so.
+  private readonly over = new Map<string, () => void>()
 
   constructor(
     private readonly deps: {
@@ -58,6 +69,10 @@ export class ConnectorDeliveryAcks {
         for (const ack of sent.filter((sentAck) => sentAck.step === 'done')) {
           this.active.delete(ack.deliveryId)
           this.onlyDone.delete(ack.deliveryId)
+          if (isOver(ack)) {
+            this.over.get(ack.deliveryId)?.()
+            this.over.delete(ack.deliveryId)
+          }
         }
       }
     })
@@ -129,23 +144,25 @@ export class ConnectorDeliveryAcks {
     return this.deps.outbox?.() ?? null
   }
 
-  private track({ deliveryId, received, done, viaOutbox }: DispatchedDelivery): void {
+  private track({ deliveryId, received, done, waitForAdmission }: DispatchedDelivery): void {
     this.active.add(deliveryId)
     if (!received) {
       this.onlyDone.add(deliveryId)
-    } else if (viaOutbox) {
-      // Its outbox row commits with its admission: until then the cloud keeps it leased, so a crash
-      // before the commit hands it out again rather than leaving it received and never answered.
+    } else if (waitForAdmission) {
+      // Leave the delivery leased until we can confirm the machine took it.
       this.unadmitted.add(deliveryId)
     } else {
       this.push({ deliveryId, step: 'received' })
     }
     void done.then((result) => {
-      // Only a committed admission is received; a refusal before the journal is done alone. Both
-      // go in one push, so no request carries the received without its done.
+      if (result === DELIVER_AGAIN) {
+        this.active.delete(deliveryId)
+        this.onlyDone.delete(deliveryId)
+        return
+      }
+      // Muted or refused deliveries settle with done alone. A confirmed pickup goes with done.
       const unadmitted = this.unadmitted.delete(deliveryId)
-      const admitted = unadmitted && result.outcome === 'accepted'
-      // Refused before its admission: confirmed by done alone, like onlyDone.
+      const admitted = unadmitted && result.outcome === 'accepted' && !result.muted
       if (unadmitted && !admitted) {
         this.onlyDone.add(deliveryId)
       }
@@ -155,6 +172,15 @@ export class ConnectorDeliveryAcks {
         result
       })
     })
+  }
+
+  /** A second done for a call accepted earlier; an older cloud keeps the first and changes nothing. */
+  readonly webhookEnded: WebhookEndReporter = (deliveryId, end, told) => {
+    if (!this.over.has(deliveryId)) {
+      this.over.set(deliveryId, told)
+      const reason = `${OVER_REASON}${end}`
+      this.push({ deliveryId, step: 'done', result: { outcome: 'refused', reason } })
+    }
   }
 
   /** Deliveries an earlier process received, as a poll lists them. */

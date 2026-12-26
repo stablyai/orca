@@ -4,10 +4,13 @@ import {
   isGeneratedImageOperation,
   NATIVE_CHAT_GENERATED_IMAGE_PRESENTATION
 } from './native-chat-generated-image'
-import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
+import {
+  isImageRefBlock,
+  type NativeChatImageRefBlock,
+  type NativeChatMessage
+} from '../../native-chat-types'
 import { nativeChatTurnFoldRow } from '../folding/native-chat-turn-fold'
 
-type Image = Extract<NativeChatBlock, { type: 'image-ref' }>
 export type NativeChatMarkdownImageSources = (message: NativeChatMessage) => readonly string[]
 type Segment = { images: number[]; answer: number | undefined }
 
@@ -15,14 +18,14 @@ const stripped = new WeakMap<NativeChatMessage, NativeChatMessage>()
 const projected = new WeakMap<
   NativeChatMessage,
   {
-    images: readonly Image[]
+    images: readonly NativeChatImageRefBlock[]
     sources: NativeChatMarkdownImageSources
     synthetic: boolean
     message: NativeChatMessage
   }
 >()
 
-function imageKey(image: Image): string {
+function imageKey(image: NativeChatImageRefBlock): string {
   return image.path !== undefined
     ? `path:${normalizeRuntimePathForComparison(image.path)}`
     : `url:${image.url ?? ''}`
@@ -46,7 +49,7 @@ function withoutGeneratedPreview(message: NativeChatMessage): NativeChatMessage 
 
 function answerWithImages(
   answer: NativeChatMessage,
-  images: readonly Image[],
+  images: readonly NativeChatImageRefBlock[],
   sources: NativeChatMarkdownImageSources,
   synthetic: boolean
 ): NativeChatMessage {
@@ -66,7 +69,7 @@ function answerWithImages(
       )
     : answer.blocks
   const shown = new Set([
-    ...blocks.filter((block): block is Image => block.type === 'image-ref').map(imageKey),
+    ...blocks.filter(isImageRefBlock).map(imageKey),
     ...sources(answer).map(markdownImageKey)
   ])
   const missing = images.filter((image) => {
@@ -100,42 +103,50 @@ function answerWithImages(
   return message
 }
 
-/** Project completed output into its answer without rewriting the journal or moving viewed inputs. */
-export function nativeChatGeneratedImageAnswers(
-  messages: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[],
-  settledTurnKeys: ReadonlySet<string>,
+type TurnProjection = {
+  rows: readonly NativeChatMessage[]
   sources: NativeChatMarkdownImageSources
-): readonly NativeChatMessage[] {
-  let result: NativeChatMessage[] | undefined
-  const turns = new Map<string, Map<string | undefined, Segment>>()
+  /** Offsets into `rows` and the row drawn there instead. */
+  replaced: readonly (readonly [number, NativeChatMessage])[]
+}
+
+/** Keyed by a settled turn's first row, so a live update re-projects only turns whose rows changed. */
+const turnProjections = new WeakMap<NativeChatMessage, TurnProjection>()
+
+function hasGeneratedPreview(message: NativeChatMessage): boolean {
+  return (
+    message.role === 'assistant' &&
+    message.blocks.length > 1 &&
+    message.blocks.some(isGeneratedImageOperation) &&
+    message.blocks.some(isImageRefBlock)
+  )
+}
+
+function projectTurn(
+  rows: readonly NativeChatMessage[],
+  turnKey: string,
+  sources: NativeChatMarkdownImageSources
+): TurnProjection['replaced'] {
+  if (!rows.some(hasGeneratedPreview)) {
+    return []
+  }
+  const replaced = new Map<number, NativeChatMessage>()
+  const producers = new Map<string | undefined, Segment>()
   const finish = (segment: Segment) => {
     const lastImage = segment.images.at(-1)
     if (lastImage === undefined) {
       return
     }
-    const answer = segment.answer === undefined ? undefined : messages[segment.answer]
+    const answer = segment.answer === undefined ? undefined : rows[segment.answer]
     const synthetic = answer?.role !== 'assistant'
     const target = synthetic ? lastImage : segment.answer!
-    const images = segment.images.flatMap((index) =>
-      messages[index]!.blocks.filter((block): block is Image => block.type === 'image-ref')
-    )
-    result ??= [...messages]
+    const images = segment.images.flatMap((index) => rows[index]!.blocks.filter(isImageRefBlock))
     for (const index of segment.images) {
-      result[index] = withoutGeneratedPreview(messages[index]!)
+      replaced.set(index, withoutGeneratedPreview(rows[index]!))
     }
-    result[target] = answerWithImages(messages[target]!, images, sources, synthetic)
+    replaced.set(target, answerWithImages(rows[target]!, images, sources, synthetic))
   }
-  for (const [index, message] of messages.entries()) {
-    const turnKey = turnKeys[index]
-    if (turnKey === undefined || !settledTurnKeys.has(turnKey)) {
-      continue
-    }
-    let producers = turns.get(turnKey)
-    if (!producers) {
-      producers = new Map()
-      turns.set(turnKey, producers)
-    }
+  for (const [index, message] of rows.entries()) {
     let segment = producers.get(message.agentId)
     if (!segment) {
       segment = { images: [], answer: undefined }
@@ -147,11 +158,7 @@ export function nativeChatGeneratedImageAnswers(
       segment = { images: [], answer: undefined }
       producers.set(message.agentId, segment)
     }
-    if (
-      message.role === 'assistant' &&
-      message.blocks.some(isGeneratedImageOperation) &&
-      message.blocks.some((block) => block.type === 'image-ref')
-    ) {
+    if (hasGeneratedPreview(message)) {
       segment.images.push(index)
     } else if (
       facts.rendersProse &&
@@ -162,9 +169,56 @@ export function nativeChatGeneratedImageAnswers(
       segment.answer = index
     }
   }
-  for (const producers of turns.values()) {
-    for (const segment of producers.values()) {
-      finish(segment)
+  for (const segment of producers.values()) {
+    finish(segment)
+  }
+  return [...replaced]
+}
+
+function projects(
+  projection: TurnProjection,
+  messages: readonly NativeChatMessage[],
+  indices: readonly number[],
+  sources: NativeChatMarkdownImageSources
+): boolean {
+  return (
+    projection.sources === sources &&
+    projection.rows.length === indices.length &&
+    indices.every((index, offset) => projection.rows[offset] === messages[index])
+  )
+}
+
+/** Project completed output into its answer without rewriting the journal or moving viewed inputs. */
+export function nativeChatGeneratedImageAnswers(
+  messages: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  settledTurnKeys: ReadonlySet<string>,
+  sources: NativeChatMarkdownImageSources
+): readonly NativeChatMessage[] {
+  const turns = new Map<string, number[]>()
+  for (let index = 0; index < messages.length; index++) {
+    const turnKey = turnKeys[index]
+    if (turnKey === undefined || !settledTurnKeys.has(turnKey)) {
+      continue
+    }
+    const indices = turns.get(turnKey)
+    if (indices) {
+      indices.push(index)
+    } else {
+      turns.set(turnKey, [index])
+    }
+  }
+  let result: NativeChatMessage[] | undefined
+  for (const [turnKey, indices] of turns) {
+    let projection = turnProjections.get(messages[indices[0]!]!)
+    if (!projection || !projects(projection, messages, indices, sources)) {
+      const rows = indices.map((index) => messages[index]!)
+      projection = { rows, sources, replaced: projectTurn(rows, turnKey, sources) }
+      turnProjections.set(rows[0]!, projection)
+    }
+    for (const [offset, message] of projection.replaced) {
+      result ??= [...messages]
+      result[indices[offset]!] = message
     }
   }
   return result ?? messages
