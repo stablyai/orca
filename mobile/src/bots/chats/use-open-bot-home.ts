@@ -56,9 +56,6 @@ type OpenBotHomeOptions = {
   hostBots?: readonly HostBot[]
 }
 
-// The host can answer late; a newer open from any screen (Home's row, a Feed ask) drops the one still waiting.
-let openSeq = 0
-
 /** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
  *  shown; the host starts that chat first, which never fails the open. `paneKey` opens an existing
  *  pane in that Home directly (such as a previewed side chat or thread) without ensuring Home Chat.
@@ -77,6 +74,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       const {
         homeDraft,
         source,
+        current,
         item,
         accessRequestId,
         itemsList,
@@ -84,8 +82,6 @@ export function useOpenBotHome({ standalone = false } = {}): (
         itemOnly,
         hostBots = []
       } = options
-      const seq = ++openSeq
-      const current = () => openSeq === seq && options.current?.() !== false
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
@@ -117,7 +113,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         item === undefined &&
         !homeDraft
       ) {
-        if (current()) {
+        if (current?.() !== false) {
           openHome(paneKey)
         }
         return
@@ -138,7 +134,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
         void readBotItemNumberTarget(scoped, hostKey, item, bot, () => hostBots, translate).then(
           (target) => {
-            if (!current()) {
+            if (current?.() === false) {
               return
             }
             if (target.kind === 'failed') {
@@ -158,7 +154,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         source,
         failWhenDisconnected: true,
         beforeSend: () => {
-          if (!connected() || !current()) {
+          if (!connected() || current?.() === false) {
             throw new LogicalClientCutoverError()
           }
         }
@@ -167,7 +163,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       // than opening whenever it comes back.
       const chatOptions = guarded ?? (settings ? { failWhenDisconnected: true } : undefined)
       void ensureBotHomeChat(scoped, bot.id, chatOptions).then(({ sessionId, unverified }) => {
-        if (current()) {
+        if (current?.() !== false) {
           if ((unverified && (source || place.peer)) || (source && !connected())) {
             Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
             return
