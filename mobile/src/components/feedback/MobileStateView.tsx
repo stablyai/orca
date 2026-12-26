@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
-import { CircleAlert, SearchX, WifiOff, type LucideIcon } from 'lucide-react-native'
+import { CircleAlert, KeyRound, SearchX, WifiOff, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -234,6 +234,36 @@ export function MobileOfflineState({
           ? { label: t('common.offline.reconnect', 'Reconnect'), onPress: onReconnect }
           : null
       }
+      bottomInset={bottomInset}
+    />
+  )
+}
+
+/** The host refused this phone's pairing: nothing loads until it pairs again. */
+export function MobilePairingRefusedState({
+  onRepair,
+  onRetry,
+  bottomInset
+}: {
+  onRepair: () => void
+  onRetry: (() => void) | null
+  bottomInset?: number
+}) {
+  const t = useMobileTranslation()
+  return (
+    <MobileStateView
+      icon={KeyRound}
+      title={t('worktree.hostWorkspaceListStates.pairingRefused', 'Pairing was refused')}
+      message={t(
+        'worktree.hostWorkspaceListStates.pairAgain',
+        'Pair again from Orca on your computer.'
+      )}
+      action={{
+        label: t('components.authFailedBannerActions.repair', 'Re-pair'),
+        onPress: onRepair
+      }}
+      // A refusal can be a passing one (#5200): Retry is worth one tap before pairing again.
+      secondaryAction={onRetry ? { label: t('common.retry', 'Retry'), onPress: onRetry } : null}
       bottomInset={bottomInset}
     />
   )

@@ -1,6 +1,10 @@
 import { Text, View } from 'react-native'
-import { CircleAlert, FolderTree, KeyRound, WifiOff } from 'lucide-react-native'
-import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { CircleAlert, FolderTree, WifiOff } from 'lucide-react-native'
+import {
+  MobileNoMatchState,
+  MobilePairingRefusedState,
+  MobileStateView
+} from '../../components/feedback/MobileStateView'
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
@@ -36,23 +40,9 @@ export function HostWorkspaceListStates(
   const state = selectHostWorkspaceListState(props)
   if (state === 'auth-failed') {
     return (
-      <MobileStateView
-        icon={KeyRound}
-        title={t('worktree.hostWorkspaceListStates.pairingRefused', 'Pairing was refused')}
-        message={t(
-          'worktree.hostWorkspaceListStates.pairAgain',
-          'Pair again from Orca on your computer.'
-        )}
-        action={{
-          label: t('components.authFailedBannerActions.repair', 'Re-pair'),
-          onPress: props.onRepair
-        }}
-        // A refusal can be a passing one (#5200): Retry is worth one tap before pairing again.
-        secondaryAction={
-          props.onRetryPairing
-            ? { label: t('common.retry', 'Retry'), onPress: props.onRetryPairing }
-            : null
-        }
+      <MobilePairingRefusedState
+        onRepair={props.onRepair}
+        onRetry={props.onRetryPairing}
         bottomInset={bottomInset}
       />
     )

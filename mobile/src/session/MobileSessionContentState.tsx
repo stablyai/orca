@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { CircleAlert, SquareTerminal } from 'lucide-react-native'
-import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
+import {
+  MobileOfflineState,
+  MobilePairingRefusedState,
+  MobileStateView
+} from '../components/feedback/MobileStateView'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -13,7 +17,7 @@ import { useOptionalHostProtocolGates } from '../components/host-connection/host
 // Tab hydration retries on its own; past this a person needs to know it stalled and how to nudge it.
 const TABS_STALL_MS = 12_000
 
-/** The session body before it has a tab to show: connecting, offline, loading, stalled or empty. */
+/** The session body before it has a tab to show: connecting, offline, refused, loading, stalled or empty. */
 export function MobileSessionContentState({
   connState,
   hostName,
@@ -58,6 +62,12 @@ export function MobileSessionContentState({
       <OfflineUnderLastTabs hostName={hostName} lastTabs={lastTabs} onReconnect={onReconnect} />
     ) : (
       <MobileOfflineState hostName={hostName} onReconnect={onReconnect} />
+    )
+  }
+  // A refusal never ends by waiting, so the body offers what the host screen does.
+  if (connState === 'auth-failed') {
+    return (
+      <MobilePairingRefusedState onRepair={() => router.push('/pair-scan')} onRetry={onReconnect} />
     )
   }
   if (connState !== 'connected') {
