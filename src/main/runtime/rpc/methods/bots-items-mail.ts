@@ -30,7 +30,10 @@ import {
   botItemMailWithoutExpiredImages
 } from '../../../bots/items/bot-items-mail-text'
 import type { BotItemMail } from '../../../bots/items/bot-items-schema'
-import { isBotItemChatQuestion, type BotItemChatQuestion } from '../../../bots/bot-items-input'
+import {
+  isBotItemChatQuestion,
+  type BotItemChatQuestion
+} from '../../../bots/items/bot-items-input'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteQuestionEdge } from '../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -162,7 +165,7 @@ export async function sendBotItemMail(
 ): Promise<boolean> {
   const db = runtime.getOrchestrationDb()
   const id = botItemMailId(owed.id)
-  if (db.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
+  if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
   const mail = botItemChangeMail(owed.changes)
@@ -249,7 +252,7 @@ export async function sendBotItemMail(
       ...(asker ? { askedInConversation: asker } : {})
     })
     const to = `orca_session_id:${sessionId}`
-    db.insertMessage({
+    db.messages.insertMessage({
       id,
       from: BOT_ITEM_MAIL_SENDER,
       to,

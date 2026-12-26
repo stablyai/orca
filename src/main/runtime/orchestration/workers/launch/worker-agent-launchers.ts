@@ -13,7 +13,7 @@ import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shel
 import { resolveOpenCodeModelLaunchRoute } from '../../../../opencode/model-launch/opencode-model-startup-plan'
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../../pty/shell-startup/git-bash'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
-import type { AgentLaunchScope } from '../../../session-tabs/chat/runtime-structured-session-tabs'
+import type { WorkspaceLookups } from '../../../workspaces/catalog/workspace-lookups-contract'
 import {
   newWorktreeLaunchScope,
   resolveAgentLaunchRuntime,
@@ -28,7 +28,7 @@ export type WorkerAgentLaunchersHost = {
   requireStore(): RuntimeStore
   resolveRepoSelector(selector: string): Promise<Repo>
   resolveLaunchScope(worktreeSelector: string): Promise<TerminalWorkspaceLaunchScope>
-  getLaunchPlatform(scope: AgentLaunchScope): NodeJS.Platform
+  getLaunchPlatform: WorkspaceLookups['getAgentLaunchPlatformForWorkspace']
   getRuntimeId(): string
 }
 

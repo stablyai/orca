@@ -6,7 +6,7 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
-import { botHome, botHomeOfSession, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botHome, botHomeOfSession, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -279,7 +279,7 @@ export async function handOverBotChatToHome(
           reason,
           ...work
         })
-        db.insertMessage({
+        db.messages.insertMessage({
           id: `msg_sidehandover_${randomUUID()}`,
           from: BOT_SIDE_CHAT_NOTICE_SENDER,
           to,

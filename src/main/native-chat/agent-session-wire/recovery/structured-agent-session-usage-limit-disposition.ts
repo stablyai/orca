@@ -179,11 +179,7 @@ function isUsageLimitAttemptExhausted(
 
 export function resolvePublishedUsageLimitState(args: {
   cut: HostUsageLimitCut & { resetsAt: number }
-  hold:
-    | ReturnType<UsageLimitAccountHolds['verdict']>
-    | ((
-        cut: HostUsageLimitCut & { resetsAt: number }
-      ) => ReturnType<UsageLimitAccountHolds['verdict']>)
+  hold: ReturnType<UsageLimitAccountHolds['verdict']>
   cancel: Parameters<typeof cancelsCut>[0]
   attempt: UsageLimitContinueAttempt | undefined
   isEligible: () => boolean
@@ -191,7 +187,7 @@ export function resolvePublishedUsageLimitState(args: {
   auto?: UsageLimitContinueDeps['host']['usageLimitAutoContinue']
   now?: number
 }): AgentSessionStatusSummary['usageLimitContinue'] {
-  const { cut, cancel, attempt, isEligible } = args
+  const { cut, hold, cancel, attempt, isEligible } = args
   // Keep cancellation short-circuited before isEligible() so cancelled chats never scan sleeping worktrees.
   const state = cancelsCut(cancel, cut)
     ? 'cancelled'
@@ -200,10 +196,6 @@ export function resolvePublishedUsageLimitState(args: {
       : isEligible()
         ? 'scheduled'
         : 'off'
-  const hold =
-    typeof args.hold === 'function'
-      ? args.hold(state === 'scheduled' ? cut : { ...cut, chain: Math.max(cut.chain, 1) })
-      : args.hold
   if (hold.awaitingRoom || (hold.unknownReset && state === 'scheduled')) {
     return undefined
   }

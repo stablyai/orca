@@ -11,7 +11,7 @@ import {
   assertBotItemAddable,
   uniqueBotItemLinks,
   type BotItemLinkInput
-} from '../../../bots/bot-items-input'
+} from '../../../bots/items/bot-items-input'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../core'
@@ -182,7 +182,7 @@ export async function sendItemRequest(
       chatPicked: mail.chatPicked
     }
   )
-  const message = sent ? db.getMessageById(mail.messageId) : undefined
+  const message = sent ? db.inbox.getMessageById(mail.messageId) : undefined
   if (!sent) {
     throw new BotItemError('invalid_argument', `${mail.to} reaches no bot on this computer.`)
   }

@@ -1,8 +1,8 @@
 // A member's chat lives in its bot's home, so the bot's chat list, its row line, its items' Chat
 // field and "Replying in" all name it by its record: the room's name, not the room's prompt.
-import { botGroupRoom, type BotGroup } from '../../../shared/bots/bot-group'
+import { botGroupRoom, type BotGroup } from '../../../shared/bots/groups/bot-group'
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import { requireStructuredHost } from '../bot-chat-session'
+import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** A room's name as people see it: a thread's title, else the group's name. */
