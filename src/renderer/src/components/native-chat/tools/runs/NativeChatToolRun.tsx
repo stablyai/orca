@@ -1,6 +1,7 @@
-import { useContext, useMemo } from 'react'
+import { use, useContext, useMemo } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -29,6 +30,7 @@ import { useNativeChatCommandFind } from '../../viewport/find/use-native-chat-co
 import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
 import { NativeChatToolRunCallCounts } from './NativeChatToolRunCallCounts'
 import { NativeChatToolRunMemberList } from './NativeChatToolRunMemberList'
+import { NativeChatToolRunWindowContext } from './native-chat-tool-run-window-context'
 import { NativeChatBrowserRunPageButton } from './NativeChatBrowserPageButton'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatMcpApps } from '../../mcp-apps/NativeChatMcpApps'
@@ -49,6 +51,23 @@ const WORK_ROWS_CLASS = 'flex flex-col gap-2'
 /** Stable empty default: a fresh array literal per render breaks memoization. */
 const NO_SUBAGENT_GROUPS: NativeChatSubagentGroupBlock[] = []
 const NO_BACKGROUND_TASKS: NativeChatBackgroundTaskBlock[] = []
+
+function useSummaryOverflowClass(
+  sticky: boolean,
+  commandWords: string | null,
+  found: string | null
+): string {
+  const clipped = 'overflow-clip text-ellipsis whitespace-nowrap'
+  if (sticky) {
+    // A multi-tool summary can hide a match too. Subscribe only to Find opening or closing.
+    const scroll = commandWords ? found !== null : use(NativeChatToolRunWindowContext).findActive
+    return scroll ? 'scrollbar-none overflow-x-auto whitespace-nowrap' : clipped
+  }
+  if (!commandWords) {
+    return 'whitespace-normal break-words line-clamp-2'
+  }
+  return found === null ? clipped : 'whitespace-normal break-words'
+}
 
 export function NativeChatToolRun({
   blocks,
@@ -103,6 +122,7 @@ export function NativeChatToolRun({
     revealedDiff ? true : expandSignal
   )
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
+  const inSheet = useContext(NativeChatInSubagentSheet)
 
   // Share the renderability predicate with slot selection so childless groups cannot create empty margin wrappers.
   const subagentRows = subagentGroups
@@ -155,6 +175,8 @@ export function NativeChatToolRun({
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
   const showsHeader = !hasAskCall || callCount > 0
+  const sticky = showsHeader && open && !live
+  const summaryOverflow = useSummaryOverflowClass(sticky, commandWords, found)
   // Its words read translate(), so key it on `t`.
   const runSentence = recomputeOn([t], () => nativeChatToolRunSentence(headerBlocks, { live }))
   const fallbackLabel =
@@ -173,7 +195,7 @@ export function NativeChatToolRun({
   }
 
   return (
-    <div className={spacing}>
+    <div className={spacing} data-native-chat-sticky-run={sticky || undefined}>
       {standaloneRows.length > 0 ? (
         <div className={cn(WORK_ROWS_CLASS, 'mb-2')}>{standaloneRows}</div>
       ) : null}
@@ -187,7 +209,14 @@ export function NativeChatToolRun({
         />
       ) : null}
       {!showsHeader ? null : (
-        <div className="flex items-start gap-1">
+        <div
+          data-native-chat-sticky-header={sticky || undefined}
+          className={cn(
+            'flex items-start gap-1',
+            sticky && 'sticky top-0 z-1',
+            sticky && (inSheet ? 'bg-chat-sheet' : 'bg-chat-canvas')
+          )}
+        >
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
           <button
             type="button"
@@ -212,15 +241,14 @@ export function NativeChatToolRun({
                 />
               </span>
             ) : null}
-            {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
+            {/* Find can scroll a long match into view without making the pinned row taller. */}
             <span
               ref={live ? observeOffscreenAnimation : undefined}
               dir={commandWords ? 'auto' : undefined}
               onAnimationStart={live ? handlePulseAnimationStart : undefined}
               className={cn(
                 'min-w-0 text-sm leading-relaxed transition-colors',
-                commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
-                !commandWords && 'line-clamp-2',
+                summaryOverflow,
                 live
                   ? 'max-w-[72%] shrink-0 agent-working-pulse agent-working-pulse-label text-chat-foreground'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
