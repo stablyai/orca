@@ -99,10 +99,12 @@ all.stoppedstrip = async () => {
   use(NEW); asPrerelease(); await step(`first start, ${t}`, () => q.startApp(TAG, { ...AUTO, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' })); await sleep(5000)
   // before anything of the distro is opened in this run: is its project marked in the sidebar?
   log('plain project in front ' + short(await openIt(P.plain).catch(String), 200)); const marks = {}
-  for (const by of ['none', 'repo']) { await js(`g().setGroupBy?.(A.by);await zz(4000);return 1`, { by }); marks[by] = await js(`return {groupBy:g().groupBy,active:(g().activeWorktreeId||'').replace(/^.*?::/,''),marks:[...document.querySelectorAll('[data-repo-wsl-bridge-offline]')].filter(e=>e.getClientRects().length).map(e=>(e.getAttribute('aria-label')||e.title||'')+' | '+(e.closest('[data-worktree-id],[data-repo-id],[role=treeitem],li')?.innerText??'').replace(/\\n+/g,' ').slice(0,80)),sidebar:[...document.querySelectorAll('[data-worktree-id]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' ').slice(0,60))}`); await q.shot(`never-opened-${by}`) }
+  for (const by of ['none', 'repo']) { await js(`g().setGroupBy?.(A.by);await zz(4000);return 1`, { by }); marks[by] = await js(`return {groupBy:g().groupBy,active:(g().activeWorktreeId||'').replace(/^.*?::/,''),marks:[...document.querySelectorAll('[data-repo-wsl-bridge-offline]')].filter(e=>e.getClientRects().length).map(e=>{let p=e;while(p&&!p.innerText?.trim())p=p.parentElement;return (e.getAttribute('aria-label')||'')+' | '+(p?.innerText??'').replace(/\\n+/g,' ').slice(0,80)}),okTabs:Object.entries(g().tabsByWorktree||{}).filter(([k,l])=>/ok$/.test(k)&&l.length).length,sidebar:[...document.querySelectorAll('[data-worktree-id]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' ').slice(0,60))}`); await q.shot(`never-opened-${by}`) }
   log('RESULT offline marks before the project was opened: ' + short(marks, 3000)); verdict(`${t}: marked as offline in the sidebar before it is ever opened in this run`, marks.none.marks.length + marks.repo.marks.length > 0, [marks.none.marks, marks.repo.marks]); if (up()) log('the distro runs already ' + q.running())
+  if (NEVER) for (const by of ['none', 'repo']) verdict(`${t}: a project never opened in any run is marked, grouping ${by}`, marks[by].okTabs ? null : marks[by].marks.some((m) => /offline/i.test(m) && /\| (OK )?ok\b/i.test(m)), marks[by])
   const s = await look(TAG, W, t); verdict(`${t}: Orca really is offline for WSL`, s.offline === true, s.offline); await kept(t, s); await offlineScreens(t)
   await move(t, 'strip'); await windows(`${t}, after the move`)
+  if (NEVER) { const o = await openIt(`/home/u/${W}/ok`).catch(String); await sleep(4000); const x = await shell('ok', `${t}, after the move`); verdict(`${t}: the never opened project opens on the host with a working terminal`, !!o?.id && x.works, [o, x.answer]) }
 }
 all.stoppedclick = async () => {
   back(TAG); const t = 'distro stopped, automatic moves on (repeat)'
@@ -111,4 +113,5 @@ all.stoppedclick = async () => {
   await sleep(60000); verdict(`${t}: still stopped and not moved before the click`, !up() && !movedAlready(await look(TAG, W, `${t}, before the click`)), record(TAG))
   await move(`${t}, then Move`); await windows(`${t}, then Move`)
 }
-export async function run(...names) { app(); await make(TAG, W); await cases(...names.map((n) => [n, all[n]])) }
+const NEVER = !!globalThis.NEVER_OPENED
+export async function run(...names) { app(); await make(TAG, W, { never: NEVER }); await cases(...names.map((n) => [n, all[n]])) }

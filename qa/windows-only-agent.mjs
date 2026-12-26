@@ -66,12 +66,12 @@ async function gitWindow(repo, w, H, state, brief) {
     await q.shot(`git-${name}-after`); log(`RESULT ${title}: on disk ${disk(name)}, notices ${short([...said], 2500)}\n  page ${short(await now(name), 3000)}\n  distro's Claude ${short(seen().slice(was), 900)}\n  processes ${short(await state(), 900)}`); return true
   }
   const install = () => { linuxAgent(); log('claude in the distro now: ' + user('command -v claude')) }, retry = async (name) => { const was = seen().length; log('Retry ' + await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Retry|Try again)$/.test(b.innerText.trim()))`))); await sleep(30000); await q.shot(`git-${name}-retried`); log(`RESULT ${name}, Retry with Claude in the distro: on disk ${disk(name)}\n  page ${short(await now(name), 3000)}\n  distro's Claude ${short(seen().slice(was), 900)}`) }
-  if (brief === 'real') {
+  if (/^real/.test(brief)) {
     // a click on a row that says "Not installed" installs Orca's own copy, and then the create is allowed on purpose
     const copies = () => user(`find ~ -xdev -type f -iname '*claude*' -size +20M 2>/dev/null; true`).split('\n').filter(Boolean), loading = () => js(`return [...new Set(document.body.innerText.split('\\n').filter(x=>/Downloading|Installing/i.test(x)))]`)
     const goes = async (name) => { root('rm -f /usr/local/bin/claude'); await sleep(35000); const f = await js(`return [(${FIELD})?.innerText,(${NAME})?.value,(${DLG})?.innerText.replace(/\\n+/g,' | ').slice(0,600)]`), c = copies(), d = await loading(), left = user('command -v claude; true'); await q.shot(`git-${name}-removed`); log(`before Create: field ${short(f)}, copies of Claude in the distro ${short(c)}, downloads ${short(d)}, claude in the distro "${left}"`); return /Claude/.test(f?.[0] ?? '') && !c.length && !d.length && !left.includes('/usr/local') }
     const counts = () => user(`git -C ${H}/cw worktree list; true`).split('\n').map((x) => x.split(' ')[0])
-    for (const how of ['Terminal', 'Chat']) {
+    for (const how of brief === 'realchat' ? ['Chat'] : ['Terminal', 'Chat']) {
       const name = `real${how[0].toLowerCase()}${w}`; install(); await sleep(6000); await js(`location.reload();return 1`).catch(() => 0); await sleep(12000); log('worktrees before ' + short(counts())); if (!await make(`only on Windows, ${how}`, name, how, goes)) continue
       log(`worktrees after ${short(counts())}; VERDICT ${user(`git -C ${H}/cw worktree list | grep -c ${name}; true`) === '0' ? 'PASS' : 'FAIL'} ${how}: no workspace on disk`); log('panel buttons ' + short(await js(`return [...document.querySelectorAll('button')].filter(e=>e.getClientRects().length).map(b=>b.innerText.trim()).filter(t=>/^(Retry|Dismiss)/.test(t))`)))
       install(); await sleep(6000); await retry(name)
@@ -97,7 +97,7 @@ async function parts(mode) {
     windowsCopy: existsSync(winLog) ? readFileSync(winLog, 'utf8').trim().split('\n') : [],
     distroCopy: user("ps -eo pid,args | grep '[c]laude' | cut -c1-160").split('\n')
   })
-  if (mode === 'gitwin' || mode === 'gitbrief' || mode === 'gitreal') return gitWindow(repo, w, H, state, mode === 'gitreal' ? 'real' : mode === 'gitbrief')
+  if (mode === 'gitwin' || mode === 'gitbrief' || /^gitreal/.test(mode)) return gitWindow(repo, w, H, state, /^gitreal/.test(mode) ? mode.slice(3) : mode === 'gitbrief')
   if (mode === 'cli' || mode === 'leftover') {
     // #84129: typed in a terminal of the workspace on the host, as a user does it; each answer goes to a file so the screen can't cut it
     await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id }); await terminal(); const F = `/home/u/cli-${w}`
