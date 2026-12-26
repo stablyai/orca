@@ -80,9 +80,10 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
         row.content.repository,
         hostedRepos,
         githubRepoSlugCache,
-        githubHost ?? activeGitHubProjectHost
+        githubHost ?? activeGitHubProjectHost,
+        effectiveRepoIds
       ),
-    [activeGitHubProjectHost, githubRepoSlugCache, hostedRepos]
+    [activeGitHubProjectHost, effectiveRepoIds, githubRepoSlugCache, hostedRepos]
   )
   // Empty every() is true before repos load; consult resource readiness before claiming No project items.
   const githubProjectRepoSlugReady = useMemo(
