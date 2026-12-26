@@ -10,7 +10,6 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/laun
 import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/chats/bot-chat-row'
-import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -50,6 +49,7 @@ export {
 }
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
+import { focusOpensBotGroupRoom } from './bots-chat-group-room'
 import { BOT_CHATS_CLOSE_METHOD } from './bots-chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
@@ -130,9 +130,9 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     }
     // The window follows a listed chat only when asked (#5435); a paired device's own view isn't moved.
     const focus = params.focus === true && agentLaunchMovesHostWindow(context)
-    // A group member's chat is read in its room, which the focused window opens: a tab here would
-    // take that focus instead.
-    if (!(focus && isBotGroupMemberSession(chat.sessionId))) {
+    // A tab here would take the focus that opens a group member's room.
+    const opensRoom = focus && (await focusOpensBotGroupRoom(runtime, chat.sessionId))
+    if (!opensRoom) {
       await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
     }
     if (focus) {
@@ -141,7 +141,8 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
         chat.sessionId
       )
     }
-    return { bot: bot.name, chatId, sessionId: chat.sessionId, title: chat.title, focused: focus }
+    const opened = { bot: bot.name, chatId, sessionId: chat.sessionId, title: chat.title }
+    return { ...opened, focused: focus, ...(opensRoom ? { opensRoom } : {}) }
   }
 })
 

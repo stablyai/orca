@@ -7,7 +7,6 @@ import {
   formatPairedClient,
   formatUnreachableBotServer
 } from '../../shared/bot-roster'
-import { isBotGroupMemberSession } from '../../shared/bots/groups/bot-group'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -21,6 +20,8 @@ import { callerChat } from '../automations/automation-caller-chat'
 import {
   formatBotChats,
   formatBotChatsClose,
+  formatBotChatOpen,
+  type BotChatOpenResult,
   type BotChatsCloseResult,
   type BotChatsResult
 } from './bot-chats-format'
@@ -168,25 +169,13 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     }
     // The host resolves the name, so no bot's waits and items are built just to find one.
     const bot = getPresentStringFlag(flags, 'bot')
-    const result = await callBots<{
-      bot: string
-      chatId: string
-      sessionId?: string
-      title: string | null
-      focused: boolean
-    }>(client, 'bots.chats.open', {
+    const result = await callBots<BotChatOpenResult>(client, 'bots.chats.open', {
       ...callerChat(),
       ...(bot ? { bot } : {}),
       chatId,
       ...(flags.has('focus') ? { focus: true } : {})
     })
-    printResult(result, json, (value) => {
-      const name = value.title ? JSON.stringify(value.title) : value.chatId
-      // A focused group member's chat gets no tab: the window opens its room.
-      return value.focused && isBotGroupMemberSession(value.sessionId)
-        ? `Asked Orca to open the group room where ${name} is read.`
-        : `${value.focused ? 'Opened and focused' : 'Opened'} ${name} in ${value.bot}'s tabs.`
-    })
+    printResult(result, json, formatBotChatOpen)
   },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined

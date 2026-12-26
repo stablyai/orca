@@ -94,6 +94,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...BOT_NOTES,
       "Gives a chat its tab in the bot's home again, with its history. That works for a running chat that is not shown (an Orca restart can drop its tab) and for most closed chats, such as a task chat Orca closed once its task finished. --focus also makes it the active tab in the host's Orca window.",
+      "With --focus, a bot group member's chat opens its group room instead of getting a tab. With no window on the host, or the group deleted, it gets a tab like any chat.",
       'The id may carry its chat: prefix. `orca bot chats --all` lists closed chats with their ids.'
     ],
     examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']

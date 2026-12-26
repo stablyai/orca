@@ -59,6 +59,14 @@ function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
   )
 }
 
+/** False only once the group list is read and no room holds the member's chat. */
+function mayHaveRoom(sessionId: string, workspaceId: string): boolean {
+  const groups = readBotGroupsOnHost(LOCAL_EXECUTION_HOST_ID)
+  return (
+    !groups || botGroupRoomOfRow(groups, { structuredSession: { sessionId, workspaceId } }) !== null
+  )
+}
+
 /** Opens a chat the way Session History opens one: a group member's as its room. */
 function openLikeSessionHistory(sessionId: string, worktreeId: string, showLatest: boolean): void {
   void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
@@ -262,14 +270,15 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         return
       }
       const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
-      // A group member's chat is read in its room, even where it has a tab here already.
+      // A group member's chat is read in its room, even where it has a tab here already. With the
+      // room gone it is shown as any other chat is.
       const memberSessionId = userInitiated
         ? (structuredAgentSessionIdOfTab(tabId) ??
           (isStructuredAgentSessionHostTabId(tabId)
             ? tabId.slice(structuredAgentSessionHostTabId('').length)
             : null))
         : null
-      if (isBotGroupMemberSession(memberSessionId)) {
+      if (isBotGroupMemberSession(memberSessionId) && mayHaveRoom(memberSessionId, worktreeId)) {
         // Only a notification click names the pane.
         openLikeSessionHistory(memberSessionId, worktreeId, paneKey !== undefined)
         return
@@ -284,8 +293,9 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
       }
       if (!tab) {
         const chatSessionId = userInitiated ? structuredAgentSessionIdOfTab(tabId) : null
-        if (chatSessionId && isBotPage(worktreeId)) {
-          // A bot's thread or run chat has no tab here; it opens the way Session History opens one.
+        if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
+          // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
+          // has no tab here; it opens the way Session History opens one.
           openLikeSessionHistory(chatSessionId, worktreeId, paneKey !== undefined)
           return
         }
