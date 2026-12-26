@@ -27,8 +27,8 @@ export type SessionMoveReply =
       terminalCount?: number
     }
   | { action: 'admitted' }
-  /** `skipped` counts sessions by reason: still on another account, or, for `failed` and
-   *  `unconfirmed`, possibly stopped by a move that began. */
+  /** `skipped` counts sessions by reason: `stopped` by the move, `unconfirmed` whether it
+   *  goes on, and for every other reason still on another account. */
   | { action: 'progress'; done: boolean; skipped: Partial<Record<string, number>> }
 
 export type AgentHeldForUnsentTextEvent = { agent: string; worktreeId: string }

@@ -1,3 +1,4 @@
+import type { Reason } from './manual-switch-progress'
 import { isDeepStrictEqual } from 'node:util'
 import { savedCodexUser } from '../../../codex-accounts/credentials/saved-codex-user'
 import { codexUsesHostCredentials } from '../../../codex/structured/launch/codex-configured-launch-defaults'
@@ -112,7 +113,12 @@ export function capturePick(
   }
 }
 
-type Row = { key: string; live: boolean; run?: () => Promise<unknown>; wait?: () => Promise<void> }
+type Row = {
+  key: string
+  live: boolean
+  run?: () => Promise<Reason | undefined>
+  wait?: () => Promise<void>
+}
 type Inspect = (starting?: boolean) => Promise<Row | undefined>
 export type Batch = {
   rows: Map<string, Inspect>
