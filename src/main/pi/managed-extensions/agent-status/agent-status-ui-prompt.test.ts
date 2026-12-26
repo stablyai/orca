@@ -69,4 +69,13 @@ describe('Pi UI prompt status', () => {
     await harness.callHook('ui_prompt_start', { reason: 'ui_prompt', kind: 'custom' }, ctx)
     await vi.waitFor(() => expect(posted().at(-1)?.hook_event_name).toBe('ui_prompt_start'))
   })
+
+  it('reports a question asked after the screen a slash command opened has closed', async () => {
+    const { harness, ctx, posted, type } = await busyPiWorker()
+    type('/ps\r')
+    await harness.callHook('ui_prompt_start', { reason: 'ui_prompt', kind: 'custom' }, ctx)
+    await harness.callHook('ui_prompt_end', { reason: 'ui_prompt', kind: 'custom' }, ctx)
+    await harness.callHook('ui_prompt_start', { reason: 'ui_prompt', kind: 'custom' }, ctx)
+    await vi.waitFor(() => expect(posted().at(-1)?.hook_event_name).toBe('ui_prompt_start'))
+  })
 })

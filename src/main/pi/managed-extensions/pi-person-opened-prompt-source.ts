@@ -37,8 +37,11 @@ export function getPiPersonOpenedPromptSourceLines(on: string): string[] {
     '      slashCommandSubmitted = false',
     '    })',
     '  }',
-    '  function isPersonOpenedPiPrompt(event, ctx) {',
-    "    return event?.kind === 'custom' && slashCommandSubmitted && !hasSlashDraft(ctx)",
+    '  function takePersonOpenedPiPrompt(event, ctx) {',
+    '    // One command explains one prompt; the next can be a question from the running tool.',
+    '    const openedByCommand = slashCommandSubmitted',
+    '    slashCommandSubmitted = false',
+    "    return openedByCommand && event?.kind === 'custom' && !hasSlashDraft(ctx)",
     '  }',
     ''
   ]
