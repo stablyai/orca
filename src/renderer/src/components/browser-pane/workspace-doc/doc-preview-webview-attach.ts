@@ -30,7 +30,7 @@ export function attachDocPreviewWebview({
   container: HTMLDivElement
   url: string
   ariaLabel: string
-  onLoadStarted: () => void
+  onLoadStarted: (url: string) => void
   onLoadStopped: () => void
   onLoadFailed: (event: Electron.DidFailLoadEvent) => void
   onRenderProcessGone: () => void
@@ -54,7 +54,7 @@ export function attachDocPreviewWebview({
   // Why not did-start-loading: it also fires for iframe loads, so lazy frames would re-cover the page.
   const onNavigationStarted = (event: Electron.DidStartNavigationEvent): void => {
     if (isPageDocumentNavigationStart(event)) {
-      onLoadStarted()
+      onLoadStarted(event.url)
     }
   }
   const onFrameNavigated = (event: Electron.DidFrameNavigateEvent): void => {

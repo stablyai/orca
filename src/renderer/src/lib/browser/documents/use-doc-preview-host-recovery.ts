@@ -132,12 +132,15 @@ function createRecoveryController(initial: Latest, onRequestCheck: () => void) {
           hasPassiveIntent
       }
     },
-    noteNavigationStart(req: DocPreviewGrantLocation) {
+    noteNavigationStart(req: DocPreviewGrantLocation, url: string, entryUrl: string) {
       if (navigationStarted) {
         contactAtLoadStart = readRuntimeHostContact(req.owner.environmentId)
       }
       navigationStarted = true
       httpStatus = null
+      if (!isEntryDocPreviewUrl(url, entryUrl)) {
+        pending = null
+      }
     },
     noteHttpStatus(code: number, url: string, entryUrl: string) {
       httpStatus = isEntryDocPreviewUrl(url, entryUrl) ? code : null

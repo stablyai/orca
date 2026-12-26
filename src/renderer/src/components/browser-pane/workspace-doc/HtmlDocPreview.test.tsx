@@ -16,6 +16,7 @@ import {
   releaseDocPreviewGrant,
   type DocPreviewGrantLocation
 } from '@/lib/browser/documents/doc-preview-grants'
+import { isEntryDocPreviewUrl } from '@/lib/browser/documents/doc-preview-host-readiness'
 import { provideFocusedHostEnvironmentId } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -304,6 +305,11 @@ function renderFolderPane(id: string, worktreeId: string, filePath: string) {
   }
   return render(wrap(<WorkspaceDocPagePane page={page} isActive chromeShortcutScope="focused" />))
 }
+
+const dispatchNavStart = (guest: Element, url: string) =>
+  guest.dispatchEvent(
+    Object.assign(new Event('did-start-navigation'), { url, isInPlace: false, isMainFrame: true })
+  )
 
 const dispatchHttp = (guest: Element, url: string, code: number) =>
   guest.dispatchEvent(
@@ -614,21 +620,15 @@ it('does not record recovery ok when did-stop-loading precedes loadFailure on HT
     ['env-7', 'connecting', 3],
     ['env-8', 'live', 1]
   ])
-  const rerenderDoc = (wt: string, root: string, env: string, file: string, rel: string) =>
+  const rerenderDoc = (
+    wt: string,
+    worktreeRoot: string,
+    env: string,
+    filePath: string,
+    relativePath: string
+  ) =>
     view.rerender(
-      wrap(
-        <HtmlDocPreview
-          previewId="telemetry-accuracy"
-          browserWorkspaceId="browser"
-          hostLabel={null}
-          chromeShortcutScope="focused"
-          worktreeId={wt}
-          worktreeRoot={root}
-          runtimeEnvironmentId={env}
-          filePath={file}
-          relativePath={rel}
-        />
-      )
+      wrap(remoteEl('telemetry-accuracy', wt, env, { filePath, relativePath, worktreeRoot }))
     )
   rerenderDoc('wt-telemetry', '/repo', 'env-7', '/repo/docs/waiting-a.html', 'docs/waiting-a.html')
   rerenderDoc(
@@ -788,13 +788,7 @@ it('does not cover a healthy preview with unavailable when navigating to a missi
 
   const siblingUrl = grantUrlFor(1, 'docs/missing-sibling.html')
   act(() => {
-    guest.dispatchEvent(
-      Object.assign(new Event('did-start-navigation'), {
-        url: siblingUrl,
-        isInPlace: false,
-        isMainFrame: true
-      })
-    )
+    dispatchNavStart(guest, siblingUrl)
     dispatchHttp(guest, siblingUrl, 404)
     api.emitFailure({
       grantId: grantIdFor(1),
@@ -806,4 +800,60 @@ it('does not cover a healthy preview with unavailable when navigating to a missi
   expect(screen.queryByText('Preview unavailable')).toBeNull()
   expect(container.querySelector('webview')).toBe(guest)
   expect(api.mintGrant).toHaveBeenCalledTimes(1)
+})
+
+it('releases the stale grant immediately when owner switches to a connecting host', async () => {
+  const api = stubApi()
+  seedWorktree('wt-stale', 'env-a', 'live')
+  setHosts([
+    ['env-a', 'live', 1],
+    ['env-b', 'connecting', 1]
+  ])
+
+  const view = renderRemote('stale-grant-wait', 'wt-stale', 'env-a')
+  const guest = await waitForGuest(view.container)
+  finishLoad(guest, grantUrlFor(1))
+
+  act(() => {
+    useAppStore.setState({ worktreesByRepo: { repo: [makeRemoteWorktree('wt-stale', 'env-b')] } })
+  })
+  view.rerender(wrap(remoteEl('stale-grant-wait', 'wt-stale', 'env-b')))
+  expect(view.container.querySelector('webview')).toBeNull()
+  expect(api.mintGrant).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(api.revokeGrant).toHaveBeenCalledWith(grantIdFor(1)))
+})
+
+it('clears a pending entry recovery episode when a sibling navigation starts before stop', async () => {
+  const api = stubApi()
+  seedWorktree('wt-sib-rec', 'env-sib-rec', 'connecting')
+  const { container } = renderRemote('sibling-clears-pending', 'wt-sib-rec', 'env-sib-rec')
+  expect(container.querySelector('webview')).toBeNull()
+
+  setHosts([['env-sib-rec', 'live', 2]])
+  const guest = await waitForGuest(container)
+  const entryUrl = grantUrlFor(1, 'docs/index.html')
+  const siblingUrl = grantUrlFor(1, 'docs/other.html')
+  Object.assign(guest, {
+    canGoBack: () => false,
+    canGoForward: () => false,
+    getURL: () => siblingUrl
+  })
+
+  act(() => {
+    dispatchNavStart(guest, entryUrl)
+    dispatchNavStart(guest, siblingUrl)
+    dispatchHttp(guest, siblingUrl, 404)
+    guest.dispatchEvent(new Event('did-stop-loading'))
+  })
+  expect(screen.queryByText('Preview unavailable')).toBeNull()
+  expect(api.telemetryTrack).not.toHaveBeenCalled()
+})
+
+it('requires a valid matching orca-preview grant host and path in isEntryDocPreviewUrl', () => {
+  const entry = grantUrlFor(1, 'docs/index.html')
+  expect(isEntryDocPreviewUrl(`${entry}?v=1#top`, entry)).toBe(true)
+  expect(isEntryDocPreviewUrl('orca-preview://bad-grant/docs/index.html', entry)).toBe(false)
+  expect(isEntryDocPreviewUrl(grantUrlFor(2, 'docs/index.html'), entry)).toBe(false)
+  expect(isEntryDocPreviewUrl('https://bad-grant/docs/index.html', entry)).toBe(false)
+  expect(isEntryDocPreviewUrl('not a url', 'not a url')).toBe(false)
 })

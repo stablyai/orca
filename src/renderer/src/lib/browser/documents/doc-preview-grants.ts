@@ -141,6 +141,13 @@ export function docPreviewReloadRemints(previewId: string): boolean {
   return relayedWslPreviewIds.has(previewId)
 }
 
+export function releaseStaleDocPreviewGrant(previewId: string, requestKey: string): void {
+  const existing = grantsByPreviewId.get(previewId)
+  if (existing && existing.requestKey !== requestKey) {
+    releaseDocPreviewGrant(previewId)
+  }
+}
+
 export function releaseDocPreviewGrant(previewId: string): void {
   const existing = grantsByPreviewId.get(previewId)
   if (!existing) {

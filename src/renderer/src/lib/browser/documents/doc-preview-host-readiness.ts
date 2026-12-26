@@ -79,14 +79,10 @@ export const readGrantRequest = (
 export const isEntryDocPreviewUrl = (navigatedUrl: string, entryUrl: string): boolean => {
   const target = parseDocPreviewUrl(navigatedUrl)
   const entry = parseDocPreviewUrl(entryUrl)
-  if (target && entry) {
-    return target.grantId === entry.grantId && target.relativePath === entry.relativePath
-  }
-  try {
-    const a = new URL(navigatedUrl)
-    const b = new URL(entryUrl)
-    return a.origin === b.origin && a.pathname === b.pathname
-  } catch {
-    return navigatedUrl === entryUrl
-  }
+  return (
+    target !== null &&
+    entry !== null &&
+    target.grantId === entry.grantId &&
+    target.relativePath === entry.relativePath
+  )
 }

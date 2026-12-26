@@ -11,6 +11,7 @@ import { setBrowserGuestVisible } from '@/lib/browser/guest/browser-guest-activi
 import { isBrowserPageRendererRecoveryPending } from '@/lib/browser/guest/webview-registry'
 import {
   ensureDocPreviewGrant,
+  releaseStaleDocPreviewGrant,
   type DocPreviewGrantHandle
 } from '@/lib/browser/documents/doc-preview-grants'
 import { appStoreActions } from '@/store/actions'
@@ -161,6 +162,9 @@ export function HtmlDocPreview({
     setBlockedRequests(null)
     setGrant(null)
     resetHistory()
+    if (grantRequestKey) {
+      releaseStaleDocPreviewGrant(previewId, grantRequestKey)
+    }
     if (rec.waitIfNeeded(awaitingHost, grantRequest)) {
       return
     }
@@ -168,8 +172,8 @@ export function HtmlDocPreview({
       rec.failLoad(documentKey, setState)
       return
     }
-    const onLoadStarted = (): void => {
-      rec.noteNavigationStart(grantRequest)
+    const onLoadStarted = (url: string, entryUrl: string): void => {
+      rec.noteNavigationStart(grantRequest, url, entryUrl)
       setDocumentGeneration((generation) => generation + 1)
       resetBrowserOverlayViewport()
       loadFailed = false
@@ -250,7 +254,7 @@ export function HtmlDocPreview({
             'auto.components.editor.HtmlDocPreview.previewAriaLabel',
             'HTML preview'
           ),
-          onLoadStarted,
+          onLoadStarted: (url) => onLoadStarted(url, handle.url),
           onLoadStopped,
           onLoadFailed,
           onRenderProcessGone,
