@@ -190,6 +190,8 @@ export function sendPtyExitToRenderer(
   session.pendingDataDropWarnedPtys.delete(payload.id)
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
   if (!windowHearsPty(payload.id)) {
+    session.runtime?.windowOwnership?.unbindPty(payload.id)
+    session.ptyWindowHolders.clearHolder(payload.id)
     return
   }
   const release = preparePtyExitForRenderer(session, payload)
