@@ -115,6 +115,7 @@
       "./plugins/android-respect-rotation-lock.js",
       "./plugins/android-optional-hardware-features.js",
       "./plugins/android-window-density.js",
+      "./plugins/android-websocket-writes.js",
       "./plugins/android-release-signing.js",
       "./plugins/android-dependency-constraints.js",
       "./plugins/android-navigation-bar-theme.js",

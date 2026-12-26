@@ -1,5 +1,8 @@
 import { createAdaptorServer } from '@hono/node-server'
-import { cellPlacementCeiling, RELAY_ADMISSION_BUDGETS } from '@orca-cloud/relay-contract/admission-budgets'
+import {
+  cellPlacementCeiling,
+  RELAY_ADMISSION_BUDGETS
+} from '@orca-cloud/relay-contract/admission-budgets'
 import { RELAY_DEFAULT_REGION } from '@orca-cloud/relay-contract/relay-regions'
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
@@ -130,7 +133,8 @@ export function createRelayServer(
           controlReserve: RELAY_ADMISSION_BUDGETS.reservedHostControls
         })
   const connectionLedger =
-    connectionLimits && new RelayConnectionLedger(connectionLimits.hardCap, connectionLimits.controlReserve)
+    connectionLimits &&
+    new RelayConnectionLedger(connectionLimits.hardCap, connectionLimits.controlReserve)
   const admission = new UpgradeAdmission(
     connectionLedger,
     connectionLimits ? connectionLimits.hardCap - connectionLimits.controlReserve : undefined
@@ -167,7 +171,8 @@ export function createRelayServer(
       key: config.assignmentSigningKey,
       cellId: config.cellId
     }),
-    cellReserve && cellReserveAdmission({ config, reserve: cellReserve, databaseShedding, cellFlags })
+    cellReserve &&
+      cellReserveAdmission({ config, reserve: cellReserve, databaseShedding, cellFlags })
   )
   if (cellReserve) {
     startCellReserveModeWatch({

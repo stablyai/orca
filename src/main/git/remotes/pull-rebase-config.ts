@@ -1,6 +1,7 @@
-import type { GitCommandRunner } from '../../../shared/git/remotes/git-effective-upstream'
-import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import type { GitCommandRunner } from '#shared/git/remotes/git-effective-upstream'
 
+/** Whether Pull should rebase, honoring branch.<name>.rebase over pull.rebase. */
 export async function isPullRebaseConfigured(runGit: GitCommandRunner): Promise<boolean> {
   try {
     const keys = '^(pull|branch\\..*)\\.rebase$'

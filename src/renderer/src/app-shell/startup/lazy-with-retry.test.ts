@@ -3,6 +3,8 @@ import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../shared/app-lif
 import { ORCA_APP_RESTART_ABORTED_EVENT } from '../../../../shared/updater/updater-renderer-events'
 import type { LazyChunkLoadError, loadLazyWithRetry } from './lazy-with-retry'
 
+const RELOAD_GUARD_KEY = `orca:lazy-chunk-reload-attempted:${ORCA_BUILD_COMMIT}`
+
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -122,7 +124,7 @@ it('bounds retries to two restart attempts and does not loop after refusals in a
     isInstalledBundleReplaced: async () => true,
     restart
   })
-  recoveryWindow.storage.set('orca:lazy-chunk-reload-attempted', 'prior-document')
+  recoveryWindow.storage.set(RELOAD_GUARD_KEY, 'prior-document')
 
   await expect(load(chunkFailure, { retries: 0 })).rejects.toBeInstanceOf(ChunkError)
   await expect(load(chunkFailure, { retries: 0 })).rejects.toBeInstanceOf(ChunkError)
@@ -149,7 +151,7 @@ it('coalesces concurrent reload-landed failures into a single restart attempt', 
     isInstalledBundleReplaced,
     restart
   })
-  recoveryWindow.storage.set('orca:lazy-chunk-reload-attempted', 'prior-document')
+  recoveryWindow.storage.set(RELOAD_GUARD_KEY, 'prior-document')
 
   const first = load(chunkFailure, { retries: 0 })
   const second = load(() => Promise.reject(new ReferenceError('staleExport is not defined')), {

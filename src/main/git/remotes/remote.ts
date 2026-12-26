@@ -23,7 +23,6 @@ import {
   postponeRepoRefMaintenance,
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
-import { isPullRebaseConfigured } from './pull-rebase-config'
 import { validateGitPushTarget } from './push-target-validation'
 import { refreshUnmappedBranch, unmappedBranchPushConfigArgs } from './unmapped-remote-branch'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
@@ -50,6 +49,11 @@ import { probeDivergedUpstream } from '../source-control/upstream/diverged-upstr
 import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstream/git-upstream-status-read-owner'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
+import { isPullRebaseConfigured } from './pull-rebase-config'
+import {
+  gitWithDanglingCheckpointRefRecovery,
+  withDanglingCheckpointRefRecovery
+} from './dangling-checkpoint-ref-recovery'
 
 async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarget) {
   // A full ref would let a detached HEAD create a missing remote branch; Git refuses the short name.
@@ -115,8 +119,6 @@ async function runGitFetch(
   { prune }: { prune: boolean }
 ): Promise<void> {
   const fetchArgs = prune ? ['fetch', '--prune'] : ['fetch']
-  const runGit: GitCommandRunner = (args) =>
-    gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   invalidateGitUpstreamStatusReads()
   try {
     if (pushTarget) {
@@ -134,15 +136,18 @@ async function runGitFetch(
         (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
         worktreePath,
         target.remoteName,
-        () => gitExecFileAsync(targetArgs, runtimeOptions).then(() => undefined)
+        async (refspecs = []) => {
+          const args = prune ? [...targetArgs, ...refspecs] : targetArgs
+          await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
+        }
       )
       if (prune) {
-        await refreshUnmappedBranch(runGit, worktreePath, target, { prune })
+        await refreshUnmappedBranch(worktreePath, options, target, { prune })
       }
       return
     }
-    await runGit(fetchArgs)
-    await refreshUnmappedBranch(runGit, worktreePath, undefined, { prune })
+    await gitWithDanglingCheckpointRefRecovery(worktreePath, options, fetchArgs)
+    await refreshUnmappedBranch(worktreePath, options, undefined, { prune })
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()
@@ -167,12 +172,12 @@ async function gitPullWithArgs(
   }
   try {
     const execOptions = gitOptionsForWorktree(worktreePath, options)
-    const runGit: GitCommandRunner = (args) => gitExecFileAsync(args, execOptions)
+    const runGit = (args: string[]) => gitExecFileAsync(args, execOptions)
     const target = pushTarget
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
     if (!afterFetch) {
-      await refreshUnmappedBranch(runGit, worktreePath, target)
+      await refreshUnmappedBranch(worktreePath, options, target)
     }
     let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
     let effectivePullArgs = pullArgs
@@ -223,10 +228,11 @@ async function gitPullWithArgs(
     const ref = pullTarget
       ? ['--end-of-options', pullTarget.remoteName, `refs/heads/${pullTarget.branchName}`]
       : []
-    const pullStderr = await runPullWithDivergenceFallback(effectivePullArgs, async (args) => {
-      const { stderr } = await gitExecFileAsync(['pull', ...args, ...ref], execOptions)
-      return stderr
-    })
+    const pullStderr = await withDanglingCheckpointRefRecovery(worktreePath, options, () =>
+      runPullWithDivergenceFallback(effectivePullArgs, (args) =>
+        runGit(['pull', ...args, ...ref]).then(({ stderr }) => stderr)
+      )
+    )
     // An autoStash pull can land yet leave the reapplied edits conflicted, with Git exiting 0.
     // Why stderr only: stdout's diffstat lists file names that could match the message.
     return { autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(pullStderr) }
