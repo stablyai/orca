@@ -140,6 +140,7 @@ export function useSharePaths(files, log, letter = 'C') {
         if (row.rid__ === undefined) { log(`NOT REWRITTEN ${name}, no rowid`); continue }
         if ('payload' in set && columns.includes('content_hash')) set.content_hash = sha(set.payload)
         if (columns.includes('revision')) set.revision = revision
+        log(`rewritten ${name} ${row.domain ?? ''} ${String(row.part_key ?? '').slice(0, 160)}: ${Object.keys(set).join()}`)
         const keys = Object.keys(set)
         db.prepare(`update "${name}" set ${keys.map((key) => `"${key}"=?`).join(',')} where rowid=?`).run(...keys.map((key) => set[key]), row.rid__)
       }
