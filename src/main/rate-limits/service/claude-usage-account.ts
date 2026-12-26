@@ -136,6 +136,11 @@ export class ClaudeUsageAccount {
     return AbortSignal.any([signal, this.abortController.signal, this.deps.gate.signal('claude')])
   }
 
+  /** A cycle that was already preparing when OAuth was turned off or its signal aborted must not read. */
+  cycleFetchGated(signal: AbortSignal, gated: boolean): boolean {
+    return gated || signal.aborted || !this.isOAuthEnabled()
+  }
+
   usageWithoutOAuth(): ProviderRateLimits {
     const live = this.liveUsage ? withoutResetWindows(this.liveUsage, Date.now()) : null
     return live?.session || live?.weekly ? live : claudeOAuthUsageDisabledResult()

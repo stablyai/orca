@@ -157,6 +157,7 @@ const HOST_OWNED_SETTINGS = {
   nestWorkspaces: hostSwitch(true),
   refreshLocalBaseRefOnWorktreeCreate: hostSwitch(false),
   localBaseRefSuggestionDismissed: hostSwitch(false),
+  claudeOAuthUsageEnabled: hostSwitch(true),
   codexShareHistoryAcrossAccounts: hostSwitch(true),
   codexTerminalServerIsolation: hostSwitch(true),
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
