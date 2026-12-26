@@ -3816,21 +3816,15 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "No se pudo resolver la base del PR.",
-        "3db83fc58a": "No hay ninguna ruta de proyecto remoto disponible para los archivos adjuntos.",
         "ba6cb77082": "No se pudo conectar al proyecto.",
         "chooseOrAddProjectBeforeWorkspace": "Elige o agrega un proyecto antes de crear un espacio de trabajo.",
         "folderWorkspaceCreateFailedTitle": "No se pudo crear el espacio de trabajo de carpeta",
         "folderWorkspaceCreateFailedMessage": "No se pudo crear el espacio de trabajo de carpeta. Revisa los detalles del error de arriba e inténtalo de nuevo.",
         "setupAgentStartupPolicySaveFailed": "Error al guardar el comportamiento de inicio",
         "5f3d2c8a1b": "Error al resolver la base del MR",
-        "dropPartiallyAttached_one": "No se pudo adjuntar {{failureCount}} de {{count}} elemento.",
-        "dropPartiallyAttached_other": "No se pudieron adjuntar {{failureCount}} de {{count}} elementos.",
-        "dropPartiallyAttached_many": "No se pudieron adjuntar {{failureCount}} de {{count}} elementos.",
-        "dropPartiallyAttached": "No se pudieron adjuntar {{failureCount}} de {{count}} elementos.",
         "githubLinkUnresolvedForProject": "No se pudo cargar {{repository}}#{{number}}. Comprueba que existe, que tienes acceso y que pertenece al repositorio origin o upstream del proyecto seleccionado.",
         "githubItemUnresolved": "No se pudo resolver el elemento de GitHub antes de crear el espacio de trabajo.",
         "folderSetupSupportCheckFailed": "No se pudo confirmar si este host ejecuta scripts de configuración de carpetas. Vuelve a intentarlo.",
-        "addAttachmentFailed": "Error al agregar el archivo adjunto.",
         "sparseError": {
           "emptyDirectories": "Introduce al menos un directorio relativo al repositorio.",
           "invalidDirectories": "Usa directorios relativos al repositorio, no rutas raíz ni superiores.",
@@ -9531,6 +9525,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Esa carpeta está en {{value0}}, no en {{value1}}.",
           "outsideDistro": "Elige una carpeta dentro de {{value0}}.",
+          "typedPath": "Introduce una ruta de Linux o una ruta en \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Este host solo puede agregar carpetas en \\\\wsl.localhost\\{{value0}}."
         },
         "sidebar": {
@@ -33540,7 +33535,10 @@
         "previous": "Elemento anterior",
         "place": "{{index}} / {{total}}",
         "next": "Elemento siguiente",
-        "showEarlier": "Mostrar anteriores"
+        "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "No se pudieron mostrar los anteriores.",
+        "readFailed": "No se pudo leer este elemento.",
+        "activityFailed": "No se pudo leer."
       },
       "activity": {
         "canceled": "· Elemento cancelado",

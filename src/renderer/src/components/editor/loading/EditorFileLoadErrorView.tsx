@@ -2,6 +2,8 @@ import { AlertCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { sourceChangedLine } from '@/ssh/ssh-host-delta-move-status-copy'
+import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { formatFileLoadErrorMessage } from './file-load-error-copy'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isFileTooLargeCodeMessage } from '../../../../../shared/file-write/file-write-disk-precondition'
@@ -48,6 +50,18 @@ function localizeFileLoadError(
   return displayed
 }
 
+/** Nothing serves such a workspace before its project moves, so a retry cannot help. */
+function useIsOnHostWithUnmovedProjects(worktreeId: string | undefined): boolean {
+  const { targetId, environmentId } = useWorktreeHostConnection(worktreeId ?? null)
+  return useAppStoreKey(
+    'sshConnectionStates',
+    (states) =>
+      targetId !== null &&
+      environmentId === null &&
+      states.get(targetId)?.unmovedProjectsServerId !== undefined
+  )
+}
+
 // Leave close to the tab strip: this view also serves synthetic conflict rows and cannot enforce pin, shared-reference or unsaved-change rules.
 export function EditorFileLoadErrorView({
   message,
@@ -66,6 +80,7 @@ export function EditorFileLoadErrorView({
 }): React.JSX.Element {
   const t = useTranslate()
   const wslHostOutage = useWslHostReadOutage(worktreeId)
+  const isUntilMoved = useIsOnHostWithUnmovedProjects(worktreeId)
   const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   // An offline project's file can't be read here at all; its workspace's strip says what to do.
   const offlineRefusal = bridgeOffline && wslBridgeOfflineRefusal(message) !== null
@@ -91,12 +106,14 @@ export function EditorFileLoadErrorView({
           <div className="font-medium text-foreground">
             {t('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
           </div>
-          {shownMessage !== null ? (
+          {isUntilMoved ? (
+            <div className="mt-1 [overflow-wrap:anywhere]">{sourceChangedLine(t).text}</div>
+          ) : shownMessage !== null ? (
             <div className="mt-1 [overflow-wrap:anywhere]">
               {formatFileLoadErrorMessage(localizeFileLoadError(shownMessage, code, t))}
             </div>
           ) : null}
-          {offlineRefusal ? null : (
+          {offlineRefusal || isUntilMoved ? null : (
             <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
               <RefreshCw className="size-3.5" />
               {t('auto.components.editor.EditorContent.2a512bb46a', 'Retry')}

@@ -13,6 +13,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
   defineLayoutWriteMethod({
     name: 'agentTeams.tmuxCompat',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentTeamsTmuxCompat,
     handler: async (params, { runtime, signal }) => ({
       tmux: await runtime.claudeTeamLeads.handleTmuxCompat(params, signal)
@@ -21,6 +22,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
   defineMethod({
     name: 'agentTeams.prepareLaunch',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentTeamsPrepareLaunch,
     handler: async ({ paneKey, env, argv, cwd, prepareAuth }, { runtime, caller }) => {
       // A launcher typed directly into a shell never passes through terminal.send.
