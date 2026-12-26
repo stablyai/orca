@@ -2,8 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
   BrowserExtensionProfileDocumentStore,
-  closeBrowserExtensionProfileDocumentStoreOnQuit,
-  type BrowserExtensionProfileDocumentItems
+  closeBrowserExtensionProfileDocumentStoreOnQuit
 } from '../../profile-storage/browser-extension-profile-document-store'
 import { getBrowserExtensionProfileDataDirectory } from '../../profile-storage/browser-extension-profile-data-directory'
 import type { DnrRule } from '../rule-compilation/rule-types'
@@ -60,16 +59,6 @@ class BrowserExtensionDnrStore extends BrowserExtensionProfileDocumentStore {
       this.sessionRules.set(profileId, byExtension)
     } else {
       this.sessionRules.delete(profileId)
-    }
-  }
-
-  /** Rules load with the extension, and failing there would turn an ad blocker off: start without. */
-  override read(profileId: string, extensionId: string): BrowserExtensionProfileDocumentItems {
-    try {
-      return super.read(profileId, extensionId)
-    } catch (error) {
-      console.warn('[browser-extensions] Could not read saved rules:', error)
-      return {}
     }
   }
 
@@ -150,7 +139,14 @@ export function getBrowserExtensionDnrStore(): BrowserExtensionDnrStore {
   return store
 }
 
-/** Static-ruleset choices made for another version are dropped, as Chrome does on update. */
+export function emptyBrowserExtensionDnrState(): BrowserExtensionDnrState {
+  return dnrStateSchema.parse({})
+}
+
+/**
+ * Static-ruleset choices made for another version are dropped, as Chrome does on update.
+ * Throws when the saved state cannot be read.
+ */
 export function readBrowserExtensionDnrState(
   profileId: string,
   extension: Pick<Electron.Extension, 'id' | 'version'>
@@ -158,7 +154,7 @@ export function readBrowserExtensionDnrState(
   const parsed = dnrStateSchema.safeParse(
     getBrowserExtensionDnrStore().read(profileId, extension.id)
   )
-  const state = parsed.success ? parsed.data : dnrStateSchema.parse({})
+  const state = parsed.success ? parsed.data : emptyBrowserExtensionDnrState()
   if (state.extensionVersion === extension.version) {
     return state
   }
