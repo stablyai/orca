@@ -44,8 +44,8 @@ export function findCheckedDispatch(
   caller: { handle: string; paneKey: string | undefined; named: string | undefined }
 ): DispatchContextRow | undefined {
   return caller.named === undefined
-    ? db.getActiveDispatchForIdentity(caller.handle, caller.paneKey)
-    : db
+    ? db.dispatchLookup.getActiveDispatchForIdentity(caller.handle, caller.paneKey)
+    : db.dispatchLookup
         .getActiveDispatchMailboxOwners(caller.handle, caller.paneKey)
         .find((dispatch) => dispatch.id === caller.named)
 }
@@ -56,16 +56,16 @@ export function findCompletedDispatchMailbox(
   caller: Parameters<typeof finishedWorkerDispatch>[1],
   dispatchId: string
 ): { runId: string; dispatchId: string } | undefined {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (dispatch) {
     const routing = { run: undefined, dispatchId, dispatch }
     return finishedWorkerDispatch(db, caller, routing, undefined)?.status === 'completed'
       ? { runId: dispatch.run_id, dispatchId }
       : undefined
   }
-  const attachment = db.getRemoteDispatchAttachment(dispatchId)
+  const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   return attachment?.state === 'succeeded' &&
-    db.isRemoteAttachmentProcessCurrent({
+    db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId,
       paneKey: caller.paneKey,
       processIncarnation: caller.processIncarnation() ?? null

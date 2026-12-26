@@ -73,7 +73,7 @@ export function answersConversationAsk(
   if (!db || !requestId || requestId === message.id) {
     return false
   }
-  const row = db.getBotRequest(requestId)
+  const row = db.botRequests.getBotRequest(requestId)
   if (!row) {
     return false
   }

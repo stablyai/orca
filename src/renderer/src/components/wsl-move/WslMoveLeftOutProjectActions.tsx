@@ -8,6 +8,7 @@ import {
   wslMoveAddOnHostConfirm,
   wslMoveOpenChatsClose,
   wslMoveOpenTerminalsClose,
+  wslMoveOutsideFoldersStay,
   wslMoveRemoveLeavesHistory
 } from './wsl-move-left-out-copy'
 import {
@@ -29,7 +30,8 @@ export function WslMoveLeftOutProjectActions({
   distro: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [confirming, setConfirming] = useState(false)
+  // The step it was opened for: the host can get the folder while it is open.
+  const [confirmingStep, setConfirmingStep] = useState<'add' | 'remove' | null>(null)
   const [running, setRunning] = useState(false)
   // The host may answer with another path: a symlink's, or the project a linked worktree is part of.
   const [added, setAdded] = useState<Repo | null>(null)
@@ -55,7 +57,7 @@ export function WslMoveLeftOutProjectActions({
   const addLabel = t('wslMove.orchestrator.addOnHost', 'Add on host')
   const removeLabel = t('wslMove.leftOut.remove', 'Remove from this computer')
   const run = (): void => {
-    setConfirming(false)
+    setConfirmingStep(null)
     setRunning(true)
     void (
       step === 'add'
@@ -82,10 +84,15 @@ export function WslMoveLeftOutProjectActions({
               )}
         </p>
       ) : null}
-      {confirming ? (
+      {confirmingStep === step ? (
         <div className="space-y-1.5 rounded-md border border-border p-2" role="alert">
           {step === 'add' ? (
-            <p className="text-foreground">{wslMoveAddOnHostConfirm(project.kind, distro, t)}</p>
+            <>
+              <p className="text-foreground">{wslMoveAddOnHostConfirm(project.kind, distro, t)}</p>
+              {project.hasOutsideFolders ? (
+                <p className="text-foreground">{wslMoveOutsideFoldersStay(distro, t)}</p>
+              ) : null}
+            </>
           ) : (
             <>
               <p className="text-foreground">
@@ -115,7 +122,7 @@ export function WslMoveLeftOutProjectActions({
             >
               {step === 'add' ? addLabel : removeLabel}
             </Button>
-            <Button type="button" variant="ghost" size="xs" onClick={() => setConfirming(false)}>
+            <Button type="button" variant="ghost" size="xs" onClick={() => setConfirmingStep(null)}>
               {t('wslMove.cancel', 'Cancel')}
             </Button>
           </div>
@@ -129,7 +136,7 @@ export function WslMoveLeftOutProjectActions({
           onClick={() =>
             step === 'remove' && project.kind === 'repo'
               ? openWslMoveLeftOutRemoval(project.id, name, distro)
-              : setConfirming(true)
+              : setConfirmingStep(step)
           }
         >
           {step === 'remove'

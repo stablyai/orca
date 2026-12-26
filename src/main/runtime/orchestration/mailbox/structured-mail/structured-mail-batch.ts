@@ -82,7 +82,8 @@ export function structuredMailBatchMessage(
     members: readonly StructuredMailBatchMember[]
   }
 ): AgentJournalMessageItem | null {
-  const { members } = input
+  // Priority picks the card's mail; within it, a later message supersedes an earlier one.
+  const members = input.members.toSorted((a, b) => a.message.sequence - b.message.sequence)
   if (members.some(({ message }) => botItemMailImageBlocks(message).length > 0)) {
     return null
   }
@@ -101,7 +102,7 @@ export function structuredMailBatchMessage(
     const formatted = formatMessageBannerWithContent(message, {
       cliCommand: input.cliCommand,
       followUp,
-      peerMail: input.db,
+      senderRecords: input.db,
       reportItem: reportItem ?? undefined
     })
     const offset = text.length + 2

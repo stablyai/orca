@@ -34,12 +34,17 @@ import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidde
 export type PureClientPartitionsHooks = {
   readonly getLiveWindowKeys?: () => readonly string[]
   readonly readStoredSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+  readonly listSavedSessionHostIds?: () => readonly ExecutionHostId[]
   readonly onHandBackToStore?: (hostId: ExecutionHostId, session: WorkspaceSessionState) => void
   readonly onFreezeChanged?: (environmentId: string, frozen: boolean) => void
   readonly readMovedDrafts?: ReadMovedDrafts
   /** The main window still shows its page from before a move's commit. */
   readonly isMoveReloadPending?: () => boolean
+  /** Windows save this server's unsaved texts to its saved session again, as an older Orca runs there. */
+  readonly savesToSession?: (environmentId: string) => boolean
 }
+
+export type OverlayHooks = Omit<PureClientPartitionsHooks, 'onHandBackToStore' | 'onFreezeChanged'>
 
 export type RemoteLayoutUpstreamCallbacks = {
   readonly onResponse: (response: RuntimeRpcResponse<unknown>) => void
