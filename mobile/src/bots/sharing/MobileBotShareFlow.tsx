@@ -3,10 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
 import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/sharing/bot-share-errors'
-import {
-  candidateFlagSpots,
-  noteChanged
-} from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
+import { candidateFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -98,7 +95,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     setNav((nav) => (page.kind === 'list' && page.list === 'note' ? [page] : [...nav, page]))
   const upToDate =
     link && candidate && state.committed && link.digest !== null
-      ? candidate.botDigest === link.digest && !noteChanged(state.note, candidate)
+      ? candidate.botDigest === link.digest && state.note.trim() === (candidate.bot.setupNote ?? '')
       : null
 
   const copy = async (url: string) => {
@@ -147,10 +144,6 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
           return publish(true, rebuilt)
         }
       }
-      if (code === BOT_SHARE_ERRORS.noteSecret && (await state.select({}))) {
-        setPhase({ kind: 'idle' })
-        return
-      }
       if (code === BOT_SHARE_ERRORS.signIn || code === BOT_SHARE_ERRORS.reconnect) {
         setPhase({ kind: 'idle' })
         reread()
@@ -188,7 +181,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
         botId: bot.id,
         candidate,
         selection: state.selection,
-        select: (change) => void (phase.kind !== 'busy' && state.select(change)),
+        select: (change) => void state.select(change),
         spots,
         open,
         note: state.note,
@@ -375,7 +368,11 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   }
   return (
     <PushLevels
-      level={page && ctx ? nav.map((entry) => entry.kind).join('/') : 'share'}
+      level={
+        page && ctx
+          ? nav.map((entry) => (entry.kind === 'list' ? entry.list : 'part')).join('/')
+          : 'share'
+      }
       depth={page && ctx ? nav.length : 0}
     >
       {levelNode()}

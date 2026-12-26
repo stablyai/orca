@@ -4,7 +4,7 @@ import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { parseBotPackage, planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
-import { candidateFlagSpots, noteChanged } from '#shared/bots/sharing/bot-share-flag-spots'
+import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
 import { reviewFlagSpots, reviewPartFiles } from '#shared/bots/sharing/bot-share-review-files'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
@@ -244,27 +244,28 @@ describe('bot package export and archive', () => {
     expect(candidate.flags).toContainEqual({ where: 'SOUL.md', line: 3, kind: 'secret' })
   })
 
-  it('drops a secret warning once the note changes, and finds a secret typed in at publish', async () => {
+  it('reads the note on screen for the warnings, as publishing does', async () => {
     const home = join(root, 'home')
     await writeHome(home)
     const candidates = new BotShareCandidates(join(root, 'candidates'))
-    const SECRET = 'Tide key\u200b: xoxb-1234567890-invented'
-    const checked = await candidates.prepare({
+    const prepared = await candidates.prepare({
       bot,
       shareable: await readBotShareable({ bot, home, automations: [] }),
       selection: {},
       packageId: 'pkg-1',
-      setupNote: SECRET
+      setupNote: 'Key: xoxb-1234567890-invented'
     })
-    const spots = (note: string) => candidateFlagSpots(checked, note, (_key, text) => text)
-    expect(spots(SECRET)).toMatchObject([{ part: 'note', where: 'Setup note' }])
-    expect(spots('Ask Mina')).toEqual([])
-    expect(noteChanged('First Second', { bot: { setupNote: 'First\nSecond' } })).toBe(true)
-
-    const clean = await candidates.withNote(checked.candidateId, 'Ask Mina')
-    expect(clean?.content.flags).toEqual([])
-    const again = await candidates.withNote(checked.candidateId, 'Key: xoxb-0987654321-invented')
-    expect(again?.content.flags).toMatchObject([{ kind: 'secret' }])
+    for (const [note, lines] of [
+      ['Ask Mina', []],
+      ['Ask Mina\u200b\nKey: xoxb-0987654321-invented', [2]]
+    ] as const) {
+      const spots = candidateFlagSpots(prepared, note, (_key, text) => text)
+      const published = await candidates.withNote(prepared.candidateId, note)
+      expect(spots.map(({ part, flag }) => [part, flag.line])).toEqual(
+        lines.map((line) => ['note', line])
+      )
+      expect(published?.content.flags).toEqual(spots.map(({ flag }) => flag))
+    }
   })
 
   it('shows the recipient a flagged setup note and every flagged tool address', () => {

@@ -11,7 +11,6 @@ import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { botShareFlagPage } from './bot-share-flags'
 import {
   candidateFlagSpots,
-  noteChanged,
   type BotShareFlagSpot
 } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import { openBotHomeFileAtLine } from './bot-share-go-to-line'
@@ -79,6 +78,11 @@ function justNow(): string {
   return new Date().toISOString()
 }
 
+/** The note as a link carries it, near enough to compare with the candidate's. */
+function noteOf(note: string): string {
+  return note.trim()
+}
+
 function ShareBody({
   bot,
   start,
@@ -127,7 +131,8 @@ function ShareBody({
   }
   const upToDate =
     link && candidate && state.committed && link.digest !== null
-      ? candidate.botDigest === link.digest && !noteChanged(state.note, candidate)
+      ? candidate.botDigest === link.digest &&
+        noteOf(state.note) === (candidate.bot.setupNote ?? '')
       : null
 
   const publish = async (
@@ -168,10 +173,6 @@ function ShareBody({
           }
           return publish(true, rebuilt)
         }
-      }
-      if (result.code === BOT_SHARE_ERRORS.noteSecret && (await state.select({}))) {
-        setPhase({ kind: 'idle' })
-        return
       }
       setPhase({ kind: 'idle' })
       const moved = result.code === BOT_SHARE_ERRORS.moved
@@ -227,7 +228,7 @@ function ShareBody({
         bot,
         candidate,
         selection: state.selection,
-        select: (change) => void (phase.kind !== 'busy' && state.select(change)),
+        select: (change) => void state.select(change),
         spots,
         open,
         goToLine,

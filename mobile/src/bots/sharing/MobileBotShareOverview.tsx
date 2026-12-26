@@ -17,7 +17,6 @@ import {
   TriangleAlert,
   Wrench
 } from 'lucide-react-native'
-import { noteChanged } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
 import { allMemory, pickedOf } from '../../../../src/shared/bots/sharing/bot-share-pick-lists'
 import {
   pickedSkillNames,
@@ -148,7 +147,6 @@ export function ShareOverview(props: {
   const memorySecret = spots.some(
     (spot) => spot.flag.kind === 'secret' && spot.part?.startsWith('memory:')
   )
-  const noteUnchecked = noteChanged(ctx.note, candidate)
   const secrets = spots.filter((spot) => spot.flag.kind === 'secret').length
   const lines = botShareLines(available.soulLines, t)
   const CheckIcon = secrets > 0 ? ShieldAlert : spots.length > 0 ? TriangleAlert : ShieldCheck
@@ -245,13 +243,11 @@ export function ShareOverview(props: {
               ? colors.statusRed
               : spots.length > 0
                 ? colors.statusAmber
-                : noteUnchecked
-                  ? undefined
-                  : colors.statusGreen
+                : colors.statusGreen
           )}
           title={t('bots.share.safetyCheck', 'Safety check')}
           tone={secrets > 0 ? 'secret' : spots.length > 0 ? 'warning' : undefined}
-          value={spots.length === 0 && noteUnchecked ? undefined : botShareCheckSummary(spots, t)}
+          value={botShareCheckSummary(spots, t)}
           onOpen={spots.length > 0 ? list('check') : undefined}
         />
       </SettingsSection>

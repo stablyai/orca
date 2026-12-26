@@ -1,6 +1,7 @@
 // Where each safety-check flag of a shared bot is: the page part that shows it, and its home file.
 import type { BotShareFlag } from './bot-package'
-import { withoutUnsafeText } from './bot-text-scan'
+import { scanBotText, withoutUnsafeText } from './bot-text-scan'
+import type { CopyTranslate } from '../../i18n/english-translate'
 
 /** A flag placed: the share page part that shows it, the file on that page, and where it lives in
  *  the bot home (null for text kept in bot.json, which has no file to open). */
@@ -14,7 +15,6 @@ export type BotShareFlagSpot = {
 }
 
 type Named = readonly { name: string }[]
-export type Words = (key: string, english: string) => string
 
 /** What placing a flag reads of a candidate. */
 export type BotShareFlagSource = {
@@ -25,6 +25,7 @@ export type BotShareFlagSource = {
   available: { skills: readonly { name: string; homePath: string | null }[] }
 }
 
+const NOTE = 'bot.json#setupNote'
 const MANIFEST_FIELD = /^bot\.json#(schedules|eventSuggestions|tools)\.(\d+)\./
 
 function manifestSpot(
@@ -91,9 +92,9 @@ function placeFlag(flag: BotShareFlag, candidate: BotShareFlagSource): BotShareF
 export function botShareFlagSpot(
   flag: BotShareFlag,
   candidate: BotShareFlagSource,
-  t: Words
+  t: CopyTranslate
 ): BotShareFlagSpot {
-  if (flag.where === 'bot.json#setupNote') {
+  if (flag.where === NOTE) {
     const where = t('bots.share.setupNote', 'Setup note')
     return { flag, part: 'note', where, file: 'setupNote', homePath: null }
   }
@@ -101,17 +102,15 @@ export function botShareFlagSpot(
   return candidate.rewritten?.includes(flag.where) ? { ...spot, homePath: null } : spot
 }
 
-/** Whether the note on screen isn't the one the candidate was checked with; publishing checks it. */
-export function noteChanged(note: string, { bot }: { bot: { setupNote?: string } }): boolean {
-  return note.trim().replace(/[^\n\t]+/g, withoutUnsafeText) !== (bot.setupNote ?? '')
-}
-
-/** A candidate's flags, placed; a note changed since its check has none until publishing checks it. */
+/** The candidate's flags, placed, with the note read as it is on screen; publishing checks it again. */
 export function candidateFlagSpots(
-  candidate: BotShareFlagSource & { flags: readonly BotShareFlag[]; bot: { setupNote?: string } },
+  candidate: BotShareFlagSource & { flags: readonly BotShareFlag[] },
   note: string,
-  t: Words
+  t: CopyTranslate
 ): BotShareFlagSpot[] {
-  const spots = candidate.flags.map((flag) => botShareFlagSpot(flag, candidate, t))
-  return noteChanged(note, candidate) ? spots.filter((spot) => spot.part !== 'note') : spots
+  const typed = scanBotText(note.replace(/[^\n\t]+/g, withoutUnsafeText))
+  return candidate.flags
+    .filter((flag) => flag.where !== NOTE)
+    .concat(typed.map((flag) => ({ where: NOTE, ...flag })))
+    .map((flag) => botShareFlagSpot(flag, candidate, t))
 }
