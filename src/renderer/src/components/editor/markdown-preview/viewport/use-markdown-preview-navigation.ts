@@ -17,10 +17,12 @@ import type {
 export type PreviewReveal = { index: number } & (
   | { kind: 'anchor'; id: string }
   | { kind: 'source'; line: number }
+  | { kind: 'annotation' }
 )
 export type VirtualMarkdownPreviewNavigation = {
   anchor: (id: string) => boolean
   sourceLine: (line: number) => boolean
+  annotation: (index: number) => void
   search: () => void
 }
 export function useMarkdownPreviewNavigation({
@@ -83,6 +85,11 @@ export function useMarkdownPreviewNavigation({
         setAnchor({ kind: 'anchor', id, index })
         return true
       },
+      annotation: (index) => {
+        rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
+        virtualizer.scrollToIndex(index, { align: 'auto' })
+        setAnchor({ kind: 'annotation', index })
+      },
       sourceLine: (line) => {
         const index = document.blocks.findIndex(
           (block) =>
@@ -120,19 +127,33 @@ export function useMarkdownPreviewNavigation({
       return
     }
     const target =
-      (anchor.kind === 'anchor'
-        ? [...block.querySelectorAll<HTMLElement>('[id]')].find((node) => node.id === anchor.id)
-        : [...block.querySelectorAll<HTMLElement>('[data-source-line][data-source-end-line]')].find(
-            (node) =>
-              Number(node.dataset.sourceLine) <= anchor.line &&
-              Number(node.dataset.sourceEndLine) >= anchor.line
-          )) ?? block
+      anchor.kind === 'annotation'
+        ? block.querySelector<HTMLElement>('[data-annotation-focused]')
+        : ((anchor.kind === 'anchor'
+            ? [...block.querySelectorAll<HTMLElement>('[id]')].find((node) => node.id === anchor.id)
+            : [
+                ...block.querySelectorAll<HTMLElement>('[data-source-line][data-source-end-line]')
+              ].find(
+                (node) =>
+                  Number(node.dataset.sourceLine) <= anchor.line &&
+                  Number(node.dataset.sourceEndLine) >= anchor.line
+              )) ?? block)
+    if (
+      !target ||
+      (anchor.kind === 'annotation' && container !== container.ownerDocument.activeElement)
+    ) {
+      completedAnchor.current = anchor
+      return
+    }
     revealMarkdownNavigationDetails(target)
     const top = Math.min(
       getMarkdownPreviewAnchorScrollTop(
         container,
         target,
-        anchor.kind === 'source' ? 'center' : 'start'
+        anchor.kind === 'source' ||
+          (anchor.kind === 'annotation' && target.offsetHeight < container.clientHeight)
+          ? 'center'
+          : 'start'
       ),
       Math.max(0, container.scrollHeight - container.clientHeight)
     )
@@ -141,7 +162,9 @@ export function useMarkdownPreviewNavigation({
       return
     }
     container.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
-    target.focus({ preventScroll: true })
+    if (anchor.kind !== 'annotation') {
+      target.focus({ preventScroll: true })
+    }
     completedAnchor.current = anchor
   }, [
     anchor,

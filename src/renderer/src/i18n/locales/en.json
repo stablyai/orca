@@ -1115,6 +1115,7 @@
       "preparing": "Preparing preview…",
       "searching": "Searching…",
       "searchFailed": "Search could not finish. Try again.",
+      "blockChanged": "Block changed. Copy your draft before closing.",
       "refreshFailed": "Preview update failed. Showing the previous version; open source view for current content."
     },
     "fileLoad": {
