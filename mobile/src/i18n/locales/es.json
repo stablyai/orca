@@ -309,6 +309,8 @@
       "predictiveEchoAlwaysDetail": "Predice la escritura una vez que el prompt confirma el eco.",
       "predictiveEchoStyleUnderline": "Subrayado",
       "predictiveEchoStyleDim": "Atenuado",
+      "dimFileSizes": "Atenuar tamaños de archivo",
+      "dimFileSizesFooter": "Atenúa tamaños como 1.4K al final de los listados de archivos. El texto copiado no cambia.",
       "predictiveEchoStyleNone": "Ninguno",
       "typingHeading": "Escritura",
       "predictiveEchoFooter": "Muestra lo escrito sin esperar al host.",

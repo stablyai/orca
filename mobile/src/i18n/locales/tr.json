@@ -245,6 +245,8 @@
       "predictiveEchoAlwaysDetail": "İstem yankıyı onayladıktan sonra yazmayı tahmin edin.",
       "predictiveEchoStyleUnderline": "Altı çizili",
       "predictiveEchoStyleDim": "Soluk",
+      "dimFileSizes": "Dosya boyutlarını soluklaştır",
+      "dimFileSizesFooter": "Dosya listelerinin sonundaki 1.4K gibi boyutları soluklaştırır. Kopyalanan metin değişmez.",
       "predictiveEchoStyleNone": "Yok",
       "typingHeading": "Yazma",
       "predictiveEchoFooter": "Ana makinenin yanıtını beklemeden gösterir.",

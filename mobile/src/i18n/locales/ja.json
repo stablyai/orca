@@ -302,6 +302,8 @@
       "predictiveEchoAlwaysDetail": "プロンプトでエコーが確認できたら入力を予測表示します。",
       "predictiveEchoStyleUnderline": "下線",
       "predictiveEchoStyleDim": "薄く表示",
+      "dimFileSizes": "ファイルサイズを薄く表示",
+      "dimFileSizesFooter": "ファイル一覧の末尾にある 1.4K などのサイズを薄く表示します。コピーされるテキストは変わりません。",
       "predictiveEchoStyleNone": "なし",
       "typingHeading": "入力",
       "predictiveEchoFooter": "ホストの応答前に入力内容を表示します。",

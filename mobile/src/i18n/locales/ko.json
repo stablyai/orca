@@ -302,6 +302,8 @@
       "predictiveEchoAlwaysDetail": "프롬프트에서 에코가 확인되면 입력을 예측합니다.",
       "predictiveEchoStyleUnderline": "밑줄",
       "predictiveEchoStyleDim": "흐리게",
+      "dimFileSizes": "파일 크기 흐리게 표시",
+      "dimFileSizesFooter": "파일 목록 끝에 나오는 1.4K 같은 크기를 흐리게 표시합니다. 복사되는 텍스트는 그대로입니다.",
       "predictiveEchoStyleNone": "없음",
       "typingHeading": "입력",
       "predictiveEchoFooter": "호스트 응답 전에 입력을 표시합니다.",

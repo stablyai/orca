@@ -309,6 +309,8 @@
       "predictiveEchoAlwaysDetail": "Prevê a digitação assim que o prompt confirmar o eco.",
       "predictiveEchoStyleUnderline": "Sublinhado",
       "predictiveEchoStyleDim": "Esmaecido",
+      "dimFileSizes": "Esmaecer tamanhos de arquivo",
+      "dimFileSizesFooter": "Esmaece tamanhos como 1.4K no fim das listagens de arquivos. O texto copiado não muda.",
       "predictiveEchoStyleNone": "Nenhum",
       "typingHeading": "Digitação",
       "predictiveEchoFooter": "Mostra a digitação sem esperar pelo host.",

@@ -309,6 +309,8 @@
       "predictiveEchoAlwaysDetail": "Prédit la saisie dès que l’invite confirme l’écho.",
       "predictiveEchoStyleUnderline": "Souligné",
       "predictiveEchoStyleDim": "Atténué",
+      "dimFileSizes": "Estomper les tailles de fichier",
+      "dimFileSizesFooter": "Estompe les tailles comme 1.4K à la fin des listes de fichiers. Le texte copié reste inchangé.",
       "predictiveEchoStyleNone": "Aucun",
       "typingHeading": "Saisie",
       "predictiveEchoFooter": "Affiche la saisie sans attendre l’hôte.",

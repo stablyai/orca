@@ -302,6 +302,8 @@
       "predictiveEchoAlwaysDetail": "Eingaben voraussagen, sobald der Prompt Echo bestätigt.",
       "predictiveEchoStyleUnderline": "Unterstrichen",
       "predictiveEchoStyleDim": "Abgedunkelt",
+      "dimFileSizes": "Dateigrößen abblenden",
+      "dimFileSizesFooter": "Blendet Größen wie 1.4K am Ende von Dateilisten ab. Kopierter Text bleibt unverändert.",
       "predictiveEchoStyleNone": "Keine",
       "typingHeading": "Eingabe",
       "predictiveEchoFooter": "Zeigt Eingaben vor der Hostantwort.",

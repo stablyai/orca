@@ -7,6 +7,7 @@ import { emitModesIfChanged } from '../engine/mode-mirroring'
 import { reflow } from '../viewport/reflow'
 import { resumeTerminalDataReplyAuthority } from '../engine/query-reply'
 import { applyChromeColors, repositionOverlay } from '../selection/selection-overlay'
+import { scheduleSizeDimRefresh, setDimDirListingSizes } from '../dir-listing-size-dim'
 import { cancelSelect } from '../selection/selection-mode'
 import { applyTerminalTheme } from '../engine/terminal-theme'
 import { applyTerminalHostSettings } from '../engine/terminal-host-settings'
@@ -31,6 +32,7 @@ export type TerminalHostMessage = {
   terminalTheme?: Parameters<typeof applyTerminalTheme>[1]
   fontScale?: number
   fontStyle?: unknown
+  enabled?: boolean
   // Native hosts only: the picked bundled face, which a WebView without an asset server cannot fetch.
   fontFaceCss?: unknown
   preserveScroll?: boolean
@@ -170,6 +172,10 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
   } else if (msg.type === 'set-theme') {
     resetDocumentPredictiveEcho(scope)
     applyTerminalTheme(scope, msg.terminalTheme)
+    // The dim is painted in the theme's background.
+    scheduleSizeDimRefresh(scope)
+  } else if (msg.type === 'set-dim-dir-listing-sizes') {
+    setDimDirListingSizes(scope, msg.enabled === true)
   } else if (msg.type === 'set-predictive-echo') {
     applyDocumentPredictiveEchoSettings(scope, msg.mode, msg.style)
   } else if (msg.type === 'predictive-input') {

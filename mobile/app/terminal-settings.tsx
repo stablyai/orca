@@ -10,6 +10,7 @@ import { MachineGlyph } from '../src/home/MobileHomeDesktopRow'
 import { useFocusedSettingsHostClients } from '../src/settings/settings-host-client-connections'
 import type { RpcClient } from '../src/transport/rpc/rpc-client-contract'
 import { LIST_LEADING_INSET, ListRow } from '../src/components/list/ListGroup'
+import { MobileSwitch } from '../src/components/controls/MobileSwitch'
 import { PickerModal, type PickerOption } from '../src/components/sheets/PickerModal'
 import {
   readTerminalAutoRestoreFitMs,
@@ -17,6 +18,7 @@ import {
   setTerminalAutoRestoreFitMsForHost
 } from '../src/terminal/viewport/terminal-auto-restore-fit-state'
 import { useTerminalFontSettings } from '../src/terminal/preferences/use-terminal-font-settings'
+import { useTerminalDirListingSizeDim } from '../src/terminal/preferences/use-terminal-dir-listing-size-dim'
 import { useTerminalPredictiveEchoSettings } from '../src/terminal/preferences/use-terminal-predictive-echo-settings'
 import { useTerminalPredictiveEchoSettingsUi } from '../src/terminal/preferences/settings/TerminalPredictiveEchoSettingsSection'
 import {
@@ -140,6 +142,7 @@ export default function TerminalSettingsScreen() {
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
 
   const fontSettings = useTerminalFontSettings()
+  const sizeDim = useTerminalDirListingSizeDim()
   const predictiveEchoSettings = useTerminalPredictiveEchoSettings()
   const predictiveEchoUi = useTerminalPredictiveEchoSettingsUi(predictiveEchoSettings)
   const fontValue = `${terminalFontLabel(fontSettings.fontStyle.font, t)}, ${terminalPointsLabel(
@@ -233,6 +236,25 @@ export default function TerminalSettingsScreen() {
       </SettingsSection>
 
       {predictiveEchoUi.section}
+
+      <SettingsSection
+        footer={t(
+          'app.terminalSettings.dimFileSizesFooter',
+          'Fades sizes like 1.4K at the end of file listings. Copied text is unchanged.'
+        )}
+      >
+        <ListRow
+          key="dim-file-sizes"
+          title={t('app.terminalSettings.dimFileSizes', 'Dim file sizes')}
+          accessory={
+            <MobileSwitch
+              accessibilityLabel={t('app.terminalSettings.dimFileSizes', 'Dim file sizes')}
+              value={sizeDim.dimmed}
+              onValueChange={sizeDim.setDimmed}
+            />
+          }
+        />
+      </SettingsSection>
 
       <SettingsSection
         title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}

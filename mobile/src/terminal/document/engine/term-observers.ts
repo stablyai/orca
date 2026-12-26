@@ -1,4 +1,5 @@
 import { afterWritesDrained, disposeTermObservers } from './write-queue'
+import { scheduleSizeDimRefresh } from '../dir-listing-size-dim'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { paintBottomRowBackdrop } from '../viewport/bottom-row-backdrop'
 import { reportScrolledUp, updateScrollIndicator } from '../viewport/viewport-transform'
@@ -121,6 +122,7 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
     scope.termObserverDisposables.push(
       scope.term.onScroll!(function () {
         scheduleObserverVisualSync(scope, true, true)
+        scheduleSizeDimRefresh(scope)
         handleDocumentPredictiveScroll(scope)
       })
     )
@@ -135,6 +137,7 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
           reportScrolledUp(scope)
           scheduleKeyboardAvoidanceMetrics(scope)
           scheduleObserverVisualSync(scope, false, true)
+          scheduleSizeDimRefresh(scope)
           reconcileDocumentPredictiveEcho(scope)
         })
       )
