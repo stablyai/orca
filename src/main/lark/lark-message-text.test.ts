@@ -130,6 +130,25 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     ).toBe('Hello @Maya from Card 2.0')
   })
 
+  it('keeps table cells under their displayed columns when a card omits a value', () => {
+    const table = {
+      tag: 'table',
+      columns: [
+        { name: 'model', display_name: 'Model', data_type: 'text' },
+        { name: 'score', display_name: 'Score', data_type: 'number' },
+        { name: 'status', display_name: 'Status', data_type: 'options' }
+      ],
+      rows: [
+        { score: 0, model: 'Alpha', status: [{ text: 'Retry', color: 'red' }], extra: 'hidden' },
+        { model: 'Beta | 99', status: 'Pending' }
+      ]
+    }
+    const bodyContent = JSON.stringify({ schema: '2.0', body: { elements: [table] } })
+    expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent })).toBe(
+      'Model | Score | Status\nAlpha | 0 | Retry\nBeta \\| 99 |  | Pending'
+    )
+  })
+
   it('keeps the address a link hides in a card Lark returns in its normal form, once', () => {
     const bodyContent = JSON.stringify({
       title: 'Release',
