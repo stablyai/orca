@@ -124,6 +124,8 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
   draggedIds: readonly string[]
   dropIndex: number
   now: number
+  /** False in a sort other than Manual, where the saved ranks do not describe the shown order. */
+  shownOrderIsSaved: boolean
   rankByWorktreeId?: ReadonlyMap<string, number>
   allWorktreeIds: readonly string[]
 }): {
@@ -176,6 +178,7 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
 function buildOverlappingGroupUpdates(args: {
   groups: readonly WorktreeDragGroup[]
   now: number
+  shownOrderIsSaved: boolean
   rankByWorktreeId?: ReadonlyMap<string, number>
   allWorktreeIds: readonly string[]
   reorderedSourceIds: readonly string[]
@@ -184,13 +187,10 @@ function buildOverlappingGroupUpdates(args: {
   orderedIds: string[]
   updates: Map<string, WorktreeManualOrderUpdate>
 } {
-  const { reorderedSourceIds, rankByWorktreeId } = args
+  const { reorderedSourceIds } = args
+  const rankByWorktreeId = args.shownOrderIsSaved ? args.rankByWorktreeId : undefined
   const moved = new Set(args.movedIds)
-  // Pinned is listed first, so the last copy of a card is the one in its own group.
-  const visibleIds = [
-    ...new Set(args.groups.flatMap((group) => group.worktreeIds).toReversed())
-  ].toReversed()
-  const shownIds = visibleIds.filter((id) => !moved.has(id))
+  const shownIds = mergeOverlappingGroups(args.groups).filter((id) => !moved.has(id))
   const firstMovedIndex = reorderedSourceIds.findIndex((id) => moved.has(id))
   const beforeId = reorderedSourceIds[firstMovedIndex - 1]
   const afterId = reorderedSourceIds.find((id, index) => index > firstMovedIndex && !moved.has(id))
@@ -199,15 +199,12 @@ function buildOverlappingGroupUpdates(args: {
     beforeId === undefined ? shownIds.indexOf(afterId!) : shownIds.indexOf(beforeId) + 1,
     reorderedSourceIds.filter((id) => moved.has(id))
   )
+  // A nested card sits under its parent in its own group but anywhere in Pinned; the dropped order wins.
   const orderedIds = mergeVisibleOrderIntoKnownOrder(shownIds, reorderedSourceIds)
-  const lowerId =
-    beforeId !== undefined && afterId === undefined
-      ? findNextLowerRankedId(rankByWorktreeId, beforeId, moved)
-      : undefined
   return {
     orderedIds,
     updates: buildSparseManualOrderUpdates({
-      orderedIds: lowerId === undefined ? reorderedSourceIds : [...reorderedSourceIds, lowerId],
+      orderedIds: boundOpenEnd(reorderedSourceIds, moved, rankByWorktreeId),
       movedIds: args.movedIds,
       rankByWorktreeId,
       allWorktreeIds: args.allWorktreeIds,
@@ -217,23 +214,62 @@ function buildOverlappingGroupUpdates(args: {
   }
 }
 
-/** Bounds a drop at the end of a group, so the cards do not fall past unrelated cards in their other group. */
-function findNextLowerRankedId(
+/** One order that keeps every group's own order: a pinned card first pulls in the cards above it in its own group. */
+function mergeOverlappingGroups(groups: readonly WorktreeDragGroup[]): string[] {
+  // Pinned is listed first, so the last group that lists a card is its own.
+  const ownGroupById = new Map(
+    groups.flatMap((group) => group.worktreeIds.map((id) => [id, group] as const))
+  )
+  const nextIndexByGroup = new Map<WorktreeDragGroup, number>()
+  const merged = new Set<string>()
+  for (const [id, group] of ownGroupById) {
+    let index = nextIndexByGroup.get(group) ?? 0
+    while (!merged.has(id)) {
+      merged.add(group.worktreeIds[index++]!)
+    }
+    nextIndexByGroup.set(group, index)
+  }
+  return [...merged]
+}
+
+/** Bounds a first or last drop by the nearest ranked card, so it does not jump past cards of other groups. */
+function boundOpenEnd(
+  ids: readonly string[],
+  moved: ReadonlySet<string>,
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined
+): readonly string[] {
+  const movedFirst = moved.has(ids[0]!)
+  if (movedFirst === moved.has(ids.at(-1)!)) {
+    return ids
+  }
+  const isUnmoved = (id: string): boolean => !moved.has(id)
+  const boundId = movedFirst
+    ? findNextRankedId(rankByWorktreeId, ids.find(isUnmoved)!, 1, moved)
+    : findNextRankedId(rankByWorktreeId, ids.findLast(isUnmoved)!, -1, moved)
+  if (boundId === undefined) {
+    return ids
+  }
+  return movedFirst ? [boundId, ...ids] : [...ids, boundId]
+}
+
+function findNextRankedId(
   rankByWorktreeId: ReadonlyMap<string, number> | undefined,
-  beforeId: string,
+  neighborId: string,
+  direction: 1 | -1,
   moved: ReadonlySet<string>
 ): string | undefined {
-  // A denser gap would force a full reindex.
-  const ceiling = (rankByWorktreeId?.get(beforeId) ?? Number.NaN) - moved.size
-  let lowerId: string | undefined
-  let lowerRank = Number.NEGATIVE_INFINITY
+  const neighborRank = rankByWorktreeId?.get(neighborId) ?? Number.NaN
+  let nextId: string | undefined
+  let nextDistance = Number.POSITIVE_INFINITY
   for (const [id, rank] of rankByWorktreeId ?? []) {
-    if (!moved.has(id) && rank < ceiling && rank > lowerRank) {
-      lowerId = id
-      lowerRank = rank
+    const distance = (rank - neighborRank) * direction
+    // A denser gap would force a full reindex.
+    if (!moved.has(id) && distance > moved.size && distance < nextDistance) {
+      nextId = id
+      nextDistance = distance
     }
   }
-  return lowerId
+  return nextId
 }
 
 export function buildManualOrderUpdatesForGroupDrop(args: {
@@ -316,7 +352,9 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
     changed,
     orderedIds,
     updates: buildSparseManualOrderUpdates({
-      orderedIds,
+      orderedIds: overlapping
+        ? boundOpenEnd(orderedIds, draggedSet, args.rankByWorktreeId)
+        : orderedIds,
       movedIds: orderedDraggedIds,
       rankByWorktreeId: args.rankByWorktreeId,
       allWorktreeIds: args.allWorktreeIds,

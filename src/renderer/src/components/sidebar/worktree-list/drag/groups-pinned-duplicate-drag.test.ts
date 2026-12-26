@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
+import { PINNED_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getWorktreeDragGroupKeys, getWorktreeDragGroups } from './groups'
 import { getWorktreeDragUnitGroups } from './worktree-drag-units'
@@ -48,6 +48,7 @@ function reorder(args: {
     draggedIds: args.dragged,
     dropIndex: args.dropIndex,
     now: 100_000,
+    shownOrderIsSaved: true,
     rankByWorktreeId: new Map(Object.entries(ranks)),
     allWorktreeIds: args.all ?? Object.keys(ranks)
   })
@@ -151,6 +152,50 @@ describe('reordering while a pinned card is listed twice', () => {
         all: ['a', 'x', 'b']
       }).order
     ).toBe('x b a')
+  })
+
+  it('keeps every project in order when a first pinned drag rewrites every rank', () => {
+    expect(
+      reorder({
+        groups: { ...threeProjects.groups, [PINNED_GROUP_KEY]: ['b1', 'a1', 'c1'] },
+        source: PINNED_GROUP_KEY,
+        dragged: ['c1'],
+        dropIndex: 0,
+        all: ['b1', 'a1', 'a2', 'b2', 'c1', 'c2']
+      }).order
+    ).toBe('c1 b1 a1 a2 b2 c2')
+  })
+
+  it('saves the dropped Pinned order when its project nests a card under its parent', () => {
+    expect(
+      reorder({
+        groups: {
+          [PINNED_GROUP_KEY]: ['x', 'child', 'y'],
+          [REPO_KEY]: ['parent', 'child', 'x', 'y']
+        },
+        source: PINNED_GROUP_KEY,
+        dragged: ['y'],
+        dropIndex: 1,
+        all: ['parent', 'x', 'child', 'y']
+      }).order
+    ).toBe('parent x y child')
+  })
+
+  it('keeps a card dropped first in its project below the pinned cards above it', () => {
+    expect(
+      reorder({
+        groups: {
+          [PINNED_GROUP_KEY]: ['a1', 'b1', 'b2'],
+          'repo:a': ['a1', 'a2'],
+          'repo:b': ['b1', 'b2'],
+          'repo:c': ['c1']
+        },
+        source: 'repo:b',
+        dragged: ['b2'],
+        dropIndex: 0,
+        ranks: { a1: 6000, a2: 4500, b1: 4000, b2: 3000, c1: 2000 }
+      })
+    ).toEqual({ order: 'a1 a2 b2 b1 c1', written: ['b2'] })
   })
 
   it('moves only the source group cards of a selection that spans groups', () => {

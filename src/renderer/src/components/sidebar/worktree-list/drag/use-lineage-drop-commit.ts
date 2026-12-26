@@ -33,8 +33,8 @@ import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/w
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getDropFolderParentsInState } from '../../workspace-actions/parenting/use-eligible-folder-parents'
 import { folderRenderedInSourceSection, getDragGroupSectionKey } from './groups'
-import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { isFolderLaneSectionKey } from '#shared/sidebar-list/folders/folder-workspace-occurrences'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 
 export function useWorktreeLineageDropCommit(args: {
   repoMap: Map<string, Repo>
