@@ -12,6 +12,10 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
     name: 'browser.tabCreate',
     ...notShared('workspace'),
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'clientPlacement' }
+    },
     params: BrowserTabCreateParams,
     handler: async (params, { runtime, caller, pairedDeviceId, clientKind, signal, callerScope }) =>
       runtime.browserTabCreate(params, {
@@ -25,6 +29,7 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
     name: 'browser.openUrl',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BrowserOpenUrlParams,
     handler: async (params, { runtime, signal }) =>
       runtime.browserOpenUrlOnClient(params, { signal })
@@ -32,6 +37,7 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
     name: 'browser.tabClose',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: TabClose,
     handler: async (params, { runtime }) => {
       const closed = await runtime.browserTabClose(params)

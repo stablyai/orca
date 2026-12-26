@@ -35,6 +35,8 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
   caption: string | null
   /** Set on the switch that only this chat's background commands hold. */
   stopCommands?: { consent: object; request: () => Promise<boolean> }
+  /** Waits for the chat's account, so no Send reaches the agent until that is settled. */
+  stuck?: true
 }
 
 function queuedMessageCardCaption(

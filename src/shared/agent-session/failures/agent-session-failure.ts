@@ -18,6 +18,7 @@ import {
   readAgentSessionRequestTimeout,
   type AgentSessionRequestTimeout
 } from './agent-session-request-timeout'
+import { wslOfflineField, type AgentSessionWslOfflineField } from './agent-session-wsl-offline'
 import { readFailedMcpServer } from './agent-session-mcp-server-failure'
 import { STATUS_ROW_ONLY_FAILURE_KINDS } from './agent-session-status-row-failure-kinds'
 import { structuralValuesEqualIgnoringUndefined } from '../../collections/structural-value-equality'
@@ -179,7 +180,7 @@ export type AgentSessionProviderRetry = {
 export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
   'antigravity-prediction-permission-denied'
 
-export type AgentSessionFailureFact = {
+export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   kind: AgentSessionFailureKind
   account?: AgentSessionAccountKind
   keptAccount?: 'removed' | 'signed_out' | 'cannot_check'
@@ -258,6 +259,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.retry ? { retry: extra.retry } : {}),
     ...(usageLimit ? { usageLimit } : {}),
     ...(extra.argumentProblem ? { argumentProblem: extra.argumentProblem } : {}),
+    ...wslOfflineField(extra),
     ...(extra.neverReachedAgent ? { neverReachedAgent: true as const } : {}),
     ...(extra.startFinal ? { startFinal: true as const } : {}),
     ...(extra.backgroundStop ? { backgroundStop: extra.backgroundStop } : {}),
@@ -310,6 +312,15 @@ function positiveInteger(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
 }
 
+/** Whether a message came back only because of the account its chat would run on: `kept` when the
+ *  chat's own is gone or signed out, `account` for the one a start was tried on, else false. */
+export function waitsForChatAccount(value: unknown): 'kept' | 'account' | false {
+  const failure = readAgentSessionFailureFact(value)
+  return failure?.keptAccount === 'removed' || failure?.keptAccount === 'signed_out'
+    ? 'kept'
+    : failure?.kind === 'notSignedIn' && 'account'
+}
+
 /** Return undefined for unplaceable/newer facts so readers use their no-fact fallback. */
 export function readAgentSessionFailureFact(value: unknown): AgentSessionFailureFact | undefined {
   if (!isPlainRecord(value) || !isAgentSessionFailureKind(value.kind)) {
@@ -330,6 +341,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     retry: readProviderRetry(value.retry),
     usageLimit: value.usageLimit,
     argumentProblem: readAgentSessionArgumentProblem(value.argumentProblem),
+    ...wslOfflineField(value),
     ...(value.neverReachedAgent === true ? { neverReachedAgent: true as const } : {}),
     ...(value.startFinal === true ? { startFinal: true as const } : {}),
     ...(value.backgroundStop === 'task' || value.backgroundStop === 'all'

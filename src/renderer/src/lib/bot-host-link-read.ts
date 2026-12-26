@@ -5,6 +5,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { createListenerSet } from '../../../shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** One bots.list read: its place in send order, and the host's coming-back it was sent in. */
 export type BotHostLinkReadTicket = { sent: number; generation: number }
@@ -85,8 +86,6 @@ export function useBotHostLinkReadFailed(hostId: ExecutionHostId | null): boolea
     () => hostId !== null && reads.get(hostId)?.ok === false
   )
 }
-
-const subscribeToNothing = (): (() => void) => () => {}
 
 /** Whether the host's last read was sent after `mark` (botHostLinkReadMark) and landed. */
 export function botHostLinkReadSince(hostId: ExecutionHostId, mark: number): boolean {
