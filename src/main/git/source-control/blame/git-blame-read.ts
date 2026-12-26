@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
 import { parseGitBlameIncremental } from '../../../../shared/git/blame/git-blame-incremental-parser'
@@ -17,12 +17,39 @@ import { readTrackedLetterCase } from '../tracked-letter-case'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { readStampWithinDeadline, type StampProbes } from '../input-stamps/deadline-bounded-stamp'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
 // Reuse requires both the committed baseline and the current ignored-revision inputs.
 const blameCache = new GitBlameResultCache()
 const blameReadDedupe = new InFlightPromiseDedupe<GitBlameResult>(180_000)
+const shallowProbes: StampProbes<string> = new Map()
+const MAX_SHALLOW_BYTES = 1024 * 1024
+
+// Deepening can replace one boundary OID with another in the same timestamp bucket.
+async function readShallowBoundary(
+  commonDir: string,
+  options: GitRuntimeOptions
+): Promise<string | null> {
+  const hostDir = resolveWorktreeHostPath(commonDir, options)
+  if (!hostDir || process.env.GIT_SHALLOW_FILE) {
+    return null
+  }
+  const file = windowsFsPath(join(hostDir, 'shallow'))
+  return readStampWithinDeadline(shallowProbes, file, async () => {
+    try {
+      const { buffer } = await readNodeFileWithinLimit(file, MAX_SHALLOW_BYTES, {
+        regularFileOnly: true
+      })
+      return createHash('sha256').update(buffer).digest('hex')
+    } catch {
+      return null
+    }
+  })
+}
 
 /**
  * Blame `filePath` as committed at HEAD. Git runs from the file's own directory so it finds the
@@ -39,17 +66,22 @@ export async function getBlame(
   if (!head) {
     return UNAVAILABLE
   }
-  // Unshallowing keeps HEAD but changes blame, so shallowness is part of the baseline identity.
-  const committedBaseline = head.shallow ? `${head.oid}+shallow` : head.oid
-  const ignoreOptions = {
+  const inputOptions = {
     ...options,
     wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
   }
-  const repoRoot = resolveWorktreeHostPath(head.root, ignoreOptions)
-  const readIgnoreIdentity = async (): Promise<string | null> =>
-    repoRoot ? readBlameIgnoreRevisionsIdentity(repoRoot, ignoreOptions) : null
-  const ignoreIdentity = await readIgnoreIdentity()
-  // Inputs this host cannot see leave reuse to the commit alone, apart from verified results.
+  const repoRoot = resolveWorktreeHostPath(head.root, inputOptions)
+  const readInputs = () =>
+    Promise.all([
+      repoRoot ? readBlameIgnoreRevisionsIdentity(repoRoot, inputOptions) : null,
+      head.shallow ? readShallowBoundary(head.commonDir, inputOptions) : ''
+    ])
+  const [ignoreIdentity, boundary] = await readInputs()
+  // Never share a token or in-flight read for an unverifiable shallow history.
+  const committedBaseline = head.shallow
+    ? `${head.oid}+shallow:${boundary ?? randomUUID()}`
+    : head.oid
+  // Keep unverified ignore settings distinct from verified results.
   const baseline =
     ignoreIdentity === null
       ? `${committedBaseline}+unverified`
@@ -69,13 +101,15 @@ export async function getBlame(
       readBlame(cwd, name, path, head.oid, options, ignoreIdentity === '')
     let result = await read(fileDir, fileName, repoPath)
     if (result.kind === 'untracked' && repoRoot) {
-      const trackedPath = await readTrackedLetterCase(repoRoot, repoPath, ignoreOptions)
+      const trackedPath = await readTrackedLetterCase(repoRoot, repoPath, inputOptions)
       if (trackedPath !== null) {
         // From the root: this folder's own spelling would prefix the name with the other case.
         result = await read(repoRoot, trackedPath, trackedPath)
       }
     }
-    const reusable = (await readIgnoreIdentity()) === ignoreIdentity
+    const [nextIgnoreIdentity, nextBoundary] = await readInputs()
+    const reusable =
+      boundary !== null && boundary === nextBoundary && ignoreIdentity === nextIgnoreIdentity
     if (result.kind === 'ready') {
       // The renderer also compares ready tokens, so a result whose inputs changed must never match.
       result.headOid = reusable ? baseline : `${committedBaseline}+unstable:${randomUUID()}`
