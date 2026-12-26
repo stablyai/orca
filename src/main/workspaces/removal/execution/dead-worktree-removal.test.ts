@@ -1,7 +1,16 @@
 // Real Git: deleting dead/prunable worktrees whose directory still exists on disk without `.git`.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, symlink, unlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rmdir,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -202,6 +211,33 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       branchDeleteOutcome: 'deleted'
     })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('never delete\n')
+  })
+
+  it('deletes a gone worktree whose row the scan already dropped, unless its drive may be unplugged', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const drivePath = join(scratchDir, 'drive')
+    const worktreePath = join(drivePath, 'gone')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/gone'], repoPath)
+    await git(['worktree', 'remove', worktreePath], repoPath)
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    const purges: string[] = []
+    const remove = (): ReturnType<typeof executeWorktreeRemoval> =>
+      executeWorktreeRemoval(
+        createTestContext(repo, () => purges.push('purged')),
+        { worktreeId: `repo::${worktreePath}` },
+        repo,
+        'repo',
+        worktreePath,
+        'local'
+      )
+
+    await expect(remove()).resolves.toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
+    expect(purges).toEqual(['purged'])
+
+    await rmdir(drivePath)
+    await expect(remove()).rejects.toThrow('its directory is already gone')
+    expect(purges).toEqual(['purged'])
   })
 
   it('refuses archiving a dead worktree whose .git link is missing', async () => {
