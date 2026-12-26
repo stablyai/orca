@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Ellipsis, Plus, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { SettingsBadge } from '@/components/settings/form-controls/SettingsFormControls'
 import { Button } from '@/components/ui/button'
 import {
