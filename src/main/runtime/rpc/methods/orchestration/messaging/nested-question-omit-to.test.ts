@@ -446,6 +446,65 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     ).not.toContain('Need item clarification')
   })
 
+  it('does not reject a nested omitted question when the parent settles during an unmatched --item check', async () => {
+    itemsStore = BotItemsStore.open(':memory:')
+    const { uid } = itemsStore.add(
+      {
+        ownerBotId: 'bot_target',
+        chatId: SESSION_X,
+        source: { kind: 'home', title: null },
+        title: 'Other item',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: 'bot_target', chatId: SESSION_X }
+    )
+    const itemNumber = itemsStore.get(uid)!.number
+    const remote = memoryBotItemsRemote(itemsStore)
+    vi.spyOn(h.runtime.botItems, 'existingStore').mockResolvedValue(remote)
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    const baseItemsLinking = remote.itemsLinking
+    let settled = false
+    remote.itemsLinking = async (kind, refs, limit) => {
+      const linked = await baseItemsLinking(kind, refs, limit)
+      if (!settled) {
+        settled = true
+        resultOf(
+          await reportDone({
+            handle: parent.handle,
+            sessionId: SESSION_Y,
+            taskId: parent.taskId,
+            dispatchId: parent.dispatchId
+          })
+        )
+      }
+      return linked
+    }
+
+    const sendResponse = await sendDispatcher.dispatch(
+      orchestrationRequest(
+        'orchestration.send',
+        {
+          from: child.handle,
+          type: 'question',
+          subject: 'Need unmatched item clarification',
+          body: 'Need the coordinator to act.',
+          item: String(itemNumber)
+        },
+        { sessionId: SESSION_CHILD }
+      )
+    )
+
+    expect(settled).toBe(true)
+    expect(h.db.dispatches.getDispatchContextById(parent.dispatchId)?.status).toBe('completed')
+    const receipt = resultOf(sendResponse)
+    expect(sentToHandle(receipt)).toBe(`run:${runId}`)
+    expect(
+      h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
+    ).toContain('Need unmatched item clarification')
+  })
+
   it('does not reject a finished nested omitted question when the parent settles during send', async () => {
     const parent = setupRunningWorker(SESSION_Y, SESSION_X)
     const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)

@@ -10,10 +10,12 @@ import {
 import {
   assertFollowUpForItem,
   startWorkerFollowUp,
+  workingWorkerIsOnItem,
   type FollowUpContext,
   type WorkerFollowUpOutcome,
   type WorkerFollowUpPlan
 } from './worker-follow-up'
+import { currentImplicitReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { passHeldWorkerMail } from './settled-worker-follow-through'
 
 export type ResolvedDispatchSendTarget =
@@ -86,6 +88,95 @@ function deliverResolvedLocalDispatch(
     explicitRunId
   )
   return { kind: 'deliver', dispatchId: resolved.dispatchId, ...deliverable }
+}
+
+/** `--item` reads can throw after a live creator settled; omitted mail then belongs on the Run. */
+export async function alreadyOnItemForLocalSend(args: {
+  ctx: FollowUpContext
+  db: OrchestrationDb
+  addressedDispatchId: string
+  forItem: string | undefined
+  planFollowUp: (dispatchId: string) => WorkerFollowUpPlan | undefined
+  implicitRecipient: boolean
+  reporting: { creator_dispatch_id: string | null; run_id: string } | undefined
+  to: string
+}): Promise<{ alreadyOnItem: boolean; to: string }> {
+  let alreadyOnItem = false
+  let to = args.to
+  try {
+    alreadyOnItem =
+      args.forItem !== undefined &&
+      (await workingWorkerIsOnItem({
+        ctx: args.ctx,
+        db: args.db,
+        addressedDispatchId: args.addressedDispatchId,
+        forItem: args.forItem,
+        planFollowUp: args.planFollowUp
+      }))
+  } catch (error) {
+    to = currentImplicitReportMailbox(args.db, args.reporting, to, args.implicitRecipient)
+    if (!(
+      error instanceof OrchestrationError &&
+      error.code === 'invalid_argument' &&
+      args.implicitRecipient &&
+      args.reporting &&
+      to === `run:${args.reporting.run_id}`
+    )) {
+      throw error
+    }
+  }
+  return { alreadyOnItem, to }
+}
+
+export type LocalDispatchSendOutcome =
+  | LocalDispatchDelivery
+  | { kind: 'fallback-run'; to: string; runId: string }
+
+function finishLocalDispatchSend(
+  args: {
+    ctx: FollowUpContext
+    runtime: OrcaRuntimeService
+    db: OrchestrationDb
+    addressedDispatchId: string
+    from: string
+    params: { subject: string; body?: string; forQuestion?: string; run?: string }
+    forItem: string | undefined
+    planFollowUp: (dispatchId: string) => WorkerFollowUpPlan | undefined
+    sender: OrchestrationPartyIdentity
+    implicitRecipient: boolean
+    reporting: { creator_dispatch_id: string | null; run_id: string } | undefined
+  },
+  alreadyOnItem: boolean,
+  to: string
+): LocalDispatchSendOutcome | Promise<LocalDispatchSendOutcome> {
+  to = currentImplicitReportMailbox(args.db, args.reporting, to, args.implicitRecipient)
+  if (args.implicitRecipient && args.reporting && to === `run:${args.reporting.run_id}`) {
+    return { kind: 'fallback-run', to, runId: args.reporting.run_id }
+  }
+  return completeLocalDispatchSend({ ...args, alreadyOnItem })
+}
+
+/** Keeps the no-`--item` Dispatch send synchronous unless follow-up start returns a Promise. */
+export function deliverLocalDispatchSend(args: {
+  ctx: FollowUpContext
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  addressedDispatchId: string
+  from: string
+  params: { subject: string; body?: string; forQuestion?: string; run?: string }
+  forItem: string | undefined
+  planFollowUp: (dispatchId: string) => WorkerFollowUpPlan | undefined
+  sender: OrchestrationPartyIdentity
+  implicitRecipient: boolean
+  reporting: { creator_dispatch_id: string | null; run_id: string } | undefined
+  to: string
+}): LocalDispatchSendOutcome | Promise<LocalDispatchSendOutcome> {
+  if (args.forItem !== undefined) {
+    return alreadyOnItemForLocalSend(args).then(({ alreadyOnItem, to }) =>
+      finishLocalDispatchSend(args, alreadyOnItem, to)
+    )
+  }
+  return finishLocalDispatchSend(args, false, args.to)
 }
 
 /** Starts a finished worker follow-up or validates the live Dispatch mailbox after `--item` checks. */

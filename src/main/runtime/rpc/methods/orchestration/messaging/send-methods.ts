@@ -25,10 +25,10 @@ import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-tu
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
 import { withSendDispatchQuestion } from './send-question-link'
-import { completeLocalDispatchSend } from './send-dispatch-target'
+import { deliverLocalDispatchSend } from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
-import { assertFollowUpForItem, splitForItem, workingWorkerIsOnItem } from './worker-follow-up'
+import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
@@ -191,7 +191,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         if (addressedDispatchId && !federatedTarget) {
           // Immediate delivery is live-only: never resurrect a finished worker as a follow-up.
-          const targetArgs = {
+          const deliveredOrPromise = deliverLocalDispatchSend({
             ctx: context,
             runtime,
             db,
@@ -199,26 +199,22 @@ export const ORCHESTRATION_SEND_METHODS = [
             from,
             params,
             forItem,
-            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
+            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp,
+            sender,
+            implicitRecipient,
+            reporting,
+            to
+          })
+          const delivered =
+            deliveredOrPromise instanceof Promise ? await deliveredOrPromise : deliveredOrPromise
+          if (delivered.kind === 'started') {
+            return withUnavailableSendInterrupt(delivered.receipt, params.interrupt)
           }
-          const alreadyOnItem =
-            forItem !== undefined && (await workingWorkerIsOnItem({ ...targetArgs, forItem }))
-          // Why: --item awaits can outlive a live creator; omitted reports then belong on the Run.
-          to = currentImplicitReportMailbox(db, reporting, to, implicitRecipient)
-          if (implicitRecipient && reporting && to === `run:${reporting.run_id}`) {
+          if (delivered.kind === 'fallback-run') {
             addressedDispatchId = undefined
-            messageRunId = reporting.run_id
+            to = delivered.to
+            messageRunId = delivered.runId
           } else {
-            const deliveredOrPromise = completeLocalDispatchSend({
-              ...targetArgs,
-              alreadyOnItem,
-              sender
-            })
-            const delivered =
-              deliveredOrPromise instanceof Promise ? await deliveredOrPromise : deliveredOrPromise
-            if (delivered.kind === 'started') {
-              return withUnavailableSendInterrupt(delivered.receipt, params.interrupt)
-            }
             addressedDispatchId = delivered.dispatchId
             to = delivered.to
             messageRunId = delivered.runId
