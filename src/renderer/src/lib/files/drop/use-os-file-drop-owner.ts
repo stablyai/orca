@@ -55,6 +55,13 @@ type OsFileDropOwnerOptions<Destination> = {
 
 const registeredRoots = new WeakMap<HTMLElement, true>()
 
+// Chromium answers a canceled dragenter with its own default, and a 'move' may make the source delete the file.
+const EFFECTS_DEFAULTING_TO_COPY: ReadonlySet<string | undefined> = new Set([
+  'all',
+  'copy',
+  'copyLink'
+])
+
 function isNearestOwner(root: HTMLElement, event: DragEvent): boolean {
   for (const entry of event.composedPath()) {
     if (entry instanceof HTMLElement && registeredRoots.has(entry)) {
@@ -103,8 +110,11 @@ export function useOsFileDropOwner<Destination = undefined>(
         if (!hasOsFileDragTypes(event.dataTransfer?.types) || !isNearestOwner(root, event)) {
           return
         }
-        // Chromium turns a canceled 'none' into the default 'copy' here; an uncanceled enter refuses.
-        if (!canAccept(event)) {
+        // An uncanceled enter refuses; a canceled 'none' would become the default 'copy'.
+        if (
+          !EFFECTS_DEFAULTING_TO_COPY.has(event.dataTransfer?.effectAllowed) ||
+          !canAccept(event)
+        ) {
           return
         }
         // Not stopped: the sidebar, explorer and composer count enters for their highlight.
