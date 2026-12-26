@@ -7,15 +7,27 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 900) => JSON.stringify(x)?.slice(0, n), WORD = 'UNSAVED-TEXT '
 const V = `[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`
-export const look = () => js(`return {tab:g().activeFileId?decodeURIComponent(g().activeFileId).split('/').pop():null,text:${V}?.innerText?.replace(/\\u00a0/g,' ')??null,loading:[...document.querySelectorAll('div,span')].filter(e=>e.offsetParent&&!e.children.length&&/^Loading/.test(e.innerText)).map(e=>e.innerText)}`).catch((e) => ({ error: String(e) }))
+export const look = () => js(`return {tab:g().activeFileId?decodeURIComponent(g().activeFileId).split('/').pop():null,text:${V}?.innerText?.replace(/\\u00a0/g,' ')??null,readOnlyText:[...document.querySelectorAll('pre')].filter(e=>e.offsetParent&&/UNSAVED-TEXT|content of/.test(e.innerText)).map(e=>e.innerText)[0]??null,loading:[...document.querySelectorAll('div,span')].filter(e=>e.offsetParent&&!e.children.length&&/^Loading/.test(e.innerText)).map(e=>e.innerText)}`).catch((e) => ({ error: String(e) }))
 export const appLog = (tag) => { const f = readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}-`)).sort().at(-1); return readFileSync(join(q.out, f), 'utf8') }, pairing = (tag) => (appLog(tag).match(/Runtime environment pairing changed/g) ?? []).length
 export const drafts = () => js(`return Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).split('/').pop(),v])`)
 const openFile = (p, n) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);await g().openFile({filePath:A.p+'/'+A.n,relativePath:A.n,worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(5000);return (g().openFiles||[]).map(f=>[f.filePath.split('/').pop(),f.isDirty])`, { p, n })
 export const tab = (n) => q.click(q.rect(`[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&e.innerText.trim().split('\\n')[0].startsWith(${JSON.stringify(n)}))`))
 const WANT = { 'dirty.txt': WORD.trim(), 'clean.txt': 'content of clean' }
 /** ms until the file on screen shows its text, or null */
-export async function until(tag, n, ms) { const t = Date.now(), p0 = pairing(tag); let last = null; while (Date.now() - t < ms) { last = await look(); if (last.text?.includes(WANT[n])) return { ms: Date.now() - t, pairingLines: pairing(tag) - p0 }; await sleep(250) } return { ms: null, last, pairingLines: pairing(tag) - p0 } }
-export async function run(starts) {
+export async function until(tag, n, ms) { const t = Date.now(), p0 = pairing(tag); let last = null; let ro = null; while (Date.now() - t < ms) { last = await look(); if (last.readOnlyText) ro ??= [Date.now() - t, last.readOnlyText]; if (last.text?.includes(WANT[n])) return { ms: Date.now() - t, readOnlyBefore: ro, pairingLines: pairing(tag) - p0 }; await sleep(250) } return { ms: null, last, pairingLines: pairing(tag) - p0 } }
+const up = () => q.running().split(',').includes('qarun')
+const screenSays = () => js(`const e=document.querySelector('pre')?.closest('.h-full')??null;return {readOnly:[...document.querySelectorAll('pre')].filter(e=>e.offsetParent).map(e=>{const r=e.getBoundingClientRect();return [e.innerText,[r.x,r.y,r.width,r.height].map(Math.round)]}),editor:${V}?.innerText??null,says:(document.body.innerText.match(/[^\\n]*(Unable to load|stopped|not running|can.t (load|reach)|Couldn.t|Loading\\.\\.\\.)[^\\n]*/gi)||[]).slice(0,8),buttons:[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^(Start|Retry|Connect|Try again)/.test(b.innerText.trim())).map(b=>{const r=b.getBoundingClientRect();return [b.innerText.trim(),Math.round(r.x),Math.round(r.y)]}),dialogs:[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,400))}`)
+/** the distro is stopped before the start: nothing may start it, the tab says why, the text is there; Start opens the editor. Then Quit with the file unreadable; the question gets Cancel */
+async function stopped(tag, id) {
+  for (let i = 1; i <= 3; i++) {
+    await tab('dirty.txt'); await sleep(8000); await q.killApp(); await sleep(3000); let since = Date.now(); q.wsl('--terminate', 'qarun'); for (const t = Date.now(); Date.now() - t < 120000 && Date.now() - since < 20000; await sleep(500)) if (up()) { since = Date.now(); q.wsl('--terminate', 'qarun') } if (up()) { log(`SETUP: stopped ${i}, the distro does not stay stopped`); return }
+    await step(`start ${i}, distro stopped`, () => q.startApp(tag, OFF)); let ran = null; const t0 = Date.now(); while (Date.now() - t0 < 45000) { if (up()) { ran = Date.now() - t0; break } await sleep(500) } await js(`g().setActiveView('terminal');g().setActiveWorktree(A.id);await zz(1500);return 1`, { id }); const c = await tab('dirty.txt'); for (const t = Date.now(); Date.now() - t < 15000 && ran === null; await sleep(500)) if (up()) ran = `${Date.now() - t0}, after its tab was clicked`; const s = await screenSays(); await q.shot(`stopped-${i}`)
+    log(`RESULT stopped ${i}: distro started by itself ${ran === null ? 'no, 60 s' : ran}; ${short([c, s], 2200)}; unsaved text kept ${(await drafts()).some(([k, v]) => k === 'dirty.txt' && v.includes(WORD.trim()))}; pairing lines ${pairing(tag)}`)
+    if (i === 3) { await q.mainJs(`setTimeout(()=>require('electron').app.quit(),200);return 1`); await sleep(7000); const d = await screenSays(); await q.shot('quit-question'); log(`RESULT quit while the file can't be loaded: ${short(d, 2200)}`); log('Cancel ' + await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^Cancel$/.test(b.innerText.trim()))`))); await sleep(3000); log('after Cancel ' + short(await screenSays(), 1500)) }
+    const click = await q.click(q.rect(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Start( |$)/.test(b.innerText.trim())).sort((a,b)=>Math.abs(a.getBoundingClientRect().x-500)-Math.abs(b.getBoundingClientRect().x-500))[0]`)), a = await until(tag, 'dirty.txt', 120000); await q.shot(`stopped-${i}-after-start`); await tab('clean.txt'); const b = await until(tag, 'clean.txt', 30000); log(`RESULT stopped ${i}, Start: ${click}; unsaved file ${short(a)}, other file ${short(b)}; pairing lines ${pairing(tag)}`); if (!up()) { q.hold('qarun'); await sleep(20000) }
+  }
+}
+export async function run(starts, then = false) {
   app(); const id = Date.now().toString(36).slice(-4), tag = 'rf' + id, w = 'rf' + id, p = `/home/u/${w}/cw`, all = []
   try {
     const made = await hostProject(tag, w); log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cd ${p} && echo content of clean > clean.txt && echo content of dirty > dirty.txt && ls`)); await sleep(3000)
@@ -32,6 +44,7 @@ export async function run(starts) {
       const c = await tab(second), b = await until(tag, second, 30000); await q.shot(`start-${i}-second`); const r = { start: i, onScreen: l0.tab, first: a, afterSwitching: help, second: [second, c, b], unsavedKept: kept === 1, pairingBefore: before, pairingAll: pairing(tag) }; all.push(r); log(`RESULT start ${i}: ${short(r, 1500)}`)
       if (pairing(tag)) log('LOG LINES ' + appLog(tag).split('\n').filter((l) => /pairing changed|Error occurred/.test(l)).slice(0, 12).join(' / ').slice(0, 1500))
     }
+    if (then) await stopped(tag, made.id)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { log(`RESULT all ${short(all.map((r) => [r.onScreen, r.first.ms, r.second[0], r.second[2].ms, r.unsavedKept, r.pairingAll]), 3000)}`); try { await q.killApp() } catch {} process.exit(0) }
 }
 
