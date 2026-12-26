@@ -22,6 +22,8 @@ export type BotItemWriteView = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  /** Set only when the item isn't the writer's own; absent from older hosts. */
+  otherBotOwner?: BotItem['owner']
   advice?: { codes: string[]; tip: string }
 }
 
@@ -65,7 +67,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
     [
       `item ${item.number}`,
       STATUS_WORDS[item.status],
-      ...(item.madeBy && item.owner.botId !== item.madeBy.botId
+      ...(view.otherBotOwner || (item.madeBy && item.owner.botId !== item.madeBy.botId)
         ? [`for ${item.owner.name ?? item.owner.botId}`]
         : []),
       ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),

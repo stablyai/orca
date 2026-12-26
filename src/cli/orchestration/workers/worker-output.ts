@@ -25,12 +25,23 @@ export type WorkerStartReceipt = {
   linkedItem?: LinkedItem
 }
 
-type LinkedItem = { number: number; title: string; chatTitle: string | null }
+type LinkedItem = {
+  number: number
+  title: string
+  chatTitle: string | null
+  /** Set only when the item isn't the caller's own; absent from older hosts. */
+  otherBotOwner?: { botId: string; name: string | null }
+}
 
 /** Printed on every link so a wrong `--item` number is seen at once. */
 export function formatLinkedItem(item: LinkedItem): string {
-  const chat = item.chatTitle ? ` (owned by chat ${JSON.stringify(item.chatTitle)})` : ''
-  return `Linked to item ${item.number} ${JSON.stringify(item.title)}${chat}`
+  const bot = item.otherBotOwner
+  const owners = [
+    ...(bot ? [`bot ${JSON.stringify(bot.name ?? bot.botId)}`] : []),
+    ...(item.chatTitle ? [`chat ${JSON.stringify(item.chatTitle)}`] : [])
+  ]
+  const owned = owners.length > 0 ? ` (owned by ${owners.join(', ')})` : ''
+  return `Linked to item ${item.number} ${JSON.stringify(item.title)}${owned}`
 }
 
 export function formatWorkerStart(value: WorkerStartReceipt): string {

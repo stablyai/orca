@@ -1,7 +1,7 @@
 // `worker-start --item`: the start names the item as its origin, honored from any agent's own chat on this
 // computer (never a worker or background run), on an open item; the worker is the caller's own. The Dispatch then keeps
 // `bot-item:<uid>`, and the items host links it from orchestration's own record.
-import { isOpenBotItemStatus } from '../../../../shared/bots/items/bot-items'
+import { isOpenBotItemStatus, type BotItem } from '../../../../shared/bots/items/bot-items'
 import { BotItemError } from '../../../bots/items/bot-item-error'
 import { assertBotItemLinkRoom } from '../../../bots/items/bot-items-input'
 import { lineageAncestors } from '../../../bots/items/bot-item-dispatch-facts'
@@ -13,7 +13,13 @@ import { resolveItem } from './bots-items-write-support'
 export const BOT_ITEM_ORIGIN_PREFIX = 'bot-item:'
 
 /** What worker-start's receipt names, so a wrong `--item` number is seen at once. */
-export type LinkedBotItem = { number: number; title: string; chatTitle: string | null }
+export type LinkedBotItem = {
+  number: number
+  title: string
+  chatTitle: string | null
+  /** Set only when the item isn't the caller's own. */
+  otherBotOwner?: BotItem['owner']
+}
 
 /** The checked origin to record, `bot-item:<uid>`, and the item it links; refused for anything else. */
 export async function checkedWorkerOrigin(
@@ -54,7 +60,16 @@ export async function checkedWorkerOrigin(
     linkedItem: {
       number: item.number,
       title: item.title,
-      chatTitle: context.runtime.botItems.owningChat(item).title
+      chatTitle: context.runtime.botItems.owningChat(item).title,
+      ...(item.ownerBotId === writer.bot.id
+        ? {}
+        : {
+            otherBotOwner: {
+              botId: item.ownerBotId,
+              name:
+                context.runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name ?? null
+            }
+          })
     }
   }
 }
