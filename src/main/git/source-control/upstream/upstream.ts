@@ -185,7 +185,10 @@ async function readUpstreamStatus(
       upstream &&
       currentBranchName &&
       (await readFormerBranchTip(runGit, worktreePath, currentBranchName, upstream, options))
-    return formerBranchTip ? { ...status, formerBranchTip } : status
+    // Force Push leases on this tip, so it must be the one that was compared, not one fetched since.
+    return formerBranchTip
+      ? { ...status, formerBranchTip: status.upstreamOid ?? formerBranchTip }
+      : status
   } catch (error) {
     // Suppress only proven no-upstream errors; auth, corruption and unavailable repos must surface.
     if (isNoUpstreamError(error)) {
