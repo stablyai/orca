@@ -54,6 +54,8 @@ export function buildAgentResumeStartupPlan(requested: {
   agentEnv?: Record<string, string> | null
   agentCommand?: string | null
   ompResumeFilePath?: string | null
+  /** Carried into the returned launch config only; the resume command never types it. */
+  launchModelArgs?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
   listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs?: boolean

@@ -52,6 +52,8 @@ export function resolveResumeLaunchRecipe(
       : {}),
     ...(launchConfig.forkParentSessionId
       ? { forkParentSessionId: launchConfig.forkParentSessionId }
-      : {})
+      : {}),
+    // Not typed into the resume; kept so a later pane restart can put the launch's model back.
+    ...(launchConfig.launchModelArgs ? { launchModelArgs: launchConfig.launchModelArgs } : {})
   }
 }

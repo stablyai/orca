@@ -26,8 +26,8 @@ export class ChatAgentPaneGenerations {
     return { foreground: await this.readForeground(pane.ptyId, pane.agent), isCurrent }
   }
 
-  /** A check that also reads the terminal again: an agent found in front is reported to `onAgent`, which records it
-   *  (bumping the generation), and the check fails. */
+  /** A check that also reads the terminal again and passes only on a shell in front: an agent found in front is
+   *  reported to `onAgent`, which records it (bumping the generation). */
   confirmShell(
     pane: ChatAgentWatchdogPane,
     isCurrent: () => boolean,
@@ -38,7 +38,8 @@ export class ChatAgentPaneGenerations {
       if (foreground === 'agent' && isCurrent()) {
         onAgent()
       }
-      return isCurrent()
+      // An unknown read may hide an agent the user started meanwhile: never stopped on it.
+      return isCurrent() && foreground === 'shell'
     }
   }
 
