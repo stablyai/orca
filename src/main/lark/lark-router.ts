@@ -14,6 +14,7 @@ import {
   larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
+import { buildLarkThreadContext, runLarkGroupInOrder } from './lark-main-chat-recovery'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
@@ -112,7 +113,8 @@ export class LarkRouter {
         await this.routeAdmitted(app, asked, author, text, true, onQueued)
       }
     }
-    await this.inTopicOrder(event, run)
+    const { deps, topicQueues: queues } = this
+    await runLarkGroupInOrder(deps, queues, app, event, runSerializedByKey, run, asking)
   }
 
   private inTopicOrder(
@@ -151,23 +153,18 @@ export class LarkRouter {
     const thread = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
-    const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
+    const { active, place } = buildLarkThreadContext(this.deps, app.appId, event, isGroup, thread)
     const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, {
       accountId: app.appId,
       botSenderId: app.botOpenId,
-      place: {
-        kind: isGroup ? 'group' : 'dm',
-        chatId: event.chatId,
-        threadId: thread?.threadId,
-        externalId: muteThreadId ? larkConversationExternalId(app.appId, muteThreadId) : undefined
-      },
+      place,
       author,
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot,
       addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
-      bufferTeammate: Boolean(thread),
-      conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
+      bufferTeammate: Boolean(active),
+      conversationId: active?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId
     })
     if (decision.kind === 'notice') {
@@ -208,9 +205,9 @@ export class LarkRouter {
         text: text ?? '',
         role: decision.role,
         isGroup,
-        ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
-        ...(thread
-          ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
+        ...(isGroup && (active || mentionedBot) ? { mentionedBot } : {}),
+        ...(active
+          ? { existingThreadId: active.threadId, existingRootMessageId: active.rootMessageId }
           : {}),
         teammateContext: decision.teammateContext,
         ...(onQueued ? { onQueued } : {})

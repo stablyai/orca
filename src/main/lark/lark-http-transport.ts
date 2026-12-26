@@ -6,6 +6,7 @@ import {
   asLarkString,
   parseResetSeconds,
   readLarkBinaryResponse,
+  runWithAuthTimeout,
   tryParseRecord,
   type LarkRawRecord
 } from './lark-http-response'
@@ -174,23 +175,21 @@ export class LarkHttpTransport {
     body?: unknown,
     options?: { maxRateLimitRetries?: number; timeoutMs?: number }
   ): Promise<LarkRawRecord> {
-    return this.executeWithAuthRetry(async (token) => {
-      const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
-      if (body !== undefined) {
-        headers['Content-Type'] = 'application/json; charset=utf-8'
-      }
-      const init = {
-        method,
-        headers,
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
-      }
-      return this.request(
-        path,
-        init,
-        (response) => this.readJsonResponse(path, response),
-        options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
-      )
-    }, options?.maxRateLimitRetries)
+    const jsonBody = body !== undefined ? JSON.stringify(body) : undefined
+    const extra: Record<string, string> =
+      jsonBody !== undefined ? { 'Content-Type': 'application/json; charset=utf-8' } : {}
+    const read = (response: Response) => this.readJsonResponse(path, response)
+    return this.executeWithAuthRetry(
+      (token, timeoutMs) =>
+        this.request(
+          path,
+          { method, headers: { Authorization: `Bearer ${token}`, ...extra }, body: jsonBody },
+          read,
+          timeoutMs !== undefined ? { timeoutMs } : undefined
+        ),
+      options?.maxRateLimitRetries,
+      options?.timeoutMs
+    )
   }
 
   authedMultipart(path: string, body: FormData): Promise<LarkRawRecord> {
@@ -249,13 +248,16 @@ export class LarkHttpTransport {
   }
 
   private async executeWithAuthRetry<T>(
-    work: (token: string) => Promise<T>,
-    maxRateLimitRetries: number = this.maxRateLimitRetries
+    work: (token: string, timeoutMs?: number) => Promise<T>,
+    maxRateLimitRetries: number = this.maxRateLimitRetries,
+    timeoutMs?: number
   ): Promise<T> {
+    const deadline = timeoutMs !== undefined ? this.now() + timeoutMs : undefined
+    const getToken = () => this.getTenantAccessToken()
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
       try {
-        return await this.quota.run(async () => work(await this.getTenantAccessToken()))
+        return await this.quota.run(() => runWithAuthTimeout(getToken, work, this.now, deadline))
       } catch (error) {
         if (!tokenRefreshed && isLarkTokenExpiredError(error)) {
           this.tokenCache = null

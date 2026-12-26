@@ -8,6 +8,10 @@ import { refused, type Delivery } from '../external-conversations/external-conve
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
+import {
+  openOrReuseLarkContainerCore,
+  type LarkGroupReplyModeResolver
+} from './lark-group-reply-mode'
 import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -50,51 +54,15 @@ export async function runSerializedByKey<T>(
   }
 }
 
-export async function openOrReuseLarkContainer(params: {
+export function openOrReuseLarkContainer(params: {
   client: LarkRestClient
   routed: LarkRoutedMessage
   stateStore: LarkStateStore
   replyInThreadDisabled: Set<string>
+  resolveGroupReplyMode?: LarkGroupReplyModeResolver
   now: number
 }) {
-  const { client, routed, stateStore, replyInThreadDisabled, now } = params
-  const existingThreadId = routed.existingThreadId ?? routed.event.threadId
-  const existingThread =
-    routed.isGroup && existingThreadId
-      ? stateStore.findThread(routed.app.appId, { threadId: existingThreadId })
-      : null
-  const { messageId, threadId, rootId, chatId } = routed.event
-  let containerId = chatId
-  let statusMessageId: string | undefined
-  let replyToMessageId: string | undefined
-  let rootMessageId: string | undefined
-  if (routed.isGroup && routed.existingThreadId) {
-    containerId = routed.existingThreadId
-    rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
-  } else if (routed.isGroup) {
-    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
-    ;({ threadId: containerId, statusMessageId } = opened)
-    // A thread Lark minted here is rooted at this message, not at the quoted rootId.
-    const mintedThread = !threadId && containerId !== messageId
-    rootMessageId = mintedThread ? messageId : (rootId ?? messageId)
-    replyToMessageId = messageId
-  } else if (threadId) {
-    containerId = threadId
-    rootMessageId = replyToMessageId = rootId ?? messageId
-  }
-  if (rootMessageId) {
-    stateStore.upsertThread({
-      appId: routed.app.appId,
-      threadId: containerId,
-      rootMessageId,
-      latestMessageId: messageId,
-      chatId,
-      botId: routed.bot.id,
-      ...(routed.isGroup ? {} : { direct: true }),
-      now
-    })
-  }
-  return { containerId, statusMessageId, replyToMessageId, existingThread }
+  return openOrReuseLarkContainerCore(params, openLarkGroupThread)
 }
 
 const bareMentionNote = (context?: readonly ConnectorContextItem[]): string =>

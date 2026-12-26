@@ -90,8 +90,14 @@ export async function sendLarkFiles(input: {
   }
   await input.drainReplies(parsed.appId)
   const prefix = createHash('sha256').update(replyId).digest('hex').slice(0, 32)
+  const flushIfMainChat = async (sent: number): Promise<void> => {
+    if (sent > 0 && target.isGroup && target.replyMode === 'main_chat') {
+      await input.stateStore.flush()
+    }
+  }
   for (const [index, file] of files.entries()) {
     if (input.getClient(parsed.appId) !== client) {
+      await flushIfMainChat(index)
       return { sent: index, failed: 'unreachable' }
     }
     const sendAs = async (asImage: boolean): Promise<OutboundFileRefusalReason | null> => {
@@ -118,8 +124,10 @@ export async function sendLarkFiles(input: {
       reason = await sendAs(false)
     }
     if (reason) {
+      await flushIfMainChat(index)
       return { sent: index, failed: reason }
     }
   }
+  await flushIfMainChat(files.length)
   return { sent: files.length }
 }

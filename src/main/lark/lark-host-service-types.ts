@@ -5,6 +5,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { LarkAppCredential, LarkCredentialStore } from './lark-credential-store'
+import type { LarkGroupReplyModeResolver } from './lark-group-reply-mode'
 import type { LarkApiErrorRecord } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkWsConnectionState, LarkWsHistoryEntry } from './lark-ws-manager'
@@ -32,6 +33,7 @@ export type LarkHostServiceDeps = {
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   replyJournal?: () => ConnectorReplyJournal | null
+  resolveGroupReplyMode?: LarkGroupReplyModeResolver
   credentialStore?: LarkCredentialStore
   stateStore?: LarkStateStore
   isEnabled?: () => boolean

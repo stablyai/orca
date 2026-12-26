@@ -3,7 +3,12 @@ import type {
   ConnectorAsker,
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
+import {
+  DEFAULT_LARK_GROUP_REPLY_MODE,
+  type LarkGroupReplyMode
+} from '../../shared/connector-bot-lark-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
+import { resolveGroupThreadDelivery } from './lark-group-reply-mode'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
@@ -26,6 +31,8 @@ export type LarkDeliveryTarget = {
   replyToMessageId?: string
   /** Answered instead when `replyToMessageId` was recalled. */
   latestMessageId?: string
+  replyMode?: LarkGroupReplyMode
+  recordSentMessage?: (messageId: string) => void
   isGroup: boolean
 }
 
@@ -54,16 +61,14 @@ export function resolveLarkDeliveryTarget(
     return { appId, botName, chatId: ownerOpenId, receiveIdType: 'open_id', isGroup: false }
   }
   const thread = stateStore.findThread(appId, { threadId: parsed.containerId })
-  return thread
-    ? {
-        appId,
-        botName,
-        chatId: thread.chatId,
-        replyToMessageId: thread.rootMessageId,
-        latestMessageId: thread.latestMessageId,
-        isGroup: !thread.direct
-      }
-    : { appId, botName, chatId: parsed.containerId, isGroup: false }
+  if (!thread) {
+    return { appId, botName, chatId: parsed.containerId, isGroup: false }
+  }
+  const base = { appId, botName, chatId: thread.chatId, latestMessageId: thread.latestMessageId }
+  if (thread.direct) {
+    return { ...base, replyToMessageId: thread.rootMessageId, isGroup: false }
+  }
+  return { ...base, ...resolveGroupThreadDelivery(stateStore, appId, thread), isGroup: true }
 }
 
 export function buildConnectorAsker(
@@ -171,29 +176,40 @@ export async function deliverLarkMessage(
       uuid: options.uuid
     })
   }
+  const isMainChat = target.isGroup && target.replyMode === 'main_chat'
+  const send = (messageId: string, replyInThread: boolean) =>
+    client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid })
   const replyTo = (messageId: string) =>
-    replyPreferringThread(
-      (replyInThread) =>
-        client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid }),
-      options.replyInThreadDisabled,
-      target.appId,
-      target.chatId,
-      options.handlesTextRefusal
-    )
+    isMainChat
+      ? send(messageId, false)
+      : replyPreferringThread(
+          (inThread) => send(messageId, inThread),
+          options.replyInThreadDisabled,
+          target.appId,
+          target.chatId,
+          options.handlesTextRefusal
+        )
+  let sent: { messageId: string }
   try {
-    return await replyTo(replyToMessageId)
+    sent = await replyTo(replyToMessageId)
   } catch (error) {
     if (!isLarkMessageRecalled(error) || !latestMessageId || latestMessageId === replyToMessageId) {
       throw error
     }
-    return replyTo(latestMessageId)
+    sent = await replyTo(latestMessageId)
   }
+  if (isMainChat) {
+    target.recordSentMessage?.(sent.messageId)
+  }
+  return sent
 }
 
 export async function openLarkGroupThread(
   client: LarkRestClient,
   routed: LarkRoutedMessage,
-  replyInThreadDisabled: Set<string>
+  replyInThreadDisabled: Set<string>,
+  replyMode: LarkGroupReplyMode = DEFAULT_LARK_GROUP_REPLY_MODE,
+  onOpened?: (threadId: string, statusMessageId?: string) => void
 ): Promise<{ threadId: string; statusMessageId?: string }> {
   const initialContainerId = routed.event.threadId ?? routed.event.messageId
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
@@ -202,20 +218,29 @@ export async function openLarkGroupThread(
       canStop: true,
       stopValue: { action: 'stop', externalId }
     })
-  const res = await replyPreferringThread(
-    (replyInThread) =>
-      client.replyMessage({
-        messageId: routed.event.messageId,
-        msgType: 'interactive',
-        content: buildInitialCard(provisionalExternalId),
-        replyInThread
-      }),
-    replyInThreadDisabled,
-    routed.app.appId,
-    routed.event.chatId
-  )
+  const res =
+    replyMode === 'main_chat' && !routed.event.threadId
+      ? await client.replyMessage({
+          messageId: routed.event.messageId,
+          msgType: 'interactive',
+          content: buildInitialCard(provisionalExternalId),
+          replyInThread: false
+        })
+      : await replyPreferringThread(
+          (replyInThread) =>
+            client.replyMessage({
+              messageId: routed.event.messageId,
+              msgType: 'interactive',
+              content: buildInitialCard(provisionalExternalId),
+              replyInThread
+            }),
+          replyInThreadDisabled,
+          routed.app.appId,
+          routed.event.chatId
+        )
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
+  onOpened?.(threadId, statusMessageId)
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
   if (statusMessageId && threadId !== initialContainerId) {
     const canonicalExternalId = larkConversationExternalId(routed.app.appId, threadId)

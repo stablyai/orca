@@ -3,8 +3,17 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import * as z from 'zod'
+import {
+  LarkGroupReplyModeSchema,
+  type LarkGroupReplyMode
+} from '../../shared/connector-bot-lark-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isFileMissing } from '../../shared/errors/errno-code'
+
+export type LarkThreadPendingPreview = {
+  readonly cardMessageId?: string
+  readonly fileKey: string
+}
 
 export type LarkThreadRecord = {
   appId: string
@@ -12,6 +21,9 @@ export type LarkThreadRecord = {
   rootMessageId: string
   chatId: string
   botId: string
+  replyMode?: LarkGroupReplyMode
+  replyMessageIds?: string[]
+  pendingPreviews?: Record<string, LarkThreadPendingPreview>
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
@@ -42,6 +54,13 @@ export type LarkPendingStatusCard = {
   unsent?: boolean
 }
 
+const LarkThreadPendingPreviewSchema = lazyZodSchema(() =>
+  z.object({
+    cardMessageId: z.string().optional(),
+    fileKey: z.string()
+  })
+)
+
 const LarkThreadRecordSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string(),
@@ -49,6 +68,12 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     rootMessageId: z.string(),
     chatId: z.string(),
     botId: z.string(),
+    replyMode: LarkGroupReplyModeSchema.optional().catch(undefined),
+    replyMessageIds: z.array(z.string()).optional().catch(undefined),
+    pendingPreviews: z
+      .record(z.string(), LarkThreadPendingPreviewSchema)
+      .optional()
+      .catch(undefined),
     createdAt: z.number(),
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional(),
@@ -101,6 +126,64 @@ const LarkStateSnapshotSchema = lazyZodSchema(() =>
 
 export function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`
+}
+
+export function cloneThreadRecord(entry: LarkThreadRecord): LarkThreadRecord {
+  return {
+    ...entry,
+    ...(entry.replyMessageIds ? { replyMessageIds: [...entry.replyMessageIds] } : {}),
+    ...(entry.pendingPreviews
+      ? {
+          pendingPreviews: Object.fromEntries(
+            Object.entries(entry.pendingPreviews).map(([k, v]) => [k, { ...v }])
+          )
+        }
+      : {})
+  }
+}
+
+export function appendThreadReplyMessage(
+  existing: LarkThreadRecord,
+  messageId: string,
+  now: number
+): LarkThreadRecord | null {
+  const prev = existing.replyMessageIds ?? []
+  if (prev.includes(messageId)) {
+    return null
+  }
+  return { ...existing, replyMessageIds: [...prev, messageId], updatedAt: now }
+}
+
+export function findThreadRecord(
+  threads: ReadonlyMap<string, LarkThreadRecord>,
+  appId: string,
+  lookup: { threadId?: string; rootMessageId?: string; replyMessageId?: string }
+): LarkThreadRecord | null {
+  if (lookup.threadId) {
+    const byThread = threads.get(pairKey(appId, lookup.threadId))
+    if (byThread) {
+      return cloneThreadRecord(byThread)
+    }
+  }
+  if (lookup.replyMessageId) {
+    const byId = threads.get(pairKey(appId, lookup.replyMessageId))
+    if (byId) {
+      return cloneThreadRecord(byId)
+    }
+    for (const entry of threads.values()) {
+      if (entry.appId === appId && entry.replyMessageIds?.includes(lookup.replyMessageId)) {
+        return cloneThreadRecord(entry)
+      }
+    }
+  }
+  if (lookup.rootMessageId) {
+    for (const entry of threads.values()) {
+      if (entry.appId === appId && entry.rootMessageId === lookup.rootMessageId) {
+        return cloneThreadRecord(entry)
+      }
+    }
+  }
+  return null
 }
 
 export function clonePendingStatusCard(

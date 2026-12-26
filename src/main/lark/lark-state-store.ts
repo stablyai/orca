@@ -1,8 +1,10 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
 import {
+  appendThreadReplyMessage,
   capForApp,
   clonePendingStatusCard,
   deleteForApp,
+  findThreadRecord,
   listForApp,
   pairKey,
   readSnapshotFile,
@@ -10,8 +12,10 @@ import {
   writeSnapshotFile,
   type LarkPendingStatusCard,
   type LarkSeenPerson,
+  type LarkThreadPendingPreview,
   type LarkThreadRecord
 } from './lark-state-codec'
+import { applyThreadHandledRecord, setThreadPendingPreviewRecord } from './lark-main-chat-recovery'
 
 export type { LarkPendingStatusCard, LarkThreadRecord }
 
@@ -152,12 +156,14 @@ export class LarkStateStore {
       now?: number
     }
   ): void {
-    const { now = Date.now(), ...fields } = input
+    const { now = Date.now(), replyMode, ...fields } = input
     const key = pairKey(fields.appId, fields.threadId)
     const existing = this.threads.get(key)
+    const nextReplyMode = replyMode ?? existing?.replyMode
     this.threads.set(key, {
       ...existing,
       ...fields,
+      ...(nextReplyMode ? { replyMode: nextReplyMode } : {}),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     })
@@ -165,59 +171,57 @@ export class LarkStateStore {
     this.schedulePersist()
   }
 
-  recordThreadHandled(
+  recordThreadHandled = (
     appId: string,
     threadId: string,
     createTime: string | null | undefined,
     now = Date.now(),
     reset = false
+  ) =>
+    this.mutateThread(appId, threadId, (e) => applyThreadHandledRecord(e, createTime, now, reset))
+
+  private mutateThread(
+    appId: string,
+    threadId: string,
+    fn: (entry: LarkThreadRecord) => LarkThreadRecord | null
   ): void {
     const key = pairKey(appId, threadId)
     const existing = this.threads.get(key)
-    if (!existing) {
-      return
+    const updated = existing ? fn(existing) : null
+    if (updated) {
+      this.threads.set(key, updated)
+      this.schedulePersist()
     }
-    if (createTime === null) {
-      if (existing.lastHandledCreateTime) {
-        const { lastHandledCreateTime: _cleared, ...rest } = existing
-        this.threads.set(key, { ...rest, updatedAt: now })
-        this.schedulePersist()
-      }
-      return
-    }
-    const nextMs = createTime?.trim() ? Number(createTime) : Number.NaN
-    if (!Number.isFinite(nextMs)) {
-      return
-    }
-    const prev = existing.lastHandledCreateTime
-    const lastHandledCreateTime = !reset && prev && Number(prev) > nextMs ? prev : createTime
-    this.threads.set(key, { ...existing, updatedAt: now, lastHandledCreateTime })
-    this.schedulePersist()
   }
 
-  findThread(
+  recordThreadReplyMessage = (
     appId: string,
-    lookup: { threadId?: string; rootMessageId?: string }
-  ): LarkThreadRecord | null {
-    if (lookup.threadId) {
-      const byThread = this.threads.get(pairKey(appId, lookup.threadId))
-      if (byThread) {
-        return { ...byThread }
-      }
-    }
-    if (lookup.rootMessageId) {
-      for (const entry of this.threads.values()) {
-        if (entry.appId === appId && entry.rootMessageId === lookup.rootMessageId) {
-          return { ...entry }
-        }
-      }
-    }
-    return null
-  }
+    threadId: string,
+    messageId?: string,
+    now = Date.now()
+  ) =>
+    messageId && messageId !== threadId
+      ? this.mutateThread(appId, threadId, (e) => appendThreadReplyMessage(e, messageId, now))
+      : undefined
 
-  listThreadsForApp(appId: string): LarkThreadRecord[] {
-    return listForApp(this.threads.values(), appId, (entry) => entry.updatedAt)
-  }
+  setThreadPendingPreview = (
+    appId: string,
+    threadId: string,
+    deliveryId: string,
+    preview: LarkThreadPendingPreview | null,
+    now = Date.now()
+  ) =>
+    this.mutateThread(appId, threadId, (e) =>
+      setThreadPendingPreviewRecord(e, deliveryId, preview, now)
+    )
+
+  findThread = (
+    appId: string,
+    lookup: { threadId?: string; rootMessageId?: string; replyMessageId?: string }
+  ): LarkThreadRecord | null => findThreadRecord(this.threads, appId, lookup)
+
+  listThreadsForApp = (appId: string): LarkThreadRecord[] =>
+    listForApp(this.threads.values(), appId, (entry) => entry.updatedAt)
 
   upsertPendingStatusCard(card: LarkPendingStatusCard): void {
     const key = pairKey(card.appId, card.messageId)
@@ -226,11 +230,10 @@ export class LarkStateStore {
     this.schedulePersist()
   }
 
-  hasPendingStatusCard(appId: string, messageId: string): boolean {
-    return this.pendingStatusCards.has(pairKey(appId, messageId))
-  }
+  hasPendingStatusCard = (appId: string, messageId: string): boolean =>
+    this.pendingStatusCards.has(pairKey(appId, messageId))
 
-  getPendingStatusCard(appId: string, messageId: string): LarkPendingStatusCard | undefined {
+  getPendingStatusCard = (appId: string, messageId: string): LarkPendingStatusCard | undefined => {
     const entry = this.pendingStatusCards.get(pairKey(appId, messageId))
     return entry ? clonePendingStatusCard(entry) : undefined
   }
@@ -279,7 +282,11 @@ export class LarkStateStore {
 
   /** Writes what the debounce still holds, then stops persisting. */
   close(): void {
-    void this.flush()
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer)
+      this.persistTimer = null
+    }
+    void this.flush().catch(() => undefined)
     this.closed = true
   }
 

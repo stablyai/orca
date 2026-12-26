@@ -168,12 +168,13 @@ export class LarkBridge {
     this.startWatching()
     this.ackReactions.track(appId, messageId, addLarkPickupReaction(client, appId, messageId))
 
-    const { containerId, statusMessageId, replyToMessageId, existingThread } =
+    const { containerId, statusMessageId, replyToMessageId, replyMode, existingThread } =
       await openOrReuseLarkContainer({
         client,
         routed,
         stateStore: this.deps.stateStore,
         replyInThreadDisabled: this.replyInThreadDisabled,
+        resolveGroupReplyMode: this.deps.resolveGroupReplyMode,
         now: this.now()
       })
     const externalId = larkConversationExternalId(appId, containerId)
@@ -193,7 +194,8 @@ export class LarkBridge {
             routed,
             externalId,
             statusMessageId,
-            replyToMessageId
+            replyToMessageId,
+            replyMode
           )
       )
     const card = mentioned ? await openTurn() : undefined
@@ -241,9 +243,8 @@ export class LarkBridge {
       actorOpenId: actor
     })
 
-  cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
-    return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
-  }
+  cancelConversation = (appId: string, extId: string, msgId?: string, turnId?: number) =>
+    cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot') {

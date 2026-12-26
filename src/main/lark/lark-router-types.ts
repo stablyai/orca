@@ -73,5 +73,6 @@ export type LarkRouterDeps = {
     openMessageId?: string,
     turnId?: number
   ) => Promise<boolean>
+  resolveMainChatParent?: (app: LarkAppCredential, event: LarkInboundMessageEvent) => Promise<void>
   now?: () => number
 }

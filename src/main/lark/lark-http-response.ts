@@ -61,3 +61,44 @@ export async function readLarkBinaryResponse(
   }
   return { ok: true, bytes, contentType }
 }
+
+/** Waits for `promise` up to `timeoutMs` without cancelling it; clears its timer on settlement. */
+export async function awaitWithinTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  if (timeoutMs <= 0) {
+    void promise.catch(() => undefined)
+    throw new DOMException('Lark request timed out', 'TimeoutError')
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          void promise.catch(() => undefined)
+          reject(new DOMException('Lark request timed out', 'TimeoutError'))
+        }, timeoutMs)
+        timer.unref?.()
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Runs `getToken` then `work` within a single shared `deadline`, without aborting shared token fetch. */
+export async function runWithAuthTimeout<T>(
+  getToken: () => Promise<string>,
+  work: (token: string, timeoutMs?: number) => Promise<T>,
+  now: () => number,
+  deadline?: number
+): Promise<T> {
+  if (deadline === undefined) {
+    return work(await getToken())
+  }
+  const token = await awaitWithinTimeout(getToken(), deadline - now())
+  const reqBudget = deadline - now()
+  if (reqBudget <= 0) {
+    throw new DOMException('Lark request timed out', 'TimeoutError')
+  }
+  return work(token, reqBudget)
+}

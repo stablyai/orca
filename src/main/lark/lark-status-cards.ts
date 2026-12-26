@@ -1,8 +1,10 @@
 // Lark adapter over shared LocalTurnUi: Working/Stop cards, OnIt ack reactions, in-place claim, and orphan sweep.
+import type { LarkGroupReplyMode } from '../../shared/connector-bot-lark-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import { INITIAL_STATUS_KEY, clearTrailingPatchTimer } from './lark-activity-patch'
 import type { ActiveLarkTurnUi, LarkDeliveryTarget } from './lark-bridge-delivery'
+import { mainChatReplyRecorder } from './lark-group-reply-mode'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -88,10 +90,15 @@ export function openLarkMessageTurn(
   routed: LarkRoutedMessage,
   externalId: string,
   statusMessageId?: string,
-  replyToMessageId?: string
+  replyToMessageId?: string,
+  replyMode?: LarkGroupReplyMode
 ): Promise<LarkTurnSlot> {
   const { appId } = routed.app
   const { messageId } = routed.event
+  const containerId = parseLarkConversationExternalId(externalId)?.containerId
+  const recordSentMessage = routed.isGroup
+    ? mainChatReplyRecorder(stateStore, appId, containerId, replyMode)
+    : undefined
   return openLarkTurn(turnUi, stateStore, client, {
     accountId: appId,
     externalId,
@@ -103,6 +110,8 @@ export function openLarkMessageTurn(
       chatId: routed.event.chatId,
       replyToMessageId,
       latestMessageId: messageId,
+      ...(routed.isGroup && replyMode ? { replyMode } : {}),
+      ...(recordSentMessage ? { recordSentMessage } : {}),
       isGroup: routed.isGroup,
       inboundMessageId: messageId,
       ...(statusMessageId ? { lastPatchedKey: INITIAL_STATUS_KEY } : {})

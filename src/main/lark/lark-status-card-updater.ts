@@ -2,7 +2,12 @@
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { deliverLarkAnswer } from './lark-answer-delivery'
+import {
+  deliverLarkAnswer,
+  deliverLarkAnswerWithMainChatDurability,
+  flushMainChatDelivery,
+  resumeMainChatDeliveryFlush
+} from './lark-answer-delivery'
 import {
   deliverLarkCard,
   resolveLarkDeliveryTarget,
@@ -76,6 +81,13 @@ export async function deliverLarkTurnReply(params: {
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
+  const isMainChat = target.isGroup && target.replyMode === 'main_chat'
+  const progressKey = isMainChat && patchId ? `${appId}\0${patchId}` : undefined
+  if (progressKey && (await resumeMainChatDeliveryFlush(stateStore, progressKey))) {
+    return
+  }
+  const flushMainChatReplyBinding = () =>
+    isMainChat ? flushMainChatDelivery(stateStore, progressKey) : Promise.resolve()
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
     const settled = resolveLarkSettledTurnFields(fill, claimed)
     const update = updater()
@@ -84,6 +96,7 @@ export async function deliverLarkTurnReply(params: {
     }
     const stopped = buildSettledStatusCard({ kind: 'stopped', ...settled })
     await deliverLarkCard(client, target, stopped, replyOpts)
+    await flushMainChatReplyBinding()
     return
   }
   // Before the fold, so the answer follows it at once.
@@ -114,6 +127,7 @@ export async function deliverLarkTurnReply(params: {
       ...replyOpts,
       ...legacyInPlace
     })
+    await flushMainChatReplyBinding()
     return
   }
   const { botName } = target
@@ -121,10 +135,22 @@ export async function deliverLarkTurnReply(params: {
   const tookMs = !folded && outcome === 'answered' ? fill.tookMs : undefined
   const words = { ...answer, tookMs, botName }
   const written = { appId, botName, requests: params.requests ?? [] }
-  const sentId = await sendOwnLarkAnswer(written, () =>
-    deliverLarkAnswer(client, target, words, { ...replyOpts, ...legacyInPlace })
+  const sentId = await deliverLarkAnswerWithMainChatDurability(
+    stateStore,
+    progressKey,
+    isMainChat,
+    (durabilityOpts) =>
+      sendOwnLarkAnswer(written, () =>
+        deliverLarkAnswer(client, target, words, {
+          ...replyOpts,
+          ...legacyInPlace,
+          ...durabilityOpts
+        })
+      ),
+    { appId, threadId: target.replyToMessageId, deliveryId: patchId }
   )
   recordLarkSentReply(sentId, answer.plain)
+  await flushMainChatReplyBinding()
 }
 
 /** Handles a direct (non-stateOnly) turn-ended event through the same outcome/delivery path as the outbox. */
@@ -223,7 +249,9 @@ export async function cancelLarkConversation(
   if (!seam || !parsed || parsed.appId !== appId) {
     return false
   }
-  const thread = deps.stateStore.findThread(appId, { rootMessageId: parsed.containerId })
+  const thread =
+    deps.stateStore.findThread(appId, { threadId: parsed.containerId }) ??
+    deps.stateStore.findThread(appId, { rootMessageId: parsed.containerId })
   const canonical = thread ? larkConversationExternalId(appId, thread.threadId) : externalId
   const live = openMessageId
     ? turnUi.stops.get(`s:${turnUi.keyOf(appId, openMessageId)}`)

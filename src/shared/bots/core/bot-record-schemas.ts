@@ -219,6 +219,8 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
+    /** Default reply placement for new top-level @mentions in Feishu/Lark group chats; absent is `thread`. */
+    larkGroupReplyMode: z.enum(['thread', 'main_chat']).optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
