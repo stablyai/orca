@@ -1,4 +1,4 @@
-/** One rail button (28px) plus its 14px gap; two groups with 28px between them use exactly one slot per button. */
+/** One rail button (32px) plus its 10px gap; retain the existing 42px center spacing and slot capacity. */
 export const APP_RAIL_SLOT_PX = 42
 
 /** Whole slots that fit in the toolbar's content height (padding already excluded). */
