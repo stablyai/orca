@@ -6,7 +6,7 @@ import type { TerminalIdentitySource } from '../identity/terminal-identity-sourc
 import type { PtyBackedSessionPublication } from '../../session-tabs/publication/pty-backed-session-publication'
 
 /** What every terminal start in main shares: what its process is given, and where the running one is recorded. */
-export type TerminalStartParts = {
+export type TerminalStarts = {
   inputs: TerminalSpawnInputs
   launches: RuntimeAgentLaunchPreparation
   paneStarts: PaneStartFacts
