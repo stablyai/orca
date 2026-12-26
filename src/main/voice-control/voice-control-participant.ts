@@ -16,13 +16,13 @@ export type VoiceControlRun = {
 }
 
 export function openVoiceControlRun(db: OrchestrationDb): VoiceControlRun {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Voice control session',
     coordinatorHandle: VOICE_CONTROL_HANDLE,
     coordinatorPaneKey: null
   })
   // createRun's unbind matches on pane/session identity, which a handle-only coordinator
   // lacks — without this, every session leaks a binding and the bare handle goes ambiguous.
-  db.forgetRunCoordinatorHandlesExcept(VOICE_CONTROL_HANDLE, run.id)
+  db.runCoordinatorMail.forgetRunCoordinatorHandlesExcept(VOICE_CONTROL_HANDLE, run.id)
   return { runId: run.id, mailboxHandle: `run:${run.id}` }
 }

@@ -1,6 +1,6 @@
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
-import { createFloatingWorkspaceBrowserTab } from '@/components/floating-terminal/workspace/floating-workspace-tab-creation'
-import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
+import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 
@@ -16,9 +16,7 @@ export function registerContentCreationIpcBridge(
   const unsubscribeNewBrowserTab = window.api.ui.onNewBrowserTab?.(() => {
     const store = useAppStore.getState()
     if (isFloatingWorkspacePanelFocused()) {
-      void createFloatingWorkspaceBrowserTab(store).catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error))
-      })
+      floatingTerminalCreateActions.createFloatingBrowserTab()
       return
     }
     const worktreeId = store.activeWorktreeId

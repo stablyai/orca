@@ -11,12 +11,14 @@ import {
   resetVoiceControl
 } from './voice-control-store'
 
-const { useAppStoreMock } = vi.hoisted(() => ({ useAppStoreMock: vi.fn() }))
-vi.mock('@/store', () => ({ useAppStore: useAppStoreMock }))
+const { useAppStoreKeyMock } = vi.hoisted(() => ({ useAppStoreKeyMock: vi.fn() }))
+vi.mock('@/store/use-app-store-keys', () => ({ useAppStoreKey: useAppStoreKeyMock }))
 
 function mockAgentStatus(byPaneKey: Record<string, { agentType?: string }>): void {
-  useAppStoreMock.mockImplementation((selector: (state: unknown) => unknown) =>
-    selector({ agentStatusByPaneKey: byPaneKey })
+  const statusMap = new Map(Object.entries(byPaneKey))
+  useAppStoreKeyMock.mockImplementation(
+    (_key: string, selector?: (value: Map<string, { agentType?: string }>) => unknown) =>
+      selector ? selector(statusMap) : statusMap
   )
 }
 

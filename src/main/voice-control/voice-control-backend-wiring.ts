@@ -1,6 +1,6 @@
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { resolveFloatingTerminalCwd } from '../ipc/worktrees/floating-workspace-directory'
+import { resolveFloatingTerminalCwd } from '../workspaces/paths/floating-workspace-directory'
 import { detectInstalledAgentsWithShellPathHydration } from '../preflight/agent-detection'
 import type {
   VoiceControlAgentActivityEvent,
@@ -85,11 +85,11 @@ export function createVoiceControlBackendFactory(args: {
       openRun: () => openVoiceControlRun(db),
       pump: {
         waitForMessage: (handle, options) => runtime.waitForMessage(handle, options),
-        getRunConsumerGeneration: (runId) => db.getRun(runId)?.consumer_generation ?? null,
-        getRunDelivery: (params) => db.getOrCreateRunDelivery(params),
+        getRunConsumerGeneration: (runId) => db.runs.getRun(runId)?.consumer_generation ?? null,
+        getRunDelivery: (params) => db.runDeliveries.getOrCreateRunDelivery(params),
         // Why: voice control is Orca itself reading the run mailbox it coordinates.
         acknowledgeRunDelivery: (params) =>
-          db.acknowledgeRunDelivery({ ...params, taker: { kind: 'orca' } })
+          db.runDeliveries.acknowledgeRunDelivery({ ...params, taker: { kind: 'orca' } })
       },
       defaultCwd: () => resolveFloatingTerminalCwd(store),
       // A runtime environment means this window's roster/agents live on the remote

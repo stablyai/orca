@@ -65,13 +65,13 @@ function prepareVoiceDispatch(
   }
 ): { preamble: string; dispatchId: string; title: string } {
   const title = args.message.slice(0, 80)
-  const task = db.createTask({
+  const task = db.tasks.createTask({
     spec: args.message,
     runId: args.runId,
     taskTitle: title,
     displayName: args.spokenName
   })
-  const dispatch = db.createDispatchContext({
+  const dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: args.handle,
     ...(args.paneKey !== undefined ? { assigneePaneKey: args.paneKey } : {}),

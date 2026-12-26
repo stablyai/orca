@@ -19,7 +19,7 @@ import {
   type WebSessionTabsSyncState
 } from '../state'
 import {
-  applyFreshWebSessionTabsSnapshot,
+  applyFreshWebSessionTabsSnapshots,
   applyWebSessionTabsSnapshot
 } from '../snapshots/snapshot-api'
 import { clearWebSessionTabsTrackingForEnvironment } from '../tracking/tracking-lifecycle'
@@ -31,15 +31,25 @@ import {
 } from '../tracking/tracking'
 import {
   ENV,
-  HOST_SURFACE_ID,
   LEAF_ID,
   NOW,
-  SECOND_LEAF_ID,
   WT,
   makeSnapshot,
   makeState,
   resetWebSessionTabsSyncTestState
 } from '../testing/web-session-tabs-sync.test-fixture'
+
+const HOST_SURFACE_ID = `host-tab-1::${LEAF_ID}`
+const SECOND_LEAF_ID = '22222222-2222-4222-8222-222222222222'
+
+function applyFreshWebSessionTabsSnapshot(
+  state: WebSessionTabsSyncState,
+  snapshot: RuntimeMobileSessionTabsResult,
+  environmentId: string,
+  now = Date.now()
+): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
+  return applyFreshWebSessionTabsSnapshots(state, [snapshot], environmentId, now)
+}
 
 vi.mock('../../../store/index', () => ({
   useAppStore: {
@@ -91,10 +101,11 @@ describe('applyWebSessionTabsSnapshot', () => {
     ])
     expect(patch.activeTabTypeByWorktree?.[WT]).toBe('agent-session')
     expect(
-      resolveHostSessionTabIdForWebSessionTab(
-        { ...makeState(), ...patch },
-        { environmentId: ENV, worktreeId: WT, tabId: 'structured-agent-session-session-1' }
-      )
+      resolveHostSessionTabIdForWebSessionTab({
+        environmentId: ENV,
+        worktreeId: WT,
+        tabId: 'structured-agent-session-session-1'
+      })
     ).toBe(agentTab.id)
   })
 

@@ -145,11 +145,11 @@ export function registerVoiceControlHandlers(store: Store, runtime: OrcaRuntimeS
       const pump = new VoiceControlReplyPump(
         {
           waitForMessage: (handle, options) => runtime.waitForMessage(handle, options),
-          getRunConsumerGeneration: (id) => db.getRun(id)?.consumer_generation ?? null,
-          getRunDelivery: (params) => db.getOrCreateRunDelivery(params),
+          getRunConsumerGeneration: (id) => db.runs.getRun(id)?.consumer_generation ?? null,
+          getRunDelivery: (params) => db.runDeliveries.getOrCreateRunDelivery(params),
           // Why: voice control is Orca itself reading the run mailbox it coordinates.
           acknowledgeRunDelivery: (params) =>
-            db.acknowledgeRunDelivery({ ...params, taker: { kind: 'orca' } }),
+            db.runDeliveries.acknowledgeRunDelivery({ ...params, taker: { kind: 'orca' } }),
           onMessages
         },
         runId
@@ -193,16 +193,17 @@ export function registerVoiceControlHandlers(store: Store, runtime: OrcaRuntimeS
   ipcMain.handle('voice-control:start', async (event): Promise<VoiceControlStartResult> => {
     // Why: macOS TCC silently returns a zeroed audio track without this grant — same
     // check dictation performs (see ipc/speech.ts).
-    if (process.platform === 'darwin') {
+    if (
+      process.platform === 'darwin' &&
+      systemPreferences.getMediaAccessStatus('microphone') !== 'granted'
+    ) {
+      await systemPreferences.askForMediaAccess('microphone')
       if (systemPreferences.getMediaAccessStatus('microphone') !== 'granted') {
-        await systemPreferences.askForMediaAccess('microphone')
-        if (systemPreferences.getMediaAccessStatus('microphone') !== 'granted') {
-          return {
-            ok: false,
-            errorKind: 'mic-denied',
-            error:
-              'Microphone access not granted. In System Settings > Privacy & Security > Microphone, grant Orca microphone access, then restart Orca.'
-          }
+        return {
+          ok: false,
+          errorKind: 'mic-denied',
+          error:
+            'Microphone access not granted. In System Settings > Privacy & Security > Microphone, grant Orca microphone access, then restart Orca.'
         }
       }
     }

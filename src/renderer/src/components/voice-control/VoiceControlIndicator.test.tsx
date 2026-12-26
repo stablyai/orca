@@ -20,8 +20,15 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipContent: ({ children }: { children: ReactNode }) => <>{children}</>
 }))
 
-const { useAppStoreMock } = vi.hoisted(() => ({ useAppStoreMock: vi.fn() }))
+const { useAppStoreMock } = vi.hoisted(() => ({
+  useAppStoreMock: Object.assign(vi.fn(), {
+    getState: vi.fn(),
+    getInitialState: vi.fn(),
+    subscribe: vi.fn(() => () => {})
+  })
+}))
 vi.mock('@/store', () => ({ useAppStore: useAppStoreMock }))
+vi.mock('@/store/index', () => ({ useAppStore: useAppStoreMock }))
 
 import { VoiceControlIndicator } from './VoiceControlIndicator'
 
@@ -53,14 +60,15 @@ function collectControlActions(): {
 }
 
 beforeEach(() => {
-  useAppStoreMock.mockImplementation((selector: (state: unknown) => unknown) =>
-    selector({
-      keybindings: undefined,
-      openSettingsPage: vi.fn(),
-      openSettingsTarget: vi.fn(),
-      setSettingsSearchQuery: vi.fn()
-    })
-  )
+  const mockState = {
+    keybindings: undefined,
+    openSettingsPage: vi.fn(),
+    openSettingsTarget: vi.fn(),
+    setSettingsSearchQuery: vi.fn()
+  }
+  useAppStoreMock.getState.mockReturnValue(mockState)
+  useAppStoreMock.getInitialState.mockReturnValue(mockState)
+  useAppStoreMock.mockImplementation((selector: (state: unknown) => unknown) => selector(mockState))
   act(() => resetVoiceControl())
 })
 

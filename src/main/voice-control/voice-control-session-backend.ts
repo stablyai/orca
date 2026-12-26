@@ -213,7 +213,7 @@ export class VoiceControlSessionBackendImpl implements VoiceControlSessionBacken
     }
   }
 
-  private toolContext() {
+  private toolContext(): VoiceToolDispatchContext {
     return {
       sessionId: this.deps.sessionId,
       runId: () => this.runId(),

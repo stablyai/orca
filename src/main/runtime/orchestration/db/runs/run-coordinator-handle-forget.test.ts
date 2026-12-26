@@ -10,8 +10,11 @@ describe('forgetRunCoordinatorHandlesExcept', () => {
 
   function openHandleRun(objective: string): string {
     // A synthetic handle-only coordinator (no pane, no session) — the voice control's shape.
-    return db.createRun({ objective, coordinatorHandle: 'voice-control', coordinatorPaneKey: null })
-      .id
+    return db.runs.createRun({
+      objective,
+      coordinatorHandle: 'voice-control',
+      coordinatorPaneKey: null
+    }).id
   }
 
   it('leaves exactly the kept run addressable by the bare handle', () => {
@@ -20,20 +23,20 @@ describe('forgetRunCoordinatorHandlesExcept', () => {
     const second = openHandleRun('session two')
     // Without cleanup every session piles onto the cache (createRun's unbind matches on
     // pane/session identity, which a handle-only coordinator does not have).
-    expect(db.getRunMailboxOwnerIdsForHandle('voice-control').toSorted()).toEqual(
+    expect(db.runs.getRunMailboxOwnerIdsForHandle('voice-control').toSorted()).toEqual(
       [first, second].toSorted()
     )
 
-    db.forgetRunCoordinatorHandlesExcept('voice-control', second)
+    db.runCoordinatorMail.forgetRunCoordinatorHandlesExcept('voice-control', second)
 
-    expect(db.getRunMailboxOwnerIdsForHandle('voice-control')).toEqual([second])
+    expect(db.runs.getRunMailboxOwnerIdsForHandle('voice-control')).toEqual([second])
     // Other handles are untouched.
-    const other = db.createRun({
+    const other = db.runs.createRun({
       objective: 'someone else',
       coordinatorHandle: 'someone-else',
       coordinatorPaneKey: null
     }).id
-    db.forgetRunCoordinatorHandlesExcept('voice-control', second)
-    expect(db.getRunMailboxOwnerIdsForHandle('someone-else')).toEqual([other])
+    db.runCoordinatorMail.forgetRunCoordinatorHandlesExcept('voice-control', second)
+    expect(db.runs.getRunMailboxOwnerIdsForHandle('someone-else')).toEqual([other])
   })
 })

@@ -1,14 +1,8 @@
 import { memo, Suspense } from 'react'
 import { useAppStore } from '@/store/index'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { VoiceControlController } from '@/app-shell/root-surfaces/app-root-lazy-surfaces'
 import { OverlayBoundary } from '@/app-shell/root-surfaces/app-root-surface-boundaries'
 import { selectAppRootSurfaceVoiceControlEnabled } from '@/app-shell/root-surfaces/app-root-surface-settings'
-
-const VoiceControlController = lazy(() =>
-  import('./VoiceControlController').then((module) => ({
-    default: module.VoiceControlController
-  }))
-)
 
 /**
  * Mounts the voice-control controller as an overlay and gates it on the feature setting.

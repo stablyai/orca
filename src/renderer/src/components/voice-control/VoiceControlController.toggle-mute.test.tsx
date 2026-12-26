@@ -20,8 +20,15 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipContent: ({ children }: { children: ReactNode }) => <>{children}</>
 }))
 
-const { useAppStoreMock } = vi.hoisted(() => ({ useAppStoreMock: vi.fn() }))
+const { useAppStoreMock } = vi.hoisted(() => ({
+  useAppStoreMock: Object.assign(vi.fn(), {
+    getState: vi.fn(),
+    getInitialState: vi.fn(),
+    subscribe: vi.fn(() => () => {})
+  })
+}))
 vi.mock('@/store', () => ({ useAppStore: useAppStoreMock }))
+vi.mock('@/store/index', () => ({ useAppStore: useAppStoreMock }))
 
 const { createSessionMock, setMutedMock, sessionStopMock, teardownLocalMock } = vi.hoisted(() => ({
   createSessionMock: vi.fn(),
@@ -57,15 +64,16 @@ beforeEach(() => {
     teardownLocal: teardownLocalMock,
     stop: sessionStopMock
   })
-  useAppStoreMock.mockImplementation((selector: (state: unknown) => unknown) =>
-    selector({
-      settings: undefined,
-      keybindings: undefined,
-      openSettingsPage: vi.fn(),
-      openSettingsTarget: vi.fn(),
-      setSettingsSearchQuery: vi.fn()
-    })
-  )
+  const mockState = {
+    settings: undefined,
+    keybindings: undefined,
+    openSettingsPage: vi.fn(),
+    openSettingsTarget: vi.fn(),
+    setSettingsSearchQuery: vi.fn()
+  }
+  useAppStoreMock.getState.mockReturnValue(mockState)
+  useAppStoreMock.getInitialState.mockReturnValue(mockState)
+  useAppStoreMock.mockImplementation((selector: (state: unknown) => unknown) => selector(mockState))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub covers exactly the api surface the controller touches; the full PreloadApi is fixture weight.
   globalThis.window.api = {
     ui: { onVoiceControlToggle: () => vi.fn() },

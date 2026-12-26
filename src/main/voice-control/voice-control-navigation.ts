@@ -27,7 +27,7 @@ const NAVIGATE_SURFACES: Record<Exclude<VoiceNavigateVerb, 'focus-agent'>, Voice
     past: 'closed settings'
   },
   'quick-open': {
-    channel: 'ui:openQuickOpen',
+    channel: 'ui:toggleQuickOpen',
     target: 'the file picker',
     past: 'opened the file picker'
   },

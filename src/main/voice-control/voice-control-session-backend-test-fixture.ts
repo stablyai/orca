@@ -139,14 +139,18 @@ export function harness(options: HarnessOptions = {}) {
                 )
           ),
     dispatch: {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch calls only these two methods and reads only .id; the rest of the DB surface is fixture weight.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch calls only tasks.createTask and dispatches.createDispatchContext and reads only .id; the rest of the DB surface is fixture weight.
       db: {
-        createTask: () => ({ id: 'task-1' }),
-        createDispatchContext: () => {
-          if (options.dispatchError) {
-            throw new Error(options.dispatchError)
+        tasks: {
+          createTask: () => ({ id: 'task-1' })
+        },
+        dispatches: {
+          createDispatchContext: () => {
+            if (options.dispatchError) {
+              throw new Error(options.dispatchError)
+            }
+            return { id: 'dispatch-1' }
           }
-          return { id: 'dispatch-1' }
         }
       } as never,
       runtime: {
@@ -160,10 +164,14 @@ export function harness(options: HarnessOptions = {}) {
       terminalHandleForPaneKey: () => 'term_abc'
     },
     launch: {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch ceremony calls only these two methods and reads only .id; the rest of the DB surface is fixture weight.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch ceremony calls only tasks.createTask and dispatches.createDispatchContext and reads only .id; the rest of the DB surface is fixture weight.
       db: {
-        createTask: () => ({ id: 'task-2' }),
-        createDispatchContext: () => ({ id: 'dispatch-2' })
+        tasks: {
+          createTask: () => ({ id: 'task-2' })
+        },
+        dispatches: {
+          createDispatchContext: () => ({ id: 'dispatch-2' })
+        }
       } as never,
       getNestedWorkerMaxDepth: () => 2,
       launchAgentTerminal: (opts) => {
