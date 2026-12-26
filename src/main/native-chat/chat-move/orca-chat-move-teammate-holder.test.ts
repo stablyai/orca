@@ -22,7 +22,7 @@ vi.mock('../chat-deletion/orca-chat-delete', () => ({
   ownsOpenDispatch: () => false,
   stopChat: mocks.stopChat
 }))
-vi.mock('../../bots/bot-session-tabs', () => ({ botOfSession: () => undefined }))
+vi.mock('../../bots/chats/bot-session-tabs', () => ({ botOfSession: () => undefined }))
 vi.mock('../../provider-relay/app-provider-relays', () => ({
   keptProviderRelay: () => undefined,
   providerRelayRunLiveness: async () => 'gone'
@@ -57,17 +57,20 @@ function setUp(holders: () => readonly string[]) {
       }
     },
     hasSession: () => true,
-    isSessionTabVisible: () => true,
+    tabs: { isSessionTabVisible: () => true },
     conversation: async () => ({ journal: {} })
   }
   const rawRuntime = {
     ensureStructuredAgentSessionHost: async () => undefined,
     bots: {},
     workspaceLifecycle: null,
-    resolveChatMoveLocation: async () => ({
-      ...RECORD.location,
-      workspaceId: 'repo-1::/b'
-    }),
+    parts: {
+      chatHost: {
+        structuredSessionLocations: {
+          resolve: async () => ({ ...RECORD.location, workspaceId: 'repo-1::/b' })
+        }
+      }
+    },
     chatTabPeople: vi.fn(holders)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double with only the runtime members moveOrcaChat reads before its stop.
