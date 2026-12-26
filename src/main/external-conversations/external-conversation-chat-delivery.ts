@@ -23,6 +23,7 @@ import {
   type ConversationSwitchRecord
 } from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
+import { sameConversation } from './external-conversation-links'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
 
@@ -73,8 +74,8 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
 }
 
 export class ChatDeliveries {
-  // Chats sent a delivery since their last turn ended; that turn is the delivery's, not Orca-typed.
-  private readonly delivered = new Set<string>()
+  // Chats sent a delivery since their last turn ended, keyed to the owning conversation.
+  private readonly delivered = new Map<string, ConversationKey | null>()
   // Chats a delivery is being sent to; their turn may start before the send returns.
   private readonly sending = new Map<string, Set<object>>()
   private readonly generations = new Map<string, object>()
@@ -109,7 +110,8 @@ export class ChatDeliveries {
     onTurnEnded?: (
       news: Extract<ChatNews, { kind: 'turn-ended' }>,
       origin: ConnectorTurnOrigin
-    ) => void
+    ) => void,
+    linkOf?: (sessionId: string) => ConversationKey | undefined
   ): void {
     this.stopFollowing()
     if (!chats) {
@@ -120,7 +122,7 @@ export class ChatDeliveries {
       chats,
       (news) => {
         if (news.kind !== 'prompt') {
-          const origin = this.origin(news.sessionId, null)
+          const origin = this.origin(news.sessionId, null, linkOf?.(news.sessionId))
           if (news.kind === 'turn-ended') {
             onTurnEnded?.(news, origin)
           }
@@ -161,12 +163,16 @@ export class ChatDeliveries {
   }
 
   /** Whether the chat's current or next turn is a delivery's; read without consuming it. */
-  pending(sessionId: string): boolean {
-    return this.sending.has(sessionId) || this.delivered.has(sessionId)
+  pending(sessionId: string, key?: ConversationKey): boolean {
+    if (this.sending.has(sessionId)) {
+      return true
+    }
+    const owner = this.delivered.get(sessionId)
+    return owner !== undefined && (!owner || !key || sameConversation(owner, key))
   }
 
   /** Read once per ended turn; `turnAt` is its start, null when it was never told. */
-  origin(sessionId: string, turnAt: number | null): ConnectorTurnOrigin {
+  origin(sessionId: string, turnAt: number | null, key?: ConversationKey): ConnectorTurnOrigin {
     // One that came during the turn joined it or waits behind it; which, no one can tell.
     this.unstarted.delete(sessionId)
     // A chat's turns run one at a time: this end closes its own start and any before it, or, its
@@ -178,7 +184,11 @@ export class ChatDeliveries {
     } else {
       this.openTurns.delete(sessionId)
     }
-    return this.delivered.delete(sessionId) ? 'delivery' : 'local'
+    const owner = this.delivered.get(sessionId)
+    this.delivered.delete(sessionId)
+    return owner !== undefined && (!owner || !key || sameConversation(owner, key))
+      ? 'delivery'
+      : 'local'
   }
 
   /**
@@ -208,14 +218,14 @@ export class ChatDeliveries {
   }
 
   /** Marks an in-flight native turn as conversation-owned once a connector link attaches mid-turn. */
-  markDelivered(sessionId: string): void {
-    this.delivered.add(sessionId)
+  markDelivered(sessionId: string, key?: ConversationKey): void {
+    this.delivered.set(sessionId, key ?? null)
   }
 
   /** A chat that already took its message elsewhere (an automation run): its turn is the conversation's. */
   adopt(key: ConversationKey, chat: LinkableChat, text: string): void {
     // Marked first, so the running turn the link joins is the conversation's.
-    this.delivered.add(chat.sessionId)
+    this.delivered.set(chat.sessionId, key)
     try {
       this.link(key, chat, text)
     } catch (error) {
@@ -283,7 +293,7 @@ export class ChatDeliveries {
       }
     } else {
       // Marked first, so a turn the link joins is the delivery's.
-      this.delivered.add(chat.sessionId)
+      this.delivered.set(chat.sessionId, key)
       this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
     }
     return outcome

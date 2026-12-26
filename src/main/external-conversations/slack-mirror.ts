@@ -24,13 +24,14 @@ import {
   type ConversationMirrorTransport
 } from './conversation-mirror-transport'
 import { readLinks, type LinkedConversation } from './external-conversation-links'
-import { postsWaiting, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
 import {
   mirrorLinkTarget,
   SlackMirrorLinks,
   type MirrorLinkTarget,
-  type SlackMirrorLinkDeps
+  type SlackMirrorLinkDeps,
+  type SlackMirrorTurn
 } from './slack-mirror-links'
+export type { SlackMirrorTurn }
 import {
   cacheSlackMirrorStatus,
   deleteSlackMirrorMessage,
@@ -54,9 +55,6 @@ export type SlackMirrorDeps = SlackMirrorLinkDeps & {
   random?: () => number
 }
 
-/** A turn some of whose messages posted: its end goes once those posts settled. */
-export type SlackMirrorTurn = { release: (event: ConversationTurnEnd) => void }
-
 const STATUS_TTL_MS = 5 * 60_000
 
 function isPersonsMessage(body: AgentJournalMessageItem): boolean {
@@ -73,7 +71,6 @@ type MirrorPostAttempt = {
 }
 
 export class SlackMirror extends SlackMirrorLinks {
-  private readonly turnPosts = new Map<string, Set<string>>()
   private readonly statusCache = new Map<string, { at: number; status: SlackMirrorStatus }>()
 
   constructor(protected override readonly deps: SlackMirrorDeps) {
@@ -143,10 +140,8 @@ export class SlackMirror extends SlackMirrorLinks {
       return
     }
     const itemId = agentJournalSubmissionKey(message.clientMessageId)
-    const posts = this.turnPosts.get(message.sessionId) ?? new Set<string>()
-    posts.add(itemId)
-    this.turnPosts.set(message.sessionId, posts)
     const target = mirrorLinkTarget(link)
+    this.trackTurnPost(message.sessionId, target, itemId)
     // Recorded now, so a turn that ends before the post answers waits for it.
     this.record(linked, itemId, { state: 'posting', at: Date.now() })
     void this.postOnce({
@@ -156,37 +151,6 @@ export class SlackMirror extends SlackMirrorLinks {
       clientMessageId: message.clientMessageId,
       body: message.body
     })
-  }
-
-  /** Whether the thread saw the chat's running turn: one of its messages is posted or posting, not
-   *  failed or dismissed. A restart ends the turn (its continuation is Orca's), so memory suffices. */
-  turnPosted(sessionId: string): boolean {
-    const posts = this.linkOfSession(sessionId)?.link.mirrorPosts ?? {}
-    return [...(this.turnPosts.get(sessionId) ?? [])].some((itemId) => {
-      const state = posts[itemId]?.state
-      return state === 'posting' || state === 'posted'
-    })
-  }
-
-  /** The chat's turn ended: null when none of its messages posted, so its reply stays in Orca. */
-  turnEnded(sessionId: string): SlackMirrorTurn | null {
-    const posts = [...(this.turnPosts.get(sessionId) ?? [])]
-    this.turnPosts.delete(sessionId)
-    if (posts.length === 0) {
-      return null
-    }
-    return {
-      release: (event) => {
-        const linked = this.linkOfSession(sessionId)
-        const waiting = linked ? postsWaiting(linked.link, posts) : []
-        if (waiting.length === 0 && this.deps.emitTurnEnd(event)) {
-          return
-        }
-        if (linked) {
-          this.write(linked, withHeldTurnEnd(linked.link, event, waiting))
-        }
-      }
-    }
   }
 
   /** Posts a failed message again; its turn's held reply follows once it posts. */

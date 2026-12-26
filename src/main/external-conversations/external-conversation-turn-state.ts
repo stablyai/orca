@@ -8,6 +8,8 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
+import { sameConversation } from './external-conversation-links'
+import type { ConversationKey } from './external-conversation-types'
 import { promptRaisedBy } from './external-conversation-prompt-audience'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 
@@ -102,6 +104,34 @@ function journalTurnOpening({
     return 'delivery'
   }
   return body?.kind === 'message' && stamps ? 'local' : 'unknown'
+}
+
+/** Tracks which conversation was told of a pane's running turn so a replacement link never inherits it. */
+export class ToldTurns {
+  private readonly entries = new Map<string, { owned: boolean; key?: ConversationKey }>()
+
+  hasAny = (paneKey: string): boolean => this.entries.has(paneKey)
+
+  set(paneKey: string, owned: boolean, link?: ConversationKey): void {
+    this.entries.set(paneKey, {
+      owned,
+      ...(link ? { key: { source: link.source, externalId: link.externalId } } : {})
+    })
+  }
+
+  forLink(link: Pick<ExternalConversationLink, 'paneKey' | 'source' | 'externalId'>) {
+    const entry = this.entries.get(link.paneKey)
+    return entry && (!entry.key || sameConversation(entry.key, link)) ? entry : null
+  }
+
+  takeForLink(link: Pick<ExternalConversationLink, 'paneKey' | 'source' | 'externalId'>) {
+    const entry = this.forLink(link)
+    this.entries.delete(link.paneKey)
+    return entry
+  }
+
+  delete = (paneKey: string): boolean => this.entries.delete(paneKey)
+  clear = (): void => this.entries.clear()
 }
 
 /** Tracks asynchronously settling turn ends per pane; each release is idempotent and scoped to its reset epoch. */

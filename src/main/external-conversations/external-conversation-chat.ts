@@ -207,7 +207,10 @@ export function runningTurnAnswerDeliveryId(
 export function chatTurnFacts(
   chats: ConversationChatHost | undefined,
   store: ExternalConversationLinkStore,
-  pending: (sessionId: string) => boolean
+  pending: (
+    sessionId: string,
+    key?: Pick<ExternalConversationLink, 'source' | 'externalId'>
+  ) => boolean
 ) {
   // A continuation answering this link's requests a restart or usage limit cut: durable, unlike a
   // delivery's mark. One claiming another conversation's (the chat moved since) is not this one's.
@@ -218,7 +221,8 @@ export function chatTurnFacts(
     return !!link && claim.origin.some((stamp) => sameConversation(link, stamp.conversation))
   }
   return {
-    delivered: (sessionId: string) => pending(sessionId) || claimed(sessionId),
+    delivered: (sessionId: string) =>
+      pending(sessionId, findLinkForSession(store, sessionId)?.link) || claimed(sessionId),
     reported: (sessionId: string) =>
       runningTurnOpenedByConversationReport(
         chats,

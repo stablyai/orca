@@ -32,7 +32,7 @@ export function readLinks(
 }
 
 export function sameConversation(
-  link: ExternalConversationLink,
+  link: { source: string; externalId: string },
   key: { source: string; externalId: string }
 ): boolean {
   return link.source === key.source && link.externalId === key.externalId

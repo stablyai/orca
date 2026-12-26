@@ -7,6 +7,7 @@ import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-clou
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { LinkedConversation } from './external-conversation-links'
+import type { ConversationKey } from './external-conversation-types'
 import type { ConversationWorkersDeps } from './external-conversation-workers'
 import type { LeaveLines } from './external-conversation-leave-lines'
 import type { ConversationEvent } from './external-conversation-events'
@@ -19,7 +20,11 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
     pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
     /** Read once per ended turn. */
-    chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+    chatTurnOrigin: (
+      sessionId: string,
+      turnAt: number | null,
+      key?: ConversationKey
+    ) => ConnectorTurnOrigin
     /** Whether a delivery was sent to the chat and its turn hasn't ended. */
     chatTurnDelivered: (sessionId: string) => boolean
     /** The delivery a chat turn that began at `turnAt` answers; taken once. */
@@ -30,8 +35,8 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     runningTurnReported: (sessionId: string) => boolean
     /** Read once per ended turn of a bot conversation. */
     workLinks: (link: ExternalConversationLink) => Promise<ConnectorWorkLink[]>
-    /** The ended Orca-typed turn's owner posts to its Slack thread (taken once), else null. */
-    mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
+    /** The ended Orca-typed turn's owner posts to its mirrored thread (taken once), else null. */
+    mirrorTurn?: (sessionId: string, key?: ConversationKey) => SlackMirrorTurn | null
     /** Whom a chat's conversation acts for, as Orca recorded it (ConnectorActsFor). */
     actsForOf?: (sessionId: string) => string | undefined
     /** Whether the cloud routes or masks a prompt by who raised it (prompts.audience). Without

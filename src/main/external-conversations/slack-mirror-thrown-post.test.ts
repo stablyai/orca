@@ -3,9 +3,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { isLarkOwnerDmMirrorLink } from '../../shared/connectors/conversation-mirror-presentation'
+import { isLarkOwnerDmMirrorLink } from '#shared/connectors/conversation-mirror-presentation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
+import { ChatDeliveries } from './external-conversation-chat-delivery'
+import { ToldTurns } from './external-conversation-turn-state'
 import { SlackMirror } from './slack-mirror'
 
 const parserChunk = vi.hoisted(() => ({ missing: false }))
@@ -298,4 +300,89 @@ it('refuses setMirror on an uncontinued Lark group topic and honors explicit Ret
   )
   expect(dmAfter?.mirror).toBe(false)
   expect(dmAfter?.mirrorPosts?.[ITEM]?.state).toBe('posted')
+})
+
+it('does not route a mirrored Lark turn answer to a successor binding that replaced the link mid-turn', async () => {
+  const originalLark: ExternalConversationLink = {
+    source: 'lark',
+    externalId: 'cli_a:omt_orig_1',
+    sessionId: 's_swap',
+    agent: 'claude',
+    paneKey: 'native-chat:s_swap',
+    bot: { kind: 'bot', botId: 'b1' },
+    opener: { role: 'owner', dm: true },
+    mirror: true,
+    mirrorChosen: true,
+    createdAt: 1
+  }
+  const successorLark: ExternalConversationLink = {
+    ...originalLark,
+    externalId: 'cli_a:omt_successor_2',
+    createdAt: 2
+  }
+  let record: { externalConversations?: unknown; hostId: typeof LOCAL_EXECUTION_HOST_ID } = {
+    externalConversations: [originalLark],
+    hostId: LOCAL_EXECUTION_HOST_ID
+  }
+  const store: ExternalConversationLinkStore = {
+    getWorktreeMeta: (id) => (id === WORKTREE ? record : undefined),
+    setWorktreeMeta: (_target, updates) => void (record = { ...record, ...updates }),
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({ [WORKTREE]: record })
+  }
+  const emitted: unknown[] = []
+  const mirror = new SlackMirror({
+    accepts: isLarkOwnerDmMirrorLink,
+    transport: () => ({
+      available: isLarkOwnerDmMirrorLink,
+      defaultOn: () => false,
+      status: async () => ({ customize: true }),
+      post: async () => ({ ok: true })
+    }),
+    store,
+    cloud: () => null,
+    orcaName: () => 'Owner',
+    botSetting: () => true,
+    readMessage: async () => body,
+    emitTurnEnd: (event) => {
+      emitted.push(event)
+      return true
+    },
+    signal: new AbortController().signal
+  })
+
+  mirror.admitted({
+    workspaceId: WORKTREE,
+    sessionId: 's_swap',
+    clientMessageId: 'c1',
+    body,
+    joinsRunningTurn: false
+  })
+  await vi.waitFor(() =>
+    expect(
+      readLinks(store, { worktreeId: WORKTREE, sshHostId: null })[0]?.mirrorPosts?.[ITEM]?.state
+    ).toBe('posted')
+  )
+
+  // Replace the link before turn end.
+  record = { ...record, externalConversations: [successorLark] }
+  expect(mirror.turnPosted('s_swap', successorLark)).toBe(false)
+  expect(mirror.turnEnded('s_swap', successorLark)).toBeNull()
+  expect(emitted).toEqual([])
+})
+
+it('does not let a replacement binding inherit an adopted in-flight turn delivery or told state', () => {
+  const deliveries = new ChatDeliveries(() => {})
+  const original = { source: 'lark' as const, externalId: 'cli_a:omt_orig_1' }
+  const replacement = { source: 'lark' as const, externalId: 'cli_a:omt_replacement_2' }
+
+  deliveries.markDelivered('s_adopt', original)
+  expect(deliveries.pending('s_adopt', original)).toBe(true)
+  expect(deliveries.pending('s_adopt', replacement)).toBe(false)
+  expect(deliveries.origin('s_adopt', 100, replacement)).toBe('local')
+
+  const told = new ToldTurns()
+  told.set('native-chat:s_adopt', true, original)
+  expect(told.forLink({ paneKey: 'native-chat:s_adopt', ...original })?.owned).toBe(true)
+  expect(told.forLink({ paneKey: 'native-chat:s_adopt', ...replacement })).toBeNull()
 })
