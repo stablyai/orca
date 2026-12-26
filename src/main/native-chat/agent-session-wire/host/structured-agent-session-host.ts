@@ -108,6 +108,7 @@ export class StructuredAgentSessionHost {
         claimAgent(this.attachContext(), id, submission.clientMessageId),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
+      reattachKept: (...args) => this.mutations.reattachKept(...args),
       clientDelivery: this.clientDelivery,
       captureTurnBaseline: this.rewindCheckpoints.captureTurnBaseline
     })

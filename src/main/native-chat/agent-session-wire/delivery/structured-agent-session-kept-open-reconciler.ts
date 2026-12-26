@@ -6,9 +6,12 @@ import {
   unroutedProviderRelayRunLiveness,
   type ProviderRelayRunRecord
 } from '../../../provider-relay/app-provider-relays'
+import { keptProviderRelay } from '../../../provider-relay/provider-relay-launch-inventory'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-agent'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 
 export type StructuredAgentSessionKeptOpensInput = {
@@ -24,12 +27,19 @@ export type StructuredAgentSessionKeptOpensInput = {
     fence: number,
     openedSince: number
   ) => Promise<void>
+  /** Tries an open chat's launch reattach again, for as long as `wanted` holds. */
+  reattachKept: RetryKeptAgent
   logger: Pick<StructuredAgentSessionLogger, 'warn'>
 }
 
 const RETRY_FIRST_MS = 2_000
+const REATTACH_CONCURRENCY = 4
+/** An agent its daemon start holds but that never attaches is left to the chat's next send. */
+const MAX_REATTACHES = 5
 /** Brennan 11-26 (option C): the backoff ceiling, with no cap while an open chat waits. */
 const RETRY_MAX_MS = 5 * 60_000
+
+type KeptOpenRun = { since: number; reattaches: number }
 
 /** One daemon start's open waiting chats and its retry: due, or running. */
 type InstanceRetry = {
@@ -53,6 +63,8 @@ type InstanceRetry = {
  */
 export class StructuredAgentSessionKeptOpens {
   private readonly opened = new WeakMap<StructuredAgentSessionHostSession, number>()
+  /** What each open found, for a chat that starts waiting only after its reattach failed. */
+  private readonly runs = new WeakMap<StructuredAgentSessionHostSession, KeptOpenRun>()
   private readonly retries = new Map<string, InstanceRetry>()
   /** Which start each waiting chat waits on, so a close reaches its retry at once. */
   private readonly waitingOn = new Map<string, string>()
@@ -84,12 +96,19 @@ export class StructuredAgentSessionKeptOpens {
     })
   }
 
-  adopted(sessionId: string, session: StructuredAgentSessionHostSession): void {
-    const instance = providerRelayRunUnknown(sessionId) ? this.instanceOf(sessionId) : null
-    if (!instance || this.disposed) {
-      return
+  /** Whether the open chat waits: its daemon start can't say, or can but its reattach `failed`. */
+  adopted(sessionId: string, session: StructuredAgentSessionHostSession, failed = false): boolean {
+    const run = this.runs.get(session) ?? {
+      since: session.journal.cursor().sequence + 1,
+      reattaches: 0
     }
-    this.opened.set(session, session.journal.cursor().sequence + 1)
+    this.runs.set(session, run)
+    const waits = providerRelayRunUnknown(sessionId) || (failed && !!keptProviderRelay(sessionId))
+    const instance = waits ? this.instanceOf(sessionId) : null
+    if (!instance || this.disposed) {
+      return false
+    }
+    this.opened.set(session, run.since)
     let retry = this.retries.get(instance)
     if (!retry) {
       const created: InstanceRetry = {
@@ -108,6 +127,7 @@ export class StructuredAgentSessionKeptOpens {
     retry.chats.add(sessionId)
     this.waitingOn.set(sessionId, instance)
     this.arm(retry.dueAt)
+    return true
   }
 
   /** The chat closed or was decided: it waits on nothing, and a start nobody waits on stops asking. */
@@ -239,6 +259,7 @@ export class StructuredAgentSessionKeptOpens {
 
   /** Asks again for this daemon start's open waiting chats; closed or decided ones leave the set. */
   private async retry(retry: InstanceRetry): Promise<void> {
+    const kept: string[] = []
     await Promise.allSettled(
       [...retry.chats].map(async (id) => {
         const session = this.input.sessions.get(id)
@@ -252,7 +273,8 @@ export class StructuredAgentSessionKeptOpens {
         if (verdict === 'gone') {
           await this.settleSerialized(id)
         } else if (verdict === 'kept') {
-          this.release(id)
+          kept.push(id)
+          return
         }
         if (verdict !== 'unknown') {
           retry.chats.delete(id)
@@ -260,6 +282,36 @@ export class StructuredAgentSessionKeptOpens {
         }
       })
     )
+    await mapWithConcurrency(kept, REATTACH_CONCURRENCY, (id) => this.reattach(id))
+  }
+
+  /** Its launch reattach failed: without another, nothing this agent does or ends reaches the chat. */
+  private async reattach(id: string): Promise<void> {
+    const open = this.input.sessions.get(id)
+    const run = open && this.runs.get(open)
+    if (!open || !run || run.reattaches >= MAX_REATTACHES) {
+      this.release(id)
+      return
+    }
+    const outcome = await this.input
+      .reattachKept(id, open, () => !this.disposed)
+      .catch((error: unknown) => this.warn(id, error))
+    if (outcome === 'busy') {
+      return
+    }
+    run.reattaches += 1
+    if (outcome === 'gone') {
+      // The start's own check may have released it; its sends and queue still need the open's recovery.
+      this.opened.set(open, run.since)
+      await this.settleSerialized(id)
+    } else if (
+      outcome === 'attached' ||
+      outcome === 'superseded' ||
+      this.input.sessions.get(id) !== open ||
+      !this.adopted(id, open, true)
+    ) {
+      this.release(id)
+    }
   }
 
   private release(sessionId: string): void {

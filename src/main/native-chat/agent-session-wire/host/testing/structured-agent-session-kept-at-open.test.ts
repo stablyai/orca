@@ -377,6 +377,7 @@ it.skipIf(process.platform === 'win32')(
       // A send's reservation already moved the fence; writes go at the current one.
       fence: () => 4,
       settle,
+      reattachKept: async () => 'attached',
       logger: { warn: () => {} }
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
