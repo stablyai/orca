@@ -1835,6 +1835,7 @@
     "liveRail": {
       "title": "현재 실행 중",
       "failedSection": "실패",
+      "clearFailed": "실패한 워커 지우기",
       "planSection": "계획",
       "planProgress": "{{value0}}/{{value1}}개 완료",
       "tasksSection": "백그라운드에서 실행 중",

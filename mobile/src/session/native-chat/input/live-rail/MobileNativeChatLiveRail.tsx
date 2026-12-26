@@ -16,6 +16,7 @@ import type { StructuredSessionBackgroundTasksView } from '../../../../../../src
 import type { AgentChildWorkView } from '../../../../../../src/shared/agent-status/child-work/agent-status-child-work-view'
 import {
   compareWorkerDockEntries,
+  workerDockClearable,
   type WorkerDockEntry
 } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import {
@@ -37,6 +38,7 @@ import {
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
+import type { MobileWorkerDockClear } from '../tasks/use-mobile-worker-dock-clear'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
 import { useMobileBackgroundTaskStops } from '../tasks/use-mobile-background-task-stops'
 import type { MobileStructuredBackgroundTasks } from '../tasks/use-mobile-structured-background-tasks'
@@ -51,6 +53,7 @@ import {
   liveRailLoneStop,
   liveRailPills,
   liveRailPlanDone,
+  liveRailWorkerFailed,
   type LiveRailPill,
   type LiveRailTask,
   type LiveRailWork,
@@ -67,6 +70,7 @@ type Props = {
   workerDock: readonly WorkerDockEntry[]
   /** Open worker approvals: their workers read as waiting on you. */
   workerApprovals: readonly MobileWorkerApproval[]
+  clearWorkerDock: MobileWorkerDockClear | null
 }
 
 const NO_TASKS: readonly LiveRailTask[] = []
@@ -150,6 +154,7 @@ function Rail({
   taskList,
   workerDock,
   workerApprovals,
+  clearWorkerDock,
   tasks,
   finished,
   workflows,
@@ -184,6 +189,22 @@ function Rail({
     [tasks, finished, workflows, unlisted, workers, taskList]
   )
   const pills = useMemo(() => liveRailPills(work), [work])
+  const [clearingFailed, setClearingFailed] = useState(false)
+  const failedWorkers = workers.filter(liveRailWorkerFailed)
+  const clearFailed =
+    clearWorkerDock && failedWorkers.some(workerDockClearable)
+      ? {
+          pending: clearingFailed,
+          onPress: () => {
+            if (clearingFailed) {
+              return
+            }
+            setClearingFailed(true)
+            // The dock's next snapshot drops the cleared rows; the hook reports a refusal.
+            void clearWorkerDock(failedWorkers).finally(() => setClearingFailed(false))
+          }
+        }
+      : null
   const ticks = open || pills.some((pill) => pill.startedAt !== null)
   const now = useNow(1_000, ticks)
   const hostNow = now - hostClockOffsetMs
@@ -258,6 +279,7 @@ function Rail({
           onStopTask: (taskId) => stops?.onStop(taskId),
           offersStopAll: stops?.offersStopAll ?? false,
           supportsTaskStop: stops?.supportsStop ?? false,
+          clearFailed,
           onOpenWorker: (dispatchId, name) => {
             const opener = dispatchOpener(openSender, dispatchId, name)
             if (opener) {

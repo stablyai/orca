@@ -1784,6 +1784,7 @@
     "liveRail": {
       "title": "目前執行中",
       "failedSection": "失敗",
+      "clearFailed": "清除失敗的項目",
       "planSection": "計畫",
       "planProgress": "已完成 {{value0}}/{{value1}}",
       "tasksSection": "在背景執行",

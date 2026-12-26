@@ -1867,6 +1867,7 @@
     "liveRail": {
       "title": "Em execução",
       "failedSection": "Falhas",
+      "clearFailed": "Limpar workers com falha",
       "planSection": "Plano",
       "planProgress": "Progresso: {{value0}} de {{value1}}",
       "tasksSection": "Em segundo plano",

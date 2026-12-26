@@ -5408,6 +5408,7 @@
     "liveRail": {
       "title": "Running now",
       "failedSection": "Failed",
+      "clearFailed": "Clear failed",
       "planSection": "Plan",
       "planProgress": "{{value0}} of {{value1}} done",
       "tasksSection": "In the background",

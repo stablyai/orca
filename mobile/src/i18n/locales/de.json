@@ -1841,6 +1841,7 @@
     "liveRail": {
       "title": "Läuft gerade",
       "failedSection": "Fehlgeschlagen",
+      "clearFailed": "Fehlgeschlagene entfernen",
       "planSection": "Plan",
       "planProgress": "{{value0}} von {{value1}} erledigt",
       "tasksSection": "Im Hintergrund",
