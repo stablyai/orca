@@ -126,6 +126,8 @@ export async function serveAgentSession(
     session.transport.pending.add(id)
     if (normalizeIds?.has(id)) {
       session.normalizeRequestIds.add(id)
+    } else {
+      session.normalizeRequestIds.delete(id)
     }
     return [id, controller] as const
   })
@@ -134,7 +136,9 @@ export async function serveAgentSession(
   if (req.method === 'GET') {
     session.streamed = true
   }
+  let closed = false
   res.once('close', () => {
+    closed = true
     for (const [id, controller] of controllers) {
       if (session.requestAborts.get(id) === controller) {
         session.requestAborts.delete(id)
@@ -150,7 +154,7 @@ export async function serveAgentSession(
   })
   await session.transport.handleRequest(req, res, body)
   // Held until the reply or event stream ends, so the relay counts it as open meanwhile.
-  if (!res.writableFinished && !res.destroyed) {
+  if (!closed && !res.writableFinished && !cut(res)) {
     await once(res, 'close')
   }
 }
