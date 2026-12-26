@@ -6689,6 +6689,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "{{agent}} wird im Terminal geöffnet",
+            "queueInChat": "Nachrichten während des Wartens in die Warteschlange stellen.",
+            "switchToChat": "Zum Chat wechseln",
             "dabd226118": "Schließen",
             "34dd5ee38b": "Erneut versuchen",
             "ed2a664f8b": "Worktree konnte nicht erstellt werden",
@@ -7957,6 +7960,7 @@
             "earlierReading": "Früherer Stand vom {{time}}",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
             "resetsIn": "Zurücksetzung in {{duration}}",
+            "resetAt": "Zurückgesetzt: {{time}}",
             "refreshProvider": "{{provider}}-Nutzung aktualisieren",
             "refreshing": "Wird aktualisiert…",
             "apiSpendTokens": "{{tokens}} Tok.",
@@ -8126,6 +8130,7 @@
             "accounts": "Konten"
           },
           "InlineUsageBars": {
+            "resetAt": "zurückgesetzt: {{time}}",
             "resetsIn": "Zurücksetzung in {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -18943,6 +18948,7 @@
             "listLabel": "Projekte",
             "noProjects": "Noch keine Projekte vorhanden.",
             "projectDetail": "Projekt",
+            "hostsConfigured": "{{count}} Hosts konfiguriert",
             "manageProjects": "Projekte verwalten"
           },
           "RunTargetCombobox": {
@@ -21826,7 +21832,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "Der gespeicherte Ausführungshost stimmt nicht mehr mit dieser Projekteinrichtung überein.",
-          "projectSetupNotReady": "Die Projekteinrichtung auf dem ausgewählten Automatisierungs-Host ist {{setupState}}."
+          "projectSetupNotReady": "Die Projekteinrichtung auf dem ausgewählten Automatisierungs-Host ist {{setupState}}.",
+          "missingProject": "Das Zielprojekt ist nicht mehr verfügbar.",
+          "missingWorkspace": "Der Zielarbeitsbereich ist nicht mehr verfügbar.",
+          "connectSshHost": "Vor der manuellen Ausführung eine Verbindung zu diesem SSH-Host herstellen.",
+          "sshHostConnecting": "Die Verbindung zu diesem SSH-Host wird noch hergestellt.",
+          "checkingRemoteServer": "Der ausgewählte entfernte Server wird vor der manuellen Ausführung geprüft.",
+          "reconnectRemoteServer": "Vor der manuellen Ausführung die Verbindung zu diesem entfernten Server wiederherstellen.",
+          "remoteServerNotReady": "Der ausgewählte entfernte Server ist noch nicht bereit, Automatisierungen auszuführen."
         },
         "launchSettings": {
           "needsFreshSession": "Agent-Starteinstellungen erfordern für jeden Durchlauf eine neue Sitzung."
@@ -27246,6 +27259,8 @@
     "title": "Agenten",
     "total": "{{count}} insgesamt",
     "close": "Dashboard schließen",
+    "overWorkspace": "Über dem Arbeitsbereich",
+    "escClose": "Schließen",
     "settings": {
       "showIdle": "Inaktive Agenten anzeigen",
       "showIdleCopy": "Agenten einbeziehen, die seit 30 Minuten keine Aktivität zeigen, ohne den Abschluss gemeldet zu haben. Standardmäßig ausgeblendet."
@@ -29441,6 +29456,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "Ordner",
     "table": {
       "lastActive": "Zuletzt aktiv",
       "actions": "Aktionen"
@@ -29472,7 +29488,8 @@
       "moreErrors": "{{value0}} weitere Scan-Fehler"
     },
     "status": {
-      "notManaged": "Nicht verwaltet"
+      "notManaged": "Nicht verwaltet",
+      "keepFolder": "Behalten: Ordner"
     },
     "chart": {
       "folderSizes": "Ordnergrößen",
@@ -29499,6 +29516,7 @@
     "delete": {
       "pending": "Der Löschvorgang läuft.",
       "main": "Der Haupt-Worktree ist geschützt.",
+      "folder": "Ordnerprojekte sind geschützt.",
       "unmanaged": "Dieser Arbeitsbereich wird nicht mehr von Orca verwaltet.",
       "unavailable": "Dieser Arbeitsbereich ist geschützt oder nicht verfügbar."
     },

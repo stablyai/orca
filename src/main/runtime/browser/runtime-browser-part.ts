@@ -42,6 +42,7 @@ import type { ServeBrowserTabs } from './headless/serve-browser-tabs'
 import { runtimeBrowserEngineSessionTabs } from './installation/runtime-browser-commands-factory'
 import { RuntimeBrowserHostBindings } from './installation/runtime-browser-host-bindings'
 import { PendingBrowserMetadata } from './pending-browser-metadata'
+import { forgetEndedTerminalOutputs } from '../terminal/output/tail/ended-terminal-output'
 import { releaseRemovedWorkspacePages } from './release-removed-workspace-pages'
 import type { RuntimeBrowser, RuntimeBrowserDeps } from './runtime-browser-contract'
 
@@ -223,6 +224,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     worktreeId: string,
     entryPoint: 'worktree-removal' | 'folder-removal' | 'project-removal'
   ): void {
+    forgetEndedTerminalOutputs(this.deps.records.ptysById, worktreeId)
     releaseRemovedWorkspacePages(this.deps.host.service, this, worktreeId, entryPoint)
   }
 
