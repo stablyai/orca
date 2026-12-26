@@ -1339,7 +1339,7 @@
       "webhook": {
         "title": "Webhook",
         "starts": "Webhook · startet „{{automation}}“",
-        "sampleNote": "Ein Beispielaufruf startet einen echten Lauf.",
+        "sampleNote": "Ein Beispielaufruf startet eine echte Ausführung.",
         "sendSample": "Beispielaufruf senden",
         "secretAdd": "Signatur-Secret hinzufügen…",
         "secretChange": "Signatur-Secret: {{sender}} · Ändern…",
