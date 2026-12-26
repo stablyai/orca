@@ -142,7 +142,7 @@ const getDockBadgeCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => 
     title: getUnreadBadgeLabel(translate),
     description: translate(
       'settings.notifications.dockUnreadBadge.description',
-      'Count workspaces with unread activity. Off by default.'
+      'Count unread workspaces and Needs you items that are not snoozed. Off by default.'
     ),
     keywords: searchKeywords([
       ['settings.notifications.dockUnreadBadge.search.dock', 'dock'],

@@ -228,7 +228,7 @@ export function NotificationsPane({
             label={getUnreadBadgeLabel(t)}
             description={t(
               'settings.notifications.dockUnreadBadge.description',
-              'Count workspaces with unread activity. Off by default.'
+              'Count unread workspaces and Needs you items that are not snoozed. Off by default.'
             )}
             checked={notificationSettings.dockUnreadBadge}
             onToggle={() =>

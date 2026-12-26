@@ -2755,7 +2755,7 @@
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "taskbarLabel": "Unread count on taskbar icon",
-        "description": "Count workspaces with unread activity. Off by default.",
+        "description": "Count unread workspaces and Needs you items that are not snoozed. Off by default.",
         "search": {
           "dock": "dock",
           "taskbar": "taskbar",

@@ -18,7 +18,7 @@ import {
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
 import { quitTeardownStartGate } from './quit-teardown-start-gate'
-import { disposeUnreadDockBadge, setUnreadDockBadgeCount } from '../../dock/unread-badge'
+import { disposeUnreadDockBadge } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
 import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
 import {
@@ -103,7 +103,6 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   }
   // Remove the Windows tray icon only after renderer vetoes are past.
   destroySystemTray()
-  setUnreadDockBadgeCount(0)
   disposeUnreadDockBadge()
 }
 
