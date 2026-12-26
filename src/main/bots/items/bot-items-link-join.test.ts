@@ -583,7 +583,7 @@ describe('item worker links', () => {
       async () => {
         active += 1
         peak = Math.max(peak, active)
-        await new Promise((resolve) => setTimeout(resolve, 10))
+        await Promise.resolve()
         active -= 1
         return null
       }
