@@ -24889,6 +24889,8 @@
         "stagedReadFailed": "Orca can't read this file. It may have been moved or changed. Attach it again."
       },
       "settings": "Chat settings",
+      "orcaSessionId": "Orca session ID",
+      "orcaSessionIdUnavailable": "Unable to load the session ID.",
       "composerWorkspace": {
         "copyFailed": "Failed to copy",
         "copyIdentity": "Copy {{value0}}",
