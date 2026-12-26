@@ -1,7 +1,7 @@
 // Pi's terminal: an extension Orca loads with it registers the host list's servers for that run.
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { piMcpServersConfig, piMcpServersExtensionSource } from '../../bots/bot-tools-pi'
+import { piMcpServersConfig, piMcpServersExtensionSource } from '../../bots/tools/bot-tools-pi'
 import {
   getDefaultPiAgentDir,
   ORCA_MANAGED_EXTENSION_MARKER,
@@ -59,13 +59,12 @@ export const pi: TerminalMcpAdapter = {
   wsl: true,
   async deliver(launch, executable) {
     const platform = platformOf(launch)
+    const shaped = await shimmed(launch.servers, platform)
     const delivered = (command?: string): TerminalMcpDelivery => ({
       delivered: true,
       ...(command ? { command } : {}),
       env: {
-        [PI_TERMINAL_MCP_SERVERS_ENV]: piMcpServersConfig(
-          launch.servers.map((server) => shimmed(server, platform))
-        )
+        [PI_TERMINAL_MCP_SERVERS_ENV]: piMcpServersConfig(shaped)
       },
       tokenInEnv: true
     })

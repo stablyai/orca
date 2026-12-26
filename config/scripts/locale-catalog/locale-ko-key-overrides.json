@@ -2108,18 +2108,6 @@
   "auto.components.settings.WarpThemeImportModal.found_theme": {
     "ko": "테마 {{value0}}개를 찾았습니다"
   },
-  "auto.components.settings.WorkspaceDirectorySetting.1a2b3c4d5e": {
-    "ko": "클라이언트 기본값"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.2b3c4d5e6f": {
-    "ko": "적용 대상"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.3c4d5e6f7a": {
-    "ko": "클라이언트 기본값 재정의"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.4d5e6f7a8b": {
-    "ko": "클라이언트 기본값 상속"
-  },
   "auto.components.settings.WorktreeSymlinksSection.d72ba8dc68": {
     "ko": "경로 {{value0}}개"
   },
@@ -2717,9 +2705,6 @@
   "auto.components.settings.settingOwnership.clientDefault": {
     "ko": "클라이언트 기본값"
   },
-  "auto.components.settings.settingOwnership.hostOverride": {
-    "ko": "호스트 재정의"
-  },
   "auto.components.settings.settingOwnership.projectOnThisHost": {
     "ko": "이 호스트의 프로젝트"
   },
@@ -2734,9 +2719,6 @@
   },
   "auto.components.settings.settingOwnership.sourceControlAiDefaults": {
     "ko": "이 기기는 호스트 간 레시피, 프롬프트 및 리뷰 기본값을 공유합니다. 각 호스트는 자체 모델 선택과 탐색 설정을 유지합니다."
-  },
-  "auto.components.settings.settingOwnership.workspaceDirectory": {
-    "ko": "호스트에 자체 워크트리 디렉터리가 필요하기 전까지 클라이언트 기본값을 상속합니다."
   },
   "auto.components.settings.shortcuts.search.0ecba9aa5f": {
     "ko": "키보드"
@@ -3078,7 +3060,7 @@
     "ko": "환경 변수를 설정하세요."
   },
   "auto.components.settings.token.source.control.integration.cards.b8a10b07c1": {
-    "ko": ". Orca가 Git 원격에서 API 기본 URL을 추론할 수 없는 경우에만"
+    "ko": ". Azure DevOps Server를 직접 호스팅하거나 Orca가 Git 원격 저장소에서 API 기본 URL을 알아낼 수 없는 경우"
   },
   "auto.components.settings.token.source.control.integration.cards.ea204f5e03": {
     "ko": "{{value0}} · PR 및 빌드 상태"
@@ -3764,9 +3746,6 @@
   "auto.components.terminal.pane.TerminalErrorToast.5c8ce20be6": {
     "ko": "문제가 계속되면"
   },
-  "auto.components.terminal.pane.TerminalSessionStateSaveFailureDialog.6bee0c8f17": {
-    "ko": "디스크 공간 분석기 열기"
-  },
   "auto.components.terminal.pane.TerminalSshReconnectOverlay.removeWorkspaceButton": {
     "ko": "워크스페이스 제거"
   },
@@ -3907,15 +3886,6 @@
   },
   "dashboardPopout.terminal.close": {
     "ko": "닫기"
-  },
-  "components.native-chat.backgroundTasks.countShellCommandOne": {
-    "ko": "셸 명령 1개"
-  },
-  "components.native-chat.backgroundTasks.countShellMany": {
-    "ko": "셸 {{value0}}개"
-  },
-  "components.native-chat.backgroundTasks.countShellOne": {
-    "ko": "셸 1개"
   },
   "components.native-chat.backgroundTasks.groupShell": {
     "ko": "셸"
@@ -4333,12 +4303,6 @@
   },
   "auto.components.settings.AccountsPane.codexConfigSyncUnreadableSource": {
     "ko": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요."
-  },
-  "auto.components.settings.AccountsPane.d5267cce63": {
-    "ko": "). auth 쿠키로 워크스페이스 탐색은 계속 가능하지만, 사용량 조회에는 auth만으로 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 Windows와 WSL 터미널에서 공유됩니다."
-  },
-  "auto.components.settings.AccountsPane.37b4b4a3f7": {
-    "ko": "auth=…; __Host-console_session=…"
   },
   "auto.components.settings.AccountsPane.codexLoginLinkOpen": {
     "ko": "열기"
@@ -5021,12 +4985,6 @@
   "auto.components.settings.SshPassphraseDialog.c624f64b86": {
     "ko": "계속"
   },
-  "auto.components.settings.SshTargetForm.allowRemoteCliControl": {
-    "ko": "이 호스트가 워크스페이스의 Orca 브라우저 탭을 제어하도록 허용"
-  },
-  "auto.components.settings.SshTargetForm.allowRemoteCliControlHelp": {
-    "ko": "새 호스트에서는 기본적으로 켜져 있습니다. 이 호스트의 에이전트와 orca 명령은 이 호스트의 워크스페이스에서만, 연결되어 있는 동안에만 이 데스크톱의 Orca 브라우저 탭을 열고 읽고 사용할 수 있습니다. 제어 중인 탭에는 호스트 이름이 표시됩니다. 이 호스트에서 이전 버전의 Orca가 시작한 터미널에서 orca 오케스트레이션 명령을 실행하려면 이 설정도 켜져 있어야 합니다. 파일, 클립보드, 쿠키는 읽을 수 없습니다."
-  },
   "auto.components.settings.AdvancedNetworkSettingsSection.3e431564b5": {
     "ko": "localhost, 127.0.0.1, *.internal"
   },
@@ -5193,7 +5151,7 @@
     "ko": "터미널에서 명령을 사용할 수 있도록 Orca가 {{value0}}을(를) 등록합니다."
   },
   "auto.components.settings.EphemeralVmCleanupStopDialog.title": {
-    "ko": "정리를 중지하시겠습니까?"
+    "ko": "{{name}} 정리를 중지할까요?"
   },
   "auto.components.settings.EphemeralVmRuntimesSection.stopCleanupFailed": {
     "ko": "클라우드 VM 정리를 중지할 수 없습니다."
@@ -5446,5 +5404,11 @@
   },
   "components.native-chat.reply.action": {
     "ko": "답장"
+  },
+  "common.new": {
+    "ko": "새로 만들기"
+  },
+  "components.tabGroup.splitPaneLanding.new": {
+    "ko": "새로 만들기"
   }
 }

@@ -6,14 +6,16 @@ import {
   commitBotToolOAuth,
   readBotToolOAuth,
   type BotToolOAuthEntry
-} from '../bot-tool-credentials'
+} from '../tools/bot-tool-credentials'
 import {
+  ORCA_CLIENT_METADATA_URL,
   TOKEN_DEADLINE_MS,
   expiring,
   fetchFor,
   inTransaction,
   keyOf,
   now,
+  sameClient,
   type BotToolGrant,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
@@ -112,6 +114,13 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
           if (current?.revision !== entry.revision) {
             return undefined
           }
+          if (lost === 'client' && record.client?.client_id === ORCA_CLIENT_METADATA_URL) {
+            // The server may only have failed to read Orca's document. The row asks for a new sign-in,
+            // and the tokens stay: the next call tries again and clears this once it works.
+            return current.record.lost
+              ? undefined
+              : { ...current, record: { ...current.record, lost } }
+          }
           const { tokens: _tokens, obtainedAt: _obtainedAt, client, ...kept } = current.record
           return {
             url: current.url,
@@ -126,18 +135,18 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
   let gone = false
   const committed = await inTransaction(key, () =>
     commitBotToolOAuth(key.folder, key.credentialId, (current) => {
-      // Revoked only when no sign-in on the same client stands: some servers end every grant a
-      // client has for a user on one revocation, which would end that sign-in too.
+      // Revoked only when no sign-in on the same client (and issuer) stands: some servers end every
+      // grant a client has for a user on one revocation, which would end that sign-in too.
       gone =
         !current ||
         current.url !== entry.url ||
         (current.grant !== entry.grant &&
-          (!current.record.tokens || current.record.client?.client_id !== record.client?.client_id))
+          (!current.record.tokens || !sameClient(current.record, record)))
       return current?.revision === entry.revision
         ? {
             url: current.url,
             grant: current.grant,
-            record: { ...current.record, tokens, obtainedAt: now() }
+            record: { ...current.record, tokens, obtainedAt: now(), lost: undefined }
           }
         : undefined
     })
@@ -243,7 +252,7 @@ export function botToolSignInStatusOf(entry: BotToolOAuthEntry | null): BotToolS
   const { tokens, lost, problem } = entry.record
   const shown = problem ? { problem } : {}
   if (tokens) {
-    if (!tokens.refresh_token && expiring(entry.record, 0)) {
+    if (lost || (!tokens.refresh_token && expiring(entry.record, 0))) {
       return { state: 'lost', ...shown }
     }
     return { state: 'signed-in', limited: !tokens.refresh_token }

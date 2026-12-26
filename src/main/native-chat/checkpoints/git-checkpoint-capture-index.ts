@@ -13,8 +13,6 @@ import {
   type CaptureIndexMeta
 } from './git-checkpoint-index-staleness'
 
-export type { CaptureIndexLocation }
-
 const DIRECTORY = 'orca-checkpoint-indexes'
 const IDLE_MS = 14 * 24 * 60 * 60 * 1000
 const MAX_INDEXES = 256

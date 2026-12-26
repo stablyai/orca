@@ -30,7 +30,7 @@ export type ForgeProviderRepositoryContext = HostedReviewExecutionOptions & {
   executionHostId: ExecutionHostId
 }
 
-export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
+type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   branch: string
   creationBaseBranch?: string
   linkedReviewNumber?: number | null
@@ -40,7 +40,7 @@ export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   userRefresh?: boolean
 }
 
-export type ForgeReviewByNumberInput = ForgeProviderRepositoryContext & {
+type ForgeReviewByNumberInput = ForgeProviderRepositoryContext & {
   number: number
 }
 
@@ -273,6 +273,7 @@ const giteaForgeProvider = {
   async getReviewForBranch(input) {
     // Lookup failure is unavailable, never proof no review exists.
     const { getGiteaPullRequestForBranchOrThrow } = await import('../gitea/client')
+    await (await import('../gitea/first-credentials')).noteGiteaReviewRead(input)
     const pr = await getGiteaPullRequestForBranchOrThrow(
       input.repoPath,
       input.branch,
@@ -304,7 +305,3 @@ export const FORGE_PROVIDERS = [
   azureDevOpsForgeProvider,
   giteaForgeProvider
 ] as const satisfies readonly ForgeProvider[]
-
-export function getForgeProviderById(id: ForgeProviderId): ForgeProvider {
-  return FORGE_PROVIDERS.find((provider) => provider.id === id) ?? gitHubForgeProvider
-}
