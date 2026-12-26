@@ -44,7 +44,12 @@ type Candidate = {
 // Roughly what the hand-over text has room for: of one older message, and of all of them.
 const OLDER_MESSAGE_BYTES = 16 * 1024
 const EARLIER_MESSAGES_BYTES = 48 * 1024
+// Of each kind, so many short replies cannot push out the prompts between them.
 const EARLIER_MESSAGE_ROWS = 64
+// Stored bytes: an inline image is read whole and only then trimmed away. Fits a few screenshots.
+const EARLIER_MESSAGES_READ_BYTES = 4 * 1024 * 1024
+// The hand-over text shows up to 2,000 characters of an output, and 8,000 of all tool calls.
+const SHOWN_TOOL_ROWS = 4
 const NEWEST_FIRST = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
 const FENCED_ROWS = 'session_id=? AND epoch=? AND sequence>? AND owner_fence<? AND item_id<>?'
 const ASSISTANT_PROSE =
@@ -57,7 +62,8 @@ const TASK_LIST_STATUS_FRAME = `(root=1 AND kind='status' AND (
 ))`
 const POSITION = 'item_id, sequence, sequence_index, ordinal'
 /** Both kinds of message at or before a sequence, each from its own index. */
-const EARLIER_MESSAGES = `SELECT item_id FROM (
+const EARLIER_MESSAGES = `SELECT item_id, (SELECT octet_length(payload_json) FROM journal_items
+    WHERE session_id=? AND epoch=? AND item_id=earlier.item_id) AS stored_bytes FROM (
   SELECT * FROM (SELECT ${POSITION} FROM journal_delivered_prompts
     INDEXED BY journal_delivered_prompt_position
     WHERE ${FENCED_ROWS} AND sequence<=? ${NEWEST_FIRST} LIMIT ${EARLIER_MESSAGE_ROWS})
@@ -65,7 +71,7 @@ const EARLIER_MESSAGES = `SELECT item_id FROM (
   SELECT * FROM (SELECT ${POSITION} FROM journal_items INDEXED BY journal_items_status_prose
     WHERE hidden=0 AND ${ASSISTANT_PROSE} AND ${FENCED_ROWS} AND sequence<=?
     ${NEWEST_FIRST} LIMIT ${EARLIER_MESSAGE_ROWS})
-) ${NEWEST_FIRST} LIMIT ${EARLIER_MESSAGE_ROWS}`
+) AS earlier ${NEWEST_FIRST}`
 const HANDOFF_COLUMNS = `item_id, sequence, ordinal, kind, message_role, item_owner_json,
   CASE WHEN prompt=1 AND EXISTS (
     SELECT 1 FROM journal_delivered_prompts AS prompt
@@ -233,10 +239,15 @@ export function readHandoffContinuation(
     const known = new Set(kept.map((candidate) => candidate?.item.itemId))
     const earlier: Candidate[] = []
     let room = EARLIER_MESSAGES_BYTES
-    for (const { item_id: id } of db
+    let readRoom = EARLIER_MESSAGES_READ_BYTES
+    for (const { item_id: id, stored_bytes: storedBytes } of db
       .prepare(EARLIER_MESSAGES)
-      .iterate(...bounds, oldestScanned, ...bounds, oldestScanned)) {
-      const candidate = known.has(String(id)) ? null : hydrateById(id)
+      .iterate(...prefix, ...bounds, oldestScanned, ...bounds, oldestScanned)) {
+      if (known.has(String(id)) || Number(storedBytes) > readRoom) {
+        continue
+      }
+      readRoom -= Number(storedBytes)
+      const candidate = hydrateById(id)
       const fitted = candidate && fitCandidate(candidate, OLDER_MESSAGE_BYTES)
       if (!fitted) {
         continue
@@ -289,6 +300,14 @@ function fitCandidate(candidate: Candidate, allowance: number): Candidate | null
   return item && { ...candidate, item, bytes: jsonBytes(item) + 1 }
 }
 
+/** The candidate within `allowance` when its text can be shortened that far; the original is kept. */
+function shortenToolCandidate(candidate: Candidate, allowance: number): Candidate {
+  const item = { ...candidate.item }
+  return candidate.bytes > allowance && fitOversizedItemToBudget(item, allowance - 1)
+    ? { ...candidate, item, bytes: jsonBytes(item) + 1, clipped: true }
+    : candidate
+}
+
 function selectHandoffTail(
   tail: Candidate[],
   user: Candidate | null,
@@ -324,8 +343,14 @@ function selectHandoffTail(
     : remaining
   add(user, userAllowance, true)
   add(assistant, remaining, true)
-  // Tool rows past the newest give way: the hand-over text shows only a little of them.
-  const reserved = earlier.reduce((sum, { bytes }) => sum + bytes, 0)
+  // Older tool rows give way to messages; the few the hand-over text shows are shortened.
+  const waiting = new Set(
+    earlier.length > 0
+      ? [...earlier, ...tail.filter(({ role, item }) => role && !selected.has(item.itemId))]
+      : []
+  )
+  let reserved = [...waiting].reduce((sum, { bytes }) => sum + bytes, 0)
+  let shownTools = earlier.length > 0 ? SHOWN_TOOL_ROWS : 0
   let taskListDropped = false
   for (let index = 0; index < tail.length; index++) {
     if (droppedTaskListAt !== null && index >= droppedTaskListAt) {
@@ -336,7 +361,18 @@ function selectHandoffTail(
       continue
     }
     const before = selected.size
-    add(row, index === 0 || row.role || isTaskListCandidate(row) ? remaining : remaining - reserved)
+    reserved -= waiting.has(row) ? row.bytes : 0
+    const { kind } = row.item.body
+    const shown = shownTools > 0 && (kind === 'tool-call' || kind === 'diff')
+    if (row.role || isTaskListCandidate(row)) {
+      add(row, remaining)
+    } else if (shown) {
+      const room = Math.max(remaining - reserved, Math.floor(remaining / 2))
+      add(shortenToolCandidate(row, Math.floor(room / shownTools)), room)
+    } else {
+      add(row, index === 0 ? remaining : remaining - reserved)
+    }
+    shownTools -= Number(shown)
     const dropped = selected.size === before && !selected.has(row.item.itemId)
     if (
       isTaskListCandidate(row) &&
