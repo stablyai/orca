@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
 
@@ -21,10 +22,14 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.accounts.search.f2d666a886', 'optional']
     ])
   },
-  {
-    ...getRunningSessionSwitchSearchEntries().claude,
-    targetSectionId: 'accounts-claude-terminals'
-  },
+  ...(manualAccountMovesEnabled('claude')
+    ? []
+    : [
+        {
+          ...getRunningSessionSwitchSearchEntries().claude,
+          targetSectionId: 'accounts-claude-terminals'
+        }
+      ]),
   {
     targetSectionId: 'accounts-claude-polling',
     title: translate('accounts.claude.oauthUsage.title', 'Check Claude usage'),

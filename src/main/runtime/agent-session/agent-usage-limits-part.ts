@@ -1,4 +1,5 @@
 import type { ClaudeHostSelectionChange } from '#shared/agent-accounts/claude/claude-pane-account-folder'
+import { manualAccountMovesEnabled } from '../../providers/accounts/manual-account-moves'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove
@@ -85,7 +86,12 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
   onClaudeAccountSelected(
     change: ClaudeAccountSelectionChange
   ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-    return this.paneMoves.claudeSwitchNotices.onAccountSelected(change)
+    const { claude, claudeSwitchNotices, hasNoWindow } = this.paneMoves
+    if (!manualAccountMovesEnabled('claude')) {
+      return claudeSwitchNotices.onAccountSelected(change)
+    }
+    // A pick restarts nothing by itself; a host without a window still answers older clients.
+    return hasNoWindow() ? claude.move(change) : Promise.resolve(undefined)
   }
 
   moveRunningClaudePanes(
