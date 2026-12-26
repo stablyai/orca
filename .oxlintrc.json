@@ -724,6 +724,23 @@
           }
         ]
       }
+    },
+    {
+      "files": ["src/shared/concurrency/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*", "!./*", "!node:crypto"],
+                "message": "Every process and the phone app load these helpers, so import only from this folder."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "ignorePatterns": [
