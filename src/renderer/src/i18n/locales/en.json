@@ -29778,7 +29778,6 @@
       "moveToHost": "Move to host",
       "removeHost": "Remove host…",
       "distroGone": "{{distro}} isn't installed any more, so projects moved to its host can't open. Remove the host to remove them from Orca, or install {{distro}} again to move to its new host.",
-      "distroReplaced": "{{distro}} was replaced or restored since your projects moved to it. Move them to its host, or remove the host from Orca. Nothing in the distro is deleted.",
       "distroReplacedConnectFailed": "Couldn't connect to the {{distro}} host: {{error}}",
       "distroReplacedUnreachable": "Couldn't reach {{distro}}. Start it, then choose Move to host again.",
       "notFoundOne": "1 project wasn't found in the new {{distro}}: {{names}}",
@@ -29837,7 +29836,8 @@
       },
       "earlierMoveWaitsForText": "An earlier move to the {{distro}} host waits for unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes.",
       "unsavedTextNotKept": "Nothing was moved, because the move could not keep some unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes.",
-      "finishedEarlierMove": "Orca finished an earlier move to the {{distro}} host. Choose Check again to move the remaining projects now."
+      "finishedEarlierMove": "Orca finished an earlier move to the {{distro}} host. Choose Check again to move the remaining projects now.",
+      "distroReplacedOrImported": "{{distro}} was replaced, restored or imported again since Orca last used it. If it is the distro you want, choose Move to host and your projects go on there. If not, remove the host from Orca. Nothing in the distro is deleted."
     },
     "bridgePrompt": {
       "label": "Move projects to the {{distro}} host",

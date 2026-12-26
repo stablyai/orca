@@ -91,7 +91,7 @@ export function wslMoveOrchestratorLine(
     return {
       kind: 'distro-replaced',
       text: t(
-        'wslMove.orchestrator.distroReplaced',
+        'wslMove.orchestrator.distroReplacedOrImported',
         '{{distro}} was replaced, restored or imported again since Orca last used it. If it is the distro you want, choose Move to host and your projects go on there. If not, remove the host from Orca. Nothing in the distro is deleted.',
         { distro: record.distro }
       )

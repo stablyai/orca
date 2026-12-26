@@ -30535,7 +30535,6 @@
       "moveToHost": "ホストへ移動",
       "removeHost": "ホストを削除…",
       "distroGone": "{{distro}} はもうインストールされていないため、そのホストに移動したプロジェクトは開けません。ホストを削除して Orca から取り除くか、{{distro}} を再インストールして新しいホストへ移動してください。",
-      "distroReplaced": "プロジェクトの移動後に {{distro}} が置き換えられたか復元されました。プロジェクトをそのホストへ移動するか、Orca からホストを削除してください。ディストリビューション内のものは削除されません。",
       "distroReplacedConnectFailed": "{{distro}} のホストに接続できませんでした: {{error}}",
       "distroReplacedUnreachable": "{{distro}} に接続できませんでした。起動してから、もう一度「ホストへ移動」を選んでください。",
       "notFoundOne": "新しい {{distro}} で 1 件のプロジェクトが見つかりませんでした: {{names}}",
