@@ -7,6 +7,8 @@ import { useAppStore } from '@/store'
 import type { RelayedWslHostView } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { setRelayedWslHosts } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { wslBridgeOfflineMessage } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
 import { FileExplorerFilesTreePane } from './FileExplorerFilesTreePane'
 import { createFileExplorerRowProjection } from './file-explorer-row-projection'
 import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
@@ -122,4 +124,23 @@ it.each([
 
   act(() => setRelayedWslHosts([host]))
   expect(screen.queryByText(RAW)).not.toBeNull()
+})
+
+it.each([
+  { place: 'an empty list', rows: [] },
+  { place: 'files listed before', rows: [SRC] }
+])('offers no Retry beside $place while the project is offline', ({ rows }) => {
+  useAppStore.setState({ wslBridgeOffline: true })
+  const error = describeFileExplorerReadError(
+    new Error(
+      `Error invoking remote method 'fs:readDir': WslBridgeOfflineError: ${wslBridgeOfflineMessage('qarun')}`
+    )
+  )
+  renderPane(rows, { [ROOT]: { children: rows, error } })
+  expect(screen.queryByText(/Projects in qarun opened from Windows are offline/)).not.toBeNull()
+  expect(screen.queryByText(/WSL_BRIDGE_OFFLINE/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+
+  act(() => useAppStore.setState({ wslBridgeOffline: false }))
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeNull()
 })
