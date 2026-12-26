@@ -23,6 +23,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatManagedServerStatus } from './managed-server-format'
 import { reportAfterClosedConnection } from './managed-server-reconnect'
+import { environmentFlag } from './remote-server-selection'
 
 const UNSUPPORTED_MESSAGE =
   'This Orca runtime cannot manage servers over SSH. Run this on the computer whose Orca desktop app deployed the server, after updating Orca there.'
@@ -38,7 +39,7 @@ function unsupported(): RuntimeClientError {
 async function callManagedServer<TResult>(
   { client }: HandlerContext,
   method: string,
-  params: Record<string, unknown>
+  params: { selector: string } & Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<TResult>> {
   const status = await client.call<RuntimeStatus>('status.get')
   if (!status.result.capabilities?.includes(MANAGED_SERVER_RUNTIME_CAPABILITY)) {
@@ -59,7 +60,7 @@ async function callManagedServer<TResult>(
     if (!readOnly && error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
       throw new RuntimeClientError(
         'managed_server_in_progress',
-        `Stopped waiting, but the desktop may still be running this action. Check \`${resolveInvokedCliCommand()} environment status\` before retrying.`
+        `Stopped waiting, but the desktop may still be running this action. Check \`${resolveInvokedCliCommand()} environment status ${environmentFlag(params.selector)}\` before retrying.`
       )
     }
     throw error
@@ -252,17 +253,18 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'environment cancel-stop': async (context) => {
+    const params = selectorOf(context)
     const response = await callManagedServer<OrcadManagedCancelStopResult>(
       context,
       'managedServer.cancelStop',
-      selectorOf(context)
+      params
     )
     report(response, context.json, ['canceled', 'already-stopped', 'none'], (result) => {
       switch (result.outcome) {
         case 'canceled':
           return `Stop withdrawn; the server keeps serving ${result.activeVersion}.`
         case 'already-stopped':
-          return `orcad had already exited. Run \`${resolveInvokedCliCommand()} environment stop --yes\` to unlink it.`
+          return `orcad had already exited. Run \`${resolveInvokedCliCommand()} environment stop ${environmentFlag(params.selector)} --yes\` to unlink it.`
         case 'none':
           return 'No stop is pending.'
       }

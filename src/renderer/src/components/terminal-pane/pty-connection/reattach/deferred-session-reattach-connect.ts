@@ -5,12 +5,12 @@ import {
 } from '../startup/cold-restore-resume-startup'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry } from '../host-ownership/pane-owner-recovery'
-import { warnTerminalLifecycleAnomaly } from '../../layout/reconciliation/terminal-lifecycle-diagnostics'
+import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 import { isSshSessionGoneError } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { HeldPaneReopenOutcome } from '../../session-restore/newer-daemon/newer-daemon-hold-state'
+import type { DeferredSessionReattachConnectSession } from './deferred-session-reattach-connect-session'
+import type { HeldPaneReopenOutcome } from '@/store/terminals/ownership/newer-daemon-hold-state'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import { holdForStoppedWslDistro, wslRestoreStartArgs } from '../spawn/wsl-distro-stopped-hold-pane'
 import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
@@ -46,7 +46,7 @@ type ReattachOptions = {
 }
 
 export function startDeferredSessionReattach(
-  session: ConnectPanePtySession,
+  session: DeferredSessionReattachConnectSession,
   deferredReattachSessionId: string,
   options: ReattachOptions = {}
 ): void {
@@ -60,7 +60,7 @@ export function startDeferredSessionReattach(
 }
 
 async function prepareDeferredSessionReattach(
-  session: ConnectPanePtySession,
+  session: DeferredSessionReattachConnectSession,
   deferredReattachSessionId: string,
   options: ReattachOptions
 ): Promise<void> {
@@ -87,7 +87,7 @@ async function prepareDeferredSessionReattach(
 
 /** Resolves to what the reattach did, which a held pane's release reports. */
 function connectDeferredSessionReattach(
-  session: ConnectPanePtySession,
+  session: DeferredSessionReattachConnectSession,
   deferredReattachSessionId: string,
   options: ReattachOptions = {}
 ): Promise<HeldPaneReopenOutcome> {

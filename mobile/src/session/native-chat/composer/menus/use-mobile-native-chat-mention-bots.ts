@@ -9,14 +9,14 @@ import {
   BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/bot-runtime-capabilities'
-import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
-import { botHostKey } from '../../../../../../src/shared/bots/bot-host-key'
-import { botMentionOffersChat } from '../../../../../../src/shared/bots/bot-mention-context'
+import type { BotChatRow } from '../../../../../../src/shared/bots/chats/bot-chat-row'
+import { botHostKey } from '../../../../../../src/shared/bots/hosts/bot-host-key'
+import { botMentionOffersChat } from '../../../../../../src/shared/bots/turns/bot-mention-context'
 import {
   createScopedBotLookup,
   orderActiveHostMentionBots
-} from '../../../../../../src/shared/bots/bot-mention-targets'
-import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-text'
+} from '../../../../../../src/shared/bots/chats/bot-mention-targets'
+import { botTemplateText } from '../../../../../../src/shared/bots/create/bot-template-text'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useListedHostBots } from '../../../../bots/core/host-bot-store'
 import { botChatsRead } from '../../../../bots/core/host-bots-operations'

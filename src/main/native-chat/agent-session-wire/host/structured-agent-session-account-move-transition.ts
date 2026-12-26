@@ -52,7 +52,11 @@ export function recordSuccessor(
     return
   }
   if (
-    proof.child ||
+    proof.session.journal.identity.sessionId !== record.sessionId ||
+    proof.session.journal.identity.agent !== record.provider ||
+    (proof.child &&
+      (fence <= proof.child.fence ||
+        (proof.session.child && sameProviderChild(proof.session.child, proof.child)))) ||
     !target.current() ||
     !record.launchedAccount ||
     !generation ||

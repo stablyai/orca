@@ -1,6 +1,7 @@
 import { latestNativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import * as readiness from '../delivery/structured-agent-session-input-readiness'
+import { expect, it, vi } from 'vitest'
 import { rig, setup } from './structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
@@ -10,7 +11,7 @@ import { eventually } from './testing/structured-agent-session-queued-message-ri
 import { appendUsageLimitedTurn } from './testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { reading } from '../recovery/structured-agent-session-usage-limit-account-hold.test-fixture'
 
-it.each(['unchanged', 'unstable', 4, 5, 6, 7] as const)(
+it.each(['unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
   'honors the destination and the retry budget for %s',
   async (changeAt) => {
     let clock = NOW
@@ -75,6 +76,58 @@ it.each(['unchanged', 'unstable', 4, 5, 6, 7] as const)(
     const pass = async () => {
       clock += 60000
       await host.usageLimitContinue.tick()
+    }
+    if (changeAt === 'quit') {
+      let ended: Promise<void> | undefined
+      let messageId = ''
+      const check = readiness.assertStructuredAgentSessionInputReady
+      const { acquireAborts } = host.collaboratorsForTests().runtimeState
+      const spy = vi
+        .spyOn(readiness, 'assertStructuredAgentSessionInputReady')
+        .mockImplementation(async (input) => {
+          const selection = input.session.restartSelection
+          if (
+            !selection ||
+            !('targetAccount' in selection) ||
+            selection.messageId !== input.next.clientMessageId
+          ) {
+            return check(input)
+          }
+          expect(input.next.origin).toBe('host')
+          messageId = selection.messageId
+          selected = 'd'
+          try {
+            await check(input)
+          } catch (error) {
+            ended = host.flushAllStreamedEvents()
+            await eventually(() => expect(acquireAborts.quitting).toBe(true))
+            throw error
+          }
+        })
+      try {
+        await eventually(async () => {
+          if (!ended) {
+            await pass()
+          }
+          expect(ended).toBeDefined()
+        })
+        await ended
+      } finally {
+        spy.mockRestore()
+      }
+      rig.crashRestartHostProcess()
+      expect(await rig.submission(messageId)).toMatchObject({
+        dispatchState: 'rejected',
+        reason: 'This message was not delivered.',
+        rejection: {
+          kind: 'notDelivered',
+          neverReachedAgent: true,
+          refusal: { details: { reason: 'continuationSuperseded' } }
+        }
+      })
+      expect(await rig.drafts()).toHaveLength(0)
+      expect(rig.dispatch).toHaveBeenCalledTimes(1)
+      return
     }
     if (changeAt === 'unstable') {
       const starts: number[] = []

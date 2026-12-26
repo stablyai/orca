@@ -264,8 +264,8 @@ const JA_AUDIT_OVERRIDES = {
   High: '高',
   Medium: '中',
   Low: '低',
-  'Split Terminal Down': 'ターミナルを下に分割',
-  'Split Terminal Right': 'ターミナルを右に分割',
+  'Split Pane Down': 'ターミナルを下に分割',
+  'Split Pane Right': 'ターミナルを右に分割',
   'Split Up': '上に分割',
   'Split Down': '下に分割',
   "Install the Browser Use skill so agents can operate Orca's browser.":

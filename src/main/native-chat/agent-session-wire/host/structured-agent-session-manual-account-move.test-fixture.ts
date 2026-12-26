@@ -57,9 +57,10 @@ export async function setup(
       }
     })
   })
-  const session = rig.host.collaboratorsForTests().sessions.get(id)!
-  await eventually(() => expect(session.child?.phase).toBe('ready'))
+  const currentSession = () => rig.host.collaboratorsForTests().sessions.get(id)!
+  await eventually(() => expect(currentSession().child?.phase).toBe('ready'))
   return async (): Promise<AccountMove> => {
+    const session = currentSession()
     const work = await rig.host.currentWork(id)
     const active = work?.activeTurn()
     const record = rig.store.requireWritableRecord(id)

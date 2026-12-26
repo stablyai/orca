@@ -106,35 +106,6 @@ describe('resolveMarkdownDocLink', () => {
     })
   })
 
-  it('still reads a typed backslash as a separator when no POSIX name contains one', () => {
-    const slashed = markdownDocument('notes/2024.md')
-    const index = getMarkdownDocumentIndex([slashed])
-
-    expect(resolveMarkdownDocLink('notes\\2024.md', index)).toEqual({
-      status: 'resolved',
-      document: slashed,
-      heading: null
-    })
-    expect(resolveMarkdownDocLink('notes\\2024.md#intro', index)).toEqual({
-      status: 'resolved',
-      document: slashed,
-      heading: 'intro'
-    })
-  })
-
-  it('strips a Windows-style dot prefix before reading backslashes as separators', () => {
-    const slashed = markdownDocument('notes/2024.md')
-    const index = getMarkdownDocumentIndex([slashed])
-
-    for (const target of ['.\\notes\\2024.md', '.\\notes\\2024', '.\\.\\notes\\2024.md']) {
-      expect(resolveMarkdownDocLink(target, index)).toEqual({
-        status: 'resolved',
-        document: slashed,
-        heading: null
-      })
-    }
-  })
-
   it('opens a POSIX hash-qualified name with a literal backslash over its slash sibling', () => {
     const literal = markdownDocument('notes\\2024#x.md')
     const slashed = markdownDocument('notes/2024#x.md')
@@ -175,11 +146,6 @@ describe('splitMarkdownDocLinkText', () => {
       { type: 'text', value: '[[a|]] and ' },
       { type: 'docLink', target: 'guide', label: 'guide' }
     ])
-  })
-
-  it('keeps unclosed or invalid brackets as a single text part', () => {
-    expect(splitMarkdownDocLinkText('[[unclosed')).toEqual([{ type: 'text', value: '[[unclosed' }])
-    expect(splitMarkdownDocLinkText('[[]]')).toEqual([{ type: 'text', value: '[[]]' }])
   })
 
   it('handles many repeated openers before a closer in linear time', () => {

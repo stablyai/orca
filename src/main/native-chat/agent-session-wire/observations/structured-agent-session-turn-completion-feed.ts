@@ -6,7 +6,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentChildWorkLivenessCandidate } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import type { StructuredAgentSessionLatestRequest } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   TurnCompletionSubscriberRegistry,
   type StructuredAgentSessionTurnCompletionSubscriber
@@ -75,7 +75,7 @@ function settledMark(request: StructuredAgentSessionLatestRequest | null): Reque
 export class StructuredAgentSessionTurnCompletionFeed {
   private readonly subscribers = new TurnCompletionSubscriberRegistry()
   private readonly baselines = new Map<string, SessionBaseline>()
-  private readonly promptHoldGate = new PromptHoldGate()
+  private readonly promptHoldGate = new PromptHoldGate(this.subscribers.approvalHolds)
   /** Hears each commit; an observation may cover several. */
   readonly replyEnds = new TurnReplyEnds(this.subscribers, () => this.deps.now())
 
@@ -204,7 +204,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
                 )
               : null,
           broadcastPromptAware: (event, heard) =>
-            this.subscribers.broadcast(event, 'prompt-aware', heard)
+            this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1)
         })
       }
       this.baselines.set(sessionId, next)

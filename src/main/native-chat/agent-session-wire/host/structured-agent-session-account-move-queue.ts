@@ -1,7 +1,7 @@
 import type { StructuredAgentSessionHost as Host } from './structured-agent-session-host'
 import type { AccountMove, Result } from './structured-agent-session-account-move-transition'
 import { isDeepStrictEqual as same } from 'node:util'
-import type { AgentSessionJournal as Journal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal as Journal } from '../../agent-session-journal/store/journal-store'
 import { liftStructuredQueueRestartHold } from '../delivery/structured-agent-session-queued-pause'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
@@ -65,7 +65,9 @@ async function readQueue(journal: Journal) {
     epoch: journal.cursor().epoch,
     cards: await queue.list(),
     count: (await journal.reads.input({ kind: 'input-count' })).count,
-    pending: (await journal.reads.input({ kind: 'unsettled-submissions' })).submissions.length,
+    pending: (await journal.reads.input({ kind: 'unsettled-submissions' })).submissions.some(
+      (send) => !send.recovered
+    ),
     pauses: await queue.pauses(),
     floor: journal.reopenFloor()
   }

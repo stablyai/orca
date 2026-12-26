@@ -92,7 +92,7 @@ export async function spawnLocalPty(
       plan = plan.finish(resolved)
     }
     throwIfCanceled()
-    // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.
+    // Daemon-off (the daemon failed to start) a restore spawns here: same stopped-distro hold as the daemon's.
     await holdPassiveRestoreOfStoppedWslDistro(args, plan.launchWslDistro ?? undefined)
     throwIfCanceled()
     if (args.prevalidatedCwd !== plan.validationCwd) {

@@ -7,7 +7,7 @@ import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-respons
 import { SendParams } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import type { AgentSessionAttachmentCall } from '../../ipc/agent-attachments/agent-session-attachment-upload'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../shared/agent-session/agent-session-attachments'
-import { SHARED_BOT_HOST_ERRORS } from '../../../shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { MAX_HELD_MESSAGE_CHARS } from '../../../shared/connector-share-contract'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
