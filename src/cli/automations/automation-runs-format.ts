@@ -7,6 +7,21 @@ import { formatAutomationRunWaiting } from './automation-run-waiting-format'
 export const columnField = (value: string): string =>
   terminalSafeLine(value).replaceAll(/\s+/g, ' ').trim()
 
+export function formatAutomationRunTimestamps(run: AutomationRun): string[] {
+  if (run.launchedAt != null) {
+    return [`launchedAt: ${new Date(run.launchedAt).toISOString()}`]
+  }
+  // Only show the older dispatch timestamp when the run's status confirms handoff.
+  if (run.dispatchedAt != null && (run.status === 'dispatched' || run.status === 'completed')) {
+    return [`dispatchedAt: ${new Date(run.dispatchedAt).toISOString()}`]
+  }
+  // The host records in-turn handling when it completes, without dispatching a new run.
+  if (run.handledInTurn && run.status === 'completed' && run.startedAt != null) {
+    return [`handledInTurnRecordedAt: ${new Date(run.startedAt).toISOString()}`]
+  }
+  return []
+}
+
 export function formatAutomationRunPrecheck(run: AutomationRun): string {
   const result = run.precheckResult
   if (!result) {
@@ -26,9 +41,15 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
     return 'No automation runs found.'
   }
   return result.runs
-    .map(
-      (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+    .map((run) =>
+      [
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}`,
+        columnField(run.title),
+        ...(run.waiting ? [formatAutomationRunWaiting(run.status, run.waiting)] : []),
+        ...formatAutomationRunTimestamps(run),
+        ...(run.precheckResult ? [`precheck: ${formatAutomationRunPrecheck(run)}`] : []),
+        ...(run.error ? [`error: ${run.error}`] : [])
+      ].join('\n')
     )
     .join('\n\n')
 }
