@@ -93,6 +93,8 @@ async function joinOrRunTerminalSwitch(
     if (!spentHost && (host !== account || !needsSwitch(now))) {
       return { ok: true as const, value: undefined }
     }
+    // A search from a spent host carries this pane's own refusal, so a waiter compares its own too.
+    const refused = spentHost && !agy ? args.originalCut.refused : limit.refused
     const inFlight = shared?.get(provider)
     if (inFlight) {
       const joined = await awaitWithinDeadline(inFlight.promise, deadline, deps.now)
@@ -113,7 +115,7 @@ async function joinOrRunTerminalSwitch(
         const { excluded } = inFlight
         const standing = adapter.standing
         if (excluded?.size && standing) {
-          const mine = limit.refused?.length && standing(limit.refused, inFlight.startedAt)
+          const mine = refused?.length && standing(refused, inFlight.startedAt)
           if (!mine || !excluded.isSubsetOf(mine)) {
             // Waiting for another message's exclusions doesn't consume our retry.
             attempt--
@@ -156,11 +158,10 @@ async function joinOrRunTerminalSwitch(
           }
         : {
             ...legacy,
-            limit: { ...limit, refused: args.originalCut.refused },
+            limit: { ...limit, refused },
             onward: undefined,
             onwardAccount: undefined
           }
-    const refused = spentHost && !agy ? args.originalCut.refused : limit.refused
     const excluded = refused?.length ? adapter.standing?.(refused, now) : undefined
     const promise = runTerminalSwitch({
       ...args,

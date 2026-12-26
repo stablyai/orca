@@ -515,3 +515,18 @@ it.each([
     expect(h.paneAccount()).toBe(expected)
   }
 )
+
+it.each(['claude', 'codex'] as const)(
+  'searches once for %s terminals that stop together beside a spent host',
+  async (provider) => {
+    const h = await setup({
+      provider,
+      host: 'a',
+      spent: ['a', 'c'],
+      accounts: ['b', 'b', 'b'],
+      paneCount: 3
+    })
+    await Promise.all([h.stop(0), h.stop(1), h.stop(2)])
+    expect(h.switchSpy).toHaveBeenCalledTimes(1)
+  }
+)
