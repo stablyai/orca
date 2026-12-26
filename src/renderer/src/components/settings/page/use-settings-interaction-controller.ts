@@ -10,7 +10,7 @@ import {
   setInstalledFontsUnavailable
 } from '../appearance/fonts/installed-font-list'
 import type { SettingsStoreModel } from './use-settings-store-model'
-import { registerSettingsLeaveGuard } from './settings-leave-guard'
+import { registerSettingsLeaveGuard, type SettingsDiscardMode } from './settings-leave-guard'
 import type { SettingsDeepLinkTargetWatch } from '../navigation/settings-deep-link-target-watcher'
 import {
   applySettingsTargetHighlightBleed,
@@ -262,12 +262,15 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   )
 
   const confirmDiscardSourceControlAiPromptChanges = useCallback(
-    async (signal?: AbortSignal): Promise<boolean> => {
+    async (
+      signal?: AbortSignal,
+      discard: SettingsDiscardMode = 'on-approval'
+    ): Promise<boolean> => {
       if (!hasUnsavedSourceControlAiPromptChanges) {
         return true
       }
       const shouldDiscard = await promptDiscardSourceControlAiPromptChanges(signal)
-      if (shouldDiscard) {
+      if (shouldDiscard && discard === 'on-approval') {
         setSourceControlAiPromptDiscardSignal((signal) => signal + 1)
         setHasUnsavedCommitPromptChanges(false)
         setHasUnsavedBranchPromptChanges(false)
@@ -285,17 +288,17 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     ]
   )
 
-  // A rail command may still decline to leave after confirmation (e.g. its workspace changed).
-  // Only ask here. A successful exit unmounts Settings and drops its local drafts.
-  const confirmRailExit = hasUnsavedSourceControlAiPromptChanges
-    ? promptDiscardSourceControlAiPromptChanges
-    : () => Promise.resolve(true)
-  const latestConfirmLeaveRef = useRef(confirmRailExit)
+  // Lets rail navigation outside Settings ask the same discard question before leaving: one registration per
+  // mount, always calling the latest committed check so drafts dirtied after mount are still asked about.
+  const latestConfirmLeaveRef = useRef(confirmDiscardSourceControlAiPromptChanges)
   useLayoutEffect(() => {
-    latestConfirmLeaveRef.current = confirmRailExit
+    latestConfirmLeaveRef.current = confirmDiscardSourceControlAiPromptChanges
   })
   useLayoutEffect(
-    () => registerSettingsLeaveGuard((signal) => latestConfirmLeaveRef.current(signal)),
+    () =>
+      registerSettingsLeaveGuard((signal, discard) =>
+        latestConfirmLeaveRef.current(signal, discard)
+      ),
     []
   )
 

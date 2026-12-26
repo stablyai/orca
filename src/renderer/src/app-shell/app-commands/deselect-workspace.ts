@@ -23,8 +23,8 @@ export function canDeselectWorkspace(
 
 export function deselectWorkspace(): void {
   const { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
-  navigateFromRail(() => {
-    // Settings may have waited for confirmation while the selection changed.
+  // Only a completed deselection unmounts Settings. A stale target must leave its drafts intact.
+  const leave = (): void => {
     const state = useAppStore.getState()
     if (
       !activeWorktreeId ||
@@ -38,5 +38,6 @@ export function deselectWorkspace(): void {
     returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
     appStoreActions.setActiveWorktree(null)
     restore()
-  })
+  }
+  navigateFromRail(leave, 'on-unmount')
 }

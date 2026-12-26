@@ -1,7 +1,10 @@
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
-import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
+import {
+  leaveSettingsThen,
+  type SettingsDiscardMode
+} from '@/components/settings/page/settings-leave-guard'
 import { isLiveEntry, isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 import { selectRailPageHidesWorkspaceList } from './app-rail-layout'
 
@@ -144,6 +147,6 @@ export function listHiddenByRailPage(): boolean {
 }
 
 /** Every rail exit from Settings goes through Settings' discard check; Cancel leaves everything as it was. */
-export function navigateFromRail(intent: () => void): void {
-  void leaveSettingsThen(() => useAppStore.getState().activeView === 'settings', intent)
+export function navigateFromRail(intent: () => void, discard?: SettingsDiscardMode): void {
+  void leaveSettingsThen(() => useAppStore.getState().activeView === 'settings', intent, discard)
 }
