@@ -6,6 +6,7 @@ import {
 } from '#shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { previewHookPresence } from '#shared/agent-hook-listener/presence/agent-hook-presence-transition'
 import { reconcileCodexStatusEvent } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
+import { reportsOnlyComposerDraft } from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { resolveCancelVerdictLatch } from '#shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
 import {
   resolveAgentStatusIdentity,
@@ -31,7 +32,6 @@ import type { CliWriterExecutions } from '../rows/cli-writer-executions'
 import type { ConnectionWatermarks } from '../rows/connection-watermarks'
 import type { HookStatusRows } from '../rows/hook-status-rows'
 import type { PromptSentTelemetry } from '../rows/prompt-sent-telemetry'
-import { reportsOnlyComposerDraft } from '../rows/reported-composer-draft'
 import type { StatusRowCommits } from '../rows/status-row-commits'
 import type { StatusRowTiming } from '../rows/status-row-timing'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
