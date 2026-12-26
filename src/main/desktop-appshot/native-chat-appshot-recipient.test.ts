@@ -33,4 +33,15 @@ describe('NativeChatAppshotRecipient', () => {
     recipient.chatUsed(99)
     expect(recipient.current()).toBe(terminal)
   })
+
+  it('has no recipient after that window reloaded, until a chat is used again', () => {
+    const { recipient } = setup()
+    recipient.chatUsed(1)
+    recipient.reloaded(2)
+    expect(recipient.current()).toBe(chat)
+    recipient.reloaded(1)
+    expect(recipient.current()).toBeNull()
+    recipient.chatUsed(1)
+    expect(recipient.current()).toBe(chat)
+  })
 })

@@ -4,7 +4,8 @@ import {
   ipcMain,
   Notification,
   powerMonitor,
-  type IpcMainEvent
+  type IpcMainEvent,
+  type WebContents
 } from 'electron'
 import { translateMain } from '../i18n/main-i18n'
 import type { Store } from '../persistence/loading-store/store'
@@ -64,7 +65,15 @@ export function startNativeChatAppshot(
       return entry ? appshotWindow(entry) : null
     }
   )
-  const onChatUsed = (event: IpcMainEvent): void => recipient.chatUsed(event.sender.id)
+  const watched = new WeakSet<WebContents>()
+  const onChatUsed = ({ sender }: IpcMainEvent): void => {
+    const { id } = sender
+    recipient.chatUsed(id)
+    if (!watched.has(sender)) {
+      watched.add(sender)
+      sender.on('did-navigate', () => recipient.reloaded(id))
+    }
+  }
   ipcMain.on(NATIVE_CHAT_COMPOSER_USED_CHANNEL, onChatUsed)
   const controller = new NativeChatAppshotController({
     supported,

@@ -1,9 +1,9 @@
 export type AppshotWindow = { webContentsId: number; crashed: boolean }
 
-/** Which window takes an Appshot: the one whose chat was used last. If that window is gone there is no
- *  recipient, so the image never lands in another chat. Before any chat was used, the focused window decides. */
+/** Which window takes an Appshot: the one whose chat was used last. If that window is gone or reloaded there is
+ *  no recipient, so the image never lands in another chat. Before any chat was used, the focused window decides. */
 export class NativeChatAppshotRecipient<T extends AppshotWindow> {
-  private lastChatWindowId: number | null = null
+  private lastChatWindowId: number | 'reloaded' | null = null
 
   constructor(
     private readonly windows: () => readonly T[],
@@ -13,6 +13,13 @@ export class NativeChatAppshotRecipient<T extends AppshotWindow> {
   chatUsed(webContentsId: number): void {
     if (this.windows().some((window) => window.webContentsId === webContentsId)) {
       this.lastChatWindowId = webContentsId
+    }
+  }
+
+  /** The new page no longer knows which chat was used last, so it takes nothing until one is used again. */
+  reloaded(webContentsId: number): void {
+    if (this.lastChatWindowId === webContentsId) {
+      this.lastChatWindowId = 'reloaded'
     }
   }
 
