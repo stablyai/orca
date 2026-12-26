@@ -65,7 +65,8 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
     subscribeBattery: native.subscribeBattery,
     getWorkingAgentCount: native.getWorkingAgentCount,
     getActiveAgentWorktreeIds: native.getMaintenanceActiveWorktreeIds,
-    getRepoPathById: (repoId) => store.getRepo(repoId)?.path
+    getRepoPathById: (repoId) => store.getRepo(repoId)?.path,
+    isShallowRepackEnabled: () => store.getSettings().experimentalShallowCloneRepack === true
   })
   core.uninstallHookStatusRepublish = installHookStatusSessionTabsRepublish(
     agentHookServer,
