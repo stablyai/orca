@@ -34,7 +34,8 @@ const catalog = {
   activeWorktreeId: main.id,
   activeWorkspaceExecutionHostId: 'local' as const,
   workspaceSessionReady: true,
-  hydrationSucceeded: true
+  hydrationSucceeded: true,
+  startupWorktreeRefreshCompleted: true
 }
 
 const savedRow = {
