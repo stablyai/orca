@@ -31,7 +31,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
       'An agent resumed in two panes shows both; one that is closed shows none. A listed sleeping terminal agent shows its last state and where it wakes when its workspace is reopened.',
-      'A new chat can show `places: []` in `--json` before its first message even if its tab is open. `orca agent launch --surface chat` opens the tab in the background by default. Add `--focus` to switch to it.'
+      'A new chat can show `places: []` in `--json` before its first message even if its tab is open. If your host supports Codex chats, `orca agent launch --agent codex --surface chat` opens one in the background. Add `--focus` to switch to its tab.'
     ],
     examples: ['orca agent show orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
   },
