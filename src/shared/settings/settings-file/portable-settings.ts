@@ -1,6 +1,10 @@
 import type { GlobalSettings } from '../global-settings-types'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { normalizeUiLanguage } from '../../i18n/ui-language'
+import {
+  DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX,
+  DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN
+} from '../../terminal/replay/terminal-scrollback-policy'
 
 type ValueCheck = (value: unknown) => boolean
 type StringSettingKey = {
@@ -13,6 +17,10 @@ const range =
   (min: number, max: number): ValueCheck =>
   (value) =>
     typeof value === 'number' && value >= min && value <= max
+const integerRange =
+  (min: number, max: number): ValueCheck =>
+  (value) =>
+    Number.isInteger(value) && range(min, max)(value)
 
 /** Lists every member of the setting's union, so a new member fails typecheck until it is added. */
 const oneOf =
@@ -120,7 +128,10 @@ const PORTABLE_SETTINGS = {
   terminalScrollSensitivity: setting('terminal.scrollSpeed', range(0.01, 100)),
   terminalFastScrollSensitivity: setting('terminal.fastScrollSpeed', range(0.01, 100)),
   terminalTuiScrollSensitivity: setting('terminal.tuiScrollSpeed', range(0.01, 100)),
-  terminalScrollbackRows: setting('terminal.scrollbackRows', range(0, 1_000_000)),
+  terminalScrollbackRows: setting(
+    'terminal.scrollbackRows',
+    integerRange(DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN, DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX)
+  ),
   terminalScrollOnUserInput: setting('terminal.scrollToBottomOnInput', bool),
   terminalMouseHideWhileTyping: setting('terminal.hideMouseWhileTyping', bool),
   terminalFocusFollowsMouse: setting('terminal.focusFollowsMouse', bool),
