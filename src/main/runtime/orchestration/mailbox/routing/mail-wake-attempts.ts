@@ -39,9 +39,9 @@ export class MailWakeAttempts {
     }
     this.loadedFrom = db
     this.byPane.clear()
-    for (const attempt of db.listMailWakeAttempts()) {
+    for (const attempt of db.mailWakeAttempts.listMailWakeAttempts()) {
       if (attempt.mailWake && !attempt.mailWake.attempt) {
-        db.settleMailWake(attempt.paneKey, attempt.mailWake.id)
+        db.mailWakeAttempts.settleMailWake(attempt.paneKey, attempt.mailWake.id)
       } else {
         this.byPane.set(attempt.paneKey, attempt)
       }
@@ -54,7 +54,7 @@ export class MailWakeAttempts {
     this.load()
     const id = randomUUID()
     const startedAt = Date.now()
-    if (!db || !db.claimMailWake(record, id, startedAt)) {
+    if (!db || !db.mailWakeAttempts.claimMailWake(record, id, startedAt)) {
       return null
     }
     const claimed = { ...record, mailWake: { id, startedAt } }
@@ -85,7 +85,7 @@ export class MailWakeAttempts {
       launchToken: marker.id,
       startedAt: marker.startedAt
     }
-    if (!db.recordMailWakeLaunch(record.paneKey, marker.id, attempt)) {
+    if (!db.mailWakeAttempts.recordMailWakeLaunch(record.paneKey, marker.id, attempt)) {
       return record
     }
     const launched = { ...record, mailWake: { ...marker, attempt } }
@@ -100,7 +100,7 @@ export class MailWakeAttempts {
       return false
     }
     this.byPane.delete(record.paneKey)
-    this.deps.db()?.settleMailWake(record.paneKey, marker.id)
+    this.deps.db()?.mailWakeAttempts.settleMailWake(record.paneKey, marker.id)
     return true
   }
 }

@@ -189,8 +189,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         import('./notification-permission-probe'),
         import('./native-notification-delivery'),
         import('../../external-conversations/external-conversation-links'),
-        import('../../../shared/bots/bot-lookup-index'),
-        import('../../../shared/bots/bot-group'),
+        import('../../../shared/bots/core/bot-lookup-index'),
+        import('../../../shared/bots/groups/bot-group'),
         import('../../../shared/agent-session/view/chat-pane-address'),
         import('../../../shared/workspace/identity/person-workspace-key')
       ]).then(

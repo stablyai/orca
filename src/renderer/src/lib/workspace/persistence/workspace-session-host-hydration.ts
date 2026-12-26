@@ -37,6 +37,8 @@ type SessionReadApi = {
   listHostIds?: () => Promise<ExecutionHostId[]>
   /** Pure-client paired servers whose runtime:* partition is frozen (offline last-seen or settled handover). */
   listPureClientFrozen?: () => Promise<string[]>
+  /** Moves rows between the partitions read, before each contested key picks its primary. */
+  arrange?: (slices: HostSessionSlices) => HostSessionSlices
 }
 
 export type WorkspaceSessionHostRead = {
@@ -145,16 +147,6 @@ function listKnownPartitionHostIds(
   return [...hostIds]
 }
 
-/** Read local plus saved/repo runtime and SSH partitions, then merge for hydrators. Skip rejected reads; main already validates corrupt partitions and substitutes defaults. */
-export async function fetchWorkspaceSessionFromHosts(
-  api: SessionReadApi,
-  repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[],
-  additionalRuntimeHostIds: readonly ExecutionHostId[] = []
-): Promise<WorkspaceSessionState> {
-  return (await fetchWorkspaceSessionWithRuntimeHostOwners(api, repos, additionalRuntimeHostIds))
-    .session
-}
-
 export async function fetchWorkspaceSessionWithRuntimeHostOwners(
   api: SessionReadApi,
   repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[],
@@ -206,7 +198,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
       [...sshHostIds].sort().map(async (hostId) => [hostId, await readPartition(hostId)] as const)
     )
   ])
-  const merged = mergeWorkspaceSessionsWithHostShadow(slices)
+  const merged = mergeWorkspaceSessionsWithHostShadow(api.arrange?.(slices) ?? slices)
   // Keep SSH out of rival contention splitting: local/ssh are often legacy halves of one workspace. Reunite afterwards, adopting empty session gaps instead of treating them as deletions (#12721).
   let session = merged.session
   // Widen contention evidence during SSH adoption, the only point those excluded partitions meet rival bare IDs.

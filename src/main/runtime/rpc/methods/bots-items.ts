@@ -8,7 +8,7 @@ import {
   isOpenBotItemStatus,
   parseBotItemEventId,
   type BotItemStatus
-} from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-items'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   BotItemsList,
@@ -16,22 +16,22 @@ import {
   BotItemsReassign,
   BotItemsShow
 } from '../../../../shared/rpc-contract/bots-items-params'
-import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
+import { noteBotItemWrite } from '../../../bots/items/bot-item-chat-notes'
 import {
-  claimShownCommentUploads,
-  claimTakenOverItemUploads,
-  itemCommentUploads
-} from '../../../bots/bot-item-attachment-claims'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { botItemListScope } from '../../../bots/bot-item-access'
-import { botHomeFolder } from '../../../bots/bot-home'
-import { assertBotItemVersion } from '../../../bots/bot-items-edits'
-import type { BotItemReassignTarget, BotItemRecord } from '../../../bots/bot-items-schema'
-import { assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
-import { botHomeMailSession } from '../../../bots/bot-mail-chat'
-import { isBotOwnChat } from '../../../bots/bot-own-chat'
+  claimSelfTakenItemUploads,
+  claimShownCommentUploads
+} from '../../../bots/items/bot-item-attachment-claims'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { botItemListScope } from '../../../bots/items/bot-item-access'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { assertBotItemVersion } from '../../../bots/items/bot-items-edits'
+import type { BotItemReassignTarget, BotItemRecord } from '../../../bots/items/bot-items-schema'
+import { assertBotItemOwnerWrite } from '../../../bots/items/bot-items-tables'
+import { CHAT_OPEN_TARGET } from './bots-item-chat-open-target'
+import { botHomeMailSession } from '../../../bots/chats/bot-mail-chat'
+import { isBotOwnChat } from '../../../bots/chats/bot-own-chat'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
@@ -205,15 +205,7 @@ async function runReassign(
   const updated = (await store.get(item.uid)) ?? item
   if (writerSessionId) {
     runtime.botItems.numbers.saw(updated.number)
-    // A chat that takes an item for itself gets no mail, which claims the item's files otherwise.
-    if (
-      item.chatId !== updated.chatId &&
-      runtime.botItems.chatRootOf(writerSessionId) === updated.chatId
-    ) {
-      await itemCommentUploads(store, [updated.uid])
-        .then((uploads) => claimTakenOverItemUploads(writerSessionId, uploads))
-        .catch((error: unknown) => console.warn('[bots] could not claim a taken item', error))
-    }
+    await claimSelfTakenItemUploads(runtime.botItems, store, writerSessionId, item, updated)
   }
   const prev = out.previousOwnerBotId
   const moved = prev && prev !== updated.ownerBotId
@@ -308,5 +300,6 @@ export const BOT_ITEMS_METHODS = [
   ...BOT_ITEMS_OWNER_METHODS,
   OWNER_REASSIGN,
   LIST,
-  SHOW
+  SHOW,
+  CHAT_OPEN_TARGET
 ]

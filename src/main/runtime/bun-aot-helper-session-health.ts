@@ -23,7 +23,24 @@ export type BunAotHelper = {
   runtime_mode: BunAotRuntimeHealthPayload['runtime_mode']
   child_role: BunAotRuntimeHealthPayload['child_role']
   daemon_kind?: BunAotRuntimeHealthPayload['daemon_kind']
+  daemon_build?: BunAotRuntimeHealthPayload['daemon_build']
+  xterm_fast_path?: BunAotRuntimeHealthPayload['xterm_fast_path']
   enrollment?: BunAotRolloutEnrollment
+}
+
+/** `jit_daemon` has its own switch and failures; the name is historical, nothing in it has a JIT. */
+export type BunAotHealthRole = 'daemon' | 'jit_daemon' | 'backend' | 'scanner' | 'sidecar'
+
+export function telemetryRole(
+  role: BunAotHealthRole,
+  isAboutBun: boolean
+): Pick<BunAotHelper, 'child_role' | 'daemon_build'> {
+  if (role === 'jit_daemon') {
+    return { child_role: 'daemon', daemon_build: process.platform === 'darwin' ? 'jit' : 'aot' }
+  }
+  return role === 'daemon' && isAboutBun
+    ? { child_role: role, daemon_build: 'aot' }
+    : { child_role: role }
 }
 
 export const bunAotDaemonKind = (entryPath: string): 'terminal' | 'provider_relay' =>
@@ -44,9 +61,12 @@ const MEMORY_MIN_UPTIME_MS = 60_000
 const MAX_EXIT_EVENTS_PER_HELPER = 3
 
 let sink: BunAotRuntimeHealthSink | null = null
-const awaitingMemory = new Map<string, { dueAt: number; running: RunningHelper }>()
+// Keep the session deadline across restarts without retaining a retired child.
+const memoryDueAt = new Map<string, number>()
+const awaitingMemory = new Map<string, RunningHelper>()
 const memorySettled = new Set<string>()
 const exitCounts = new Map<string, number>()
+const busyReplySettled = new Set<string>()
 let stopMemoryTick: (() => void) | null = null
 
 export function setHelperSessionHealthSink(next: BunAotRuntimeHealthSink | null): void {
@@ -54,7 +74,7 @@ export function setHelperSessionHealthSink(next: BunAotRuntimeHealthSink | null)
 }
 
 export const bunAotHelperKey = (helper: BunAotHelper): string =>
-  `${helper.child_role}:${helper.daemon_kind ?? ''}:${helper.runtime_mode}`
+  `${helper.child_role}:${helper.daemon_kind ?? ''}:${helper.daemon_build ?? ''}:${helper.runtime_mode}`
 
 function uptimeBucket(startedAtMs: number): (typeof BUN_AOT_HELPER_UPTIME_BUCKETS)[number] {
   const minutes = (Date.now() - startedAtMs) / 60_000
@@ -87,16 +107,20 @@ export function watchHelperMemory(running: RunningHelper): void {
   if (process.platform === 'win32' || memorySettled.has(key)) {
     return
   }
-  const dueAt = awaitingMemory.get(key)?.dueAt ?? performance.now() + MEMORY_AFTER_MS
-  awaitingMemory.set(key, { dueAt, running })
+  if (!memoryDueAt.has(key)) {
+    memoryDueAt.set(key, performance.now() + MEMORY_AFTER_MS)
+  }
+  awaitingMemory.set(key, running)
   stopMemoryTick ??= onHostMemorySample(sampleDueHelperMemory)
 }
 
 function sampleDueHelperMemory(): void {
   const now = performance.now()
-  for (const [key, { dueAt, running }] of awaitingMemory) {
+  for (const [key, running] of awaitingMemory) {
+    const dueAt = memoryDueAt.get(key)
     const { helper, pid, startedAtMs, isAlive } = running
     if (
+      dueAt === undefined ||
       now < dueAt ||
       Date.now() - startedAtMs < MEMORY_MIN_UPTIME_MS ||
       !isAlive() ||
@@ -124,6 +148,10 @@ function sampleDueHelperMemory(): void {
       })
       .catch(() => {})
   }
+  stopMemoryTickIfIdle()
+}
+
+function stopMemoryTickIfIdle(): void {
   if (awaitingMemory.size === 0) {
     stopMemoryTick?.()
     stopMemoryTick = null
@@ -178,6 +206,25 @@ export function trackAdoptedDaemon(
   }
 }
 
+/** Median and slowest answer of one daemon during heavy output, once per runtime and session. */
+export function trackDaemonBusyReply(helper: BunAotHelper, medianMs: number, maxMs: number): void {
+  const key = bunAotHelperKey(helper)
+  if (busyReplySettled.has(key) || !sink?.isEnabled()) {
+    return
+  }
+  busyReplySettled.add(key)
+  const sampled = sampling(helper)
+  if (sampled) {
+    sink.track({
+      ...helper,
+      ...sampled,
+      phase: 'busy',
+      busy_reply_ms: Math.round(medianMs),
+      busy_reply_max_ms: Math.round(maxMs)
+    })
+  }
+}
+
 const probes = new WeakMap<object, BunAotHelperHealthProbe>()
 
 export type BunAotHelperHealthProbe = {
@@ -192,15 +239,29 @@ export function registerBunAotHelperProbe(child: object, probe: BunAotHelperHeal
   probes.set(child, probe)
 }
 
+export function unwatchBunAotHelperMemory(child: ChildProcess): void {
+  const probe = probes.get(child)
+  if (!probe) {
+    return
+  }
+  const key = bunAotHelperKey(probe.helper)
+  if (awaitingMemory.get(key)?.helper === probe.helper) {
+    awaitingMemory.delete(key)
+    stopMemoryTickIfIdle()
+  }
+}
+
 export function markBunAotHelperExited(child: ChildProcess): void {
   probes.get(child)?.markExited({ code: child.exitCode, signal: child.signalCode })
 }
 
 export function resetHelperSessionHealthForTests(): void {
   sink = null
+  memoryDueAt.clear()
   awaitingMemory.clear()
   memorySettled.clear()
   exitCounts.clear()
+  busyReplySettled.clear()
   stopMemoryTick?.()
   stopMemoryTick = null
 }

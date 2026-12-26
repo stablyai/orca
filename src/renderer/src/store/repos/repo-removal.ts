@@ -1,6 +1,6 @@
+import { withoutTextsOfRemovedWorkspaces } from '../../lib/workspace/persistence/stranded-editor-drafts'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import {
   getWorktreeVisitKey,
@@ -40,8 +40,8 @@ import { getKnownRepoWorktreeIds } from './repo-worktree-ids'
 
 /** removeProject body; createRepoSlice keeps the enclosing-removal scope eager and loads this on first use. */
 export function createRemoveProjectBody(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1],
+  set: AppStoreSet,
+  get: AppStoreGet,
   removedSshProjects?: Promise<ReadonlySet<string>>
 ): Pick<RepoSlice, 'removeProject'> {
   const actions: Pick<RepoSlice, 'removeProject'> = {
@@ -263,6 +263,10 @@ export function createRemoveProjectBody(
             worktreesByRepo: nextWorktrees,
             detectedWorktreesByRepo: nextDetectedWorktrees,
             lastVisitedAtByWorktreeId: nextLastVisitedAtByWorktreeId,
+            strandedEditorDrafts: withoutTextsOfRemovedWorkspaces(
+              s.strandedEditorDrafts,
+              (key) => repoIdFullyRemoved && getRepoIdFromWorktreeId(key) === projectId
+            ),
             folderWorkspacePathStatuses: {},
             sortEpoch: s.sortEpoch + 1,
             // Why: removing the last repo must reset activeView + clear activeWorktreeId so App renders Landing, not an empty settings/terminal pane.

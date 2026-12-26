@@ -3,7 +3,10 @@ import {
   AgentSessionPromptUnavailableError
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { StructuredAgentSessionAdapterStop } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
+import type {
+  AgentSessionCancelOutcome,
+  StructuredAgentSessionAdapterStop
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { answerClaudePrompt, cancelClaudeTurn } from '../turns/claude-structured-control-actions'
 import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { leaveClaudePlanModeOnApproval } from '../permissions/claude-plan-approval-mode'
@@ -17,6 +20,7 @@ import {
 } from '../permissions/claude-prompt-registry'
 import { CLAUDE_STOP_GRACE_MS } from '../turns/claude-request-end-wait'
 import { askKeptBypassLeavingPlan } from '../../relay/claude-kept-permission'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 type CancelInput = Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
 type AnswerInput = Parameters<StructuredAgentSessionAdapter['answerPrompt']>[0]
@@ -44,7 +48,7 @@ function cancelClaudeConversation(
   request: CancelInput,
   timeoutMs: number | undefined,
   onDispatchSettledLate: ClaudeLateDispatchSettlement | undefined
-): Promise<{ cancelled: boolean }> {
+): Promise<AgentSessionCancelOutcome> {
   const acquisitionGeneration = session.acquisitionGeneration
   const isCurrent = async (): Promise<boolean> =>
     sessions.get(request.sessionId) === session &&
@@ -65,7 +69,7 @@ export async function cancelClaudeStructuredTurn(input: {
   sessions: Map<string, ClaudeSession>
   timeoutMs?: number
   onDispatchSettledLate?: ClaudeLateDispatchSettlement
-}): Promise<{ cancelled: boolean }> {
+}): Promise<AgentSessionCancelOutcome> {
   const { request, sessions } = input
   // Interrupt and child shutdown share the Stop grace period.
   const timeoutMs = Math.min(input.timeoutMs ?? CLAUDE_STOP_GRACE_MS, CLAUDE_STOP_GRACE_MS)
@@ -136,9 +140,7 @@ function prepareClaudePromptReply(
   try {
     return buildClaudePromptReply(prompt, response)
   } catch (error) {
-    throw new AgentSessionPromptAnswerRejectedError(
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new AgentSessionPromptAnswerRejectedError(errorMessage(error))
   }
 }
 

@@ -6,13 +6,13 @@ import { agentSessionAttachmentUploadIdOfPath } from '../../../../shared/agent-s
 import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
-import { handOverReplacedBotChatRuns } from '../../../bots/bot-chat-replacement'
-import { botItemViewsFromRows, type BotItemViewDeps } from '../../../bots/bot-item-views'
-import { eventViewOf } from '../../../bots/bot-items-rows'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { BotItemsStore } from '../../../bots/bot-items-store'
-import { handOverBotChatToHome } from '../../../bots/bot-side-chat-handover'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
+import { handOverReplacedBotChatRuns } from '../../../bots/chats/bot-chat-replacement'
+import { botItemViewsFromRows, type BotItemViewDeps } from '../../../bots/items/bot-item-views'
+import { eventViewOf } from '../../../bots/items/bot-items-rows'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import { BotItemsStore } from '../../../bots/items/bot-items-store'
+import { handOverBotChatToHome } from '../../../bots/runs/bot-side-chat-handover'
 import { claimAgentSessionAttachmentsInTransaction } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -54,8 +54,8 @@ let runtime: OrcaRuntimeService
 const closed = new Set<string>()
 const looks = new Map<string, string>()
 const VIEW_DEPS: BotItemViewDeps = {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these items have no links, so only the empty worker read runs.
-  join: { readLinkedWorkers: async () => new Map() } as unknown as BotItemViewDeps['join'],
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these items have no links, so only the empty reads run.
+  join: { automationsById: () => new Map() } as unknown as BotItemViewDeps['join'],
   bots: () => [MAKER, FIXER],
   owningChat: () => ({ id: SIDE, kind: 'chat', title: null })
 }
@@ -190,7 +190,7 @@ it("claims a reassigned item's earlier files for the chat it goes to, and no oth
   expect(await sendBotItemMail(runtime, owed!)).toBe(true)
 
   expect(claims()).toEqual(claimedBy(OTHER_HOME, uploads))
-  const sent = mail.getMessageById(botItemMailId(owed!.id))
+  const sent = mail.inbox.getMessageById(botItemMailId(owed!.id))
   expect(sent?.to_handle).toBe(`orca_session_id:${OTHER_HOME}`)
   expect(sent?.body).not.toContain('expired')
 })

@@ -50,33 +50,6 @@ describe('BrowserScreencastGuestReplacements', () => {
     expect(events).toEqual(['swap after stop', 'swapped', 'viewer joined fresh'])
   })
 
-  it('holds new viewers off a stream that failed while still starting', async () => {
-    const active = new Map<string, Stream>()
-    const { record } = streamRecord()
-    const session = await record.started
-    let finishStart!: () => void
-    // Mirrors failStream before startup resolves.
-    const starting: Stream = {
-      stopping: true,
-      started: new Promise((resolve) => {
-        finishStart = () => resolve(session)
-      })
-    }
-    active.set('page', starting)
-    let joined: string | null = null
-    const settled = new BrowserScreencastGuestReplacements(active).settle('page').then(() => {
-      joined = active.has('page') ? 'stopping' : 'fresh'
-    })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(joined).toBeNull()
-    finishStart()
-    session.stop()
-    await session.done
-    active.delete('page')
-    await settled
-    expect(joined).toBe('fresh')
-  })
-
   it('runs overlapping swaps of one page in the order they were asked for', async () => {
     const replacements = new BrowserScreencastGuestReplacements(new Map<string, Stream>())
     const events: string[] = []

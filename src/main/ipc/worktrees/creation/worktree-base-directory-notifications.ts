@@ -23,7 +23,7 @@ import { invalidateGitStatusReads } from '../../../git/source-control/git-read-c
 import {
   notifyWorktreeGitStatusMetadataChanged,
   notifyWorktreesChanged
-} from '../worktree-change-notifications'
+} from '../../../workspaces/catalog/worktree-change-notifications'
 import {
   notifyGitStatusChangedForRemoteClients,
   notifyWatchedWorktreeCatalogChanged,
@@ -32,11 +32,11 @@ import {
   notifyWatchedWorktreeHeadsPatched
 } from '../listing/watched-worktree-catalog-notification'
 import { patchWorktreeCatalogHeads } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { holdsWatchedWorktreeStructure } from '../listing/orca-worktree-mutation-echo'
+import { holdsWatchedWorktreeStructure } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import {
   invalidatedSinceWorktreeChange,
   nextWorktreeChangeSeq
-} from '../listing/worktree-change-invalidators'
+} from '../../../workspaces/catalog/worktree-change-invalidators'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
   mainWindow: BroadcastableWindow | null

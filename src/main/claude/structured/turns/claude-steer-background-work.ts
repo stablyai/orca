@@ -1,3 +1,4 @@
+import { claudeLeadForegroundCalls } from '../../child-work/claude-child-work-roster'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   neverThrowingStructuredAgentSessionLogger,
@@ -14,15 +15,8 @@ export async function backgroundClaudeWorkForSteer(
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
   logger: StructuredAgentSessionLogger
 ): Promise<void> {
-  const moves = [...session.childWork.live.values()].flatMap((task) =>
-    // A subagent's own tasks (parentTaskId) stay with it.
-    !task.backgrounded && task.parentTaskId === undefined && task.toolUseId
-      ? [
-          session.connection.backgroundTask(task.toolUseId, {
-            timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS
-          })
-        ]
-      : []
+  const moves = claudeLeadForegroundCalls(session.childWork).map((toolUseId) =>
+    session.connection.backgroundTask(toolUseId, { timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS })
   )
   for (const move of await Promise.allSettled(moves)) {
     if (move.status === 'rejected') {
