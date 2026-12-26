@@ -7,7 +7,11 @@ import type { NativeChatBlock } from '../../../native-chat/native-chat-types'
 import { parseOrcaSessionAddress } from '../../identity/orca-session-address'
 import { isTerminalHandle } from '../../../terminal/terminal-handle-prefix'
 import { BOT_ITEM_MAIL_SENDER } from '../../../bots/items/bot-item-mail-sender'
-import { BACKGROUND_WAKE_SENDER } from '../../../orchestration/mailbox/background-wake-sender'
+import {
+  AUTOMATION_RUN_OWNER_NOTICE_SENDER,
+  BACKGROUND_WAKE_SENDER,
+  BOT_SIDE_CHAT_NOTICE_SENDER
+} from '../../../orchestration/mailbox/background-wake-sender'
 import { UNNAMED_SENDER } from '../../../orchestration/mailbox/sender-address-name'
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
 import { createMailSenderLookup, mailSenderKey } from './mail-message-sender'
@@ -18,7 +22,12 @@ export const FOLDED_MAIL_ICON_LIMIT = 5
 
 const SUBJECT_PREFIX = 'Subject: '
 const BANNER_TYPE_RE = /\(([a-z_]+)\) ────$/
-const SYSTEM_SENDERS = new Set<string>([BOT_ITEM_MAIL_SENDER, BACKGROUND_WAKE_SENDER])
+const SYSTEM_SENDERS = new Set<string>([
+  BOT_ITEM_MAIL_SENDER,
+  BACKGROUND_WAKE_SENDER,
+  AUTOMATION_RUN_OWNER_NOTICE_SENDER,
+  BOT_SIDE_CHAT_NOTICE_SENDER
+])
 
 const TYPE_LABELS: Readonly<Record<string, string>> = {
   worker_done: 'done',
