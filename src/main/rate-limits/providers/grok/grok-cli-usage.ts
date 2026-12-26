@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GrokAuthSession } from './grok-auth'
 import {
@@ -21,7 +22,7 @@ const MAX_REFRESH_COOLDOWN_ENTRIES = 16
 
 export type GrokCliUsageOutcome =
   | { kind: 'ok'; limits: ProviderRateLimits }
-  | { kind: 'unsupported' }
+  | { kind: 'unsupported'; reason: 'binary' | 'plan' }
   | { kind: 'error'; message: string }
 
 type SharedRun<T> = { controller: AbortController; consumers: number; promise: Promise<T> }
@@ -109,7 +110,7 @@ export async function fetchGrokCliUsage(
           return { kind: 'error', message: 'Grok CLI capability check failed' }
         }
         if (resolved.kind === 'missing' || !resolved.capabilities.usage) {
-          return { kind: 'unsupported' }
+          return { kind: 'unsupported', reason: 'binary' }
         }
         const proc = await runGrokSubprocess(
           options.runCommand ?? runProcess,
@@ -126,7 +127,15 @@ export async function fetchGrokCliUsage(
             )
           ) {
             markGrokUsageSubcommandUnsupported(resolved.program)
-            return { kind: 'unsupported' }
+            return { kind: 'unsupported', reason: 'binary' }
+          }
+          // Plan eligibility depends on the signed-in account, not the CLI binary; do not poison the binary cache.
+          if (
+            /can['’]?t show your plan['’]?s usage here/i.test(
+              stripAnsiEscapeSequences(`${proc.stderr}\n${proc.stdout}`)
+            )
+          ) {
+            return { kind: 'unsupported', reason: 'plan' }
           }
           return { kind: 'error', message: 'Grok usage request failed' }
         }

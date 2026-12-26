@@ -4,7 +4,8 @@ import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/e
 import type {
   ProviderRateLimits,
   RateLimitWindow,
-  UsageRateLimitMetadata
+  UsageRateLimitMetadata,
+  UsageReadingAccount
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GrokAuthSession } from './grok-auth'
 import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
@@ -76,6 +77,65 @@ export function grokUsageResult(
   }
 }
 
+/** Host account identity for provenance checks without storing raw tokens or changing UI labels. */
+export function grokSessionAttemptedAccount(
+  session: GrokAuthSession
+): UsageReadingAccount | undefined {
+  const accountId = session.email?.trim().toLowerCase() || session.userId?.trim() || null
+  return accountId ? { accountId, runtime: 'host', wslDistro: null } : undefined
+}
+
+export function grokCliUnsupportedResult(
+  reason: 'binary' | 'plan',
+  attemptedAccount?: UsageReadingAccount
+): ProviderRateLimits {
+  return grokUsageResult(
+    'unavailable',
+    'Grok usage is not available yet for Grok Build 2.0 sign-ins',
+    {
+      unsupportedUsage: true,
+      ...(reason === 'plan'
+        ? {
+            source: 'cli',
+            failureKind: 'usage-unavailable',
+            ...(attemptedAccount ? { attemptedAccount } : {})
+          }
+        : {})
+    }
+  )
+}
+
+/** Account-specific `grok usage` plan rejection; does not prove a recent unreset reading expired. */
+export function isGrokCliPlanUnsupportedUsage(limits: ProviderRateLimits): boolean {
+  return (
+    limits.provider === 'grok' &&
+    limits.status === 'unavailable' &&
+    limits.usageMetadata?.source === 'cli' &&
+    limits.usageMetadata?.unsupportedUsage === true &&
+    limits.usageMetadata?.failureKind === 'usage-unavailable'
+  )
+}
+
+/** True when a Grok CLI plan rejection lacks a comparable identity for an identity-bearing previous reading. */
+export function hasUnverifiableGrokPlanRejectionIdentity(
+  previous: ProviderRateLimits,
+  fresh: ProviderRateLimits
+): boolean {
+  if (!isGrokCliPlanUnsupportedUsage(fresh)) {
+    return false
+  }
+  const previousSlot =
+    previous.usageMetadata?.readingAccount ?? previous.usageMetadata?.attemptedAccount
+  const freshSlot = fresh.usageMetadata?.attemptedAccount
+  if (previousSlot !== undefined || freshSlot !== undefined) {
+    return previousSlot === undefined || freshSlot === undefined
+  }
+  return (
+    previous.usageMetadata?.authProvenance !== undefined &&
+    fresh.usageMetadata?.authProvenance === undefined
+  )
+}
+
 export function parseGrokResetDescription(isoString: string | null | undefined): string | null {
   const resetsAt = isoString ? Date.parse(isoString) : Number.NaN
   return Number.isNaN(resetsAt)
@@ -91,6 +151,7 @@ export function billingUsageResult(
   const tier = subscriptionTier?.trim()
   const authLabel = session.email?.trim() || session.userId || 'Grok account'
   const provenance = tier ? `${authLabel} (${tier})` : authLabel
+  const attemptedAccount = grokSessionAttemptedAccount(session)
   return {
     provider: 'grok',
     session: null,
@@ -101,7 +162,8 @@ export function billingUsageResult(
     status: 'ok',
     usageMetadata: {
       source: 'oauth',
-      authProvenance: provenance
+      authProvenance: provenance,
+      ...(attemptedAccount ? { attemptedAccount } : {})
     }
   }
 }
@@ -172,6 +234,7 @@ export function parseGrokCliUsageStdout(
   const tier = plan?.trim()
   const authLabel = session.email?.trim() || session.userId || 'Grok account'
   const authProvenance = tier ? `${authLabel} (${tier})` : authLabel
+  const attemptedAccount = grokSessionAttemptedAccount(session)
   return {
     provider: 'grok',
     session: null,
@@ -181,6 +244,10 @@ export function parseGrokCliUsageStdout(
     updatedAt: Date.now(),
     error: null,
     status: 'ok',
-    usageMetadata: { source: 'cli', authProvenance }
+    usageMetadata: {
+      source: 'cli',
+      authProvenance,
+      ...(attemptedAccount ? { attemptedAccount } : {})
+    }
   }
 }
