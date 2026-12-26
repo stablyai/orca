@@ -128,7 +128,7 @@ async function twice(tag, tries = 3) {
   }
 }
 // fix/older-session-keeps-newer-text: text A typed on the server, text B left in the older Orca; every start after an older Orca must show A in the tab and offer B once
-async function newer(tag, tries) {
+async function newer(tag, tries, further = false) {
   let K = 0; const A = (v) => /NEW-TEXT/.test(v), B = (v) => v.includes(`OLDER${K}-TEXT`) && !A(v)
   await round(tag, 'new1text', 'text'); await start(tag, 'new'); await connect(); await sleep(8000); log('open ' + short(await open('new1text', true))); let typed = await typeIn('NEW-TEXT '); const T0 = Date.now()
   for (let i = 0; i < 6 && typed === 'NO EDITOR'; i++) { log(`FILE STAYS WITHOUT AN EDITOR ${Date.now() - T0} ms: ` + short(await js(`return [...document.querySelectorAll('div')].filter(e=>e.offsetParent&&!e.children.length&&/^Loading/.test(e.innerText)).map(e=>e.innerText)`))); await q.shot(`no-editor-${i}`); if (i === 2) { log('another project and back ' + short(await open('first', false))); await open('new1text', false) } else await sleep(10000); typed = await typeIn('NEW-TEXT ') }
@@ -141,6 +141,12 @@ async function newer(tag, tries) {
     log(`RESULT newer try ${k}: ${short(r)} | texts ${short(n)} | before connecting ${short(early)} | tabs ${short(files)} | on screen ${short(seen?.[2])} | projects at the read ${short(repos, 500)}`); await q.shot(`newer-${k}-opened`); await end(); probe(tag, `newer try ${k}`); saved(tag, `newer try ${k}, new Orca ended`, 'new1text')
   }
   log(`RESULT newer, all: ${short(all, 4000)}`)
+  if (further) for (const k of [1, 2]) { // two more starts without the older Orca: is text A still to be had, and what does each tab show
+    await start(tag, 'new'); await connect(); await sleep(25000); await open('new1text', false); const l = (await texts()).filter(([k]) => /^new1text\//.test(k)), tabs = []
+    const list = await js(`return (g().openFiles||[]).filter(f=>/new1text/.test(f.filePath)).map(f=>[f.id,f.filePath.split('/').pop(),f.isDirty])`)
+    for (const [id, name, dirty] of list) tabs.push([name, dirty, await js(`g().setActiveFile(A.id);await zz(4000);return [...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText)`, { id }), await q.shot(`after-${k}-${name.replace(/\W+/g, '-')}`)].slice(0, 3))
+    log(`RESULT newer, further start ${k}: newer text among the unsaved texts ${l.filter(([, v]) => A(v)).length} times | ${short(l)} | what each tab shows ${short(tabs)}`); await end(); saved(tag, `further start ${k}, ended`, 'new1text')
+  }
 }
 // #83347 test plan 4 and 5: the older text discarded must not come back; two windows with different texts of one file, the second closed, Disconnect and Connect
 async function planned(tag) {
@@ -222,6 +228,6 @@ export async function run(...hows) {
     await project('first'); log('open ' + short(await open('first', false))); log('older Orca lists ' + short(await rows())); await quiet(); await end()
     await start(tag, 'new'); let s = await connect(); for (let i = 0; i < 40 && s?.managedServer?.kind !== 'managed'; i++) { await sleep(5000); s = await js(`return await window.api.ssh.getState({targetId:A.id})`, { id: (await target())[0].id }) } log(`served by ${short(s, 900)}`); log('hosts ' + short(await target())); log('listed ' + short(await rows())); await q.shot('first-move'); if (s?.managedServer?.kind !== 'managed') throw new Error('SETUP: the host is not served by an Orca server'); log('RESULT the SSH stand-in is served by an Orca server after the first move'); await quiet(); await end()
     for (const d of ['ud', 'home']) cpSync(join(q.tmp, `${d}-${tag}`), join(q.tmp, `${d}-${tag}-copy`), { recursive: true, force: true, errorOnExist: false, filter: (p) => !/Singleton|lockfile$/i.test(p) }); log('profile copied')
-    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else if (h === 'probe') await twice(tag, 2); else if (h === 'newer') await newer(tag, 3); else if (h === 'newerlate') await newer(tag, 5); else if (h === 'planned') await planned(tag); else if (h === 'calm') await calm(tag); else if (h === 'justmoved') await justMoved(tag, 5); else if (h === 'loading') await loading(tag, 6); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
+    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else if (h === 'probe') await twice(tag, 2); else if (h === 'newer') await newer(tag, 3); else if (h === 'newerlate') await newer(tag, 5); else if (h === 'newer3then') await newer(tag, 3, true); else if (h === 'planned') await planned(tag); else if (h === 'calm') await calm(tag); else if (h === 'justmoved') await justMoved(tag, 5); else if (h === 'loading') await loading(tag, 6); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
 }
