@@ -3,10 +3,15 @@ import {
   clearGhRateLimitBlock,
   getGhRateLimitBlockedUntilMs
 } from '../git/command-runner/hosted-cli/gh-rate-limit-breaker'
+import { getRateLimit, lastRateLimitReading } from '../github/api/rate-limit'
 import { probeGhAuthentication } from './hosted-cli-auth-probe'
 
 const { execLocal, readLock } = vi.hoisted(() => ({ execLocal: vi.fn(), readLock: vi.fn() }))
-vi.mock('../github/api/rate-limit', () => ({ noteRepositoryRateLimitSpend: vi.fn() }))
+vi.mock('../git/command-runner/hosted-cli/gh-exec-file', () => ({
+  ghExecFileAsync: async () => ({
+    stdout: JSON.stringify({ resources: { core: { limit: 100, remaining: 80 } } })
+  })
+}))
 vi.mock('../macos-keychain/lock-state', () => ({ readMacOSKeychainLock: readLock }))
 vi.mock('./preflight-command-exec', () => ({
   execLocalPreflightCommandOrThrow: execLocal,
@@ -20,7 +25,7 @@ const failed = (stderr: string) =>
 
 function answer(responses: Record<string, () => Promise<{ stdout: string; stderr: string }>>) {
   execLocal.mockImplementation((_binary: string, args: string[]) => {
-    const respond = responses[args.join(' ')]
+    const respond = responses[args.slice(0, 2).join(' ')]
     return respond ? respond() : Promise.reject(new Error(`unexpected ${args.join(' ')}`))
   })
 }
@@ -82,11 +87,11 @@ it('recovers a launcher token during a locked retry only after online verificati
   let valid = false
   answer({
     'auth token': async () => ({ stdout: 'launcher-token\n', stderr: '' }),
-    'api user --jq .login != null': async () => {
+    'api user': async () => {
       if (!valid) {
         throw failed('Bad credentials (HTTP 401)')
       }
-      return { stdout: 'true\n', stderr: '' }
+      return { stdout: 'ok:github.com\n', stderr: '' }
     }
   })
   await expect(probeGhAuthentication({}, previous)).resolves.toEqual(previous)
@@ -101,10 +106,14 @@ it('keeps a locked launcher limit from blocking unrelated github.com commands', 
   readLock.mockResolvedValue('locked')
   answer({
     'auth token': async () => ({ stdout: 'launcher-token', stderr: '' }),
-    'api user --jq .login != null': () =>
+    'api user': () =>
       Promise.reject(failed('gh: API rate limit exceeded for enterprise.example (HTTP 403)'))
   })
-  const result = await probeGhAuthentication({}, { authenticated: false, authUnconfirmed: true })
+  const limited = { binary: '/enterprise/gh' }
+  const result = await probeGhAuthentication(limited, {
+    authenticated: false,
+    authUnconfirmed: true
+  })
   expect(result).toMatchObject({
     authenticated: false,
     authUnconfirmed: true,
@@ -114,9 +123,30 @@ it('keeps a locked launcher limit from blocking unrelated github.com commands', 
   assert(typeof result !== 'boolean')
   answer({
     'auth token': async () => ({ stdout: 'launcher-token', stderr: '' }),
-    'api user --jq .login != null': async () => ({ stdout: 'true', stderr: '' })
+    'api user': async () => ({ stdout: 'ok:github.com', stderr: '' })
   })
-  await expect(probeGhAuthentication({}, result)).resolves.toEqual(result)
+  await expect(probeGhAuthentication(limited, result)).resolves.toEqual(result)
+  await expect(probeGhAuthentication({ binary: '/other/gh' }, result)).resolves.toBe(true)
+})
+
+it('charges the locked verification to the host selected by the launcher', async () => {
+  readLock.mockResolvedValue('locked')
+  await getRateLimit({ force: true })
+  vi.stubEnv('GH_HOST', 'enterprise.example')
+  const previous = { authenticated: false, authUnconfirmed: true } as const
+  answer({
+    'auth token': async () => ({ stdout: 'launcher-token', stderr: '' }),
+    'api user': async () => ({ stdout: 'ok:github.com', stderr: '' })
+  })
+  await expect(probeGhAuthentication({}, previous)).resolves.toBe(true)
+  expect(lastRateLimitReading()?.core.remaining).toBe(79)
+  vi.stubEnv('GH_HOST', 'github.com')
+  answer({
+    'auth token': async () => ({ stdout: 'launcher-token', stderr: '' }),
+    'api user': async () => ({ stdout: 'ok:enterprise.example', stderr: '' })
+  })
+  await expect(probeGhAuthentication({}, previous)).resolves.toBe(true)
+  expect(lastRateLimitReading()?.core.remaining).toBe(79)
 })
 
 it('does not certify an invalid local token when a locked retry cannot verify it online', async () => {
@@ -124,7 +154,7 @@ it('does not certify an invalid local token when a locked retry cannot verify it
   answer({
     'auth status': () => Promise.reject(failed('The token is invalid')),
     'auth token': async () => ({ stdout: 'revoked-token\n', stderr: '' }),
-    'api user --jq .login != null': () => Promise.reject(timedOut())
+    'api user': () => Promise.reject(timedOut())
   })
   readLock.mockResolvedValue('locked')
   await expect(probeGhAuthentication({}, previous)).resolves.toEqual(previous)

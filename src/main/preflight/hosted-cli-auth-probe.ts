@@ -8,7 +8,8 @@ import {
   getGhRateLimitBlockedUntilMs,
   ghRateLimitScopeKey,
   isGhPrimaryRateLimitStderr,
-  notifyGhPrimaryRateLimit
+  notifyGhPrimaryRateLimit,
+  recordGhPrimaryRateLimit
 } from '../git/command-runner/hosted-cli/gh-rate-limit-breaker'
 import { GH_NOT_LOGGED_IN } from '../git/command-runner/hosted-cli/github-cli-host-fallback'
 import { extractExecError } from '../git/command-runner/process-capture/exec-error'
@@ -107,7 +108,7 @@ async function readGhToken(binary: string): Promise<boolean | undefined> {
 /** Preserve the optimistic fallback separately from a verified sign-in. */
 export async function probeGhAuthentication(
   probe: HostedCliAuthProbeTarget,
-  previous?: Pick<ProviderCliStatus, 'authenticated' | 'authUnconfirmed' | 'authRetryAt'>
+  previous?: Pick<ProviderCliStatus, 'authenticated' | 'authUnconfirmed'>
 ): Promise<
   | boolean
   | { authenticated: boolean; authRetryAt: number; authUnconfirmed?: true }
@@ -136,11 +137,9 @@ export async function probeGhAuthentication(
     authUnconfirmed: true
   } as const
   const lockedRetry = !probe.wslTarget && previous?.authUnconfirmed && (await keychainLocked())
-  if (lockedRetry && previous.authRetryAt !== undefined && previous.authRetryAt > Date.now()) {
-    return rateLimited(previous.authRetryAt)
-  }
   // Local auth must use the verified binary, bypassing dead PATH shims; WSL resolves inside its guest (#22975).
   const binary = probe.binary ?? 'gh'
+  const launcherScope = ghRateLimitScopeKey(`locked-preflight:${binary}`, ghHost)
   try {
     if (probe.wslTarget) {
       await execCommandInWslOrThrow(probe.wslTarget, `${quotePosixShell('gh')} auth status`)
@@ -148,18 +147,37 @@ export async function probeGhAuthentication(
     }
     const options = { configuredProxy: true, terminationBarrier: true }
     if (lockedRetry) {
+      const retryAt = getGhRateLimitBlockedUntilMs('core', Date.now(), launcherScope)
+      if (retryAt) {
+        return rateLimited(retryAt)
+      }
       // auth status enumerates other accounts. Ask gh about its default host
       // only, and require an authenticated response before confirming a token.
       const extraEnv = missingGhTokenEnv()
       if (!(await hasStoredToken(binary, ['auth', 'token'], { extraEnv }, UNAVAILABLE_GH_TOKEN))) {
         return unconfirmed
       }
+      // A launcher can override GH_HOST. Read only the host, without returning the login.
+      const query =
+        'select(.login != null) | "ok:" + ((.html_url // .url // "") | split("/")[2] // "")'
       const { stdout } = await execLocalPreflightCommandOrThrow(
         binary,
-        ['api', 'user', '--jq', '.login != null'],
+        ['api', 'user', '--jq', query],
         { ...options, extraEnv }
       )
-      return stdout.trim() === 'true' ? true : unconfirmed
+      const result = stdout.trim()
+      if (!result.startsWith('ok:')) {
+        return unconfirmed
+      }
+      const host = result.slice(3).toLowerCase()
+      if (host) {
+        noteRepositoryRateLimitSpend(
+          { host: host === 'api.github.com' ? 'github.com' : host },
+          'core',
+          1
+        )
+      }
+      return true
     }
     await execLocalPreflightCommandOrThrow(binary, ['auth', 'status'], options)
     noteRepositoryRateLimitSpend({ host: ghHost }, 'core', 1)
@@ -182,9 +200,10 @@ export async function probeGhAuthentication(
     const stderr = (error as { stderr?: string }).stderr ?? ''
     const output = `${stdout}\n${stderr}`
     if (scope && isGhPrimaryRateLimitStderr(output)) {
-      // A launcher can change GH_HOST. Keep its API limit local to the locked retry.
       if (lockedRetry) {
-        return rateLimited(Date.now() + LOCKED_GH_RETRY_BACKOFF_MS)
+        const retryAt = Date.now() + LOCKED_GH_RETRY_BACKOFF_MS
+        recordGhPrimaryRateLimit('core', retryAt, launcherScope)
+        return rateLimited(retryAt)
       }
       notifyGhPrimaryRateLimit('core', scope)
       return rateLimited(
