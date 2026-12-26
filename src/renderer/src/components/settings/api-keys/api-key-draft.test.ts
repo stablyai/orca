@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ApiKeyEntry } from '../../../../../shared/api-keys/api-keys-types'
+import type { ApiKeyEntry } from '#shared/api-keys/api-keys-types'
 import { apiKeyDraftOf, apiKeyFieldsOf, withApiKeyMethod } from './api-key-draft'
 
 const ask = { mode: 'ask' } as const

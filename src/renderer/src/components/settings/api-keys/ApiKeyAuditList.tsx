@@ -3,8 +3,8 @@ import { Label } from '@/components/ui/label'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import type { ApiKeyAuditRecord } from '../../../../../shared/api-keys/api-keys-types'
-import type { BrowserPasswordAgentAuditApproval } from '../../../../../shared/browser/passwords/browser-password-agent-access'
+import type { ApiKeyAuditRecord } from '#shared/api-keys/api-keys-types'
+import type { BrowserPasswordAgentAuditApproval } from '#shared/browser/passwords/browser-password-agent-access'
 
 const SHOWN = 20
 
