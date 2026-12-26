@@ -17,7 +17,6 @@ import {
   workerDockRegionLabel,
   workerDockSpokenTitle
 } from './worker-dock-labels'
-import { workerDockGlyph } from './worker-dock-card-order'
 import {
   useWorkerDockGroupedOrder,
   workerDockClearNamesWorkers,
@@ -51,13 +50,11 @@ import { useWorkerChipPlacement } from './worker-chip-slot'
 import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { useWorkerDockElsewhere, workerDockElsewhereChip } from './WorkerDockElsewhereRows'
 
-type Identity = WorkerDockIdentity
-
 /** The chat's open workers as one floating pill over the end of the transcript; hovering or pressing
  *  it opens a panel of every worker above it, while the pill stays put. Nothing is drawn behind
  *  either, so the chat stays readable. */
 export function WorkerDockRoster(props: {
-  identities: readonly Identity[]
+  identities: readonly WorkerDockIdentity[]
   countIdentities?: readonly SummaryIdentity[]
   holdingStructure?: boolean
   heldStop?: WorkerDockRowView['workflow']
@@ -228,17 +225,16 @@ export function WorkerDockRoster(props: {
   if (!shown) {
     return null
   }
-  const run = props.holdingStructure ? props.heldStop : topRow?.workflow
-  const stopped = summary.endedOnly && run?.state === 'stopped' ? run : undefined
   const latest = topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count
   const own = workerDockChip(t, {
     summary,
-    stopped,
+    top,
+    topRow,
+    run: props.holdingStructure ? props.heldStop : topRow?.workflow,
     rows: itemCounts,
     empty: top ? null : workerDockEmptyCopy(t, unlisted).title
   })
   const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
-  const announced = stopped ? own.spoken : summary.announced
   const named = chip.named
   // The panel lists delegated chats' workers among its rows too.
   const workers = named.workers + elsewhere.lines
@@ -303,13 +299,7 @@ export function WorkerDockRoster(props: {
         >
           <WorkerDockPill
             pill={pill}
-            glyph={
-              !stopped &&
-              (top
-                ? topRow?.workflow?.state !== 'stopped' &&
-                  workerDockGlyph({ ...top, retired: topRow?.retired })
-                : (unlisted || !ownShown) && 'running')
-            }
+            glyph={own.glyph ?? ((unlisted || !ownShown) && 'running')}
             label={chip.label}
             spokenLabel={chip.spoken}
             ariaLabel={ownShown ? undefined : chip.spoken}
@@ -426,7 +416,8 @@ export function WorkerDockRoster(props: {
         ) : null}
       </div>
       <span className="sr-only" role="status" aria-live="polite">
-        {[announced, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') || chip.spoken}
+        {[own.announced, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') ||
+          chip.spoken}
       </span>
     </div>
   )
