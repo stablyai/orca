@@ -19,9 +19,13 @@ import { BotItemTransactions } from './bot-item-transactions'
 import { BotItemsEdits } from './bot-items-edits'
 import { openBotItemsFile } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
+import { siblingChatOfAsk } from './bot-item-chat-questions'
+import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'
+
+type AnswerChats = { chatId: string; sibling: string | null }
 
 /** The items file's calls, each answered by the part that owns it; `BOT_ITEMS_OPS` names those a worker runs. */
 export class BotItemsStore {
@@ -87,7 +91,24 @@ export class BotItemsStore {
   }
 
   // One item
-  get: BotItemsTables['get'] = (...args) => this.tables.get(...args)
+  /** Resolve the current question and its sibling in one worker read only for explicit opens. */
+  get(uid: string, answerForBot: string): AnswerChats | null
+  get(uid: string): BotItemRecord | null
+  get(uid: string, answerForBot?: string): BotItemRecord | AnswerChats | null {
+    const item = this.tables.get(uid)
+    if (!item || answerForBot === undefined) {
+      return item
+    }
+    if (
+      item.ownerBotId !== answerForBot ||
+      item.status !== 'needs_you' ||
+      item.source.kind === 'automation'
+    ) {
+      return null
+    }
+    return { chatId: item.chatId, sibling: siblingChatOfAsk(this.db, item.questionEvent, item) }
+  }
+
   getStatus: BotItemsTables['getStatus'] = (...args) => this.tables.getStatus(...args)
   byNumber: BotItemsTables['byNumber'] = (...args) => this.tables.byNumber(...args)
   newestNumber: BotItemsTables['newestNumber'] = (...args) => this.tables.newestNumber(...args)
