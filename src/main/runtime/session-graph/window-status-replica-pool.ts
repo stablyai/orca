@@ -6,6 +6,7 @@ import type {
   RendererStatusAck,
   RendererStatusPublication
 } from '../../../shared/agent-status/renderer-status-publication'
+import type { RuntimeKey } from '../construction/runtime-key'
 import { RendererStatusReplica, type RendererStatusMember } from './renderer-status-replica'
 
 export class WindowStatusReplicaPool {
@@ -200,9 +201,9 @@ export class WindowStatusReplicaPool {
   }
 }
 
-const pools = new WeakMap<WeakKey, WindowStatusReplicaPool>()
+const pools = new WeakMap<RuntimeKey, WindowStatusReplicaPool>()
 
-export function windowStatusReplicaPool(runtime: WeakKey): WindowStatusReplicaPool {
+export function windowStatusReplicaPool(runtime: RuntimeKey): WindowStatusReplicaPool {
   let pool = pools.get(runtime)
   if (!pool) {
     pools.set(runtime, (pool = new WindowStatusReplicaPool()))

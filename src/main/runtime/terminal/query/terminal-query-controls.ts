@@ -141,7 +141,7 @@ export function createTerminalQueryControls(
     issuePtyHandle: (pty) => records.issuePtyHandle(pty),
     hasLivePty: (handle) => Boolean(records.getLivePtyForHandle(handle)),
     getLiveLeaf: (handle) => records.getLiveLeafForHandle(handle).leaf,
-    mainShowsWorkspace: (worktreeId) => mainSurfaces.started?.ownsWorkspace(worktreeId) ?? false,
+    mainShowsWorkspace: (worktreeId) => mainSurfaces.ownsWorkspace(worktreeId),
     isHeldByRemoval: ({ worktreeId, tabId, leafId }) =>
       sessions.isRemovingTabWorkspace(worktreeId, tabId) &&
       !restoredPanes().paneStarter().hasLiveOrPendingStart(worktreeId, makePaneKey(tabId, leafId))

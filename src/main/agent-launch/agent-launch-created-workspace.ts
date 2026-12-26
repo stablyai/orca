@@ -1,16 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeMobileSessionTabsResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeKey } from '../runtime/construction/runtime-key'
 import type { AgentLaunchWorkspaceFactory } from './agent-launch-surface-factories'
 
 export type InitialSurfaceLaunch = NonNullable<
   RuntimeMobileSessionTabsResult['initialSurfaceLaunch']
 >
 
-const liveLaunches = new WeakMap<WeakKey, Map<string, InitialSurfaceLaunch>>()
+const liveLaunches = new WeakMap<RuntimeKey, Map<string, InitialSurfaceLaunch>>()
 
 export function beginCreatedWorkspaceLaunch(
-  runtime: WeakKey,
+  runtime: RuntimeKey,
   agent: TuiAgent
 ): {
   onWorkspaceCreated: (worktreeId: string) => void
@@ -47,7 +48,7 @@ export function beginCreatedWorkspaceLaunch(
 }
 
 export function readCreatedWorkspaceLaunch(
-  runtime: WeakKey,
+  runtime: RuntimeKey,
   worktreeId: string
 ): InitialSurfaceLaunch | undefined {
   return liveLaunches.get(runtime)?.get(worktreeId)

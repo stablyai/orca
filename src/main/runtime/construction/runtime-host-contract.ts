@@ -19,6 +19,7 @@ import type { TerminalRecords } from '../terminal/records/terminal-records-contr
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-contract'
 import type { RuntimeCommands } from './runtime-commands-contract'
+import type { RuntimeKey } from './runtime-key'
 import type { RuntimeStore } from './runtime-store-contract'
 
 /** The store, the inputs, and what identifies this runtime. */
@@ -35,8 +36,8 @@ export type RuntimeHost = {
   /** What the host passed in, with its defaults. */
   readonly inputs: RuntimeInputs
   /** Names this runtime in the maps kept per runtime; there is nothing to call on it. */
-  readonly key: WeakKey
-  /** The whole runtime, only for the bot, mail, worker and removal code that still takes all of it. */
+  readonly key: RuntimeKey
+  /** The whole runtime, for code that still takes all of it; do not add uses. */
   readonly service: OrcaRuntimeService
 
   requireStore(): RuntimeStore

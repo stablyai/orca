@@ -105,7 +105,7 @@ To let a part use another one:
 2. Pass it where the part is built, in the `<stage>-parts.ts` file: the part itself, or `later.<part>`.
 3. If no earlier part has called back into it before, take it off the `NeverLate` list in [`late.ts`](../src/main/runtime/parts/late.ts) and add it to `later` in `runtime-parts.ts`.
 
-A part has no way to the whole runtime except `host.service`, kept for the bot, mail, worker and removal code that still takes all of it; do not add uses. To look up something kept per runtime, pass `host.key`.
+A part has no way to the whole runtime except `host.service`, kept for code that still takes the whole runtime; do not add uses. To look up something kept per runtime, pass `host.key`.
 
 To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, add it to `runtime-part-list.ts`, and add its `_API` list to `runtime-api.ts`.
 

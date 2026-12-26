@@ -1,3 +1,4 @@
+import type { RuntimeKey } from '../../construction/runtime-key'
 import { structuredWorkerProcessIncarnation } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -175,7 +176,7 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
 
   /** A runtime's controller reads session claims as acting sessions, refusing other hosts' ids. */
   static forRuntime(
-    runtime: Parameters<typeof readActingSessionWorkspaceKey>[0],
+    runtime: Parameters<typeof readActingSessionWorkspaceKey>[0] & RuntimeKey,
     deps: LineageDeps
   ): BotWorktreeLineageController {
     return new BotWorktreeLineageController({

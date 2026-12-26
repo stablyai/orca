@@ -77,7 +77,7 @@ export async function executePtySpawn(
     }
     if (ctx.isDaemonHostSpawn && expectedPtyId) {
       ctx.preparedProvisionalExecutionContext =
-        ctx.deps.runtime?.parts?.ptyHost.ptyExecutionContexts.prepare(
+        ctx.deps.runtime?.parts.ptyHost.ptyExecutionContexts.prepare(
           expectedPtyId,
           ctx.expectedWslDistro,
           {
@@ -293,7 +293,7 @@ export async function executePtySpawn(
       shellOverride: ctx.spawnOptions.shellOverride,
       cwd: ctx.spawnOptions.cwd
     })
-    ctx.deps.runtime?.parts?.ptyHost.ptyExecutionContexts.prepare(ctx.result.id, spawnedWslDistro)
+    ctx.deps.runtime?.parts.ptyHost.ptyExecutionContexts.prepare(ctx.result.id, spawnedWslDistro)
     ctx.spawnTiming?.mark('provider_spawn')
   } catch (err) {
     throw failPtySpawnExecute(ctx, err, {

@@ -12,6 +12,7 @@ import type { AgentResume } from '../agent-session/lifecycle/agent-resume-contra
 import type { RuntimeBrowser } from '../browser/runtime-browser-contract'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
 import type { MainSurfaces } from '../terminal/surface/main-surfaces-contract'
+import type { RuntimeKey } from '../construction/runtime-key'
 import type { WindowTarget } from './window-target'
 import type { Late } from '../parts/late'
 import type { RuntimeProjects } from '../repositories/runtime-projects-contract'
@@ -54,7 +55,7 @@ export type RuntimeWindow = {
 export type RuntimeWindowDeps = {
   mainSurfaces: MainSurfaces
   /** `RuntimeHost.key`, passed in because the host is built later. */
-  key: WeakKey
+  key: RuntimeKey
 
   records: Late<TerminalRecords, 'isOwnerPtyId' | 'tabWorkspaceOf' | 'terminalIdentity'>
   browser: Late<RuntimeBrowser, 'windowRelayLists'>

@@ -4,12 +4,13 @@ import {
   loadedBotSubsystems
 } from '../../runtime/construction/bot-subsystems-slot'
 import { botWorkAllowed } from '../../runtime/construction/bot-work-allowed'
+import type { RuntimeKey } from '../../runtime/construction/runtime-key'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
-export const botGroupRuntimes = new WeakMap<WeakKey, BotGroupRuntime>()
+export const botGroupRuntimes = new WeakMap<RuntimeKey, BotGroupRuntime>()
 
 export const heldGroupMail = new WeakMap<OrchestrationDb, Map<string, Set<string>>>()
 
@@ -113,12 +114,15 @@ export async function loadGroupMember(
 }
 
 /** Cached home folder ids of loaded bot groups without lazily opening SQLite on alert paths. */
-export function loadedBotGroupHomeFolderIds(runtime: WeakKey): readonly string[] {
+export function loadedBotGroupHomeFolderIds(runtime: RuntimeKey): readonly string[] {
   return botGroupRuntimes.get(runtime)?.homeFolderIds() ?? []
 }
 
 /** A loaded group member session's bot, without loading group storage. */
-export function loadedBotGroupMemberBotId(runtime: WeakKey, sessionId: string): string | undefined {
+export function loadedBotGroupMemberBotId(
+  runtime: RuntimeKey,
+  sessionId: string
+): string | undefined {
   return isBotGroupMemberSession(sessionId)
     ? botGroupRuntimes.get(runtime)?.store.memberOf(sessionId)?.member.botId
     : undefined
@@ -127,7 +131,7 @@ export function loadedBotGroupMemberBotId(runtime: WeakKey, sessionId: string): 
 /** The bot acting in the group home `workspaceKey`: the member whose chat the session is,
  *  else the room's reply bot, else its first member. */
 export function groupHomeMemberBot(
-  runtime: WeakKey,
+  runtime: RuntimeKey,
   workspaceKey: string,
   sessionId: string | undefined
 ): { botId: string; folderWorkspaceId: string } | undefined {

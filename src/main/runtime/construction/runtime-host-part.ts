@@ -35,12 +35,13 @@ import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-ent
 import { createAgentLaunchRecordWarmupGate } from './agent-launch-record-warmup-gate'
 import type { RuntimeHost, RuntimeHostDeps } from './runtime-host-contract'
 import { readRuntimeStatus } from './runtime-status-read'
+import type { RuntimeKey } from './runtime-key'
 import type { RuntimeStore } from './runtime-store-contract'
 
 export class RuntimeHostPart implements RuntimeHost {
   readonly runtimeId = randomUUID()
   readonly startedAt = Date.now()
-  readonly key: WeakKey
+  readonly key: RuntimeKey
   readonly service: OrcaRuntimeService
   readonly inputs: RuntimeInputs
   readonly store: RuntimeStore | null
