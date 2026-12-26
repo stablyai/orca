@@ -26,7 +26,7 @@ import {
 import { checkDistroWorktrees, type DistroWorktreeMovePlanDeps } from './distro-worktree-move-plan'
 import { rekeyDistroWorktrees } from './distro-worktree-move-rekey'
 import { runDistroWorktreeMove, type ConfirmedDistroWorktrees } from './distro-worktree-move-run'
-import { findResumableAgents } from './distro-worktree-saved-state'
+import { findResumableAgents, foldersOfWorkspaces } from './distro-worktree-saved-state'
 
 export type DistroWorktreeMoveStartDeps = {
   userDataPath: string
@@ -119,13 +119,24 @@ async function checkSleepAndMove(
     stayed: checks.recordedPaths.filter((path) => !moving.has(path))
   }
   // Before the terminals sleep, and again after, on what Sleep saved.
-  const before = readScope(await deps.readProfileState(), confirmed)
+  const saved = await deps.readProfileState()
+  const before = readScope(saved, confirmed)
   if ('outcome' in before) {
     return before
   }
   const scope = { workspaceIds: [...before.ids], workspaceKeys: before.ids }
   if (await deps.hasAgentTerminal(scope)) {
-    return { outcome: 'agents-open', openChats: [] }
+    const withAgent: string[] = []
+    for (const id of before.ids) {
+      if (await deps.hasAgentTerminal({ workspaceIds: [id], workspaceKeys: new Set([id]) })) {
+        withAgent.push(id)
+      }
+    }
+    return {
+      outcome: 'agents-open',
+      openChats: [],
+      folders: foldersOfWorkspaces(saved, distro, withAgent)
+    }
   }
   const paused = await deps.pause(scope)
   if ('outcome' in paused) {
@@ -214,5 +225,11 @@ function readScope(
     )
   ])
   const agents = findResumableAgents(saved, ids)
-  return agents ? { outcome: 'agents-open', ...agents } : { ids }
+  return agents
+    ? {
+        outcome: 'agents-open',
+        openChats: agents.openChats,
+        folders: foldersOfWorkspaces(saved, confirmed.distro, agents.workspaceIds)
+      }
+    : { ids }
 }

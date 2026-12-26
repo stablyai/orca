@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  normalizeWorkspaceSessionKeyToWorkspaceId,
+  parseWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import {
   movedFolderInDistro,
@@ -19,21 +22,48 @@ export type SavedWorktreeState = Pick<PersistedState, 'repos' | 'worktreeMeta' |
 
 /**
  * Agents look their conversation up by folder, so one that sleeps, or a chat, could not go on in
- * the new one. Null when there is none; otherwise the open chats by name.
+ * the new one. Null when there is none; otherwise the open chats by name, or the workspaces where
+ * agents sleep, and always the workspaces to look in.
  */
 export function findResumableAgents(
   { workspaceSession }: PersistedState,
   worktreeIds: ReadonlySet<string>
-): { openChats: string[] } | null {
-  const sleeps = Object.values(workspaceSession.sleepingAgentSessionsByPaneKey ?? {}).some(
-    ({ worktreeId }) => worktreeIds.has(worktreeId)
-  )
-  const openChats = Object.entries(workspaceSession.unifiedTabs ?? {})
-    .filter(([owner]) => worktreeIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(owner)))
-    .flatMap(([, tabs]) => tabs)
-    .filter(({ contentType }) => contentType === 'agent-session')
-    .map(({ customLabel, label }) => customLabel || label)
-  return sleeps || openChats.length > 0 ? { openChats } : null
+): { openChats: string[]; workspaceIds: string[] } | null {
+  const chatOwners = Object.entries(workspaceSession.unifiedTabs ?? {}).flatMap(([owner, tabs]) => {
+    const id = normalizeWorkspaceSessionKeyToWorkspaceId(owner)
+    const names = tabs
+      .filter(({ contentType }) => contentType === 'agent-session')
+      .map(({ customLabel, label }) => customLabel || label)
+    return worktreeIds.has(id) && names.length > 0 ? { id, names } : []
+  })
+  if (chatOwners.length > 0) {
+    return {
+      openChats: chatOwners.flatMap(({ names }) => names),
+      workspaceIds: chatOwners.map(({ id }) => id)
+    }
+  }
+  const sleeping = Object.values(workspaceSession.sleepingAgentSessionsByPaneKey ?? {})
+    .map(({ worktreeId }) => worktreeId)
+    .filter((id) => worktreeIds.has(id))
+  return sleeping.length > 0 ? { openChats: [], workspaceIds: sleeping } : null
+}
+
+/** Where these workspaces lie in the distro, as Linux names it. */
+export function foldersOfWorkspaces(
+  saved: Pick<PersistedState, 'folderWorkspaces'>,
+  distro: string,
+  workspaceIds: readonly string[]
+): string[] {
+  const folders = workspaceIds.flatMap((id) => {
+    const scope = parseWorkspaceKey(id)
+    const path =
+      scope?.type === 'folder'
+        ? saved.folderWorkspaces?.find((folder) => folder.id === scope.folderWorkspaceId)
+            ?.folderPath
+        : splitWorktreeId(id)?.worktreePath
+    return path ? (wslUncPathToLinux(path, distro) ?? path) : []
+  })
+  return [...new Set(folders)]
 }
 
 /**

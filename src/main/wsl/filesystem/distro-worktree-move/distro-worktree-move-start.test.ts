@@ -156,7 +156,11 @@ it('also sleeps the terminals of folders inside, and an agent asleep there block
   ]
   const record = agentRecord('folder:fw')
   saved.workspaceSession.sleepingAgentSessionsByPaneKey = { [record.paneKey]: record }
-  expect(await start()).toEqual({ outcome: 'agents-open', openChats: [] })
+  expect(await start()).toEqual({
+    outcome: 'agents-open',
+    openChats: [],
+    folders: ['/home/dev/one/src']
+  })
   expect(order).toEqual([])
   saved.workspaceSession.sleepingAgentSessionsByPaneKey = {}
   expect(await start()).toEqual({ outcome: 'restarting' })
@@ -232,6 +236,15 @@ it.each<[string, () => void, string]>([
   expect(phases()).toEqual([])
 })
 
+it('names the folder where an agent runs', async () => {
+  deps.hasAgentTerminal = async ({ workspaceIds }) => workspaceIds.includes(idOf('two'))
+  expect(await start()).toEqual({
+    outcome: 'agents-open',
+    openChats: [],
+    folders: ['/home/dev/two']
+  })
+})
+
 it('names the open chats, and touches nothing', async () => {
   const chat = {
     id: 'chat',
@@ -248,7 +261,11 @@ it('names the open chats, and touches nothing', async () => {
   saved.workspaceSession.unifiedTabs = {
     [idOf('two')]: [chat, { ...chat, id: 'named', entityId: 'named', customLabel: 'Release' }]
   }
-  expect(await start()).toEqual({ outcome: 'agents-open', openChats: ['Fix login', 'Release'] })
+  expect(await start()).toEqual({
+    outcome: 'agents-open',
+    openChats: ['Fix login', 'Release'],
+    folders: ['/home/dev/two']
+  })
   expect(order).toEqual([])
 })
 
@@ -274,7 +291,11 @@ it('moves nothing when Sleep left an agent to resume', async () => {
     saved.workspaceSession.sleepingAgentSessionsByPaneKey = { [record.paneKey]: record }
     return { panes: [] }
   }
-  expect(await start()).toEqual({ outcome: 'agents-open', openChats: [] })
+  expect(await start()).toEqual({
+    outcome: 'agents-open',
+    openChats: [],
+    folders: ['/home/dev/one']
+  })
   expect(order).toEqual([])
 })
 
