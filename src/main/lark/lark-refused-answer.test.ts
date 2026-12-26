@@ -113,7 +113,8 @@ describe('an answer whose words Lark refuses', () => {
     owe('Copy **004**', 'om_copy', true)
     const blocked = run({ refuses: ({ path }) => path.includes('/im/') })
     await blocked.drain()
-    expect(blocked.posts.map((post) => post.status)).toEqual([403])
+    expect(blocked.posts.map((post) => post.status)).toEqual([403, 403])
+    expect(blocked.posts[1]?.body).not.toContain('Copy **004**')
     expect(rows).toHaveLength(1)
     await run().drain()
     expect(replies().map((op) => [op.msgType, JSON.parse(op.content!).text])).toEqual([
@@ -121,6 +122,25 @@ describe('an answer whose words Lark refuses', () => {
     ])
     expect(rows).toEqual([])
   })
+
+  it.each([230022, 230025, 230028, 403])(
+    'reports a refused plain reply before retiring it (%i)',
+    async (code) => {
+      owe('private words', 'om_copy', true)
+      const sender = run({
+        refuses: ({ body }) => body.includes('private words'),
+        refusal: () =>
+          code === 403
+            ? new Response(null, { status: 403 })
+            : Response.json({ code, msg: 'blocked' }, { status: 400 })
+      })
+      await sender.drain()
+      expect(sender.posts).toHaveLength(2)
+      expect(replies().map((op) => op.msgType)).toEqual(['interactive'])
+      expect(cardText(0)).not.toContain('private words')
+      expect(rows).toEqual([])
+    }
+  )
 
   it('stays owed while even the line is refused, then arrives as written', async () => {
     owe('Wait with `git status`')

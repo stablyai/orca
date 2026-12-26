@@ -6,7 +6,6 @@ import { fitsLarkPlainMessage, LARK_PLAIN_LIMIT } from '#shared/connectors/lark-
 import { deliverLarkAnswer } from './lark-answer-delivery'
 import {
   deliverLarkCard,
-  deliverLarkMessage,
   resolveLarkDeliveryTarget,
   type ActiveLarkTurnUi,
   type LarkDeliveryTarget
@@ -137,17 +136,11 @@ export async function deliverLarkTurnReply(params: {
   const words = { ...answer, tookMs, botName }
   const written = { appId, botName, requests: params.requests ?? [] }
   const sentId = await sendOwnLarkAnswer(written, async () =>
-    fill.larkPlain
-      ? (
-          await deliverLarkMessage(
-            client,
-            target,
-            'text',
-            { text: answer.message },
-            { ...replyOpts, handlesTextRefusal: true }
-          )
-        ).messageId || undefined
-      : deliverLarkAnswer(client, target, words, { ...replyOpts, ...legacyInPlace })
+    deliverLarkAnswer(client, target, words, {
+      ...replyOpts,
+      ...legacyInPlace,
+      plain: fill.larkPlain
+    })
   )
   recordLarkSentReply(sentId, answer.plain)
 }

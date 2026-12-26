@@ -106,6 +106,21 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
+  it('removes the local destination around a literal tracking link', () => {
+    expect(
+      unwrapLocalLinks('[ref [tracking](001234)](/Users/alice/private/report.pdf)', 'literal')
+    ).toBe('ref [tracking](001234)')
+  })
+
+  it('masks local autolinks inside preserved labels but leaves inline code alone', () => {
+    expect(
+      unwrapLocalLinks(
+        '[ref <file:///Users/alice/private/r.pdf> <sandbox:/mnt/data/p.pdf> `<file:///example>`](001234)',
+        'literal'
+      )
+    ).toBe('[ref r.pdf p.pdf `<file:///example>`](001234)')
+  })
+
   it('keeps links inside fenced code blocks and inline code spans untouched', () => {
     const md = [
       'Inline `[report.pdf](/Users/x/report.pdf)` and ``<file:///Users/x/a.txt>``.',

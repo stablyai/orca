@@ -84,6 +84,12 @@ export const ConnectorAct = lazyZodSchema(() =>
     .refine(({ args, source, verb }) => !args.plain || (source === 'lark' && verb === 'post'), {
       message: '--plain is only for Feishu / Lark posts'
     })
+    .refine(
+      ({ args }) =>
+        !args.plain ||
+        Object.keys(args).every((key) => key === 'plain' || key === 'text' || key === 'postId'),
+      { message: 'Plain posts take text alone' }
+    )
     .refine(({ args }) => !args.plain || fitsLarkPlainMessage(args.text ?? ''), {
       message: LARK_PLAIN_LIMIT
     })

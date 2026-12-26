@@ -26,6 +26,7 @@ export async function deliverLarkAnswer(
   options: {
     replyInThreadDisabled: Set<string>
     uuid?: string
+    plain?: true
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
   }
@@ -36,6 +37,16 @@ export async function deliverLarkAnswer(
     uuid: options.uuid ? `${options.uuid}:${part}` : undefined
   })
   const sendWords = async (words: typeof answer) => {
+    if (options.plain) {
+      const sent = await deliverLarkMessage(
+        client,
+        target,
+        'text',
+        { text: words.message },
+        textOptions
+      )
+      return { messageId: sent.messageId || undefined }
+    }
     const delivery = await prepareAnswerDelivery(words)
     const sendCard = async (card: LarkCard2, opts = textOptions) => {
       try {
@@ -77,7 +88,7 @@ export async function deliverLarkAnswer(
     return null
   }
   let sent = await sendWords(answer).catch(orRefused)
-  const quoted = sent ? null : await withoutInlineCode(answer)
+  const quoted = sent || options.plain ? null : await withoutInlineCode(answer)
   if (quoted) {
     sent = await sendWords({ ...answer, ...quoted }).catch(orRefused)
   }

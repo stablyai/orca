@@ -105,6 +105,10 @@ function keepLiteralDestination(url: string): boolean {
   return !FILE_SCHEME_RE.test(decoded) && !/[/\\]|^[a-z]:|^sandbox:/i.test(decoded)
 }
 
+function unwrapFileAutolinks(text: string): string {
+  return text.replace(FILE_AUTOLINK_RE, (_match, url: string) => fileNameFromTarget(url))
+}
+
 function unwrapOutsideFences(segment: string, literal: boolean): string {
   const preserved: string[] = []
   const stash = (value: string): string => {
@@ -124,6 +128,9 @@ function unwrapOutsideFences(segment: string, literal: boolean): string {
           const angle = literal ? isAngle : needsAngleBrackets(rawUrl)
           const destination = angle ? `<${rawUrl}>` : rawUrl
           const raw = `${isImage ? '!' : ''}[${label}](${destination})`
+          if (literal) {
+            return stash(restore(unwrapFileAutolinks(raw)))
+          }
           return isImage ? stash(restore(raw)) : raw
         }
         const restoredLabel = restore(label)
@@ -136,8 +143,7 @@ function unwrapOutsideFences(segment: string, literal: boolean): string {
     }
     text = next
   }
-  text = text.replace(FILE_AUTOLINK_RE, (_match, url: string) => fileNameFromTarget(url))
-  return restore(text)
+  return restore(unwrapFileAutolinks(text))
 }
 
 /** Unwraps non-web Markdown links and `<file://...>` / `<sandbox:/...>` autolinks outside fenced code blocks and code spans. */
