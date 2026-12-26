@@ -24,6 +24,7 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
   name: 'bots.takeOver',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: BotTakeOverParams,
   handler: async ({ botId, chat, takeOver }, context) => {
     const { runtime } = context
@@ -64,7 +65,7 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
         // Named for the hand-over, not from Orca's turn, which is the bot's context.
         await (
           await requireStructuredHost(runtime)
-        )
+        ).mutations
           .setUserConversationName(sessionId, tookOverLabel(takeOver.workspace.name), 'rename')
           .catch((error: unknown) => console.warn('[bots] could not name a hand-over chat', error))
         chatThatTookIt(

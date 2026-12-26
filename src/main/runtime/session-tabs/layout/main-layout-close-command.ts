@@ -7,7 +7,6 @@ import type {
   LayoutCommandRunOptions,
   WindowLayoutCommand
 } from '../../terminal/layout/runtime-layout-apply'
-// Type-only: the stops module sits late in the runtime's class chain, and this runs early in it.
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 
@@ -21,6 +20,8 @@ export type MainLayoutCloseHost = {
     run?: Pick<LayoutCommandRunOptions, 'admit'>
   ) => Promise<LayoutApplyReply>
   stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
+  /** Keeps the terminals out of placement until the close, their stop included, settles. */
+  whileClosing: <T>(ptyIds: string[], close: () => Promise<T>) => Promise<T>
   /** The tab's saved remote session id, which a relay may still run with no pane bound to it. */
   remoteSessionIdOf: (tabId: string) => string | undefined
   /** Set by a close whose handle may name an ended process, which must not end any other. */
@@ -65,7 +66,24 @@ export type MainLayoutClose = {
  * meanwhile, or if another pane it would close is not proven ended. A start already under way in
  * the pane when the close was asked for is cancelled, not refused.
  */
-export async function closeInMainLayout(
+export function closeInMainLayout(
+  host: MainLayoutCloseHost,
+  target: MainLayoutCloseTarget
+): Promise<MainLayoutClose | null> {
+  if (!target.stopEnded) {
+    return closeAndStop(host, target)
+  }
+  const closing = host
+    .panesOfTab(target.tabId)
+    .filter(({ leafId }) => target.wholeTab || leafId === target.leafId)
+    .map(({ ptyId }) => ptyId)
+  return host.whileClosing(
+    [...closing, target.addressedPtyId].filter((ptyId) => typeof ptyId === 'string'),
+    () => closeAndStop(host, target)
+  )
+}
+
+async function closeAndStop(
   host: MainLayoutCloseHost,
   target: MainLayoutCloseTarget
 ): Promise<MainLayoutClose | null> {

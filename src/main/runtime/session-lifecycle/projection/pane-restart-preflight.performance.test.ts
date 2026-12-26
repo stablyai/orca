@@ -3,9 +3,9 @@ import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/con
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { makePty, makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
-import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
 
-vi.mock('../../../ipc/worktrees/worktree-remote', () => ({
+vi.mock('../../../git/remotes/worktree-push-target-materialization', () => ({
   materializeWorktreePushTargetRemote: vi.fn()
 }))
 
@@ -45,7 +45,9 @@ function listing(count: number) {
     createdAt: 1
   }))
   const runtime = new OrcaRuntimeService(
-    partialRuntimeStore({ getWorkspaceSession: () => session })
+    partialRuntimeStore({ getWorkspaceSession: () => session }),
+    undefined,
+    { checkHookAgentPresence: async () => 'exited' }
   )
   runtime.setPtyController({
     getForegroundProcess: async () => null,
@@ -53,18 +55,21 @@ function listing(count: number) {
     kill: () => true,
     stopAndWait: async () => true
   })
-  Object.assign(runtime, {
-    ptysById: new Map(panes.map((p) => [p.pty.ptyId, p.pty])),
-    paneOfPty: (pty: (typeof panes)[number]['pty']) => pty,
-    getWorkspaceSessionForWorktree: () => session,
+  const { records, sessions, catalog, launches } = runtime.parts
+  for (const { pty } of panes) {
+    records.terminalIdentity.createPty(pty)
+  }
+  Object.assign(records, { paneOfPty: (pty: (typeof panes)[number]['pty']) => pty })
+  Object.assign(sessions, { getWorkspaceSessionForWorktree: () => session })
+  Object.assign(catalog, {
     resolveGitWorktreeSelector: async () => ({
       id: worktreeId,
       path: '/fake',
       repoId: 'repo',
       pushTarget: { remoteName: 'fork', remoteUrl: 'https://example.invalid/fork' }
-    }),
-    resolveMobileSessionResumeCommand: () => ({ command: 'resume' })
+    })
   })
+  Object.assign(launches, { resolveMobileSessionResumeCommand: () => ({ command: 'resume' }) })
 
   reads = 0
   return { runtime, panes, session, reads: () => reads }
@@ -78,7 +83,8 @@ it.each([100, 1000])(
     let lookups = 0
     let bindings = 0
     const pass = {}
-    Object.assign(runtime, {
+    const { agents, records } = runtime.parts
+    Object.assign(agents, {
       getAgentRowsForProviderSession: (
         _agent: string,
         providerSession: (typeof panes)[number]['session']
@@ -90,15 +96,16 @@ it.each([100, 1000])(
             providerSession
           })
         ]
-      },
+      }
+    })
+    Object.assign(records, {
       captureTerminalPaneReader: () => (pty: (typeof panes)[number]['pty']) => {
         bindings++
         return pty
-      },
-      checkHookAgentPresenceFn: async () => 'exited'
+      }
     })
     for (const pane of panes) {
-      expect(await runtime.manualPaneRestartRefusal(pane, pass)).toBeNull()
+      expect(await runtime.parts.restarts.manualPaneRestartRefusal(pane, pass)).toBeNull()
     }
     await vi.dynamicImportSettled()
     expect(materializeWorktreePushTargetRemote).toHaveBeenCalledTimes(0)
@@ -106,6 +113,8 @@ it.each([100, 1000])(
     expect(lookups).toBe(count)
     expect(bindings).toBe(count)
     session.tabsByWorktree['wt-1'] = []
-    expect(await runtime.manualPaneRestartRefusal(panes[0])).toBe('saved_layout_differs')
+    expect(await runtime.parts.restarts.manualPaneRestartRefusal(panes[0])).toBe(
+      'saved_layout_differs'
+    )
   }
 )

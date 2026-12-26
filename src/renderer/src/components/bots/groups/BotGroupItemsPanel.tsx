@@ -32,7 +32,7 @@ import { BotItemsLoading } from '../items/BotItemsLoading'
 import { BotItemsReadFailed } from '../items/BotItemsReadFailed'
 import { BotItemPane } from '../items/BotItemPane'
 import { BotItemRoomContext } from '../items/bot-item-link-context'
-import { BotItemOwnerCheck } from '../items/use-bot-item-view'
+import { BotItemOwnerCheck } from '../items/bot-item-owner-check'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
 import { useBotItemsHeldView } from '../items/use-bot-items-held-view'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/bot-item-open'
@@ -134,7 +134,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       ownerBotId && ownerHostId ? botRefKey({ hostId: ownerHostId, id: ownerBotId }) : undefined
     )
   }
-  useBotItemOpenRequest(group, openItem)
+  useBotItemOpenRequest(group, (uid, ownerBotId) => openItem(uid, ownerBotId))
   const back = (): void => {
     facePictures.retryFailed()
     setOpenOwner(null)

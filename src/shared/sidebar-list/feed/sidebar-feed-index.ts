@@ -227,7 +227,26 @@ export type ProjectRecencyRows = Pick<SidebarFeedIndex, 'worktrees'> & {
   folderWorkspaces?: readonly FolderWorkspace[]
 }
 
-/** Keep prior Recent stamps for existing rows during project recency hold; new rows retain live stamps. */
+/** Rows that arrive during a hold join it at their first-seen stamps, so later activity can't move them. */
+export function withHeldArrivals<T extends ProjectRecencyRows>(heldFrom: T, live: T): T {
+  const known = new Set(heldFrom.worktrees.map(getWorktreeHostIdentity))
+  const arrivals = live.worktrees.filter(
+    (worktree) => !known.has(getWorktreeHostIdentity(worktree))
+  )
+  const knownFolders = new Set(heldFrom.folderWorkspaces?.map(getFolderWorkspaceHostIdentity))
+  const folderArrivals = (live.folderWorkspaces ?? []).filter(
+    (folder) => !knownFolders.has(getFolderWorkspaceHostIdentity(folder))
+  )
+  return arrivals.length === 0 && folderArrivals.length === 0
+    ? heldFrom
+    : {
+        ...heldFrom,
+        worktrees: [...heldFrom.worktrees, ...arrivals],
+        folderWorkspaces: [...(heldFrom.folderWorkspaces ?? []), ...folderArrivals]
+      }
+}
+
+/** Keep the held snapshot's Recent stamps during project recency hold; rows outside it retain live stamps. */
 export function withHeldProjectRecency<T extends ProjectRecencyRows>(live: T, heldFrom: T): T {
   const heldAt = new Map(
     heldFrom.worktrees.map((worktree) => [

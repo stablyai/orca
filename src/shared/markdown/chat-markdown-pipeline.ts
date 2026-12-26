@@ -11,6 +11,7 @@ import {
   commentMarkdownSanitizeSchema
 } from './comment-markdown-sanitize-schema'
 import { remarkChatMath } from './chat-markdown-math'
+import { remarkSpacedFileDestinations } from './remark-spaced-file-destinations'
 import { remarkWindowsPaths } from './remark-windows-paths'
 
 // The one plugin list chat prose renders through, so Find on the host matches what the transcript draws.
@@ -21,10 +22,11 @@ export const unknownHtmlAsTextRemarkPlugins = [
   ...commentMarkdownRemarkPlugins
 ]
 
-/** Agent chat prose: unknown HTML as text, ~~double~~ tildes only, whole Windows paths, then math. */
+/** Agent chat prose: unknown HTML as text, ~~double~~ tildes only, whole Windows and spaced paths, then math. */
 export const chatMarkdownRemarkPlugins = [
   ...unknownHtmlAsTextRemarkPlugins,
   doubleTildeStrikethrough,
+  remarkSpacedFileDestinations,
   remarkWindowsPaths,
   remarkChatMath
 ] satisfies PluggableList

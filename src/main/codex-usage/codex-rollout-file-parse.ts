@@ -154,6 +154,7 @@ function createParseContext(
       currentCwd: resume.currentCwd,
       currentModel: resume.currentModel,
       currentTurnId: resume.currentTurnId,
+      currentServiceTier: resume.currentServiceTier,
       previousTotals: resume.previousTotals,
       totalOnlyBaselinePending: false
     }

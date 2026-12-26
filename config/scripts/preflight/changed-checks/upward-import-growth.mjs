@@ -10,7 +10,7 @@ const LAYERS = [
     lower: /^src\/renderer\/src\/(?:lib|store|hooks|runtime)\//,
     // Folders not finished yet; delete one once it no longer imports up. Every other folder may not start.
     unfinished:
-      /^src\/renderer\/src\/(?:hooks\/(?:composer-state|ipc-events|useEditorExternalWatch\.ts)|lib\/(?:agent-session|app-commands|bot-access-requests\.ts|bot-link-open(?:-feedback)?\.ts|editor|keyboard|notifications|pane-manager|plugins|work-items|workspace)|runtime\/(?:hosted-terminals|hosts|native-chat|sync-runtime-graph|web-session-tabs-sync|window-ownership|workspace-layout)|store\/(?:folder-workspaces|index\.ts|plugins|projects|repos|slices|terminals))(?:\/|$)/,
+      /^src\/renderer\/src\/(?:hooks\/(?:ipc-events\/agent-status|useEditorExternalWatch\.ts)|lib\/(?:agent-session\/(?:launch|messaging\/paste|open|resume)|notifications|workspace\/(?:activation|tabs\/close))|runtime\/(?:hosted-terminals\/creation|hosts\/connections|sync-runtime-graph|web-session-tabs-sync)|store\/(?:folder-workspaces|index\.ts|plugins\/updates|projects|slices\/(?:editor|ui|worktrees)|terminals))(?:\/|$)/,
     // components/ui holds the primitives every layer may use.
     upper:
       /^src\/renderer\/src\/(?:components\/(?!ui\/)|app-shell\/(?:app-commands|ipc-events|window-ownership)\/)/,
@@ -18,10 +18,14 @@ const LAYERS = [
       'Renderer lib/, store/, hooks/ and runtime/ sit below components/ and the app-shell/ wiring. Move what you need down into the lower layer and import it from the component.'
   },
   {
-    lower: /^src\/main\/runtime\//,
+    // Start-up files that register the handlers may import them.
+    lower:
+      /^src\/main\/(?!ipc\/|startup\/|backend\/[^/]+-ipc-registration\.ts$|window\/attach-main-window-services\.ts$)/,
+    unfinished:
+      /^src\/main\/(?:ai-vault|avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|daemon|deepseek|emulator|ephemeral-vm|git|github|host|managed-server|media|minimax|native-chat|notifications|opencode|orcad|persistence|plugins|ports|providers|runtime|skills|ssh|star-nag|telemetry|uninstall|updater|window|workspaces\/removal\/execution|wsl|zcode)(?:\/|$)/,
     upper: /^src\/main\/ipc\//,
     advice:
-      'src/main/runtime also runs without a window. Move the logic out of the IPC handler into its own src/main/<domain> folder and call it from both.'
+      'src/main/ipc only registers handlers. Move the logic into the src/main/<domain> folder that owns it and call it from both.'
   }
 ]
 

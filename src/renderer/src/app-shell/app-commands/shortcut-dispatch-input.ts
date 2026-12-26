@@ -1,4 +1,4 @@
-import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-handlers'
+import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-input'
 
 /** Keeps the IME flags so a composing keydown never matches a shortcut by its physical key. */
 export function shortcutDispatchInputFromKeyDown(e: KeyboardEvent): ShortcutDispatchInput {

@@ -1,0 +1,577 @@
+import { rmSync } from 'node:fs'
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  createDatabase,
+  createRuntime,
+  PANE_KEY,
+  PTY_ID,
+  temporaryDirectories,
+  TERMINAL_HANDLE,
+  WORKTREE_ID
+} from '../../../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { bindPaneFirst } from '../../../../../../terminal/layout/bind-first-pane.test-fixture'
+import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
+import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
+import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
+import { settleRestartCutStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
+import { observeUnconfirmedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-worker-start'
+import { handOverWhenReady } from './placed-worker-readiness'
+import { awaitWorkerAgentInBackground } from './worker-start-background-readiness'
+import { cancelWorkerStartWait } from './worker-start-waits'
+import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
+import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../../../../shared/orchestration/workers/worker-auto-close'
+import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
+import { stopSingleWorker } from '../../stop/single-worker-stop'
+
+const DEADLINE_MS = 10 * 60_000
+const PAST_DEADLINE_MS = DEADLINE_MS + 5_000
+const composer = (text: string) => `\x1b[H\x1b[2J\x1b[20;1H╰─ ${text}`
+const report = (state: string) => `\x1b]7501;state=${state}:app=omp\x1b\\`
+const WORKING = composer('') + report('working')
+const QUESTION = report('blocked')
+const CLAUDE_REST_TITLE = '\x1b]0;\u2733 Claude Code\x07'
+const CLAUDE_REST = '\x1b[H\x1b[2J\x1b[20;1H\u276f '
+const CLAUDE_QUESTION =
+  '\x1b[H\x1b[2J  Which color do you prefer?\r\n  \u276f 1. Red\r\n    2. Blue\r\n  Enter to select \u00b7 Esc to cancel'
+const SETUP = {
+  requested: 'not_applicable',
+  effective: 'not_applicable',
+  source: 'none',
+  hookFound: false,
+  startupPolicy: 'start-immediately',
+  state: 'not_applicable'
+} as const
+
+const cleanups: (() => void)[] = []
+afterEach(() => {
+  cleanups.splice(0).forEach((cleanup) => cleanup())
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  for (const directory of temporaryDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+/** A follow-up waiting on a live OMP pane, with its Dispatch and coordinator mail in a real database. */
+async function followUp(
+  screen: string,
+  reusesTerminal = true,
+  agent: TuiAgent = 'omp',
+  hookState?: AgentStatusIpcPayload['state'],
+  ownedByFinishedWorker = false,
+  withinStartCall = false
+) {
+  const hookRows: AgentStatusIpcPayload[] = []
+  const db = createDatabase('orca-person-hold-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: agent,
+    foregroundProcess: agent,
+    size: { cols: 100, rows: 30 },
+    getAgentStatusSnapshotForPane: () => hookRows
+  })
+  let sequence = 0
+  const paint = async (data: string) => {
+    runtime.onPtyData(PTY_ID, data, ++sequence)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+  }
+  await paint(WORKING)
+  // Both load their module on first use, which no fake clock waits for.
+  await runtime
+    .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs: 1 })
+    .catch(() => {})
+  await runtime.isTerminalRunningAgent(TERMINAL_HANDLE)
+  await paint(screen)
+  vi.useFakeTimers()
+  const postHook = (state: AgentStatusIpcPayload['state']) => {
+    hookRows[0] = {
+      paneKey: PANE_KEY,
+      terminalHandle: TERMINAL_HANDLE,
+      connectionId: null,
+      agentType: agent,
+      state,
+      prompt: '',
+      receivedAt: Date.now(),
+      stateStartedAt: Date.now()
+    }
+  }
+  if (hookState) {
+    postHook(hookState)
+  }
+  const reusedProcess = reusesTerminal
+    ? runtime.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
+    : undefined
+  const run = db.runs.createRun({
+    objective: 'follow up',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: null
+  })
+  const startOn = (spec: string, external: boolean) => {
+    const task = db.tasks.createTask({ runId: run.id, spec })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 3,
+      taskId: task.id,
+      startOptions: external ? { terminal: TERMINAL_HANDLE } : {},
+      runtimeEpoch: runtime.getRuntimeId()
+    })
+    const stage = {
+      dispatchId: dispatch.id,
+      worktreeId: WORKTREE_ID,
+      terminalHandle: TERMINAL_HANDLE
+    }
+    db.workerStages.recordWorkerStage({ ...stage, stage: 'terminal_readying' })
+    const bindTerminal = createWorkerTerminalBinder({
+      runtime,
+      setupStage: { ...stage, db, setup: SETUP, effects: [] },
+      authority: undefined,
+      external,
+      sleptProcessIncarnation: null,
+      retained: undefined,
+      reusedProcess: external ? reusedProcess : undefined
+    })
+    return { task, dispatch, bindTerminal }
+  }
+  const finishWorker = () => {
+    const { task, dispatch, bindTerminal } = startOn('earlier work', false)
+    bindTerminal()
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+    db.workerReports.settleWorkerReport({
+      taskId: task.id,
+      dispatchId: dispatch.id,
+      outcome: 'succeeded',
+      result: '{}'
+    })
+    return dispatch.id
+  }
+  const earlierId = ownedByFinishedWorker ? finishWorker() : ''
+  const { task, dispatch, bindTerminal } = startOn('next work', true)
+  getWorkerTerminalAutoReleaseScheduler(runtime).holdForStart(dispatch.id, PANE_KEY)
+  cleanups.push(() => {
+    cancelWorkerStartWait(dispatch.id)
+    db.close()
+  })
+  const handOver = vi.fn(async () => {
+    if (!reusedProcess) {
+      bindTerminal()
+    }
+    await deliverAndSettleWorkerStartReadiness({
+      runtime,
+      db,
+      run,
+      task,
+      dispatchId: dispatch.id,
+      dispatchDepth: dispatch.depth,
+      structuredSession: null,
+      terminalHandle: TERMINAL_HANDLE,
+      coordinatorHandle: 'term_coordinator',
+      devMode: false,
+      requestId: dispatch.id,
+      agent,
+      launchedAgent: null,
+      reusedProcess,
+      bindReusedTerminal: reusedProcess && bindTerminal,
+      setupReceipt: SETUP,
+      launchReceipt: createWorkerLaunchReceipt({ agent }),
+      mode: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '' },
+      timeoutMs: 60_000,
+      readinessDeadline: Date.now() + 60_000,
+      effects: [],
+      terminalRevealWarning: undefined,
+      onStage: () => {}
+    })
+  })
+  const fail = vi.fn(async (_error: unknown, _stage?: string) => {})
+  const start = {
+    runtime,
+    readiness: { agent, reusesTerminal },
+    reusedProcess,
+    launchedAt: Date.now(),
+    handOver,
+    bindTerminal,
+    fail
+  }
+  const place = { db, dispatchId: dispatch.id, terminalHandle: TERMINAL_HANDLE, setup: SETUP }
+  if (withinStartCall) {
+    void handOverWhenReady({
+      ...start,
+      structuredSession: null,
+      workerChat: false,
+      inStartupTerminal: false,
+      setupStage: { ...place, worktreeId: WORKTREE_ID, effects: [] },
+      timeoutMs: 60_000,
+      readinessDeadline: Date.now() + 60_000,
+      receipt: {
+        runId: run.id,
+        taskId: task.id,
+        launch: createWorkerLaunchReceipt({ agent }),
+        mode: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '' }
+      },
+      onSetupFailed: () => {},
+      onHandedOver: () => {}
+    }).catch((error: unknown) => fail(error, 'dispatch_input'))
+  } else {
+    awaitWorkerAgentInBackground({ ...start, ...place })
+  }
+  return {
+    runtime,
+    reusedProcess,
+    paint,
+    postHook,
+    exit: () => runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true }),
+    handOver,
+    write,
+    fail,
+    dispatchId: dispatch.id,
+    earlierId,
+    custody: (id: string) => db.workerTerminals.getWorkerTerminalResourceByOwner(id),
+    state: () => db.workerDispatches.getWorkerDispatch(dispatch.id)?.state,
+    failStart: () =>
+      db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
+    /** Orca restarts here: the next runtime settles the start and tells its coordinator. */
+    restart: () => {
+      const next = { getRuntimeId: () => 'next-runtime', notifyMessageArrived: () => {} }
+      settleRestartCutStart(db, dispatch.id, next)
+      observeUnconfirmedWorkerStart(
+        db,
+        dispatch.id,
+        { surface: 'terminal' },
+        { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+      )
+    },
+    mail: () => db.db.prepare('SELECT subject, body FROM messages ORDER BY sequence').all()
+  }
+}
+
+function briefsTyped({ write }: Pick<Awaited<ReturnType<typeof followUp>>, 'write'>): number {
+  return write.mock.calls.filter(([, data]) => String(data).includes('next work')).length
+}
+
+it('holds a follow-up behind an open question past the deadline, says so once, then hands it over once', async () => {
+  const worker = await followUp(QUESTION)
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.mail()).toEqual([
+    {
+      subject: 'Worker needs a person before it can start',
+      body: expect.stringMatching(/is showing a prompt\.[^]*worker-stop --dispatch/)
+    }
+  ])
+  expect(worker.handOver).not.toHaveBeenCalled()
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(worker.mail()).toHaveLength(1)
+})
+
+it('holds a follow-up behind a draft typed while it waits, and hands it over once the draft is sent', async () => {
+  const worker = await followUp(QUESTION)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS - 60_000)
+  worker.runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'half a thought')
+  await worker.paint(composer('half a thought') + report('working'))
+  await vi.advanceTimersByTimeAsync(65_000)
+  expect(worker.state()).toBe('starting')
+  expect(worker.mail()).toEqual([
+    {
+      subject: 'Worker needs a person before it can start',
+      body: expect.stringContaining('unexpected text in its composer')
+    }
+  ])
+  expect(worker.handOver).not.toHaveBeenCalled()
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+})
+
+it('fails a held follow-up as soon as its terminal exits', async () => {
+  const worker = await followUp(QUESTION)
+  await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
+  await worker.exit()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(worker.fail).toHaveBeenCalledTimes(1)
+  expect(worker.handOver).not.toHaveBeenCalled()
+})
+
+it('never hands over a held follow-up that was stopped', async () => {
+  const worker = await followUp(QUESTION)
+  await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
+  cancelWorkerStartWait(worker.dispatchId)
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
+  expect(worker.handOver).not.toHaveBeenCalled()
+})
+
+it('never types into or takes a process that replaced the one it was waiting on', async () => {
+  const worker = await followUp(QUESTION)
+  await vi.advanceTimersByTimeAsync(5_000)
+  const [tabId, leafId] = PANE_KEY.split(':')
+  const ptyId = 'pty-replacement'
+  bindPaneFirst(worker.runtime, { worktreeId: WORKTREE_ID, tabId, leafId, ptyId })
+  worker.runtime.registerPty(ptyId, WORKTREE_ID, null, {
+    tabId,
+    leafId,
+    incarnationId: 'replacement-incarnation',
+    agentLaunchAuthority: { launchToken: 'replacement', launchAgent: 'omp' }
+  })
+  worker.runtime.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
+  await worker.runtime.syncWindowGraph(1, {
+    tabs: [{ tabId, worktreeId: WORKTREE_ID, title: 'omp', activeLeafId: leafId, layout: null }],
+    leaves: [{ tabId, worktreeId: WORKTREE_ID, leafId, paneRuntimeId: 1, ptyId }],
+    mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
+  })
+  expect(worker.runtime.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
+  worker.runtime.onPtyData(ptyId, WORKING, 1)
+  await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.custody(worker.dispatchId)).toBeUndefined()
+})
+
+it('counts an agent that left its question for the shell as gone', async () => {
+  const worker = await followUp(QUESTION)
+  const read = () =>
+    readReusedTerminalPersonHold(
+      {
+        runtime: worker.runtime,
+        terminalHandle: TERMINAL_HANDLE,
+        readiness: { agent: 'omp', reusesTerminal: true },
+        reusedProcess: worker.reusedProcess
+      },
+      'agent-interactive-prompt'
+    )
+  expect(await read()).toBe('agent-interactive-prompt')
+  vi.spyOn(worker.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+  expect(await read()).toBeNull()
+})
+
+it('still fails a fresh launch at its deadline', async () => {
+  const worker = await followUp(QUESTION, false)
+  await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
+  expect(worker.state()).toBe('failed')
+  expect(worker.handOver).not.toHaveBeenCalled()
+})
+
+it('never types into a question that only an aged hook row still reports', async () => {
+  const worker = await followUp(
+    '\x1b]0;OC | session\x07Which database?',
+    true,
+    'opencode',
+    'waiting'
+  )
+  await vi.advanceTimersByTimeAsync(40 * 60_000)
+  expect(worker.state()).toBe('starting')
+  expect(worker.write).not.toHaveBeenCalled()
+  worker.postHook('done')
+  await worker.paint('\x1b[H\x1b[2JDone')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(worker.write).toHaveBeenCalled()
+})
+
+it('waits out a draft left longer than the mail hold, then types the brief once', async () => {
+  const worker = await followUp(QUESTION)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS - 60_000)
+  worker.runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'half a thought')
+  await worker.paint(composer('half a thought') + report('working'))
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.mail()).toHaveLength(1)
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(briefsTyped(worker)).toBe(1)
+})
+
+/** A follow-up whose first hand-over was refused over a draft that appeared as it began. */
+async function refusedFollowUp() {
+  const worker = await followUp(QUESTION, true, 'omp', undefined, true)
+  await vi.advanceTimersByTimeAsync(5_000)
+  const deliver = worker.handOver.getMockImplementation()
+  worker.handOver.mockImplementationOnce(async () => {
+    await worker.paint(composer('half a thought') + report('working'))
+    await deliver?.()
+  })
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('starting')
+  return worker
+}
+
+it('never takes a terminal that refused the brief, so a stop leaves it open with its earlier worker', async () => {
+  const worker = await refusedFollowUp()
+  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  expect(await stopSingleWorker(worker.runtime, worker.dispatchId, undefined)).toMatchObject({
+    state: 'stopped',
+    processAction: 'none'
+  })
+  expect(closeTerminal).not.toHaveBeenCalled()
+  expect(worker.custody(worker.dispatchId)).toBeUndefined()
+  expect(worker.custody(worker.earlierId)).toMatchObject({
+    ownership_state: 'owned',
+    release_state: 'not_requested',
+    prior_owner_dispatch_ids: '[]',
+    terminal_handle: TERMINAL_HANDLE
+  })
+})
+
+it('hands a refused brief over once the draft is cleared, and takes the terminal then', async () => {
+  const worker = await refusedFollowUp()
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(worker.handOver).toHaveBeenCalledTimes(2)
+  expect(briefsTyped(worker)).toBe(1)
+  expect(worker.custody(worker.dispatchId)?.ownership_state).toBe('owned')
+  expect(worker.custody(worker.earlierId)).toBeUndefined()
+})
+
+it('waits on when a draft is there as the start call would hand over, keeping the terminal open', async () => {
+  const worker = await followUp(
+    composer('half a thought') + report('idle'),
+    true,
+    'omp',
+    undefined,
+    true,
+    true
+  )
+  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.handOver).not.toHaveBeenCalled()
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('starting')
+  expect(closeTerminal).not.toHaveBeenCalled()
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(worker.fail).not.toHaveBeenCalled()
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(briefsTyped(worker)).toBe(1)
+  expect(worker.custody(worker.dispatchId)?.ownership_state).toBe('owned')
+})
+
+it('waits on when a draft appears as the start call hands the brief over', async () => {
+  const worker = await followUp(WORKING, true, 'omp', undefined, true, true)
+  const deliver = worker.handOver.getMockImplementation()
+  worker.handOver.mockImplementationOnce(async () => {
+    await worker.paint(composer('half a thought') + report('working'))
+    await deliver?.()
+  })
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.fail).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('starting')
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(worker.handOver).toHaveBeenCalledTimes(2)
+  expect(briefsTyped(worker)).toBe(1)
+})
+
+it('types the brief once after Esc closes a Claude question, which moves no hook or title', async () => {
+  const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_QUESTION, true, 'claude', 'waiting')
+  await vi.advanceTimersByTimeAsync(35 * 60_000)
+  expect(worker.write).not.toHaveBeenCalled()
+  await worker.paint(CLAUDE_REST)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(briefsTyped(worker)).toBe(1)
+})
+
+it.each(['can', 'cannot'])(
+  'never types under a Claude question it %s read when the rest title came after its hook',
+  async (reading) => {
+    const worker = await followUp(CLAUDE_QUESTION, true, 'claude', 'waiting')
+    vi.spyOn(worker.runtime.parts.screens, 'prefersProviderSnapshot').mockReturnValue(
+      reading === 'cannot'
+    )
+    await vi.advanceTimersByTimeAsync(1_000)
+    await worker.paint(CLAUDE_REST_TITLE)
+    await vi.advanceTimersByTimeAsync(4 * DEADLINE_MS)
+    expect(worker.write).not.toHaveBeenCalled()
+    expect(worker.state()).toBe('starting')
+    worker.postHook('done')
+    await worker.paint(CLAUDE_REST)
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+    expect(briefsTyped(worker)).toBe(1)
+  }
+)
+
+it('waits on a Claude question already open within the start call, then types the brief once', async () => {
+  const screen = CLAUDE_REST_TITLE + CLAUDE_QUESTION
+  const worker = await followUp(screen, true, 'claude', 'waiting', false, true)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(worker.fail).not.toHaveBeenCalled()
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('starting')
+  expect(worker.mail()).toHaveLength(1)
+  worker.postHook('done')
+  await worker.paint(CLAUDE_REST)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(briefsTyped(worker)).toBe(1)
+  expect(worker.mail()).toHaveLength(1)
+})
+
+/** A draft left in a finished worker's terminal before its follow-up could try a hand-over. */
+async function draftedFollowUp() {
+  const worker = await followUp(QUESTION, true, 'omp', undefined, true)
+  const closeTerminal = vi
+    .spyOn(worker.runtime, 'closeTerminal')
+    .mockRejectedValue(new Error('not closed in this test'))
+  await worker.paint(composer('half a thought') + report('idle'))
+  await vi.advanceTimersByTimeAsync(3 * WORKER_AUTO_CLOSE_GRACE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.handOver).not.toHaveBeenCalled()
+  return { ...worker, closeTerminal }
+}
+
+it("never auto-closes a finished worker's terminal while a follow-up waits on it", async () => {
+  const worker = await draftedFollowUp()
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.closeTerminal).not.toHaveBeenCalled()
+})
+
+it.each(['stopped', 'failed'] as const)(
+  'gives the earlier worker a full countdown once the waiting follow-up is %s',
+  async (end) => {
+    const worker = await draftedFollowUp()
+    if (end === 'stopped') {
+      await stopSingleWorker(worker.runtime, worker.dispatchId, undefined)
+    } else {
+      worker.failStart()
+    }
+    expect(worker.state()).toBe(end)
+    await vi.advanceTimersByTimeAsync(WORKER_AUTO_CLOSE_GRACE_MS - 5_000)
+    expect(worker.closeTerminal).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(worker.closeTerminal).toHaveBeenCalled()
+  }
+)
+
+it('tells the coordinator once when a restart cuts a follow-up as its brief is typed', async () => {
+  const worker = await followUp(WORKING)
+  worker.write.mockImplementationOnce(() => {
+    worker.restart()
+    return true
+  })
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(worker.write).toHaveBeenCalled()
+  expect(worker.mail()).toEqual([
+    {
+      subject: "Worker's brief may not have been submitted",
+      body: expect.any(String)
+    }
+  ])
+})
+
+it('fails a follow-up a restart cuts before its brief is typed, and says so once', async () => {
+  const worker = await followUp(WORKING)
+  vi.spyOn(worker.runtime, 'sendTerminalAgentPrompt').mockImplementationOnce(async () => {
+    worker.restart()
+    throw new Error('request_aborted')
+  })
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('failed')
+  expect(worker.mail()).toHaveLength(1)
+})

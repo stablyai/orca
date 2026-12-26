@@ -55,6 +55,8 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     outcome: z.enum(AGENT_TURN_OUTCOMES).optional().catch(undefined),
     /** How long the turn worked, in milliseconds, saved beside `reply`. */
     durationMs: z.number().finite().nonnegative().optional().catch(undefined),
+    /** When the turn ended, on the clock `order.reply` uses, saved beside `reply`. */
+    endedAt: z.number().finite().optional().catch(undefined),
     /** The later person post that joined this turn and took its reply from there on. */
     continuedBy: z.string().optional().catch(undefined),
     /** Steered into a turn an earlier post opened and keeps: that post holds the reply, so this
@@ -66,6 +68,9 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     handedOff: z.array(z.string()).optional(),
     /** The members it sent peer requests to: its @mentions of them wake no second turn. */
     mailed: z.array(z.string()).optional(),
+    /** The same for each turn the member opened on its own after this one, by its operation: such a
+     *  turn has no line to keep it on until its reply is posted. */
+    wokenMailed: z.record(z.string(), z.array(z.string())).optional().catch(undefined),
     frozenItems: z
       .array(z.custom<AgentJournalRenderItem>(isAdmissibleAgentJournalRenderItem))
       .optional()
@@ -139,6 +144,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),
+    /** The turns that asked for, handed off or started what this line reads: it follows their replies. */
+    parentOperationIds: z.array(z.string()).optional().catch(undefined),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */
     requester: z
       .object({ id: z.string(), name: z.string(), told: z.literal(true).optional() })
