@@ -1,4 +1,4 @@
-import type { GitUpstreamStatus } from '../../shared/git/status/git-status-types'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import { remoteTrackingRefExists } from '#shared/git/remotes/git-configured-branch-target'
 import { splitRemoteBranchNameByKnownRemote } from '#shared/git/remotes/git-effective-upstream'
 import { deriveOriginStandInRemoteName } from '#shared/git/remotes/git-remote-identity'
