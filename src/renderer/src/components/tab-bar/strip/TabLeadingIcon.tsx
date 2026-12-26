@@ -5,7 +5,10 @@ import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-
 import { AgentCursorGlyph } from '../../browser-pane/agent-cursor/agent-cursor-glyph'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import { getEditorFileTabModeIcon } from '../editor-tabs/editor-file-tab-mode-icon'
-import { TerminalTabLeadingIcon } from '../terminal-tabs/TerminalTabLeadingIcon'
+import {
+  TerminalTabLeadingIcon,
+  type TabBackgroundActivity
+} from '../terminal-tabs/TerminalTabLeadingIcon'
 import type { TerminalTabActivityStatus } from '../terminal-tabs/terminal-tab-activity-status'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -21,6 +24,7 @@ export type TabLeadingIconSpec =
       showUnreadActivity: boolean
       progress?: number
       identity?: React.ReactNode
+      background?: TabBackgroundActivity
     }
   | {
       kind: 'browser'
@@ -74,6 +78,7 @@ export function TabLeadingIcon({
         isActive={isActive}
         progress={spec.progress}
         identity={spec.identity}
+        background={spec.background}
       />
     )
   }

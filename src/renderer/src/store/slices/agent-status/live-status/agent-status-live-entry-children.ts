@@ -7,11 +7,14 @@ import type { AgentStatusPayload } from '../contracts/agent-status-contract'
 export function liveEntryChildFields(
   existing: AgentStatusEntry | undefined,
   payload: AgentStatusPayload
-): Pick<AgentStatusEntry, 'subagents' | 'children'> {
+): Pick<AgentStatusEntry, 'subagents' | 'children' | 'legacyBackgroundActivity'> {
   return {
     subagents: agentSubagentsEqual(existing?.subagents, payload.subagents)
       ? existing?.subagents
       : payload.subagents,
+    ...(payload.legacyBackgroundActivity !== undefined
+      ? { legacyBackgroundActivity: payload.legacyBackgroundActivity }
+      : {}),
     ...(payload.children
       ? {
           children: agentChildWorkViewsEqual(existing?.children, payload.children)

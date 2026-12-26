@@ -26,6 +26,7 @@ import {
   structuredAgentSessionRowStateStartedAt
 } from '../../../../../../shared/agent-session/view/structured-agent-session-status-started-at'
 import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { runningChatTasks } from '@/lib/agent-status/presentation/chat-background-activity'
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -123,6 +124,10 @@ export function projectStructuredSessionSummaryFields(
   // Before its first request a chat reads as a TUI after SessionStart: an idle session boundary, not a finished turn.
   const opened = !summary.status
   const { children, subagents } = childWorkFor(summary)
+  const legacyBackgroundActivity =
+    !children && summary.backgroundTasks?.length
+      ? runningChatTasks(summary.backgroundTasks)
+      : undefined
   // Shared with `worktree ps`, so the CLI and this row cannot disagree about one session.
   const agentStatus = structuredAgentSessionAgentStatus({
     status: summary.status ?? 'idle',
@@ -157,7 +162,10 @@ export function projectStructuredSessionSummaryFields(
     ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
     ...(subagents ? { subagents } : {}),
     ...(children ? { children } : {}),
-    ...(subagents || children ? { subagentObservation: observation } : {}),
+    ...(legacyBackgroundActivity !== undefined ? { legacyBackgroundActivity } : {}),
+    ...(children || legacyBackgroundActivity !== undefined
+      ? { subagentObservation: observation }
+      : {}),
     sessionBoundary: opened
   } as const
 }
@@ -204,6 +212,7 @@ export function projectStatus(
     agentSubagentsEqual(current.subagents, subagents) &&
     agentChildWorkViewsEqual(current.children, children) &&
     current.subagentObservation === desired.subagentObservation &&
+    current.legacyBackgroundActivity === desired.legacyBackgroundActivity &&
     current.sessionBoundary === desired.sessionBoundary &&
     current.updatedAt === summary.updatedAt &&
     current.terminalTitle === tab.label &&
