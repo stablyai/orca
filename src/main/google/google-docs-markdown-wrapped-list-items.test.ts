@@ -40,6 +40,19 @@ it('joins wrapped lines to the nested item they follow and keeps their styles an
   expect(spans).toEqual([{ start, end: start + 'Friday'.length, bold: true }])
 })
 
+it('keeps a style, link or code span that wraps onto the next line', async () => {
+  const { text, spans } = await markdownToDocText(
+    'Ship **on\nFriday** per [the release\nplan](https://a.b) with `npm\npublish`.'
+  )
+
+  expect(text).toBe('Ship on Friday per the release plan with npm publish.')
+  expect(spans).toEqual([
+    { start: 5, end: 14, bold: true },
+    { start: 19, end: 35, link: 'https://a.b' },
+    { start: 41, end: 52, code: true }
+  ])
+})
+
 it('ends a wrapped list item where the next block starts', async () => {
   const { text, paragraphs } = await markdownToDocText(
     [
