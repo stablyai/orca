@@ -30554,6 +30554,10 @@
       "title": "再読み込みして移動を完了"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "何も移動されませんでした。すべてのウィンドウで未保存の変更を確認し、各バージョンのコピーを残してから、もう一度「ホストへ移動」を選択してください。",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} 件のプロジェクト（{{names}}）は、保存済みデータの一部を Orca がまだ移動できないため、このコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
+      "autoMovedNoticeBlocked_other": "{{count}} 件のプロジェクトは、保存済みデータの一部を Orca がまだ移動できないため、このコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
+      "autoMovedNoticeUnlisted_other": "ほかに {{count}} 件のプロジェクトもこのコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
       "chatNotOpened": "Orca はそのチャットを開けませんでした。再確認して更新してください。",
       "showChat": "チャットを表示",
       "showTerminal": "ターミナルを表示",
