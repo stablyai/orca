@@ -1,74 +1,96 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { notifyWorktreeActivity } from '../../../workspaces/catalog/worktree-activity-signal'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { RepoWorktreeScans } from './repo-worktree-scans'
 import { installWindowlessWorktreeChangeCheck } from './windowless-worktree-change-check'
 
-let cleanup: (() => void)[] = []
+// The reads themselves: any path that reaches this one would start its distro.
+const read = vi.hoisted(() => vi.fn(async (_repoPath: string) => ({ fingerprint: 'changed' })))
+vi.mock('./repo-worktree-admin-fingerprint', () => ({
+  createLocalAdminFingerprintVerifier: (repo: Repo) => ({ probe: () => read(repo.path) })
+}))
 
-afterEach(() => {
-  for (const clean of cleanup.toReversed()) {
-    clean()
-  }
-  cleanup = []
+const platform = process.platform
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  Object.defineProperty(process, 'platform', { value: 'win32' })
 })
 
-it('lists a worktree a shell command made, without a window and before the scan cache ends', async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-windowless-worktrees-')))
-  cleanup.push(() => rmSync(root, { recursive: true, force: true }))
-  const repoPath = join(root, 'repo')
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' })
-  git('init', '-q', repoPath)
-  git(
-    '-C',
-    repoPath,
-    '-c',
-    'user.name=t',
-    '-c',
-    'user.email=t@example.invalid',
-    'commit',
-    '-q',
-    '--allow-empty',
-    '-m',
-    'a'
-  )
-  const repo: Repo = {
-    id: 'repo-1',
-    path: repoPath,
-    displayName: 'repo',
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: platform })
+  vi.useRealTimers()
+  read.mockClear()
+})
+
+function installFor(worktreesByRepoPath: Record<string, string[]>, announce = (_id: string) => {}) {
+  const repos = Object.keys(worktreesByRepoPath).map((path): Repo => ({
+    id: path,
+    path,
+    displayName: path,
     badgeColor: '',
     addedAt: 0
+  }))
+  return installWindowlessWorktreeChangeCheck({
+    getRepos: () => repos,
+    repoScans: {
+      peekObservation: (repo) => ({
+        current: true,
+        latestScanFailed: false,
+        observation: {
+          outcome: {
+            kind: 'rows',
+            worktrees: worktreesByRepoPath[repo.path]!.map((path) => ({
+              path,
+              head: '',
+              branch: '',
+              isBare: false,
+              isMainWorktree: path === repo.path
+            }))
+          },
+          startedAt: 0,
+          completedAt: 0,
+          confirmedAt: 0,
+          generation: 0,
+          revision: 0,
+          adminFingerprint: 'listed',
+          startedBy: 'runtime',
+          witness: undefined
+        }
+      })
+    },
+    announce
+  })
+}
+
+it('reads no files of a project in a distro, or with a worktree in one, on Windows', async () => {
+  const distro = '\\\\wsl.localhost\\Ubuntu\\home\\me'
+  const worktreesByRepoPath = {
+    [`${distro}\\app`]: [`${distro}\\app`],
+    'C:\\mixed': ['C:\\mixed', `${distro}\\mixed-feature`],
+    'C:\\plain': ['C:\\plain']
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scan reads only repos, projects, settings and metadata.
-  const store = {
-    getRepos: () => [repo],
-    getProjects: () => [],
-    getSettings: () => ({}),
-    getAllWorktreeMeta: () => ({})
-  } as unknown as RuntimeStore
-  const repoScans = new RepoWorktreeScans({ getStore: () => store, requireStore: () => store })
+  const stop = installFor(worktreesByRepoPath)
+
+  for (const path of Object.keys(worktreesByRepoPath)) {
+    notifyWorktreeActivity(`${path}::${path}`)
+  }
+  await vi.advanceTimersByTimeAsync(10_000)
+  stop()
+
+  expect(read.mock.calls).toEqual([['C:\\plain']])
+})
+
+it('announces a change whose only signal came right after a check', async () => {
   const announced: string[] = []
-  cleanup.push(
-    installWindowlessWorktreeChangeCheck({
-      getRepos: () => [repo],
-      repoScans,
-      announce: (repoId) => {
-        announced.push(repoId)
-        repoScans.invalidate(repoId)
-      }
-    })
-  )
-  const listed = async () => (await repoScans.list(repo)).worktrees.map((row) => row.path)
-  expect(await listed()).toEqual([repoPath])
+  const stop = installFor({ 'C:\\plain': ['C:\\plain'] }, (repoId) => announced.push(repoId))
+  read.mockResolvedValueOnce({ fingerprint: 'listed' })
+  notifyWorktreeActivity('C:\\plain::C:\\plain')
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(announced).toEqual([])
 
-  git('-C', repoPath, 'worktree', 'add', '-q', '-b', 'feature', join(root, 'feature'))
-  notifyWorktreeActivity(`repo-1::${repoPath}`)
+  notifyWorktreeActivity('C:\\plain::C:\\plain')
+  await vi.advanceTimersByTimeAsync(10_000)
+  stop()
 
-  await vi.waitFor(() => expect(announced).toEqual(['repo-1']), { timeout: 5_000 })
-  expect(await listed()).toEqual([repoPath, join(root, 'feature')])
+  expect(announced).toEqual(['C:\\plain'])
 })
