@@ -37,7 +37,7 @@ import { SUPERSEDED_SCAN_RESCANS } from '../../../workspaces/catalog/overtaken-s
 import {
   needsWorktreeCatalogHygieneClaim,
   worktreeCatalogHygienePlan
-} from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
+} from '../../../workspaces/catalog/worktree-catalog-observation-hygiene'
 import { withRepositoryGitCause } from '../../../git/repository-git-cause'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'

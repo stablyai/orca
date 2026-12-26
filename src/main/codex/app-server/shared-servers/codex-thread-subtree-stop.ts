@@ -99,7 +99,7 @@ export async function discoverCodexLoadedSubtree(input: {
         return
       }
       visited.add(threadId)
-      const cached = input.spawnSources?.get(threadId)
+      const cached: CodexThreadSpawnSource | undefined = input.spawnSources?.get(threadId)
       if (cached === undefined) {
         frontier.push(threadId)
         return
