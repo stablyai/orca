@@ -22,6 +22,35 @@ export type NativeChatToolMetadata = {
 /** A block names its app's journal row; the host keeps where the app is stored. */
 export type NativeChatToolCallBlockMetadata = NativeChatToolMetadata & {
   mcpApp?: NativeChatMcpAppRef
+  /** Host-clock epoch ms from the journal tool item, when observed live by the host. */
+  startedAt?: number
+  completedAt?: number
+}
+
+/** Provider duration wins; otherwise the host-observed start/end span, when both exist. */
+export function toolCallDurationMs(call: {
+  durationMs?: number
+  state?: string
+  startedAt?: number
+  completedAt?: number
+}): number | undefined {
+  if (
+    typeof call.durationMs === 'number' &&
+    Number.isFinite(call.durationMs) &&
+    call.durationMs >= 0
+  ) {
+    return call.durationMs
+  }
+  if (
+    call.state !== 'running' &&
+    typeof call.startedAt === 'number' &&
+    Number.isFinite(call.startedAt) &&
+    typeof call.completedAt === 'number' &&
+    Number.isFinite(call.completedAt)
+  ) {
+    return Math.max(0, call.completedAt - call.startedAt)
+  }
+  return undefined
 }
 
 export function toolExecutionMetadata(item: Record<string, unknown>): NativeChatToolMetadata {
