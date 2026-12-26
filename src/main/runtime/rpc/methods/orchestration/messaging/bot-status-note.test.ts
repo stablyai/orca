@@ -19,7 +19,7 @@ vi.mock(
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
@@ -108,7 +108,9 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.
   const wakesOf = (handle: string) =>
-    vi.mocked(mail.runtime.notifyMessageArrived).mock.calls.filter(([to]) => to === handle).length
+    vi
+      .mocked(mail.runtime.parts.mail.notifyMessageArrived)
+      .mock.calls.filter(([to]) => to === handle).length
   const outcomeOf = (messageId: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
     BOT_REQUEST_OUTCOME_METHOD.handler({ messageId }, {

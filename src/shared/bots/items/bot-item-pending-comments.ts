@@ -10,7 +10,6 @@ import {
 } from './bot-item-pending-comments-shown'
 import {
   applyPreparedBotItemUpload,
-  BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
   discardBotItemPendingUpload,
   hasBotItemPendingUpload,
   pendingCommentImages,
@@ -20,19 +19,16 @@ import {
   type BotItemPendingComment,
   type BotItemPendingCommentDelivery,
   type BotItemPendingComments,
-  type BotItemPendingCommentUpload,
   type BotItemPendingIntent
 } from './bot-item-pending-comment-uploads'
 import { hasErrorCode } from '../../errors/errno-code'
 
-export {
-  botItemPendingCommentText,
-  BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
-  type BotItemPendingComment,
-  type BotItemPendingCommentDelivery,
-  type BotItemPendingComments,
-  type BotItemPendingCommentUpload,
-  type BotItemPendingIntent
+export { botItemPendingCommentText }
+export type {
+  BotItemPendingComment,
+  BotItemPendingCommentDelivery,
+  BotItemPendingComments,
+  BotItemPendingIntent
 }
 
 export function canRetryBotItemPendingComment(entry: BotItemPendingComment): boolean {

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { CodexAutoReviewDenial } from '../../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import {
   KEPT_PROMPT_VIEWS,

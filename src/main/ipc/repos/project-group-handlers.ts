@@ -190,7 +190,9 @@ export function registerProjectGroupHandlers(
       const beforeCounts = new Map(
         store.getProjects().map((entry) => [entry.id, projectMemberCount(entry)])
       )
-      const result = store.upgradeProjectGroupToMultiRepoProject({ groupId: args.groupId })
+      const result = store.parts.projects.upgradeProjectGroupToMultiRepoProject({
+        groupId: args.groupId
+      })
       if (!result.upgraded) {
         return result
       }

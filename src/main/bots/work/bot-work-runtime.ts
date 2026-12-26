@@ -56,7 +56,7 @@ export type BotWorkRuntime = Pick<
 /** 'local', or the paired server a Dispatch runs on: federated, or the server's own. */
 export function botWorkHostOf(db: OrchestrationDb, dispatchId: string): BotWorkHost {
   return (
-    db.getFederatedDispatch(dispatchId)?.environment_id ??
+    db.federatedDispatches.getFederatedDispatch(dispatchId)?.environment_id ??
     getRemoteDispatch(db, dispatchId)?.environment_id ??
     'local'
   )

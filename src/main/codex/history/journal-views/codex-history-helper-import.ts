@@ -49,7 +49,11 @@ export type CodexHistoryHelper = {
   unorderedCommand?: boolean
   onReusedCommand?: (order?: ReadonlyMap<string, number>, imported?: CombinedHelper) => void
   latest?: (timeoutMs: number) => Promise<KeptCodexTurn | undefined>
-  partial?: 'snapshot' | 'empty'
+  partial?: string
+  runningTools?: Set<string>
+  snapshots?: ReadonlySet<string>
+  retryAfter?: number
+  pending?: () => { lineage: string[]; children: string[] }
 }
 
 /** A helper row's linkage: its real parent, and a saved row keeps the run the live one named. */

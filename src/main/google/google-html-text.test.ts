@@ -39,4 +39,35 @@ describe('htmlToText links', () => {
       htmlToText('<a href="https://evil.test" HREF="https://acme.test">https://acme.test</a>')
     ).toBe('https://acme.test (https://evil.test)')
   })
+
+  it('keeps link addresses when href immediately follows a quoted attribute or slash', () => {
+    expect(htmlToText('<a class="btn"href="https://acme.test/confirm">Confirm</a>')).toBe(
+      'Confirm (https://acme.test/confirm)'
+    )
+    expect(htmlToText("<a title='go'href='https://acme.test/confirm'>Confirm</a>")).toBe(
+      'Confirm (https://acme.test/confirm)'
+    )
+    expect(htmlToText('<a/href="https://acme.test/confirm">Confirm</a>')).toBe(
+      'Confirm (https://acme.test/confirm)'
+    )
+    expect(htmlToText('<a class="btn"/href=https://acme.test/path>Open</a>')).toBe(
+      'Open (https://acme.test/path)'
+    )
+  })
+
+  it('ignores an href with a stray equals sign in front, as browsers do', () => {
+    expect(htmlToText('<a =href="https://acme.test">Open</a>')).toBe('Open')
+    expect(htmlToText('<a class="btn"=href="https://acme.test">Open</a>')).toBe('Open')
+    expect(htmlToText('<a = href="https://acme.test">Open</a>')).toBe('Open (https://acme.test)')
+  })
+
+  it('shows no address for an href whose closing quote is outside the matched tag', () => {
+    expect(htmlToText('<a href="https://good.test><!--@evil.test/" x=-->Reset password</a>')).toBe(
+      'Reset password'
+    )
+  })
+})
+
+it('keeps text on opposite sides of a horizontal rule on separate lines', () => {
+  expect(htmlToText('Total: 42<HR class="divider"/>Previous: 37')).toBe('Total: 42\nPrevious: 37')
 })

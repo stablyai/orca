@@ -1,6 +1,5 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 
@@ -11,10 +10,6 @@ export const ptyIncarnationById = new Map<string, string>()
 export function isCurrentPtyExit(payload: { id: string; incarnationId?: string }): boolean {
   const current = ptyIncarnationById.get(payload.id)
   return !current || payload.incarnationId === current
-}
-
-export function deletePtyOwnership(id: string): void {
-  ptyOwnership.delete(id)
 }
 
 export function setPtyOwnership(id: string, hostId: ExecutionHostId): void {
@@ -33,8 +28,4 @@ export function getPtyIdsForHost(hostId: ExecutionHostId): string[] {
     }
   }
   return ids
-}
-
-export function getPtyIdsForConnection(connectionId: string): string[] {
-  return getPtyIdsForHost(toSshExecutionHostId(connectionId))
 }

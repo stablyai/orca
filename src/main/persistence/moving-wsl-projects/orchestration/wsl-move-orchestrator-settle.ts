@@ -31,6 +31,8 @@ export type WslMoveSettleStep = Pick<
   'ports' | 'record' | 'changedUnder' | 'commit'
 > & {
   apply: (record: WslMoveOrchestratorRecord, cause: WslMoveRefusal) => WslMoveOrchestratorRecord
+  /** Asked before the host is reached; false when the step ends here, its record stored. */
+  isSameDistro: () => Promise<boolean>
 }
 
 /** The record the step goes on with, or how it ends. */
@@ -47,13 +49,31 @@ export async function settleUnfinishedWslMove(
   return { record: dropped === settled ? settled : step.commit(dropped) }
 }
 
+/**
+ * Orca's own step stops here when nothing local could move: neither the host (Orca may have stopped
+ * it as idle) nor the window is asked. Also when the user acted meanwhile.
+ */
+export async function endsWithNothingToMove(
+  { ports, record, changedUnder, commit, apply }: Omit<WslMoveSettleStep, 'isSameDistro'>,
+  distro: string
+): Promise<boolean> {
+  const mayHaveWork = await ports.mayHaveWork(distro).catch(() => true)
+  if (changedUnder(record)) {
+    return true
+  }
+  if (!mayHaveWork) {
+    const nothingNew: WslMoveRefusal = { outcome: 'refused', code: 'wsl_move_nothing_new' }
+    commit(apply(record, nothingNew), nothingNew)
+  }
+  return !mayHaveWork
+}
+
 /** A record read at startup, made true to what survived and to whether Orca's own moves are on. */
 export function adoptWslMoveRecord(
   ports: WslMoveOrchestratorPorts,
-  record: WslMoveOrchestratorRecord,
-  hasFinishedMove: boolean
+  record: WslMoveOrchestratorRecord
 ): WslMoveOrchestratorRecord {
-  const settled = settleWslMoveOrchestratorRecord(record, ports.now(), hasFinishedMove)
+  const settled = settleWslMoveOrchestratorRecord(record, ports.now())
   return turnOnDroppedWslMoveRetake(ports, record, withWslMoveOwnWaitDropped(ports, settled))
 }
 
@@ -89,6 +109,9 @@ async function settleInDoubtMove(
   const hostReady = ports.isHostReady(distro)
   if (trigger === 'timer' && !hostReady && !wslMoveIsWaiting(record)) {
     return 'held'
+  }
+  if (!(await step.isSameDistro())) {
+    return null
   }
   if (trigger !== 'timer' || !hostReady) {
     // Asked first, and told to connect only: the user may remove the host while it is readied.

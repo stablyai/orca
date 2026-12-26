@@ -10,7 +10,7 @@ import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle
 } from '../appearance/native-chat-appearance-style'
-import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { NativeChatBotNeedsYouCards } from './NativeChatBotNeedsYouCard'
 
 const owner = {

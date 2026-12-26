@@ -3,7 +3,7 @@ import { aiVaultSessionCliForkWorktreeId } from './ai-vault-session-cli-fork'
 import {
   aiVaultSessionRowResumeGating,
   type AiVaultSessionResumeState
-} from './ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import type { AiVaultResumeInChatEligibility } from './ai-vault-session-resume-in-chat'
 
 export type AiVaultSessionSurfaceSwitchTargets = {

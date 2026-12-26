@@ -129,7 +129,8 @@ export class WslHostRequestedReconnects {
     }
     // The server is gone whatever the status shows, so time shown ready proves no stable run.
     this.readySince.delete(environmentId)
-    if (!(await this.isSameDistro(record))) {
+    // Checked before the distro id, whose read can run reg.exe.
+    if (!this.hasAttemptLeft(environmentId) || !(await this.isSameDistro(record))) {
       return false
     }
     // Read again: a Remove, Disconnect, switch-off or the user's own Connect may have landed meanwhile.
@@ -245,12 +246,15 @@ export class WslHostRequestedReconnects {
     this.refusedAt.set(environmentId, performance.now())
   }
 
+  private hasAttemptLeft(environmentId: string): boolean {
+    return (this.attempts.get(environmentId) ?? 0) < REQUESTED_RECONNECT_ATTEMPTS
+  }
+
   private takeAttempt(environmentId: string): boolean {
-    const used = this.attempts.get(environmentId) ?? 0
-    if (used >= REQUESTED_RECONNECT_ATTEMPTS) {
+    if (!this.hasAttemptLeft(environmentId)) {
       return false
     }
-    this.attempts.set(environmentId, used + 1)
+    this.attempts.set(environmentId, (this.attempts.get(environmentId) ?? 0) + 1)
     return true
   }
 
