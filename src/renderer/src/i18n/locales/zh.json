@@ -23196,6 +23196,7 @@
         "start": "启动",
         "unverifiable": "Orca 无法确认 {{distro}} 是否正在运行",
         "startToSend": "请启动 {{distro}} 后再发送",
+        "startToLoad": "启动 {{distro}} 以加载",
         "startDistro": "启动 {{distro}}",
         "connecting": "正在连接到 {{distro}}…",
         "startFailed": "无法启动 {{distro}}，请在“设置 → 远程 Orca 服务器”中查看",

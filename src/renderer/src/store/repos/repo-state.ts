@@ -45,6 +45,8 @@ export type FolderWorkspaceDeleteOptions = {
   allowFailedArchiveHook?: boolean
   /** The host call that removes the workspace, when its owner (a bot) must remove it; defaults to folder delete. */
   remove?: () => Promise<boolean>
+  /** Unsaved texts the user confirmed discarding; the removal then closes them. */
+  confirmedDiscards?: ConfirmedUnsavedDiscards
 }
 export const ERROR_TOAST_DURATION = 60_000
 

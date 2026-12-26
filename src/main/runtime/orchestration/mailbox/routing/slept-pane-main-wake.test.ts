@@ -85,8 +85,12 @@ describe('main wakes a slept pane it owns', () => {
     })
 
     const pane = { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }
-    const window1Wake = slept.runtime.ensureRestoredPaneStarted(pane, { targetsHost: true })
-    const window2Wake = slept.runtime.ensureRestoredPaneStarted(pane, { targetsHost: true })
+    const window1Wake = slept.runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, {
+      targetsHost: true
+    })
+    const window2Wake = slept.runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, {
+      targetsHost: true
+    })
     // Wait until the single spawn is dispatched before resolving it so both callers genuinely race.
     for (let i = 0; i < 20 && spawned.length === 0; i += 1) {
       await new Promise((resolve) => setImmediate(resolve))
