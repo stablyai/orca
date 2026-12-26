@@ -237,7 +237,7 @@ export async function registerCoreHandlers(
           import('../wsl/wsl-move-driver-wiring'),
           import('../wsl/lazy-wsl-drive-project-handlers')
         ])
-      registerWslMoveWiring(store, runtime)
+      registerWslMoveWiring(store, runtime, () => lifecycleOptions.getPairedDevices?.() ?? null)
       registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()
