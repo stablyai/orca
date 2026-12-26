@@ -82,24 +82,20 @@ export function canIncludeLarkMessageAttachments(
     appId: string
     ownerOpenId?: string
     chatId: string
-    isGroup: boolean
-    requesterOpenId?: string
   }
 ): boolean {
   if (msg.senderType !== 'user' || !msg.senderId) {
     return false
   }
   const bot = { members: scope.bot.members ?? [] }
-  return scope.isGroup
-    ? canIncludeLocalGroupAttachments(
-        bot,
-        'lark',
-        scope.appId,
-        scope.ownerOpenId,
-        scope.chatId,
-        msg.senderId
-      )
-    : msg.senderId === (scope.requesterOpenId ?? scope.ownerOpenId)
+  return canIncludeLocalGroupAttachments(
+    bot,
+    'lark',
+    scope.appId,
+    scope.ownerOpenId,
+    scope.chatId,
+    msg.senderId
+  )
 }
 
 /** Formats attachment placeholder lines for a topic-history message (admitted senders get `--download`). */
@@ -117,8 +113,7 @@ export function formatLarkTopicAttachmentLines(
     bot,
     appId: app.appId,
     ownerOpenId: app.ownerOpenId,
-    chatId,
-    isGroup: true
+    chatId
   })
   const ref = downloadable
     ? formatLarkMessageRef(app.appId, chatId, msg.messageId, msg.threadId ?? event.threadId)

@@ -171,126 +171,162 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     return { server, service, appConfig, deliveries, outbox }
   }
 
-  it('skips quoted images from non-admitted senders with a plain note in groups and DMs, while allowing own DM quotes', async () => {
-    const { server: srv, deliveries } = await boot(
-      {
-        messagesById: {
-          om_outsider_img: [
-            {
-              message_id: 'om_outsider_img',
-              chat_id: 'oc_private_grp',
-              msg_type: 'post',
-              sender: { id: 'ou_outsider_paz', sender_type: 'user' },
-              body: {
-                content: JSON.stringify({
-                  title: '',
-                  content: [
-                    [
-                      { tag: 'text', text: 'See screenshot ' },
-                      { tag: 'img', image_key: 'img_outsider_1' }
-                    ]
-                  ]
-                })
-              }
-            }
-          ],
-          om_bot_img: [
-            {
-              message_id: 'om_bot_img',
-              chat_id: 'oc_dm_mira',
-              msg_type: 'image',
-              sender: { id: 'ou_bot_scout', sender_type: 'app' },
-              body: { content: JSON.stringify({ image_key: 'img_bot_1' }) }
-            }
-          ],
-          om_own_dm_img: [
-            {
-              message_id: 'om_own_dm_img',
-              chat_id: 'oc_dm_mira',
-              msg_type: 'image',
-              sender: { id: 'ou_owner_mira', sender_type: 'user' },
-              body: { content: JSON.stringify({ image_key: 'img_own_1' }) }
-            }
-          ]
-        }
-      },
-      [] // no allowed groups
-    )
-    srv.addResource('om_outsider_img', 'img_outsider_1', { bytes: PNG_A, contentType: 'image/png' })
-    srv.addResource('om_bot_img', 'img_bot_1', { bytes: PNG_A, contentType: 'image/png' })
-    srv.addResource('om_own_dm_img', 'img_own_1', { bytes: PNG_B, contentType: 'image/png' })
+  const quotable = (
+    id: string,
+    chatId: string | undefined,
+    sender: object,
+    msgType: string,
+    content: object
+  ) => ({
+    message_id: id,
+    chat_id: chatId,
+    msg_type: msgType,
+    sender,
+    body: { content: JSON.stringify(content) }
+  })
+  const person = (id: string) => ({ id, sender_type: 'user' })
+  const GROUP = { chat_id: 'oc_private_grp', chat_type: 'group' }
+  const DIRECT = { chat_id: 'oc_dm_mira', chat_type: 'p2p' }
 
-    // 1) Group not on "Who can ask": outsider's text arrives quoted, image is never downloaded.
-    await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
+  const pushQuote = (
+    srv: FakeLarkServer,
+    id: string,
+    parentId: string,
+    chat: object,
+    from: string
+  ) =>
+    srv.pushEvent(APP_ID, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: from }, sender_type: 'user' },
       message: {
-        message_id: 'om_grp_reply',
-        parent_id: 'om_outsider_img',
-        root_id: 'om_outsider_img',
-        chat_id: 'oc_private_grp',
-        chat_type: 'group',
+        message_id: id,
+        parent_id: parentId,
+        root_id: parentId,
+        ...chat,
         message_type: 'text',
         content: JSON.stringify({ text: '@_user_1 summarize' }),
         mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
       }
     })
-    await vi.waitFor(() => expect(deliveries).toHaveLength(1))
-    expect(deliveries[0]!.images).toBeUndefined()
-    expect(deliveries[0]!.asker?.context).toEqual([
-      { kind: 'quoted', name: 'ou_outsider_paz', noAccess: true, text: 'See screenshot [image]' }
-    ])
-    expect(deliveries[0]!.asker?.note).toContain('Skipped attachments from the quoted message')
+
+  it('includes a quoted picture when the person asking may ask, whoever posted it', async () => {
+    const scout = { id: 'ou_bot_scout', sender_type: 'app' }
+    const { server: srv, deliveries } = await boot(
+      {
+        messagesById: {
+          om_outsider_img: [
+            quotable('om_outsider_img', 'oc_private_grp', person('ou_outsider_paz'), 'post', {
+              title: '',
+              content: [
+                [
+                  { tag: 'text', text: 'See screenshot ' },
+                  { tag: 'img', image_key: 'img_outsider_1' }
+                ]
+              ]
+            })
+          ],
+          om_kai_img: [
+            quotable('om_kai_img', 'oc_private_grp', person('ou_member_kai'), 'image', {
+              image_key: 'img_kai_1'
+            })
+          ],
+          om_bot_img: [
+            quotable('om_bot_img', 'oc_private_grp', scout, 'image', { image_key: 'img_bot_1' })
+          ],
+          om_own_dm_img: [
+            quotable('om_own_dm_img', 'oc_dm_mira', person('ou_owner_mira'), 'image', {
+              image_key: 'img_own_1'
+            })
+          ]
+        }
+      },
+      [] // no allowed groups
+    )
+    const png = (bytes: Buffer) => ({ bytes, contentType: 'image/png' })
+    srv.addResource('om_outsider_img', 'img_outsider_1', png(PNG_A))
+    srv.addResource('om_kai_img', 'img_kai_1', png(PNG_A))
+    srv.addResource('om_bot_img', 'img_bot_1', png(PNG_B))
+    srv.addResource('om_own_dm_img', 'img_own_1', png(PNG_B))
+
+    // Someone who may not ask gets nothing, even by quoting a person who may.
+    await pushQuote(srv, 'om_outsider_ask', 'om_kai_img', GROUP, 'ou_outsider_paz')
+    await vi.waitFor(() =>
+      expect(srv.ops.some((op) => op.content?.includes('Only the owner or invited people'))).toBe(
+        true
+      )
+    )
+    expect(deliveries).toEqual([])
+    expect(srv.getMessageRequests).toEqual([])
     expect(srv.resourceRequests).toEqual([])
+
+    const receives = async (count: number, bytes: Buffer, quoted: object) => {
+      await vi.waitFor(() => expect(deliveries).toHaveLength(count))
+      const { images, asker } = deliveries[count - 1]!
+      expect(images).toHaveLength(1)
+      expect(Buffer.from(readFileSync(images![0]!))).toEqual(bytes)
+      expect(asker?.context).toEqual([
+        { kind: 'quoted', ...quoted, text: expect.stringContaining(`saved at ${images![0]!}`) }
+      ])
+      expect(asker?.note ?? '').not.toContain('attachments')
+    }
+    await pushQuote(srv, 'om_ask_outsider', 'om_outsider_img', GROUP, 'ou_member_kai')
+    await receives(1, PNG_A, { name: 'ou_outsider_paz', noAccess: true })
+    await pushQuote(srv, 'om_ask_bot', 'om_bot_img', GROUP, 'ou_member_kai')
+    await receives(2, PNG_B, { name: 'Scout' })
+    await pushQuote(srv, 'om_ask_dm', 'om_own_dm_img', DIRECT, 'ou_owner_mira')
+    await receives(3, PNG_B, { name: 'Mira' })
+    expect(srv.ops.some((op) => op.content?.includes('Skipped'))).toBe(false)
+  })
+
+  it('includes files inside a quoted forward, but none it cannot download or from outside this chat', async () => {
+    const paz = person('ou_outsider_paz')
+    const { server: srv, deliveries } = await boot(
+      {
+        messagesById: {
+          om_fwd: [
+            quotable('om_fwd', 'oc_private_grp', paz, 'merge_forward', {}),
+            quotable('om_fwd_child', 'oc_elsewhere', person('ou_outsider_lin'), 'image', {
+              image_key: 'img_fwd_1'
+            })
+          ],
+          om_gone_img: [
+            quotable('om_gone_img', 'oc_private_grp', paz, 'image', { image_key: 'img_gone_1' })
+          ],
+          om_other_chat: [
+            quotable('om_other_chat', 'oc_elsewhere', paz, 'image', { image_key: 'img_other_1' })
+          ],
+          om_no_chat: [
+            quotable('om_no_chat', undefined, paz, 'image', { image_key: 'img_no_chat_1' })
+          ]
+        }
+      },
+      []
+    )
+    srv.addResource('om_fwd', 'img_fwd_1', { bytes: PNG_A, contentType: 'image/png' })
+
+    await pushQuote(srv, 'om_ask_fwd', 'om_fwd', GROUP, 'ou_owner_mira')
+    await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+    expect(Buffer.from(readFileSync(deliveries[0]!.images![0]!))).toEqual(PNG_A)
+
+    await pushQuote(srv, 'om_ask_gone', 'om_gone_img', GROUP, 'ou_owner_mira')
+    await vi.waitFor(() => expect(deliveries).toHaveLength(2))
+    expect(deliveries[1]!.images ?? []).toEqual([])
     expect(
       srv.ops.some(
-        (op) =>
-          op.kind === 'reply' &&
-          op.targetId === 'om_grp_reply' &&
-          op.content?.includes('Skipped attachments from the quoted message')
+        (op) => op.targetId === 'om_ask_gone' && op.content?.includes('Could not download image')
       )
     ).toBe(true)
 
-    // 2) DM reply to bot's image: skipped with note, never downloaded.
-    await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_dm_reply_bot',
-        parent_id: 'om_bot_img',
-        chat_id: 'oc_dm_mira',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'what is this?' })
-      }
-    })
-    await vi.waitFor(() => expect(deliveries).toHaveLength(2))
-    expect(deliveries[1]!.images).toBeUndefined()
-    expect(deliveries[1]!.asker?.context).toEqual([
-      { kind: 'quoted', name: 'Scout', text: '[image]' }
-    ])
-    expect(deliveries[1]!.asker?.note).toContain('Skipped attachments from the quoted message')
-    expect(srv.resourceRequests).toEqual([])
-
-    // 3) DM reply to owner's own earlier image: downloaded and passed through.
-    await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_dm_reply_own',
-        parent_id: 'om_own_dm_img',
-        chat_id: 'oc_dm_mira',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'inspect this screenshot' })
-      }
-    })
+    // Only a message known to be in this chat is passed on.
+    const downloads = srv.resourceRequests.length
+    await pushQuote(srv, 'om_ask_other', 'om_other_chat', GROUP, 'ou_owner_mira')
     await vi.waitFor(() => expect(deliveries).toHaveLength(3))
-    expect(deliveries[2]!.images).toHaveLength(1)
-    expect(Buffer.from(readFileSync(deliveries[2]!.images![0]!))).toEqual(PNG_B)
-    expect(deliveries[2]!.asker?.text).toBe('inspect this screenshot')
-    const ownQuoted = deliveries[2]!.asker?.context[0]
-    expect(ownQuoted).toMatchObject({ kind: 'quoted', name: 'Mira' })
-    expect(ownQuoted && 'text' in ownQuoted ? ownQuoted.text : '').toContain(
-      `saved at ${deliveries[2]!.images![0]!}`
-    )
+    await pushQuote(srv, 'om_ask_no_chat', 'om_no_chat', GROUP, 'ou_owner_mira')
+    await vi.waitFor(() => expect(deliveries).toHaveLength(4))
+    for (const { asker } of deliveries.slice(2)) {
+      expect(asker?.context).toEqual([])
+      expect(asker?.note).toContain("Couldn't read the quoted message.")
+    }
+    expect(srv.resourceRequests).toHaveLength(downloads)
   })
 
   it('keeps a photo ahead of the text sent after it without holding up other chats', async () => {
