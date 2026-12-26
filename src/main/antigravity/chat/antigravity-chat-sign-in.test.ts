@@ -2,10 +2,12 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  antigravitySignInHoldsNativeLogin,
   completeAntigravityChatSignIn,
   readAntigravityChatSignInStatus,
   startAntigravityChatSignIn
 } from './antigravity-chat-sign-in'
+import { waitAntigravityChatSignIn } from './antigravity-chat-sign-in-wait'
 
 const agy = vi.hoisted((): { spawned: unknown; queue: unknown[]; args: string[][] } => ({
   spawned: undefined,
@@ -67,4 +69,46 @@ it('delivers the Google verification URL only to the client that started the sig
     verificationRequired: true
   })
   expect(otherClient?.verificationUrl).toBeUndefined()
+})
+
+it('lets only the starting client wait, and answers signedIn once the added account is saved', async () => {
+  await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+  const owner = 'cli-owner'
+  const saved = Promise.withResolvers<void>()
+  const signedIn = vi.fn(() => saved.promise)
+  const proc = fakeAgy()
+  agy.queue = [proc]
+  agy.args = []
+  const { flowId } = startAntigravityChatSignIn(
+    { agy: async () => ({ command: 'agy', env: {} }), signedIn },
+    owner,
+    'changeAccount'
+  )
+  await expect(waitAntigravityChatSignIn('other-client', flowId, 0)).rejects.toThrow(
+    'no longer active'
+  )
+
+  const linked = waitAntigravityChatSignIn(
+    owner,
+    flowId,
+    readAntigravityChatSignInStatus(owner).revision
+  )
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  proc.stdout.write(`Open this link in a browser to log in with Google:\n${LINK}\n`)
+  expect((await linked).flow).toMatchObject({ flowId, phase: 'waiting', url: LINK })
+
+  await completeAntigravityChatSignIn(owner, flowId, '4/0AeanS0secretCode12345')
+  const order: string[] = []
+  const finished = waitAntigravityChatSignIn(
+    owner,
+    flowId,
+    readAntigravityChatSignInStatus(owner).revision
+  )
+  void finished.then(() => order.push('answered'))
+  proc.emit('close', 0, null)
+  await vi.waitFor(() => expect(signedIn).toHaveBeenCalled())
+  order.push('saved')
+  saved.resolve()
+  expect((await finished).flow?.phase).toBe('signedIn')
+  expect(order).toEqual(['saved', 'answered'])
 })

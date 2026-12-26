@@ -10,6 +10,9 @@ export const ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY =
   'accounts.antigravity-chat-sign-in.v1' as const
 export const ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY =
   'accounts.antigravity-chat-sign-in-intent.v1' as const
+// Why separate: `orca account add --agent antigravity` long-polls the sign-in that older hosts only stream.
+export const ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY =
+  'accounts.antigravity-chat-sign-in-wait.v1' as const
 export const ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY =
   'accounts.antigravity-chat-auth-config.v1' as const
 // Why separate: older hosts reject the Gemini API key and Agent Platform account types.
@@ -46,6 +49,7 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_DETECT_RUNTIME_CAPABILITY,
   ANTIGRAVITY_LOGIN_CHANGES_RUNTIME_CAPABILITY,
