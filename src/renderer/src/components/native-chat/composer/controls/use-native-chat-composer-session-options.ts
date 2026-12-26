@@ -10,7 +10,7 @@ import type {
   SessionOptionSetResult,
   SessionOptionsSurface
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
-import { createNativeChatTurnNotedOptionPicksHook } from '../../../../../../shared/native-chat/input/session-options/use-native-chat-turn-noted-option-picks'
+import { createNativeChatTurnNotedOptionPicksHook } from '#shared/native-chat/input/session-options/use-native-chat-turn-noted-option-picks'
 
 const useNativeChatTurnNotedOptionPicks = createNativeChatTurnNotedOptionPicksHook({
   useCallback,

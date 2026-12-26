@@ -24,7 +24,7 @@ import {
   dropNativeChatTurnHeldOptionPicks,
   holdNativeChatOptionPicksDuringTurns,
   type NativeChatTurnHeldOptionSurface
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-turn-held-option-surface'
+} from '#shared/native-chat/input/session-options/native-chat-turn-held-option-surface'
 import { toastSessionOptionUpdateFailure } from '../controls/native-chat-session-option-surface-call'
 import type { NativeChatSessionOptionDispatchCommand } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
 import {
