@@ -84,6 +84,8 @@ it('finds an edited post by its new words only', () => {
   editGroupPost(groups, 'release', OWNER, 'release', 'ÉTAPE deux')
   expect(found('étape')).toEqual(['release'])
   expect(found('ÉTAPE')).toEqual(['release'])
+  editGroupPost(groups, 'release', OWNER, 'release', `${'İ'.repeat(200)} (needle)`)
+  expect(searchGroupPosts(groups, 'release', '(needle)')[0]?.text).toContain('(needle)')
   editGroupPost(groups, 'release', OWNER, 'release', '\u212aelvin')
   expect(found('KELVIN')).toEqual(['release'])
 })

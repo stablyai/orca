@@ -15,6 +15,7 @@ import {
   BotGroupUnschedule,
   BotGroupView
 } from '#shared/bots/groups/bot-group-room-marks'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { BotGroupRuntime } from '../../../../../bots/groups/bot-group-runtime'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
@@ -200,7 +201,10 @@ export const BOT_GROUP_ROOM_METHODS = [
     handler: async (params, context) => {
       const { groups, actor, groupId } = await roomCaller(params, context)
       const { editGroupPost } = await loadPosts()
-      editGroupPost(groups, groupId, actor, params.postId, params.text)
+      // A send holds the queue from reading the edits to storing its post, so none falls in between.
+      await runKeyedSerializedOperation(groups.queues, groupId, async () =>
+        editGroupPost(groups, groupId, actor, params.postId, params.text)
+      )
       return { ok: true }
     }
   }),

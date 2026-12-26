@@ -245,7 +245,8 @@ export function searchGroupPosts(
 }
 
 function snippetAround(text: string, word: string): string {
-  const found = text.toLowerCase().indexOf(word.toLowerCase())
+  // Not by a lower-cased copy, whose offsets can differ.
+  const found = text.search(new RegExp(word.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'iu'))
   const from = found > SNIPPET / 2 ? found - SNIPPET / 2 : 0
   const cut = sliceAtCodeUnitLimit(text.slice(from), SNIPPET)
   return `${from > 0 ? '…' : ''}${cut}${from + cut.length < text.length ? '…' : ''}`

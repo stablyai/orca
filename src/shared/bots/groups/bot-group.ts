@@ -229,7 +229,7 @@ export function botGroupContext(
     ...remoteAnswerLines(message, remoteKey)
   ])
   const readAt = messages[seen]?.createdAt ?? Infinity
-  const editedSince = (postId: string) => (editedAt?.get(postId) ?? 0) > readAt
+  const editedSince = (postId: string) => (editedAt?.get(postId) ?? 0) >= readAt
   const corrected = messages.slice(0, seen + 1).flatMap((message, index) => [
     ...(editedSince(message.id) &&
     !(local && message.author.kind === 'bot' && message.author.id === local.botId)
