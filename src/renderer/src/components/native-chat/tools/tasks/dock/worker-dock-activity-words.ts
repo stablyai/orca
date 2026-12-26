@@ -1,9 +1,14 @@
+import { AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 
 // `cd <dir> &&` and `NAME=value;` before the command a shell tool actually runs. Quoting or
 // substitution it can't read plainly never matches, so that command stays as written.
-const SHELL_SETUP =
-  /^(?:(?:cd\s+(?:"[^"\\`$]*"|'[^']*'|[^\s;&|"'`(){}$\\]+)|[A-Za-z_]\w*=(?:"[^"\\`$]*"|'[^']*'|[^\s;&|"'`(){}$\\]*))\s*(?:&&|;)\s*)+/
+const QUOTED = /"(?:[^"\\`$]|\\[^"\\`$])*"|'[^']*'/.source
+// A backslash before a name is a Windows separator; before anything else it may be an escape.
+const BARE = /(?:[^\s;&|<>"'`(){}$\\]|\\[\w.-])/.source
+const SHELL_SETUP = new RegExp(
+  `^(?:(?:cd\\s+(?:${QUOTED}|${BARE}+)|[A-Za-z_]\\w*=(?:${QUOTED}|${BARE}*))\\s*(?:&&|;)\\s*)+`
+)
 // Tools whose input is one file; a search tool's can be a pattern that only looks like a path.
 const FILE_TOOL = /^(?:read|write|edit|multi_?edit|notebook_?edit)(?:_?file)?$/i
 const POSIX_PATH = /^\//
@@ -28,7 +33,8 @@ export function workerDockActivityInput(
     // A command that is only setup stays as written.
     return line.replace(SHELL_SETUP, '') || line
   }
-  if (!FILE_TOOL.test(toolName ?? '')) {
+  // A path cut at the host's limit has lost its end, so its start is all it can say.
+  if (!FILE_TOOL.test(toolName ?? '') || line.length >= AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH) {
     return line
   }
   return WINDOWS_PATH.test(line)

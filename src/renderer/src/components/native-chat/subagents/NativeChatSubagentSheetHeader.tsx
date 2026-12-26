@@ -95,7 +95,7 @@ export function NativeChatSubagentSheetHeader({
         </TooltipContent>
       </Tooltip>
       {state ? <NativeChatSubagentStatusIcon state={state} still /> : null}
-      <div className="flex min-w-20 flex-1">
+      <div className="flex min-w-10 flex-1">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="inlineChip" className="min-w-0 shrink">
@@ -171,13 +171,14 @@ export function NativeChatSubagentSheetHeader({
           </span>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1">
         {controls.stop}
         <Button
           {...{ [NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE]: '' }}
           type="button"
           variant="ghost-muted"
           size="icon-xs"
+          className="shrink-0"
           aria-label={t('components.native-chat.subagents.close', 'Close')}
           onClick={() => onOpen(null)}
         >
