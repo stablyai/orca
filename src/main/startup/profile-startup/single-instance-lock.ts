@@ -1,4 +1,5 @@
 import type { App } from 'electron'
+import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { argvRequestsServeMode } from '../serve-launch/serve-mode-argv'
 import {
   writeStartupDiagnosticLine,
@@ -17,15 +18,28 @@ export function shouldActivateDesktopForSecondInstance(argv: readonly string[] =
   return !argvRequestsServeMode(argv)
 }
 
+export type SecondInstanceLaunchKind = 'user' | 'background'
+
+/** Undefined for a build that sends no launch kind. */
+function secondInstanceLaunchKind(data: unknown): SecondInstanceLaunchKind | undefined {
+  const kind =
+    typeof data === 'object' && data && 'launchKind' in data ? data.launchKind : undefined
+  return kind === 'user' || kind === 'background' ? kind : undefined
+}
+
 /** Duplicate mains clobber runtime/hook discovery files and leave stale_bootstrap after exit. Acquire after userData overrides so dev/packaged instances lock distinct profile namespaces. */
 export function acquireSingleInstanceLock(
   app: App,
-  onSecondInstance: (argv: readonly string[]) => void
+  onSecondInstance: (argv: readonly string[], launchKind?: SecondInstanceLaunchKind) => void
 ): boolean {
-  if (!app.requestSingleInstanceLock()) {
+  // Electron forwards this data and the arguments, never the new process's environment.
+  const launchKind: SecondInstanceLaunchKind = isBackgroundLaunch() ? 'background' : 'user'
+  if (!app.requestSingleInstanceLock({ launchKind })) {
     return false
   }
-  app.on('second-instance', (_event, argv) => onSecondInstance(argv))
+  app.on('second-instance', (_event, argv, _workingDirectory, data) =>
+    onSecondInstance(argv, secondInstanceLaunchKind(data))
+  )
   return true
 }
 
