@@ -194,7 +194,7 @@ async function keepInBackground(host: StructuredAgentSessionHost, sessionId: str
     return
   }
   const reopened = new Error('Chat tab reopened')
-  const write = host
+  const write = host.tabs
     .setSessionTabVisibility(sessionId, false, undefined, {
       background: true,
       check: () => {
