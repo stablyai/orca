@@ -94,7 +94,8 @@ if (useStableElectronName) {
 }
 // Why: --help/--version exit immediately; binding probe sockets or printing instance lines is noise.
 const isHelpOrVersion = forwardedRaw.some((a) => a === '--help' || a === '-h' || a === '--version')
-if (!isHelpOrVersion) {
+// Only help exits early: `electron-vite dev --version` still launches Electron.
+if (!forwardedRaw.some((a) => a === '--help' || a === '-h')) {
   assertMacGuiLaunchAllowed()
 }
 dropInheritedDevInstanceEnv(process.env, repoRoot, { mode: requestedProfileMode })
