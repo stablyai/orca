@@ -21,7 +21,8 @@ export type BranchLookupOptions = HostedReviewExecutionOptions & {
 
 const COMMITS_PAGE_LIMIT = 50
 const COMMITS_MAX_PAGES = 10
-const staleMergedReviewMemos = createStaleMergedReviewMemos()
+// A fetch can make an unproven rebase provable without changing its memo key.
+const staleMergedReviewMemos = createStaleMergedReviewMemos(5 * 60_000)
 
 type RawCommit = { sha?: string | null; parents?: { sha?: string | null }[] | null }
 

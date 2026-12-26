@@ -16,7 +16,7 @@ type StaleMergedReviewMemos = {
   rebaseProof: MergedReviewMembershipMemo<boolean>
 }
 
-export function createStaleMergedReviewMemos(): StaleMergedReviewMemos {
+export function createStaleMergedReviewMemos(unprovenRebaseTtlMs: number): StaleMergedReviewMemos {
   return {
     commits: new MergedReviewMembershipMemo<MergedReviewCommits>({
       ...COMMIT_ID_SET_RETENTION,
@@ -27,8 +27,7 @@ export function createStaleMergedReviewMemos(): StaleMergedReviewMemos {
     rebaseProof: new MergedReviewMembershipMemo<boolean>({
       weight: () => 1,
       maxWeight: 200,
-      // A fetch can make an unproven rebase provable without changing this key.
-      ttl: (proven) => (proven ? 6 * 60 * 60_000 : 5 * 60_000)
+      ttl: (proven) => (proven ? 6 * 60 * 60_000 : unprovenRebaseTtlMs)
     })
   }
 }

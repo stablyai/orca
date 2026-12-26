@@ -41,7 +41,7 @@ export type AzureDevOpsBranchLookupOptions = HostedReviewExecutionOptions & {
   userRefresh?: boolean
 }
 
-const staleMergedReviewMemos = createStaleMergedReviewMemos()
+const staleMergedReviewMemos = createStaleMergedReviewMemos(6 * 60 * 60_000)
 const COMMITS_PAGE_SIZE = 500
 const COMMITS_MAX_PAGES = 10
 type RawCommit = { commitId?: string | null }
