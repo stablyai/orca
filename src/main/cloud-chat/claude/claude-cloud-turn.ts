@@ -26,6 +26,11 @@ const MAX_MISSES = 5
 const UNREAD_AFTER_MS = 90_000
 /** How long a session must stay idle to be done with a message it got while it was still busy. */
 const IDLE_MS = 20_000
+/**
+ * How long Stop lets a running start or send finish. A start that is cut off loses the session's id,
+ * and the next message would then begin a second session that knows nothing of the first.
+ */
+const STOP_GRACE_MS = 10_000
 const MATCHED_CHARS = 60
 /** Linux takes no longer single argument than 128 KB, and a session starts on one. */
 const MAX_GOAL_BYTES = 120_000
@@ -68,15 +73,37 @@ class ClaudeCloudTurn {
   ) {}
 
   async run(): Promise<CloudChatTurnEnd> {
-    const { threadId, text } = this.input
+    let sessionId = this.input.threadId
+    try {
+      sessionId = await this.deliver(sessionId)
+    } catch (error) {
+      if (!this.signal.aborted) {
+        throw error
+      }
+      if (!sessionId) {
+        this.say(
+          'Orca stopped before Claude named a cloud session. It may have started anyway, so look on claude.ai/code.'
+        )
+        return 'stopped'
+      }
+    }
+    return this.follow(sessionId)
+  }
+
+  private async deliver(threadId: string | null): Promise<string> {
+    const { text } = this.input
+    const cutOff = new AbortController()
+    this.signal.addEventListener('abort', () => setTimeout(() => cutOff.abort(), STOP_GRACE_MS), {
+      once: true
+    })
     if (threadId) {
-      await sendToClaudeCloudSession(this.program, threadId, text)
-      return this.follow(threadId)
+      await sendToClaudeCloudSession(this.program, threadId, text, cutOff.signal)
+      return threadId
     }
     checkGoal(text)
-    const sessionId = await startClaudeCloudSession(this.program, text)
+    const sessionId = await startClaudeCloudSession(this.program, text, cutOff.signal)
     this.input.onThread(sessionId)
-    return this.follow(sessionId)
+    return sessionId
   }
 
   private async follow(sessionId: string): Promise<CloudChatTurnEnd> {

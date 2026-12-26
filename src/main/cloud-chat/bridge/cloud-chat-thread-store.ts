@@ -8,6 +8,8 @@ export type CloudChatThread = {
   readTo: string | null
   /** Set from each message until its turn is seen to end. */
   unsettled: boolean
+  /** A first message stopped before the vendor named its conversation; the next one brings it along. */
+  stoppedStart: string | null
 }
 
 /**
@@ -35,12 +37,14 @@ export class CloudChatThreadStore {
     const {
       threadId,
       readTo,
-      unsettled
-    }: { threadId?: unknown; readTo?: unknown; unsettled?: unknown } = Object(saved)
+      unsettled,
+      stoppedStart
+    }: { [Key in keyof CloudChatThread]?: unknown } = Object(saved)
     return {
       threadId: typeof threadId === 'string' ? threadId : null,
       readTo: typeof readTo === 'string' ? readTo : null,
-      unsettled: unsettled === true
+      unsettled: unsettled === true,
+      stoppedStart: typeof stoppedStart === 'string' ? stoppedStart : null
     }
   }
 

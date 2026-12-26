@@ -23,7 +23,8 @@ function confirms(stdout: string, sessionId: string): boolean {
 export async function sendToClaudeCloudSession(
   program: ClaudeCloudProgram & { cwd: string },
   sessionId: string,
-  text: string
+  text: string,
+  signal: AbortSignal
 ): Promise<void> {
   const result = await runProcess({
     program: program.command,
@@ -32,7 +33,8 @@ export async function sendToClaudeCloudSession(
     env: program.env,
     // Through stdin, so the message needs no quoting and stays out of process listings.
     input: text,
-    timeoutMs: SEND_TIMEOUT_MS
+    timeoutMs: SEND_TIMEOUT_MS,
+    signal
   })
   if (confirms(result.stdout, sessionId)) {
     return

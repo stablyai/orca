@@ -10,7 +10,12 @@ const METHOD_NOT_FOUND = -32601
 const INTERNAL_ERROR = -32603
 const AUTH_REQUIRED = -32000
 
-const NEW_THREAD: Readonly<CloudChatThread> = { threadId: null, readTo: null, unsettled: false }
+const NEW_THREAD: Readonly<CloudChatThread> = {
+  threadId: null,
+  readTo: null,
+  unsettled: false,
+  stoppedStart: null
+}
 
 class RequestError extends Error {
   constructor(
@@ -149,8 +154,8 @@ export class CloudChatAcpServer {
     if (this.turn) {
       throw new RequestError(INVALID_PARAMS, 'A turn is already running')
     }
-    const text = promptText(params.prompt)
-    if (!text.trim()) {
+    const message = promptText(params.prompt)
+    if (!message.trim()) {
       throw new RequestError(INVALID_PARAMS, 'The message has no text')
     }
     const turnId = randomUUID()
@@ -165,19 +170,22 @@ export class CloudChatAcpServer {
       Object.assign(thread, change)
       this.deps.threads.write(sessionId, thread)
     }
-    const before = { ...thread }
+    const { threadId, readTo, unsettled, stoppedStart } = thread
+    const text = stoppedStart ? `${stoppedStart}\n\n${message}` : message
     save({ unsettled: true })
     const turn = this.deps.startTurn({
-      ...before,
+      threadId,
+      readTo,
+      unsettled,
       text,
-      onThread: (threadId) => save({ threadId }),
-      onRead: (readTo) => save({ readTo }),
+      onThread: (started) => save({ threadId: started, stoppedStart: null }),
+      onRead: (reached) => save({ readTo: reached }),
       // The vendor numbers messages and tools per turn.
-      onMessage: (message) =>
+      onMessage: (reply) =>
         update({
           sessionUpdate: 'agent_message_chunk',
-          messageId: `${turnId}:${message.id}`,
-          content: { type: 'text', text: message.text }
+          messageId: `${turnId}:${reply.id}`,
+          content: { type: 'text', text: reply.text }
         }),
       onTool: ({ id, title, kind, input }) =>
         update({
@@ -189,7 +197,15 @@ export class CloudChatAcpServer {
           rawInput: input
         })
     })
-    this.turn = turn
+    this.turn = {
+      ended: turn.ended,
+      stop: () => {
+        if (!thread.threadId) {
+          save({ stoppedStart: text })
+        }
+        turn.stop()
+      }
+    }
     try {
       const end = await turn.ended
       if (end === 'completed') {

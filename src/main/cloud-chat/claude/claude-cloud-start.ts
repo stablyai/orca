@@ -62,7 +62,8 @@ function lastWords(output: string): string {
  */
 export async function startClaudeCloudSession(
   program: ClaudeCloudProgram & { cwd: string },
-  goal: string
+  goal: string,
+  signal: AbortSignal
 ): Promise<string> {
   const terminal = spawnTerminal(
     program.command,
@@ -97,6 +98,7 @@ export async function startClaudeCloudSession(
         ),
       START_TIMEOUT_MS
     )
+    signal.addEventListener('abort', () => fail('This start was stopped.'), { once: true })
     terminal.onData((chunk) => {
       output = (output + chunk).slice(-OUTPUT_TAIL_CHARS)
       const screen = readClaudeCloudStartScreen(output)
