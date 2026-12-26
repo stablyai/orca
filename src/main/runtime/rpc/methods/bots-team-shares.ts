@@ -60,6 +60,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     name: 'bots.teamShares.add',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesAdd,
     // added: the invites made now, each emailed before the answer; emails already on the list are kept.
     handler: async ({ botId, emails }, context) => {
@@ -87,6 +88,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     name: 'bots.teamShares.resend',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesResend,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
@@ -115,6 +117,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     name: 'bots.teamShares.remove',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesRemove,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)

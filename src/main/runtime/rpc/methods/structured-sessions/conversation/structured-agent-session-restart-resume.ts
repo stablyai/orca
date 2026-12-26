@@ -28,6 +28,8 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     name: 'agentSession.restartResumable',
     permission: 'workspace',
     share: 'not-shared',
+    // History's interrupted-chats banner and its Resume all; phones gate on agent-session.restart-resume.phone.v1.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RestartResumableParams,
     handler: async (_params, ctx) => {
       await ensureStructuredHostInstalled(ctx)
@@ -45,6 +47,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     name: 'agentSession.restartResumableDismiss',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RestartResumableParams,
     handler: async (params, ctx) => {
       await ensureStructuredHostInstalled(ctx)
@@ -68,6 +71,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     name: 'agentSession.restartContinue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RestartResumeParams,
     handler: async (params, ctx) => {
       await ensureStructuredHostInstalled(ctx)
@@ -86,6 +90,8 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     name: 'agentSession.restartLaunchSettled',
     permission: 'workspace',
     share: 'not-shared',
+    // A paired window waits on the host's own launch continuation before offering the rest.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RestartLaunchSettledParams,
     handler: async (params, ctx) => {
       const launch = ctx.runtime.structuredAgentSessionLaunchContinuation
@@ -131,6 +137,8 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     name: 'agentSession.continueInterrupted',
     permission: 'workspace',
     share: 'not-shared',
+    // Continue a turn Orca's own stop cut off; phones gate on agent-session.continue-interrupted.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ContinueInterruptedParams,
     handler: async (params, ctx) => {
       await ensureStructuredHostInstalled(ctx)
@@ -143,6 +151,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     name: 'agentSession.restartResume',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RestartResumeParams,
     handler: async (_params, ctx) => {
       await ensureStructuredHostInstalled(ctx)

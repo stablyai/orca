@@ -53,6 +53,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
     access: { kind: 'writes', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: async (params, { runtime, orchestrationMutation }): Promise<WorkerReleaseReceipt> => {
       const db = runtime.getOrchestrationDb()
@@ -179,6 +180,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
     access: { kind: 'writes', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerRetainParams,
     handler: async (params, { runtime, orchestrationMutation }): Promise<WorkerReleaseReceipt> => {
       const db = runtime.getOrchestrationDb()

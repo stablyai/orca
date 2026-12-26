@@ -41,6 +41,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.state',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: null,
     handler: (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
       larkRpc.readState(
@@ -53,6 +54,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.startQr',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotLarkStartQr,
     handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
@@ -64,6 +66,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.pollQr',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotLarkQrSession,
     handler: ({ sessionId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> =>
       larkRpc.withSetupHost(ctx, (host, recovery) =>
@@ -74,6 +77,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.cancelQr',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotLarkQrSession,
     handler: ({ sessionId }, ctx): Promise<ConnectorLarkResult<undefined>> =>
       larkRpc.withSetupHost(ctx, async () => {
@@ -85,6 +89,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.connectManual',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotLarkConnectManual,
     handler: (params, ctx): Promise<ConnectorLarkResult<ConnectorLarkManualConnectResult>> =>
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
@@ -154,6 +159,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.completePairing',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotLarkAppId,
     handler: (
       { appId },
@@ -182,6 +188,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.checkApproval',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkCheckApprovalResult>> =>
       larkRpc.withHost(ctx, async (host) => {
@@ -231,6 +238,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.people',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>
       larkRpc.withHost(ctx, async (host) =>
@@ -241,6 +249,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.hearsApps',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkHearsAppsResult>> =>
       larkRpc.withHost(ctx, async (host) => {
@@ -252,6 +261,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.disconnect',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotLarkDisconnect,
     handler: ({ botId, appId }, ctx): Promise<ConnectorLarkResult<undefined>> =>
       larkRpc.withHost(ctx, async (host) => {
@@ -278,6 +288,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.exportDiagnostics',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkDiagnosticsResult>> =>
       larkRpc.withHost(ctx, async (host) => {

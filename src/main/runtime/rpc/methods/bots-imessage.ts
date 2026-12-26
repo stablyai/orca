@@ -5,6 +5,7 @@ export const BOT_IMESSAGE_SETUP = defineMethod({
   name: 'bots.imessage.setup',
   permission: 'accounts-admin',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: 'accountWide' },
   params: BotIMessageSetup,
   handler: async (action, ctx) => {
     const host = ctx.runtime.imessageHost

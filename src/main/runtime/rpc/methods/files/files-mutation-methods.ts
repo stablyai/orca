@@ -42,6 +42,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.formatText',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FileFormatText,
     handler: async (params, { runtime }) =>
       runtime.formatFileExplorerText(
@@ -55,6 +56,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.write',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FileWrite,
     handler: async (params, { runtime, callerScope }) => {
       const [generation, targetId, hostId] = sshMutationArguments(params)
@@ -74,6 +76,12 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.writeIfUnchanged',
     permission: 'workspace',
     share: 'not-shared',
+    // Phone edits of workspace files; the host's disk precondition refuses a save over a newer desktop change.
+    callers: {
+      phone: 'execution-host',
+      phoneTaskFiles: true,
+      teammate: { class: 'scoped', hostWindow: 'none' }
+    },
     params: FileWriteIfUnchanged,
     handler: async (params, { runtime, callerScope }) =>
       runtime.writeFileExplorerFile(
@@ -91,6 +99,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.writeBase64',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FileWriteBase64,
     handler: async (params, { runtime }) =>
       runtime.writeFileExplorerFileBase64(
@@ -104,6 +113,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.writeBase64Chunk',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FileWriteBase64Chunk,
     handler: async (params, { runtime }) => {
       const [generation, targetId, hostId] = sshMutationArguments(params)
@@ -123,6 +133,11 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.createFile',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      phoneTaskFiles: true,
+      teammate: { class: 'scoped', hostWindow: 'none' }
+    },
     params: FileMutationOpen,
     handler: async (params, { runtime }) =>
       runtime.createFileExplorerFile(
@@ -135,6 +150,11 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.createDir',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      phoneTaskFiles: true,
+      teammate: { class: 'scoped', hostWindow: 'none' }
+    },
     params: FileMutationOpen,
     handler: async (params, { runtime }) =>
       runtime.createFileExplorerDir(
@@ -147,6 +167,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.createDirNoClobber',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FileMutationOpen,
     handler: async (params, { runtime }) =>
       runtime.createFileExplorerDirNoClobber(
@@ -159,6 +180,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.commitUpload',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FileCommitUpload,
     handler: async (params, { runtime }) =>
       runtime.commitFileExplorerUpload(
@@ -172,6 +194,7 @@ export const FILE_MUTATION_METHODS = [
     name: FILE_REPLACE_WITH_UPLOAD_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FileReplaceWithUpload,
     handler: async (params, { runtime }) =>
       runtime.replaceFileExplorerFileWithUpload(
@@ -186,6 +209,11 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.rename',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      phoneTaskFiles: true,
+      teammate: { class: 'scoped', hostWindow: 'none' }
+    },
     params: FileRename,
     handler: async (params, { runtime }) =>
       runtime.renameFileExplorerPath(
@@ -199,6 +227,13 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.copy',
     permission: 'workspace',
     share: 'not-shared',
+    // The Files browser's New Folder, Rename, Duplicate and Delete on the workspace's host; no-clobber, and
+    // owner-fenced like files.createFile. Gated on files.mobile-explorer-mutations.v1. Delete is permanent.
+    callers: {
+      phone: 'execution-host',
+      phoneTaskFiles: true,
+      teammate: { class: 'scoped', hostWindow: 'none' }
+    },
     params: FileCopy,
     handler: async (params, { runtime }) =>
       runtime.copyFileExplorerPath(
@@ -212,6 +247,11 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      phoneTaskFiles: true,
+      teammate: { class: 'scoped', hostWindow: 'none' }
+    },
     params: FileDelete,
     handler: async (params, { runtime }) =>
       runtime.deleteFileExplorerPath(

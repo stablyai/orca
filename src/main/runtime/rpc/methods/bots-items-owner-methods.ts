@@ -50,6 +50,7 @@ const LIST = defineMethod({
   name: 'bots.items.owner.list',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotItemsOwnerList,
   handler: listOwnerItems
 })
@@ -61,6 +62,7 @@ const SHOW = defineMethod({
   name: 'bots.items.owner.show',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotItemsOwnerShow,
   handler: async (params, context) => {
     ownerActor(context)
@@ -115,6 +117,7 @@ const STATUS = defineMethod({
   name: 'bots.items.owner.status',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotItemsOwnerStatus,
   handler: async (params, context) => {
     const actor = ownerActor(context)
@@ -167,6 +170,7 @@ const SNOOZE = defineMethod({
   name: 'bots.items.owner.snooze',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotItemsOwnerSnooze,
   handler: async (params, context) => {
     const actor = ownerActor(context)
@@ -198,6 +202,7 @@ const OPENED = defineMethod({
   name: 'bots.items.owner.opened',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotItemsOwnerOpened,
   handler: async (params, context) => {
     ownerActor(context)
@@ -219,6 +224,7 @@ const MARK = defineMethod({
   name: 'bots.items.owner.mark',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotItemsOwnerMark,
   handler: async (params, context) => {
     ownerActor(context)
