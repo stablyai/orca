@@ -114,7 +114,11 @@ export class ClaudeRunningPaneMoves {
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
     const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
     const keep = settings?.activeClaudeManagedAccountIdsByRuntime?.hostPick?.keep
-    if (!movesHost || policy === 'keep' || (keep && manualAccountMovesEnabled('claude'))) {
+    if (
+      !movesHost ||
+      policy === 'keep' ||
+      (!change.runningSessions && keep && manualAccountMovesEnabled('claude'))
+    ) {
       return undefined
     }
     const keepsUnsentText = !onlyPtyIds

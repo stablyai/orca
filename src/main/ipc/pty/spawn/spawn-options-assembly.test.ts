@@ -112,6 +112,11 @@ describe('a team that blocks full access', () => {
 })
 
 it('keeps a saved Claude resume on the proven account across shell quoting and refuses a lost login before dispatch', async () => {
+  for (const key of Object.keys(process.env)) {
+    if (/^(ANTHROPIC_|CLAUDE_)/.test(key)) {
+      vi.stubEnv(key, undefined)
+    }
+  }
   const root = mkdtempSync(join(tmpdir(), 'orca kept & quoted-'))
   const accounts = createClaudeAccountRouting().install(root, () => {
     throw new Error('no chat')
@@ -142,7 +147,8 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     }
     const resume = async (
       shell: 'cmd' | 'powershell' | 'posix' = 'posix',
-      platform: NodeJS.Platform = 'linux'
+      platform: NodeJS.Platform = 'linux',
+      forkParentSessionId?: string
     ) => {
       const plan = buildAgentResumeStartupPlan({
         agent: 'claude',
@@ -161,6 +167,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
         rows: 24,
         launchAgent: 'claude',
         command: plan.launchCommand,
+        launchConfig: { ...plan.launchConfig, forkParentSessionId },
         env: plan.env,
         resumeProviderSession: providerSession,
         resumeOrigin: 'saved',
@@ -169,7 +176,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       await prepareRuntimePtySpawn(ctx)
       stubPlatform(platform)
       try {
-        return await assemble({
+        const result = await assemble({
           args: ctx.args,
           launchCommand: ctx.launchCommand,
           env: ctx.env,
@@ -177,6 +184,8 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
           shellOverride,
           gitBashAvailable: true
         })
+        result.applyTeamRules(result.spawnOptions)
+        return result
       } finally {
         stubPlatform(originalPlatform)
       }
@@ -192,18 +201,30 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       stubPlatform('win32')
       const child = createDaemonPtyEnvironment({ ...spawnOptions, sessionId: 'test' })
       stubPlatform(originalPlatform)
-      expect(child.CLAUDE_CONFIG_DIR).toBe(home)
+      expect(child.ORCA_CLAUDE_RESUME_HOME).toBe(home)
       expect(child.ORCA_CLAUDE_PROFILE_POINTER).toBe(router.pointerPath)
-      expect(child.ORCA_CLAUDE_RESUME_ID).toBe(id)
+      expect(spawnOptions.command).toContain('ORCA_CLAUDE_RESUME_HOME')
       if (shell === 'cmd') {
-        expect(spawnOptions.command).toContain('%ORCA_CLAUDE_AFTER_RESUME%')
-        expect(child.ORCA_CLAUDE_AFTER_RESUME).toBe(accounts.homeB.path)
+        expect(spawnOptions.command).toMatch(/^cmd.exe .*\/c /)
+      }
+      if (shell === 'powershell') {
+        expect(spawnOptions.command).toContain('finally')
       }
       expect(spawnOptions.command).not.toContain(home)
     }
     if (originalPlatform === 'linux') {
       const { spawnOptions } = await resume()
       checkProfile(root, spawnOptions, home, accounts.homeB.path)
+      const parent = id.replace('786', '781')
+      const fork = await resume('posix', 'linux', parent)
+      expect(fork.spawnOptions.command).toContain(parent)
+      checkProfile(root, fork.spawnOptions, home, accounts.homeB.path)
+      checkProfile(
+        root,
+        { ...spawnOptions, command: spawnOptions.command!.replace(id, parent) },
+        home,
+        accounts.homeB.path
+      )
     }
     await checkRows(providerSession, home, router.systemDefaultHome())
     const original = providerSession.transcriptPath
@@ -213,7 +234,9 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       'test',
       `${id}.jsonl`
     )
-    expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(router.systemDefaultHome())
+    if (originalPlatform === 'linux') {
+      checkProfile(root, (await resume()).spawnOptions, '', accounts.homeB.path)
+    }
     providerSession.transcriptPath = original
     const cold = async () => {
       const paneKey = 'tab:leaf'
@@ -249,17 +272,29 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       ctx.applyTeamRules(ctx.spawnOptions)
       return ctx.spawnOptions.env?.CLAUDE_CONFIG_DIR
     }
-    expect(await cold()).toBe(home)
+    await expect(cold()).rejects.toMatchObject({ reason: 'cannot_check' })
     const second = accounts.savedAccount('b')!
     second.signedOutAt = 2
     providerSession.transcriptPath = original.replace(home, accounts.homeB.path)
-    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_ID).toBeUndefined()
+    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBeUndefined()
     providerSession.transcriptPath = original
     delete second.signedOutAt
     const previous = second.managedAuthPath
     second.managedAuthPath = home
     expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
     second.managedAuthPath = previous
+    const prepare = router.prepareAccount.bind(router)
+    const midPick = vi.spyOn(router, 'prepareAccount').mockImplementationOnce(async (...args) => {
+      accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+        host: 'a',
+        wsl: {},
+        hostPick: { id: 'a', by: 'person', keep: true }
+      }
+      return prepare(...args)
+    })
+    expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(home)
+    midPick.mockRestore()
+    pick('person', true)
     const start = await resume()
     pick('automatic')
     start.applyTeamRules(start.spawnOptions)
@@ -273,12 +308,15 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     await expect(resume()).rejects.toMatchObject({ reason: 'signed_out' })
     delete saved.signedOutAt
     writeFileSync(claudeStateFile(home), 'invalid')
+    vi.stubEnv('ANTHROPIC_API_KEY', 'fixture')
+    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBeUndefined()
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined)
     await expect(resume()).rejects.toMatchObject({ reason: 'cannot_check' })
     writeFileSync(
       join(home, 'settings.json'),
       JSON.stringify({ env: { ANTHROPIC_API_KEY: 'test' } })
     )
-    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_ID).toBeUndefined()
+    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBeUndefined()
     rmSync(join(home, 'settings.json'))
     accounts.removeAccount('a')
     await expect(cold()).rejects.toMatchObject({ reason: 'removed' })

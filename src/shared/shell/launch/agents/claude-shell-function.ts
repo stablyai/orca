@@ -49,10 +49,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     fi
     case "$__orca_claude_pointer" in '~/'*) __orca_claude_pointer="\${HOME:-}/\${__orca_claude_pointer#??}" ;; esac
     __orca_claude_home="$(cat "$__orca_claude_pointer" 2>/dev/null || :)"
-    if [ -n "\${ORCA_CLAUDE_RESUME_HOME:-}" ] && [[ " $* " == *" --resume $ORCA_CLAUDE_RESUME_ID "* ]]; then
-      __orca_claude_home="$ORCA_CLAUDE_RESUME_HOME"
-      unset ORCA_CLAUDE_RESUME_HOME ORCA_CLAUDE_RESUME_ID
-    elif [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&
+    if [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&
       { [ -z "\${ORCA_CLAUDE_USER_CONFIG_DIR:-}" ] || [ "\${CLAUDE_CONFIG_DIR%/}" != "\${ORCA_CLAUDE_USER_CONFIG_DIR%/}" ]; }; then
       __orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR"
       if [ -n "$__orca_claude_plugins" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
@@ -116,11 +113,7 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     set -l profile (cat "$pointer" 2>/dev/null)
     set -l own (string trim -r -c / -- "$ORCA_CLAUDE_USER_CONFIG_DIR")
     set -l current (string trim -r -c / -- "$CLAUDE_CONFIG_DIR")
-    if test -n "$ORCA_CLAUDE_RESUME_HOME"; and contains -- --resume $argv; and contains -- "$ORCA_CLAUDE_RESUME_ID" $argv
-      set profile "$ORCA_CLAUDE_RESUME_HOME"
-      set -e ORCA_CLAUDE_RESUME_HOME
-      set -e ORCA_CLAUDE_RESUME_ID
-    else if test -n "$CLAUDE_CONFIG_DIR"; and test "$CLAUDE_CONFIG_DIR" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and begin; test -z "$own"; or test "$current" != "$own"; end
+    if test -n "$CLAUDE_CONFIG_DIR"; and test "$CLAUDE_CONFIG_DIR" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and begin; test -z "$own"; or test "$current" != "$own"; end
       set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR")
       test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command claude $argv
@@ -173,14 +166,9 @@ function Global:claude {
             $account = [IO.File]::ReadAllText($pointer).TrimEnd()
         }
         $own = ("$env:ORCA_CLAUDE_USER_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\')
-        $resume = $env:ORCA_CLAUDE_RESUME_HOME -and ($args -contains '--resume') -and ($args -contains $env:ORCA_CLAUDE_RESUME_ID)
-        if ($resume) {
-            $account = $env:ORCA_CLAUDE_RESUME_HOME
-            Remove-Item Env:ORCA_CLAUDE_RESUME_HOME, Env:ORCA_CLAUDE_RESUME_ID -ea 0
-        }
-        if (!$pointer -or (!$resume -and (
+        if (!$pointer -or (
             $env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
-            (!$own -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $own)))) {
+            (!$own -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $own))) {
         } elseif (!$account) {
             Remove-Item Env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -ea 0
             if ($env:CLAUDE_CONFIG_DIR -and $env:ORCA_CLAUDE_USER_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR = $env:ORCA_CLAUDE_USER_CONFIG_DIR }

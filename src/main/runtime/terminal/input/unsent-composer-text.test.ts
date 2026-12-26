@@ -1,3 +1,5 @@
+import * as routes from '../../agent-session/launch/structured-agent-account-route'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -138,7 +140,21 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
     }
   )
 
+  const guard = vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(true)
+  const host = panes.parts.usageLimits['paneMoves'].claude['host']
+  const settings = vi.spyOn(host, 'getSettings').mockReturnValue({
+    ...getDefaultSettings('/fixture'),
+    claudeAccountSwitchRunningSessions: 'restart',
+    activeClaudeManagedAccountIdsByRuntime: {
+      host: 'b',
+      wsl: {},
+      hostPick: { id: 'b', by: 'person', keep: true }
+    }
+  })
+  expect(await panes.moveRunningClaudePanes(A_TO_B)).toBeUndefined()
   await panes.moveRunningClaudePanes({ ...A_TO_B, runningSessions: 'restart' })
+  settings.mockRestore()
+  guard.mockRestore()
   // The plan read both prompts as empty, so one unreadable by now still moves as announced.
   const switched = [
     ['typed', false],

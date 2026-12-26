@@ -151,11 +151,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     : await resolveTerminalProjectEnv(input.store, args.worktreeId)
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell, {
-      ...process.env,
-      ...projectEnv,
-      ...env
-    }),
+    command: input.claudeAuth?.validateResume
+      ? resumeCommand
+      : await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell, {
+          ...process.env,
+          ...projectEnv,
+          ...env
+        }),
     env,
     shell,
     connectionId
@@ -278,15 +280,20 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   }
   const applyTeamRules = (options: PtySpawnOptions): void => {
     applyFullAccessRuleToSpawn(input, options, shell)
-    pinClaudeResume(options, input.claudeAuth)
   }
   applyTeamRules(spawnOptions)
-  if (shell === 'cmd' && spawnOptions.command && input.claudeAuth?.validateResume) {
-    spawnOptions.command += ' & set "CLAUDE_CONFIG_DIR=%ORCA_CLAUDE_AFTER_RESUME%"'
-  }
   if (spawnOptions.env !== env) {
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
-  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane, applyTeamRules }
+  return {
+    spawnOptions,
+    env,
+    launchCommand,
+    terminalMcp: mcp.pane,
+    applyTeamRules: (options) => {
+      applyTeamRules(options)
+      pinClaudeResume(options, input.claudeAuth, shell, settings?.terminalDefaultShell)
+    }
+  }
 }

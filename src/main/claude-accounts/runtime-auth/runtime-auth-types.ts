@@ -2,7 +2,7 @@ import type { ClaudeEnvPatch } from './environment'
 import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type ClaudeRuntimeAuthPreparation = {
-  validateResume?: () => ClaudeEnvPatch
+  validateResume?: () => string | null | undefined
   configDir: string
   runtime?: 'host' | 'wsl'
   wslDistro?: string | null

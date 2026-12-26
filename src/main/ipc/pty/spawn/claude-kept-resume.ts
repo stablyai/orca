@@ -1,9 +1,12 @@
+import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import { dirname } from 'node:path'
 import * as folders from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { nameLocalTypedLineShell } from '../../../runtime/terminal/launch/agent-launch-typed-line-shell'
 import * as sessions from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
 import * as profiles from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -97,18 +100,15 @@ async function prepareKept(
       return
     }
     const source = { terminalOwner }
-    const prepared = await chats.claudeChatSidecar(source, env).catch(() => {
+    const inherited = withoutInheritedClaudeConfigDir(process.env)
+    const prepared = await chats.claudeChatSidecar(source, { ...inherited, ...env }).catch(() => {
       throw new ClaudeResumeAccountError(chats.claudeChatAccount(source)?.reason ?? 'cannot_check')
     })
     if (!prepared) {
       return
     }
     const configDir = prepared.home
-    const envPatch = {
-      ...router.terminalEnv(),
-      CLAUDE_CONFIG_DIR: configDir,
-      [CLAUDE_INJECTED_CONFIG_DIR_ENV]: configDir
-    }
+    const envPatch = router.terminalEnv()
     return {
       configDir,
       provenance: terminalOwner === null ? 'system' : `profile:${terminalOwner}`,
@@ -116,17 +116,12 @@ async function prepareKept(
       validateResume: () => {
         const next = chats.claudeChatAccount(source)
         if (!next || next.selected) {
-          return router.terminalEnv()
+          return undefined
         }
         if (next.reason || next.home() !== configDir) {
           throw new ClaudeResumeAccountError(next.reason ?? 'cannot_check')
         }
-        return {
-          ...envPatch,
-          ORCA_CLAUDE_AFTER_RESUME: router.routedHome() ?? router.systemDefaultHome(),
-          ORCA_CLAUDE_RESUME_ID: session.id,
-          ORCA_CLAUDE_RESUME_HOME: configDir
-        }
+        return prepared.env.CLAUDE_CONFIG_DIR ?? null
       }
     }
   } catch (error) {
@@ -153,14 +148,7 @@ export async function prepareColdClaudeShell(ctx: PtySpawnOperationState, paneKe
   if (router && source?.agent === 'claude') {
     const auth = await prepareKept(runtime, router, source.providerSession, args.env)
     if (auth) {
-      if (/cmd(\.exe)?$/i.test(ctx.spawnOptions.shellOverride ?? '')) {
-        throw new ClaudeResumeAccountError('cannot_check')
-      }
-      const prior = ctx.applyTeamRules
-      ctx.applyTeamRules = (options) => {
-        prior?.(options)
-        pinClaudeResume(options, auth)
-      }
+      throw new ClaudeResumeAccountError('cannot_check')
     }
   }
 }
@@ -193,18 +181,56 @@ export async function prepareClaudeTerminal(ctx: State) {
       : null
 }
 
-export function pinClaudeResume(options: PtySpawnOptions, auth: State['claudeAuth']) {
-  if (!auth?.validateResume) {
+export function pinClaudeResume(
+  options: PtySpawnOptions,
+  auth: State['claudeAuth'],
+  shell: AgentStartupShell,
+  defaultShellSetting?: string
+) {
+  if (!auth?.validateResume || options.launchAgent !== 'claude') {
     return
   }
+  const home = auth.validateResume()
   const env = (options.env ??= {})
-  delete env.CLAUDE_CONFIG_DIR
-  delete env[CLAUDE_INJECTED_CONFIG_DIR_ENV]
-  delete env.ORCA_CLAUDE_RESUME_HOME
-  delete env.ORCA_CLAUDE_RESUME_ID
-  Object.assign(env, auth.validateResume())
-  if (env.ORCA_CLAUDE_RESUME_HOME) {
-    delete env.CLAUDE_CODE_OAUTH_TOKEN
-    options.envToDelete = [...new Set([...(options.envToDelete ?? []), 'CLAUDE_CODE_OAUTH_TOKEN'])]
+  if (home === undefined) {
+    return
+  }
+  const command = env[sequence] || options.command
+  if (!command) {
+    throw new ClaudeResumeAccountError('cannot_check')
+  }
+  env.ORCA_CLAUDE_RESUME_HOME = home ?? ''
+  const remove = 'ORCA_CLAUDE_PROFILE_POINTER ORCA_CLAUDE_INJECTED_CONFIG_DIR'
+  let line: string
+  if (shell === 'cmd') {
+    const setHome = home
+      ? 'set "CLAUDE_CODE_OAUTH_TOKEN=" & set "CLAUDE_CONFIG_DIR=!ORCA_CLAUDE_RESUME_HOME!"'
+      : 'set "CLAUDE_CONFIG_DIR="'
+    line = `cmd.exe /d /v:on /s /c "${setHome} & ${command}"`
+  } else if (shell === 'powershell') {
+    const token = home ? '$env:CLAUDE_CODE_OAUTH_TOKEN=$null;' : ''
+    line = `& { $names='CLAUDE_CONFIG_DIR','CLAUDE_CODE_OAUTH_TOKEN','ORCA_CLAUDE_PROFILE_POINTER','ORCA_CLAUDE_INJECTED_CONFIG_DIR'; $old=@{}; foreach($n in $names){$old[$n]=[Environment]::GetEnvironmentVariable($n)}; try { $env:ORCA_CLAUDE_PROFILE_POINTER=$null; $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR=$null; ${token} $env:CLAUDE_CONFIG_DIR=${home ? '$env:ORCA_CLAUDE_RESUME_HOME' : '$null'}; ${command} } finally { foreach($n in $names){[Environment]::SetEnvironmentVariable($n,$old[$n])} } }`
+  } else {
+    const name = nameLocalTypedLineShell({
+      isRemote: false,
+      shellOverride: options.shellOverride,
+      defaultShellSetting
+    })
+    if (name === 'fish') {
+      const setup = home
+        ? 'set -lx ORCA_CLAUDE_PROFILE_POINTER ""; set -lx CLAUDE_CONFIG_DIR "$ORCA_CLAUDE_RESUME_HOME"; set -lx CLAUDE_CODE_OAUTH_TOKEN'
+        : 'set -lx ORCA_CLAUDE_PROFILE_POINTER /dev/null; set -lx CLAUDE_CONFIG_DIR ""; set -lx ORCA_CLAUDE_USER_CONFIG_DIR ""'
+      line = `begin; ${setup}; ${command}; end`
+    } else {
+      const setup = home
+        ? 'unset CLAUDE_CODE_OAUTH_TOKEN; export CLAUDE_CONFIG_DIR="$ORCA_CLAUDE_RESUME_HOME"'
+        : 'unset CLAUDE_CONFIG_DIR'
+      line = `(unset ${remove}; ${setup}; ${command})`
+    }
+  }
+  if (env[sequence]) {
+    env[sequence] = line
+  } else {
+    options.command = line
   }
 }

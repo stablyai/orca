@@ -16,7 +16,7 @@ export function checkProfile(root: string, options: PtySpawnOptions, a: string, 
   writeFileSync(rc, getDaemonBashShellReadyRcfileContent())
   writeFileSync(
     join(root, 'claude'),
-    '#!/bin/bash\necho "account=$CLAUDE_CONFIG_DIR token=$CLAUDE_CODE_OAUTH_TOKEN"\n',
+    '#!/bin/bash\necho "account=${CLAUDE_CONFIG_DIR-unset} token=$CLAUDE_CODE_OAUTH_TOKEN"\n',
     { mode: 0o755 }
   )
   writeFileSync(
@@ -35,7 +35,7 @@ export function checkProfile(root: string, options: PtySpawnOptions, a: string, 
     }
   })
   expect(output.split('\n').filter((s) => s.includes('account='))).toEqual([
-    `account=${a} token=`,
+    a ? `account=${a} token=` : 'account=unset token=from-profile',
     `account=${b} token=`
   ])
 }
@@ -108,6 +108,12 @@ export async function checkRows(
   restartedClaudePanes.set('p', { session: { ...session, id: 'stale' }, accountId: 'b' })
   expect(await check()).toBe(home)
   restartedClaudePanes.set('p', { session, accountId: 'b' })
+  expect(await check()).toBeUndefined()
+  restartedClaudePanes.clear()
+  rows[1].providerSession = {
+    ...session,
+    transcriptPath: session.transcriptPath?.replace(home, system)
+  }
   expect(await check()).toBeUndefined()
   warm = false
   await expect(check()).rejects.toMatchObject({ reason: 'cannot_check' })
