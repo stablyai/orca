@@ -45,7 +45,7 @@ it('keeps the typed text in a bullet nested under one that starts with a heading
   try {
     editor.commands.setTextSelection(editor.state.doc.content.size - 'Tag'.length - 5)
     type(editor, '[ ] ')
-    expect(editor.getMarkdown().trimEnd()).toBe('- \n  # Release\n  - [ ] Tag')
+    expect(editor.getMarkdown().trimEnd()).toBe('- # Release\n  - \\[ \\] Tag')
   } finally {
     editor.destroy()
   }

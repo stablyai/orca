@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..074c19274cce550a173bb7c4fa608fd73f94b3d9 100644
+index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c650de10267 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -245,10 +245,9 @@ const ROMAN_NUMERALS = [
@@ -42,8 +42,8 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..074c19274cce550a173bb7c4fa608fd7
  			}
  		}
 -		if (content.length === 0) content = [{
-+		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content[0]?.type !== "paragraph") content.unshift({
++		// Orca patch: the schema opens an item with a paragraph, so a numbered list on the marker line follows an empty one.
++		if (content.length === 0 || content[0].type === "orderedList") content.unshift({
  			type: "paragraph",
  			content: []
 -		}];
@@ -333,7 +333,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..074c19274cce550a173bb7c4fa608fd7
  			}
  		});
 +		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content.length > 0 && content[0].type !== "paragraph") content.unshift({
++		if (content[0]?.type !== "paragraph") content.unshift({
 +			type: "paragraph",
 +			content: []
 +		});
@@ -361,7 +361,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..074c19274cce550a173bb7c4fa608fd7
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/index.js b/dist/index.js
-index 1fa29e72a755ce527b1840765bbe44e80df38c3d..e74253a0731e9fc657510cb68615d27c6dd80d5d 100644
+index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b5fa9ae40ca3773f2bc6ccfe6223f30bfc9c3456 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -404,8 +404,8 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..e74253a0731e9fc657510cb68615d27c
  			}
  		}
 -		if (content.length === 0) content = [{
-+		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content[0]?.type !== "paragraph") content.unshift({
++		// Orca patch: the schema opens an item with a paragraph, so a numbered list on the marker line follows an empty one.
++		if (content.length === 0 || content[0].type === "orderedList") content.unshift({
  			type: "paragraph",
  			content: []
 -		}];
@@ -695,7 +695,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..e74253a0731e9fc657510cb68615d27c
  			}
  		});
 +		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content.length > 0 && content[0].type !== "paragraph") content.unshift({
++		if (content[0]?.type !== "paragraph") content.unshift({
 +			type: "paragraph",
 +			content: []
 +		});
@@ -723,7 +723,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..e74253a0731e9fc657510cb68615d27c
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/item/index.cjs b/dist/item/index.cjs
-index 4d65c663f87541a808836c1f0fa7de705767c802..63d1bbbd7ef71d112fab1587a1e066e3e94a9ee7 100644
+index 4d65c663f87541a808836c1f0fa7de705767c802..240c129125d999e062f67ab971176bdd2aec4e4c 100644
 --- a/dist/item/index.cjs
 +++ b/dist/item/index.cjs
 @@ -204,10 +204,11 @@ function getListMarker(type, index, separator = ". ") {
@@ -753,8 +753,8 @@ index 4d65c663f87541a808836c1f0fa7de705767c802..63d1bbbd7ef71d112fab1587a1e066e3
  			}
  		}
 -		if (content.length === 0) content = [{
-+		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content[0]?.type !== "paragraph") content.unshift({
++		// Orca patch: the schema opens an item with a paragraph, so a numbered list on the marker line follows an empty one.
++		if (content.length === 0 || content[0].type === "orderedList") content.unshift({
  			type: "paragraph",
  			content: []
 -		}];
@@ -774,7 +774,7 @@ index 4d65c663f87541a808836c1f0fa7de705767c802..63d1bbbd7ef71d112fab1587a1e066e3
  			}
  			return "- ";
 diff --git a/dist/item/index.js b/dist/item/index.js
-index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..c9b6d0a80be59b6ae0e69895b64f1bb36349950f 100644
+index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..c3068325bc5efe95d9f26f90c0b5372e5be8cc0a 100644
 --- a/dist/item/index.js
 +++ b/dist/item/index.js
 @@ -203,10 +203,11 @@ function getListMarker(type, index, separator = ". ") {
@@ -804,8 +804,8 @@ index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..c9b6d0a80be59b6ae0e69895b64f1bb3
  			}
  		}
 -		if (content.length === 0) content = [{
-+		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content[0]?.type !== "paragraph") content.unshift({
++		// Orca patch: the schema opens an item with a paragraph, so a numbered list on the marker line follows an empty one.
++		if (content.length === 0 || content[0].type === "orderedList") content.unshift({
  			type: "paragraph",
  			content: []
 -		}];
@@ -825,7 +825,7 @@ index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..c9b6d0a80be59b6ae0e69895b64f1bb3
  			}
  			return "- ";
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..99bc6c6ea0f1711305b6d2eab93ecf29109468dc 100644
+index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285fb7cbd527 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -868,8 +868,8 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..99bc6c6ea0f1711305b6d2eab93ecf29
  			}
  		}
 -		if (content.length === 0) content = [{
-+		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content[0]?.type !== "paragraph") content.unshift({
++		// Orca patch: the schema opens an item with a paragraph, so a numbered list on the marker line follows an empty one.
++		if (content.length === 0 || content[0].type === "orderedList") content.unshift({
  			type: "paragraph",
  			content: []
 -		}];
@@ -1159,7 +1159,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..99bc6c6ea0f1711305b6d2eab93ecf29
  			}
  		});
 +		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content.length > 0 && content[0].type !== "paragraph") content.unshift({
++		if (content[0]?.type !== "paragraph") content.unshift({
 +			type: "paragraph",
 +			content: []
 +		});
@@ -1187,7 +1187,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..99bc6c6ea0f1711305b6d2eab93ecf29
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index ee2b2a9114cb40daa6061340ccd80d128c2981ba..a04f6191620d80710f52c499aa43e0de947331b8 100644
+index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965a2f3c8b6 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
 @@ -232,10 +232,9 @@ const ROMAN_NUMERALS = [
@@ -1230,8 +1230,8 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..a04f6191620d80710f52c499aa43e0de
  			}
  		}
 -		if (content.length === 0) content = [{
-+		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content[0]?.type !== "paragraph") content.unshift({
++		// Orca patch: the schema opens an item with a paragraph, so a numbered list on the marker line follows an empty one.
++		if (content.length === 0 || content[0].type === "orderedList") content.unshift({
  			type: "paragraph",
  			content: []
 -		}];
@@ -1521,7 +1521,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..a04f6191620d80710f52c499aa43e0de
  			}
  		});
 +		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content.length > 0 && content[0].type !== "paragraph") content.unshift({
++		if (content[0]?.type !== "paragraph") content.unshift({
 +			type: "paragraph",
 +			content: []
 +		});
@@ -1549,7 +1549,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..a04f6191620d80710f52c499aa43e0de
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index 9373d830293b67e463c9764cec5bacd8c189b473..9aeefd823ee4c9ab913cadd5650ea4c62ed2320d 100644
+index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed281108c0 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
 @@ -19,10 +19,9 @@ const ROMAN_NUMERALS = [
@@ -1836,7 +1836,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..9aeefd823ee4c9ab913cadd5650ea4c6
  			}
  		});
 +		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content.length > 0 && content[0].type !== "paragraph") content.unshift({
++		if (content[0]?.type !== "paragraph") content.unshift({
 +			type: "paragraph",
 +			content: []
 +		});
@@ -1864,7 +1864,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..9aeefd823ee4c9ab913cadd5650ea4c6
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ace73267067e8c785e080cbf5bc6655a0527aa36..2a586b0cc70380b35952cd4f31ec0dbc63c6aeb1 100644
+index ace73267067e8c785e080cbf5bc6655a0527aa36..1341a975a2d3f99cac616dfd00adb54a33acaabe 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
 @@ -18,10 +18,9 @@ const ROMAN_NUMERALS = [
@@ -2151,7 +2151,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..2a586b0cc70380b35952cd4f31ec0dbc
  			}
  		});
 +		// Orca patch: the schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-+		if (content.length > 0 && content[0].type !== "paragraph") content.unshift({
++		if (content[0]?.type !== "paragraph") content.unshift({
 +			type: "paragraph",
 +			content: []
 +		});
