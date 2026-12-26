@@ -5,6 +5,7 @@ import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-previe
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-frame-geometry'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
+import { WorkspaceChatSplitBadge } from '@/components/native-chat/workspace-split/WorkspaceChatSplitBadge'
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import { botStatusNeedsAttention } from '../../../../../../shared/bots/sidebar/bot-collapsed-preview'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -193,7 +194,7 @@ export function BotSidebarRow({
             BOT_SIDEBAR_ROW_CLASS_NAME,
             BOT_ROW_END_CLASS_NAME.card,
             // Two lines' height, so a bot with no activity yet doesn't grow on its first.
-            'min-h-12',
+            '@container/bot-row min-h-12',
             isWindowMarker
               ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
               : !isActive && 'worktree-sidebar-card-hover',
@@ -303,6 +304,9 @@ export function BotSidebarRow({
                     <>
                       {nameMark}
                       <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                      {!windowBadge && (
+                        <WorkspaceChatSplitBadge worktreeId={workspaceId} owner={hostId} />
+                      )}
                     </>
                   )}
                 </BotRowText>

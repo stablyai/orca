@@ -2,6 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { useWorkspaceChatSplitEntries } from '@/components/native-chat/workspace-split/use-workspace-chat-split-entries'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { openBotWorkspace } from '@/lib/bot-catalog'
@@ -35,7 +36,11 @@ import { botHostDownText } from './BotRowActivityLine'
 import { BotRowContextMenuContent } from './BotRowContextMenu'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
-import { BotPreviewEdge, BotPreviewWorkingRing } from './bot-preview-indicators'
+import {
+  BotPreviewEdge,
+  BotPreviewSplitMark,
+  BotPreviewWorkingRing
+} from './bot-preview-indicators'
 import type { BotHomeWorkersEntry } from '../ordering/use-bot-sidebar-arrangement'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
@@ -102,7 +107,7 @@ export function useBotPreviewFacts(
 }
 
 type BotPreviewFact = ReturnType<typeof useBotPreviewFacts>[number]
-function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
+function botPreviewLabel(fact: BotPreviewFact, t: Translate, inSplit?: boolean): string {
   const status = fact.hostDown
     ? botHostDownText(t, fact.hostDown)
     : botPreviewSignal(fact) === 'attention'
@@ -115,7 +120,8 @@ function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
   return [
     fact.bot.name,
     status,
-    ...(fact.unread && !fact.hostDown ? [t('bots.chats.unread', 'Unread')] : [])
+    ...(fact.unread && !fact.hostDown ? [t('bots.chats.unread', 'Unread')] : []),
+    ...(inSplit ? [t('workspaceChatSplit.visibleLabel', 'Chat visible in split view')] : [])
   ].join(' · ')
 }
 
@@ -160,6 +166,7 @@ export function BotCollapsedPreview({
   onRenameBot: (entryKey: string) => void
 }) {
   const t = useTranslate()
+  const { entries } = useWorkspaceChatSplitEntries()
   const activeChat = useAppStore(
     useShallow((state) => {
       const tab = selectFrontTab(state)
@@ -291,6 +298,11 @@ export function BotCollapsedPreview({
             {renderedIndexes.map((index) => {
               const { fact, key, signal } = ordered[index]!
               const isCurrent = index === currentIndex
+              const workspaceId = folderWorkspaceKey(fact.home.id)
+              const inSplit = entries?.some(
+                (pane) =>
+                  pane.isActive && pane.worktreeId === workspaceId && pane.owner === fact.bot.hostId
+              )
               const cardOpen = key === openCardKey && openMenuKey === null
               return (
                 <ContextMenu
@@ -316,7 +328,7 @@ export function BotCollapsedPreview({
                       <ContextMenuTrigger asChild>
                         <button
                           type="button"
-                          aria-label={botPreviewLabel(fact, t)}
+                          aria-label={botPreviewLabel(fact, t, inSplit)}
                           aria-current={isCurrent || undefined}
                           className={botPreviewFaceClassName(fact, signal, isCurrent)}
                           style={{ left: botPreviewFaceStart(index) }}
@@ -332,6 +344,9 @@ export function BotCollapsedPreview({
                           onContextMenu={() => setOpenCardKey(null)}
                         >
                           <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
+                          {inSplit && index >= before && index < ordered.length - after && (
+                            <BotPreviewSplitMark workspaceId={workspaceId} />
+                          )}
                           {signal === 'working' ? <BotPreviewWorkingRing /> : null}
                         </button>
                       </ContextMenuTrigger>

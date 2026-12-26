@@ -159,7 +159,11 @@ function activateAndRevealWorktreeInternal(
   if (!wt || isWorktreeRetiredByRemoval(wt)) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
-  const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)
+  const pendingCreationId = findPendingWorktreeCreationId(
+    state.pendingWorktreeCreations,
+    wt.id,
+    opts?.executionHostId
+  )
   // Why: a checkout published mid-create shows its creation progress until that creation hands off.
   if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
     signalWorkspaceActivation(null)
