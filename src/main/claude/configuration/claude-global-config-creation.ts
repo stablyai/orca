@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { readdir, rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { readdir, readlink, realpath, rm, writeFile } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
@@ -19,6 +19,22 @@ async function hasClaudeConfigBackup(configFile: string): Promise<boolean> {
   return listings.some((names) => names.some((name) => name.startsWith(prefix)))
 }
 
+/** Null when the config is not a link. */
+function readConfigLink(configFile: string): Promise<string | null> {
+  return readlink(configFile).catch(() => null)
+}
+
+/** The file a dangling config link names; null when its folder is missing too. */
+async function resolveDanglingConfigLink(configFile: string, link: string): Promise<string | null> {
+  try {
+    // join() would collapse a `..` that has to be followed from the real folder.
+    const target = isAbsolute(link) ? link : `${await realpath(dirname(configFile))}/${link}`
+    return join(await realpath(dirname(target)), basename(target))
+  } catch {
+    return null
+  }
+}
+
 /** Call within runSerializedForClaudeConfig. Never replaces a config Claude creates meanwhile ('exists'), nor creates its folder. */
 export async function createClaudeGlobalConfig(
   configFile: string,
@@ -28,21 +44,31 @@ export async function createClaudeGlobalConfig(
   if (parseWslUncPath(configFile) || (await hasClaudeConfigBackup(configFile))) {
     return 'missing-config'
   }
-  const staged = `${configFile}.orca-trust-${randomUUID()}.tmp`
+  const link = await readConfigLink(configFile)
+  const target = link === null ? configFile : await resolveDanglingConfigLink(configFile, link)
+  if (target === null) {
+    return 'missing-config'
+  }
+  const staged = `${target}.orca-trust-${randomUUID()}.tmp`
   try {
     try {
       // Claude creates its config owner-only.
       await writeFile(staged, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
     } catch (error) {
-      if (isDefinitiveAbsence(error)) {
+      // Sign-in can still replace a link whose target folder is read-only.
+      if (link !== null || isDefinitiveAbsence(error)) {
         return 'missing-config'
       }
       throw error
     }
     return await underClaudeConfigLock(configFile, async () => {
+      // The link now names another file, which may exist; the caller looks again.
+      if ((await readConfigLink(configFile)) !== link) {
+        return 'exists'
+      }
       try {
         // A link publishes the whole file at once and refuses a name that is taken.
-        return (await linkWithoutReplacing(staged, configFile)) ? 'updated' : 'exists'
+        return (await linkWithoutReplacing(staged, target)) ? 'updated' : 'exists'
       } catch (error) {
         // Without hard links (FAT/exFAT) there is no create-without-replace; leave it to Claude, as before.
         if (isHardLinkUnsupported(error)) {

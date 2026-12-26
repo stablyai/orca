@@ -36486,6 +36486,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "重启 Orca 才能打开窗口。如果选择“稍后”，Orca 将继续运行，但不会打开窗口。",
     "title": "磁盘上的 Orca 已更新",
     "message": "Orca 在运行期间已在此电脑上更新。",
     "detailWithVersions": "当前已安装版本 {{installedVersion}}，但此窗口仍在运行 {{runningVersion}}。在重启 Orca 之前，部分面板和文件可能无法打开。",
