@@ -1,14 +1,29 @@
-import type { DiffComment } from './diff-comment-types'
+import type { DiffComment, ReviewedCommit } from './diff-comment-types'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
-  'body' | 'filePath' | 'id' | 'lineNumber' | 'selectedText' | 'source' | 'startLine' | 'updatedAt'
+  | 'body'
+  | 'filePath'
+  | 'id'
+  | 'lineNumber'
+  | 'reviewedCommit'
+  | 'selectedText'
+  | 'source'
+  | 'startLine'
+  | 'updatedAt'
 >
 
 /** Mutation-only snapshot; never persisted with workspace metadata. */
 export type DiffCommentBaseMutation = {
   diffCommentsBase?: DiffComment[]
   deliveredDiffCommentSnapshots?: readonly DiffCommentDeliverySnapshot[]
+}
+
+export function sameReviewedCommit(
+  a: ReviewedCommit | undefined,
+  b: ReviewedCommit | undefined
+): boolean {
+  return a?.commitOid === b?.commitOid && a?.parentOid === b?.parentOid
 }
 
 export function matchesDeliveredDiffComment(
@@ -23,7 +38,8 @@ export function matchesDeliveredDiffComment(
     comment.startLine === snapshot.startLine &&
     comment.selectedText === snapshot.selectedText &&
     comment.source === snapshot.source &&
-    comment.updatedAt === snapshot.updatedAt
+    comment.updatedAt === snapshot.updatedAt &&
+    sameReviewedCommit(comment.reviewedCommit, snapshot.reviewedCommit)
   )
 }
 

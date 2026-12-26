@@ -114,6 +114,14 @@ export function enqueueDiffCommentHostWrite(
   )
 }
 
+export function diffCommentDeliveryFloor(
+  owner: DiffCommentOwner,
+  shown: DiffComment[]
+): DiffComment[] {
+  const key = diffCommentOwnerKey(owner)
+  return lastPersistedByQueue.has(key) ? (lastPersistedByQueue.get(key) ?? []) : shown
+}
+
 export function reconcileDiffCommentQueueFloor(
   set: AppStoreSet,
   owner: DiffCommentOwner,

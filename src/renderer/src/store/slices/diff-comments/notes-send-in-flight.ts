@@ -81,6 +81,8 @@ export function diffCommentSendKey(
     note.startLine ?? null,
     note.selectedText ?? null,
     note.source ?? null,
-    note.updatedAt ?? null
+    note.updatedAt ?? null,
+    note.reviewedCommit?.commitOid ?? null,
+    note.reviewedCommit?.parentOid ?? null
   ])
 }

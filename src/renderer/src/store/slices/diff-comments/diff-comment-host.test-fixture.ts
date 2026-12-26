@@ -1,6 +1,9 @@
 import { vi } from 'vitest'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import type { DiffCommentBaseMutation } from '../../../../../shared/file-review/diff-comment-mutation'
+import type {
+  DiffCommentBaseMutation,
+  DiffCommentDeliverySnapshot
+} from '../../../../../shared/file-review/diff-comment-mutation'
 import { applyDiffCommentWrite } from '../../../../../shared/file-review/diff-comment-mutation'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -37,12 +40,23 @@ async function applyWrite(updates: Updates): Promise<void> {
   let applied = host.ignoresCleanup
     ? { ...updates, deliveredDiffCommentSnapshots: undefined }
     : updates
-  if (host.ignoresReviewedCommit && applied.diffComments) {
+  if (host.ignoresReviewedCommit) {
     const strip = ({ reviewedCommit: _reviewedCommit, ...note }: DiffComment): DiffComment => note
-    applied = {
-      ...applied,
-      diffComments: applied.diffComments.map(strip),
-      diffCommentsBase: applied.diffCommentsBase?.map(strip)
+    if (applied.diffComments) {
+      host.notes = host.notes.map(strip)
+      applied = {
+        ...applied,
+        diffComments: applied.diffComments.map(strip),
+        diffCommentsBase: applied.diffCommentsBase?.map(strip)
+      }
+    }
+    if (applied.deliveredDiffCommentSnapshots) {
+      applied = {
+        ...applied,
+        deliveredDiffCommentSnapshots: applied.deliveredDiffCommentSnapshots.map(
+          ({ reviewedCommit: _reviewedCommit, ...note }): DiffCommentDeliverySnapshot => note
+        )
+      }
     }
   }
   host.notes = applyDiffCommentWrite(host.notes, applied) ?? host.notes

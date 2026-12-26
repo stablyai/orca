@@ -37,3 +37,29 @@ it('keeps a newer same-ID edit when an older delivery receipt reaches the worksp
   })
   expect(explicitClear.diffComments?.map((note) => note.body)).toEqual(['Added on another device'])
 })
+
+it('retires only the review note with the delivered commit and parent', () => {
+  const draft: DiffComment = {
+    id: 'anchored',
+    worktreeId: 'project::workspace',
+    filePath: 'sample.ts',
+    lineNumber: 3,
+    body: 'Review note',
+    createdAt: 1,
+    side: 'modified',
+    reviewedCommit: { commitOid: 'a'.repeat(40), parentOid: 'b'.repeat(40) }
+  }
+  const { reviewedCommit: _anchor, ...unanchored } = draft
+  const wrongParent = { ...draft, reviewedCommit: { commitOid: 'a'.repeat(40), parentOid: null } }
+  const current = mergeWorktreeMetaForWrite(undefined, { diffComments: [draft] })
+  const kept = mergeWorktreeMetaForWrite(current, { deliveredDiffCommentSnapshots: [unanchored] })
+  expect(kept.diffComments).toEqual([draft])
+  const keptDifferentParent = mergeWorktreeMetaForWrite(kept, {
+    deliveredDiffCommentSnapshots: [wrongParent]
+  })
+  expect(keptDifferentParent.diffComments).toEqual([draft])
+  const cleaned = mergeWorktreeMetaForWrite(keptDifferentParent, {
+    deliveredDiffCommentSnapshots: [{ ...draft, reviewedCommit: { ...draft.reviewedCommit! } }]
+  })
+  expect(cleaned.diffComments).toEqual([])
+})

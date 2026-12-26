@@ -3,11 +3,13 @@ import type { DiffComment } from '../../../../../shared/file-review/diff-comment
 import {
   createDeliveredDiffCommentMatcher,
   matchesDeliveredDiffComment,
+  sameReviewedCommit,
   type DiffCommentDeliverySnapshot
 } from '../../../../../shared/file-review/diff-comment-mutation'
 import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
 import { writeDiffCommentsToHost } from './diff-comment-host-write'
 import {
+  diffCommentDeliveryFloor,
   enqueueDiffCommentHostWrite,
   reconcileDiffCommentQueueFloor
 } from './diff-comment-persistence'
@@ -26,20 +28,33 @@ export function enqueueDeliveredDiffCommentCleanup(
   snapshots: readonly DiffCommentDeliverySnapshot[]
 ): Promise<void> {
   return enqueueDiffCommentHostWrite(owner, async () => {
-    if (!readOwnedDiffComments(get(), owner)) {
+    const shown = readOwnedDiffComments(get(), owner)
+    if (!shown) {
       throw new Error('The workspace copy is gone; review notes were not saved.')
     }
+    // A legacy host can strip revision metadata from the save and the cleanup command.
+    // Use the acknowledged floor rather than a newer optimistic body edit.
+    const expected = new Map(snapshots.map((note) => [note.id, note]))
+    for (const note of diffCommentDeliveryFloor(owner, shown)) {
+      const snapshot = expected.get(note.id)
+      if (snapshot && !sameReviewedCommit(snapshot.reviewedCommit, note.reviewedCommit)) {
+        expected.delete(note.id)
+      }
+    }
+    const pending = snapshots.filter((snapshot) => expected.has(snapshot.id))
+    if (pending.length === 0) {
+      return
+    }
     // Send only the conditional command so older hosts cannot mistake it for a list replacement.
-    const saved = await writeDiffCommentsToHost(owner, { deliveredDiffCommentSnapshots: snapshots })
+    const saved = await writeDiffCommentsToHost(owner, { deliveredDiffCommentSnapshots: pending })
     if (!saved) {
       throw new Error('The workspace host did not return its review notes.')
     }
     // Why: a host that processed the command never answers with an unchanged delivered note; one that
     // dropped the unknown field (older host, stripped transport) answers with it, which is not success.
-    if (saved.some(createDeliveredDiffCommentMatcher(snapshots))) {
+    if (saved.some(createDeliveredDiffCommentMatcher(pending))) {
       throw new DeliveredCleanupNotAppliedError()
     }
-    const expected = new Map(snapshots.map((note) => [note.id, note]))
     const authoritative = new Map(saved.map((note) => [note.id, note]))
     const reconcile = (notes: DiffComment[]): DiffComment[] | null => {
       let changed = false

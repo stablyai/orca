@@ -1,10 +1,7 @@
 import type { DiffComment, ReviewedCommit } from '#shared/file-review/diff-comment-types'
+import { sameReviewedCommit } from '#shared/file-review/diff-comment-mutation'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-
-function sameReviewedCommit(a: ReviewedCommit | undefined, b: ReviewedCommit | undefined): boolean {
-  return a?.commitOid === b?.commitOid && a?.parentOid === b?.parentOid
-}
 
 export function reconcileReviewedCommitAcknowledgement(
   requested: DiffComment[],

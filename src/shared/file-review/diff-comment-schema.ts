@@ -71,6 +71,7 @@ export const DiffCommentDeliverySnapshotSchema = lazyZodSchema(() =>
     startLine: true,
     selectedText: true,
     source: true,
-    updatedAt: true
+    updatedAt: true,
+    reviewedCommit: true
   })
 )
