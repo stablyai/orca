@@ -26,6 +26,7 @@ export type HostedCliAuthProbeTarget = {
 const STORED_TOKEN_READ_TIMEOUT_MS = 2_000
 // An inconclusive lock check must leave time for a local token read on the first preflight.
 const GH_LOCK_CHECK_TIMEOUT_MS = 1_000
+const LOCKED_GH_RETRY_BACKOFF_MS = 5 * 60_000
 
 function isTimeout(error: unknown): boolean {
   return error instanceof Error && 'timedOut' in error && error.timedOut === true
@@ -106,7 +107,7 @@ async function readGhToken(binary: string): Promise<boolean | undefined> {
 /** Preserve the optimistic fallback separately from a verified sign-in. */
 export async function probeGhAuthentication(
   probe: HostedCliAuthProbeTarget,
-  previous?: Pick<ProviderCliStatus, 'authenticated' | 'authUnconfirmed'>
+  previous?: Pick<ProviderCliStatus, 'authenticated' | 'authUnconfirmed' | 'authRetryAt'>
 ): Promise<
   | boolean
   | { authenticated: boolean; authRetryAt: number; authUnconfirmed?: true }
@@ -135,6 +136,9 @@ export async function probeGhAuthentication(
     authUnconfirmed: true
   } as const
   const lockedRetry = !probe.wslTarget && previous?.authUnconfirmed && (await keychainLocked())
+  if (lockedRetry && previous.authRetryAt !== undefined && previous.authRetryAt > Date.now()) {
+    return rateLimited(previous.authRetryAt)
+  }
   // Local auth must use the verified binary, bypassing dead PATH shims; WSL resolves inside its guest (#22975).
   const binary = probe.binary ?? 'gh'
   try {
@@ -155,12 +159,9 @@ export async function probeGhAuthentication(
         ['api', 'user', '--jq', '.login != null'],
         { ...options, extraEnv }
       )
-      if (stdout.trim() !== 'true') {
-        return unconfirmed
-      }
-    } else {
-      await execLocalPreflightCommandOrThrow(binary, ['auth', 'status'], options)
+      return stdout.trim() === 'true' ? true : unconfirmed
     }
+    await execLocalPreflightCommandOrThrow(binary, ['auth', 'status'], options)
     noteRepositoryRateLimitSpend({ host: ghHost }, 'core', 1)
     return true
   } catch (error) {
@@ -181,6 +182,10 @@ export async function probeGhAuthentication(
     const stderr = (error as { stderr?: string }).stderr ?? ''
     const output = `${stdout}\n${stderr}`
     if (scope && isGhPrimaryRateLimitStderr(output)) {
+      // A launcher can change GH_HOST. Keep its API limit local to the locked retry.
+      if (lockedRetry) {
+        return rateLimited(Date.now() + LOCKED_GH_RETRY_BACKOFF_MS)
+      }
       notifyGhPrimaryRateLimit('core', scope)
       return rateLimited(
         getGhRateLimitBlockedUntilMs('core', Date.now(), scope) ?? Date.now() + 1000

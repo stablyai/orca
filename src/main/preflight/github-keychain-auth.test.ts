@@ -1,7 +1,12 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest'
+import {
+  clearGhRateLimitBlock,
+  getGhRateLimitBlockedUntilMs
+} from '../git/command-runner/hosted-cli/gh-rate-limit-breaker'
 import { probeGhAuthentication } from './hosted-cli-auth-probe'
 
 const { execLocal, readLock } = vi.hoisted(() => ({ execLocal: vi.fn(), readLock: vi.fn() }))
+vi.mock('../github/api/rate-limit', () => ({ noteRepositoryRateLimitSpend: vi.fn() }))
 vi.mock('../macos-keychain/lock-state', () => ({ readMacOSKeychainLock: readLock }))
 vi.mock('./preflight-command-exec', () => ({
   execLocalPreflightCommandOrThrow: execLocal,
@@ -35,6 +40,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  clearGhRateLimitBlock('core')
   vi.unstubAllEnvs()
 })
 
@@ -91,11 +97,34 @@ it('recovers a launcher token during a locked retry only after online verificati
   await expect(probeGhAuthentication({}, previous)).resolves.toBe(true)
 })
 
+it('keeps a locked launcher limit from blocking unrelated github.com commands', async () => {
+  readLock.mockResolvedValue('locked')
+  answer({
+    'auth token': async () => ({ stdout: 'launcher-token', stderr: '' }),
+    'api user --jq .login != null': () =>
+      Promise.reject(failed('gh: API rate limit exceeded for enterprise.example (HTTP 403)'))
+  })
+  const result = await probeGhAuthentication({}, { authenticated: false, authUnconfirmed: true })
+  expect(result).toMatchObject({
+    authenticated: false,
+    authUnconfirmed: true,
+    authRetryAt: expect.any(Number)
+  })
+  expect(getGhRateLimitBlockedUntilMs('core')).toBeNull()
+  assert(typeof result !== 'boolean')
+  answer({
+    'auth token': async () => ({ stdout: 'launcher-token', stderr: '' }),
+    'api user --jq .login != null': async () => ({ stdout: 'true', stderr: '' })
+  })
+  await expect(probeGhAuthentication({}, result)).resolves.toEqual(result)
+})
+
 it('does not certify an invalid local token when a locked retry cannot verify it online', async () => {
   const previous = { authenticated: false, authUnconfirmed: true } as const
   answer({
     'auth status': () => Promise.reject(failed('The token is invalid')),
-    'auth token': async () => ({ stdout: 'revoked-token\n', stderr: '' })
+    'auth token': async () => ({ stdout: 'revoked-token\n', stderr: '' }),
+    'api user --jq .login != null': () => Promise.reject(timedOut())
   })
   readLock.mockResolvedValue('locked')
   await expect(probeGhAuthentication({}, previous)).resolves.toEqual(previous)
