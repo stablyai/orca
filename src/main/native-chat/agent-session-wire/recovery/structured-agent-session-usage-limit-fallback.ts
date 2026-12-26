@@ -27,7 +27,7 @@ import {
   reserveUsageLimitLaunch,
   type UsageLimitLaunchBudget,
   type UsageLimitRestart
-} from './structured-agent-session-usage-limit-send'
+} from './structured-agent-session-usage-limit-launch-budget'
 
 export type UsageLimitFallbackAttempt = {
   identity: string
