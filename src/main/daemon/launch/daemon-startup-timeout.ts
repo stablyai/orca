@@ -1,4 +1,4 @@
-import { classifyDaemonBunAotFailure } from '../../runtime/bun-aot-circuit-breaker'
+import { classifyDaemonBunAotFailure } from '../../bun-runtime/bun-aot-circuit-breaker'
 
 /** Default readiness IPC budget; callers may allow longer. */
 export const DAEMON_CHILD_STARTUP_TIMEOUT_MS = 10_000
