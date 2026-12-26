@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  promptCacheOverviewTotal,
   promptCacheProviderViews,
   promptCacheReadIntent,
   promptCacheUnmeasuredRuns
@@ -38,6 +39,12 @@ describe('prompt cache provider rows', () => {
 
   it('counts runs from other agents', () => {
     expect(promptCacheUnmeasuredRuns(rows)).toBe(6)
+  })
+
+  it('counts other agents as unknown in the overview total without changing measured runs', () => {
+    const total = promptCacheOverviewTotal(rows)
+    expect(total.unknownRuns).toBe(6)
+    expect(total.first.runs).toBe(2)
   })
 })
 

@@ -136,6 +136,10 @@ export function desktopAutomationService(
   runtime: OrcaRuntimeService,
   options: Parameters<BotSubsystemsModule['createRuntimeAutomationService']>[0]
 ): AutomationServiceHandle {
+  runtime.setAgentUsageClients({
+    claudeUsage: options.claudeUsage ?? null,
+    codexUsage: options.codexUsage ?? null
+  })
   const loaded = loadedBotSubsystems()
   if (loaded) {
     return loaded.createRuntimeAutomationService(options)
