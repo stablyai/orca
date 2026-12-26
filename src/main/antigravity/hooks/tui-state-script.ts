@@ -1,7 +1,6 @@
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-event-rules'
 import { AGENT_HOOK_METADATA_CACHE_DIR } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { buildWindowsNativeHookRunLines } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
-import { isWindowsClaudeHookHelperBlocked } from '../../claude/hooks/windows-hook-helper-state'
 import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/hook-process-capture'
 import {
@@ -21,7 +20,7 @@ export function getAntigravityTuiStateScript(
       'setlocal DisableDelayedExpansion',
       buildWindowsCmdPaneEarlyExitLine(),
       `set "ORCA_ANTIGRAVITY_EVENT=${ANTIGRAVITY_TUI_CONVERSATION_EVENT}"`,
-      ...(isWindowsClaudeHookHelperBlocked() ? [] : buildWindowsNativeHookRunLines('antigravity')),
+      ...buildWindowsNativeHookRunLines('antigravity'),
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookCoordinateGuardLines(),
       'set "ELECTRON_RUN_AS_NODE=1"',

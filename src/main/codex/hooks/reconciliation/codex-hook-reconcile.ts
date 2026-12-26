@@ -2,6 +2,7 @@ import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listene
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { reportAgentHookFailure } from '../../../agent-hooks/installation/agent-hook-failure-sink'
+import { placeWindowsHookPostProgram } from '../../../agent-hooks/installation/scripts/windows-hook-post-program'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
@@ -11,7 +12,6 @@ import {
   startCodexHookHashLookup
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
-import { ensureWindowsHookHelperChecked } from '../../../claude/hooks/windows-hook-files'
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
 type HookStatus = AgentHookInstallStatus | void
@@ -161,10 +161,7 @@ function scheduleAccountRepair(): void {
   if (home.kind === 'managed' && current.prepareManagedHome) {
     prepareManagedRequested = false
     managedRepair = managedRepair
-      .then(async () => {
-        await ensureWindowsHookHelperChecked()
-        return failureIn(home, await current.prepareManagedHome?.(home.path))
-      })
+      .then(async () => failureIn(home, await current.prepareManagedHome?.(home.path)))
       .catch((error: unknown) => {
         console.warn('[codex-hook-reconcile] Codex account repair failed:', error)
         return failureIn(home, errorStatus('codex', error))
@@ -216,10 +213,6 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
   if (answer?.kind === 'refused' || (answer?.kind === 'pending' && answer.codexMissing)) {
     return
   }
-  await ensureWindowsHookHelperChecked()
-  if (!current.isEnabled()) {
-    return
-  }
   const convertOlderForms = convertRequested
   convertRequested = false
   const status = await reconcileRealHomeCodexHookEntries({
@@ -229,6 +222,8 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
   })
   if (status && isAgentHookInstallFailure(status) && current.isEnabled()) {
     reportAgentHookFailure('setup', 'codex', status)
+  } else if (current.isEnabled() && status?.state !== 'error') {
+    void placeWindowsHookPostProgram()
   }
   return status
 }

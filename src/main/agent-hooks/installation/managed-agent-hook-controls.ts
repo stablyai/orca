@@ -18,8 +18,7 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
-import { ensureWindowsHookHelperChecked } from '../../claude/hooks/windows-hook-files'
+import { probeClaudeHookInstall } from '../../claude/hooks/windows-hook-files'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
@@ -109,26 +108,17 @@ function eligibleForInstall(
   )
 }
 
-const SCRIPT_HOOK_AGENTS = new Set<AgentHookTarget>(
-  MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS.map(([agent]) => agent)
-)
-
 async function refreshScripts(
   options: RefreshOptions,
   settings: ManagedHookSettings
 ): Promise<void> {
   const allowed = options.agents ? new Set(options.agents) : null
-  let helperChecked = false
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
     if (
       (allowed !== null && !allowed.has(agent)) ||
       !eligibleForInstall(settings, options, agent)
     ) {
       continue
-    }
-    if (!helperChecked) {
-      helperChecked = true
-      await ensureWindowsHookHelperChecked({ onlyIfHooksDirExists: true })
     }
     try {
       await refresh(options)
@@ -193,7 +183,6 @@ async function installHooks(
 
   const { shouldContinue } = options
   const results = installPluginAgents(plugins, shouldContinue)
-  let helperChecked = false
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {
@@ -216,17 +205,8 @@ async function installHooks(
       )
       continue
     }
-    if (!helperChecked && SCRIPT_HOOK_AGENTS.has(agent)) {
-      helperChecked = true
-      await ensureWindowsHookHelperChecked()
-      if (admitted && shouldContinue && !shouldContinue(agent)) {
-        continue
-      }
-    }
     const cliVersion =
-      agent === 'claude' && presence?.executablePath
-        ? await probeClaudeCliVersion(presence.executablePath)
-        : null
+      agent === 'claude' ? await probeClaudeHookInstall(presence?.executablePath, options) : null
     if (admitted && agent === 'claude' && shouldContinue && !shouldContinue(agent)) {
       continue
     }

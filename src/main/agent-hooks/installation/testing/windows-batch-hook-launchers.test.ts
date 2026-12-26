@@ -1,15 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { writeEndpointFile } from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import {
+  isWindowsClaudeHookHelperBlocked,
+  setWindowsClaudeHookHelperBlocked
+} from '../../../claude/hooks/windows-hook-helper-state'
 import { getManagedScript as getCodexManagedScript } from '../../../codex/hooks/definitions/codex-hook-script'
 import { buildCommandCodeManagedScript } from '../../../command-code/command-code-managed-script'
 import { JcodeHookService } from '../../../jcode/hook-service'
 import { getJcodeManagedScriptPath } from '../../../jcode/hook-settings'
+import {
+  getWindowsHookPostProgramPath,
+  placeWindowsHookPostProgram,
+  resetWindowsHookPostProgramForTesting
+} from '../scripts/windows-hook-post-program'
 
 describe.skipIf(process.platform !== 'win32')('Windows batch hook delivery', () => {
   const payload = '{"fixture":"exact ! metadata & payload"}'
@@ -159,7 +176,7 @@ describe.skipIf(process.platform !== 'win32')('Windows batch hook delivery', () 
     expect(requests[0].get('payload')?.trim()).toBe(payload)
   })
 
-  it('posts once for helper outcomes 17, 0 and missing, and zero times on a helper crash', async () => {
+  async function resolveWindowsNodeExecutable(): Promise<string> {
     const systemRoot = process.env.SystemRoot ?? 'C:\\Windows'
     const whereNode = await runProcess({
       program: join(systemRoot, 'System32', 'where.exe'),
@@ -168,16 +185,20 @@ describe.skipIf(process.platform !== 'win32')('Windows batch hook delivery', () 
       timeoutMs: 5000,
       terminationBarrier: true
     })
-    const nodeExe =
-      whereNode.code === 0
-        ? (whereNode.stdout
-            .split(/\r?\n/)
-            .map((line) => line.trim())
-            .find((line) => line.length > 0 && existsSync(line)) ?? process.execPath)
-        : process.execPath
+    return whereNode.code === 0
+      ? (whereNode.stdout
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .find((line) => line.length > 0 && existsSync(line)) ?? process.execPath)
+      : process.execPath
+  }
 
+  it('posts once for helper outcomes 17, 0 and missing, and zero times on a helper crash', async () => {
+    const nodeExe = await resolveWindowsNodeExecutable()
     const script = join(root, 'codex-hook.cmd')
-    const helperPath = join(root, 'orca-agent-hook.exe')
+    const helperDir = join(root, 'post')
+    const helperPath = join(helperDir, 'orca-agent-hook.exe')
+    mkdirSync(helperDir, { recursive: true })
     writeFileSync(script, getCodexManagedScript())
     copyFileSync(nodeExe, helperPath)
     writeFileSync(
@@ -243,5 +264,40 @@ describe.skipIf(process.platform !== 'win32')('Windows batch hook delivery', () 
     expect(requests).toHaveLength(1)
     expect(requests[0].get('source')).toBeNull()
     expect(requests[0].get('payload')).toBe(payload)
+  })
+
+  it('never places a candidate that does not answer 17 into post\\', async () => {
+    const nodeExe = await resolveWindowsNodeExecutable()
+    const resourcesDir = join(root, 'resources')
+    const bundledExe = join(resourcesDir, 'bin', 'orca-agent-hook.exe')
+    mkdirSync(dirname(bundledExe), { recursive: true })
+    copyFileSync(nodeExe, bundledExe)
+
+    const originalResourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
+    Object.defineProperty(process, 'resourcesPath', {
+      value: resourcesDir,
+      configurable: true,
+      writable: true
+    })
+    setWindowsClaudeHookHelperBlocked(false)
+    resetWindowsHookPostProgramForTesting()
+    try {
+      await placeWindowsHookPostProgram()
+      const targetPath = getWindowsHookPostProgramPath()
+      expect(existsSync(targetPath)).toBe(false)
+      const hooksDir = dirname(dirname(targetPath))
+      const leftovers = existsSync(hooksDir)
+        ? readdirSync(hooksDir).filter((name) => name.startsWith('.post-'))
+        : []
+      expect(leftovers).toEqual([])
+      expect(isWindowsClaudeHookHelperBlocked()).toBe(false)
+    } finally {
+      resetWindowsHookPostProgramForTesting()
+      if (originalResourcesPath) {
+        Object.defineProperty(process, 'resourcesPath', originalResourcesPath)
+      } else {
+        Reflect.deleteProperty(process, 'resourcesPath')
+      }
+    }
   })
 })

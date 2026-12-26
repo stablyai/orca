@@ -1,5 +1,4 @@
 import type { AgentHookSource } from '../../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { isWindowsHookHelperPostSupported } from '../../../claude/hooks/windows-hook-helper-state'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildWindowsHookCoordinateGuardLines
@@ -13,39 +12,33 @@ import {
 const DEFAULT_WINDOWS_HOOK_LIMIT_MS = 6_000
 const COPILOT_WINDOWS_HOOK_LIMIT_MS = 3_000
 
-export type WindowsAgentHookExtraField = readonly [
+export const WINDOWS_NATIVE_HOOK_POST_SUBDIR = 'post'
+
+type WindowsAgentHookExtraField = readonly [
   field: string,
   envVar: string,
   options?: { delayed?: boolean }
 ]
 
-export type WindowsAgentHookPostOptions = {
-  /** Extra `field=ENV_VAR` helper args and matching curl `--data-urlencode` lines (except `payload`). */
+type WindowsAgentHookPostOptions = {
   extraFields?: readonly WindowsAgentHookExtraField[]
-  /** Fallback-only lines inserted after the port/token guards and before curl. */
   fallbackBeforeCurl?: readonly string[]
-  /** Fallback-only lines inserted after curl. */
   fallbackAfterCurl?: readonly string[]
   delayedExpansion?: boolean
   stdinFile?: string
 }
 
-/**
- * Only the handled exit code proves the helper owned stdin; an older copy (0) or missing binary
- * falls through to the fallback, and a crash (negative NTSTATUS) exits to avoid a duplicate post.
- */
+// Exit 17 proves helper owned stdin; negative NTSTATUS avoids a duplicate post; anything else falls back.
 export function buildWindowsNativeHookRunLines(
   args: string,
-  options: { onHandled?: string; onCrash?: string } = {}
+  relativeExecutablePath: string = WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
 ): string[] {
-  const helper = `"%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}"`
-  const onHandled = options.onHandled ?? 'exit /b 0'
-  const onCrash = options.onCrash ?? 'exit /b 0'
+  const helper = `"%~dp0${relativeExecutablePath}"`
   return [
     `if exist ${helper} (`,
     `  ${helper} ${args} >nul 2>nul`,
-    `  if errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE} if not errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE + 1} ${onHandled}`,
-    `  if not errorlevel 0 ${onCrash}`,
+    `  if errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE} if not errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE + 1} exit /b 0`,
+    '  if not errorlevel 0 exit /b 0',
     ')'
   ]
 }
@@ -92,7 +85,10 @@ export function buildWindowsAgentHookPostCommand(
   // Helper runs before endpoint load so cmd never opens endpoint.cmd on the normal path.
   // Qualify curl in the fallback to prevent repo-local payload interception.
   return [
-    ...(isWindowsHookHelperPostSupported() ? buildWindowsNativeHookRunLines(postArgs) : []),
+    ...buildWindowsNativeHookRunLines(
+      postArgs,
+      `${WINDOWS_NATIVE_HOOK_POST_SUBDIR}\\${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}`
+    ),
     WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
     ...buildWindowsHookCoordinateGuardLines(),
     ...(options.fallbackBeforeCurl ?? []),

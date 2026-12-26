@@ -561,12 +561,12 @@ describe('direct hook scripts outside Orca', () => {
     expectOrderedSubstrings(
       codexWin,
       'if not defined ORCA_PANE_KEY exit /b 0',
-      '"%~dp0orca-agent-hook.exe" post codex 6000 >nul 2>nul',
+      '"%~dp0post\\orca-agent-hook.exe" post codex 6000 >nul 2>nul',
       'codex windows pane guard before helper'
     )
     expectOrderedSubstrings(
       codexWin,
-      '"%~dp0orca-agent-hook.exe" post codex 6000 >nul 2>nul',
+      '"%~dp0post\\orca-agent-hook.exe" post codex 6000 >nul 2>nul',
       'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul',
       'codex windows helper before endpoint load'
     )

@@ -3,14 +3,16 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as ProcessHost from '@orca/process-host'
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
   type AgentHookConsentGlobalSettings
@@ -25,12 +27,25 @@ import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
 import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
-import { startDesktopAgentHooks } from './managed-agent-hook-startup'
+import {
+  reconcileStartupManagedAgentHooks,
+  startDesktopAgentHooks
+} from './managed-agent-hook-startup'
 import { _internals as reconciliation } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
+import {
+  isWindowsClaudeHookHelperBlocked,
+  setWindowsClaudeHookHelperBlocked
+} from '../../claude/hooks/windows-hook-helper-state'
+import {
+  getWindowsHookPostProgramPath,
+  placeWindowsHookPostProgram,
+  resetWindowsHookPostProgramForTesting
+} from './scripts/windows-hook-post-program'
 
 import {
   applyAgentStatusHooksEnabled,
-  installManagedAgentHooks
+  installManagedAgentHooks,
+  refreshManagedAgentHookScripts
 } from './managed-agent-hook-controls'
 import { clearManagedAgentHookOutcomes } from './managed-agent-hook-status-report'
 
@@ -52,6 +67,7 @@ let installGate: ReturnType<typeof suspension> | undefined
 let refreshReplyGate: ReturnType<typeof suspension> | undefined
 let activeWorkerPasses = 0
 let onWorkerPass: ((request: Parameters<typeof runCodexHookPassRequest>[0]) => void) | undefined
+let runProcessOverride: (typeof ProcessHost)['runProcess'] | undefined
 const mockedHome = vi.hoisted(() => ({ current: '' }))
 
 vi.mock('node:os', async (importOriginal) => {
@@ -59,6 +75,14 @@ vi.mock('node:os', async (importOriginal) => {
   return {
     ...actual,
     homedir: () => mockedHome.current || actual.homedir()
+  }
+})
+vi.mock('@orca/process-host', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProcessHost>()
+  return {
+    ...actual,
+    runProcess: (options: Parameters<(typeof ProcessHost)['runProcess']>[0]) =>
+      runProcessOverride ? runProcessOverride(options) : actual.runProcess(options)
   }
 })
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
@@ -132,6 +156,9 @@ describe('managed hook selection', () => {
     refreshReplyGate = undefined
     activeWorkerPasses = 0
     onWorkerPass = undefined
+    runProcessOverride = undefined
+    resetWindowsHookPostProgramForTesting()
+    setWindowsClaudeHookHelperBlocked(false)
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
     const resolvedTmp = resolve(tmpdir())
@@ -457,5 +484,150 @@ describe('managed hook selection', () => {
     await prepareCodexPinnedLaunchHome(pinnedDeps('waiting'), waitingHomePath, systemHomePath)
     expect(readFileSync(join(waitingHomePath, 'config.toml'), 'utf8')).toContain('model = "burst"')
     expect(existsSync(join(waitingHomePath, 'hooks.json'))).toBe(false)
+  })
+
+  function withBundledWindowsPostProgram(bytes: Buffer): {
+    targetPath: string
+    restore: () => void
+  } {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const resourcesDir = join(testHome, 'resources')
+    const bundledPath = join(resourcesDir, 'bin', 'orca-agent-hook.exe')
+    mkdirSync(dirname(bundledPath), { recursive: true })
+    writeFileSync(bundledPath, bytes)
+    const prev = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
+    Object.defineProperty(process, 'resourcesPath', {
+      value: resourcesDir,
+      configurable: true,
+      writable: true
+    })
+    resetWindowsHookPostProgramForTesting()
+    return {
+      targetPath: getWindowsHookPostProgramPath(),
+      restore: () => {
+        resetWindowsHookPostProgramForTesting()
+        if (prev) {
+          Object.defineProperty(process, 'resourcesPath', prev)
+        } else {
+          Reflect.deleteProperty(process, 'resourcesPath')
+        }
+      }
+    }
+  }
+
+  const processOut = (
+    overrides: Partial<Awaited<ReturnType<(typeof ProcessHost)['runProcess']>>> = {}
+  ): Awaited<ReturnType<(typeof ProcessHost)['runProcess']>> => ({
+    code: 0,
+    signal: null,
+    stdout: '',
+    stderr: '',
+    stdoutTruncated: false,
+    stderrTruncated: false,
+    timedOut: false,
+    ...overrides
+  })
+
+  it('never places the Windows post helper with hooks off, without an agent, or from the refresh pass', async () => {
+    const { targetPath, restore } = withBundledWindowsPostProgram(Buffer.from('candidate-v1'))
+    mkdirSync(dirname(dirname(targetPath)), { recursive: true })
+    let probes = 0
+    const probed = Promise.withResolvers<void>()
+    runProcessOverride = async () => {
+      probes += 1
+      probed.resolve()
+      return processOut({ code: 17 })
+    }
+    try {
+      const kimiCmd = join(testHome, 'win-bin', 'kimi.cmd')
+      mkdirSync(dirname(kimiCmd), { recursive: true })
+      writeFileSync(kimiCmd, '@echo off\r\n')
+
+      // Refresh pass, hooks off, and no installed agent must neither copy nor probe.
+      await refreshManagedAgentHookScripts(
+        { resolveWindowsRuntimePath: false },
+        { agentStatusHooksEnabled: false }
+      )
+      await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false }, null)
+      await reconcileStartupManagedAgentHooks({
+        getSettings: () => ({
+          ...getDefaultSettings(testHome),
+          agentStatusHooksEnabled: false,
+          agentCmdOverrides: { kimi: kimiCmd }
+        }),
+        isQuitting: () => false,
+        shouldHydrateShellPath: false
+      })
+      await applyAgentStatusHooksEnabled(
+        false,
+        { ...allSelected, agentStatusHooksEnabled: false, agentCmdOverrides: { kimi: kimiCmd } },
+        { agents: ['kimi'] }
+      )
+      await installManagedAgentHooks(
+        {
+          ...allSelected,
+          agentStatusHooksEnabled: true,
+          agentCmdOverrides: { kimi: join(testHome, 'missing', 'kimi.cmd') }
+        },
+        { agents: ['kimi'] }
+      )
+      expect(probes).toBe(0)
+      expect(existsSync(targetPath)).toBe(false)
+
+      const [status] = await installManagedAgentHooks(
+        { ...allSelected, agentStatusHooksEnabled: true, agentCmdOverrides: { kimi: kimiCmd } },
+        { agents: ['kimi'] }
+      )
+      expect(status.state).toBe('installed')
+      await probed.promise
+      await placeWindowsHookPostProgram()
+      expect(probes).toBe(1)
+      expect(readFileSync(targetPath).equals(Buffer.from('candidate-v1'))).toBe(true)
+    } finally {
+      restore()
+    }
+  })
+
+  it('never places a candidate answering anything other than 17 into post\\ and removes rejected copies', async () => {
+    const candidate = Buffer.from('bad-candidate')
+    const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
+    const hooksDir = dirname(dirname(targetPath))
+    const rejections: (typeof ProcessHost)['runProcess'][] = [
+      async () => processOut({ code: 0, stdout: '{}' }),
+      async () => processOut({ code: 1 }),
+      async () => processOut({ code: null, signal: 'SIGTERM', timedOut: true }),
+      async () => {
+        throw Object.assign(new Error('denied'), { code: 'EACCES' })
+      }
+    ]
+    try {
+      for (const rejectRun of rejections) {
+        resetWindowsHookPostProgramForTesting()
+        runProcessOverride = rejectRun
+        await placeWindowsHookPostProgram()
+        expect(existsSync(targetPath)).toBe(false)
+        expect(
+          existsSync(hooksDir)
+            ? readdirSync(hooksDir).filter((name) => name.startsWith('.post-'))
+            : []
+        ).toEqual([])
+        expect(isWindowsClaudeHookHelperBlocked()).toBe(false)
+      }
+      const existingCases: readonly (readonly [Buffer, (typeof ProcessHost)['runProcess']])[] = [
+        [Buffer.from('older-copy'), rejections[0]],
+        [candidate, rejections[3]]
+      ]
+      for (const [existingBytes, rejectRun] of existingCases) {
+        mkdirSync(dirname(targetPath), { recursive: true })
+        writeFileSync(targetPath, existingBytes)
+        resetWindowsHookPostProgramForTesting()
+        runProcessOverride = rejectRun
+        await placeWindowsHookPostProgram()
+        expect(existsSync(targetPath)).toBe(false)
+        expect(isWindowsClaudeHookHelperBlocked()).toBe(false)
+      }
+    } finally {
+      restore()
+    }
   })
 })

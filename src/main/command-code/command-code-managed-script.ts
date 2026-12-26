@@ -3,6 +3,7 @@ import { ORCA_AGENT_HOOKS_DISABLED_ENV } from '../../shared/agent-hook-listener/
 import { buildPosixScrubSafeEnvRestoreLines } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsCmdPaneEarlyExitLine
@@ -19,10 +20,9 @@ export function buildCommandCodeManagedScript(
       'setlocal DisableDelayedExpansion',
       buildWindowsCmdPaneEarlyExitLine(),
       `if "%${ORCA_AGENT_HOOKS_DISABLED_ENV}%"=="1" exit /b 0`,
-      // Recover a stripped token before the helper only when no live endpoint file exists.
-      'set "ORCA_COMMAND_CODE_HAS_ENDPOINT="',
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" set "ORCA_COMMAND_CODE_HAS_ENDPOINT=1"',
-      'if "%ORCA_AGENT_HOOK_TOKEN%"=="" if not defined ORCA_COMMAND_CODE_HAS_ENDPOINT if not "%ORCA_AGENT_HOOK_PORT%"=="" call :sourceEndpointByPort',
+      // The pane may still carry a port and token from before Orca restarted.
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
+      'if "%ORCA_AGENT_HOOK_TOKEN%"=="" if not "%ORCA_AGENT_HOOK_PORT%"=="" call :sourceEndpointByPort',
       buildWindowsAgentHookPostCommand('command-code'),
       'exit /b 0',
       ':sourceEndpointByPort',
@@ -49,7 +49,6 @@ export function buildCommandCodeManagedScript(
       ':maybeSourceEndpoint',
       'if defined ORCA_AGENT_HOOK_TOKEN exit /b 0',
       'for /f "usebackq tokens=1,* delims==" %%K in ("%ORCA_COMMAND_CODE_ENDPOINT_FILE%") do if "%%K"=="set ORCA_AGENT_HOOK_PORT" if "%%L"=="%ORCA_AGENT_HOOK_PORT%" call "%%ORCA_COMMAND_CODE_ENDPOINT_FILE%%" 2>nul',
-      'if defined ORCA_AGENT_HOOK_TOKEN set "ORCA_AGENT_HOOK_ENDPOINT=%ORCA_COMMAND_CODE_ENDPOINT_FILE%"',
       'exit /b 0',
       ''
     ].join('\r\n')

@@ -14,7 +14,6 @@ import {
   buildWindowsHookCoordinateGuardLines
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildWindowsNativeHookRunLines } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
-import { isWindowsClaudeHookHelperBlocked } from '../../claude/hooks/windows-hook-helper-state'
 import { getAntigravityNoOpStdout } from './hook-events'
 
 const WINDOWS_RUNTIME_PATH_LINE =
@@ -66,7 +65,7 @@ export function getManagedScript(
       buildWindowsCmdPaneEarlyExitLine(),
       // The native reader skips an Electron start and endpoint.cmd load, whose cost under load hit agy's 10 s kill (#41298).
       // Drop its stdout: an older copy prints {}, which agy reads as deny.
-      ...(isWindowsClaudeHookHelperBlocked() ? [] : buildWindowsNativeHookRunLines('antigravity')),
+      ...buildWindowsNativeHookRunLines('antigravity'),
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookCoordinateGuardLines(),
       'set "ELECTRON_RUN_AS_NODE=1"',
