@@ -7,7 +7,7 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 /** The panel's error line, focused when a hand-off fails. */
 export const NATIVE_CHAT_NOTES_ERROR_ID = 'native-chat-notes-error'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { notesCloseHint, notesStatusText } from './native-chat-notes-reasons'
 import { useTranslate } from '@/i18n/use-translate'
 import {

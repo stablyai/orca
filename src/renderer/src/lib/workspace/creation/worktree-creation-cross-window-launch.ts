@@ -1,8 +1,8 @@
 import {
   detachNativeChatStagedFiles,
   getNativeChatStagedFilePaths
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { stagedInputPaths } from '@/components/native-chat/drafts/native-chat-staged-upload-queue'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { stagedInputPaths } from '@/store/native-chat/drafts/native-chat-staged-upload-queue'
 import {
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
@@ -12,7 +12,7 @@ import {
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
-import { snapshotCrossWindowComposerDraft } from '@/components/native-chat/drafts/native-chat-cross-window-draft'
+import { snapshotCrossWindowComposerDraft } from '@/store/native-chat/drafts/native-chat-cross-window-draft'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {

@@ -1,9 +1,9 @@
-import { captureNativeChatStagedInput } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import type { StructuredAgentSessionAttachmentPreparation } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-slot'
-import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { returnMessageToComposer } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
-import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
+import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import type { StructuredAgentSessionAttachmentPreparation } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
+import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
+import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
 import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
@@ -20,10 +20,10 @@ import {
   captureNativeChatComposerSubmission,
   releaseNativeChatComposerSubmission,
   type DraftSubmission
-} from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
-import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { PendingWorktreeCreation } from './pending-worktree-creation'
 

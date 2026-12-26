@@ -44,19 +44,6 @@ export type BotItemsShownList = {
   closedEndAt?: number | null
 }
 
-export function useBotItemsShownList(
-  bot: Bot,
-  botRead: BotItemsRead | null,
-  filter: BotItemFilter,
-  now: number,
-  seenEventId: string,
-  /** Whose items it shows; `default`: the caller's own default list. */
-  whose: BotItemsWhose = 'default'
-): BotItemsShownList {
-  const shownRead = useBotItemsShownRead(bot, botRead, filter, whose)
-  return useBotItemsShownGroups(bot, shownRead, filter, now, seenEventId)
-}
-
 /** The read a list shows: the bot's, or its chats' or person's own. */
 export type BotItemsShownRead = Pick<BotItemsShownList, 'read' | 'scoped' | 'chatRead'>
 

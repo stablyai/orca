@@ -6468,8 +6468,6 @@
     "hostedReview": {
       "priorityUrgent": "Acil",
       "noReviewers": "İnceleyen yok",
-      "unknownHead": "bilinmeyen head",
-      "base": "temel",
       "closePullRequestTitle": "Pull Request’i Kapat",
       "closePrConfirm": "PR #{{number}} kapatılsın mı?",
       "closePrLabel": "PR’yi Kapat",

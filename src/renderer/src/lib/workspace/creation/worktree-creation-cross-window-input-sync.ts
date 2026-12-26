@@ -1,10 +1,10 @@
-import { applyCrossWindowComposerDraft } from '@/components/native-chat/drafts/native-chat-cross-window-draft'
+import { applyCrossWindowComposerDraft } from '@/store/native-chat/drafts/native-chat-cross-window-draft'
 import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useAppStore } from '@/store/index'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
-import { stageNativeChatDraftFile } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import type { NativeChatComposerDraftOwner } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import { stageNativeChatDraftFile } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation
