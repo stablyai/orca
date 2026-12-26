@@ -12,7 +12,7 @@ export function createListingNameMatcher(tokens: readonly string[] | undefined) 
     usesUnicode: matcher.usesUnicode,
     matches(path: string, chunkIsLowercase: boolean, chunkIsComposed: boolean): boolean {
       const lowerPath = chunkIsLowercase ? path : path.toLowerCase()
-      return matcher.matches(lowerPath, chunkIsComposed ? lowerPath : undefined)
+      return matcher.matches(lowerPath, chunkIsComposed ? lowerPath : undefined, path)
     }
   }
 }
