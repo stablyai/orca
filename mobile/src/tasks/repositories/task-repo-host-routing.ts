@@ -40,15 +40,13 @@ export function routeTaskRepoCalls(
 }
 
 function sendHostRepoIds(client: RpcClient): RpcClient {
-  const sender: RpcClient = {
+  return {
     ...routeRpcClientCalls(client, () => undefined),
-    requestRoute: () => ({ client: sender }),
     sendRequest: (method, params, options) =>
       client.sendRequest(method, withHostRepoIds(params), options),
     subscribe: (method, params, onData, options) =>
       client.subscribe(method, withHostRepoIds(params), onData, options)
   }
-  return sender
 }
 
 export function taskRepoClient(client: RpcClient, repo: RoutedRepo): RpcClient {

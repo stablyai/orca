@@ -27,19 +27,27 @@ export function aliasTwinRepos<T extends ListedRepo>(
   })
 }
 
-/** `params` as the host reads them: every aliased id, wherever it sits, back to the host's own. */
+/** `params` as the host reads them: repo id params back to the host's own ids, everything else untouched. */
 export function withHostRepoIds(params: unknown): unknown {
-  if (typeof params === 'string') {
-    const start = params.indexOf(SEPARATOR)
-    return start === -1 ? params : params.slice(0, start)
+  return typeof params !== 'object' || params === null || Array.isArray(params)
+    ? params
+    : Object.fromEntries(
+        Object.entries(params).map(([key, value]) => [key, withHostRepoId(key, value)])
+      )
+}
+
+function withHostRepoId(key: string, value: unknown): unknown {
+  switch (key) {
+    case 'repo':
+    case 'repoId':
+      return typeof value === 'string' ? hostRepoId(value) : value
+    case 'defaultRepoSelection':
+      return Array.isArray(value) ? value.map((id) => withHostRepoId('repoId', id)) : value
+    // agent.launch carries worktree.create's params as target.create.
+    case 'target':
+    case 'create':
+      return withHostRepoIds(value)
+    default:
+      return value
   }
-  if (Array.isArray(params)) {
-    return params.map(withHostRepoIds)
-  }
-  if (typeof params !== 'object' || params === null) {
-    return params
-  }
-  return Object.fromEntries(
-    Object.entries(params).map(([key, value]) => [hostRepoId(key), withHostRepoIds(value)])
-  )
 }

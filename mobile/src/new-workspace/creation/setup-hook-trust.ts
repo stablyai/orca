@@ -98,7 +98,8 @@ export async function resolveCreateSetupApproval(args: {
   createSource: SetupHooksCreateSource
 }): Promise<{ approved: CreateSetupApproval } | { ask: OrcaHookTrustPrompt }> {
   const repoId = args.repo.id
-  if (canUseRepoWideTrust(args.trust, args.repos, repoId)) {
+  const trustId = hostRepoId(repoId)
+  if (canUseRepoWideTrust(args.trust, asHostRepos(args.repos), trustId)) {
     return { approved: {} }
   }
   // Older hosts ignore createSource and report the project checkout's setup.
@@ -117,7 +118,7 @@ export async function resolveCreateSetupApproval(args: {
         reply.setupConfig === undefined ? {} : { approvedSetupHash: EMPTY_ORCA_HOOK_CONTENT_HASH }
     }
   }
-  if (isOrcaHookContentApproved(args.trust, repoId, 'setup', setupTrust.contentHash)) {
+  if (isOrcaHookContentApproved(args.trust, trustId, 'setup', setupTrust.contentHash)) {
     return { approved: { approvedSetupHash: setupTrust.contentHash } }
   }
   return {

@@ -1,7 +1,10 @@
 import { expect, it } from 'vitest'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { usesVersionedOrcaHookTrust } from '../../new-workspace/creation/setup-hook-trust'
+import {
+  resolveCreateSetupApproval,
+  usesVersionedOrcaHookTrust
+} from '../../new-workspace/creation/setup-hook-trust'
 import { routeTaskRepoCalls } from './task-repo-host-routing'
 import { aliasTwinRepos } from './twin-repo-ids'
 
@@ -20,11 +23,22 @@ it('routes a twin repo to its own host, under the id that host knows', async () 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: routing only calls sendRequest here.
   const client = routeTaskRepoCalls(base as unknown as RpcClient, () => listed)
 
-  await client.sendRequest('github.repoSlug', { repo: `id:${listed[1].id}` })
+  const repo = `id:${listed[1].id}`
+  const body = 'before\u0001after'
+  await client.sendRequest('github.addIssueComment', { repo, body })
+  const target = { kind: 'create-worktree', create: { repo, comment: body } }
+  await client.sendRequest('agent.launch', { target })
 
   expect(listed[1].id).not.toBe('repo')
   expect(sent).toEqual([
-    { params: { repo: 'id:repo' }, options: { envelope: { executionHost: 'runtime:box' } } }
+    {
+      params: { repo: 'id:repo', body },
+      options: { envelope: { executionHost: 'runtime:box' } }
+    },
+    {
+      params: { target: { kind: 'create-worktree', create: { repo: 'id:repo', comment: body } } },
+      options: undefined
+    }
   ])
 })
 
@@ -33,4 +47,21 @@ it('still counts an aliased twin when deciding whether repo-wide hook trust appl
 
   expect(usesVersionedOrcaHookTrust(listed, 'repo')).toBe(true)
   expect(usesVersionedOrcaHookTrust(listed, listed[1].id)).toBe(true)
+})
+
+it("asks before creating in a desktop repo whose Always trust may be its twin's", async () => {
+  const setupTrust = { contentHash: 'hash', scriptContent: 'run-me' }
+  const base = { sendRequest: async () => ({ ok: true, result: { setupTrust } }) }
+  const repos = [...desktop, ...aliasTwinRepos(desktop, server)]
+
+  const approval = await resolveCreateSetupApproval({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check only calls sendRequest.
+    client: base as unknown as RpcClient,
+    trust: { repo: { all: { approvedAt: 1 } } },
+    repos,
+    repo: { id: 'repo', displayName: 'Repo' },
+    createSource: { kind: 'base' }
+  })
+
+  expect(approval).toMatchObject({ ask: { versionOnly: true } })
 })
