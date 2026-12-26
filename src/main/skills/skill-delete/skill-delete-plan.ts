@@ -76,8 +76,8 @@ export type ResolvedSkillDeletePlan = {
   plan: SkillDeletePlan
   semantics: SkillPathSemantics
   toFilesystemPath: (path: string) => string
-  /** Root paths the filesystem must be authorized for before any operation. */
-  rootPaths: string[]
+  /** Roots a placement can sit in; plugin roots only guard and are never moved from. */
+  placementRootPaths: string[]
   placementRoots: Map<string, ClassifiedPlacement[]>
 }
 
@@ -91,9 +91,8 @@ export async function buildSkillDeletePlan(
     ...(input.providerRootOverrides ? { providerRootOverrides: input.providerRootOverrides } : {}),
     ...(input.homeDir ? { homeDir: input.homeDir } : {})
   })
-  const rootPaths = roots.map((root) => root.path)
   // Authorize all discovery roots before inspection; WSL install-provider roots are narrower. This independent containment check does not replace the shared path guard.
-  input.filesystem.authorizeRoots?.(rootPaths.map(toFilesystemPath))
+  input.filesystem.authorizeRoots?.(roots.map((root) => toFilesystemPath(root.path)))
 
   const api = semantics.sep === '\\' ? pathWin32 : pathPosix
   // Compare canonical paths against realpath roots; literal roots misclassify symlinked homes and macOS /tmp as unowned.
@@ -182,7 +181,9 @@ export async function buildSkillDeletePlan(
     plan: { operationId: input.request.operationId, skills },
     semantics,
     toFilesystemPath,
-    rootPaths,
+    placementRootPaths: roots
+      .filter((root) => root.sourceKind !== 'plugin')
+      .map((root) => root.path),
     placementRoots
   }
 }
