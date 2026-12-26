@@ -167,14 +167,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         session.turns.dispatch(
-          {
+          msgOptions.acpTurnSend(input.body, {
             clientMessageId: input.clientMessageId,
             liveTurnId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
-          },
+          }),
           mail ? 'mail' : acpSteerMode(session, input.body)
         )
         this.children.staleModels.admitted(sessionId, session.options)

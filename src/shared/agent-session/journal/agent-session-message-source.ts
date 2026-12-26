@@ -74,6 +74,9 @@ export type OrchestrationMailNotice = Readonly<{
   messages: readonly OrchestrationMailMessage[]
   /** Owning bot of Orca-authored item mail, distinct from transport `senders`. */
   itemOwner?: BotItemOwner
+  /** Fallback for mail outside a conversation. isConversationReport recognizes an answer to
+   *  the conversation's ask before the turn reads this field. */
+  replyExpected?: false
 }>
 
 /** A Dispatch's task, sent as the assignee's turn: the records it joins back to while they exist. */
@@ -157,7 +160,8 @@ const mailNoticeSchema = lazyZodSchema(() =>
         ownerSourced: salvagedOptional('ownerSourced', z.literal(true))
       })
     ),
-    itemOwner: salvagedOptional('itemOwner', botItemOwnerSchema)
+    itemOwner: salvagedOptional('itemOwner', botItemOwnerSchema),
+    replyExpected: salvagedOptional('replyExpected', z.literal(false))
   })
 )
 
