@@ -318,6 +318,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeCopiedSystemDefaultNoticeDismissed?: boolean
   /** Scope bash/zsh HISTFILE and fish_history by worktree so ArrowUp does not expose other worktrees’ commands; default true. */
   terminalScopeHistoryByWorktree: boolean
+  /** Run Equalize Panes on a terminal tab after a pane is added to it or removed from it. */
+  terminalAutoEqualizePanes?: boolean
   /** Kill switch for hidden terminal view parking: unmount long-hidden panes while a pane-less watcher keeps PTY side effects alive. */
   terminalHiddenViewParking?: boolean
   /** Kill switch for SSH terminal parking: SSH panes park like local ones; reveal restores from main's headless model, falling back to relay replay. */

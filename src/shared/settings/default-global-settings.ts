@@ -209,6 +209,7 @@ export function buildDefaultSettings(args: {
     providerAccountOrder: {},
     activeClaudeManagedAccountId: null,
     terminalScopeHistoryByWorktree: true,
+    terminalAutoEqualizePanes: false,
     terminalHiddenViewParking: true,
     // Default-on kill switches use !== false so older persisted settings retain behavior.
     terminalSshViewParking: true,

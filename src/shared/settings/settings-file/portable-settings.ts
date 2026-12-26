@@ -133,6 +133,7 @@ const PORTABLE_SETTINGS = {
     words(['orca-first', 'orca'], ['terminal-first', 'terminal'])
   ),
   terminalScopeHistoryByWorktree: setting('terminal.shellHistoryPerWorkspace', bool),
+  terminalAutoEqualizePanes: setting('terminal.autoEqualizePanes', bool),
   terminalLinkClickBehavior: setting(
     'links.clickAction',
     oneOf('terminalLinkClickBehavior')('actions', 'open', 'none'),

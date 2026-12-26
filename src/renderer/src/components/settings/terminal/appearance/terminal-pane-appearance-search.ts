@@ -58,6 +58,29 @@ export const getTerminalScrollOnUserInputSearchEntry = createLocalizedCatalog(()
   }
 ])
 
+export const getTerminalAutoEqualizePanesSearchEntry = createLocalizedCatalog(() => ({
+  title: translate(
+    'components.settings.terminalAutoEqualizePanes.title',
+    'Equalize panes automatically'
+  ),
+  description: translate(
+    'components.settings.terminalAutoEqualizePanes.description',
+    'Run Equalize Panes after every split or close. Sizes you drag stay until then.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.terminal.search.846a7a1204', 'pane'],
+    ['auto.components.settings.general.search.be24c7cd67', 'split'],
+    ['auto.components.settings.terminal.search.close_terminal', 'close'],
+    ['auto.components.settings.mobile.pane.search.aa3f736042', 'resize'],
+    ['auto.components.settings.editorTypography.sizeKw', 'size'],
+    [
+      'auto.components.settings.appearance.search.balance',
+      'balance',
+      { aliases: ['terminalAutoEqualizePanes'] }
+    ]
+  ])
+}))
+
 export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -122,6 +145,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ...searchKeywords([['auto.components.settings.terminal.search.f036794286', 'active']])
     ]
   },
+  getTerminalAutoEqualizePanesSearchEntry(),
   {
     title: translate(
       'components.settings.TerminalPredictiveEcho.title',

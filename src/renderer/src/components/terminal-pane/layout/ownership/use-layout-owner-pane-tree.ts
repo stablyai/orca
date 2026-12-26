@@ -15,6 +15,7 @@ import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-
 import { isHostAuthoritativeLayout } from '../reconciliation/terminal-live-layout-reconciliation'
 import {
   detachMovedPane,
+  frameEqualizedPanes,
   reconcileMountedPanesToLayout
 } from '../reconciliation/terminal-pane-frame-reconciliation'
 import { withoutLayoutPersist } from '../persistence/without-layout-persist'
@@ -34,6 +35,11 @@ type ReconciledLayoutRecord = {
   /** Panes still mounted though the tree dropped them: another tab may show them only later. */
   departedPanes: { id: number; leafId: string }[]
 }
+
+const showsDepartedPane = (last: ReconciledLayoutRecord | null): boolean =>
+  Boolean(
+    last?.departedPanes.some(({ leafId }) => last.manager.getNumericIdForLeaf(leafId) !== null)
+  )
 
 function syncReconciledActiveLeafId(
   tabId: string,
@@ -81,7 +87,7 @@ export function useLayoutOwnerPaneTree({
 >): void {
   const { isolatedPaneKey, tabId, worktreeId } = tabSurface
   const { managerRef, paneTransportsRef } = paneHost
-  const { expandedPaneIdRef } = expansion
+  const { expandedPaneId, expandedPaneIdRef } = expansion
   const { restoredLayout } = savedTab
   const { setTabLayout } = storeActions
   const { suppressLayoutPersistRef } = persistence
@@ -108,6 +114,8 @@ export function useLayoutOwnerPaneTree({
   }, [zoomed, tabId])
 
   const lastReconciledRef = useRef<ReconciledLayoutRecord | null>(null)
+  /** Main equalized the panes while this window still showed a closed or an expanded one. */
+  const equalSizesDueRef = useRef(false)
 
   const reconcileLayout = useCallback(
     (layout: TerminalLayoutSnapshot, isZoomed: boolean, redrawCount: number): void => {
@@ -188,6 +196,9 @@ export function useLayoutOwnerPaneTree({
           syncReconciledActiveLeafId(tabId, manager, setTabLayout)
         }
       }
+      if (previous && frameEqualizedPanes(previous.layout.root, layout.root)) {
+        equalSizesDueRef.current = isExpanded || departedPanes().length > 0
+      }
       lastReconciledRef.current = {
         manager,
         layout,
@@ -221,14 +232,7 @@ export function useLayoutOwnerPaneTree({
           const nextZoomed = layout.expandedLeafId != null || isolatedPaneKey !== null
           reconcileLayout(layout, nextZoomed, redraws)
         },
-        awaitsMovedPane: () => {
-          const last = lastReconciledRef.current
-          return Boolean(
-            last?.departedPanes.some(
-              ({ leafId }) => last.manager.getNumericIdForLeaf(leafId) !== null
-            )
-          )
-        }
+        awaitsMovedPane: () => showsDepartedPane(lastReconciledRef.current)
       }),
     [isolatedPaneKey, reconcileLayout, redraws, tabId]
   )
@@ -237,4 +241,19 @@ export function useLayoutOwnerPaneTree({
   useLayoutEffect(() => {
     reconcileLayout(restoredLayout, zoomed, redraws)
   }, [restoredLayout, redraws, zoomed, worktreeId, terminalManager, reconcileLayout])
+
+  useLayoutEffect(() => {
+    if (
+      equalSizesDueRef.current &&
+      !zoomed &&
+      expandedPaneId === null &&
+      !showsDepartedPane(lastReconciledRef.current)
+    ) {
+      equalSizesDueRef.current = false
+      // The close or collapse here saved the window's old sizes; a saved zoom's end redraws above.
+      if (!wasZoomed.current) {
+        requestTabPaneTreeRedraw(tabId)
+      }
+    }
+  })
 }

@@ -386,6 +386,8 @@ export type LayoutContext = Pane.PaneStartGuard & {
   isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
   /** The chat that leads its group in a workspace (a bot's Home); a pin change keeps it first. */
   leadChatOf?: (workspace: string) => string | null
+  /** Equalize the panes of each tab a command adds a pane to or takes one from. */
+  autoEqualizePanes?: boolean
 }
 
 export type DroppedLeafReason = 'live-edit'

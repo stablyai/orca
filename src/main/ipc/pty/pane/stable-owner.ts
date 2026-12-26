@@ -128,13 +128,17 @@ export async function retirePersistedStablePaneOwner(
       return { value: false, persist: false, writtenHostIds: [] }
     }
     const session = store.getWorkspaceSession(hostId)
-    const retired = retireTerminalSurfaceFromPersistence(session, {
-      worktreeId,
-      parentTabId: owner.tabId,
-      leafId: owner.leafId,
-      ptyId: owner.ptyId,
-      ...(current.incarnationId ? { incarnationId: current.incarnationId } : {})
-    })
+    const retired = retireTerminalSurfaceFromPersistence(
+      session,
+      {
+        worktreeId,
+        parentTabId: owner.tabId,
+        leafId: owner.leafId,
+        ptyId: owner.ptyId,
+        ...(current.incarnationId ? { incarnationId: current.incarnationId } : {})
+      },
+      store.getSettings().terminalAutoEqualizePanes
+    )
     if (retired === session) {
       return { value: false, persist: false, writtenHostIds: [] }
     }

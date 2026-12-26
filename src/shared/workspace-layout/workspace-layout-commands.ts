@@ -92,13 +92,38 @@ export function applyLayoutCommand(
   if (!result.ok || result.model === model) {
     return result
   }
-  const next = updateLegacyPersistence(model, result.model)
+  const next = updateLegacyPersistence(
+    model,
+    context.autoEqualizePanes ? equalizeResizedTabs(result.model, translated) : result.model
+  )
   return {
     ...result,
     model: context.droppedLeafReason
       ? runDroppedLeafStep(model, next, context.droppedLeafReason, context.now())
       : next
   }
+}
+
+/** Equalizes the tabs a command added a pane to or took one from. */
+function equalizeResizedTabs(
+  model: WorkspaceLayoutModel,
+  command: LayoutCommand
+): WorkspaceLayoutModel {
+  let tabIds: string[] = []
+  if (command.type === 'movePaneToTab') {
+    tabIds = [command.tabId, command.targetTabId]
+  } else if (
+    command.type === 'splitPane' ||
+    command.type === 'closePane' ||
+    command.type === 'movePaneToNewTab'
+  ) {
+    tabIds = [command.tabId]
+  }
+  return tabIds.reduce((next, tabId) => {
+    const { workspace } = command
+    const equalized = equalizePanes(next, { type: 'equalizePanes', workspace, tabId })
+    return equalized.ok ? equalized.model : next
+  }, model)
 }
 
 function applyCommand(
