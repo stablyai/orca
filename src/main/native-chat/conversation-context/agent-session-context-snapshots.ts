@@ -20,7 +20,7 @@ const publishedAt = new Map<string, number>()
 
 // Temp isn't emptied everywhere (Windows never), and a hand-off can carry every byte of huge outputs.
 const SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
-const SNAPSHOT_FOLDER_MAX_BYTES = 1024 * 1024 * 1024
+export const SNAPSHOT_FOLDER_MAX_BYTES = 1024 * 1024 * 1024
 // The size cap never takes a hand-off this fresh, which its agent may be reading now.
 const SNAPSHOT_MIN_AGE_MS = 60 * 60 * 1000
 // Hand-offs sweep at most this often, so repeated ones don't rescan an unchanged folder each time.

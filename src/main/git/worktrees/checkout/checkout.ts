@@ -27,12 +27,18 @@ export async function checkoutBranch(
   creation?: BranchSwitchCreation
 ): Promise<{ skippedPaths: string[] }> {
   assertValidBranchName(branch)
+  // Why --no-overwrite-ignore: the switch guard reads status, which never lists ignored files (a local `.env`).
   const args =
     creation?.kind === 'new'
       ? ['checkout', '--no-track', '-b', branch, '--']
       : creation?.kind === 'remote'
-        ? ['checkout', '--track', '-b', branch, creation.startPoint, '--']
-        : ['checkout', ...(options.detached ? ['--detach', `${branch}^{commit}`] : [branch]), '--']
+        ? ['checkout', '--no-overwrite-ignore', '--track', '-b', branch, creation.startPoint, '--']
+        : [
+            'checkout',
+            '--no-overwrite-ignore',
+            ...(options.detached ? ['--detach', `${branch}^{commit}`] : [branch]),
+            '--'
+          ]
   const { stderr } = await runWithGitReadCacheInvalidation(() =>
     gitExecFileAsync(args, {
       ...gitOptionsForWorktree(worktreePath, options),

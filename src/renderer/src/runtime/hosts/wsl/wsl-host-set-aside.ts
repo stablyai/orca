@@ -3,7 +3,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { wslHostStatusDetailMessage } from '@/components/sidebar/host-admission/wsl/wsl-host-failure-text'
+import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 export type WslHostToSetAside = { environmentId: string; distro: string }
@@ -64,7 +64,7 @@ export async function setAsideLeftoversAndConnect(environmentId: string): Promis
   }
   // Why lazy: terminal creation imports this module's callers, and most never connect a host here.
   const { connectRuntimeHostAndReloadProjects } =
-    await import('@/components/status-bar/host-connections/runtime-environment-explicit-connect')
+    await import('@/runtime/hosts/connections/runtime-environment-explicit-connect')
   await connectRuntimeHostAndReloadProjects(environmentId, null)
   return null
 }

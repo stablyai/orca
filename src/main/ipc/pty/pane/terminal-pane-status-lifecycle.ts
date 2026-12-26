@@ -21,6 +21,7 @@ import {
   confirmRootShellAloneFromProcessTable,
   paneAgentProcess
 } from '../../../runtime/terminal/lifecycle/run-terminal-shell-alone'
+import { readLocalPtyForegroundCommandLine } from '../../../runtime/terminal/lifecycle/local-pty-foreground-command-line'
 
 // Startup asks once per saved row; a session is replaced on every change, never edited in place.
 const tabLookupBySession = new WeakMap<WorkspaceSessionState, TerminalTabLookup>()
@@ -63,6 +64,14 @@ export function bindTerminalPaneStatusLifecycle(
     // Windows gives a command mark no proof against a nested shell, so the mark stands, as on main.
     confirmShellAlone: async (paneKey, agent) =>
       process.platform === 'win32' ? null : paneShellAlone(runtime, paneKey, agent),
+    readForegroundCommandLine: async (paneKey, agent) => {
+      try {
+        const ptyId = runtime && resolvePanePty(runtime, paneKey).ptyId
+        return ptyId ? await readLocalPtyForegroundCommandLine(ptyId, agent) : null
+      } catch {
+        return null
+      }
+    },
     readSavedRecord: (paneKey) => {
       try {
         const worktreeId = runtime?.getTerminalWorktreeIdForPaneKey(paneKey)

@@ -1,7 +1,10 @@
 import type { ClaudeStreamJsonConnectionHandlers } from '../../claude-stream-json-connection'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeStatusLineWindow } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from './claude-structured-acquisition-message'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  isNonSubscriptionEnvInUse
+} from './claude-structured-acquisition-message'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeStructuredSessionAdapterDeps } from '../claude-structured-session-state'
@@ -71,7 +74,7 @@ export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
     input.launch?.location.executionHostId !== 'local' ||
     input.launch.location.wslDistro !== null ||
     launch.configuredProgram ||
-    CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launch.env?.[name]?.trim())
+    CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, launch.env?.[name]))
   ) {
     return launch
   }

@@ -192,10 +192,14 @@ export function startDesktopPresenceReporter(
       onUnlock: () => void
     }) => () => void
     subscribeReady?: (onReady: () => void) => () => void
+    onSample: () => void
   }
 ): () => void {
   const reporter = createDesktopPresenceReporter(deps)
-  const timer = setInterval(reporter.tick, SAMPLE_INTERVAL_MS)
+  const timer = setInterval(() => {
+    reporter.tick()
+    deps.onSample()
+  }, SAMPLE_INTERVAL_MS)
   timer.unref?.()
   const unsubscribePower = deps.subscribePowerEvents({
     onSuspend: () => reporter.setSuspended(true),

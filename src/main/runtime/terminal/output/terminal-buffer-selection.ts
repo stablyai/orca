@@ -1,7 +1,8 @@
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
-import type { HeadlessTerminalBuffer } from './headless-buffer-snapshot'
+import type { HeadlessTerminalBuffer } from './headless-terminal-snapshots'
+import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-state-records'
 
 export type TerminalBufferSelectionHost = {
   getController(): RuntimePtyController | null
@@ -9,7 +10,7 @@ export type TerminalBufferSelectionHost = {
   providerOwnsScrollback(ptyId: string): boolean
   serializeHeadless(
     ptyId: string,
-    opts: { scrollbackRows?: number }
+    opts: { scrollbackRows?: number; includeEmpty?: boolean }
   ): Promise<HeadlessTerminalBuffer | null>
   getCwd(ptyId: string): string | undefined
   preferTrackedLastTitle<T extends { lastTitle?: string }>(ptyId: string, snapshot: T): T
@@ -64,6 +65,26 @@ export class TerminalBufferSelection {
       (providerSnapshot.data.length > 0 || Boolean(providerSnapshot.scrollbackAnsi))
       ? providerSnapshot
       : rendererSnapshot
+  }
+
+  async serializeHiddenOutputRecovery(
+    ptyId: string,
+    opts: { scrollbackRows?: number } = {}
+  ): Promise<(RuntimeTerminalBufferSnapshot & { terminalOwner?: 'shell' }) | null> {
+    const restoredSnapshot = await this.serializePreferredRestored(ptyId, opts)
+    if (restoredSnapshot) {
+      return restoredSnapshot
+    }
+    const headlessSnapshot = await this.host.serializeHeadless(ptyId, {
+      ...opts,
+      includeEmpty: true
+    })
+    if (headlessSnapshot) {
+      return headlessSnapshot
+    }
+    // Before headless state exists, use the mounted xterm for desktop recovery instead of falsely reporting no snapshot.
+    const rendererSnapshot = await this.serializeRenderer(ptyId, opts)
+    return rendererSnapshot ?? this.providerBuffers.serialize(ptyId, opts)
   }
 
   /** The provider's buffer where main's model holds only part of the terminal; null where it does not. */

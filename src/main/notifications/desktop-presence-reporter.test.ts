@@ -280,6 +280,7 @@ describe('desktop-presence-reporter', () => {
       now: () => nowMs,
       readAway: () => false,
       listTargets: () => targets,
+      onSample: () => {},
       subscribePowerEvents: (handlers) => {
         captured.powerHandlers = handlers
         return powerUnsub
