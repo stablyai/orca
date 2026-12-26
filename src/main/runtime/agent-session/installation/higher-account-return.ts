@@ -24,7 +24,6 @@ export function higherAccountReturn(
 ) {
   const timers = new Map<P, NodeJS.Timeout>()
   let disposed = false
-  const usage = () => options.rateLimitsSource?.usageRateLimits()
   function plan(p: P, now: number) {
     const s = settings(),
       current = automaticHostPick(p, s)
@@ -39,7 +38,7 @@ export function higherAccountReturn(
       return
     }
     const paused = readPausedAccountIds(s, p),
-      obs = usage()?.cachedAccountUsage(p, true)
+      obs = options.rateLimitsSource?.usageRateLimits()?.cachedAccountUsage(p, true)
     const marks = codec.indexProviderCooldowns(p, s.accountCooldowns?.[p])
     const effective = effectiveProviderCooldowns(s, p, obs, now)
     let next = Infinity
@@ -79,37 +78,35 @@ export function higherAccountReturn(
       timers.set(p, setTimeout(() => sweep(p), next - now).unref())
     }
     const lane = options.selection?.(p)
-    if (armOnly || !lane?.accountMutationIdle()) {
+    if (armOnly || !id || !lane?.accountMutationIdle()) {
       return
     }
-    if (id) {
-      // A login refused before commit must not be retried on every usage change.
-      const hold = () => {
-        const checks = settings().accountReturnChecks
-        const row = { returned: Date.now(), reset }
-        save({ accountReturnChecks: { ...checks, [p]: { ...checks?.[p], [id]: row } } })
+    // A login refused before commit must not be retried on every usage change.
+    const hold = () => {
+      const checks = settings().accountReturnChecks
+      const row = { returned: Date.now(), reset }
+      save({ accountReturnChecks: { ...checks, [p]: { ...checks?.[p], [id]: row } } })
+    }
+    let reached = false
+    const commit = (idle: () => boolean) => {
+      reached = true
+      const latest = plan(p, Date.now())
+      if (!idle() || !options.selection?.(p) || latest?.id !== id || latest.current !== current) {
+        throw new Error('Account return superseded')
       }
-      let reached = false
-      const commit = (idle: () => boolean) => {
-        reached = true
-        const latest = plan(p, Date.now())
-        if (!idle() || !options.selection?.(p) || latest?.id !== id || latest.current !== current) {
-          throw new Error('Account return superseded')
-        }
+      hold()
+    }
+    const selected = await lane.selectHostAccountIfIdle(id, commit).catch(async () => {
+      if (!reached) {
         hold()
-      }
-      const selected = await lane.selectHostAccountIfIdle(id, commit).catch(async () => {
-        if (!reached) {
-          hold()
-          if (!onward) {
-            await run(p, false, true)
-          }
+        if (!onward) {
+          await run(p, false, true)
         }
-      })
-      if (selected) {
-        const event = { provider: p, surface: 'host', runtime: 'local', trigger: 'return' } as const
-        track({ ...event, outcome: 'moved', onward: false, hop: 0 })
       }
+    })
+    if (selected) {
+      const event = { provider: p, surface: 'host', runtime: 'local', trigger: 'return' } as const
+      track({ ...event, outcome: 'moved', onward: false, hop: 0 })
     }
   }
   const sweep = (p: P, armOnly = false) => void run(p, armOnly).catch(() => {})
