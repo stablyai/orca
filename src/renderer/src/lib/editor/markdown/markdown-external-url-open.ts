@@ -13,13 +13,15 @@ export function openMarkdownExternalUrl(
     worktreeId,
     sourceOwner,
     destination,
-    modifierHeld
+    modifierHeld,
+    background
   }: {
     state: AppState
     worktreeId: string | null
     sourceOwner: HttpLinkSourceOwner
-    destination?: 'system'
+    destination?: 'orca' | 'system'
     modifierHeld?: boolean
+    background?: boolean
   }
 ): void {
   if (sourceOwner.kind === 'unknown') {
@@ -29,7 +31,8 @@ export function openMarkdownExternalUrl(
     openOwnedHttpLink(url, {
       worktreeId,
       sourceOwner,
-      forceSystemBrowser: true
+      forceSystemBrowser: true,
+      ...(background ? { backgroundSystemBrowser: true } : {})
     })
     return
   }
@@ -42,7 +45,8 @@ export function openMarkdownExternalUrl(
     openOwnedHttpLink(url, {
       worktreeId,
       sourceOwner,
-      forceSystemBrowser: true
+      forceSystemBrowser: true,
+      ...(background ? { backgroundSystemBrowser: true } : {})
     })
     return
   }
