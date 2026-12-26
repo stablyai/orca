@@ -47,7 +47,6 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     selectedLinearTeamIds,
     selectedLinearWorkspaceId,
     selectedRepoIds,
-    effectiveRepoIds,
     setError,
     setGithubCountedTotalPages,
     setItems,
@@ -79,7 +78,8 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     rowsReadAt
   } = useTaskListCache(model)
   // By content, so re-picking the same repos (a new Set) does not re-read.
-  const savedRepoKey = [...selectedRepoIds].sort().join('\n')
+  const savedRepoKey = useMemo(() => [...selectedRepoIds].sort().join('\n'), [selectedRepoIds])
+  const effectiveRepoIds = provider === 'github' ? model.effectiveRepoIds : undefined
   const loadTasks = useMemo(
     () =>
       recomputeOn(
@@ -307,7 +307,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     ]
   )
   const knownRepos = model.repos ?? model.serverRepoList ?? []
-  const activeRepoKey = activeGitHubListRepoKey(knownRepos, savedRepoKey)
+  const activeRepoKey = useMemo(
+    () => activeGitHubListRepoKey(knownRepos, savedRepoKey),
+    [knownRepos, savedRepoKey]
+  )
   const activeListRef = useRef<
     | (TaskListRefreshTarget & {
         loadTasks: typeof loadTasks

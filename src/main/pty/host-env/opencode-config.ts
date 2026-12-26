@@ -1,6 +1,6 @@
 import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import { piTitlebarExtensionService as pi } from '../../pi/managed-extensions/titlebar-extension-service'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readShellStartupEnvVarsAsync } from '../shell-startup/shell-startup-env-async'
 import { bareShellPluginPresence } from '../../agent-hooks/installation/bare-shell-plugin-agent-presence'

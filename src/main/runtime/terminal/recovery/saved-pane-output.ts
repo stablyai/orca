@@ -42,7 +42,7 @@ export class SavedPaneOutput {
     const scrollback =
       inline ??
       (ref &&
-        (await this.host.getStore()?.parts?.sessions?.readTerminalScrollbackSnapshotAsync?.(ref)))
+        (await this.host.getStore()?.parts.sessions?.readTerminalScrollbackSnapshotAsync?.(ref)))
     return scrollback ? buildRestoredTerminalTailSeed(scrollback) : null
   }
 }
