@@ -7,6 +7,7 @@ import type {
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../messages/mailbox-routing-page'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
+import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 
 export class LegacyRecoveryStore extends OrchestrationStore {
   initializeLegacyRecoveryCohort(principal: LegacyCompatibilityPrincipalRow): void {
@@ -76,9 +77,10 @@ export class LegacyRecoveryStore extends OrchestrationStore {
         ? `AND m.type IN (${params.types.map(() => '?').join(',')})`
         : ''
     const typeParams = params.types ?? []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST selects every MessageRow field and no receipt fields.
     const recovery = this.db
       .prepare(
-        `SELECT m.*
+        `SELECT ${MESSAGE_COLUMN_LIST}
        FROM legacy_mail_receipts r
        INNER JOIN messages m ON m.id = r.message_id
        WHERE r.principal_id = ? AND r.acknowledged_at IS NULL
@@ -98,9 +100,10 @@ export class LegacyRecoveryStore extends OrchestrationStore {
       return { messages: exposeMessageListTimestamps(recovery), recovery: true }
     }
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST selects every MessageRow field and no receipt fields.
     const unread = this.db
       .prepare(
-        `SELECT m.*
+        `SELECT ${MESSAGE_COLUMN_LIST}
        FROM messages m
        LEFT JOIN legacy_mail_receipts r
          ON r.principal_id = ? AND r.message_id = m.id
@@ -137,9 +140,10 @@ export class LegacyRecoveryStore extends OrchestrationStore {
       params.types && params.types.length > 0
         ? `AND type IN (${params.types.map(() => '?').join(',')})`
         : ''
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST selects every MessageRow field.
     const messages = this.db
       .prepare(
-        `SELECT * FROM messages
+        `SELECT ${MESSAGE_COLUMN_LIST} FROM messages
        WHERE run_id = ? AND delivery_contract = 'legacy_direct'
          AND ${addressSql} ${typeSql}
        ORDER BY sequence ASC LIMIT ?`

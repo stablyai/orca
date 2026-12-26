@@ -75,6 +75,11 @@ function bumpEach(
   return next
 }
 
+function memberLeft(previous: BotGroupTranscript, page: BotGroupTranscript): boolean {
+  const remaining = new Set(page.group.members.map((member) => member.botId))
+  return previous.group.members.some((member) => !remaining.has(member.botId))
+}
+
 type RoomTranscript = { threadId: string | undefined; data: BotGroupTranscript | null }
 
 // A page lands on the room it was read for; another room's page replaces it. A send, older page or
@@ -162,8 +167,9 @@ export function useMobileBotGroupTranscript(
         // Until this read lands, so one that fails is tried again by the next refresh.
         rosterLoaded = false
       }
+      const previous = roomData()
       void Promise.all([
-        readBotGroupTranscript(readRoom, roomData(), undefined, () => !closed),
+        readBotGroupTranscript(readRoom, previous, undefined, () => !closed),
         fetchRoster ? readHostBots(client, hostKey) : Promise.resolve(null)
       ])
         .then(([page, botsRead]) => {
@@ -183,9 +189,10 @@ export function useMobileBotGroupTranscript(
           } else if (
             relayed &&
             !fetchRoster &&
-            page.group.members.some((member) => !loadedBotIds.has(member.botId))
+            (page.group.members.some((member) => !loadedBotIds.has(member.botId)) ||
+              (changed && previous && memberLeft(previous, page)))
           ) {
-            // Re-fetch the server roster when a new member appears; failed reads retry on the next poll tick.
+            // A departing member may have been deleted on the server, leaving old replies with a stale folder.
             pendingRead = true
             pendingRoster = true
           }
