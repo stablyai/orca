@@ -5796,6 +5796,7 @@
             "remoteTerminalClosed": "원격 터미널이 종료되었습니다.",
             "retry": "다시 시도",
             "retrying": "다시 시도 중…",
+            "wslStartRetryHint": "WSL이 응답하는 데 너무 오래 걸렸습니다. WSL이 준비되면 '다시 시도'를 눌러 이 터미널을 다시 시작하고, 대기 중인 명령이 있으면 실행합니다.",
             "retryUnavailable": "다시 시도했지만 아직 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
             "ownerUnaskedDaemon": "이전 터미널 서비스가 아직 이 터미널을 실행 중일 수 있어 Orca가 두 번째 사본을 시작하지 않았습니다. 다시 연결하려면 Orca를 종료한 후 다시 여세요.",
             "retryStillHeld": "아직 보류 중입니다. Orca를 종료한 후 다시 여세요.",
@@ -5821,6 +5822,7 @@
             "endedDetail": "터미널이 더 이상 실행되고 있지 않습니다.",
             "close": "닫기",
             "restart": "다시 시작",
+            "inputClosedRestart": "다시 시작",
             "inputClosedTitle": "터미널이 더 이상 입력을 받지 않습니다",
             "inputClosedDetail": "해당 프로그램이 계속 실행 중일 수 있지만 입력이 더 이상 전달되지 않습니다. 다시 시작하면 해당 프로그램이 종료되고 여기에 새 터미널이 열립니다.",
             "dismiss": "닫기"
@@ -9006,7 +9008,9 @@
           "hostKeepsWorkspaces_one": "이 컴퓨터에서 {{host}}와(과) 해당 자격 증명을 제거합니다. 이 호스트의 워크스페이스 {{count}}개는 Orca에 남으며, 원격 파일은 변경되지 않습니다.",
           "hostKeepsWorkspaces_other": "이 컴퓨터에서 {{host}} 호스트와 해당 자격 증명을 제거합니다. 해당 워크스페이스 {{count}}개는 Orca에 남으며 원격 파일은 변경되지 않습니다.",
           "alsoRemoveWorkspaces_one": "이 워크스페이스도 Orca에서 제거",
-          "alsoRemoveWorkspaces_other": "이 워크스페이스 {{count}}개도 Orca에서 제거"
+          "alsoRemoveWorkspaces_other": "이 워크스페이스 {{count}}개도 Orca에서 제거",
+          "automationsStop_one": "자동화 {{count}}개가 더 이상 실행되지 않습니다.",
+          "automationsStop_other": "자동화 {{count}}개가 더 이상 실행되지 않습니다."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "호스트 이름 바꾸기",
@@ -24704,6 +24708,7 @@
           "uncommittedFiles_other": "커밋되지 않은 파일 {{count}}개",
           "couldntCheck": "변경 사항을 확인하지 못했습니다",
           "unreachableReconnectOnly": "{{host}}에 연결할 수 없습니다. 삭제하려면 다시 연결하세요.",
+          "wslNotRunning": "{{distro}}이(가) 실행 중이 아니어서 Git 상태를 확인하지 않았습니다.",
           "wslStopped": "WSL 배포판을 사용할 수 없어 Git 상태를 확인할 수 없습니다."
         },
         "group": {
@@ -25399,6 +25404,7 @@
           "unpushedCommits": "푸시되지 않은 커밋",
           "ignoredFiles": "무시된 파일",
           "gitUnknown": "Git 상태를 읽을 수 없음",
+          "wslStopped": "WSL 배포판이 실행 중이 아님",
           "archiveUnavailable": "보관할 수 없음",
           "archiveScript": "보관 스크립트 있음",
           "removing": "이미 제거 중",
@@ -30733,7 +30739,9 @@
       "move": "{{distro}} 호스트로 이동…",
       "openOnDrive": "{{drivePath}}에서 열기…",
       "remove": "Orca에서 제거…",
-      "refusal": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요.",
+      "noLongerOpens": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않습니다. 파일은 그대로 남아 있습니다.",
+      "finishRemoval": "{{distro}} 호스트 제거를 완료하지 못했습니다. WSL 호스트 설정에서 다시 제거한 다음 이 프로젝트를 옮기세요.",
+      "refusal": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. {{distro}}에서 WSL 1을 사용한다면 먼저 변환하세요: {{command}}",
       "driveRefusal": "{{distro}}을(를) 통해 연 Windows 드라이브 프로젝트는 오프라인입니다. Windows 드라이브 경로에서 열거나 Orca에서 제거하세요.",
       "driveProjectRefusal": "이 워크스페이스는 {{distro}} 안에 있으며, Orca는 더 이상 Windows에서 이를 열지 않습니다. Orca에서 제거하거나(파일은 {{distro}}에 남습니다) WSL 터미널에서 여세요.",
       "hostRefusal": "{{distro}}이(가) 호스트 컴퓨터에서 오프라인인 동안 그곳의 Orca는 이 워크스페이스를 열 수 없습니다. 해당 컴퓨터의 Orca에서 제거하세요.",
@@ -30839,7 +30847,7 @@
       "agentInterrupted": "에이전트가 이번 실행을 마치기 전에 중단되었습니다.",
       "watchTimedOut": "완료 신호 없이 6시간이 지나 Orca가 이 실행의 모니터링을 중단했습니다.",
       "wslDistroStopped": "WSL 배포판 {{distro}}이(가) 중지되어 있어 이 예약 실행에서 시작하지 않았습니다. 배포판을 시작하거나 지금 실행을 사용하세요. 실행 중인 동안에는 이후 실행이 진행됩니다.",
-      "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요.",
+      "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. {{distro}}에서 WSL 1을 사용한다면 먼저 변환하세요: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}}을(를) 통해 연 Windows 드라이브 프로젝트는 오프라인입니다. Windows 드라이브 경로에서 열거나 Orca에서 제거하세요.",
       "projectSetupState": {
         "notSetUp": "선택한 자동화 호스트에 프로젝트가 설정되어 있지 않습니다.",

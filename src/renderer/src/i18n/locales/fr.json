@@ -6554,6 +6554,7 @@
             "sessionUnavailable": "Orca n'a pas pu se rattacher à la session de terminal de ce volet sur l'hôte. Ouvrez un nouveau terminal pour continuer.",
             "retry": "Réessayer",
             "retrying": "Nouvelle tentative…",
+            "wslStartRetryHint": "WSL a mis trop de temps à répondre. Quand WSL est prêt, Réessayer relance ce terminal et exécute toute commande encore en attente.",
             "retryUnavailable": "La reconnexion n'a pas encore abouti. Réessayez sous peu.",
             "ownerUnaskedDaemon": "Un ancien service de terminal exécute peut-être encore ce terminal, Orca n'en a donc pas démarré une deuxième copie. Quittez puis rouvrez Orca pour tenter de le reconnecter.",
             "retryStillHeld": "Toujours retenu. Quittez puis rouvrez Orca.",
@@ -6580,7 +6581,8 @@
             "inputClosedDetail": "Son programme est peut-être encore en cours d'exécution, mais la saisie ne lui parvient plus. Le redémarrage arrête ce programme et ouvre un nouveau terminal ici.",
             "dismiss": "Ignorer",
             "close": "Fermer",
-            "restart": "Redémarrer"
+            "restart": "Redémarrer",
+            "inputClosedRestart": "Redémarrer"
           },
           "TerminalPane": {
             "ac112e9036": "Retirer le titre",
@@ -9803,7 +9805,10 @@
           "hostKeepsWorkspaces_many": "Retire {{host}} et ses identifiants de cet ordinateur. Ses {{count}} espaces de travail restent dans Orca — les fichiers distants ne sont pas modifiés.",
           "alsoRemoveWorkspaces_one": "Retirer aussi cet espace de travail d’Orca",
           "alsoRemoveWorkspaces_other": "Retirer aussi ces {{count}} espaces de travail d’Orca",
-          "alsoRemoveWorkspaces_many": "Retirer aussi ces {{count}} espaces de travail d’Orca"
+          "alsoRemoveWorkspaces_many": "Retirer aussi ces {{count}} espaces de travail d’Orca",
+          "automationsStop_one": "{{count}} automatisation ne s’exécutera plus.",
+          "automationsStop_other": "{{count}} automatisations ne s’exécuteront plus.",
+          "automationsStop_many": "{{count}} automatisations ne s’exécuteront plus."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "Renommer l'hôte",
@@ -25654,6 +25659,7 @@
           "uncommittedFiles_many": "{{count}} fichiers non commités",
           "couldntCheck": "Impossible de vérifier les modifications",
           "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer.",
+          "wslNotRunning": "{{distro}} n’est pas en cours d’exécution, son état Git n’a donc pas été vérifié.",
           "wslStopped": "Impossible de vérifier son état Git tant que sa distribution WSL est indisponible."
         },
         "group": {
@@ -26487,6 +26493,7 @@
           "unpushedCommits": "Commits non poussés",
           "ignoredFiles": "Fichiers ignorés",
           "gitUnknown": "Impossible de lire le statut Git",
+          "wslStopped": "La distribution WSL n’est pas en cours d’exécution",
           "archiveUnavailable": "Archivage indisponible",
           "archiveScript": "Possède un script d'archivage",
           "removing": "Déjà en cours de suppression",
@@ -29785,6 +29792,9 @@
     "copyCommitId": "Copier l’ID du commit"
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "Impossible de rechercher dans {{value0}}."
+    },
     "branchChoice": {
       "title": "Branche pour cet arbre de travail",
       "existing": "Branche existante",
@@ -31297,7 +31307,9 @@
       "move": "Déplacer vers l’hôte {{distro}}…",
       "openOnDrive": "Ouvrir à {{drivePath}}…",
       "remove": "Retirer d’Orca…",
-      "refusal": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
+      "noLongerOpens": "Orca n’ouvre plus les projets WSL depuis Windows. Vos fichiers restent où ils sont.",
+      "finishRemoval": "Orca n’a pas pu terminer la suppression de l’hôte {{distro}}. Supprimez-le à nouveau dans les paramètres des hôtes WSL, puis déplacez ce projet.",
+      "refusal": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-la d’abord : {{command}}",
       "driveRefusal": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "driveProjectRefusal": "Cet espace de travail se trouve dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Retirez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
       "hostRefusal": "Orca sur l’ordinateur hôte ne peut pas ouvrir cet espace de travail tant que {{distro}} y est hors ligne. Retirez-le d’Orca sur cet ordinateur.",
@@ -31409,7 +31421,7 @@
       "agentInterrupted": "L'agent a été interrompu avant de terminer cette exécution.",
       "watchTimedOut": "Orca a cessé de surveiller cette exécution après 6 h sans signal de fin.",
       "wslDistroStopped": "La distribution WSL {{distro}} est arrêtée, donc cette exécution planifiée ne l’a pas démarrée. Démarrez la distribution ou utilisez Exécuter maintenant ; les exécutions suivantes ont lieu tant qu’elle tourne.",
-      "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
+      "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-la d’abord : {{command}}",
       "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "projectSetupState": {
         "notSetUp": "Le projet n’est pas configuré sur l’hôte sélectionné pour l’automatisation.",
@@ -37308,6 +37320,9 @@
     "noticeSettingsLink": "Paramètres › Agents",
     "turnOff": "Désactiver",
     "gotIt": "Compris"
+  },
+  "links": {
+    "openRequestFailed": "Orca n’a pas pu l’ouvrir. Réessayez."
   },
   "repoClone": {
     "guidance": {

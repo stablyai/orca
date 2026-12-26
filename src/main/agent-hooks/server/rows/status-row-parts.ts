@@ -123,7 +123,7 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
 
   // Work that waits behind a row, and what may restate it.
   const statusHooksEnabled = (): boolean => run.statusHooksEnabled
-  const continuations = new ClaudePaneContinuations({ rows, run, terminals, exits, apply })
+  const continuations = new ClaudePaneContinuations({ rows, aliases, run, terminals, exits, apply })
   const helperKills = new ClaudeHelperKills({
     rows,
     localHooks,
@@ -155,6 +155,7 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
     inferQuestionAnswered: (request) => questionAnswers.infer(request),
     claimedRunRestedWithoutResult: (paneKey) =>
       facets.claimedRunRestedWithoutResult(paneKey, 'claude'),
+    landHeldStop: (paneKey) => programStatus.heldStops.land(paneKey),
     restate
   })
   const assistantMessageRetries = new AssistantMessageRetries(state.lastStatusByPaneKey, {
