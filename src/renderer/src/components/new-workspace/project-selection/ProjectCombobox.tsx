@@ -7,11 +7,7 @@ import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  getAmbiguousProjectOptionIds,
-  rankProjectOptions,
-  sectionProjectOptions
-} from './project-combobox-matching'
+import { getAmbiguousProjectOptionIds, projectComboboxSections } from './project-combobox-matching'
 import {
   focusCascadedAddProjectMenuFirstItem,
   ProjectComboboxAddProjectOption,
@@ -28,6 +24,8 @@ import {
 
 type ProjectComboboxProps = {
   options: readonly NewWorkspaceProjectOption[]
+  /** A choice that is no project: always after the ranked ones. */
+  lastOption?: NewWorkspaceProjectOption
   value: string | null
   onValueChange: (projectId: string) => void
   onValueSelected?: (projectId: string) => void
@@ -57,6 +55,7 @@ function preventInsideControlDismiss(event: {
 /** Use one search field and one shared pointer/keyboard cursor; pin Add project so empty/long lists keep it reachable. */
 export default function ProjectCombobox({
   options,
+  lastOption,
   value,
   onValueChange,
   onValueSelected,
@@ -76,18 +75,18 @@ export default function ProjectCombobox({
   const recentIds = useRecentProjectIds()
   const hasAddProjectRow = Boolean(onAddProject || addProjectMenu)
   const hasManageProjectsRow = Boolean(onManageProjects)
+  const sectionsFor = useCallback(
+    (query: string) => projectComboboxSections(options, lastOption, query, recentIds),
+    [lastOption, options, recentIds]
+  )
   // Derive keys from the displayed sections: folder grouping changes raw rank order, so keyboard selection must follow what users see.
   const deriveRowKeys = useCallback(
     (query: string): string[] => [
-      ...sectionProjectOptions(
-        rankProjectOptions(options, query, recentIds),
-        query,
-        recentIds
-      ).flatMap((section) => section.items.map((match) => match.option.id)),
+      ...sectionsFor(query).flatMap((section) => section.items.map((match) => match.option.id)),
       ...(hasAddProjectRow ? [ADD_PROJECT_KEY] : []),
       ...(hasManageProjectsRow ? [MANAGE_PROJECTS_KEY] : [])
     ],
-    [hasAddProjectRow, hasManageProjectsRow, options, recentIds]
+    [hasAddProjectRow, hasManageProjectsRow, sectionsFor]
   )
   const {
     query,
@@ -119,16 +118,10 @@ export default function ProjectCombobox({
     [handleComboboxOpenChange]
   )
 
-  const matches = useMemo(
-    () => rankProjectOptions(options, query, recentIds),
-    [options, query, recentIds]
-  )
-  const sections = useMemo(
-    () => sectionProjectOptions(matches, query, recentIds),
-    [matches, query, recentIds]
-  )
+  const sections = useMemo(() => sectionsFor(query), [query, sectionsFor])
   const ambiguous = useMemo(() => getAmbiguousProjectOptionIds(options), [options])
-  const selected = options.find((option) => option.id === value) ?? null
+  const selected =
+    [...options, ...(lastOption ? [lastOption] : [])].find((option) => option.id === value) ?? null
   const committed = selected !== null && query.length === 0
 
   const commit = useCallback(
@@ -341,7 +334,7 @@ export default function ProjectCombobox({
               role="presentation"
               className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-sleek"
             >
-              {matches.length === 0 ? (
+              {sections.every((section) => section.items.length === 0) ? (
                 // Match row height so empty results stay visually neutral.
                 <p className="flex h-8 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
                   {options.length === 0

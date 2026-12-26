@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, ChevronsUpDown, GitBranch, RotateCw, Star } from 'lucide-react'
+import { Check, ChevronDown, ChevronsUpDown, GitBranch, RotateCw, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -61,6 +61,17 @@ function cancelFocusFrame(frame: { current: number | null }): void {
   }
 }
 
+function ChipLabel({ branch }: { branch: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <FilePathCursorTooltip path={branch}>
+      <span className="min-w-0 truncate">
+        {t('startPage.fromBranch', 'from {{branch}}', { branch })}
+      </span>
+    </FilePathCursorTooltip>
+  )
+}
+
 export function CreateFromPicker({
   repoId,
   repoMap,
@@ -68,6 +79,8 @@ export function CreateFromPicker({
   value,
   triggerClassName,
   compact = false,
+  chip = false,
+  onCloseAutoFocus,
   readOnly = false,
   onValueChange,
   onSetDefault
@@ -78,6 +91,9 @@ export function CreateFromPicker({
   value: string
   triggerClassName?: string
   compact?: boolean
+  /** One of the start page's choices, reading "from <branch>". */
+  chip?: boolean
+  onCloseAutoFocus?: (event: Event) => void
   readOnly?: boolean
   onValueChange: (baseBranch: string) => void
   onSetDefault?: (baseBranch: string) => void | Promise<void>
@@ -177,7 +193,30 @@ export function CreateFromPicker({
       {!readOnly ? <ChevronsUpDown className="size-3 shrink-0 opacity-60" /> : null}
     </>
   )
-  const trigger = compact ? (
+  const trigger = chip ? (
+    readOnly ? (
+      <span
+        aria-label={`${t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}: ${compactLabel}`}
+        className="inline-flex h-6 max-w-44 items-center px-1.5 text-xs text-muted-foreground opacity-70"
+      >
+        <ChipLabel branch={compactLabel} />
+      </span>
+    ) : (
+      <Button
+        type="button"
+        variant="choice-chip"
+        size="xs"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-label={t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}
+        className="max-w-44"
+      >
+        <ChipLabel branch={compactLabel} />
+        <ChevronDown className="size-3 opacity-60" />
+      </Button>
+    )
+  ) : compact ? (
     readOnly ? (
       <span
         aria-label={`${t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}: ${compactLabel}`}
@@ -233,6 +272,7 @@ export function CreateFromPicker({
           <PopoverContent
             align="start"
             className="w-[var(--radix-popover-trigger-width)] min-w-[18rem] p-0"
+            onCloseAutoFocus={onCloseAutoFocus}
             onOpenAutoFocus={(event) => {
               event.preventDefault()
               focusSearchInput()

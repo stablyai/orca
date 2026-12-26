@@ -8,7 +8,6 @@ import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-w
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { runBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
 import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
-import { translate } from '@/i18n/i18n'
 import { loadQuickStartupPlan } from './load-quick-startup-plan'
 import {
   clearComposerMemberBaseBranches,
@@ -18,7 +17,8 @@ import {
   buildEphemeralVmRecipeRequest,
   buildQuickCreationRequest,
   quickLaunchRoutes,
-  type QuickSubmitOptions
+  type QuickSubmitOptions,
+  setupStartupPolicyError
 } from './quick-creation-request'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 
@@ -51,7 +51,7 @@ export function useQuickCreationExecution(
     selectedRepoTarget,
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
-  const { taskSourceContext } = groups.sourceContextState
+  const { agentPrompt, taskSourceContext } = groups.sourceContextState
   const { linkedGitLabIssue, linkedGitLabMR, parentWorktreeId } = groups.workspaceIdentityState
   const { createMultiple } = groups.asyncComposerState
   const { savePolicy: saveSetupAgentStartupPolicy } = groups.setupAgentStartupPolicy
@@ -112,9 +112,9 @@ export function useQuickCreationExecution(
       } = prepared
 
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
-
+      const typedPrompt = agent === null ? '' : agentPrompt
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
-        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
+        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote, typedPrompt)
 
       const startupPolicySettlement = await settleComposerSubmit(
         saveSetupAgentStartupPolicy(),
@@ -126,12 +126,7 @@ export function useQuickCreationExecution(
       }
 
       if (!startupPolicySettlement.value) {
-        throw new Error(
-          translate(
-            'auto.hooks.useComposerState.setupAgentStartupPolicySaveFailed',
-            'Failed to save setup startup behavior.'
-          )
-        )
+        throw setupStartupPolicyError()
       }
 
       const activeEphemeralVmRecipeId = ephemeralVmsEnabled ? selectedEphemeralVmRecipeId : null
@@ -163,6 +158,7 @@ export function useQuickCreationExecution(
         agent,
         linkedWorkItem: submitLinkedWorkItem,
         note: trimmedNote,
+        typedPrompt,
         repoId,
         executionHostId: selectedRepoExecutionHostId,
         settings,
@@ -236,7 +232,9 @@ export function useQuickCreationExecution(
         linkedGitLabIssue,
         includeGitLabLinks:
           smartGitHubResolution.kind === 'none' || submitLinkedWorkItem?.type === 'mr',
-        startup: quickStartup.backendStartup,
+        startup: options?.terminalCommand
+          ? { command: options.terminalCommand }
+          : quickStartup.backendStartup,
         hookPreparation: ephemeralVmRecipe
           ? {
               ...hookPreparation,
@@ -259,7 +257,8 @@ export function useQuickCreationExecution(
         return
       }
 
-      clearComposerMemberBaseBranches(activeProjectId)
+      // A kept draft still holds them, for when this create fails.
+      clearComposerMemberBaseBranches(options?.startPageDraft ? null : activeProjectId)
 
       if (handoff) {
         handoff.start(request)
@@ -275,10 +274,11 @@ export function useQuickCreationExecution(
       if (createMultiple) {
         resetForNextCreate()
       } else {
-        onCreated?.()
+        onCreated?.('creating')
       }
     },
     [
+      agentPrompt,
       createMultiple,
       ephemeralVmRecipes,
       ephemeralVmsEnabled,

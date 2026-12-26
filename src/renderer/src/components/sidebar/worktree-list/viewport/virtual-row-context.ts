@@ -3,7 +3,10 @@ import type { AppState } from '@/store/types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { LineageRowProjection } from '../listing/lineage-row-projection'
+import {
+  EMPTY_ACTIVE_FAMILY_ROOTS,
+  type LineageRowProjection
+} from '../listing/lineage-row-projection'
 import type { RenderRow } from '../listing/render-row'
 import type { LineageToggleHandler } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import type { SidebarRevealHighlight } from '../navigation/use-reveal-highlight'
@@ -27,6 +30,7 @@ type BuildArgs = {
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
   activeFamilyRoots: ReadonlySet<number>
+  startPageFocused: boolean
   renderRows: RenderRow[]
   firstHeaderIndex: number
   virtualization: WorktreeListVirtualizer
@@ -61,7 +65,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     hiddenDragRanges: args.hiddenDragRanges,
     projection: args.projection,
     newCardStyleV2: args.newCardStyleV2,
-    activeFamilyRoots: args.activeFamilyRoots,
+    activeFamilyRoots: args.startPageFocused ? EMPTY_ACTIVE_FAMILY_ROOTS : args.activeFamilyRoots,
     renderRows: args.renderRows,
     firstHeaderIndex: args.firstHeaderIndex,
     activeStickyRef: args.virtualization.activeStickyRef,
@@ -85,6 +89,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     header: {
       groupBy: props.groupBy,
       collapsedGroups: props.collapsedGroups,
+      foldBesideTitle: args.settings?.experimentalUnifiedSidebar === true,
       workspaceStatuses: props.workspaceStatuses,
       projectGroups: args.projectGroups,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,
@@ -119,6 +124,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       activeWorktreeId: props.activeWorktreeId,
       activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
       currentWorktreeId: props.currentWorktreeId,
+      startPageFocused: args.startPageFocused,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,
       selectedWorktreeIds: props.selectedWorktreeIds,
       selectedWorktrees: props.selectedWorktrees,
@@ -140,6 +146,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       activeWorktreeId: props.activeWorktreeId,
       activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
       currentWorktreeId: props.currentWorktreeId,
+      startPageFocused: args.startPageFocused,
       selectedWorktreeIds: props.selectedWorktreeIds,
       repoMap: props.repoMap,
       worktreeMap: props.worktreeMap,

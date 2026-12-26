@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import type { SidebarSection } from '../../../../shared/sidebar-section-order'
+import { isSidebarSectionOffered } from './sidebar-section-visibility'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from './sidebar-section-controls'
 
 function useSectionMenuControls() {
@@ -62,24 +63,27 @@ export function SidebarSectionContextMenu({
 
 function SidebarSectionItems() {
   const t = useTranslate()
+  const settings = useAppStoreKey('settings')
   const controls = useSectionMenuControls()
   return (
     <>
       <DropdownMenuLabel>
         {t('settings.sidebarSections.title', 'Sidebar sections')}
       </DropdownMenuLabel>
-      {Object.entries(controls).map(([id, control]) => (
-        <DropdownMenuCheckboxItem
-          key={id}
-          checked={control.checked}
-          disabled={control.disabled}
-          onSelect={(event) => event.preventDefault()}
-          onCheckedChange={control.onChange}
-        >
-          <control.icon className="size-4 text-muted-foreground" />
-          {control.label}
-        </DropdownMenuCheckboxItem>
-      ))}
+      {Object.entries(controls)
+        .filter(([id]) => isSidebarSectionOffered(settings, id))
+        .map(([id, control]) => (
+          <DropdownMenuCheckboxItem
+            key={id}
+            checked={control.checked}
+            disabled={control.disabled}
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={control.onChange}
+          >
+            <control.icon className="size-4 text-muted-foreground" />
+            {control.label}
+          </DropdownMenuCheckboxItem>
+        ))}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={openSidebarSectionsSettings}>
         <Settings className="size-4" />

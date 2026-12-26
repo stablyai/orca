@@ -10,6 +10,7 @@ export function getSmartWorkspaceNameFieldCopy(
     crossRepoSwitchTarget,
     disabled,
     disabledPlaceholder,
+    shortHint = false,
     mode
   }: {
     repoBackedSourcesDisabled: boolean
@@ -18,11 +19,12 @@ export function getSmartWorkspaceNameFieldCopy(
     crossRepoSwitchTarget: 'project' | 'task-source'
     disabled: boolean
     disabledPlaceholder?: string
+    shortHint?: boolean
     mode: SmartNameMode
   },
   t: Translate = translate
 ) {
-  const smartPlaceholder = repoBackedSourcesDisabled
+  const longHint = repoBackedSourcesDisabled
     ? linearAvailable
       ? t(
           'auto.components.new.workspace.SmartWorkspaceNameField.placeholderNameOrLinearUrl',
@@ -51,6 +53,13 @@ export function getSmartWorkspaceNameFieldCopy(
             'auto.components.new.workspace.SmartWorkspaceNameField.placeholderSmartGitLab',
             'Type a name, #1234, GitHub, GitLab, or Jira URL'
           )
+  const smartPlaceholder = !shortHint
+    ? longHint
+    : repoBackedSourcesDisabled
+      ? t('startPage.nameHintLink', 'Name or link (optional)')
+      : branchesEnabled
+        ? t('startPage.nameHintBranch', 'Name, #1234, branch or link (optional)')
+        : t('startPage.nameHint', 'Name, #1234 or link (optional)')
   const crossRepoSwitchIsTaskSource = crossRepoSwitchTarget === 'task-source'
   const crossRepoSwitchTitle = crossRepoSwitchIsTaskSource
     ? t(

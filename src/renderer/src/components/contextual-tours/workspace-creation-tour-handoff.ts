@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { selectOpenCreateFormData } from '@/store/slices/ui/start-page-state'
 import { getContextualTour } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { requestContextualTourWhenReady } from './request-contextual-tour-when-ready'
 
@@ -38,6 +39,6 @@ export function openWorkspaceCreationComposerWithTourHandoff(): void {
     source: 'workspace_creation_modal',
     wasFeaturePreviouslyInteracted: false,
     waitForActiveTourToClear: true,
-    shouldContinue: () => useAppStore.getState().activeModal === 'new-workspace-composer'
+    shouldContinue: () => selectOpenCreateFormData(useAppStore.getState()) !== null
   })
 }

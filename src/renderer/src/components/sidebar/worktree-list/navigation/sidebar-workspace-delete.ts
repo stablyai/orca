@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { resolveWorktreeOperationRouteForHost } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -73,8 +74,9 @@ export function resolveSidebarWorkspaceDeleteIntent(args: {
   const folderWorkspaceId = scope?.type === 'folder' ? scope.folderWorkspaceId : undefined
   if (
     (!isMultiContext || needsSingleOperation) &&
-    !folderWorkspaceId &&
-    !isContextWorktreeDeletable(single, repoMap.get(single.repoId))
+    (folderWorkspaceId
+      ? isThreadHomeWorktree(single)
+      : !isContextWorktreeDeletable(single, repoMap.get(single.repoId)))
   ) {
     return null
   }

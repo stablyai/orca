@@ -283,6 +283,8 @@ export function NativeChatComposerField({
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
   // A launch prompt is the top of its launch card, so it draws no card of its own.
   const launch = launchPrompt !== undefined
+  // Beside the text only when dictation is all there is.
+  const oneRow = launch && !launchPrompt.toolbar
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
@@ -333,7 +335,8 @@ export function NativeChatComposerField({
             className={cn(
               // Use a constant container border so focus changes cannot flash it.
               'group/composer p-1.5',
-              launch ? 'flex flex-wrap items-start' : 'border shadow-xs',
+              oneRow && 'flex flex-wrap items-start',
+              !launch && 'border shadow-xs',
               // Inside the queue card, no rounder than the card around it.
               editSession ? 'rounded-lg' : 'rounded-xl',
               // A joined card above makes the two one shape.
@@ -371,7 +374,7 @@ export function NativeChatComposerField({
                 />
               ))}
             </ComposerAttachmentRow>
-            <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
+            <div className={cn('group/suggestion relative', oneRow && 'min-w-0 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
@@ -450,7 +453,7 @@ export function NativeChatComposerField({
                 />
               ) : null}
             </div>
-            <div className={launch ? 'shrink-0' : 'flex flex-wrap items-center gap-2 pt-0.5'}>
+            <div className={oneRow ? 'shrink-0' : 'flex flex-wrap items-center gap-2 pt-0.5'}>
               <NativeChatComposerActions
                 editSession={editSession}
                 attachDisabled={attachDisabled}
@@ -483,7 +486,7 @@ export function NativeChatComposerField({
                 harnessSwitch={harnessSwitch}
                 focusComposer={focusComposer}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
-                launchPrompt={launch}
+                launchPrompt={launchPrompt?.toolbar ?? launch}
                 {...(agent ? { agent } : {})}
               />
             </div>

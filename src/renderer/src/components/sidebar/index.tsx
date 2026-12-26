@@ -30,6 +30,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-lazy-sections'
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
+import { ThreadListSection, UnifiedThreads, showsThreadListOnly } from './threads/unified/sections'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
@@ -126,6 +127,7 @@ function Sidebar({
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
+  const threadListOnly = !setScoped && showsThreadListOnly(settings)
   const sections = useSidebarSectionLayout({
     settings,
     popoutWindow: setScoped,
@@ -210,29 +212,36 @@ function Sidebar({
             <>
               <LocalGitToolchainScanBanner />
               <WslSidebarAskSlot />
-              <WorktreeCardsIntroNotice />
+              {threadListOnly ? null : <WorktreeCardsIntroNotice />}
             </>
           )}
           <SidebarProjectsListSlot
             botsShown={sections.bots.shown || sections.threads.shown}
             collapsed={sections.projects.collapsed}
           >
-            <WorktreeListGate
-              visible={sidebarOpen && !sections.projects.collapsed}
-              scrollOffsetRef={worktreeScrollOffsetRef}
-              scrollAnchorRef={worktreeScrollAnchorRef}
-              workspaceBoardOpen={workspaceBoardOpen}
-              onWorktreeCardClick={closeWorkspaceBoard}
-              // Omitted callbacks fall back to the no-op that turns the drag-to-board preview off.
-              {...(workspaceBoardAvailable
-                ? {
-                    onWorkspaceBoardDragPreviewStart: previewWorkspaceBoardFromDrag,
-                    onWorkspaceBoardDragPreviewCommit: solidifyWorkspaceBoardFromDrag,
-                    onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview
-                  }
-                : {})}
-              projectsCollapseTarget={collapseTarget}
-            />
+            {threadListOnly ? (
+              <ThreadListSection
+                visible={sidebarOpen && !sections.projects.collapsed}
+                collapseTarget={collapseTarget}
+              />
+            ) : (
+              <WorktreeListGate
+                visible={sidebarOpen && !sections.projects.collapsed}
+                scrollOffsetRef={worktreeScrollOffsetRef}
+                scrollAnchorRef={worktreeScrollAnchorRef}
+                workspaceBoardOpen={workspaceBoardOpen}
+                onWorktreeCardClick={closeWorkspaceBoard}
+                // Omitted callbacks fall back to the no-op that turns the drag-to-board preview off.
+                {...(workspaceBoardAvailable
+                  ? {
+                      onWorkspaceBoardDragPreviewStart: previewWorkspaceBoardFromDrag,
+                      onWorkspaceBoardDragPreviewCommit: solidifyWorkspaceBoardFromDrag,
+                      onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview
+                    }
+                  : {})}
+                projectsCollapseTarget={collapseTarget}
+              />
+            )}
           </SidebarProjectsListSlot>
           {sections.projects.collapsed || projectScoped ? null : <WslMovedProjectsSection />}
         </>
@@ -256,6 +265,7 @@ function Sidebar({
 
   return (
     <TooltipProvider>
+      <UnifiedThreads enabled={!setScoped} onOpen={closeWorkspaceBoard} />
       {/* Why: the handle lives outside the clipped sidebar so its outer half isn't cut off. */}
       <div className="relative flex min-h-0 flex-shrink-0 scrollbar-sleek-parent">
         <div
@@ -312,6 +322,7 @@ function Sidebar({
                     <>
                       {!rowsMounted || (activityInbox && sidebarBody === 'agents') ? null : (
                         <SidebarNav
+                          onOptionsOpenChange={setWorkspaceBoardMenuOpen}
                           searchAccessory={
                             bellBySearch ? (
                               <SidebarHeader
@@ -343,6 +354,7 @@ function Sidebar({
                     workspaceBoardOpen={workspaceBoardOpen}
                     workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
                     onWorkspaceBoardToggle={toggleWorkspaceBoard}
+                    onOpenBot={closeWorkspaceBoard}
                     projectScoped={false}
                   />
                 </div>

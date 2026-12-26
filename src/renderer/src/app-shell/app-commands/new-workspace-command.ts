@@ -7,6 +7,7 @@ import {
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import type { AppState } from '@/store/types'
 
 type NewWorkspaceShortcutModalData = {
@@ -70,7 +71,10 @@ export function buildNewWorkspaceShortcutModalData(
 }
 
 export function openNewWorkspaceFromShortcut(
-  state: Pick<AppState, 'activeModal' | 'activeView' | 'taskPageData' | 'openModal'> &
+  state: Pick<
+    AppState,
+    'activeModal' | 'activeView' | 'taskPageData' | 'openModal' | 'startPages' | 'showStartPage'
+  > &
     Partial<
       Pick<
         AppState,
@@ -84,6 +88,11 @@ export function openNewWorkspaceFromShortcut(
     >
 ): void {
   if (state.activeModal === 'new-workspace-composer') {
+    return
+  }
+  const page = selectStartPageShown(state) ? shownStartPage(state.startPages) : undefined
+  if (page) {
+    state.showStartPage(page.id)
     return
   }
   state.openModal('new-workspace-composer', buildNewWorkspaceShortcutModalData(state))

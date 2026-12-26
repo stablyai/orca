@@ -1,3 +1,4 @@
+import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
@@ -33,6 +34,20 @@ const loadFolderWorkspaceComposerSubmit = () =>
     { reloadKey: 'folder-workspace-composer-submit', canRecover: () => false }
   )
 
+/** Project groups send the Note as the first message; a typed prompt takes its place. */
+function folderPrompt(
+  linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0],
+  note: string,
+  typedPrompt: string
+): { note: string; noteIsPrompt?: true } {
+  return typedPrompt.trim()
+    ? {
+        note: resolveQuickCreateLinkedWorkItemPrompt(linkedWorkItem, '', typedPrompt).prompt,
+        noteIsPrompt: true
+      }
+    : { note }
+}
+
 export function useFolderSubmitOrchestration(
   groups: Pick<
     ComposerGroups,
@@ -40,7 +55,7 @@ export function useFolderSubmitOrchestration(
     | 'initialTargetState'
     | 'runtimeTargetSelection'
     | 'sourceContextState'
-    | 'disabledTuiAgents'
+    | 'workspaceIdentityState'
     | 'asyncComposerState'
     | 'derivedComposerState'
     | 'githubSubmitResolution'
@@ -52,8 +67,8 @@ export function useFolderSubmitOrchestration(
   const { selectedProjectGroup } = groups.initialTargetState
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
-  const { linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
-  const { disabledTuiAgents } = groups
+  const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
+  const { disabledTuiAgents } = groups.workspaceIdentityState
   const { revealSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
     groups.asyncComposerState
   const { groupSetup } = groups.derivedComposerState
@@ -153,7 +168,7 @@ export function useFolderSubmitOrchestration(
           lastAutoName: lastAutoNameRef.current,
           linkedWorkItem: submitLinkedWorkItem,
           linkedTaskSourceContext: taskSourceContext,
-          note,
+          ...folderPrompt(submitLinkedWorkItem, note, agentPrompt),
           quickAgent: agent,
           launchChoice: options?.launchChoice,
           launchInputs: options?.launchInputs,
@@ -171,7 +186,7 @@ export function useFolderSubmitOrchestration(
             }),
           onOpenChange: (open) => {
             if (!open) {
-              onCreated?.()
+              onCreated?.('created')
             }
           }
         })
@@ -199,6 +214,7 @@ export function useFolderSubmitOrchestration(
       }
     },
     [
+      agentPrompt,
       groupSetup,
       revealSetupChoice,
       createFolderWorkspace,

@@ -6,9 +6,14 @@ import { GROUP_BY_OPTIONS } from './sidebar-workspace-option-items'
 type SidebarGroupByToggleProps = {
   groupBy: WorktreeGroupBy
   setGroupBy: (groupBy: WorktreeGroupBy) => void
+  options?: typeof GROUP_BY_OPTIONS
 }
 
-export function SidebarGroupByToggle({ groupBy, setGroupBy }: SidebarGroupByToggleProps) {
+export function SidebarGroupByToggle({
+  groupBy,
+  setGroupBy,
+  options = GROUP_BY_OPTIONS
+}: SidebarGroupByToggleProps) {
   const t = useTranslate()
   return (
     <ToggleGroup
@@ -24,7 +29,7 @@ export function SidebarGroupByToggle({ groupBy, setGroupBy }: SidebarGroupByTogg
       size="sm"
       className="h-6 w-full justify-stretch"
     >
-      {GROUP_BY_OPTIONS.map((option) => (
+      {options.map((option) => (
         <ToggleGroupItem
           key={option.id}
           value={option.id}

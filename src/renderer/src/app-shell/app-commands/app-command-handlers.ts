@@ -2,6 +2,7 @@ import * as rightSidebarVisibility from '@/store/slices/right-sidebar/right-side
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { selectStartPageFocused } from '@/lib/workspace/creation/worktree-creation-surface'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { toast } from 'sonner'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
@@ -191,7 +192,11 @@ export function createAppCommandHandlers(
     [
       'tab.rename',
       () => {
-        if (!workspaceChromeActive || floatingWorkspaceFocused) {
+        if (
+          !workspaceChromeActive ||
+          floatingWorkspaceFocused ||
+          selectStartPageFocused(useAppStore.getState())
+        ) {
           return false
         }
         // Resolve both terminal and structured-chat rename targets; a terminal-only gate silently ignores chat.

@@ -21,6 +21,7 @@ import {
   readHiddenVmCheckouts,
   withoutHiddenVmWorktrees
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
+import { buildNoProjectRows, selectListedThreadHomes } from './no-project-rows'
 import { computeRenderedSidebarRows } from './rendered-sidebar-worktree-order'
 import {
   getPinnedWorktreeDisplayPolicy,
@@ -62,6 +63,8 @@ export type VisibleWorktreeShortcutTarget = {
   lineageGroupKey?: string
   /** Present for collapsed popped-out project marker rows; selecting focuses that window. */
   focusWindowKey?: string
+  /** Present for thread rows, since several can share one workspace. */
+  open?: () => void
 }
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
@@ -194,7 +197,7 @@ function computeUnmountedWorkspaceRows(
   if (projectScope) {
     return filterRowsForProjectWindow(rawRows, projectScope)
   }
-  return applySidebarWindowMarkers({
+  const rows = applySidebarWindowMarkers({
     rows: rawRows,
     visibleWorktrees,
     groupBy: state.groupBy,
@@ -206,6 +209,20 @@ function computeUnmountedWorkspaceRows(
     hasFilters,
     hidePoppedOut
   })
+  const homes =
+    state.settings?.experimentalUnifiedSidebar === true ? selectListedThreadHomes(state) : []
+  return homes.length === 0
+    ? rows
+    : [
+        ...rows,
+        ...buildNoProjectRows({
+          homes,
+          draftCount: 0,
+          label: '',
+          collapsedGroups: collapsedGroups ?? state.collapsedGroups,
+          hostOptions: []
+        })
+      ]
 }
 
 /** `onlyHeldHere` leaves out what main lists but other windows hold. */

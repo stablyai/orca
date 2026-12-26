@@ -298,7 +298,7 @@
     "props": {
       "fill": true,
       "gap": "xs",
-      "align": "=vars.singleLine ? 'center' : 'start'",
+      "align": "=vars.singleLine && place.listsThreads != true ? 'center' : 'start'",
       "marker": "parent-content"
     },
     "children": [
@@ -337,6 +337,11 @@
           {
             "el": "Agents",
             "when": "vars.inlineAgents",
+            "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
+          },
+          {
+            "el": "ThreadRows",
+            "when": "place.listsThreads == true",
             "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
           },
           {

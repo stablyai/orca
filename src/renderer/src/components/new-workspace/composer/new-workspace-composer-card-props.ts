@@ -1,3 +1,4 @@
+import type { StartPageComposerProps } from '@/components/start-page/start-page-composer-props'
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type {
   AgentPickerDraft,
@@ -83,6 +84,8 @@ export type NewWorkspaceComposerCardProps = {
   allowSmartNameAddProject?: boolean
   smartNameRepoSwitchTarget?: 'project' | 'task-source'
   primaryActionLabel: string
+  /** Unified sidebar: draws the same sections as the start page instead of the dialog's form. */
+  startPage?: StartPageComposerProps
   projectLabel?: string
   projectPlaceholder?: string
   emptyProjectMessage?: string

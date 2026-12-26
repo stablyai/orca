@@ -24,9 +24,13 @@ import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/proje
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
+import type { ComposerChoices } from '../composer-choices'
 
 /** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
 export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
+
+/** Why the form is done: its workspace is on its way or there, or one that exists answers it. */
+export type ComposerSubmitOutcome = 'creating' | 'created' | 'elsewhere'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -42,7 +46,11 @@ export type ComposerStateInput = {
   initialBaseBranch?: string
   initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
-  onCreated?: () => void
+  /** A saved draft's own choices, which stand in for the form's defaults. */
+  initialChoices?: ComposerChoices
+  /** The form stays open after a create, so its Run setup answer outlives a new look at the script. */
+  keepsSetupChoice?: boolean
+  onCreated?: (outcome: ComposerSubmitOutcome) => void
   isSubmissionCancelled?: () => boolean
   telemetrySource?: WorkspaceCreateTelemetrySource
   enableIssueAutomation?: boolean
@@ -74,6 +82,8 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialBaseBranch,
     initialBaseBranchStartPoint,
     initialParentWorktreeId,
+    initialChoices,
+    keepsSetupChoice = false,
     onCreated,
     isSubmissionCancelled = NEVER_CANCEL_COMPOSER_SUBMIT,
     telemetrySource,
@@ -185,6 +195,8 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialBaseBranch,
     initialBaseBranchStartPoint,
     initialParentWorktreeId,
+    initialChoices,
+    keepsSetupChoice,
     onCreated,
     isSubmissionCancelled,
     telemetrySource,

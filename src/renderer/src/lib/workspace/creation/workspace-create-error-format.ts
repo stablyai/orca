@@ -4,6 +4,8 @@ export type WorkspaceCreateErrorDisplay = {
   title: string
   message: string
   help?: string
+  /** `help` in the start page's words; it has no field called Create From. */
+  startPageHelp?: string
 }
 
 const MISSING_BASE_REF_ANCHOR = 'could not resolve a default base ref'
@@ -28,6 +30,10 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
       help: translate(
         'components.toastFallbacks.baseBranchLookupFailedHelp',
         'Try again, or select a base branch in Create From.'
+      ),
+      startPageHelp: translate(
+        'startPage.baseBranchLookupFailedHelp',
+        'Try again, or pick the branch to start from under the task.'
       )
     }
   }
@@ -41,6 +47,10 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
       help: translate(
         'components.toastFallbacks.missingBaseBranchHelp',
         'Create an initial commit (for example on main), or select an existing branch in Create From, then try again.'
+      ),
+      startPageHelp: translate(
+        'startPage.missingBaseBranchHelp',
+        'Create an initial commit (for example on main), or pick the branch to start from under the task, then try again.'
       )
     }
   }

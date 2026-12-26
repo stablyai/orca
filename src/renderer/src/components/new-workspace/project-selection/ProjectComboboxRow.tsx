@@ -1,5 +1,5 @@
 import React from 'react'
-import { FolderOpen } from 'lucide-react'
+import { Folder, FolderOpen } from 'lucide-react'
 import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
 import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
 import { RepoMark } from '@/components/repo/RepoMark'
@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import { splitPathHeadForElision } from '@/lib/path-display/path-head-elision'
 import { COMBOBOX_MENU_ROW } from '../type-ahead/type-ahead-combobox-styles'
+import { NO_PROJECT_OPTION_ID } from './no-project-option'
 import { translateProjectOptionDetail } from './project-combobox-localized-copy'
 
 /** Identity mark shared by the field and every row, so a project reads the same in both. */
@@ -17,6 +18,9 @@ export function ProjectOptionMark({
 }): React.JSX.Element {
   if (option.kind === 'project-group') {
     return <FolderOpen className="size-3.5 shrink-0 text-muted-foreground" />
+  }
+  if (option.id === NO_PROJECT_OPTION_ID) {
+    return <Folder className="size-3.5 shrink-0 text-muted-foreground" />
   }
   return option.repo ? <RepoMark repo={option.repo} /> : <RepoBadgeMark color={option.badgeColor} />
 }
@@ -113,7 +117,9 @@ export function ProjectOptionRow({
   onCommit: () => void
 }): React.JSX.Element {
   const displayDetail = translateProjectOptionDetail(option.detail)
-  const showDetail = Boolean(displayDetail) && (ambiguous || detailHits.length > 0)
+  const showDetail =
+    Boolean(displayDetail) &&
+    (ambiguous || detailHits.length > 0 || option.id === NO_PROJECT_OPTION_ID)
   const row = (
     <div
       role="option"
