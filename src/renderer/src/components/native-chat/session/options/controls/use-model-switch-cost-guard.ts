@@ -134,8 +134,7 @@ export function useModelSwitchCostGuard(input: {
       const estimate = estimateModelSwitchCost({
         promptTokens,
         fromModelId: currentModel,
-        targetModelId: value,
-        billingKind: input.contextUsage?.sessionSpend?.billingKind
+        targetModelId: value
       })
       if (!estimate.shouldWarn || !estimate.warningKey) {
         return false
@@ -177,13 +176,14 @@ export function useModelSwitchCostGuard(input: {
       if (!pending || !input.onCompactBeforeSwitch) {
         return
       }
-      persistSuppression(suppressFuture)
       const compactAction = input.onCompactBeforeSwitch
       await runWithBusyGuard(
         setBusy,
         () => setPending(null),
         async () => {
-          await compactAction()
+          if (await compactAction()) {
+            persistSuppression(suppressFuture)
+          }
         }
       )
     },
@@ -195,17 +195,16 @@ export function useModelSwitchCostGuard(input: {
       if (!pending || !input.onStartFreshBeforeSwitch) {
         return
       }
-      persistSuppression(suppressFuture)
-      const { descriptor, value, estimate } = pending
+      const { estimate } = pending
       const clearAction = input.onStartFreshBeforeSwitch
       await runWithBusyGuard(
         setBusy,
         () => setPending(null),
         async () => {
           const cleared = await clearAction()
-          if (cleared !== false) {
+          if (cleared) {
             acknowledgeWarningKey(estimate.warningKey)
-            input.onCommit(descriptor, value)
+            persistSuppression(suppressFuture)
           }
         }
       )

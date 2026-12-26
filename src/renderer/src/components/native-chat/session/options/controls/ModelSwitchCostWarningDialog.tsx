@@ -230,7 +230,10 @@ export function ModelSwitchCostWarningDialog({
                 disabled={busy}
                 onClick={() => runAction(onStartFresh)}
               >
-                {t('components.native-chat.modelSwitchCost.startFresh', 'Start fresh')}
+                {t(
+                  'components.native-chat.modelSwitchCost.startFresh',
+                  'Clear chat, then choose a model'
+                )}
               </Button>
             ) : null}
             <Button

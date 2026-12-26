@@ -25744,7 +25744,7 @@
         "assumptionsBasic": "Input-only estimate (excludes output tokens): assumes 0% cache reads on the first request after switching models. API usage estimate before credits, not a card charge.",
         "dontWarnAgain": "Don’t warn before expensive model switches",
         "compactFirst": "Compact first",
-        "startFresh": "Start fresh",
+        "startFresh": "Clear chat, then choose a model",
         "continueSwitch": "Switch anyway"
       }
     },

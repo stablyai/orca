@@ -140,6 +140,13 @@ async function runAttachUnderAbort(
   const { fenceBefore, priorRecord, priorDeathEvidence, probe, launchDirectory } = prepared
   // Attempt sinks become session-owned only on successful attach; failures close their buffered writes.
   const attemptSink = context.runtimeState.mintEventSink(sessionId)
+  if (priorRecord) {
+    attemptSink.sink.readSessionSpend = async () => {
+      const conversation = await context.openConversation(sessionId, { acquisition: true })
+      const saved = await conversation?.journal.reads.optionsContext(true)
+      return saved?.contextUsage?.sessionSpend
+    }
+  }
   const attempt: AttachAttempt = {
     candidate: null,
     committed: false,

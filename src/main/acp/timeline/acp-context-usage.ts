@@ -30,6 +30,15 @@ export class AcpContextTimeline {
   private liveRequestsInPrompt = 0
   private endedTurnHadLiveRequests = false
 
+  restoreSpend(spend: AgentSessionLiveSpend | undefined): void {
+    this.spend = spend
+  }
+
+  beginPrompt(): void {
+    this.liveRequestsInPrompt = 0
+    this.endedTurnHadLiveRequests = false
+  }
+
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
       throw new Error('ACP load overlaps a prompt or load')
@@ -249,5 +258,8 @@ export function acpUsedEstimate(tokens: number, at: number): AgentSessionContext
 function windowUsage(
   usage: AgentSessionContextUsage | undefined
 ): AgentSessionContextUsage | undefined {
-  return usage?.window ? { window: usage.window } : undefined
+  if (!usage?.window && !usage?.sessionSpend) {
+    return undefined
+  }
+  return { window: usage.window, sessionSpend: usage.sessionSpend }
 }

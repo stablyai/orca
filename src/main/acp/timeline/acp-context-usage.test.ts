@@ -66,7 +66,7 @@ describe('AcpContextTimeline live session spend tracking', () => {
     }
   })
 
-  it('distinguishes subscription zero-cost updates from unavailable pricing', () => {
+  it('distinguishes reported zero-cost updates from unavailable pricing', () => {
     const subTimeline = new AcpContextTimeline()
     const subEvents = subTimeline.usageUpdate(
       { used: 12_000, size: 200_000, cost: { amount: 0, currency: 'USD' } },
@@ -78,7 +78,7 @@ describe('AcpContextTimeline live session spend tracking', () => {
       expect(subEvents[0].usage.sessionSpend).toMatchObject({
         costUsd: 0,
         requestCount: 1,
-        billingKind: 'subscription',
+        billingKind: 'unknown',
         costUnavailable: false
       })
     }
@@ -95,6 +95,44 @@ describe('AcpContextTimeline live session spend tracking', () => {
         requestCount: 1,
         billingKind: 'unknown',
         costUnavailable: true
+      })
+    }
+  })
+
+  it('retains request and cache totals through replay and the next prompt', () => {
+    const timeline = new AcpContextTimeline()
+    const response = {
+      usage: { inputTokens: 10, outputTokens: 7, cachedReadTokens: 2, totalTokens: 19 }
+    }
+    const first = timeline.promptResult(response, 1, OPENCODE_ACP_DIALECT, 's')[0]
+    if (first?.type !== 'context.usage') {
+      throw new Error('Expected usage')
+    }
+    const resumed = new AcpContextTimeline()
+    resumed.restoreSpend(first.usage.sessionSpend)
+    resumed.beginLoad()
+    resumed.history({ sessionUpdate: 'usage_update', size: 300, used: 15 }, undefined, 2, {
+      thread: 's'
+    })
+    resumed.finishLoad()
+    resumed.beginPrompt()
+    const next = resumed.promptResult(response, 3, OPENCODE_ACP_DIALECT, 's')[0]
+    expect(next).toMatchObject({
+      type: 'context.usage',
+      usage: { sessionSpend: { requestCount: 2, cacheReadTokens: 4 } }
+    })
+  })
+
+  it('does not substitute dollars for an invalid currency', () => {
+    for (const currency of [' ', 'x'.repeat(100)]) {
+      const timeline = new AcpContextTimeline()
+      const events = timeline.usageUpdate(
+        { used: 10, size: 20, cost: { amount: 3, currency } },
+        1,
+        { thread: 's' }
+      )
+      expect(events[0]).toMatchObject({
+        usage: { sessionSpend: { costUsd: null, costUnavailable: true } }
       })
     }
   })
@@ -123,7 +161,7 @@ describe('AcpContextTimeline live session spend tracking', () => {
 
     // Failed prompt ends turn via clearEmitted(); next prompt ends without usage_update and increments requestCount.
     timeline.clearEmitted()
-    timeline.clearEmitted()
+    timeline.beginPrompt()
     const nextEvents = timeline.promptResult(
       {
         usage: {

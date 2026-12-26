@@ -301,7 +301,7 @@ function SessionOptionPopover(props: {
                 onSelect={(value) => set(model, value)}
                 cliUpdate={props.cliUpdate}
                 promptTokens={props.contextUsage?.usedTokens ?? null}
-                billingKind={props.contextUsage?.sessionSpend?.billingKind ?? null}
+                billingKind={null}
               />
             ) : (
               <NativeChatSessionOptionWriteGroup
