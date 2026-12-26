@@ -155,8 +155,7 @@ export function partitionListenersNeedingMetadata(
       hydrated.push({
         ...port,
         commandLine: port.commandLine ?? remembered.commandLine,
-        cwd: port.cwd ?? remembered.cwd,
-        terminalWorktreeId: port.terminalWorktreeId ?? remembered.terminalWorktreeId
+        cwd: port.cwd ?? remembered.cwd
       })
       continue
     }

@@ -1,4 +1,4 @@
-import { listRegisteredPtys } from '../memory/pty-registry'
+import { listRegisteredPtys, type RegisteredPty } from '../memory/pty-registry'
 import {
   readWindowsProcessTable,
   readWindowsProcessTableFresh,
@@ -18,30 +18,18 @@ export async function loadWindowsProcessMetadata(
     // Native snapshots avoid ~700ms PowerShell startup, visible conhost windows and Group Policy failures.
     const readTable = requireFresh ? readWindowsProcessTableFresh : readWindowsProcessTable
     const rows = await readTable()
-    const ptyWorktreeByPid = new Map<number, string>()
-    for (const pty of listRegisteredPtys()) {
-      if (pty.pid != null && pty.worktreeId != null) {
-        ptyWorktreeByPid.set(pty.pid, pty.worktreeId)
+    const terminalsByPid = new Map(listRegisteredPtys().map((pty) => [pty.pid, pty]))
+    const rowsByPid = new Map(rows.map((row) => [row.pid, row]))
+    for (const pid of pids) {
+      const row = rowsByPid.get(pid)
+      if (row) {
+        result.set(pid, {
+          processName: row.name,
+          creationTimeMs: row.creationTimeMs,
+          commandLine: row.command || undefined,
+          terminalWorktreeId: findTerminalWorktreeId(row, rowsByPid, terminalsByPid)
+        })
       }
-    }
-    const rowsByPid = ptyWorktreeByPid.size > 0 ? new Map<number, WindowsProcessRow>() : null
-    const targetRows: WindowsProcessRow[] = []
-    for (const row of rows) {
-      rowsByPid?.set(row.pid, row)
-      if (pids.has(row.pid)) {
-        targetRows.push(row)
-      }
-    }
-    for (const row of targetRows) {
-      const terminalWorktreeId = rowsByPid
-        ? resolveAncestorTerminalWorktreeId(row.pid, rowsByPid, ptyWorktreeByPid)
-        : undefined
-      result.set(row.pid, {
-        processName: row.name,
-        creationTimeMs: row.creationTimeMs,
-        commandLine: row.command || undefined,
-        ...(terminalWorktreeId ? { terminalWorktreeId } : {})
-      })
     }
   } catch {
     // Process metadata is optional; port rows still render without attribution.
@@ -49,33 +37,27 @@ export async function loadWindowsProcessMetadata(
   return result
 }
 
-function resolveAncestorTerminalWorktreeId(
-  startPid: number,
+// Ends a cycle of recycled PIDs; nested script runners stay far below it.
+const MAX_ANCESTOR_DEPTH = 64
+
+/** Windows recycles PIDs, so every link needs start times that prove it; CIM rows have none. */
+function findTerminalWorktreeId(
+  listener: WindowsProcessRow,
   rowsByPid: ReadonlyMap<number, WindowsProcessRow>,
-  ptyWorktreeByPid: ReadonlyMap<number, string>
+  terminalsByPid: ReadonlyMap<number | null, RegisteredPty>
 ): string | undefined {
-  const visited = new Set<number>()
-  let currentPid = startPid
-  while (currentPid > 0 && !visited.has(currentPid)) {
-    visited.add(currentPid)
-    const direct = ptyWorktreeByPid.get(currentPid)
-    if (direct) {
-      return direct
+  let row: WindowsProcessRow | undefined = listener
+  let childCreatedAtMs = Infinity
+  for (let depth = 0; depth < MAX_ANCESTOR_DEPTH; depth++) {
+    if (row?.creationTimeMs === undefined || row.creationTimeMs > childCreatedAtMs) {
+      return undefined
     }
-    const row = rowsByPid.get(currentPid)
-    if (!row || row.ppid <= 0 || row.ppid === currentPid) {
-      break
+    const terminal = terminalsByPid.get(row.pid)
+    if (terminal?.worktreeId && row.creationTimeMs <= terminal.registeredAtMs) {
+      return terminal.worktreeId
     }
-    const parent = rowsByPid.get(row.ppid)
-    // Windows recycles parent PIDs, so follow a link only when start times prove it; the CIM fallback has none.
-    if (
-      row.creationTimeMs === undefined ||
-      parent?.creationTimeMs === undefined ||
-      row.creationTimeMs < parent.creationTimeMs
-    ) {
-      break
-    }
-    currentPid = row.ppid
+    childCreatedAtMs = row.creationTimeMs
+    row = rowsByPid.get(row.ppid)
   }
   return undefined
 }

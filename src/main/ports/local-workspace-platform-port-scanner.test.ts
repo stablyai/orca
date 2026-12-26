@@ -66,19 +66,21 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
 
   beforeEach(() => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
     winTestHost.netstatOutput = ''
     winTestHost.rows = []
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
     for (const ptyId of registeredPtyIds.splice(0)) {
       unregisterPty(ptyId)
     }
   })
 
-  it('attributes relative-command dev servers via their workspace PTY ancestor and rejects recycled parents', async () => {
-    registeredPtyIds.push('pty-win-1', 'pty-win-recycled')
+  it('attributes relative-command dev servers via their workspace PTY ancestor and rejects recycled PIDs', async () => {
+    registeredPtyIds.push('pty-win-1', 'pty-win-recycled', 'pty-win-ended')
     registerPty({
       ptyId: 'pty-win-1',
       worktreeId: 'repo1::D:\\work\\app',
@@ -93,10 +95,18 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
       paneKey: null,
       pid: 8000
     })
+    registerPty({
+      ptyId: 'pty-win-ended',
+      worktreeId: 'repo2::D:\\work\\other',
+      sessionId: 'pty-win-ended',
+      paneKey: null,
+      pid: 9000
+    })
 
     winTestHost.netstatOutput = [
       '  TCP    127.0.0.1:43112        0.0.0.0:0              LISTENING       20396',
-      '  TCP    127.0.0.1:43113        0.0.0.0:0              LISTENING       20400'
+      '  TCP    127.0.0.1:43113        0.0.0.0:0              LISTENING       20400',
+      '  TCP    127.0.0.1:43114        0.0.0.0:0              LISTENING       20404'
     ].join('\r\n')
     winTestHost.rows = [
       {
@@ -134,6 +144,21 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
         name: 'python.exe',
         command: 'python -m http.server 43113',
         creationTimeMs: 3000
+      },
+      // Created after pty-win-ended registered PID 9000, so this is another process.
+      {
+        pid: 9000,
+        ppid: 1000,
+        name: 'services.exe',
+        command: 'services.exe',
+        creationTimeMs: 20_000
+      },
+      {
+        pid: 20404,
+        ppid: 9000,
+        name: 'node.exe',
+        command: 'node other.js',
+        creationTimeMs: 21_000
       }
     ]
 
@@ -151,6 +176,10 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
       }),
       expect.objectContaining({
         port: expect.objectContaining({ port: 43113, pid: 20400 }),
+        owner: undefined
+      }),
+      expect.objectContaining({
+        port: expect.objectContaining({ port: 43114, pid: 20404 }),
         owner: undefined
       })
     ])
