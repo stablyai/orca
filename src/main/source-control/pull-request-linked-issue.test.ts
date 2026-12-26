@@ -42,15 +42,16 @@ it('names the linked GitLab issue so that a merge request cannot close another o
     }
     return { stdout: JSON.stringify(issue), stderr: '' }
   })
+  const requestFor = (url?: string) => ({
+    meta: {
+      linkedGitLabIssue: 12,
+      linkedItems: [{ provider: 'gitlab' as const, type: 'issue' as const, number: 12, url }]
+    },
+    provider: 'gitlab' as const,
+    repoPath: checkout
+  })
   const mention = async (url?: string) => {
-    const linkedIssueDetails = await loadPullRequestLinkedIssue({
-      meta: {
-        linkedGitLabIssue: 12,
-        linkedItems: [{ provider: 'gitlab', type: 'issue', number: 12, url }]
-      },
-      provider: 'gitlab',
-      repoPath: checkout
-    })
+    const linkedIssueDetails = await loadPullRequestLinkedIssue(requestFor(url))
     const prompt = buildPullRequestFieldsPrompt(
       {
         branch: 'topic',
@@ -82,6 +83,11 @@ it('names the linked GitLab issue so that a merge request cannot close another o
     undefined,
     undefined
   ])
+
+  const templateNumber = (project: string) =>
+    linkedIssueNumberForTemplate(requestFor(`https://gitlab.com/${project}/-/issues/12`))
+  expect(await templateNumber('me/fork')).toBe(12)
+  expect(await templateNumber('group/planning')).toBeNull()
 })
 
 it('leaves {linkedIssue} empty unless a bare number means the linked GitLab issue', async () => {
@@ -107,4 +113,7 @@ it('leaves {linkedIssue} empty unless a bare number means the linked GitLab issu
   git('remote', 'set-url', 'origin', 'git@git.acme.dev:team/app.git')
   expect(await numberFor('https://git.acme.dev:8443/team/app/-/issues/12')).toBe(12)
   expect(await numberFor('https://git.acme.dev:8443/team/planning/-/issues/12')).toBeNull()
+  git('remote', 'set-url', 'origin', 'https://git.acme.dev:8443/team/app.git')
+  expect(await numberFor('https://git.acme.dev:8443/team/app/-/issues/12')).toBe(12)
+  expect(await numberFor('https://git.acme.dev:9443/team/app/-/issues/12')).toBeNull()
 })
