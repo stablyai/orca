@@ -2,7 +2,11 @@
 // owner and each teammate alike (teammate-rules.ts, rule 1). Only Homes are viewer-relative: the
 // viewer's own is the Home row; everyone else's lists by its person's name.
 import { OWNER_UNMADE_HOME_ID } from '../../../shared/bots/chat-tree/bot-chat-tree-homes'
-import type { BotChatTreeChat, BotChatTreeRead } from '../../../shared/bots/chat-tree/bot-chat-tree'
+import type {
+  BotChatTreeChat,
+  BotChatTreeRead,
+  BotWorkspaceTask
+} from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   HOME_CHAT_TITLE,
   NO_HOME_CHAT_ID,
@@ -85,6 +89,19 @@ function personName(viewer: BotChatTreeViewer, of: BotHomeOf): string {
     : botSharePersonName(viewer.bot, of.accountId)
 }
 
+/** Items are the owner's: a teammate's rows name none. */
+function tasksFor(
+  tasks: Record<string, BotWorkspaceTask>,
+  viewer: BotChatTreeViewer
+): Record<string, BotWorkspaceTask> {
+  if (viewer.person === 'owner' && !viewer.teammateReads) {
+    return tasks
+  }
+  return Object.fromEntries(
+    Object.entries(tasks).map(([key, { item: _ownerItem, ...task }]) => [key, task])
+  )
+}
+
 /** Rows are added only on a full read; a page read (`page`) keeps the rows it was asked for. */
 export function botChatTreeForViewer(
   tree: BotChatHostTree,
@@ -145,6 +162,6 @@ export function botChatTreeForViewer(
     ...(tree.workspaceChatsByHost
       ? { workspaceChatsByHost: projectWorkspaces(tree.workspaceChatsByHost) }
       : {}),
-    ...(tree.workspaceTasks ? { workspaceTasks: tree.workspaceTasks } : {})
+    ...(tree.workspaceTasks ? { workspaceTasks: tasksFor(tree.workspaceTasks, viewer) } : {})
   }
 }

@@ -124,7 +124,11 @@ export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.loos
     'workspaceTasks',
     salvagingRecord(
       z.string(),
-      z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
+      z.looseObject({
+        title: z.string(),
+        latest: salvagedOptional('latest', z.string()),
+        item: salvagedOptional('item', z.looseObject({ number: z.number(), title: z.string() }))
+      })
     )
   )
 })

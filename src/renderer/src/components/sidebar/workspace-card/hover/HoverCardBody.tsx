@@ -194,6 +194,14 @@ export function HoverCardBody({
         ) : (
           <div className={cn('min-w-0 flex-1 break-words', TITLE)}>{title}</div>
         )}
+        {props.workItem ? (
+          <div className="break-words text-muted-foreground">
+            {t('bots.workers.itemLine', 'Item #{{number}} · {{title}}', {
+              number: props.workItem.number,
+              title: props.workItem.title
+            })}
+          </div>
+        ) : null}
         <PlaceLine
           project={repo?.displayName}
           name={workspace?.displayName}

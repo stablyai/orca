@@ -68,6 +68,7 @@
               "children": [
                 { "el": "LineProject", "when": "place.compactLine" },
                 { "el": "LineAgent", "when": "place.compactLine" },
+                { "el": "LineItem", "when": "place.compactLine" },
                 {
                   "el": "RepoChip",
                   "when": "(!vars.newStyle || options.projectBadge != false) && (vars.pinnedRepo || vars.inlineRepo)",
