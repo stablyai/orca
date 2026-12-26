@@ -1,6 +1,6 @@
 // Real Git, stopped before and after each of its steps, as a crash would.
 import { execFile } from 'node:child_process'
-import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -164,6 +164,33 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     await killCheckoutHalfway()
     expect(await recoverBranchMove(git, move)).toBe('put-back')
     expect(await headRef(old)).toBe(BRANCH)
+    expect(await isThere(move.targetPath)).toBe(false)
+  })
+
+  it('keeps a file someone put into a checkout that was killed halfway', async () => {
+    await killCheckoutHalfway()
+    const notes = join(move.targetPath, 'sub', 'notes.txt')
+    await mkdir(join(move.targetPath, 'sub'))
+    await writeFile(notes, 'mine')
+    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await readFile(notes, 'utf8')).toBe('mine')
+  })
+
+  it('leaves another branch in the new folder attached', async () => {
+    await moveBranchToTarget(git, move)
+    await git(['checkout', '-q', '-b', 'mine'], move.targetPath)
+    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await headRef(move.targetPath)).toBe('refs/heads/mine')
+  })
+
+  it('refuses a detached HEAD that moved on since the check', async () => {
+    await git(['checkout', '-q', '--detach'], old)
+    await git(['commit', '-q', '--allow-empty', '-m', 'since'], old)
+    await expect(moveBranchToTarget(git, { ...move, branch: null })).rejects.toThrow(
+      'distro_worktree_branch_changed'
+    )
     expect(await isThere(move.targetPath)).toBe(false)
   })
 

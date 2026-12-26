@@ -3,7 +3,7 @@
  * What the repo on the drive holds is read with Git for Windows; only the worktree's own files are
  * looked at in the distro. Anything unread blocks.
  */
-import { stat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import type {
@@ -156,7 +156,7 @@ const isSameFolder = (a: string, b: string): boolean =>
 /** False only when nothing is there; any other error throws. */
 export async function isThere(path: string): Promise<boolean> {
   try {
-    await stat(path)
+    await lstat(path)
     return true
   } catch (error) {
     if (isDefinitiveAbsence(error)) {

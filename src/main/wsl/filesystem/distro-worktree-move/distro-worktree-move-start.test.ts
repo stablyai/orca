@@ -113,6 +113,12 @@ it('sleeps the terminals of both, then moves both, then restarts once', async ()
   expect(await start()).toEqual({ outcome: 'move-pending' })
 })
 
+it('lets only one of two clicks at the same time move anything', async () => {
+  const [first, second] = await Promise.all([start(), start()])
+  expect([first.outcome, second.outcome]).toEqual(['restarting', 'move-pending'])
+  expect(order).toEqual(['sleep', 'move refs/heads/one', 'move refs/heads/two', 'restart'])
+})
+
 it.each<[string, () => void, string]>([
   [
     'a worktree has another commit than confirmed',

@@ -3,8 +3,8 @@
  * folder, so neither the move nor its recovery needs the distro. The old folder only lets go of its
  * branch: its files, index and commit stay. Every step can be the last before a crash.
  */
-import { readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, win32 } from 'node:path'
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, relative, sep, win32 } from 'node:path'
 import { hasErrorCode } from '../../../../shared/errors/errno-code'
 import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune-guard'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
@@ -20,10 +20,11 @@ const LOCK_REASON = 'Orca moved this worktree to a Windows folder; this one is k
 export async function moveBranchToTarget(git: WindowsGitRunner, move: Move): Promise<void> {
   const { entry, repoPath, branch, commit, targetPath } = move
   await lockOldRecord(entry)
+  const source = await headOf(git, move, entry)
+  if (source.ref !== branch || source.commit !== commit) {
+    throw new Error('distro_worktree_branch_changed')
+  }
   if (branch) {
-    if ((await headOf(git, move, entry)).ref !== branch) {
-      throw new Error('distro_worktree_branch_changed')
-    }
     // Refuses if HEAD moved off the commit since the check. Runs no hook and touches no file.
     await git(
       [
@@ -80,17 +81,17 @@ async function settleBranchMove(
     if (await isTargetComplete(git, move)) {
       return 'finished'
     }
-    if (!(await isThere(join(target, 'index')))) {
-      // Git writes the index last, so this checkout never finished and nobody worked in it. Twice:
-      // Git keeps its own lock on it until then.
+    if (!(await isThere(join(target, 'index'))) && (await holdsOnlyCommittedFiles(git, move))) {
+      // Git writes the index last, so this checkout never finished. Twice: Git keeps its own lock
+      // on it until then.
       await git(['worktree', 'remove', '--force', '--force', '--', targetPath], repoPath)
     } else {
       const head = await headOf(git, move, target)
       if (head.commit !== commit) {
         return 'left'
       }
-      if (head.ref) {
-        // Its files differ from the commit; they stay, only the branch goes back.
+      if (branch && head.ref === branch) {
+        // Someone has files of their own there; they stay, only the branch goes back.
         await git(
           [`--git-dir=${target}`, 'update-ref', '--no-deref', 'HEAD', commit, commit],
           repoPath
@@ -109,6 +110,26 @@ async function settleBranchMove(
     }
   }
   return 'put-back'
+}
+
+/** No file in the new folder has a name the commit doesn't have, so nobody put one there. */
+async function holdsOnlyCommittedFiles(git: WindowsGitRunner, move: Move): Promise<boolean> {
+  const { repoPath, commit, targetPath } = move
+  const entries = await readdir(targetPath, { recursive: true, withFileTypes: true }).catch(
+    (error: unknown) => {
+      if (hasErrorCode(error, 'ENOENT')) {
+        return []
+      }
+      throw error
+    }
+  )
+  const listed = await git(['ls-tree', '-r', '-z', '--name-only', '--full-tree', commit], repoPath)
+  const committed = new Set(['.git', ...listed.split('\0')])
+  return entries.every(
+    (entry) =>
+      entry.isDirectory() ||
+      committed.has(relative(targetPath, join(entry.parentPath, entry.name)).replaceAll(sep, '/'))
+  )
 }
 
 /** The new folder has the branch at the commit and every file as committed. */

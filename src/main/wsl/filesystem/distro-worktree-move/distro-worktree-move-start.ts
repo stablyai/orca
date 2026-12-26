@@ -34,7 +34,25 @@ export type DistroWorktreeMoveStartDeps = {
   now: () => Date
 }
 
+// The journal comes only after the checks and the sleep; a second call meanwhile must not start.
+const startingProfiles = new Set<string>()
+
 export async function startDistroWorktreeMove(
+  deps: DistroWorktreeMoveStartDeps,
+  request: DistroWorktreeMoveRequest
+): Promise<DistroWorktreeMoveResult> {
+  if (startingProfiles.has(deps.profileId)) {
+    return { outcome: 'move-pending' }
+  }
+  startingProfiles.add(deps.profileId)
+  try {
+    return await checkSleepAndMove(deps, request)
+  } finally {
+    startingProfiles.delete(deps.profileId)
+  }
+}
+
+async function checkSleepAndMove(
   deps: DistroWorktreeMoveStartDeps,
   request: DistroWorktreeMoveRequest
 ): Promise<DistroWorktreeMoveResult> {
