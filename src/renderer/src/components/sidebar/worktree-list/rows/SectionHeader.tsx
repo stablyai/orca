@@ -21,6 +21,7 @@ import {
   PINNED_SECTION_HEADER_PADDING_LEFT,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
+import { CollapsedGroupAgentStatus } from './CollapsedGroupAgentStatus'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 import { FolderGroupWslBridgeOfflineIndicator } from './FolderGroupWslBridgeOfflineIndicator'
@@ -231,6 +232,11 @@ export function renderWorktreeSectionHeaderRow(
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                     {label}
                   </div>
+                  {isHeaderCollapsed && isProjectGroupHeader && ctx.getCollapsedGroupWorktrees ? (
+                    <CollapsedGroupAgentStatus
+                      worktreeRefs={ctx.getCollapsedGroupWorktrees(row.key, row.hostId)}
+                    />
+                  ) : null}
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                   <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
