@@ -1,5 +1,7 @@
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
+import { provenAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
+import { trackIdleAccountReplacement } from '../../../telemetry/automatic-account-switch-telemetry'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { effectiveHandoverExecutionOptions } from './structured-agent-session-handover-dispatch'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -63,8 +65,43 @@ export type StructuredAgentSessionOutgrownRetirement = (
 
 type AccountReadsDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'store' | 'adapter' | 'launchAccountHome'
+  'store' | 'adapter' | 'launchAccountHome' | 'usageLimitAutoContinue' | 'now'
 >
+
+function liveAccountPolicy(
+  deps: AccountReadsDeps,
+  sessionId: string,
+  child: StructuredAgentSessionHostSession['child']
+) {
+  const adapters = deps.usageLimitAutoContinue?.automaticSwitchAdapters
+  if (!child || !adapters) {
+    return
+  }
+  const record = deps.store.getRecord(sessionId)
+  if (
+    !record ||
+    record.location.executionHostId !== deps.store.hostId ||
+    record.location.wslDistro !== null ||
+    record.launchedAccount?.fence !== child.fence
+  ) {
+    return
+  }
+  const { provider } = record
+  if (provider !== 'claude' && provider !== 'codex') {
+    return
+  }
+  const account = provenAccountId(record)
+  const live =
+    account &&
+    adapters.get(provider)?.liveAccount?.(account, record.options?.model, (deps.now ?? Date.now)())
+  if (live) {
+    return {
+      keepChild: !live.spent,
+      accountReplaced: () => trackIdleAccountReplacement(provider, live.spent)
+    }
+  }
+  return undefined
+}
 
 function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
   return {
@@ -93,7 +130,8 @@ export function structuredAgentSessionChildOnOtherAccount(
     launchAccountHome,
     launchAccountKey,
     launchAuthRetired,
-    keepChild
+    keepChild ??
+      liveAccountPolicy(deps, sessionId, sessions.get(sessionId)?.child ?? null)?.keepChild
   )
 }
 
@@ -115,7 +153,9 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
     const session = sessions.get(sessionId)
     return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
-      keepChild,
+      ...(keepChild === undefined
+        ? liveAccountPolicy(deps, sessionId, session?.child ?? null)
+        : { keepChild }),
       requiresModelTransitionRestart: (submission) =>
         session?.child?.phase === 'ready' &&
         deps.adapter.requiresModelTransitionRestart?.({

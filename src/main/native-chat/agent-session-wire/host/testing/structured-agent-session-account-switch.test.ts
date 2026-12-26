@@ -1,3 +1,6 @@
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { usageLimitAutoContinueSwitchDeps } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
+import { switchTargetHold } from '../../../../runtime/agent-session/installation/switch-target-hold'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -34,11 +37,20 @@ const settledTask = () =>
 /** A Claude chat (a bot's Chat, as the host sees it) with one finished turn on account A. Its agent
  *  launches under whichever folder is selected when it starts; the selection lookup captures the
  *  folder first and may then be held, as the real one waits on file reads. */
-async function idleClaudeChat(autoContinueClock?: () => number, hasOpenDispatch?: () => boolean) {
+async function idleClaudeChat(
+  autoContinueClock?: () => number,
+  hasOpenDispatch?: () => boolean,
+  automatic?: { settings: ReturnType<typeof getDefaultSettings>; model: string }
+) {
   await rig?.dispose()
   let selected = '/homes/a'
   let held: { gate: Promise<void>; reached: () => void } | null = null
   let childWork: AgentChildWorkView[] = []
+  const hold = switchTargetHold(
+    'claude',
+    () => automatic?.settings ?? {},
+    () => null
+  )
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
@@ -52,6 +64,44 @@ async function idleClaudeChat(autoContinueClock?: () => number, hasOpenDispatch?
           }
         }
       : {}),
+    ...(automatic && {
+      attach: { options: { model: automatic.model } },
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: {
+            kind: 'fresh' as const,
+            route: 'managed' as const,
+            accountId: selected.slice(-1),
+            accountHome: home(selected)
+          }
+        })
+      }),
+      usageLimitAutoContinue: {
+        ...usageLimitAutoContinueSwitchDeps(
+          () => automatic.settings,
+          () => null
+        ),
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        automaticSwitchAdapters: new Map([
+          [
+            'claude',
+            {
+              provider: 'claude',
+              label: 'Claude',
+              after: () => 0,
+              idle: () => true,
+              stateKey: () => '',
+              switch: async () => undefined,
+              targetHold: hold,
+              liveAccount: hold.liveAccount
+            }
+          ]
+        ])
+      }
+    }),
     acquiredAccountHome: () => home(selected),
     hostDeps: {
       statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork },
@@ -132,6 +182,55 @@ async function idleClaudeChat(autoContinueClock?: () => number, hasOpenDispatch?
     }
   }
 }
+
+it.each(['removed', 'signed out', 'Fable', 'all', 'hand pick', 'other model'])(
+  'rechecks the kept login before the next send after an automatic switch: %s',
+  async (change) => {
+    const settings = getDefaultSettings('/homes')
+    settings.automaticAccountSwitching = true
+    settings.claudeManagedAccounts = ['a', 'b'].map((id) => ({
+      id,
+      email: `${id}@example.test`,
+      authMethod: 'subscription-oauth',
+      managedAuthPath: '',
+      createdAt: NOW,
+      lastAuthenticatedAt: NOW,
+      updatedAt: NOW
+    }))
+    const chat = await idleClaudeChat(undefined, undefined, {
+      settings,
+      model: change === 'Fable' ? 'claude-fable-5' : 'claude-opus-4-8'
+    })
+    const original = chat.child()
+    const thread = chat.conversation()
+    chat.select('/homes/b')
+    settings.activeClaudeManagedAccountIdsByRuntime = {
+      host: 'b',
+      wsl: {},
+      hostPick: { id: 'b', by: 'automatic' }
+    }
+    await chat.moveChats()
+    expect(chat.child() === original).toBe(true)
+    if (change === 'removed') {
+      settings.claudeManagedAccounts = settings.claudeManagedAccounts.slice(1)
+    } else if (change === 'signed out') {
+      settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((a) =>
+        a.id === 'a' ? { ...a, signedOutAt: NOW + 1 } : a
+      )
+    } else if (change === 'hand pick') {
+      settings.activeClaudeManagedAccountIdsByRuntime.hostPick = { id: 'b', by: 'person' }
+    } else {
+      settings.accountCooldowns = {
+        claude: { [change === 'all' ? 'v1:m:a:all' : 'v1:m:a:c.fableWeekly']: NOW + 60000 }
+      }
+    }
+    await chat.sendOnCurrentFence()
+    expect(chat.child()?.accountHome).toEqual(
+      home(change === 'other model' ? '/homes/a' : '/homes/b')
+    )
+    expect(chat.conversation()).toEqual(thread)
+  }
+)
 
 it('stops an idle chat agent on the outgoing account at the switch, then resumes its conversation on the new one', async () => {
   const chat = await idleClaudeChat()
