@@ -1,6 +1,8 @@
 // Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
 const QUOTED_TEXT_OR_COMMENT_LINE_RE =
   /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
+// A trailing comment needs its space: `#12` is text in a zsh without `interactivecomments`.
+const COMMENT_START_RE = /(?<=^\s*)#|(?<=[\s;&|])#+(?=\s|$)/g
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
@@ -24,8 +26,10 @@ const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 
 const QUOTES = new Set<string | undefined>(['"', "'", "$'"])
 
-/** The innermost quote, array, `case` or bracket still open at the end of each line. */
-function findOpenSyntax(lines: string[]): (string | undefined)[] {
+type ScannedLine = { code: string; openSyntax: string | undefined }
+
+/** Each line without its comment, and the innermost quote, array, `case` or bracket still open. */
+function scanShellLines(lines: string[]): ScannedLine[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
   return lines.map((line) => {
@@ -38,7 +42,11 @@ function findOpenSyntax(lines: string[]): (string | undefined)[] {
         match[1]
       ])
     )
-    for (let index = 0; index < line.length; index += 1) {
+    const commentStarts = new Set(
+      line.includes('#>') ? [] : Array.from(line.matchAll(COMMENT_START_RE), (match) => match.index)
+    )
+    let index = 0
+    for (; index < line.length; index += 1) {
       const char = line[index]
       const inside = open.at(-1)
       if (inside === "'" || inside === "$'") {
@@ -66,6 +74,8 @@ function findOpenSyntax(lines: string[]): (string | undefined)[] {
         if (char === '}') {
           open.pop()
         }
+      } else if (commentStarts.has(index) && inside !== '`') {
+        break
       } else if (caseWords.get(index) === 'case' && inside !== 'array') {
         open.push('case')
       } else if (caseWords.get(index) === 'esac' && inside === 'case') {
@@ -76,7 +86,7 @@ function findOpenSyntax(lines: string[]): (string | undefined)[] {
         open.pop()
       }
     }
-    return open.at(-1)
+    return { code: line.slice(0, index), openSyntax: open.at(-1) }
   })
 }
 
@@ -95,7 +105,8 @@ export function joinShellLines(
   rawLines: string[],
   hostPlatform: NodeJS.Platform | undefined
 ): string {
-  const script = rawLines
+  const script = scanShellLines(rawLines)
+    .map(({ code }, index) => (index === rawLines.length - 1 ? rawLines[index] : code))
     .join('\n')
     .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) => (comment ? '' : match))
   // On Windows a trailing backslash ends a path such as `cd C:\`.
@@ -110,7 +121,7 @@ export function joinShellLines(
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
-  const openSyntax = findOpenSyntax(lines)
+  const scannedLines = scanShellLines(lines)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
@@ -121,9 +132,9 @@ export function joinShellLines(
         ENDS_WITH_OPERATOR_RE.test(line) ||
         ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
-        openSyntax[index] === 'array' ||
+        scannedLines[index].openSyntax === 'array' ||
         (!isFish &&
-          !QUOTES.has(openSyntax[index]) &&
+          !QUOTES.has(scannedLines[index].openSyntax) &&
           (opensCase[index] ||
             casePatternLines[index] ||
             FUNCTION_BODY_ON_NEXT_LINE_RE.test(`${line}\n${lines[index + 1]}`)))

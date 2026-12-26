@@ -36,6 +36,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   ['operators', undefined, ['a &&', 'b |', 'c ||', 'd &', 'e;', 'f'], 'a && b | c || d & e; f'],
   ['escaped operator', 'linux', ['find . -exec rm {} \\;', 'ls'], 'find . -exec rm {} \\;; ls'],
   ['comments', undefined, ['# first', 'echo a', '  # second', 'echo b'], 'echo a; echo b'],
+  [
+    'trailing comments',
+    'linux',
+    ["if a; then # don't", "b $'\\' # c' ${d%% #*} \"e # f\" # g \\", 'h #1', 'fi;# i', 'j # k'],
+    "if a; then b $'\\' # c' ${d%% #*} \"e # f\"; h #1; fi; j # k"
+  ],
   ['PowerShell block comment', 'win32', ['<#', 'note', '#>', 'dir'], '<#; note; #>; dir'],
   [
     'heading inside quotes',
