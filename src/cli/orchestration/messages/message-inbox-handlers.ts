@@ -11,7 +11,7 @@ import {
   type OrchestrationMessageSummary as MessageSummary
 } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
-import { REPLY_BLANK_BODY_ERROR } from '../../../shared/rpc-contract/orchestration/orchestration-params'
+import { REPLY_BLANK_BODY_ERROR } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { requirePeerMailCarrier } from '../identity/agent-server-route'
@@ -26,9 +26,12 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     const { flags, client, cwd, json } = ctx
     const id = getRequiredStringFlag(flags, 'id')
     const body = await readTextOrFileFlag(flags, cwd, 'body', true)
-    // Older hosts can permanently settle a worker question with whitespace.
+    // A retry with no retained receipt can still write a new answer on older hosts.
     if (!body?.trim()) {
-      throw new RuntimeClientError('invalid_argument', REPLY_BLANK_BODY_ERROR)
+      const message = flags.has('retry-request')
+        ? `${REPLY_BLANK_BODY_ERROR}. To inspect an earlier reply, use orchestration request-show --request <id> --json on the same host with the original caller.`
+        : REPLY_BLANK_BODY_ERROR
+      throw new RuntimeClientError('invalid_argument', message)
     }
     await requirePeerMailCarrier(ctx)
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
