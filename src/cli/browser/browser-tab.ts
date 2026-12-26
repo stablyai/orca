@@ -13,6 +13,7 @@ import { printResult } from '../output/command-result-output'
 import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
 import { refuseFolderWorkspaceActivation } from '../workspaces/folder-workspace-mutations'
 import { refuseRelayedWslWindowCommand } from '../hosts/relayed-wsl-refusal'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   formatWorktreeActivate,
   type WorktreeActivateResult
@@ -113,7 +114,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     }
     const folderId = worktree === undefined ? undefined : folderIdOfSelector(worktree)
     if (switchWorktree && folderId !== undefined) {
-      refuseFolderWorkspaceActivation(folderId)
+      refuseFolderWorkspaceActivation(folderId, followUpServerFlag(flags))
     }
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
@@ -142,13 +143,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       .catch((error: unknown): never => {
         // Why: the tab already exists, so running the whole command again would open a second one.
         const { browserPageId } = result.result
-        // Why the remote flag: without it the copied command would ask the local Orca instead.
-        const environment = client.environmentSelector
-        const remote = !client.isRemote
-          ? ''
-          : environment
-            ? ` --environment ${quoteCliCommandArgument(environment)}`
-            : ' --pairing-code <the same code>'
+        // Why the server flag: without it the copied command would ask the local Orca instead.
+        const serverFlag = followUpServerFlag(flags)
+        const remote = serverFlag ? ` ${serverFlag}` : ''
         throw new RuntimeClientError(
           error instanceof RuntimeClientError ? error.code : 'runtime_error',
           `Created tab ${browserPageId}, but could not switch the window to it: ${error instanceof Error ? error.message : String(error)}`,
