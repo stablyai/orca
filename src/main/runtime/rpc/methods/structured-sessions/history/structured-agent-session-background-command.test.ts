@@ -46,7 +46,7 @@ function read(client: Parameters<typeof call>[2] = STRUCTURED_CLIENT, input: unk
 function installWarmHost(): void {
   setStructuredAgentSessionHost(
     Object.assign(hostStub(), {
-      sessionAgent: () => 'codex',
+      reads: { sessionAgent: () => 'codex' },
       commandDetail: (sessionId: string, tuple: Parameters<typeof h.channel.commandDetail>[1]) =>
         h.channel.commandDetail(sessionId, tuple)
     })
