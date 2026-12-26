@@ -64,7 +64,7 @@ export class RunBindingStore extends OrchestrationStore {
       if (refusal) {
         throw refusal
       }
-      effects = this.applyBinding(params.runId, coordinator, planRunBinding(facts))
+      effects = this.applyBinding(params.runId, coordinator, planRunBinding(facts), facts)
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -132,7 +132,7 @@ export class RunBindingStore extends OrchestrationStore {
       hasActiveLegacyWork,
       legacyPrincipal,
       legacyCoordinatorHandle:
-        legacyPrincipal?.terminal_handle ??
+        (legacyPrincipal?.terminal_handle || null) ??
         run.coordinator_handle ??
         legacyCoordinatorMail.getUniqueLegacyCoordinatorHandle(run.id)
     }
@@ -154,9 +154,10 @@ export class RunBindingStore extends OrchestrationStore {
   private applyBinding(
     runId: string,
     coordinator: OrchestrationCoordinatorKey,
-    { coordinatorAddresses, affectedSessions, update, bindsCoordinator }: RunBindingPlan
+    { coordinatorAddresses, affectedSessions, update, bindsCoordinator }: RunBindingPlan,
+    facts: RunBindingFacts
   ): RunBindingEffects {
-    const { runs, runCoordinatorMail } = this.orchestration
+    const { runs, runCoordinatorMail, legacyCoordinatorMail } = this.orchestration
     const runMailbox = `run:${runId}`
     const unbound = runs.unbindOtherRunsForCoordinator(coordinator, runId)
     const changedMailboxes = new Set(unbound)
@@ -171,8 +172,9 @@ export class RunBindingStore extends OrchestrationStore {
         changedMailboxes.add(runMailbox).add(address)
       }
     }
+    let movedLegacyMail = false
     if (update.kind === 'rebind') {
-      this.rebind(runId, coordinator, update)
+      movedLegacyMail = this.rebind(runId, coordinator, update, facts)
     } else if (update.kind === 'record-session') {
       this.db
         .prepare(
@@ -185,11 +187,28 @@ export class RunBindingStore extends OrchestrationStore {
     if (update.kind !== 'none') {
       changedMailboxes.add(runMailbox)
     }
+    if (!movedLegacyMail && facts.takeoverLegacy && facts.adopted) {
+      if (
+        facts.legacyCoordinatorHandle !== null &&
+        runCoordinatorMail.rememberRunCoordinatorHandle(runId, facts.legacyCoordinatorHandle)
+      ) {
+        changedMailboxes.add(runMailbox).add(facts.legacyCoordinatorHandle)
+      }
+      if (
+        legacyCoordinatorMail.reconcileTakenOverLegacyCoordinatorMail(
+          runId,
+          facts.legacyCoordinatorHandle
+        ) > 0
+      ) {
+        changedMailboxes.add(runMailbox)
+        movedLegacyMail = true
+      }
+    }
     return {
       changedMailboxes,
       sessions,
       rebound: update.kind === 'rebind',
-      movedLegacyMail: update.kind === 'rebind' && update.legacyMailTakeover !== null,
+      movedLegacyMail,
       bindsCoordinator
     }
   }
@@ -197,8 +216,9 @@ export class RunBindingStore extends OrchestrationStore {
   private rebind(
     runId: string,
     coordinator: OrchestrationCoordinatorKey,
-    update: Extract<RunBindingUpdate, { kind: 'rebind' }>
-  ): void {
+    update: Extract<RunBindingUpdate, { kind: 'rebind' }>,
+    facts: RunBindingFacts
+  ): boolean {
     if (update.revokedPrincipalId !== null) {
       this.orchestration.legacyWorkerCompletions.setLegacyCompatibilityPrincipalStatus(
         update.revokedPrincipalId,
@@ -220,12 +240,26 @@ export class RunBindingStore extends OrchestrationStore {
       // A pointer the old coordinator was handed points the new one at nothing.
       repointUnreadRunMail(this.orchestration, runId)
     }
+    const { legacyCoordinatorMail, runCoordinatorMail } = this.orchestration
     if (update.legacyMailTakeover) {
-      this.orchestration.legacyCoordinatorMail.promoteLegacyCoordinatorMailForTakeover(
+      if (update.legacyMailTakeover.from !== null) {
+        runCoordinatorMail.rememberRunCoordinatorHandle(runId, update.legacyMailTakeover.from)
+      }
+      legacyCoordinatorMail.reconcileTakenOverLegacyCoordinatorMail(
         runId,
         update.legacyMailTakeover.from
       )
+      return true
     }
+    if (facts.adopted && !facts.provenLegacyCoordinator) {
+      return (
+        legacyCoordinatorMail.reconcileTakenOverLegacyCoordinatorMail(
+          runId,
+          facts.legacyCoordinatorHandle
+        ) > 0
+      )
+    }
+    return false
   }
 
   private announceBinding(runId: string, effects: RunBindingEffects): void {

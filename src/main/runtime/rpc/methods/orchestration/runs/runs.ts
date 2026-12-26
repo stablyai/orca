@@ -6,6 +6,8 @@ import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from '.
 import { exposeRun } from './run-receipt'
 import { describeDisplacedCoordinator } from './displaced-coordinator'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { sessionCallerHoldsCurrentLiveLease } from '../../../orchestration/callers/orchestration-session-caller'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentDispatchAssigneeRun } from '../messaging/recipient-routing'
@@ -101,14 +103,19 @@ export const ORCHESTRATION_RUN_METHODS = [
         params.takeoverLegacy &&
         (db.runs.getRun(params.id)?.legacy !== 0 ||
           db.legacyPrincipals.getLegacyAdoption()?.adopted_run_id === params.id)
-      if (
-        takeoverNeedsAuthority &&
-        (callerAuthority?.terminalHandle !== params.from ||
-          callerAuthority.paneKey !== caller.paneKey)
-      ) {
+      const sessionCaller = sessionCallerOf(orchestrationCaller)
+      const hasLiveSessionAuthority =
+        sessionCaller !== undefined &&
+        sessionCaller.address === params.from &&
+        caller.orcaSessionId === sessionCaller.orcaSessionId &&
+        sessionCallerHoldsCurrentLiveLease(sessionCaller)
+      const hasTerminalAuthority =
+        callerAuthority?.terminalHandle === params.from &&
+        callerAuthority.paneKey === caller.paneKey
+      if (takeoverNeedsAuthority && !hasLiveSessionAuthority && !hasTerminalAuthority) {
         throw new OrchestrationError(
           'legacy_read_only',
-          'Legacy takeover must be invoked by the live coordinator agent terminal it will bind. No effects were applied.',
+          'Legacy takeover must be invoked by the live coordinator agent terminal or chat session it will bind. No effects were applied.',
           { effectsApplied: false }
         )
       }

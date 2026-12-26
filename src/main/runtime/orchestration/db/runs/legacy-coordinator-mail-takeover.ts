@@ -1,6 +1,10 @@
+import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { hasRunBindingKey, runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { OrchestrationStore } from '../orchestration-store'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
+import { generateId } from '../generated-id'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
+import { activeDispatchOwnsAddressSql, workerSeatGrabSql } from './run-coordinator-mail-routing'
 
 /** Whether `handle` addresses a legacy Dispatch of `runId`, by its assignee or as `dispatch:<id>`.
  *  Each arm is an index probe; one ORed join condition would scan every Dispatch in the Run per message. */
@@ -47,9 +51,9 @@ export class LegacyCoordinatorMailStore extends OrchestrationStore {
   promoteLegacyCoordinatorMailForTakeover(
     runId: string,
     retainedCoordinatorHandle: string | null
-  ): void {
+  ): number {
     if (!retainedCoordinatorHandle) {
-      return
+      return 0
     }
     const result = this.db
       .prepare(
@@ -58,6 +62,7 @@ export class LegacyCoordinatorMailStore extends OrchestrationStore {
            read = 0, delivered_at = NULL
        WHERE run_id = ? AND delivery_contract = 'legacy_direct'
          AND to_handle = ? AND type <> 'heartbeat'
+         AND NOT ${activeDispatchOwnsAddressSql('messages.run_id', 'messages.to_handle')}
          AND ${legacyDispatchAddressSql('messages.from_handle', 'messages.run_id')}
          AND (
            read = 0 OR EXISTS(
@@ -88,9 +93,88 @@ export class LegacyCoordinatorMailStore extends OrchestrationStore {
          )`
       )
       .run(`run:${runId}`, runId, retainedCoordinatorHandle, retainedCoordinatorHandle)
-    if (result.changes > 0) {
+    const promoted = Number(result.changes)
+    if (promoted > 0) {
       resetRunMailboxAudienceCache(this.orchestration, `run:${runId}`)
     }
+    return promoted
+  }
+
+  /** Reconcile legacy_direct mail left against retained handles on an already taken-over adopted Run. */
+  reconcileTakenOverLegacyCoordinatorMail(
+    runId?: string,
+    retainedCoordinatorHandle?: string | null
+  ): number {
+    const adoption = this.orchestration.legacyPrincipals.getLegacyAdoption()
+    if (!adoption) {
+      return 0
+    }
+    const targetRunId = runId ?? adoption.adopted_run_id
+    if (targetRunId !== adoption.adopted_run_id) {
+      return 0
+    }
+    const run = this.orchestration.runs.getRunRaw(targetRunId)
+    const principal = this.orchestration.legacyPrincipals.getLegacyCoordinatorPrincipal(targetRunId)
+    const takenOver =
+      run !== undefined &&
+      (run.consumer_generation > 0 || hasRunBindingKey(runCoordinatorKey(run))) &&
+      principal?.status !== 'committed'
+    if (!takenOver) {
+      return 0
+    }
+    const handles = new Set<string>()
+    if (principal?.terminal_handle) {
+      handles.add(principal.terminal_handle)
+    }
+    if (retainedCoordinatorHandle) {
+      handles.add(retainedCoordinatorHandle)
+    }
+    const uniqueHandle = this.getUniqueLegacyCoordinatorHandle(targetRunId)
+    if (uniqueHandle) {
+      handles.add(uniqueHandle)
+    }
+    // Capture before promotion converts the only identifying legacy_direct message.
+    const fallbackRetained =
+      retainedCoordinatorHandle &&
+      !isOrcaSessionId(retainedCoordinatorHandle) &&
+      retainedCoordinatorHandle !== run.coordinator_handle
+        ? retainedCoordinatorHandle
+        : null
+    const tombstoneHandle = uniqueHandle ?? fallbackRetained
+    const aliasRows = this.db
+      .prepare(
+        `SELECT alias.terminal_handle AS handle
+         FROM run_coordinator_handles AS alias
+         WHERE alias.run_id = ?
+           AND NOT ${workerSeatGrabSql('alias')}
+           AND NOT ${activeDispatchOwnsAddressSql('alias.run_id', 'alias.terminal_handle')}`
+      )
+      .all(targetRunId)
+    for (const row of aliasRows) {
+      if (typeof row?.handle === 'string' && row.handle) {
+        handles.add(row.handle)
+      }
+    }
+    let promoted = 0
+    for (const handle of handles) {
+      promoted += this.promoteLegacyCoordinatorMailForTakeover(targetRunId, handle)
+    }
+    // Persist a revoked coordinator principal after promotion so merge-base rollbacks keep the fence.
+    if (!principal) {
+      this.fenceUncommittedLegacyCoordinator(targetRunId, tombstoneHandle)
+    }
+    return promoted
+  }
+
+  private fenceUncommittedLegacyCoordinator(runId: string, uniqueHandle: string | null): void {
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO legacy_compatibility_principals (
+           id, run_id, dispatch_id, role, host_scope, terminal_handle,
+           pane_key, launch_token_hash, process_incarnation, status
+         ) VALUES (?, ?, NULL, 'coordinator', '', ?, '', '', NULL, 'revoked')`
+      )
+      .run(generateId('legacy_principal'), runId, uniqueHandle ?? '')
   }
 
   getUniqueLegacyCoordinatorHandle(runId: string): string | null {

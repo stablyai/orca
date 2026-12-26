@@ -15,6 +15,27 @@ export function activeDispatchOwnsAddressSql(runIdSql: string, addressSql: strin
   )`
 }
 
+/** Excludes self-dispatches so a current coordinator running its own task still accepts legacy replies. */
+export function activeDelegatedDispatchOwnsAddressSql(
+  runIdSql: string,
+  addressSql: string
+): string {
+  return `EXISTS (
+    SELECT 1 FROM dispatch_contexts
+    WHERE dispatch_contexts.run_id = ${runIdSql}
+      AND (dispatch_contexts.assignee_handle = ${addressSql}
+        OR ${orcaSessionAddressSql('dispatch_contexts.assignee_orca_session_id')} = ${addressSql})
+      AND dispatch_contexts.status IN ('pending', 'dispatched')
+      AND NOT (
+        dispatch_contexts.creator_handle IS NOT NULL
+        AND (
+          dispatch_contexts.creator_handle IS dispatch_contexts.assignee_handle
+          OR dispatch_contexts.creator_handle IS ${orcaSessionAddressSql('dispatch_contexts.assignee_orca_session_id')}
+        )
+      )
+  )`
+}
+
 /**
  * A remembered address first bound while it worked an unsettled, delegated Dispatch in the same Run
  * was a worker grabbing the seat, not a spelling of the coordinator, so it never routes as one.

@@ -1,3 +1,4 @@
+import { hasRunBindingKey, runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { OrchestrationStore } from '../orchestration-store'
 import type { MessageDeliveryContract, MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -123,7 +124,10 @@ export class LegacyQuestionStore extends OrchestrationStore {
     const run = this.orchestration.runs.getRunRaw(runId)
     const principal = this.orchestration.legacyPrincipals.getLegacyCoordinatorPrincipal(runId)
     // Unknown Runs are undefined, not null; neither proves takeover.
-    const takenOver = run?.coordinator_handle != null && principal?.status !== 'committed'
+    const takenOver =
+      run !== undefined &&
+      (run.consumer_generation > 0 || hasRunBindingKey(runCoordinatorKey(run))) &&
+      principal?.status !== 'committed'
     return takenOver
       ? { to: `run:${runId}`, contract: 'current_delivery' }
       : { to: retainedCoordinatorHandle, contract: 'legacy_direct' }

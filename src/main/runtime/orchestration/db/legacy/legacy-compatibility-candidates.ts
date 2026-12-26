@@ -7,7 +7,17 @@ import type {
 import { OrchestrationError } from '../../orchestration-error'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { isEquivalentPaneKey } from '../pane-key-match'
+import {
+  hasRunBindingKey,
+  mailboxAddressOf,
+  runCoordinatorKey
+} from '../../addressing/orchestration-caller-identity'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import {
+  activeDelegatedDispatchOwnsAddressSql,
+  activeDispatchOwnsAddressSql,
+  workerSeatGrabSql
+} from '../runs/run-coordinator-mail-routing'
 
 export class LegacyCandidateStore extends OrchestrationStore {
   resolveLegacyCompatibilityPrincipalByIdentity(params: {
@@ -108,22 +118,25 @@ export class LegacyCandidateStore extends OrchestrationStore {
       params.runId
     )
     if (principal) {
+      const bound = run ? hasRunBindingKey(runCoordinatorKey(run)) : false
       if (
         principal.status !== 'committed' ||
         principal.terminal_handle !== params.terminalHandle ||
         !isEquivalentPaneKey(principal.pane_key, params.paneKey) ||
-        (run?.coordinator_pane_key !== null &&
-          (run?.coordinator_handle !== principal.terminal_handle ||
+        (bound &&
+          (run?.coordinator_pane_key === null ||
+            run?.coordinator_handle !== principal.terminal_handle ||
             !isEquivalentPaneKey(run.coordinator_pane_key, principal.pane_key)))
       ) {
         return undefined
       }
       return { terminalHandle: params.terminalHandle, paneKey: params.paneKey }
     }
-    // The first current binding durably fences uncommitted legacy processes.
+    // The first current binding durably fences uncommitted legacy processes, even after a later unbind.
     if (
       !run ||
-      run.coordinator_pane_key !== null ||
+      run.consumer_generation > 0 ||
+      hasRunBindingKey(runCoordinatorKey(run)) ||
       this.orchestration.legacyCoordinatorMail.getUniqueLegacyCoordinatorHandle(params.runId) !==
         params.terminalHandle
     ) {
@@ -146,16 +159,43 @@ export class LegacyCandidateStore extends OrchestrationStore {
 
   // After takeover, the replacement coordinator accepts legacy lifecycle mail through its Run binding.
   isLegacyCoordinatorDeliveryTarget(runId: string, terminalHandle: string): boolean {
+    const run = this.orchestration.runs.getRunRaw(runId)
+    const principal = this.orchestration.legacyPrincipals.getLegacyCoordinatorPrincipal(runId)
+    const isCurrentBoundCoordinator =
+      run !== undefined &&
+      principal?.status !== 'committed' &&
+      mailboxAddressOf(runCoordinatorKey(run)) === terminalHandle
+    const activeOwnerSql = isCurrentBoundCoordinator
+      ? activeDelegatedDispatchOwnsAddressSql('?', '?')
+      : activeDispatchOwnsAddressSql('?', '?')
+    if (
+      this.db.prepare(`SELECT 1 WHERE ${activeOwnerSql}`).get(runId, terminalHandle, terminalHandle)
+    ) {
+      return false
+    }
     if (this.isLegacyCoordinatorHandle(runId, terminalHandle)) {
       return true
     }
-    if (this.orchestration.runs.getRunRaw(runId)?.coordinator_handle !== terminalHandle) {
+    // Match the takeover test: a committed principal still routes legacy_direct here, which no reader consumes.
+    if (!run || principal?.status === 'committed') {
       return false
     }
-    // Match the takeover test: a committed principal still routes legacy_direct here, which no reader consumes.
-    return (
-      this.orchestration.legacyPrincipals.getLegacyCoordinatorPrincipal(runId)?.status !==
-      'committed'
+    if (isCurrentBoundCoordinator) {
+      return true
+    }
+    if (run.consumer_generation === 0 && !hasRunBindingKey(runCoordinatorKey(run))) {
+      return false
+    }
+    return Boolean(
+      this.db
+        .prepare(
+          `SELECT 1 FROM run_coordinator_handles AS alias
+           WHERE alias.run_id = ? AND alias.terminal_handle = ?
+             AND NOT ${workerSeatGrabSql('alias')}
+             AND NOT ${activeDispatchOwnsAddressSql('alias.run_id', 'alias.terminal_handle')}
+           LIMIT 1`
+        )
+        .get(runId, terminalHandle)
     )
   }
 }

@@ -256,6 +256,8 @@ export class OrchestrationDb extends OrchestrationConnection {
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger(this.db)
     rememberCurrentRunCoordinatorHandles(this.db)
+    // Reconcile any legacy_direct mail written during a downgrade before legacy workers resume.
+    this.legacyCoordinatorMail.reconcileTakenOverLegacyCoordinatorMail()
     installOrchestrationCacheRevisions(this.db)
     this.installNotices()
     hardenOrchestrationDatabaseFiles(dbPath)
