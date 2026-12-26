@@ -1,3 +1,5 @@
+import { stripInlineMarkdown } from './markdown/markdown-plain-inline'
+
 const MARKER_DRESSING = /^[`*_]*/
 const MAX_GLUED_OPEN = 8
 // Non-dressing glued tails hold at most 16 Unicode code points (up to 32 UTF-16 code units).
@@ -127,30 +129,28 @@ function insideInlineCode(line: string, limit: number, streamingLine: boolean): 
   return false
 }
 
-// Spaced markers allow arbitrary short suffixes. Only guard the delimiters that
-// could close an earlier span or leave the marker's own formatting unfinished.
 function canStripSpacedDressing(
   line: string,
   start: number,
-  lead: number,
+  open: string,
   marker: string,
   streamingLine: boolean
 ): boolean {
-  let remaining = lead
-  for (let i = start + lead + marker.length; i < line.length; i += 1) {
-    const code = line.charCodeAt(i)
-    if (!isDressingCode(code)) {
-      continue
-    }
-    if (remaining === 0) {
-      return line.lastIndexOf(line[i]!, start - 1) === -1
-    }
-    remaining -= 1
-    if (line.charCodeAt(start + remaining) !== code) {
+  const tail = line.slice(start + open.length + marker.length)
+  // A short suffix may contain its own punctuation before the closing marks.
+  if (open) {
+    const close = [...open].toReversed().join('')
+    const growing = streamingLine && (!isDressingCode(tail.charCodeAt(0)) || close.startsWith(tail))
+    if (!growing && !tail.includes(close)) {
       return false
     }
   }
-  return remaining === 0 || streamingLine
+  if (!/[*_]/.test(tail)) {
+    return true
+  }
+  // Cutting a closer from a longer span would leave literal delimiters in the prefix.
+  const prefix = line.slice(0, start)
+  return !/[*_]/.test(prefix) || stripInlineMarkdown(line).startsWith(stripInlineMarkdown(prefix))
 }
 
 /** Reject glued trailing markers that close an earlier delimiter or leave unbalanced dressing. */
@@ -310,11 +310,11 @@ export function trailingInlineMarkerCut(
     }
     if (wsStart >= 0 && isSentencePunct(line[wsStart])) {
       const spacedToken = line.slice(tokenStart)
-      const lead = MARKER_DRESSING.exec(spacedToken)![0].length
+      const open = MARKER_DRESSING.exec(spacedToken)![0]
       if (
-        spacedToken[lead] === marker[0] &&
+        spacedToken[open.length] === marker[0] &&
         matchesMarker(spacedToken) &&
-        canStripSpacedDressing(line, tokenStart, lead, marker, streamingLine) &&
+        canStripSpacedDressing(line, tokenStart, open, marker, streamingLine) &&
         !insideInlineCode(line, wsStart, streamingLine) &&
         !isCodeLine?.()
       ) {
