@@ -8,6 +8,7 @@ import {
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { peekWslGitReadEnvironment } from '../../command-runner/host-routing/wsl-git-read-environment'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
@@ -36,6 +37,10 @@ async function readShallowBoundary(
 ): Promise<string | null> {
   const hostDir = resolveWorktreeHostPath(commonDir, options)
   if (!hostDir || process.env.GIT_SHALLOW_FILE) {
+    return null
+  }
+  // A WSL login shell can set GIT_SHALLOW_FILE outside the host environment.
+  if (options.wslDistro && !peekWslGitReadEnvironment(options.wslDistro)) {
     return null
   }
   const file = windowsFsPath(join(hostDir, 'shallow'))
