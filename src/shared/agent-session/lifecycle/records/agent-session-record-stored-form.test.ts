@@ -143,6 +143,20 @@ describe('what this build writes', () => {
     expect(agentSessionProviderHandleRoot(codexProviderHandle('t'))).toBe('codex:"t"')
   })
 
+  it('round-trips a valid automationId and drops an invalid one', () => {
+    const record = { ...agentSessionRecordFixture(), automationId: 'automation-1' }
+    const stored = encodeAgentSessionRecord(record)
+    expect(decodePersistedAgentSessionRecord(stored)).toEqual({ record, normalized: false })
+
+    for (const automationId of ['', 'x'.repeat(513)]) {
+      const invalid = { ...stored, automationId }
+      const decoded = decodePersistedAgentSessionRecord(invalid)
+      expect(decoded.normalized).toBe(true)
+      expect(decoded.record).toEqual(agentSessionRecordFixture())
+      expect('automationId' in encodeAgentSessionRecord(decoded.record)).toBe(false)
+    }
+  })
+
   it('refuses a stored handle that is not the one form its transport writes', () => {
     for (const value of [
       // Claude or Codex in the neutral form: no build writes it.

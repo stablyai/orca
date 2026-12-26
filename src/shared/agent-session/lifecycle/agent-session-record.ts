@@ -173,6 +173,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   launchArgs?: AgentSessionLaunchArgs
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
   forkedFrom?: AgentSessionForkedFrom
+  /** The non-bot automation whose fresh launch founded this chat; absent on older records and reused chats. */
+  automationId?: string
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
   /** Key of the instructions the context's own prompt holds, which a compaction keeps; absent: unknown. */

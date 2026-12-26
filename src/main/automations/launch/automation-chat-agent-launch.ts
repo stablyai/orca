@@ -167,7 +167,8 @@ async function launchChat(
         onSurfacePublished: (surface) => {
           published = publishedLaunchTarget(runtime, surface)
         },
-        signal: gate.signal
+        signal: gate.signal,
+        ...(!automation.reuseSession ? { automationId: automation.id } : {})
       }
     )
     if (result.prompt?.outcome !== 'journaled' && result.prompt?.outcome !== 'handed-to-terminal') {

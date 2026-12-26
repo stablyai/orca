@@ -56,6 +56,8 @@ export type StructuredAgentSessionLaunchContinuationDeps = {
    *  one could not be read. */
   previousRunStartedAt: () => Promise<number | null | undefined>
   resumeWorkOnRestart: () => boolean
+  /** Automatic continuation skips these newly cut chats; a person's manual resume still continues them. */
+  skipAutomatic?: (sessionId: string) => boolean | Promise<boolean>
   /** Chats whose agent the terminal host kept running; they were never cut and reattach live. */
   keptRunning?: () => Promise<ReadonlySet<string>>
   /** Chats whose detached agent the terminal host idle-stopped after its work ended: not cut. */
@@ -185,7 +187,12 @@ async function continueColdChats(
       undefined,
       // Only the run that just ended cut what this start may continue on its own; with that run
       // unknown, only what this start itself recorded from a crash.
-      { automatic: true, onReserved, recordedSince: since ?? deps.startedAt }
+      {
+        automatic: true,
+        onReserved,
+        recordedSince: since ?? deps.startedAt,
+        ...(deps.skipAutomatic ? { skipAutomatic: deps.skipAutomatic } : {})
+      }
     )
     const continued = new Set(
       answer.continued.flatMap((outcome) =>
@@ -212,7 +219,8 @@ async function continueColdChats(
 /** What an installed host continues with; no host means nothing to continue this start. */
 export function structuredAgentSessionLaunchContinuationDeps(
   host: StructuredAgentSessionHost | null,
-  resumeWorkOnRestart: () => boolean
+  resumeWorkOnRestart: () => boolean,
+  skipAutomatic?: StructuredAgentSessionLaunchContinuationDeps['skipAutomatic']
 ): StructuredAgentSessionLaunchContinuationDeps | undefined {
   return host
     ? {
@@ -225,6 +233,7 @@ export function structuredAgentSessionLaunchContinuationDeps(
             agentSessionRuntimeIncarnation()
           ),
         resumeWorkOnRestart,
+        ...(skipAutomatic ? { skipAutomatic } : {}),
         keptRunning: async () => {
           await listProviderRelaysAtLaunch()
           // Held chats whose run may still be going; each relayed run asks only its daemon start.

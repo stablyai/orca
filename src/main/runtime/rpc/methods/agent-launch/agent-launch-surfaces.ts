@@ -121,6 +121,9 @@ export function agentLaunchSurfaceFactory(
         },
         worktree: `id:${worktreeId}`,
         agent,
+        ...(context.agentLaunchPolicy?.automationId
+          ? { automationId: context.agentLaunchPolicy.automationId }
+          : {}),
         person: callerTabPerson(context.callerScope),
         stampsActsFor: true,
         author: chatAuthorOf(context.callerScope),

@@ -1,12 +1,14 @@
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createDeletedAutomationLaunchSkip } from '../../../agent-session/lifecycle/deleted-automation-launch-skip'
 import { structuredAgentSessionLaunchContinuationDeps } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
+import { loadOrchestrationDbClass } from '../../db/orchestration-db-class'
 import type { WorkerRecoveryDeps } from '../worker-recovery-contract'
 
 /** Continues the chats a restart cut, after startup restoration, whichever path ran it, and off the
  *  startup path. A failed restoration only lets waiters go on, so a retry that reconciles leases
  *  still continues. */
 export function continueChatsAfterRestoration(
-  { host, chats }: Pick<WorkerRecoveryDeps, 'host' | 'chats'>,
+  { host, chats, orchestration }: Pick<WorkerRecoveryDeps, 'host' | 'chats' | 'orchestration'>,
   restoration: Promise<void>
 ): Promise<void> {
   const launch = chats.structuredAgentSessionLaunchContinuation
@@ -28,9 +30,24 @@ export function continueChatsAfterRestoration(
   }
   return restoration.then(
     () => {
+      const sessionHost = getStructuredAgentSessionHost()
+      const skipAutomatic = sessionHost
+        ? createDeletedAutomationLaunchSkip({
+            store: sessionHost.deps.store,
+            readers: sessionHost.deps.journalDatabase.readers,
+            getOrchestrationDb: async () => {
+              if (!orchestration.openedDb && orchestration.orchestrationDatabase.fileExists()) {
+                await loadOrchestrationDbClass()
+              }
+              return orchestration.getExistingOrchestrationDbForReceipts()
+            },
+            listAutomations: () => host.store?.listAutomations?.()
+          })
+        : undefined
       const continuation = structuredAgentSessionLaunchContinuationDeps(
-        getStructuredAgentSessionHost(),
-        () => host.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true
+        sessionHost,
+        () => host.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
+        skipAutomatic
       )
       launch.start(continuation)
       if (!continuation) {

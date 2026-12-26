@@ -101,6 +101,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     lastTurn,
     instructionsKey,
     openedInstructionsKey,
+    automationId,
     botContextKeys: rawContextKeys,
     pastConversations: _savedInOwnRows,
     asyncQuestionsSkippedThrough: skipped,
@@ -112,6 +113,8 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
   const validKey = isKey(instructionsKey)
   const validOpenedKey = isKey(openedInstructionsKey)
+  const validAutomationId =
+    typeof automationId === 'string' && automationId.length > 0 && automationId.length <= 512
   const botContextKeys = decodeBotContextKeys(rawContextKeys)
   const lease = normalizeLegacyHandoffLease(record.lease)
   return {
@@ -121,6 +124,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
       ...(validOpenedKey ? { openedInstructionsKey } : {}),
+      ...(validAutomationId ? { automationId } : {}),
       ...(botContextKeys ? { botContextKeys } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
@@ -133,6 +137,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       (reopenedAt !== undefined && !validReopen) ||
       (instructionsKey !== undefined && !validKey) ||
       (openedInstructionsKey !== undefined && !validOpenedKey) ||
+      (automationId !== undefined && !validAutomationId) ||
       (rawContextKeys !== undefined && botContextKeys === undefined) ||
       Object.hasOwn(record, 'pendingProviderSwitch')
   }
