@@ -147,12 +147,14 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   })
 
-  let handleRuntimeControl: ((method: string, params: unknown) => Promise<unknown>) | undefined
+  let handleRuntimeControl:
+    | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
+    | undefined
   const backend = new BackendSupervisor(null, {
     role: 'runtime',
-    onRuntimeControl: (method, params) =>
+    onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
-        ? handleRuntimeControl(method, params)
+        ? handleRuntimeControl(method, params, signal)
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
