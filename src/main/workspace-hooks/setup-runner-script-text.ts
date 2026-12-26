@@ -111,7 +111,7 @@ type CmdParseState = {
   inForSet: boolean
   /** Open for bodies: the block depth each starts at and its loop variable, or '' if unknown. */
   forBodies: { depth: number; variable: string }[]
-  /** Syntax this parser cannot read came earlier, so a for body may be open unseen. */
+  /** Syntax this parser cannot read came earlier, so a for body or block may be open unseen. */
   mayHideFor: boolean
   scopedExit: boolean
   delayedExpansion: boolean
@@ -254,7 +254,8 @@ function callEachCommand(
         text += 'exit /b'
         copied = wordEnd
       }
-      const end = commandEnd(line, index, blockDepth)
+      // blockDepth may miss a ( after unread syntax, so any ) ends the command then.
+      const end = commandEnd(line, index, mayHideFor || blockDepth > 0)
       mayHideFor ||= FOR_HEADER.test(line.slice(index, end))
       // cmd re-parses a piped command in a child shell, where these escapes would not survive.
       if (escapable && (line[end] !== '|' || line[end + 1] === '|')) {
@@ -280,9 +281,9 @@ function callEachCommand(
   }
 }
 
-// Index of the ), & or | that ends the command, or line.length.
-function commandEnd(line: string, from: number, blockDepth: number): number {
-  const terminators = blockDepth > 0 ? ')&|' : '&|'
+// Index of the &, | or, inside a block, ) that ends the command, or line.length.
+function commandEnd(line: string, from: number, inBlock: boolean): number {
+  const terminators = inBlock ? ')&|' : '&|'
   let end = scanUntil(line, from, terminators)
   while (line[end] === '&' && commandSeparatorEnd(line, end) === -1) {
     end = scanUntil(line, end + 1, terminators)

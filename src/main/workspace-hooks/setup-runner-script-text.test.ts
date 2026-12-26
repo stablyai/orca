@@ -424,6 +424,10 @@ describe('buildWindowsRunnerScript', () => {
       ]
     ],
     [
+      'if (%M%)==(1) (echo a && echo "^b") else findstr "^K=" .env',
+      ['if (%M%)==(1) (echo a && call echo "%%,orca_caret:x=b%%") else findstr "^K=" .env', CHECK]
+    ],
+    [
       'for %%f in (a) do (\n  if %%f==b (npm ci) 2>nul else (\n    npm i\n  )\n  mkdir %%f\n)',
       [
         'for %%f in (a) do (',
