@@ -24172,7 +24172,7 @@
         "signedInNextAccount": "サインインしました。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
         "notSent": "送信されませんでした: {{agent}} にサインインしていません。",
         "notSignedIn": "{{agent}} にサインインしていません。",
-        "notSignedInOnAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。",
+        "notSignedInOnAccount": "{{account}} はサインアウトしています。",
         "notSignedInNextAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
         "notSignedInOnHost": "{{host}} の {{agent}} にサインインしていません。",
         "switchedAccountNotSignedIn": "Orca はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントにはサインインしていません。",
@@ -24183,6 +24183,11 @@
         "runsCommand": "ターミナルで {{command}} を実行します",
         "thenSlashCommand": "サインインしてから {{slashCommand}} を入力してください。",
         "signsInAgy": "ブラウザで Google を使って agy にサインインします"
+      },
+      "keptAccount": {
+        "removed": "アカウントが削除されました",
+        "sendWith": "{{account}} で送信",
+        "signInOnHost": "{{host}} で {{account}} にサインインしてください。"
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity のサインイン方法: {{method}}。変更",

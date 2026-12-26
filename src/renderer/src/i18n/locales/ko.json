@@ -24049,7 +24049,7 @@
         "signedIn": "로그인했습니다. 다시 보내세요.",
         "notSent": "보내지 않음: {{agent}}에 로그인하지 않았습니다.",
         "notSignedIn": "{{agent}}에 로그인하지 않았습니다.",
-        "notSignedInOnAccount": "{{agent}}에 ‘{{account}}’ 계정으로 로그인하지 않았습니다.",
+        "notSignedInOnAccount": "{{account}} 계정이 로그아웃되었습니다.",
         "notSignedInOnHost": "{{host}}의 {{agent}}에 로그인하지 않았습니다.",
         "switchedAccountNotSignedIn": "Orca가 이 채팅을 ‘{{account}}’ 계정으로 전환했지만, 해당 계정에는 로그인되어 있지 않습니다.",
         "opensAntigravitySettings": "설정 → 계정 → Antigravity를 엽니다",
@@ -24061,6 +24061,11 @@
         "signsInAgy": "브라우저에서 Google로 agy에 로그인합니다",
         "signedInNextAccount": "로그인되었습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다.",
         "notSignedInNextAccount": "{{agent}}에 ‘{{account}}’ 계정으로 로그인하지 않았습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다."
+      },
+      "keptAccount": {
+        "removed": "계정이 제거됨",
+        "sendWith": "{{account}}(으)로 보내기",
+        "signInOnHost": "{{host}}에서 {{account}}에 로그인하세요."
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity는 {{method}}(으)로 로그인합니다. 변경",

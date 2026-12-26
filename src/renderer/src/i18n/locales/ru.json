@@ -26029,7 +26029,7 @@
         "signedIn": "Вход выполнен. Отправьте снова.",
         "notSent": "Не отправлено: вход в {{agent}} не выполнен.",
         "notSignedIn": "Вход в {{agent}} не выполнен.",
-        "notSignedInOnAccount": "Вход в {{agent}} с учётной записью «{{account}}» не выполнен.",
+        "notSignedInOnAccount": "Выполнен выход из {{account}}.",
         "notSignedInOnHost": "Вход в {{agent}} на хосте «{{host}}» не выполнен.",
         "switchedAccountNotSignedIn": "Orca переключила этот чат на учётную запись «{{account}}». Вход в неё не выполнен.",
         "opensAntigravitySettings": "Открывает «Настройки → Учётные записи → Antigravity»",
@@ -26041,6 +26041,11 @@
         "signsInAgy": "Выполняет вход в agy через Google в браузере",
         "signedInNextAccount": "Вход выполнен. Следующее сообщение будет отправлено через {{nextAccount}}.",
         "notSignedInNextAccount": "В {{agent}} не выполнен вход в аккаунт {{account}}. Следующее сообщение будет отправлено через {{nextAccount}}."
+      },
+      "keptAccount": {
+        "removed": "Аккаунт удалён",
+        "sendWith": "Отправить через {{account}}",
+        "signInOnHost": "Войдите в {{account}} на {{host}}."
       },
       "antigravityAuth": {
         "chipLabel": "Способ входа в Antigravity: {{method}}. Изменить",
