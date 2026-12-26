@@ -11,7 +11,7 @@ export function withoutNameOnceChosen(
   updates: Partial<WorktreeMeta>
 ): Partial<WorktreeMeta> {
   const meta =
-    store.getWorktreeMetaForHost?.(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
+    store.getWorktreeMetaForHost(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
   const shown = worktreeDisplayName(meta, branch.replace(/^refs\/heads\//, ''), '')
   if (shown.displayNameMode !== 'fixed') {
     return updates
