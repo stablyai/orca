@@ -20,7 +20,6 @@ export function useTabStripActivation({
     event: React.PointerEvent,
     dragListener?: (event: React.PointerEvent<Element>) => void
   ) => void
-  onKeyDown: (event: React.KeyboardEvent) => void
 } {
   const onActivateRef = useRef(onActivate)
   useLayoutEffect(() => {
@@ -92,16 +91,36 @@ export function useTabStripActivation({
     [disabled]
   )
 
-  const onKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      if (disabled || !isRowActivationKey(event)) {
-        return
-      }
-      event.preventDefault()
-      onActivateRef.current()
-    },
-    [disabled]
-  )
+  return { onPointerDown, retirePendingActivation }
+}
 
-  return { onPointerDown, retirePendingActivation, onKeyDown }
+// Keep controls outside the tab and omit dnd-kit's button role and Space-to-drag instructions.
+export function tabStripTabProps(
+  isActive: boolean,
+  onActivate: () => void,
+  tabStop: boolean,
+  editing = false
+): React.HTMLAttributes<HTMLSpanElement> {
+  return {
+    role: 'tab',
+    'aria-selected': isActive,
+    tabIndex: tabStop && !editing ? 0 : -1,
+    onKeyDown(event) {
+      if (
+        !editing &&
+        !event.defaultPrevented &&
+        !event.nativeEvent.isComposing &&
+        isRowActivationKey(event)
+      ) {
+        event.preventDefault()
+        onActivate()
+      }
+    },
+    onClick(event) {
+      // Assistive clicks have no preceding pointer gesture to activate the tab.
+      if (!editing && event.detail === 0) {
+        onActivate()
+      }
+    }
+  }
 }

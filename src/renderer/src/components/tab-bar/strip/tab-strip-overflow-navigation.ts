@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { bindTabStripContentResizeObservers } from './tab-strip-content-resize-observers'
 import {
   EMPTY_TAB_STRIP_OVERFLOW_STATE,
@@ -16,6 +17,7 @@ import {
 } from './tab-strip-scroll-anchor'
 import {
   findOffscreenOpenedTabStripSlot,
+  findTabStripSlot,
   readTabStripSlotIds,
   revealTabStripSlot,
   updateTabStripDockAttributes
@@ -50,6 +52,7 @@ export function useTabStripOverflowNavigation({
   worktreeId: string
 }): {
   tabStripRef: RefObject<HTMLDivElement | null>
+  onTabListKeyDown: React.KeyboardEventHandler<HTMLDivElement>
   tabStripOverflowState: TabStripOverflowState
   scrollTabStrip: (direction: 'start' | 'end', behavior?: ScrollBehavior) => void
   subscribeToStripResize: (listener: () => void) => () => void
@@ -130,6 +133,16 @@ export function useTabStripOverflowNavigation({
       updateTabStripOverflowState()
       recordScrollAnchor()
     }
+    // Focus scrolls before focusin remounts slots. Clear stale end-pinning before the resize observer runs.
+    const onFocus = (event: FocusEvent): void => {
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.matches('[role="tab"]:focus-visible')
+      ) {
+        stickToEndRef.current = isTabStripScrolledToEnd(el)
+      }
+    }
+    el.addEventListener('focus', onFocus, true)
     el.addEventListener('scroll', onScroll, { passive: true })
     onScroll()
 
@@ -146,6 +159,7 @@ export function useTabStripOverflowNavigation({
     const disconnectResizeObservers = bindTabStripContentResizeObservers(el, handleStripResize)
 
     return () => {
+      el.removeEventListener('focus', onFocus, true)
       el.removeEventListener('scroll', onScroll)
       disconnectResizeObservers()
     }
@@ -290,8 +304,60 @@ export function useTabStripOverflowNavigation({
   // Why last: it must follow every effect above that scrolls the strip.
   useNotifyTabStripScrollAfterCommit(tabStripRef, stripResizeListenersRef, commitStartScrollRef)
 
+  const onTabListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    const strip = tabStripRef.current
+    const { key, target, currentTarget } = event
+    if (
+      !strip ||
+      isTabDragActive ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !(target instanceof HTMLElement) ||
+      !target.matches('[role="tab"]') ||
+      !currentTarget.contains(target) ||
+      !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)
+    ) {
+      return
+    }
+    const home = currentTarget.querySelector<HTMLElement>(
+      '[data-pinned-home-slot] [data-tab-strip-slot]'
+    )
+    const homeId = home?.dataset.tabStripSlot
+    const ids = homeId ? [homeId, ...slotIds] : slotIds
+    const index = ids.indexOf(
+      target.closest<HTMLElement>('[data-tab-strip-slot]')?.dataset.tabStripSlot ?? ''
+    )
+    if (index === -1) {
+      return
+    }
+    event.preventDefault()
+    const step = key === 'ArrowLeft' ? -1 : 1
+    const next =
+      key === 'Home' ? 0 : key === 'End' ? ids.length - 1 : (index + step + ids.length) % ids.length
+    const id = ids[next]
+    if (id === homeId) {
+      home?.querySelector<HTMLElement>('[role="tab"]')?.focus()
+      return
+    }
+    let slot = findTabStripSlot(strip, id)
+    if (!slot && revealFirstUnmountedTabStripSlot(strip, slotIds, [id])) {
+      // Mount the destination before moving focus, even on a jump across a virtual gap.
+      flushSync(() => notifyTabStripListeners(stripResizeListenersRef))
+      slot = findTabStripSlot(strip, id)
+    }
+    if (slot) {
+      revealTabStripSlot(strip, slot)
+      slot.querySelector<HTMLElement>('[role="tab"]')?.focus({ preventScroll: true })
+    }
+  }
+
   return {
     tabStripRef,
+    onTabListKeyDown,
     tabStripOverflowState,
     scrollTabStrip,
     subscribeToStripResize

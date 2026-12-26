@@ -9,6 +9,7 @@ import {
 } from './client-hosted-browser-row-label'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { tabStripTabProps } from '../strip/tab-strip-activation'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 
 /** Paired-client pages have no unified tab: expose presence and close without persisted ordering, pinning or drag actions. */
@@ -24,7 +25,7 @@ export default function ClientHostedBrowserTab({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const slotProps = useTabStripSlotProps(row.browserPageId, isActive)
+  const { slotProps, tabStop, actionTabIndex } = useTabStripSlotProps(row.browserPageId, isActive)
   const loading = row.loading && !row.hostAbsent
   const PageIcon = loading ? Loader2 : Laptop
   const label = getClientHostedBrowserRowLabel(row, t)
@@ -65,9 +66,16 @@ export default function ClientHostedBrowserTab({
             className={`mr-1 size-3 shrink-0 ${loading ? 'motion-safe:animate-spin' : ''} ${row.hostAbsent ? 'text-muted-foreground' : 'text-blue-500'}`}
             aria-hidden
           />
-          <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{label}</span>
+          <span
+            {...tabStripTabProps(isActive, onActivate, tabStop)}
+            className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}
+          >
+            {label}
+          </span>
           <button
+            tabIndex={actionTabIndex}
             type="button"
+            aria-description={label}
             aria-label={t('browser.clientHosted.hostRowClose', 'Close hosted page')}
             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-sm ${
               isActive
