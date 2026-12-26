@@ -115,11 +115,12 @@ export function botChatSessions(deps: BotChatDependencies) {
     return sessionId
   }
 
-  /** That person's Home session id, created on first use. */
-  const ensure = (botId: string, of: BotHomeOf): Promise<string> =>
-    underLock(homeLockKey(botId, of), botId, async (host, bot) =>
-      shown(host, bot, of, await open(host, bot, of))
-    )
+  const ensure = (botId: string, of: BotHomeOf, afterOpen?: (bot: Bot) => Promise<void>) =>
+    underLock(homeLockKey(botId, of), botId, async (host, bot) => {
+      const id = await shown(host, bot, of, await open(host, bot, of))
+      await afterOpen?.(requireBot(botId))
+      return id
+    })
 
   /** Runs `work` on the Home as `ensure` gives it, holding its lock through it, so a reset cannot
    *  retire the Home between choosing it and mailing it. */

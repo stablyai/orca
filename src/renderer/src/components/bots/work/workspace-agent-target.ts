@@ -1,3 +1,4 @@
+import { reportOpenedHomeHandoff } from '@/lib/bot-home-open'
 import {
   BOTS_GUARDED_HOME_RESET_CAPABILITY,
   BOTS_HOME_HANDOFF_RETRY_CAPABILITY
@@ -67,11 +68,12 @@ function requireTarget(resolved: ResolvedWorkspaceAction): RuntimeClientTarget {
 /** Keeps the workspace's Home Chat, or creates one if it has none that still fits. */
 export async function openWorkspaceHomeChat(agent: Bot, workspaceId?: string): Promise<string> {
   const resolved = resolveWorkspaceAction(agent, workspaceId)
-  const { sessionId } = await callRuntimeRpc(requireTarget(resolved), 'bots.chat.open', {
+  const result = await callRuntimeRpc(requireTarget(resolved), 'bots.chat.open', {
     botId: resolved.agent.id
   })
   await refreshBotHost(resolved.catalogHostId)
-  return sessionId
+  reportOpenedHomeHandoff(result)
+  return result.sessionId
 }
 
 /** Starts a fresh Home Chat for `workspaceId`, failing closed when a teammate view has no view target. */

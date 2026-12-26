@@ -1,3 +1,4 @@
+import { openAfterChatRequest } from '@/lib/agent-session/open/chat-open-intent'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -24,29 +25,37 @@ export type BotNewChatLaunch = {
 export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatLaunch {
   const t = useTranslate()
   const confirmNewHomeChat = useConfirmNewHomeChat()
-  const onError = (error: unknown): void =>
-    void toast.error(
-      error instanceof Error && error.message === 'bot_home_changed'
-        ? t('bots.newHomeChat.changed', 'The Home Chat changed. Open the menu and try again.')
-        : error instanceof HomeChatHostUpdateRequired
-          ? error.message
-          : botErrorMessage(error)
-    )
+  const onError = (error: unknown): void => {
+    if (error instanceof Error && error.message === 'bot_home_changed') {
+      toast.error(
+        t('bots.newHomeChat.changed', 'The Home Chat changed. Open the menu and try again.')
+      )
+    } else if (error instanceof Error && error.message === 'bot_home_handoff_not_found') {
+      toast.error(
+        t(
+          'bots.newHomeChat.handoffNotFound',
+          'Orca could not find that handoff. Check the previous chat in history for messages that stayed there.'
+        )
+      )
+    } else {
+      toast.error(
+        error instanceof HomeChatHostUpdateRequired ? error.message : botErrorMessage(error)
+      )
+    }
+  }
   // Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet.
   const opened = (start: () => Promise<string>, resolved: ResolvedWorkspaceAction): void => {
     if (resolved.isOwnWorkspace) {
       startAndOpenBotChat(resolved.agent, start, onError)
       return
     }
-    void start()
-      .then((sessionId) =>
-        activateAiVaultStructuredSession(
-          { structuredSession: { workspaceId: resolved.workspaceId, sessionId } },
-          undefined,
-          resolved.activationTarget
-        )
+    void openAfterChatRequest(start, (sessionId) =>
+      activateAiVaultStructuredSession(
+        { structuredSession: { workspaceId: resolved.workspaceId, sessionId } },
+        undefined,
+        resolved.activationTarget
       )
-      .catch(onError)
+    ).catch(onError)
   }
   const resetHome = (resolved: ResolvedWorkspaceAction, resumeFinalization?: true): void => {
     opened(async () => {

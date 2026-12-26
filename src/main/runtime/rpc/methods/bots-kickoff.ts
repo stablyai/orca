@@ -1,3 +1,4 @@
+import { homeHandoff } from '../../../bots/workspaces/bot-home-replacement-finalization'
 import { BotChat } from '../../../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../../../shared/bot-types'
 import { botFirstKickoff } from '../../../../shared/bots/create/bot-import'
@@ -61,14 +62,20 @@ export const BOT_KICKOFF_METHODS = [
       const of = callerHomeOf(botShareScopeOf(context))
       const chats = runtimeBotChats(runtime)
       const current = () => runtime.bots.list().find((entry) => entry.id === params.botId)
-      // Under the Home's lock, a Home replaced before replaced Homes were renamed is renamed too.
-      const sessionId = await chats.withChat(params.botId, of, async (id) => {
-        const opened = current()
-        if (opened) {
+      const sessionId = await chats.ensure(params.botId, of, async (opened) => {
+        const receipt = homeHandoff(opened, of)
+        if (!receipt || receipt.stage === 4) {
           await releaseReplacedHomes(await requireStructuredHost(runtime), opened)
         }
-        return id
       })
+      const opened = current()
+      const receipt = opened && homeHandoff(opened, of)
+      if (receipt && receipt.sessionId === sessionId && receipt.stage < 4) {
+        return chats.reset(params.botId, of, undefined, {
+          expectedHomeSessionId: sessionId,
+          resumeFinalization: true
+        })
+      }
       // The bot's page opens this, at launch too: a kickoff that ended silent gets its one retry.
       const bot = current()
       if (bot && of === 'owner') {

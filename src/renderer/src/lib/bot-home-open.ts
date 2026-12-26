@@ -1,3 +1,6 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
@@ -46,14 +49,33 @@ const importSharedBotOpener = () => import('./agent-session/open/shared-bot-chat
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
 export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(
+  const result = await callBotRpc<RpcResultByMethod['bots.chat.open']>(
     bot,
     'bots.chat.open',
     { botId: bot.id },
     rpc
   )
   await refreshBotHost(bot.hostId)
-  return sessionId
+  reportOpenedHomeHandoff(result)
+  return result.sessionId
+}
+
+export function reportOpenedHomeHandoff(result: RpcResultByMethod['bots.chat.open']): void {
+  if (result.finalizationPending) {
+    toast.warning(
+      translate(
+        'bots.newHomeChat.openHandoffPending',
+        'The previous chat’s handoff is still pending. Reopen Home Chat to retry before sending.'
+      )
+    )
+  } else if (result.queueRetained) {
+    toast.warning(
+      translate(
+        'bots.newHomeChat.queueRetained',
+        'Some queued messages stayed in the previous chat.'
+      )
+    )
+  }
 }
 
 const activateBotHome = (bot: Bot): WorkspaceActivationOutcome =>

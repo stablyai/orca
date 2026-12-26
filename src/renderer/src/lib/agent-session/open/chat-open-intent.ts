@@ -126,3 +126,21 @@ export function watchChatOpenIntent(key?: string): ChatOpenIntent {
     }
   }
 }
+
+/** Starts watching before async work and hands off to the opener only if navigation still wants it. */
+export async function openAfterChatRequest<T>(
+  request: () => Promise<T>,
+  open: (value: T) => Promise<boolean>
+): Promise<boolean> {
+  const intent = watchChatOpenIntent()
+  try {
+    const value = await request()
+    if (intent.moved()) {
+      return false
+    }
+    intent.stop()
+    return await open(value)
+  } finally {
+    intent.stop()
+  }
+}
