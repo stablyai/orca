@@ -129,6 +129,9 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     if (displayName !== undefined) {
       finalResult = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
         repo: `id:${String(result.result.repo.id)}`,
+        ...(typeof result.result.repo.executionHostId === 'string'
+          ? { repoHostId: result.result.repo.executionHostId }
+          : {}),
         updates: { displayName }
       })
     }
@@ -137,7 +140,11 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         'projectGroup.moveProject',
         {
           repo: `id:${String(result.result.repo.id)}`,
-          groupId: group.id
+          groupId: group.id,
+          connectionId:
+            typeof result.result.repo.connectionId === 'string'
+              ? result.result.repo.connectionId
+              : null
         }
       )
       if (finalResult.result.repo.projectGroupId !== group.id) {
@@ -190,6 +197,19 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       browserProfile === undefined
         ? undefined
         : await resolveBrowserProfileFlag(client, browserProfile, followUpServerFlag(flags))
+    const host = await resolveHostFlagTarget(flags, client)
+    const existing = await client.call<{ repo: Record<string, unknown> }>('repo.show', {
+      repo,
+      ...(host ? { repoHostId: host.id } : {})
+    })
+    const repoHostId =
+      typeof existing.result.repo.executionHostId === 'string'
+        ? existing.result.repo.executionHostId
+        : undefined
+    const connectionId =
+      typeof existing.result.repo.connectionId === 'string'
+        ? existing.result.repo.connectionId
+        : null
     const group =
       groupSelector === undefined
         ? undefined
@@ -206,12 +226,14 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         ? undefined
         : await client.call<{ repo: Record<string, unknown> }>('repo.update', {
             repo,
+            ...(repoHostId === undefined ? {} : { repoHostId }),
             updates
           })
     if (group) {
       result = await client.call<{ repo: Record<string, unknown> }>('projectGroup.moveProject', {
         repo,
-        groupId: group.id
+        groupId: group.id,
+        connectionId
       })
       if (result.result.repo.projectGroupId !== group.id) {
         throw new RuntimeClientError(
