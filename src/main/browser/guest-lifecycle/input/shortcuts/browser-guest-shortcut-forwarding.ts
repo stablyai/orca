@@ -100,6 +100,7 @@ export function setupGuestShortcutForwarding(args: {
   }
 
   const handler = (event: Electron.Event, input: Electron.Input): void => {
+    // Widget keys with skipIfUnhandled and CDP keys bypass this hook even while injection is active.
     if (heldBotRowCodes.size && (input.type === 'keyUp' || !input.isAutoRepeat)) {
       heldBotRowCodes.delete(input.code)
     }
@@ -107,12 +108,12 @@ export function setupGuestShortcutForwarding(args: {
       doubleTapDetector.reset()
       return
     }
-    // Agent-injected keys must not trigger Orca actions (#20595).
-    if (isAgentInjectingInput(guest)) {
-      return
-    }
     if (input.isAutoRepeat && heldBotRowCodes.has(input.code)) {
       event.preventDefault()
+      return
+    }
+    // Agent-injected keys must not trigger Orca actions (#20595).
+    if (isAgentInjectingInput(guest)) {
       return
     }
     const forwardContext = currentContext()

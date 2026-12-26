@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { describe, expect, it, onTestFinished } from 'vitest'
+import { withAgentInputInjection } from '../../cdp/input/agent-input-injection'
 import { setBotRowsShortcutAvailable } from '../../../keybindings/bot-rows-shortcut'
 import { setupGuestShortcutForwarding } from './shortcuts/browser-guest-shortcut-forwarding'
 import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
@@ -41,6 +42,7 @@ function botRowsGuest(bindings: string[]) {
     })
   )
   return {
+    guest,
     available: (value: boolean) => setBotRowsShortcutAvailable(renderer.mainFrame, value),
     blur: () => emitter.emit('blur'),
     press(input: Partial<Electron.Input> & { altGraph?: boolean } = {}) {
@@ -74,6 +76,24 @@ it('keeps a held bot shortcut with its initial owner as the button disappears or
   expect(press()).toBe('ui:browserPageTabShortcut')
   blur()
   expect(press(repeat)).toBe('page')
+})
+
+it('keeps claimed repeats and releases working during agent input', async () => {
+  const { guest, available, press, blur } = botRowsGuest(['Ctrl+F8'])
+  const repeat = { isAutoRepeat: true }
+  available(true)
+  expect(press()).toBe('ui:browserPageTabShortcut')
+  await withAgentInputInjection(guest, async () => {
+    expect(press(repeat)).toBe('suppressed')
+    expect(press({ type: 'keyUp' })).toBe('page')
+    expect(press(repeat)).toBe('page')
+    expect(press()).toBe('page')
+  })
+  expect(press()).toBe('ui:browserPageTabShortcut')
+  await withAgentInputInjection(guest, async () => {
+    blur()
+    expect(press(repeat)).toBe('page')
+  })
 })
 
 it('forwards Ctrl+Alt+F8 while leaving printable AltGr input and composition with the guest', () => {
