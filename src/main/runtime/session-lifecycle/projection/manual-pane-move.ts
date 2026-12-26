@@ -17,8 +17,38 @@ import {
   type AutomaticPaneMover
 } from './automatic-pane-move'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import { LaunchedAgentExitedError } from '../../terminal/wait/launched-agent-exit-watch'
 
 import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'
+
+/** How the resumed idle agent started: it can quit, as when it cannot resume, or wait on a prompt. */
+async function idleStart(
+  runtime: OrcaRuntimeService,
+  agent: TuiAgent,
+  created: RuntimeTerminalCreate | undefined,
+  deadline: number
+): Promise<'ready' | 'exited' | 'unknown'> {
+  if (!created) {
+    return 'unknown'
+  }
+  const { waitForWorkerAgentReady } =
+    await import('../../terminal/wait/launched-agent-composer-readiness')
+  return waitForWorkerAgentReady(runtime, created.handle, {
+    agent,
+    reusesTerminal: false,
+    timeoutMs: Math.max(1, deadline - Date.now()),
+    creation: created
+  }).then(
+    (wait) => (wait.satisfied ? 'ready' : wait.status === 'exited' ? 'exited' : 'unknown'),
+    (error: unknown) =>
+      error instanceof LaunchedAgentExitedError || readTerminalStartFailure(error)
+        ? 'exited'
+        : 'unknown'
+  )
+}
 
 type Refusal = { moved: false; reason: string }
 const refuse = (reason: string): Refusal => ({ moved: false, reason })
@@ -282,15 +312,22 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
             }
           }
         }
-        const reason = !sameAccount()
-          ? 'superseded'
-          : busy && Date.now() >= deadline
-            ? 'timeout'
-            : result.keptOldAccount
-              ? 'kept_old_account'
-              : prompt === 'refused' || prompt === 'unconfirmed'
-                ? `followup_${prompt}`
-                : null
+        // An interrupted agent proves itself by taking its message; an idle one must be watched.
+        const start = busy ? 'ready' : await idleStart(runtime, agent, result.created, deadline)
+        const reason =
+          start === 'exited'
+            ? 'agent_exited'
+            : start === 'unknown'
+              ? 'agent_not_ready'
+              : !sameAccount()
+                ? 'superseded'
+                : busy && Date.now() >= deadline
+                  ? 'timeout'
+                  : result.keptOldAccount
+                    ? 'kept_old_account'
+                    : prompt === 'refused' || prompt === 'unconfirmed'
+                      ? `followup_${prompt}`
+                      : null
         return { ...moved, prompt, reason }
       } finally {
         controller.abort()

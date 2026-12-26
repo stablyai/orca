@@ -5,6 +5,7 @@ import type {
   Pick as AccountPick
 } from '../../../runtime/agent-session/installation/manual-switch-selection'
 import * as cuts from './structured-agent-session-usage-limit-disposition'
+import * as rooms from '../../../runtime/agent-session/installation/switch-target-hold'
 import { claudeChatSidecar } from '../../../claude/structured/launch/claude-chat-account'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -215,12 +216,14 @@ it('keeps the limit on its own account while previewing a move to the selected a
     const b = recordFor('second', 'b')
     const raw = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: SWITCHED + 7200000 }
     const holds = new UsageLimitAccountHolds()
+    let witness = 'same-selection'
+    let saved: typeof raw | 'unreadable' = raw
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session lookup, account routing and current quota reading are used.
     const host = {
       store: { getRecord: (id: string) => (id === a.sessionId ? a : b) },
       launchAccountHome: homes.resolveForRecord.bind(homes),
       usageLimitAutoContinue: {
-        accountWitness: () => 'same-selection',
+        accountWitness: () => witness,
         automaticSwitchAdapters: new Map([
           [
             'claude',
@@ -249,12 +252,13 @@ it('keeps the limit on its own account while previewing a move to the selected a
       deps: { host, sessions: new Map(), now: () => SWITCHED + 20000 },
       holds,
       attempts: new Map(),
-      cold: { readUnread: async () => {}, has: () => true, readForSweep: async () => raw },
+      cold: { readUnread: async () => {}, has: () => true, readForSweep: async () => saved },
       activeCut: () => raw,
       available: () => true
     } as unknown as ConstructorParameters<typeof SelectedAccountChats>[0])
     const usage = vi.spyOn(host.usageLimitAutoContinue!, 'accountUsage')
     const room = vi.fn()
+    let working = false
     vi.spyOn(support, 'hostCanStartRecord').mockReturnValue(true)
     vi.spyOn(cuts, 'openUsageLimitChats').mockReturnValue([a.sessionId, b.sessionId])
     vi.spyOn(cuts, 'isUsageLimitChatOpen').mockReturnValue(true)
@@ -268,7 +272,13 @@ it('keeps the limit on its own account while previewing a move to the selected a
         deps: host,
         moveSession: () => undefined,
         usageLimitContinue: { selected: chats },
-        reads: { agentStarting: () => false, startWindingDown: () => false }
+        startingSessionIds: () => [],
+        publishedWork: () => ({ working }),
+        reads: {
+          agentStarting: () => false,
+          startWindingDown: () => false,
+          agentRunning: () => true
+        }
       }
     } as unknown as AccountPick
     const batch: Batch = { rows: new Map() }
@@ -290,9 +300,63 @@ it('keeps the limit on its own account while previewing a move to the selected a
         binding: holds.attributionBinding(a.sessionId)!
       })
     ).toMatchObject({ kind: 'move', target: { accountId: 'b' } })
+    // Their agent's process outlives the limit, which is no new work to ask about again.
+    vi.spyOn(rooms, 'selectedAccountRoom').mockResolvedValue(() => true)
+    room.mockReturnValue({})
+    const stopped: Batch = { rows: new Map() }
+    usage.mockImplementationOnce(async () => {
+      witness = 'a setting saved meanwhile'
+      return undefined
+    })
+    await discoverChats(pick, stopped)
+    const row = await stopped.rows.get(a.sessionId)!()
+    expect(row).toMatchObject({ live: false })
+    const asked = new Map([[a.sessionId, row!.key]])
+    expect(stopped.running!(asked)).toBe(false)
+    working = true
+    expect(stopped.running!(asked)).toBe(true)
+    saved = 'unreadable'
+    await expect(stopped.rows.get(a.sessionId)!()).rejects.toThrow('chat history')
   } finally {
     accounts.uninstall()
     vi.restoreAllMocks()
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+it('settles each named chat by its own message and looks up only that chat', async () => {
+  const store = {
+    getRecord: vi.fn(() => ({ provider: 'claude' })),
+    isSessionTabVisible: (id: string) => id !== 'closed',
+    isSessionInBackground: () => false,
+    listVisibleSessionIds: vi.fn(() => []),
+    listBackgroundSessionIds: vi.fn(() => [])
+  }
+  const wake = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queueing a named chat reads only its record and whether it is open.
+  const chats = new SelectedAccountChats({
+    deps: { host: { store } },
+    wake
+  } as unknown as ConstructorParameters<typeof SelectedAccountChats>[0])
+  let current = true
+  const selection = {
+    provider: 'claude',
+    switchedAt: SWITCHED,
+    current: () => current,
+    usable: () => true
+  }
+  const ids = Array.from({ length: 300 }, (_, i) => `chat-${i}`)
+  const settled: boolean[] = []
+  const waits = ids.map((id) => chats.continueOne(id, selection).then((ok) => settled.push(ok)))
+  expect(await chats.continueOne('closed', selection)).toBe(false)
+  expect(store.getRecord).toHaveBeenCalledTimes(300)
+  expect(store.listVisibleSessionIds).not.toHaveBeenCalled()
+  expect(wake.mock.calls.map(([id]) => id)).toEqual(ids)
+  chats.retain(new Set(ids))
+  await Promise.resolve()
+  expect(settled).toEqual([])
+  current = false
+  chats.retain(new Set(ids))
+  await Promise.all(waits)
+  expect(settled).toEqual(ids.map(() => false))
 })

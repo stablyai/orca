@@ -15,10 +15,13 @@ import { chatMoveAssignment } from '../../orchestration/workers/turn-stops/chat-
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
 import { pendingAccountMove, provenAccountId } from '../records/agent-session-account-move'
 import { selectedAccountRoom } from './switch-target-hold'
+import { chatMoveFailure } from './manual-switch-progress'
 import type { Batch, Pick } from './manual-switch-selection'
 
+const SEND_WAIT_MS = 30_000
+
 export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<string, string>) {
-  const { runtime, host, provider, current, accountId, signal, repeat } = pick
+  const { runtime, host, provider, current, accountId, signal } = pick
   if (!host || (provider === 'codex' && !runtime.getAutomaticSwitchRuntime().canNameCodex())) {
     return
   }
@@ -51,7 +54,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       !host.moveSession(id)?.child && pending && pick.hasAccount(pending.accountId)
         ? pending.accountId
         : source
-    if (from === accountId || (repeat && pick.hasAccount(from))) {
+    if (from === accountId) {
       return
     }
     const worker = owner(id)
@@ -60,6 +63,9 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const selected = host.usageLimitContinue.selected
   const preview = selected.preview(provider)
   let room: ReturnType<typeof quotaCheck> | undefined
+  let sendWait = SEND_WAIT_MS
+  /** Stopped at their limit when asked, though their agent's process still runs. */
+  const atLimit = new Set<string>()
   const assignment = (id: string) => [owner(id)]
   const movableSession = (id: string) => {
     const record = store.getRecord(id)
@@ -110,30 +116,23 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     const [cut] = await preview.list(provider, switchedAt, current, assignment, {
       ids: [id],
       reserved,
-      auto: pick.auto || repeat
+      auto: pick.auto
     })
     if (reserved.size) {
       const usable = cut?.eligible && (await (room ??= quotaCheck(pick)))
       if (usable && usable(cut.source, cut.model) && keyFor(id) === key) {
         const cutIds = new Set([cut.cutId])
+        atLimit.add(id)
         return {
           key,
           live: false,
           run: async () => {
-            let valid = true
-            const handoff = selected.enqueue({
-              provider,
-              switchedAt,
-              current: () => valid && current(),
-              assignment,
-              usable,
-              cutIds
-            })
-            if (!(await withTimeoutResult(handoff, 30_000)).ok) {
-              valid = false
-              return 'may have continued'
-            }
-            return undefined
+            const selection = { provider, switchedAt, current, assignment, usable, cutIds }
+            const accepted = selected.continueOne(id, selection)
+            const sent = await withTimeoutResult(accepted, sendWait)
+            // Once the restarts are full, the rest are queued without each waiting as long.
+            sendWait = sent.ok ? SEND_WAIT_MS : 1000
+            return !sent.ok ? 'unconfirmed' : sent.value ? undefined : 'changed'
           }
         }
       }
@@ -172,7 +171,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       live: !!writer,
       run: async () => {
         if (!open() || keyFor(id) !== key || host.moveSession(id) !== session) {
-          return 'superseded'
+          return 'changed'
         }
         const result = await host.moveAccount({
           record,
@@ -196,7 +195,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
             availability: new Map([[accountId, 'available']])
           }
         })
-        return result.outcome === 'interrupted-unconfirmed' ? 'may have continued' : result.outcome
+        return chatMoveFailure(result)
       }
     }
   }
@@ -215,9 +214,12 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       throw new Error('Cannot verify chat limits')
     }
   }
+  batch.stayed = (id) => tabs.isUsageLimitChatOpen(store, id) && !!keyFor(id)
   batch.running = (keys) =>
     host.startingSessionIds().some((id) => keys.has(id)) ||
-    [...keys.keys()].some(host.reads.agentRunning)
+    [...keys.keys()].some(
+      (id) => host.reads.agentRunning(id) && !(atLimit.has(id) && !host.publishedWork(id)?.working)
+    )
 }
 
 export async function quotaCheck(pick: Pick) {

@@ -89,7 +89,8 @@ export class PaneRestartAttempt {
       resumed,
       this.paneKey,
       undefined,
-      !!this.session.manualMove
+      !!this.session.manualMove,
+      this.session.manualMove ? this.pane.pty.ptyId : undefined
     )
     return this.claim !== null
   }
@@ -110,6 +111,11 @@ export class PaneRestartAttempt {
           .isLiveInAnotherPane(resumed, this.paneKey)
           .catch(() => true)
       : Promise.resolve(false)
+  }
+
+  /** The terminal a manual move created. */
+  created() {
+    return this.successor?.created()
   }
 
   followSuccessor(): void {

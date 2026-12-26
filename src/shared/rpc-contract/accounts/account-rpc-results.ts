@@ -1,4 +1,8 @@
 import type {
+  LimitedAgentSwitch,
+  SessionMoveReply
+} from '../../agent-accounts/usage-limited-switch'
+import type {
   AntigravityAccountRenameResult,
   AntigravityAccountSelectResult,
   AntigravityAccountState
@@ -44,6 +48,7 @@ export type AccountRpcResults = {
     outcome?: CodexRateLimitResetOutcome
     status?: 'rejectedBeforeProvider'
   }
+  'accounts.continueLimitedAgents': LimitedAgentSwitch | SessionMoveReply
   'accounts.list': AccountsSnapshot
   'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin'>
   'accounts.removeClaude': ClaudeRateLimitAccountsState
@@ -53,4 +58,5 @@ export type AccountRpcResults = {
   'accounts.selectCodex': CodexRateLimitAccountsState
   'accounts.selectCodexForTarget': CodexRateLimitAccountsState
   'accounts.selectData': ManagedDataAccountsState
+  'accounts.usageLimitedAgents': LimitedAgentSwitch | SessionMoveReply
 }

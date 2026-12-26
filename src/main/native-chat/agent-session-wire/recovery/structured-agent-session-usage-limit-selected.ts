@@ -16,6 +16,7 @@ type Context = Pick<Send, 'deps' | 'holds' | 'attempts' | 'cold'> & {
   activeCut: (id: string, cut: chain.HostUsageLimitCut | null) => chain.HostUsageLimitCut | null
   available: (id: string) => boolean
   tick: () => Promise<void>
+  wake: (id: string) => void
 }
 type Selection = {
   assignment?: (id: string) => unknown[]
@@ -24,6 +25,7 @@ type Selection = {
   current: () => boolean
   cutIds?: ReadonlySet<string>
   usable: (source: string | null, model?: string) => boolean
+  settled?: (accepted: boolean) => void
 }
 
 export class SelectedAccountChats {
@@ -35,21 +37,47 @@ export class SelectedAccountChats {
     return ids.filter((id) => store.getRecord(id)?.provider === provider)
   }
 
+  private drop(id: string, selection: Selection, accepted = false) {
+    if (this.pending.get(id) === selection) {
+      this.pending.delete(id)
+      selection.settled?.(accepted)
+    }
+  }
+
+  private add(id: string, selection: Selection) {
+    const { store } = this.context.deps.host
+    const open = cuts.isUsageLimitChatOpen(store, id)
+    if (!open || store.getRecord(id)?.provider !== selection.provider) {
+      return false
+    }
+    this.pending.get(id)?.settled?.(false)
+    this.pending.set(id, selection)
+    return true
+  }
+
+  /** Whether one chat's message was accepted; pending for as long as it can still be sent. */
+  continueOne(id: string, selection: Selection) {
+    const { promise, resolve } = Promise.withResolvers<boolean>()
+    if (this.add(id, { ...selection, settled: resolve })) {
+      this.context.wake(id)
+    } else {
+      resolve(false)
+    }
+    return promise
+  }
+
   retain(shown: ReadonlySet<string>) {
     for (const [id, selection] of this.pending) {
       if (!shown.has(id) || !selection.current()) {
-        this.pending.delete(id)
+        this.drop(id, selection)
       }
     }
   }
 
   async enqueue(selection: Selection) {
-    const ids =
-      selection.cutIds && new Set(Array.from(selection.cutIds, (cut) => cut.split(':', 1)[0]))
-    for (const id of this.open(selection.provider)) {
-      if (!ids || ids.has(id)) {
-        this.pending.set(id, selection)
-      }
+    const named = selection.cutIds && Array.from(selection.cutIds, (cut) => cut.split(':', 1)[0])
+    for (const id of new Set(named ?? cuts.openUsageLimitChats(this.context.deps.host.store))) {
+      this.add(id, selection)
     }
     await this.context.tick()
   }
@@ -135,14 +163,22 @@ export class SelectedAccountChats {
         continue
       }
       const raw = await cold.readForSweep(id, !!discovery)
+      if (discovery && raw === 'unreadable') {
+        throw new Error('Cannot read the chat history')
+      }
       const read = raw !== 'unreadable' && activeCut(id, raw)
-      if (discovery && (read || raw === 'unreadable')) {
+      if (discovery && read) {
         discovery.reserved.add(id)
       }
       if (discovery?.auto || !read || !current()) {
         continue
       }
-      await holds.attribute(id, deps.host, read, deps.now(), this.context.preview)
+      const attribute = () => holds.attribute(id, deps.host, read, deps.now(), this.context.preview)
+      await attribute()
+      // Settings or the shell environment changed meanwhile, which says nothing about this chat.
+      if (!holds.bindingHolds(id, deps.host, holds.attributionBinding(id))) {
+        await attribute()
+      }
       const row = this.row(id, read, provider, switchedAt, assignment)
       if (row) {
         chats.push(row)
@@ -157,11 +193,7 @@ export class SelectedAccountChats {
       return
     }
     const { provider, switchedAt, current, cutIds, usable } = selection
-    const finish = () => {
-      if (this.pending.get(id) === selection) {
-        this.pending.delete(id)
-      }
-    }
+    const finish = () => this.drop(id, selection)
     const eligible: Send['eligible'] = (key, read): read is send.UsageLimitContinueSendCut => {
       const row = current() && this.row(key, read, provider, switchedAt, selection.assignment)
       if (row && cutIds && !cutIds.has(row.cutId)) {
@@ -188,7 +220,7 @@ export class SelectedAccountChats {
           eligible,
           selected: () => this.pending.get(id) === selection && eligible(id, cut),
           switched: true,
-          onAccepted: finish,
+          onAccepted: () => this.drop(id, selection, true),
           onTerminalFailure: finish,
           onResetGate
         })

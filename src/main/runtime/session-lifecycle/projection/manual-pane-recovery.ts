@@ -115,6 +115,7 @@ export function trackSuccessor(
     note(result: RuntimeTerminalCreate) {
       successor = result
     },
+    created: () => successor,
     matches,
     assertCurrent() {
       if (!successor?.ptyId || !matches(successor.ptyId)) {

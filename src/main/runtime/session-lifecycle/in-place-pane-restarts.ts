@@ -160,6 +160,7 @@ export class InPlacePaneRestarts {
           return {
             ok: true,
             ptyId: newPtyId,
+            created: attempt.created(),
             ...(stop.keptOldAccount && { keptOldAccount: true }),
             ...(followup && { followupAccepted: followup.accepted.promise })
           }

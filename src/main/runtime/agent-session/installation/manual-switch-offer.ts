@@ -1,4 +1,4 @@
-import { beginProgress, progress, moveFailure } from './manual-switch-progress'
+import { beginProgress, progress } from './manual-switch-progress'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
@@ -7,6 +7,7 @@ import * as accounts from '../../../providers/accounts/host-account-mutation-que
 import { manualAccountMovesEnabled } from '../launch/structured-agent-account-route'
 import { capturePick, type Batch, type Pick, type Provider } from './manual-switch-selection'
 import type { discoverChats } from './manual-switch-chats'
+import type { SessionMoveReply as Answer } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
 
 type Request = { provider: Provider; accountId: string | null; version: 1 } & (
@@ -14,10 +15,6 @@ type Request = { provider: Provider; accountId: string | null; version: 1 } & (
   | { offerId: string }
   | { statusId: string }
 )
-type Answer =
-  | Awaited<ReturnType<typeof inspect>>
-  | { action: 'admitted' }
-  | ReturnType<typeof progress>
 type Offer = { id: string; keys: Map<string, string>; running?: Batch['running'] }
 const lane = (p: Provider) =>
   p === 'claude'
@@ -34,6 +31,8 @@ type Receipt = {
   slots: PrioritySemaphore
   remove: () => void
   expires: number
+  /** Accepted, so its sessions are on their way. */
+  moving?: true
   timer: NodeJS.Timeout
 }
 const selections = new WeakMap<Runtime, Map<Provider, Receipt>>()
@@ -48,12 +47,8 @@ export function watchSelectionReceipts(
   selections.set(runtime, active)
   accounts.selectionCommits.set(store, (queue, accountId, repeat, result) => {
     const { provider } = queue
-    if (repeat && manualAccountMovesEnabled(provider)) {
-      const selection = runtime.requireStore().getSettings()[lane(provider)]
-      repeat = !selection?.hostPick?.keep
-    }
     const prior = active.get(provider)
-    if (repeat && prior?.pick.current()) {
+    if (repeat && prior?.moving && prior.pick.current()) {
       return
     }
     prior?.pick.controller.abort()
@@ -61,7 +56,7 @@ export function watchSelectionReceipts(
       return
     }
     try {
-      const pick = capturePick(runtime, provider, accountId, repeat)
+      const pick = capturePick(runtime, provider, accountId)
       const timer = setTimeout(() => pick.controller.abort(), 300_000).unref()
       const slots = lanes[provider]
       const expires = Date.now() + 300_000
@@ -97,6 +92,12 @@ async function execute(
   const { pick, slots, queue } = receipt
   await Promise.all(
     Array.from(batch.rows, async ([id, check]) => {
+      let attempted = false
+      const checked = (reason?: Parameters<Tracking['checked']>[0]) => {
+        // A move that began can leave a session stopped, whatever account it now shows.
+        const began = attempted && (reason === 'stopped' || reason === 'unconfirmed')
+        tracking.checked(began || batch.stayed?.(id) !== false ? reason : undefined)
+      }
       try {
         await batch.prepare?.(id)
         let idleDeadline: number | undefined
@@ -111,7 +112,7 @@ async function execute(
               release()
               idleDeadline ??= Date.now() + 30_000
               if (!(await queue.waitForIdle(idleDeadline))) {
-                return tracking.checked('account-busy')
+                return checked('account-busy')
               }
               continue
             }
@@ -122,29 +123,30 @@ async function execute(
               retried = true
               release()
               if (row?.wait && !(await withTimeoutResult(row.wait(), 155_000)).ok) {
-                return tracking.checked('busy')
+                return checked('busy')
               }
               continue
             }
             if (!read.ok) {
-              return tracking.checked('read-failed')
+              return checked('read-failed')
             }
             if (!row || row.key !== keys.get(id)) {
               break
             }
             if (!row.run) {
-              return tracking.checked('busy')
+              return checked('busy')
             }
+            attempted = true
             const result = await row.run()
-            tracking.checked(moveFailure(result))
+            checked(result)
             return
           } finally {
             release()
           }
         }
-        tracking.checked('changed')
+        checked('changed')
       } catch {
-        tracking.checked(pick.signal.aborted ? 'changed' : 'failed')
+        checked(attempted ? 'unconfirmed' : pick.signal.aborted ? 'changed' : 'read-failed')
       }
     })
   )
@@ -248,6 +250,7 @@ export async function manualSwitch(
   }
   clearTimeout(receipt.timer)
   receipt.expires = 0
+  receipt.moving = true
   const tracking = beginProgress(runtime, owner, params, offer.id, offer.keys.size)
   void Promise.resolve()
     .then(() => inspect(receipt, offer, tracking))

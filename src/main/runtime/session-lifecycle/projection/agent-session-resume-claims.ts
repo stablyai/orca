@@ -46,8 +46,9 @@ export class AgentSessionResumeClaims {
     }
   ) {}
 
-  isHeld(session: ResumedAgentSession): boolean {
-    return !!this.find(session, false)
+  /** `ownPtyId`: the terminal asking, whose own settled resume is no other writer. */
+  isHeld(session: ResumedAgentSession, ownPtyId?: string): boolean {
+    return !!this.find(session, false, ownPtyId)
   }
 
   /** Null while another pane holds this session. Retries share a request identity to reconcile lost replies without another spawn. */
@@ -55,9 +56,10 @@ export class AgentSessionResumeClaims {
     session: ResumedAgentSession,
     paneKey: string,
     request?: string,
-    exclusive = false
+    exclusive = false,
+    ownPtyId?: string
   ): AgentSessionResumeClaim | null {
-    const held = this.find(session)
+    const held = this.find(session, true, ownPtyId)
     if (held) {
       // Why: overlapping opens of one pane resume alongside each other (claimSleepRecordForPane).
       if (exclusive || held.exclusive || !isEquivalentPaneKey(held.paneKey, paneKey)) {
@@ -104,7 +106,11 @@ export class AgentSessionResumeClaims {
     return false
   }
 
-  private find(session: ResumedAgentSession, releaseCovered = true): Hold | undefined {
+  private find(
+    session: ResumedAgentSession,
+    releaseCovered: boolean,
+    ownPtyId: string | undefined
+  ): Hold | undefined {
     for (const hold of this.holds.get(session.providerSession.id) ?? []) {
       if (
         hold.agent !== session.agent ||
@@ -113,7 +119,7 @@ export class AgentSessionResumeClaims {
         continue
       }
       // Hosts without report notifications release holds on the next claim.
-      if (this.reportCoversHold(hold)) {
+      if (this.reportCoversHold(hold, ownPtyId)) {
         if (releaseCovered) {
           this.end(hold)
         }
@@ -124,9 +130,14 @@ export class AgentSessionResumeClaims {
     return undefined
   }
 
-  private reportCoversHold(hold: Hold): boolean {
+  private reportCoversHold(hold: Hold, ownPtyId?: string): boolean {
     // A pane report cannot account for a second overlapping spawn or a lost reply.
-    return hold.unsettled === 0 && hold.ptys.size === 1 && this.lifecycle.reported(hold)
+    return (
+      hold.unsettled === 0 &&
+      hold.ptys.size === 1 &&
+      // An idle Claude resume keeps its earlier report until the next prompt.
+      ((ownPtyId !== undefined && hold.ptys.has(ownPtyId)) || this.lifecycle.reported(hold))
+    )
   }
 
   private end(hold: Hold): void {

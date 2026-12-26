@@ -15,6 +15,22 @@ export type LimitedAgent = {
   eligible: boolean
 }
 
+/** What a host answers about moving the sessions left on other accounts after a pick. */
+export type SessionMoveReply =
+  | { action: 'none' }
+  | {
+      action: 'offer'
+      offerId: string
+      accountLabel: string
+      count: number
+      liveCount: number
+      terminalCount?: number
+    }
+  | { action: 'admitted' }
+  /** `skipped` counts sessions by reason: `stopped` by the move, `unconfirmed` whether it
+   *  goes on, and for every other reason still on another account. */
+  | { action: 'progress'; done: boolean; skipped: Partial<Record<string, number>> }
+
 export type AgentHeldForUnsentTextEvent = { agent: string; worktreeId: string }
 
 export type LimitedAgentSwitch = {

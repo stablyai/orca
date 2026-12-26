@@ -196,13 +196,14 @@ export class RuntimeAccountController {
     accountId: string | null,
     options: {
       movesRunningSessions?: true
+      asksToMove?: true
       runningSessions?: ClaudeAccountSwitchRunningSessions
       answersAsk?: true
       answersAskId?: string
     } = {}
   ): Promise<ClaudeAccountSelectResult> {
     const { claudeAccounts } = this.requireServices()
-    if (options.movesRunningSessions) {
+    if (options.movesRunningSessions || options.asksToMove) {
       return claudeAccounts.selectAccount(accountId)
     }
     const before = claudeAccounts.listAccounts()

@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AgentSessionResumeClaims } from '../../session-lifecycle/projection/agent-session-resume-claims'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   PANE_KEY,
@@ -62,6 +63,9 @@ it.each([
   ['question', 'needs-you', 'needs-you', 'moved', 'started', null],
   ['finished', 'working', 'done', 'moved', 'none', null],
   ['idle', 'done', 'rest', 'moved', 'none', null],
+  ['idle refused resume', 'done', 'rest', 'moved', 'none', 'agent_exited'],
+  ['idle dialog', 'done', 'rest', 'moved', 'none', 'agent_not_ready'],
+  ['idle unread', 'done', 'rest', 'moved', 'none', 'agent_not_ready'],
   ['new turn', 'rest', 'working', 'untouched', 'none', 'turn_started'],
   ['lost assignment', 'working', 'working', 'untouched', 'none', 'worker_unavailable'],
   ['reassigned before spawn', 'working', 'working', 'stopped', 'none', 'create_failed'],
@@ -180,17 +184,25 @@ it.each([
       }
     })
     Object.assign(startupPrompts, {
-      waitForFreshWorkerComposer: async () => ({
-        satisfied: scenario !== 'dialog',
-        status: scenario === 'dialog' ? 'blocked' : 'ready'
-      })
+      waitForFreshWorkerComposer: async () => {
+        if (scenario === 'idle refused resume') {
+          const refusal = '\x1b]133;C\x07cannot resume\r\n\x1b]133;D;1\x07$ '
+          runtime.onPtyData('new', refusal, Date.now())
+          return new Promise(() => {})
+        }
+        if (scenario === 'idle unread') {
+          throw new Error('timeout')
+        }
+        const blocked = scenario.endsWith('dialog')
+        return { satisfied: !blocked, status: blocked ? 'blocked' : 'ready' }
+      }
     })
     Object.assign(agents, {
       readLaunchedAgentForeground: async () => {
         if (scenario === 'new input') {
           runtime.terminalRunFacts.recordInput('new', 'driving', 'my draft')
         }
-        return 'agent'
+        return scenario === 'idle refused resume' ? 'shell' : 'agent'
       },
       launchedAgentHostProvesAgent: () => true
     })
@@ -309,4 +321,21 @@ it.each([
   } finally {
     db.close()
   }
+})
+
+it('lets a terminal replace its own finished resume, never one another terminal may still write', () => {
+  const session = {
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 'conversation' }
+  } as const
+  const claims = new AgentSessionResumeClaims({ reported: () => false, watchExit: () => () => {} })
+  claims.claim(session, 'pane-a')!.bind('pty-a')
+  expect(claims.isHeld(session)).toBe(true)
+  expect(claims.claim(session, 'pane-b', undefined, true, 'pty-b')).toBeNull()
+  expect(claims.isHeld(session, 'pty-a')).toBe(false)
+  // A second start into the pane may still be running.
+  const overlapping = claims.claim(session, 'pane-a')!
+  expect(claims.claim(session, 'pane-a', undefined, true, 'pty-a')).toBeNull()
+  overlapping.bind('pty-a')
+  expect(claims.claim(session, 'pane-a', undefined, true, 'pty-a')).not.toBeNull()
 })

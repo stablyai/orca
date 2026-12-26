@@ -1,4 +1,4 @@
-import { paneFailure } from './manual-switch-progress'
+import { paneFailure, type Reason } from './manual-switch-progress'
 import { discoverSessions } from './manual-switch-panes'
 import type { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
 import { watchSelectionReceipts } from './manual-switch-offer'
@@ -125,7 +125,7 @@ export function stoppedTerminals(
               limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
           })
           const rebound = dispatch && worker.stopStarted && (await worker.workerBound)
-          let failure = move.moved ? 'failed' : paneFailure(move.reason)
+          let failure: Reason = move.moved ? 'stopped' : paneFailure(move.reason)
           if (move.moved && move.followupAccepted) {
             const until = rebound
               ? Date.now() + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
@@ -134,7 +134,7 @@ export function stoppedTerminals(
             if (accepted.ok && accepted.value) {
               return undefined
             }
-            failure = accepted.ok ? 'failed' : 'unconfirmed'
+            failure = accepted.ok ? 'stopped' : 'unconfirmed'
           }
           if (dispatch && rebound && db && !db.isClosed && db === orchestration.openedDb) {
             // Rebinding can release this limit's pending report before the prompt settles.

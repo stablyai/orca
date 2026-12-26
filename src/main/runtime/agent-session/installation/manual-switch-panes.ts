@@ -1,4 +1,4 @@
-import { paneFailure } from './manual-switch-progress'
+import { paneMoveFailure } from './manual-switch-progress'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout } from '../../session-lifecycle/projection/automatic-pane-move'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
@@ -12,7 +12,7 @@ export async function discoverSessions(pick: Pick, batch: Batch, counted?: Map<s
   const chats = counted && new Map([...counted].filter(([id]) => !isPane(id)))
   await discoverChats(pick, batch, chats)
   batch.counts = (keys) => ({ terminalCount: [...keys.keys()].filter(isPane).length })
-  if (!pick.repeat && pick.current()) {
+  if (pick.current()) {
     const panes = counted && [...counted.keys()].filter(isPane).map((id) => id.slice(prefix.length))
     await discoverPanes(pick, batch, panes)
   }
@@ -55,6 +55,14 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
   const chatsRunning = batch.running
   batch.running = (ids) =>
     chatsRunning?.(ids) || keys.some((key) => ids.has(prefix + key) && !limited(key))
+  const chatStayed = batch.stayed
+  batch.stayed = (id) => {
+    if (!isPane(id)) {
+      return chatStayed?.(id) !== false
+    }
+    const pane = terminal.paneForKey?.(id.slice(prefix.length))
+    return !!pane?.session && terminal.paneAccount(pane) !== target
+  }
   let room: ReturnType<typeof quotaCheck> | undefined
   const inspect = async (paneKey: string, starting?: boolean) => {
     const holders = (await read())?.snapshot
@@ -100,7 +108,10 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
           if (result.outcome === 'superseded') {
             return 'changed'
           }
-          return result.outcome === 'moved' && result.continued ? undefined : 'failed'
+          if (result.outcome !== 'moved') {
+            return 'not-moved'
+          }
+          return result.continued ? undefined : 'stopped'
         }
         return { key, live: false, run }
       }
@@ -121,21 +132,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     if ('reason' in move) {
       return
     }
-    const run = async () => {
-      const result = await move.move()
-      if (result.prompt === 'unconfirmed') {
-        return 'unconfirmed'
-      }
-      if (
-        result.stage !== 'moved' ||
-        result.keptOldAccount ||
-        result.reason ||
-        result.prompt === 'refused'
-      ) {
-        return paneFailure(result.reason)
-      }
-      return undefined
-    }
+    const run = async () => paneMoveFailure(await move.move())
     return { key: identity(move.source, move.dispatchId), live: true, run }
   }
   for (const key of keys) {
