@@ -1,6 +1,6 @@
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { armRuntimeCodexAccountRestart } from '../../ipc/pty/host-env/codex-restart-runtime'
+import { armRuntimeCodexAccountRestart } from '../../pty/host-env/codex-restart-runtime'
 import { OBSERVED_EXIT_RECORD_WAIT_MS } from '../../ipc/pty/runtime/kill'
 import type {
   RestoredPane,

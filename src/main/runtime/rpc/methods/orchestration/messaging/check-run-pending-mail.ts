@@ -10,7 +10,7 @@ import { checkWorkerMailbox } from './check-worker'
 import { acknowledgedOnlyReceipt, handsOverBatch } from './mailbox-message-receipt'
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import { currentDispatchAssigneeRun } from './recipient-routing'
-import { callerHoldsDispatchPane, dispatchFenced } from './dispatch-mailbox-fence'
+import { callerHoldsDispatch, dispatchFenced } from './dispatch-mailbox-fence'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import type {
   OrchestrationEntryCaller,
@@ -116,7 +116,7 @@ export async function checkRunPendingMail(
     residual.run_id !== run.id &&
     (residual.assignee_orca_session_id === null ||
       residual.assignee_orca_session_id === caller.orcaSessionId) &&
-    callerHoldsDispatchPane(residual, paneKey) &&
+    callerHoldsDispatch(residual, paneKey) &&
     assigneeRun(residual)?.id === run.id &&
     (residualAck || !db.mailboxDeliveries.hasOutstandingMailboxDelivery(address))
   ) {
