@@ -11,15 +11,18 @@ import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/g
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
+import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   exactNameLateCollision,
   isRefusedWorktreeAdd
 } from '../../../workspaces/creation/worktree-create-exact-name'
+import { createWorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 import { WorktreeCreate } from '../../../../shared/rpc-contract/workspaces/worktree-create-params'
 import { buildManagedWorktreeCreateArgs } from '../../rpc/methods/workspaces/worktree-create-args'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
+import { resolveRuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
 
 const roots: string[] = []
@@ -201,6 +204,38 @@ describe('explicit branch reuse with real Git', () => {
     expect(checkoutExistingBranch).toBe(true)
     const runGit = (args: string[]) => gitExecFileAsync(args, { cwd: worktreePath })
     expect(await resolveConfiguredGitPushTarget(runGit)).toEqual({ kind: 'first-publish' })
+  })
+})
+
+describe('missing base with real Git', () => {
+  it("starts from origin's unfetched branch, not a same-named tag on the recorded remote", async () => {
+    const { root, repoPath } = await fixture()
+    const upstream = join(root, 'upstream')
+    await git(root, 'clone', '--quiet', repoPath, upstream)
+    await git(upstream, 'tag', 'v2')
+    await git(repoPath, 'branch', 'v2')
+    const clone = join(root, 'clone')
+    await git(root, 'clone', '--quiet', '--single-branch', '--branch', 'main', repoPath, clone)
+    await git(clone, 'remote', 'add', 'upstream', upstream)
+    const repo = {
+      path: clone,
+      gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: upstream }
+    }
+    const fetches = new RuntimeRemoteFetchController()
+    const base = await resolveRuntimeLocalWorktreeCreateBase({
+      repoPath: clone,
+      baseBranch: 'v2',
+      localWorktreeGitOptions: {},
+      allowLocalBaseFallback: false,
+      resolveRemoteTrackingBase: fetches.resolveRemoteTrackingBase.bind(fetches),
+      hasRemoteTrackingRef: fetches.hasRemoteTrackingRef.bind(fetches),
+      refreshRemoteTrackingBase: fetches.getOrStartRemoteTrackingBaseRefresh.bind(fetches),
+      fetchMissingBase: (baseBranch, options) =>
+        fetchMissingCreateBase(repo, baseBranch, fetches, options),
+      timing: createWorktreeCreateTimingRecorder()
+    })
+    expect(base.baseBranch).toBe('origin/v2')
+    expect(await git(clone, 'tag', '--list')).toBe('')
   })
 })
 

@@ -15,7 +15,7 @@ import {
 import { probeLocalExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
-function trackingBaseOn(remote: string, branch: string): RemoteTrackingBase {
+export function trackingBaseOn(remote: string, branch: string): RemoteTrackingBase {
   return { remote, branch, ref: `refs/remotes/${remote}/${branch}`, base: `${remote}/${branch}` }
 }
 
@@ -86,6 +86,11 @@ export async function resolveRemoteTrackingBase(
   }
 }
 
+/** Whether a base may be a bare branch name, not a commit id, full ref or revision expression. */
+export function canNameRemoteBranch(base: string): boolean {
+  return !base.startsWith('refs/') && !isFullGitObjectId(base) && canQueryRemoteBranchName(base)
+}
+
 /** The remote branch meant by a bare name this clone has no branch, tag or commit for. */
 export async function resolveRemoteOnlyBase(
   repoPath: string,
@@ -94,11 +99,7 @@ export async function resolveRemoteOnlyBase(
   refresh: (base: RemoteTrackingBase) => Promise<RemoteFetchResult>,
   fetchRemote: () => Promise<void>
 ): Promise<RemoteTrackingBase | null> {
-  if (
-    branch.startsWith('refs/') ||
-    isFullGitObjectId(branch) ||
-    !canQueryRemoteBranchName(branch)
-  ) {
+  if (!canNameRemoteBranch(branch)) {
     return null
   }
   // Preserve Git's precedence even for non-commit tags and objects only brought in by fetch.
