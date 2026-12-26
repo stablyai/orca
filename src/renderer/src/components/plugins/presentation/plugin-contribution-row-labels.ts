@@ -1,5 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  linkRouteDestinationLabel,
+  type LinkRouteDestination
+} from '@/store/plugins/installation/plugin-consent-copy'
 import type { PluginContribution } from './plugin-contributions'
 
 export function withMode(
@@ -14,6 +18,16 @@ export function withMode(
     return `${kindLabel} · ${t('auto.components.settings.pluginContributions.light', 'Light')}`
   }
   return kindLabel
+}
+
+/** "recipes/ubuntu-dev.json" → "Ubuntu dev"; manifests name these files by path only. */
+export function nameFromContributionPath(path: string): string {
+  const file = path.split('/').pop() ?? path
+  const words = file
+    .replace(/\.json$/i, '')
+    .replace(/[-_.]+/g, ' ')
+    .trim()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : path
 }
 
 /** Each item's text, or its id when it shows only an icon. */
@@ -79,6 +93,21 @@ export function vmRecipeContributionRows(
     kind: 'vmRecipes',
     title,
     detail,
+    tone: 'default'
+  }))
+}
+
+export function linkRouteContributionRows(
+  routes: readonly { hostname: string; destination?: LinkRouteDestination }[],
+  t: Translate = translate
+): PluginContribution[] {
+  return routes.map((route) => ({
+    key: `linkRoutes:${route.hostname}`,
+    kind: 'linkRoutes',
+    title: route.hostname,
+    detail: route.destination
+      ? linkRouteDestinationLabel(route.destination, t)
+      : t('auto.components.settings.PluginLinkRouteConsentPreview.heading', 'Link destinations'),
     tone: 'default'
   }))
 }

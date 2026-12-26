@@ -15266,7 +15266,8 @@
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
           "fullAccessWarning": "Full access: runs as a normal program and can read your files, use your saved logins and SSH keys, use the network, run other programs and control Orca, including your terminals and agents.",
-          "uiWarning": "Runs the publisher's code inside Orca to draw its view. Orca shows what it can access and asks before enabling it."
+          "uiWarning": "Runs the publisher's code inside Orca to draw its view. Orca shows what it can access and asks before enabling it.",
+          "linkRoutesWarning": "Chooses which browser opens links to the sites it lists"
         },
         "PluginConsentProvenance": {
           "official": "Official",
@@ -16733,7 +16734,8 @@
           "addsVmRecipes": "Adds VM recipes",
           "addsMcpServers": "Adds MCP servers",
           "opensAndEditsFiles": "Opens and edits files",
-          "runsPluginCode": "Runs plugin code"
+          "runsPluginCode": "Runs plugin code",
+          "routesLinks": "Routes links"
         },
         "PluginContributionActionCommand": {
           "run": "Run",

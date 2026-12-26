@@ -57,6 +57,8 @@ export type PluginTrust = {
   recipesOnly: boolean
   /** Its only declarative contributions are MCP servers for your agents. */
   serversOnly: boolean
+  /** Its only declarative contributions are link routes, which run nothing. */
+  linksOnly: boolean
 }
 
 /** Contribution points a plugin is known to use; null when nothing verified says yet. */
@@ -120,7 +122,8 @@ export function pluginTrust({
     editor: points?.has('customEditors') === true,
     sidebarPanel: points?.has('panels') === true,
     recipesOnly: only('vmRecipes'),
-    serversOnly: only('mcpServers')
+    serversOnly: only('mcpServers'),
+    linksOnly: only('linkRoutes')
   }
 }
 
@@ -131,7 +134,8 @@ const NOTHING_RUNS: PluginTrust = {
   editor: false,
   sidebarPanel: false,
   recipesOnly: false,
-  serversOnly: false
+  serversOnly: false,
+  linksOnly: false
 }
 
 /** An installed plugin's trust, from its manifest once read, else what its list entry shows. */

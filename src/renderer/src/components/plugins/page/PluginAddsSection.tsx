@@ -14,6 +14,7 @@ import {
   FilePlus,
   Highlighter,
   Languages,
+  Link,
   Palette,
   PanelBottom,
   PanelRight,
@@ -105,6 +106,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   customEditors: <PenTool />,
   vmRecipes: <Server />,
   mcpServers: <Plug />,
+  linkRoutes: <Link />,
   newFiles: <FilePlus />,
   statusBarItems: <PanelBottom />
 }
@@ -275,6 +277,7 @@ function useContributionRowActions(
       case 'customEditors':
       case 'vmRecipes':
       case 'mcpServers':
+      case 'linkRoutes':
       case 'statusBarItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.
         return null
@@ -312,9 +315,12 @@ export function PluginAddsSection({
     : summary
       ? {
           ...summaryContributionSource(summary, themePreview),
-          // The fetched manifest's servers are what install binds, so they show what will run.
+          // The fetched manifest's servers and routes are what install binds, so they show what will run.
           ...(preview
-            ? { mcpServers: manifestContributionSource(preview.manifest).mcpServers }
+            ? {
+                mcpServers: manifestContributionSource(preview.manifest).mcpServers,
+                linkRoutes: preview.manifest.contributes.linkRoutes
+              }
             : {})
         }
       : preview
