@@ -5823,7 +5823,8 @@
             "inputClosedDetail": "其中的程序可能仍在运行，但输入已无法传递到该程序。重新启动会结束该程序并在此打开一个新终端",
             "dismiss": "关闭",
             "close": "关闭",
-            "restart": "重新启动"
+            "restart": "重新启动",
+            "inputClosedRestart": "重新启动"
           },
           "TerminalPane": {
             "ac112e9036": "删除标题",

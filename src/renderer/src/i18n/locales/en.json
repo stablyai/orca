@@ -6995,7 +6995,8 @@
             "inputClosedDetail": "Its program may still be running, but typing no longer reaches it. Restarting ends that program and opens a new terminal here.",
             "dismiss": "Dismiss",
             "close": "Close",
-            "restart": "Restart"
+            "restart": "Restart",
+            "inputClosedRestart": "Restart"
           },
           "TerminalPane": {
             "ac112e9036": "Remove title",

@@ -5923,7 +5923,8 @@
             "inputClosedDetail": "Puede que su programa siga ejecutándose, pero lo que escribes ya no le llega. Al reiniciar, ese programa se cierra y se abre una nueva terminal aquí.",
             "dismiss": "Descartar",
             "close": "Cerrar",
-            "restart": "Reiniciar"
+            "restart": "Reiniciar",
+            "inputClosedRestart": "Reiniciar"
           },
           "TerminalPane": {
             "ac112e9036": "Quitar título",

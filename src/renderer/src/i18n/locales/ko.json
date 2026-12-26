@@ -5821,6 +5821,7 @@
             "endedDetail": "터미널이 더 이상 실행되고 있지 않습니다.",
             "close": "닫기",
             "restart": "다시 시작",
+            "inputClosedRestart": "다시 시작",
             "inputClosedTitle": "터미널이 더 이상 입력을 받지 않습니다",
             "inputClosedDetail": "해당 프로그램이 계속 실행 중일 수 있지만 입력이 더 이상 전달되지 않습니다. 다시 시작하면 해당 프로그램이 종료되고 여기에 새 터미널이 열립니다.",
             "dismiss": "닫기"
