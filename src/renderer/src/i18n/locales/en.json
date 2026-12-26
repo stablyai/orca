@@ -34451,7 +34451,24 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      "emptyHint": "New chats, automation runs, and their workers will appear here.",
+      "continueInIm": {
+        "actionFeishu": "Continue in Feishu",
+        "actionLarkIntl": "Continue in Lark",
+        "actionChoose": "Continue in IM",
+        "targetFeishu": "Feishu",
+        "targetLark": "Lark",
+        "tooltipFeishu": "Send a summary anchor card to your paired Feishu DM topic and sync this chat.",
+        "tooltipLarkIntl": "Send a summary anchor card to your paired Lark DM topic and sync this chat.",
+        "syncedFeishu": "Synced · Feishu",
+        "syncedLarkIntl": "Synced · Lark",
+        "syncedFeishuTooltip": "This chat is already synced to a Feishu topic.",
+        "syncedLarkIntlTooltip": "This chat is already synced to a Lark topic.",
+        "alreadySynced": "This chat is already synced to IM.",
+        "continuedFeishu": "Sent to your Feishu DM topic. Replies now stay in sync.",
+        "continuedLarkIntl": "Sent to your Lark DM topic. Replies now stay in sync.",
+        "failed": "Could not continue this chat in IM."
+      }
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",
@@ -35509,7 +35526,18 @@
         "cantSendReplies": "Can’t send replies",
         "cantSendRepliesDetail": "{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.",
         "openPermissions": "Open {{service}} permissions"
-      }
+      },
+      "mirrorDm": "Feishu / Lark DM",
+      "mirrorConversation": "Feishu / Lark topic",
+      "mirrorToDm": "Also posts to your Feishu / Lark DM",
+      "mirrorToConversation": "Also posts to Feishu / Lark",
+      "mirrorSwitch": "Post this chat to Feishu / Lark",
+      "mirrorTooltipOn": "Your messages and {{bot}}'s replies also post to this Feishu / Lark topic",
+      "mirrorInputOnly": "Messages you type here stay in Orca and are not mirrored to Feishu / Lark.",
+      "mirrorOwnDmAudience": "Your messages, the bot’s replies, and worker reports sync to your Feishu / Lark DM topic. Tool calls stay in Orca.",
+      "mirrorOwnTopicAudience": "Your messages, the bot’s replies, and worker reports sync to this Feishu / Lark topic. Tool calls stay in Orca.",
+      "posting": "Posting to Feishu / Lark…",
+      "postFailed": "Not posted to Feishu / Lark"
     },
     "toolOauth": {
       "callback": {

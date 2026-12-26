@@ -9,13 +9,16 @@ import type { NativeChatTabSession } from '../../../tab-bar/session-actions/tab-
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
+import { NativeChatContinueInImButton } from './NativeChatContinueInImButton'
 import { NativeChatPaneSplitButton } from './NativeChatPaneSplitButton'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
+import { useBotChatIsTeammateOwned } from '../../../bots/chat-tree/use-bot-chat-tree'
 import {
   botHomeOfSession,
   botSharePersonName
 } from '../../../../../../shared/bots/chats/bot-home-of'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { isHostedBotChatTab } from '../../../../../../shared/bots/chats/bot-home-tab'
@@ -79,8 +82,25 @@ export function NativeChatPaneHeader({
     'Hand Off to Agent'
   )
   // Whose Home this chat is: on a shared agent the Home slot is the viewer's own.
-  const homeOf = hostedChat && homeRule && bot ? botHomeOfSession(bot, nativeChat.sessionId) : null
+  const chatHomeOf = bot ? botHomeOfSession(bot, nativeChat.sessionId) : null
+  const homeOf = hostedChat && homeRule ? chatHomeOf : null
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const canContinueLocalBotChat =
+    bot !== null &&
+    bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+    sharedHost === null &&
+    worktreeId === folderWorkspaceKey(bot.folderWorkspaceId) &&
+    (chatHomeOf === null || chatHomeOf === 'owner')
+  const checkTeammateChat =
+    canContinueLocalBotChat &&
+    chatHomeOf === null &&
+    (bot.shares?.some((share) => share.kind === 'account') ?? false)
+  const teammateOwnedChat = useBotChatIsTeammateOwned(
+    checkTeammateChat ? bot : null,
+    nativeChat.sessionId
+  )
+  const showContinueInIm =
+    canContinueLocalBotChat && (!checkTeammateChat || teammateOwnedChat === false)
   const homeNote =
     homeOf === null || !bot
       ? undefined
@@ -103,6 +123,9 @@ export function NativeChatPaneHeader({
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
+        {showContinueInIm && bot ? (
+          <NativeChatContinueInImButton bot={bot} sessionId={nativeChat.sessionId} />
+        ) : null}
         {handOff && focused ? (
           <Tooltip>
             <TooltipTrigger asChild>

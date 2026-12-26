@@ -32622,7 +32622,24 @@
         "everyone": "所有人"
       },
       "kindConnector": "{{source}} 聊天",
-      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
+      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。",
+      "continueInIm": {
+        "actionFeishu": "在飞书继续",
+        "actionLarkIntl": "在 Lark 继续",
+        "actionChoose": "在 IM 继续",
+        "targetFeishu": "飞书",
+        "targetLark": "Lark",
+        "tooltipFeishu": "向已配对的飞书主人私聊发送摘要锚点卡片并开启双向同步话题。",
+        "tooltipLarkIntl": "向已配对的 Lark 主人私聊发送摘要锚点卡片并开启双向同步话题。",
+        "syncedFeishu": "已同步 · 飞书",
+        "syncedLarkIntl": "已同步 · Lark",
+        "syncedFeishuTooltip": "当前会话已同步到飞书话题。",
+        "syncedLarkIntlTooltip": "当前会话已同步到 Lark 话题。",
+        "alreadySynced": "当前会话已同步到 IM。",
+        "continuedFeishu": "已发送至你的飞书私聊话题，后续对话将双向同步。",
+        "continuedLarkIntl": "已发送至你的 Lark 私聊话题，后续对话将双向同步。",
+        "failed": "无法将当前会话转入 IM 继续。"
+      }
     },
     "items": {
       "view": {
@@ -35425,7 +35442,18 @@
         "cantSendReplies": "无法发送回复",
         "cantSendRepliesDetail": "启用“以应用的身份发消息”（Send messages as an app）权限并发布应用后，{{name}} 才能在 {{service}} 中回复。",
         "openPermissions": "打开 {{service}} 权限设置"
-      }
+      },
+      "mirrorDm": "飞书 / Lark 私聊",
+      "mirrorConversation": "飞书 / Lark 话题",
+      "mirrorToDm": "同时发送到飞书 / Lark 私聊",
+      "mirrorToConversation": "同时发送到飞书 / Lark",
+      "mirrorSwitch": "将此聊天发送到飞书 / Lark",
+      "mirrorTooltipOn": "你的消息和 {{bot}} 的回复也会发送到此飞书 / Lark 话题",
+      "mirrorInputOnly": "你在此输入的消息仅保留在 Orca，不会同步到飞书 / Lark。",
+      "mirrorOwnDmAudience": "你的消息、机器人回复及工作者汇报会同步到你的飞书 / Lark 私聊话题，工具调用仅保留在 Orca。",
+      "mirrorOwnTopicAudience": "你的消息、机器人回复及工作者汇报会同步到此飞书 / Lark 话题，工具调用仅保留在 Orca。",
+      "posting": "正在发送到飞书 / Lark…",
+      "postFailed": "未发送到飞书 / Lark"
     },
     "toolOauth": {
       "callback": {

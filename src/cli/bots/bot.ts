@@ -1,4 +1,5 @@
 import type { Bot } from '../../shared/bot-types'
+import { LARK_APP_ID_PATTERN } from '#shared/connector-bot-lark-contract'
 import {
   BOT_ROSTER_COMMANDS,
   type BotRosterClient,
@@ -11,6 +12,7 @@ import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRepeatedStringFlag
 } from '../arguments/flags'
@@ -185,6 +187,54 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       (value) =>
         `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId}${value.opensRoom ? '' : ` in ${value.bot}'s tabs`}.`
     )
+  },
+  'bot chats continue': async ({ flags, client, json }) => {
+    const chatId = getPresentNonBlankStringFlag(flags, 'chat')
+    const bot = getPresentStringFlag(flags, 'bot')
+    const rawChannel = getPresentNonBlankStringFlag(flags, 'channel')?.trim().toLowerCase()
+    const rawAppId = getPresentNonBlankStringFlag(flags, 'app-id')?.trim()
+    if (rawChannel !== undefined && rawChannel !== 'lark') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Unsupported --channel ${rawChannel}. Expected lark.`,
+        { nextSteps: ['Use `--channel lark` for Feishu / Lark DM topics.'] }
+      )
+    }
+    if (rawAppId !== undefined && !LARK_APP_ID_PATTERN.test(rawAppId)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Invalid --app-id ${rawAppId}. Expected format cli_<16 hex chars>.`,
+        { nextSteps: ['Pass a valid app ID such as `--app-id cli_0123456789abcdef`.'] }
+      )
+    }
+    const result = await callBots<{
+      status: 'continued' | 'already_linked'
+      channel: string
+      appId?: string
+      botId: string
+      botName: string
+      sessionId: string
+      externalId: string
+      chatId?: string
+      rootMessageId?: string
+      threadId?: string
+      title?: string
+      place?: string
+      alreadyLinked: boolean
+    }>(client, 'bots.chats.continueInConnector', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      ...(chatId ? { chatId } : {}),
+      ...(rawChannel ? { channel: rawChannel } : {}),
+      ...(rawAppId ? { appId: rawAppId } : {})
+    })
+    printResult(result, json, (value) => {
+      const channelName = value.channel === 'lark' ? 'Feishu / Lark' : value.channel
+      if (value.alreadyLinked) {
+        return `This chat is already synced to ${channelName} (${value.externalId}).`
+      }
+      return `Continued ${value.title ? JSON.stringify(value.title) : value.sessionId} in ${channelName} (${value.externalId}).`
+    })
   },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined

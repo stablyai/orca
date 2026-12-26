@@ -93,7 +93,7 @@ export function buildDirectLarkTurnReply(
   }
   markdown: string | null
 } | null {
-  if (event.stateOnly || event.origin !== 'delivery') {
+  if (event.stateOnly || (event.origin !== 'delivery' && !event.mirror)) {
     return null
   }
   const resolved = connectorReplyTurnOutcome({

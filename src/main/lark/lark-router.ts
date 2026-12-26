@@ -9,6 +9,7 @@ import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
 import {
   extractLarkMessageText,
+  findLarkDmThread,
   findLarkGroupThread,
   isLarkAddressedToOther,
   larkConversationExternalId,
@@ -148,7 +149,9 @@ export class LarkRouter {
     }
     const { app, bot } = now
     const mentionedBot = mentionsApp(app, event)
-    const thread = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
+    const thread = isGroup
+      ? findLarkGroupThread(this.deps.stateStore, event)
+      : findLarkDmThread(this.deps.stateStore, event)
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
