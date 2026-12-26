@@ -23689,7 +23689,6 @@
         "skillScopePersonal": "Personal",
         "skillScopeBuiltIn": "Built-in",
         "skillScopePlugin": "Plugin",
-        "skillStartOnly": "Only at the start of a message.",
         "mcpSkillConnecting": "Connecting… its skills appear once it’s ready.",
         "mcpSkillNeedsSignIn": "Needs sign-in. Sign in from /mcp to use its skills.",
         "mcpSkillSignInNotShared": "Chat can’t check this server for skills: Claude Code holds its sign-in.",

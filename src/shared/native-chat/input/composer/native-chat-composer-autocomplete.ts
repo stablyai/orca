@@ -1,6 +1,6 @@
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
 import { formatNativeChatFileReference } from './agent-image-paste'
-import { SKILL_START_ONLY, skillDirectoryName } from './native-chat-reported-skill'
+import { skillDirectoryName } from './native-chat-reported-skill'
 import type { NativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
 import type {
   NativeChatSessionSkill,
@@ -144,8 +144,9 @@ function deriveSlashAutocomplete(
     return { mode: 'none' }
   }
   // Native reports establish availability independently of optional disk scanning.
-  const skillsEnabled = profile !== null || (sessionSkills?.length ?? 0) > 0
-  const items = buildNativeChatPickerItems(
+  const skillsRunHere = triggerPosition === 0 || !profile?.skillsOnlyAtStart
+  const skillsEnabled = skillsRunHere && (profile !== null || (sessionSkills?.length ?? 0) > 0)
+  const listed = buildNativeChatPickerItems(
     agentCommands,
     nativeChatPickerScannedSkills(profile, discovery.skills),
     query,
@@ -155,13 +156,12 @@ function deriveSlashAutocomplete(
     prefix,
     commandAvailable
   )
-  if (profile?.skillsOnlyAtStart && triggerPosition !== 0) {
-    for (const item of items) {
-      if (item.kind === 'skill') {
-        item.unavailableReason ??= SKILL_START_ONLY
-      }
-    }
+  // Filtered after the build, which also drops the command rows that are really skills.
+  const items = skillsRunHere ? listed : listed.filter((item) => item.kind !== 'skill')
+  if (!skillsRunHere && items.length === 0) {
+    return { mode: 'none' }
   }
+  const scansSkills = skillsRunHere && profile !== null && sessionSkills === undefined
   return {
     mode: 'slash',
     query,
@@ -172,15 +172,12 @@ function deriveSlashAutocomplete(
     commandsEnabled: agentCommands.length > 0,
     skillsEnabled,
     items,
-    skillStatus:
-      profile !== null && sessionSkills === undefined
-        ? discovery.status === 'idle'
-          ? 'loading'
-          : discovery.status
-        : 'ready',
-    ...(profile !== null && sessionSkills === undefined && discovery.errorKind
-      ? { skillErrorKind: discovery.errorKind }
-      : {})
+    skillStatus: !scansSkills
+      ? 'ready'
+      : discovery.status === 'idle'
+        ? 'loading'
+        : discovery.status,
+    ...(scansSkills && discovery.errorKind ? { skillErrorKind: discovery.errorKind } : {})
   }
 }
 
