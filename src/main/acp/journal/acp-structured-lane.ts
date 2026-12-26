@@ -150,9 +150,10 @@ export class AcpStructuredLane {
       dropPendingAcpRequests(events)
       return
     }
-    // Before the batch: a turn end published first would read as a wait on a task still in the dock.
+    // Before the batch: a turn end published first would read as a wait on work it leaves behind.
     this.backlog.push(
       ...acpChildWorkEntries(this.translator.backgroundTasks.drainRemovals()),
+      ...acpChildWorkEntries(this.translator.subagents.drainBeforeTurnEnd()),
       ...events,
       ...acpChildWorkEntries(this.translator.subagents.drainEvidence())
     )

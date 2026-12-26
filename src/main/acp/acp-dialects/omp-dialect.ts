@@ -184,6 +184,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   // Edits keep their name: OMP sends their diffs itself, except for files over its snapshot cap.
   toolName: (update) => (update.name === 'write' && isPlainFilePath(update) ? 'Write' : undefined),
   toolSubagents: ompToolSubagents,
+  // #finishPrompt and #beginCancelCleanup (acp-agent.ts) unsubscribe the prompt's tool updates.
+  subagentReportsEndWithPrompt: true,
   toolIdleWork: ompToolIdleWork,
   toolBackgroundState: ompToolBackgroundState,
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,

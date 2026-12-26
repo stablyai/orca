@@ -58,6 +58,7 @@ export function acpSubagentOutcome(
 export class AcpSubagents {
   private readonly known = new Map<string, KnownSubagent>()
   private readonly pending: AgentChildWorkEvidence[] = []
+  private readonly beforeTurnEnd: AgentChildWorkEvidence[] = []
   private openCount = 0
   /** Calls that arrived before their subagent's start. */
   private readonly earlyCalls = new BoundedMap<string, SubagentCall>({ maxEntries: 128 })
@@ -97,12 +98,22 @@ export class AcpSubagents {
   dispose(): void {
     this.known.clear()
     this.pending.length = 0
+    this.beforeTurnEnd.length = 0
     this.earlyCalls.clear()
     this.openCount = 0
   }
 
   drainEvidence(): AgentChildWorkEvidence[] {
     return this.pending.splice(0)
+  }
+
+  /** Queue the evidence so far ahead of the turn end that settled it. */
+  publishBeforeTurnEnd(): void {
+    this.beforeTurnEnd.push(...this.pending.splice(0))
+  }
+
+  drainBeforeTurnEnd(): AgentChildWorkEvidence[] {
+    return this.beforeTurnEnd.splice(0)
   }
 
   /** The tool a running subagent called last: what every agent list shows it doing. */

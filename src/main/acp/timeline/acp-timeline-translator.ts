@@ -171,6 +171,12 @@ export class AcpTimelineTranslator {
       return []
     }
     const events = this.start(prompt.turn, ending.at)
+    if (this.dialect.subagentReportsEndWithPrompt) {
+      for (const id of this.subagents.openIds) {
+        events.push(...this.reconcileSubagent(id, 'unverifiable', ending.at))
+      }
+      this.subagents.publishBeforeTurnEnd()
+    }
     events.push(...this.endTurn(prompt.turn, { ...ending, durationMs: prompt.durationMs }))
     return events
   }

@@ -313,6 +313,8 @@ export type AcpDialect = AcpDialectBase & {
   toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
   agentTaskKill?: AcpAgentTaskKill
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
+  /** Subagents can outlive the prompt, but nothing reports on them once it ends. */
+  subagentReportsEndWithPrompt?: true
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,
