@@ -30,9 +30,13 @@ export async function applyWorkspaceCreatePluginHook<Request extends WorkspaceCr
       ...(!folder && request.baseBranch ? { base: request.baseBranch } : {})
     }
   )
-  // A cleared `branch` or `base` means Orca's default, as when the request left it out.
+  // Folder hooks don't see explicit branch choices. Only use their branch as a default for Git members.
   return folder
-    ? { ...request, name: decided.name }
+    ? {
+        ...request,
+        name: decided.name,
+        branchNameOverride: request.branchNameOverride || decided.branch
+      }
     : {
         ...request,
         name: decided.name,
