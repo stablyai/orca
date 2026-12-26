@@ -342,7 +342,7 @@ function PluginDeclarativeNodeView({
         </code>
       )
     case 'Unsupported':
-      return <PluginDeclarativeUnsupported name={node.props.name} />
+      return <PluginDeclarativeUnsupported name={node.props.name} reason={node.props.reason} />
   }
 }
 

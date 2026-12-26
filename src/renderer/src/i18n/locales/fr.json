@@ -22658,7 +22658,8 @@
         },
         "declarative": {
           "PluginDeclarativeView": {
-            "unsupported": "{{value0}} n'est pas disponible dans cette version d'Orca"
+            "unsupported": "{{value0}} n'est pas disponible dans cette version d'Orca",
+            "invalidProps": "Impossible d’afficher {{value0}} : {{value1}}"
           },
           "KeyValue": {
             "yes": "Oui",

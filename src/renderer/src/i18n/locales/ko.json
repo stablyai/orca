@@ -21669,7 +21669,8 @@
         },
         "declarative": {
           "PluginDeclarativeView": {
-            "unsupported": "{{value0}}은(는) 이 버전의 Orca에서 사용할 수 없습니다"
+            "unsupported": "{{value0}}은(는) 이 버전의 Orca에서 사용할 수 없습니다",
+            "invalidProps": "{{value0}}을(를) 표시할 수 없습니다: {{value1}}"
           },
           "KeyValue": {
             "yes": "예",

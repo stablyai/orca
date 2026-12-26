@@ -22826,7 +22826,8 @@
         },
         "declarative": {
           "PluginDeclarativeView": {
-            "unsupported": "此版本的 Orca 無法使用 {{value0}}"
+            "unsupported": "此版本的 Orca 無法使用 {{value0}}",
+            "invalidProps": "無法顯示 {{value0}}：{{value1}}"
           },
           "KeyValue": {
             "yes": "是",
