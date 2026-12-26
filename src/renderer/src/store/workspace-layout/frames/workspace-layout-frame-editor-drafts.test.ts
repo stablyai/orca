@@ -1,6 +1,6 @@
 // Proves layout-frame draft hydration invariants across window ownership moves (REVIEW-55988).
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
@@ -37,6 +37,8 @@ import {
   noteUnsavedTextShown
 } from '../../slices/editor/hydration/moved-project-edits'
 import { createTestStore } from '../../testing/app-store-test-fixture'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import * as ownership from '@/lib/workspace/ownership/window-ownership-identity'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
 const WS_KEY = 'repo-a::/ws/alpha'
@@ -259,6 +261,33 @@ describe('layout-frame editor draft hydration across window moves', () => {
     const { openFiles, editorDrafts } = win.store.getState()
     expect(openFiles.map((open) => holdsMovedEdit(open, editorDrafts))).toEqual([true])
   })
+
+  it.each([
+    [MAIN_WINDOW_KEY, undefined],
+    ['tab-window', 'stored']
+  ])(
+    'takes the stored text of a file mirrored before the first frame unless this is the main window (%s)',
+    (windowKey, text) => {
+      vi.spyOn(ownership, 'currentWindowKey').mockReturnValue(windowKey)
+      onTestFinished(() => void vi.restoreAllMocks())
+      const win = createWindow(windowKey)
+      const file = { filePath: FILE_A, relativePath: 'server.ts' }
+      deliverOwnerTransfer(null, win, buildMainSession([file]))
+      win.store.setState(({ openFiles }) => ({
+        openFiles: openFiles.map((open) => ({ ...open, mirroredFromRuntimeSession: true }))
+      }))
+      const stored = buildMainSession([{ ...file, dirtyDraftContent: 'stored' }])
+      win.store.setState(
+        workspaceLayoutFrameBuildPatch(
+          win.store.getState(),
+          { [WS_KEY]: publishFromMainSession(stored) },
+          [WS_KEY],
+          { ...NO_HOLDS, draftsOnArrivalOnly: true }
+        )
+      )
+      expect(win.store.getState().editorDrafts[FILE_A]).toBe(text)
+    }
+  )
 
   it("a paired server's later frame without the text leaves the text its tab arrived with", () => {
     const win = createWindow('tab-window')

@@ -21,14 +21,14 @@ import {
   readBotPairedServerAsk
 } from '@/lib/bot-catalog-snapshot'
 import { botItemActivityAt, isBotItemSnoozed } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import type { Bot } from '../../../../../shared/bot-types'
 import { revealBotHome } from '../needs-you/BotHoverNeedsYou'
 import { openBotItem } from '../items/bot-item-open'
-import { openReviewedBotChat } from '../bot-session-open'
+import { openReviewedBotChat } from '../chats/bot-session-open'
 import { botWorkerRowOpener } from '../work/bot-worker-open'
 import { readPublishedBotNeedsYou } from '../needs-you/bot-needs-you-published'
-import { readBotNow } from '../use-bot-now'
+import { readBotNow } from '../needs-you/use-bot-now'
 
 // Load individual decisions only on demand. The sidebar normally needs just the catalog counts.
 async function pendingItems(bot: Bot, signal: AbortSignal) {

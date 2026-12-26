@@ -2,6 +2,7 @@
 import { getMarkdownFenceRanges } from './markdown-fence-scanner'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
 import { replaceInlineLinks } from './markdown-inline-links'
+import { fileLinkFragmentIndex } from '../file-links/file-link-location'
 import { decodeURIComponentOrOriginal } from '../text/lenient-uri-decoding'
 
 const MAX_NESTING_PASSES = 4
@@ -13,7 +14,7 @@ const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
 
 function stripQueryAndHash(value: string): string {
   const q = value.indexOf('?')
-  const h = value.indexOf('#')
+  const h = fileLinkFragmentIndex(value)
   const cut = q === -1 ? h : h === -1 ? q : Math.min(q, h)
   return cut === -1 ? value : value.slice(0, cut)
 }

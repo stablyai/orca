@@ -12,7 +12,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { classifySignInError, signInError } from './account-sign-in-telemetry'
 import { validate } from './validator'
 import { initTelemetry, shutdownTelemetry } from './client'
-import { AgyForeignCredentialAuthority } from '../antigravity/agy-launch-credential-authority'
+import { AgyForeignCredentialAuthority } from '../antigravity/credentials/agy-launch-credential-authority'
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/claude-pasted-code-login'
 
 type Captured = { event: string; properties: Record<string, unknown> }
@@ -82,7 +82,7 @@ import {
   cancelAntigravityChatSignIn,
   readAntigravityChatSignInStatus,
   startAntigravityChatSignIn
-} from '../antigravity/antigravity-chat-sign-in'
+} from '../antigravity/chat/antigravity-chat-sign-in'
 
 const roots: string[] = []
 const makeRoot = () => {
