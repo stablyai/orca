@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearHostQuitPending } from '../../../startup/quit/host-shutdown-state'
+import { clearHostQuitPending } from '../../../host/host-shutdown-state'
 import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
 import {
   setCodexServerLaunchTelemetry,
