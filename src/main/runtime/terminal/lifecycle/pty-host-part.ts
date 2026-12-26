@@ -87,6 +87,7 @@ export class PtyHostPart implements PtyHost {
     this.ptyLiveness = new PtyLiveness(records.terminalIdentity, {
       hasPane: (ptyId) => records.leafExistsForPty(ptyId),
       recheckAgentPresence: (ptyId) => deps.workers().recheckHookAgentPresenceForPty(ptyId),
+      exitedPtyReplaced: (ptyId) => deps.pruning().resetStateLeftByExitedProcess(ptyId),
       statusChanged: (ptyId) => this.refreshSidebarPty(ptyId)
     })
     this.ptyRegistrationClaims = new PtyRegistrationClaims(this.ptyLiveness)

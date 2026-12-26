@@ -1,6 +1,6 @@
 import type { WebFrame } from 'electron'
-import { browserColorProbe } from '../../../shared/color/browser-color-probe'
-import { luminance, over } from '../../../shared/color/rgba-contrast'
+import { browserColorProbe } from '#shared/color/browser-color-probe'
+import { luminance, over } from '#shared/color/rgba-contrast'
 
 const DARK_APPEARANCE = '(prefers-color-scheme: dark) and (forced-colors: none)'
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml'

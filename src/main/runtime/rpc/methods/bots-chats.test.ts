@@ -13,7 +13,7 @@ import {
   TASK_CHAT
 } from '../../../bots/chats/bot-finished-chat-close.test-fixture'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import { readBotChatsNow } from './bots-chats'
+import { readBotChatsNow } from './bots-chat-list'
 
 describe('bots.chats', () => {
   let rig: QueuedMessageTestRig | undefined
@@ -40,7 +40,7 @@ describe('bots.chats', () => {
       recoveryCapsule: true
     })
     setStructuredAgentSessionHost(rig.host)
-    await rig.host.setSessionTabVisibility(TASK_CHAT, true)
+    await rig.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
     const runtime = {
       getOrchestrationDb: () => db!,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
@@ -50,7 +50,7 @@ describe('bots.chats', () => {
 
     expect(readOpenTab()).toBe(true)
 
-    await rig.host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+    await rig.host.tabs.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
 
     const chat = readBotChatsNow(runtime, makeBot(), null, true).find(
       (candidate) => candidate.id === TASK_CHAT

@@ -51,3 +51,37 @@ const stoppedDistroScan = (repoCount: number) =>
 export const fewStoppedWslRepos = stoppedDistroScan(3)
 export const tenStoppedWslRepos = stoppedDistroScan(10)
 export const manyStoppedWslRepos = stoppedDistroScan(150)
+
+function stoppedDistroCandidate(index: number, distro?: string): WorkspaceCleanupCandidate {
+  const base = candidate(index)
+  return {
+    ...base,
+    reasons: ['inactive'],
+    blockers: ['wsl-stopped'],
+    git: {
+      clean: null,
+      upstreamAhead: null,
+      upstreamBehind: null,
+      checkedAt: null,
+      stoppedWslDistro: distro
+    }
+  }
+}
+
+export const stoppedDistroRows = defineFixture({
+  store: {
+    activeModal: 'workspace-cleanup',
+    workspaceCleanupLoading: true,
+    workspaceCleanupScan: {
+      scannedAt: Date.now(),
+      candidates: [
+        stoppedDistroCandidate(1, 'Ubuntu-24.04'),
+        stoppedDistroCandidate(2),
+        candidate(3)
+      ],
+      errors: []
+    }
+  },
+  render: () => <WorkspaceCleanupDialog />,
+  interact: () => useAppStore.setState({ workspaceCleanupLoading: false })
+})
