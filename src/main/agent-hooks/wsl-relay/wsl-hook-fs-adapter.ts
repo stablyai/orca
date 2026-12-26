@@ -1,9 +1,8 @@
 // Adapt the guest fs bridge to SFTP so WSL can reuse SSH hook installers over the existing relay.
 import type { SFTPWrapper, Stats } from 'ssh2'
 
-import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { polytokenProfileFiles } from '../../polytoken/polytoken-profile-files'
 import { polytokenLaunchRoots } from '../../polytoken/polytoken-launch-roots'
+import { createWslPolytokenInstallGuard } from './wsl-polytoken-install-guard'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {
   buildManagedHookDetectionCommands,
@@ -17,7 +16,13 @@ import {
   type WslFsStat
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type {
+  WslHookAgentOutcome,
+  WslHookInstallProps
+} from '../../../shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
 import { errorMessage } from '../../../shared/errors/error-message'
+
+const FAILURE_KINDS = new Set<WslHookAgentOutcome>(['parse', 'read', 'write', 'race', 'version'])
 
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
@@ -26,42 +31,41 @@ export async function installWslGuestHooks(options: {
   distro: string
   installHooks: typeof installRemoteManagedAgentHooks
   settings: ManagedHookDetectionSettings
-  getSettings: () => ManagedHookDetectionSettings
-  onPolytokenCancelled: () => void
+  getSettings?: () => ManagedHookDetectionSettings
+  onPolytokenCancelled?: () => void
   polytokenProfiles?: Set<string>
   onLaunchProfile?: (profile: string) => void
   warn: (message: string) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
+  onOutcome?: (outcome: WslHookInstallProps) => void
 }): Promise<void> {
   const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
     options
-  const key = wslPolytokenSettingsKey(settings)
-  const allowed = key !== null && options.polytokenProfiles !== undefined
-  let cancelled = false
-  const canInstallPolytoken = () => {
-    if (!allowed || cancelled) {
-      return false
-    }
-    if (wslPolytokenSettingsKey(options.getSettings()) !== key) {
-      cancelled = true
-      options.onPolytokenCancelled()
-      return false
-    }
-    return true
+  const polytoken = createWslPolytokenInstallGuard(options)
+  const emit = (outcome: WslHookInstallProps) => {
+    try {
+      options.onOutcome?.(outcome)
+    } catch {}
   }
   let detected
   try {
     detected = readManagedHookDetectionResult(
       await mux.request('preflight.detectAgents', {
         commands: buildManagedHookDetectionCommands(settings, 'linux').filter(({ id }) =>
-          id === 'polytoken' ? allowed : !options.onLaunchProfile
+          id === 'polytoken' ? polytoken.allowed : !options.onLaunchProfile
         ),
-        ...(allowed ? { polytokenConfigEnv: polytokenLaunchRoots(settings) } : {})
+        ...(polytoken.allowed ? { polytokenConfigEnv: polytokenLaunchRoots(settings) } : {})
       })
     )
   } catch (error) {
     warn(`[agent-hooks] WSL agent detection for '${distro}' failed: ${errorMessage(error)}`)
+    emit({
+      result: 'failed',
+      reason: mux.isDisposed() ? 'connection_lost' : 'detection_failed',
+      installed_count: 0,
+      failed_count: 0
+    })
     return
   }
   const { claudeVersion, polytokenConfigDir } = detected
@@ -71,6 +75,37 @@ export async function installWslGuestHooks(options: {
   if (agents.length === 0) {
     return
   }
+  const out: WslHookInstallProps = { result: 'installed', installed_count: 0, failed_count: 0 }
+  const note = (agent: string, outcome: WslHookAgentOutcome, ok: boolean) => {
+    out[ok ? 'installed_count' : 'failed_count'] = Math.min(
+      out[ok ? 'installed_count' : 'failed_count'] + 1,
+      1_000_000
+    )
+    if (agent === 'claude' || agent === 'antigravity' || agent === 'codex') {
+      out[agent] = outcome
+    }
+  }
+  const noteStatus = (s: AgentHookInstallStatus) => {
+    if (s.state === 'skipped') {
+      return
+    }
+    const o: WslHookAgentOutcome =
+      s.state === 'installed' || s.state === 'partial' || s.state === 'not_installed'
+        ? s.state
+        : s.failureKind && FAILURE_KINDS.has(s.failureKind)
+          ? s.failureKind
+          : 'error_without_code'
+    note(s.agent, o, s.state === 'installed')
+  }
+  const finalize = (reason?: 'installer_threw' | 'agent_failed'): WslHookInstallProps => {
+    const res =
+      !reason && out.failed_count === 0
+        ? 'installed'
+        : out.installed_count > 0
+          ? 'partial'
+          : 'failed'
+    return { ...out, result: res, ...(reason ? { reason } : {}) }
+  }
   if (agents.includes('codex') && codexHomePath) {
     try {
       const status = await installCodex(codexHomePath, distro)
@@ -79,47 +114,61 @@ export async function installWslGuestHooks(options: {
           `[agent-hooks] WSL Codex hook install for '${distro}' failed: ${status.detail ?? 'unknown error'}`
         )
       }
+      if (status) {
+        noteStatus(status)
+      } else {
+        note('codex', 'no_status', false)
+      }
     } catch (error) {
       warn(`[agent-hooks] WSL Codex hook install for '${distro}' failed: ${errorMessage(error)}`)
+      note('codex', 'error_without_code', false)
     }
   }
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
   const remoteAgents = agents.filter(
-    (agent) => agent !== 'codex' && (agent !== 'polytoken' || canInstallPolytoken())
+    (agent) => agent !== 'codex' && (agent !== 'polytoken' || polytoken.canInstall())
   )
-  if (!remoteAgents.length) {
-    return
+  const noteMissingRemoteAgents = (seen?: Set<string>) => {
+    for (const a of remoteAgents) {
+      if (!seen?.has(a)) {
+        note(a, 'no_status', false)
+      }
+    }
   }
-  const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
-    agents: remoteAgents,
-    ...(remoteAgents.includes('polytoken') ? { polytokenConfigDir, canInstallPolytoken } : {}),
-    ...(claudeVersion ? { claudeVersion } : {}),
-    spoolClaudeToolEvents: true
-  })
-  const polytoken = results.find((r) => r.agent === 'polytoken')
-  if (polytoken?.state === 'installed' && canInstallPolytoken()) {
-    const id = polytokenProfileFiles(polytoken.configPath).id
-    options.polytokenProfiles?.add(id)
-    options.onLaunchProfile?.(id)
+  let results: AgentHookInstallStatus[]
+  try {
+    results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
+      agents: remoteAgents,
+      ...(remoteAgents.includes('polytoken')
+        ? { polytokenConfigDir, canInstallPolytoken: polytoken.canInstall }
+        : {}),
+      ...(claudeVersion ? { claudeVersion } : {}),
+      spoolClaudeToolEvents: true
+    })
+  } catch (error) {
+    noteMissingRemoteAgents()
+    emit(finalize('installer_threw'))
+    throw error
   }
-  if (polytoken?.state === 'skipped') {
-    options.onPolytokenCancelled()
+  polytoken.finish(results)
+  let failed = 0
+  const seen = new Set<string>()
+  for (const s of results) {
+    seen.add(s.agent)
+    if (s.state === 'error') {
+      failed++
+    }
+    noteStatus(s)
   }
-  if (polytoken?.state === 'error' && polytoken.detail) {
-    warn(`[agent-hooks] WSL Polytoken hook install for '${distro}': ${polytoken.detail}`)
-  }
-  const failed = results.filter((r) => r.state === 'error').length
+  noteMissingRemoteAgents(seen)
   if (failed > 0) {
     warn(
       `[agent-hooks] WSL hook install for '${distro}': ${failed}/${results.length} agents failed`
     )
   }
-}
-
-export function wslPolytokenSettingsKey(settings: ManagedHookDetectionSettings): string | null {
-  return settings && isAgentStatusHooksEnabledForAgent(settings, 'polytoken')
-    ? JSON.stringify(polytokenLaunchRoots(settings))
-    : null
+  if (out.installed_count + out.failed_count > 0) {
+    emit(finalize(out.failed_count > 0 ? 'agent_failed' : undefined))
+  }
 }
 
 type SftpCallback<T = void> = (err: Error | null, value?: T) => void

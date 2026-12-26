@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import { isChatDistroAsleep } from '../../../runtime/agent-session/records/agent-session-passive-read-folder'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { refuseThreadGoalUnsupported } from '../operations/structured-agent-session-thread-goal'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 
 type GoalHost = Pick<
   StructuredAgentSessionHost,
-  'send' | 'deps' | 'conversation' | 'changeThreadGoal' | 'observeConversationPublications'
->
+  'send' | 'deps' | 'conversation' | 'observeConversationPublications'
+> & { mutations: Pick<StructuredAgentSessionHost['mutations'], 'changeThreadGoal'> }
+type UsageLimitDistroReads = Pick<GoalHost['deps'], 'store' | 'resolveWorkspacePath' | 'logger'>
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
 const CONTINUE_TURN_WAIT_MS = 30_000
@@ -24,9 +26,24 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 /** The automatic continue's calls into the host, made as Orca's own usage-limit caller. */
 export function usageLimitContinueHostCalls(
   host: GoalHost,
-  now: () => number
-): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal'> {
+  now: () => number,
+  { store, resolveWorkspacePath, logger }: UsageLimitDistroReads
+): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'distroAsleep'> {
   return {
+    distroAsleep: async (id) => {
+      try {
+        const record = store.getRecord(id)
+        return record !== null && (await isChatDistroAsleep(record, resolveWorkspacePath))
+      } catch (error) {
+        // Unknown holds this chat only; the other due chats still go out.
+        logger.warn('checking the distro of a usage-limited chat failed', {
+          scope: 'usage-limit-continue',
+          sessionId: id,
+          error
+        })
+        return true
+      }
+    },
     send: (params) => host.send(CALLER, params),
     resumeStoppedGoal: (id, continueId) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>
@@ -118,7 +135,7 @@ async function resumeUsageLimitedThreadGoal(
   }
   // Entropy names the continue, so each accepted continue owns one goal operation.
   const entropy = createHash('sha256').update(`${sessionId}\0${continueId}`).digest('hex')
-  const result = await host.changeThreadGoal(CALLER, {
+  const result = await host.mutations.changeThreadGoal(CALLER, {
     envelope: {
       sessionId,
       clientOperationId: `${Math.trunc(now)}-${entropy.slice(0, 32)}`,

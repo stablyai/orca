@@ -18,9 +18,17 @@ describe('discardStagedChanges', () => {
     await mkdir(path.dirname(path.join(repo, relativePath)), { recursive: true })
     await writeFile(path.join(repo, relativePath), content)
   }
-  const commitAll = (): void => {
-    git('add', '-A')
-    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial')
+  const commitAll = (directory = '.'): void => {
+    const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com']
+    git('-C', directory, 'add', '-A')
+    git('-C', directory, ...identity, 'commit', '-qm', 'initial')
+  }
+  const stageNestedRepo = async (): Promise<string> => {
+    await write('library/work.txt', 'only in the nested repo\n')
+    git('-C', 'library', 'init', '--quiet')
+    commitAll('library')
+    git('add', '--no-warn-embedded-repo', 'library')
+    return git('-C', 'library', 'rev-parse', 'HEAD')
   }
   const status = (): string => git('-c', 'core.quotePath=false', 'status', '--porcelain')
 
@@ -124,6 +132,64 @@ describe('discardStagedChanges', () => {
     expect(await read('edited-new.txt')).toBe('staged\nplus unstaged edit\n')
     expect(status()).toBe('?? edited-new.txt\n')
   })
+
+  it('unstages a new gitlink without deleting the nested repo or its local commit', async () => {
+    await write('base.txt', 'base\n')
+    commitAll()
+    const head = await stageNestedRepo()
+    await write('new.txt', 'discard me\n')
+    git('add', 'new.txt')
+
+    expect(await discardStagedChanges(repo, ['library', 'new.txt'])).toEqual({
+      keptWorktreePaths: ['library']
+    })
+    expect(git('diff', '--cached', '--name-only')).toBe('')
+    expect(git('-C', 'library', 'rev-parse', 'HEAD')).toBe(head)
+    expect(await read('library/work.txt')).toBe('only in the nested repo\n')
+    expect(exists('new.txt')).toBe(false)
+  })
+
+  it('does not restore old parent files into a directory replaced by a gitlink', async () => {
+    await write('library/old.txt', 'old\n')
+    commitAll()
+    git('rm', '-q', 'library/old.txt')
+    await stageNestedRepo()
+
+    await discardStagedChanges(repo, ['library', 'library/old.txt'])
+
+    expect(git('show', ':library/old.txt')).toBe('old\n')
+    expect(exists('library/old.txt')).toBe(false)
+    expect(await read('library/work.txt')).toBe('only in the nested repo\n')
+  })
+
+  it.each(['update', 'removal'])(
+    'preserves the child index and working copy when discarding a staged submodule %s',
+    async (change) => {
+      await stageNestedRepo()
+      git('config', '-f', '.gitmodules', 'submodule.library.path', 'library')
+      git('config', 'submodule.library.active', 'true')
+      git('config', 'submodule.recurse', 'true')
+      commitAll()
+      if (change === 'update') {
+        git('config', 'submodule.library.ignore', 'dirty')
+        await write('library/work.txt', 'next version\n')
+        commitAll('library')
+        git('add', 'library')
+      } else {
+        git('rm', '--cached', '-q', 'library')
+      }
+      await write('library/work.txt', 'child index\n')
+      git('-C', 'library', 'add', 'work.txt')
+      await write('library/work.txt', 'local draft\n')
+
+      const result = await discardStagedChanges(repo, ['library'])
+
+      expect(await read('library/work.txt')).toBe('local draft\n')
+      expect(git('-C', 'library', 'show', ':work.txt')).toBe('child index\n')
+      expect(git('diff', '--cached', '--name-only')).toBe('')
+      expect(result.keptWorktreePaths).toEqual(['library'])
+    }
+  )
 
   it('keeps an untracked file that sits at a staged deletion', async () => {
     await write('file.txt', 'committed\n')

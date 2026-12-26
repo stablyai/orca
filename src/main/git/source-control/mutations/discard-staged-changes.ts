@@ -35,7 +35,7 @@ const STATUS_ARGS = [
 ] as const
 
 type WorktreeChangedPaths = {
-  /** Paths with a worktree change in any status record. */
+  /** Paths to unstage without touching the working copy. */
   changed: Set<string>
   /** Paths in any status record. */
   reported: Set<string>
@@ -50,6 +50,7 @@ async function readWorktreeChangedPaths(
   const changed = new Set<string>()
   const reported = new Set<string>()
   const stagedDeletes = new Set<string>()
+  const addedGitlinks = new Set<string>()
   for (const args of bulkPathspecCommands(STATUS_ARGS, filePaths, worktreePath, options)) {
     const { stdout } = await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
     const parser = new StatusPorcelainParser()
@@ -59,6 +60,12 @@ async function readWorktreeChangedPaths(
       reported.add(entry.path)
       if (entry.area !== 'staged') {
         changed.add(entry.path)
+      } else if (entry.indexMode === '160000') {
+        // Clean can delete a new checkout. Recursive restore can overwrite edits hidden from parent status.
+        changed.add(entry.path)
+        if (entry.status === 'added') {
+          addedGitlinks.add(entry.path)
+        }
       } else if (entry.status === 'deleted') {
         stagedDeletes.add(entry.path)
       }
@@ -71,6 +78,17 @@ async function readWorktreeChangedPaths(
     for (const ignoredPath of parser.ignoredPaths) {
       reported.add(ignoredPath)
       changed.add(ignoredPath)
+    }
+  }
+  for (const deleted of stagedDeletes) {
+    // After git rm --cached, a checkout left at the deleted path appears as ? path/ or ! path/.
+    // A gitlink replacing tracked files also has deletions that would restore into the checkout.
+    if (
+      changed.has(`${deleted}/`) ||
+      (addedGitlinks.size > 0 &&
+        parentGitPaths(deleted).some((parent) => addedGitlinks.has(parent)))
+    ) {
+      changed.add(deleted)
     }
   }
   return { changed, reported, stagedDeletes }

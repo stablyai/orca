@@ -32,7 +32,7 @@ import type { OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
 import { applyContentPatchToEntry } from './remote-server-overlay-content-patch'
 import { MovedDraftHandOver } from './remote-server-moved-draft-hand-over'
 import { RecoveredTexts } from './remote-server-recovered-texts'
-import { addUnreadEntry, holdsRetiredTexts, retireTexts } from './remote-server-retired-texts'
+import { addUnreadEntry, holdsRetiredTexts, splitRetiredTexts } from './remote-server-retired-texts'
 import { unsavedServerFileKeys } from './remote-server-unsaved-files'
 import {
   draftWorkspaceKeys,
@@ -43,6 +43,7 @@ import {
 } from './remote-server-unlisted-workspaces'
 import { keepTextsOfClosedWindow } from './remote-server-draft-origins'
 import type { OverlayHooks } from './remote-server-layout-types'
+import { TextsSavedToSession } from './remote-server-texts-saved-to-session'
 import { MergedOverlays } from './remote-server-merged-overlays'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
@@ -60,6 +61,15 @@ export class RemoteServerDesktopOverlayStore {
   private readonly tabSelection: RemoteServerTabSelectionStore
   readonly moved: MovedDraftHandOver
   private readonly mergedCache = new MergedOverlays()
+  readonly savedToSession = new TextsSavedToSession({
+    entryOf: (id) => this.entries.get(id),
+    readSaved: (id) => this.readSaved(id),
+    hooks: () => this.hooks,
+    isReadByAllWindows: (id) => this.moved.isReadByAllWindows(id),
+    onChanged: (id) => this.saveChanged(id),
+    isFileUnread: () => this.file.isUnread,
+    addEntry: (id, entry) => this.entries.set(id, entry)
+  })
 
   constructor(
     debounceMs?: number,
@@ -88,7 +98,7 @@ export class RemoteServerDesktopOverlayStore {
     this.file.initialize(profileDirectory, (environmentIds) => {
       this.mergedCache.clear()
       for (const id of environmentIds) {
-        this.noteRetiredTexts(id)
+        this.moved.noteLoaded(id)
       }
     })
     this.tabSelection.initialize(profileDirectory)
@@ -108,6 +118,7 @@ export class RemoteServerDesktopOverlayStore {
       followSavedSession(existing, readStoredSession(), true)
       this.moved.saveAtOnce(environmentId)
     }
+    delete existing?.isSessionNewer
     if (existing?.draftsInitialized) {
       return
     }
@@ -175,6 +186,7 @@ export class RemoteServerDesktopOverlayStore {
         const heldOutside = { draft: () => true }
         this.applyPatch(environmentId, windowKey, { draftsRemove }, undefined, heldOutside)
       }
+      this.savedToSession.onWindowClosed(environmentId)
     }
     this.recoveredTexts.forgetWindow(windowKey)
   }
@@ -270,18 +282,11 @@ export class RemoteServerDesktopOverlayStore {
   listEnvironmentIds = (): string[] => [...this.entries.keys()]
 
   /** Before the settle: a kept text a window saved to its session can be discarded there from then on. */
-  noteSavedSession(environmentId: string, windowKey: string): void {
-    // The main window may still replace what another one saved without ever having had its text.
-    const entry = windowKey === MAIN_WINDOW_KEY && this.entries.get(environmentId)
-    if (
-      entry &&
-      !entry.draftsInitialized &&
-      this.moved.isReadByAllWindows(environmentId) &&
-      followSavedSession(entry, this.readSaved(environmentId), false)
-    ) {
-      this.saveChanged(environmentId)
-    }
-  }
+  noteSavedSession = (
+    environmentId: string,
+    windowKey: string,
+    carriedFiles: boolean
+  ): Promise<void> => this.savedToSession.noteSaved(environmentId, windowKey, carriedFiles)
 
   private saveChanged(environmentId: string): void {
     this.mergedCache.delete(environmentId)
@@ -301,15 +306,11 @@ export class RemoteServerDesktopOverlayStore {
     this.mergedCache.delete(environmentId)
     this.tabSelection.remove(environmentId)
     const entry = this.entries.get(environmentId)
-    if (!entry?.draftsInitialized) {
+    if (this.savedToSession.retire(environmentId) || !entry?.draftsInitialized) {
       return null
     }
     this.saveChanged(environmentId)
-    const texts = retireTexts(
-      entry,
-      this.liveWindowKeys(),
-      this.hooks.savesToSession?.(environmentId)
-    )
+    const texts = splitRetiredTexts(entry, this.liveWindowKeys(), [MAIN_WINDOW_KEY])
     this.noteRetiredTexts(environmentId)
     return texts
   }
@@ -327,12 +328,12 @@ export class RemoteServerDesktopOverlayStore {
     this.file.flushOrThrow()
   }
 
-  remove(environmentId: string): void {
+  remove(environmentId: string, keepsUnread = false): void {
     this.removedHere.forget(environmentId)
     this.recoveredTexts.forgetServer(environmentId)
     this.mergedCache.delete(environmentId)
     this.moved.forgetServer(environmentId)
-    this.file.remove(environmentId)
+    this.file.remove(environmentId, keepsUnread)
     this.tabSelection.remove(environmentId)
   }
 

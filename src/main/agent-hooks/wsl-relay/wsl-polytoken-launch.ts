@@ -1,7 +1,8 @@
 import { isMatchingAgentHookToken } from '#shared/agent-hook-listener/transport/agent-hook-token-check'
 import { WSL_POLYTOKEN_ADMISSION_METHOD } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
-import { installWslGuestHooks, wslPolytokenSettingsKey } from './wsl-hook-fs-adapter'
+import { installWslGuestHooks } from './wsl-hook-fs-adapter'
+import { wslPolytokenSettingsKey } from './wsl-polytoken-install-guard'
 import type { GuestInstallDeps } from './wsl-hook-relay-guest-install'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 
@@ -10,6 +11,16 @@ export type WslPolytokenLaunch = {
   command?: string
   env?: Record<string, string>
   onEnrolled?: () => void
+}
+
+export async function prepareRunningWslPolytokenLaunch(
+  deps: GuestInstallDeps,
+  state: WslRelayDistroState | undefined,
+  launchKind?: 'pi' | 'omp' | WslPolytokenLaunch
+): Promise<void> {
+  if (typeof launchKind === 'object' && state?.phase === 'running') {
+    await prepareWslPolytokenLaunch(deps, state, launchKind)
+  }
 }
 
 export async function prepareWslPolytokenLaunch(

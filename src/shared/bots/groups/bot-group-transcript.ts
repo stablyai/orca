@@ -1,3 +1,4 @@
+import { structuralValuesEqual } from '../../collections/structural-value-equality'
 import type { BotGroup, BotGroupMessage } from './bot-group'
 import type { BotGroupPostedReply } from './bot-group-schema'
 import type { BotGroupReplyRange } from './bot-group-command-schemas'
@@ -103,22 +104,25 @@ function upsert(
   incoming: readonly BotGroupMessage[]
 ): BotGroupMessage[] {
   const offset = messages.length - incoming.length
-  if (
-    offset >= 0 &&
-    incoming.every((post, index) => {
-      const prior = messages[offset + index]
-      return (
-        post === prior || (post.id === prior.id && JSON.stringify(post) === JSON.stringify(prior))
-      )
-    })
-  ) {
-    return messages
+  let byId: Map<string, BotGroupMessage> | undefined
+  for (const [index, post] of incoming.entries()) {
+    if (!byId && offset >= 0 && structuralValuesEqual(messages[offset + index], post)) {
+      continue
+    }
+    byId ??= new Map(messages.map((message) => [message.id, message]))
+    if (!structuralValuesEqual(byId.get(post.id), post)) {
+      byId.set(post.id, post)
+    }
   }
-  const byId = new Map(messages.map((message) => [message.id, message]))
-  for (const message of incoming) {
-    byId.set(message.id, message)
+  return byId ? [...byId.values()].sort((left, right) => left.sequence - right.sequence) : messages
+}
+
+// Don't walk other rooms or former members to save a render in this one.
+function recentGroup(previous: BotGroup, group: BotGroup): BotGroup {
+  if (group.threads?.length || group.formerSessionIds?.length) {
+    return group
   }
-  return [...byId.values()].sort((left, right) => left.sequence - right.sequence)
+  return structuralValuesEqual(previous, group) ? previous : group
 }
 
 function sameMembers(left: BotGroup, right: BotGroup): boolean {
@@ -164,7 +168,7 @@ export function reduceBotGroupTranscript(
       return accepted === 'same' && joins
         ? {
             ...current,
-            group,
+            group: recentGroup(current.group, group),
             messages: upsert(current.messages, page.messages),
             replies: mergeReplies(current, page),
             replyCursor: page.replyCursor
