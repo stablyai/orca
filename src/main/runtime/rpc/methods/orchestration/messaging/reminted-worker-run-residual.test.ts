@@ -199,32 +199,95 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     expect(reports()).toHaveLength(1)
   })
 
+  async function setupRunWait() {
+    const { dispatchId, leadRunId } = setup()
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)!
+    const { messageWaiters } = runtime.parts.input
+    const mailbox = `run:${leadRunId}`
+    const deps = runtime.parts.workers.workerTurnStopReportDeps
+    const reports = () =>
+      db.inbox.getUnreadMessages(`run:${dispatch.run_id}`).filter((m) => m.type === 'escalation')
+    void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
+    await check(WORKER_HANDLE, ctx)
+    const start = (peek: boolean, types?: string) => {
+      const ready = Promise.withResolvers<void>()
+      vi.mocked(runtime.waitForMessage).mockImplementationOnce((...args) => {
+        const pending = messageWaiters.wait(...args)
+        ready.resolve()
+        return pending
+      })
+      const result = check(WORKER_HANDLE, liveHandle === REISSUED_HANDLE ? staleEnv() : ctx, {
+        run: leadRunId,
+        wait: true,
+        peek,
+        types
+      })
+      return { ready: ready.promise, result }
+    }
+    const finish = (fence: string, mailTaken: number) =>
+      observeWorker(
+        db,
+        { kind: 'local', dispatch },
+        {
+          presence: 'at-rest',
+          fence,
+          legacyStopKey: fence,
+          rest: { reason: 'finished', from: liveHandle, lastOutput: undefined, mailTaken }
+        },
+        deps
+      )
+    return { dispatchId, leadRunId, messageWaiters, mailbox, deps, reports, start, finish }
+  }
+
+  it.each(['cancel', 'notify', 'new finish'])(
+    'uses an earlier filtered take only for the finish it superseded (%s)',
+    async (end) => {
+      const { dispatchId, leadRunId, messageWaiters, mailbox, reports, start, finish } =
+        await setupRunWait()
+      const first = start(false, 'status')
+      await first.ready
+      const other = start(true, 'escalation')
+      await other.ready
+      expect(finish('held', 1)).toBe(false)
+      await harness.call(
+        'orchestration.send',
+        {
+          from: 'term_coord',
+          to: `dispatch:${dispatchId}`,
+          type: 'status',
+          subject: 'instruction'
+        },
+        ctx
+      )
+      messageWaiters.notifyRouted(mailbox, ['status'])
+      await expect(first.result).resolves.toMatchObject({ messages: [{ subject: 'instruction' }] })
+      expect(readCoordinatorMailSnapshot(db, dispatchId).mailTaken).toBe(2)
+      if (end === 'new finish') {
+        expect(finish('after instruction', 2)).toBe(false)
+      }
+      if (end === 'notify') {
+        db.messages.insertMessage({
+          from: 'term_helper',
+          to: mailbox,
+          type: 'escalation',
+          subject: 'help',
+          runId: leadRunId
+        })
+        messageWaiters.notifyRouted(mailbox, ['escalation'])
+        await expect(other.result).resolves.toMatchObject({ messages: [{ subject: 'help' }] })
+      } else {
+        messageWaiters.cancel(mailbox)
+        await expect(other.result).resolves.toMatchObject({ cancelled: true })
+      }
+      expect(reports()).toHaveLength(end === 'new finish' ? 1 : 0)
+    }
+  )
+
   it.each(['peek', 'fenced', 'take', 'peek and take', 'child mail', 'reminted peek'] as const)(
     'decides a held finish when the notified Run check ends with %s',
     async (outcome) => {
-      const { dispatchId, leadRunId } = setup()
-      const dispatch = db.dispatches.getDispatchContextById(dispatchId)!
-      const { messageWaiters } = runtime.parts.input
-      const mailbox = `run:${leadRunId}`
-      const deps = runtime.parts.workers.workerTurnStopReportDeps
-      const reports = () =>
-        db.inbox.getUnreadMessages(`run:${dispatch.run_id}`).filter((m) => m.type === 'escalation')
-      void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
-      await check(WORKER_HANDLE, ctx)
-      const start = (peek: boolean) => {
-        const ready = Promise.withResolvers<void>()
-        vi.mocked(runtime.waitForMessage).mockImplementationOnce((...args) => {
-          const pending = messageWaiters.wait(...args)
-          ready.resolve()
-          return pending
-        })
-        const result = check(WORKER_HANDLE, outcome === 'reminted peek' ? staleEnv() : ctx, {
-          run: leadRunId,
-          wait: true,
-          peek
-        })
-        return { ready: ready.promise, result }
-      }
+      const { dispatchId, leadRunId, messageWaiters, mailbox, deps, reports, start, finish } =
+        await setupRunWait()
       if (outcome === 'reminted peek') {
         liveHandle = REISSUED_HANDLE
       }
@@ -232,19 +295,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       await first.ready
       const second = outcome === 'peek and take' ? start(false) : undefined
       await second?.ready
-      expect(
-        observeWorker(
-          db,
-          { kind: 'local', dispatch },
-          {
-            presence: 'at-rest',
-            fence: 'held',
-            legacyStopKey: 'held',
-            rest: { reason: 'finished', from: liveHandle, lastOutput: undefined, mailTaken: 1 }
-          },
-          deps
-        )
-      ).toBe(false)
+      expect(finish('held', 1)).toBe(false)
       if (outcome === 'child mail' || outcome === 'reminted peek') {
         db.messages.insertMessage({
           from: 'term_helper',

@@ -13,7 +13,7 @@ export class RedirectedMailWaits {
 
   constructor(
     private readonly runtime: OrcaRuntimeService,
-    private readonly messageWaiters: () => Pick<RuntimeMessageWaiters, 'has'>
+    private readonly messageWaiters: () => Pick<RuntimeMessageWaiters, 'trackRunChecks'>
   ) {}
 
   hold(db: OrchestrationDb, dispatchId: string): boolean {
@@ -36,7 +36,7 @@ export class RedirectedMailWaits {
       recovered ? { ...dispatch, assignee_handle: recovered } : dispatch
     )
     const mailbox = selectRunBoundDispatchRecipient(dispatch, run)?.to
-    if (!mailbox || !this.messageWaiters().has(mailbox)) {
+    if (!mailbox || !this.messageWaiters().trackRunChecks(mailbox)) {
       return false
     }
     const held = this.heldByMailbox.get(mailbox) ?? new Set()

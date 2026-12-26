@@ -7,15 +7,6 @@ export class MessageWake {
   private readonly taken = new Map<string, MailboxDeliveryBatch>()
   private readonly claimed = new Map<string, MailboxDeliveryBatch>()
 
-  constructor(private readonly runChecks: readonly Promise<readonly string[]>[] = []) {}
-
-  /** A peek can finish before the consuming check woken by the same notification. */
-  onRunChecksEnded(reconsider: (taken: ReadonlySet<string>) => void): void {
-    if (this.runChecks.length) {
-      void Promise.all(this.runChecks).then((batches) => reconsider(new Set(batches.flat())))
-    }
-  }
-
   claim(mailboxKey: string, select: () => MailboxDeliveryBatch | undefined) {
     const previous = this.taken.get(mailboxKey) ?? this.claimed.get(mailboxKey)
     if (previous) {
@@ -49,10 +40,12 @@ export class MessageWake {
 /** A notified wait resolves with its notification's wake. */
 export type MessageWaitResult = MessageWake | 'timed_out' | 'cancelled'
 
+type RunCheck = Promise<readonly string[]>
+
 export type RuntimeMessageWaiter = {
   handle: string
   /** Message IDs this Run check took, including after any audience re-waits. */
-  runCheck?: Promise<readonly string[]>
+  runCheck?: RunCheck
   questionDispatchId?: string
   /** The check named this mailbox, so moving the caller's default inbox leaves it waiting. */
   named?: boolean
@@ -62,15 +55,26 @@ export type RuntimeMessageWaiter = {
   abortCleanup: (() => void) | null
 }
 
-type WaitEndedListener = (handle: string, notification?: MessageWake) => void
+type WaitEndedListener = (handle: string, checks?: ReadonlySet<RunCheck>) => void
 
 export class RuntimeMessageWaiters {
   private readonly waitersByHandle = new Map<string, Set<RuntimeMessageWaiter>>()
+  private readonly heldRunChecks = new Map<string, Set<RunCheck>>()
   private readonly questionWaitCounts = new Map<string, number>()
 
   private readonly waitEndedListeners = new Set<WaitEndedListener>()
 
-  /** The last wait ended empty, or a Run notification handed delivery to its checks. */
+  /** Filtered checks sharing a held Run mailbox may wake on separate notifications. */
+  trackRunChecks(handle: string): boolean {
+    if (!this.has(handle)) {
+      return false
+    }
+    if (!this.heldRunChecks.has(handle)) {
+      this.heldRunChecks.set(handle, new Set())
+    }
+    return true
+  }
+
   onWaitEnded(listener: WaitEndedListener): void {
     this.waitEndedListeners.add(listener)
   }
@@ -98,7 +102,7 @@ export class RuntimeMessageWaiters {
   wait(
     handle: string,
     options?: {
-      runCheck?: Promise<readonly string[]>
+      runCheck?: RunCheck
       typeFilter?: string[]
       timeoutMs?: number
       signal?: AbortSignal
@@ -200,7 +204,7 @@ export class RuntimeMessageWaiters {
 
   /** Resolve the waiters one notification selected, sharing a single wake among them. */
   resolveNotified(waiters: readonly RuntimeMessageWaiter[]): void {
-    const wake = new MessageWake(waiters.flatMap((waiter) => waiter.runCheck ?? []))
+    const wake = new MessageWake()
     for (const waiter of waiters) {
       this.resolve(waiter, wake)
     }
@@ -231,17 +235,22 @@ export class RuntimeMessageWaiters {
         this.questionWaitCounts.delete(dispatchId)
       }
     }
+    const { handle, runCheck } = waiter
+    const checks = this.heldRunChecks.get(handle)
+    if (runCheck && typeof result !== 'string') {
+      checks?.add(runCheck)
+    }
     if (waiters.size === 0) {
-      this.waitersByHandle.delete(waiter.handle)
-      if (typeof result === 'string') {
-        const { handle } = waiter
+      this.waitersByHandle.delete(handle)
+      this.heldRunChecks.delete(handle)
+      if (typeof result === 'string' && !checks?.size) {
         for (const listener of this.waitEndedListeners) {
           queueMicrotask(() => listener(handle))
         }
-      } else if (waiter.handle.startsWith('run:')) {
+      } else if (checks) {
         // Detach these holds before a new wait on the same Run can register its own.
         for (const listener of this.waitEndedListeners) {
-          listener(waiter.handle, result)
+          listener(handle, checks)
         }
       }
     }

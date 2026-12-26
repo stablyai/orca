@@ -40,7 +40,10 @@ export function coordinatorMailAtStop(
     return stop.mailTaken
   }
   const mail = readCoordinatorMessages(db, dispatchId)
-  return takenOnWake && mail.some(({ id }) => takenOnWake.has(id))
+  // A second finish while another filter is waiting may already include the earlier take.
+  return mail.length > (stop.mailTaken ?? 0) &&
+    takenOnWake &&
+    mail.some(({ id }) => takenOnWake.has(id))
     ? 'woken'
     : (stop.mailTaken ?? mail.length)
 }

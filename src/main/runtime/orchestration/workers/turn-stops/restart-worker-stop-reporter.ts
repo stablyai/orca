@@ -50,7 +50,7 @@ export class RestartWorkerStopReporter {
     if (this.firstReport === null) {
       // A restoration retried after a failure passes over what it continued and left, again.
       this.host.launch.onRetried((settled) => void this.report(Promise.resolve(settled)))
-      this.host.messageWaiters.onWaitEnded((mailbox, notification) => {
+      this.host.messageWaiters.onWaitEnded((mailbox, checks) => {
         const { reportDeps } = this.host
         const held = [...(reportDeps.redirectedMailWaits?.release(mailbox) ?? [])]
         const reconsider = (takenOnWake?: ReadonlySet<string>) => {
@@ -59,10 +59,10 @@ export class RestartWorkerStopReporter {
             reconsiderRestAfterWait(resting, deps)
           }
         }
-        if (!notification) {
+        if (!checks) {
           reconsider()
-        } else if (held.length) {
-          notification.onRunChecksEnded(reconsider)
+        } else if (held.length && checks.size) {
+          void Promise.all(checks).then((batches) => reconsider(new Set(batches.flat())))
         }
       })
     }
