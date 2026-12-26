@@ -6,6 +6,8 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
+import { getConfiguredBranchPrefix } from '../../../workspaces/creation/worktree-branch-name'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
@@ -25,6 +27,8 @@ import { cleanupCompanionMembersForWorktree } from './project-worktree-companion
 
 type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1] & {
   refreshLocalBaseRefOnWorktreeCreate?: boolean
+  branchPrefix?: string
+  branchPrefixCustom?: string
 }
 
 /** Computes a unique TaskFolder root path under the configured workspace root for a plain-folder project. */
@@ -32,6 +36,7 @@ export async function resolvePlainFolderTaskRootPath(args: {
   repo: Repo
   settings: WorktreePathSettingsInput
   requestedName?: string
+  branchNameOverride?: string
   fallbackId: string
 }): Promise<{ taskRootPath: string; branchName: string }> {
   const pathSettings = getWorktreePathSettings(args.repo, args.settings)
@@ -46,8 +51,22 @@ export async function resolvePlainFolderTaskRootPath(args: {
       )
       .filter(Boolean)
       .join('/') || fallbackName
-  // Why: deriving the folder from the branch means two names that share a branch also share a folder,
-  // so the EEXIST suffix below keeps the branch unique in every Git member too.
+  const username =
+    !args.branchNameOverride && args.settings.branchPrefix === 'git-username'
+      ? (await resolveLocalGitUsername(args.repo)) || null
+      : null
+  const prefix = args.branchNameOverride
+    ? null
+    : getConfiguredBranchPrefix(
+        {
+          branchPrefix: args.settings.branchPrefix ?? 'none',
+          branchPrefixCustom: args.settings.branchPrefixCustom
+        },
+        username
+      )
+  const prefixedBranchName = prefix ? `${prefix}/${baseBranchName}` : baseBranchName
+  // Why: deriving the folder from the unprefixed branch keeps folder names stable and the EEXIST
+  // suffix aligned with the branch suffix in every Git member.
   const baseSegment =
     finishWorktreeNameSegment(
       clampTaskNameSegment(baseBranchName.replaceAll('/', '-').toLowerCase()),
@@ -56,7 +75,7 @@ export async function resolvePlainFolderTaskRootPath(args: {
 
   await fs.mkdir(workspaceRoot, { recursive: true })
   let candidate = path.join(workspaceRoot, baseSegment)
-  let branchName = baseBranchName
+  let branchName = prefixedBranchName
   let suffix = 2
   while (true) {
     try {
@@ -72,7 +91,7 @@ export async function resolvePlainFolderTaskRootPath(args: {
         suffix < 10_000
       ) {
         candidate = path.join(workspaceRoot, `${baseSegment}-${suffix}`)
-        branchName = `${baseBranchName}-${suffix}`
+        branchName = `${prefixedBranchName}-${suffix}`
         suffix += 1
         continue
       }
@@ -87,6 +106,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   repo: Repo
   settings: WorktreePathSettingsInput
   requestedName?: string
+  branchNameOverride?: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
@@ -112,6 +132,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     repo: args.repo,
     settings: args.settings,
     requestedName: args.requestedName,
+    branchNameOverride: args.branchNameOverride,
     fallbackId: args.fallbackId
   })
   return materializePlainFolderTaskFolder({
