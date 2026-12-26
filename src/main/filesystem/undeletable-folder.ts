@@ -54,7 +54,7 @@ async function readDeletableFolder(folder: string): Promise<string[] | null> {
  * The first folder that would stop a recursive delete of `root` partway, such as one a container
  * left owned by another user. POSIX only: Windows deletes depend on open handles, not folder modes.
  */
-export async function findUndeletableFolder(root: string): Promise<string | null> {
+async function findUndeletableFolder(root: string): Promise<string | null> {
   try {
     await lstat(root)
   } catch {
@@ -79,4 +79,18 @@ export async function findUndeletableFolder(root: string): Promise<string | null
     level = children.flatMap((names) => names ?? [])
   }
   return null
+}
+
+/** Git deletes files, `.git` and its worktree entry even when one folder stops it, so refuse first. */
+export async function assertCheckoutDeletable(worktreePath: string): Promise<void> {
+  // Native Windows deletes check open handles instead, and the host cannot read WSL permissions.
+  if (process.platform === 'win32') {
+    return
+  }
+  const folder = await findUndeletableFolder(worktreePath)
+  if (folder) {
+    throw new Error(
+      `Nothing was deleted, because you do not have permission to delete what is in ${folder} (it may be owned by another user, such as a container's). Change its owner or permissions, then delete again.`
+    )
+  }
 }

@@ -37,7 +37,7 @@ import {
 import { hasLinkedWorktreeSubmoduleStore } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { assertGitCanRemoveMarker } from './symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
-import { findUndeletableFolder } from '../../filesystem/undeletable-folder'
+import { assertCheckoutDeletable } from '../../filesystem/undeletable-folder'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import {
   assertNoNestedRegisteredWorktree,
@@ -138,20 +138,6 @@ export async function runRegisteredArchiveHook(args: {
     result,
     allowFailure: args.allowFailure
   })
-}
-
-// Git deletes files, `.git` and its worktree entry even when one folder stops it, so refuse first.
-async function assertCheckoutDeletable(worktreePath: string): Promise<void> {
-  // Native Windows deletes check open handles instead, and the host cannot read WSL permissions.
-  if (process.platform === 'win32') {
-    return
-  }
-  const folder = await findUndeletableFolder(worktreePath)
-  if (folder) {
-    throw new Error(
-      `Nothing was deleted, because you do not have permission to delete what is in ${folder} (it may be owned by another user, such as a container's). Change its owner or permissions, then delete again.`
-    )
-  }
 }
 
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
