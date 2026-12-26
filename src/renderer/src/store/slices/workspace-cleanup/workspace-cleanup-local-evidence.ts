@@ -192,7 +192,7 @@ function hasIdleAgentTitleForPty(
   tab: { id: string; title: string },
   ptyId: string
 ): boolean {
-  const paneTitles = state.runtimePaneTitlesByTabId[tab.id] ?? {}
+  const paneTitles: Record<string, string> = state.runtimePaneTitlesByTabId[tab.id] ?? {}
   const layoutPtyIds = state.terminalLayoutsByTabId?.[tab.id]?.ptyIdsByLeafId ?? {}
   const matchingTitles = Object.entries(layoutPtyIds)
     .filter(([, leafPtyId]) => leafPtyId === ptyId)

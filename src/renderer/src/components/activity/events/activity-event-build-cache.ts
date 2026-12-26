@@ -1,4 +1,4 @@
-import { entryWithRuntimeOrchestration } from '../../sidebar/workspace-card/activity/worktree-agent-row-orchestration'
+import { entryWithRuntimeOrchestration } from '@/store/slices/agent-status/projection/worktree-agent-row-orchestration'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext,
@@ -15,13 +15,15 @@ import type {
 import { buildPaneActivityEvents } from './activity-pane-events'
 import {
   buildActivityTabContext,
-  buildActivityTabHostIndex,
   keepsActivityTabIdentities,
   patchActivityTabIndexes,
   type ActivityTabContext,
-  type ActivityTabHostIndex,
   type TabBucketChange
 } from './activity-event-builder-context'
+import {
+  buildActivityTabHostIndex,
+  type ActivityTabHostIndex
+} from '@/lib/workspace/activity/activity-tab-hosts'
 import type { ActivityOwnerCache } from './activity-event-owner-cache'
 import type {
   CachedActivityEventsResult,

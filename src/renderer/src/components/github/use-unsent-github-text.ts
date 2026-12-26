@@ -1,6 +1,6 @@
 import { useEffect, useId } from 'react'
 import { getEnvironmentRuntimeIdentityKey } from '@/runtime/hosts/observations/provider-runtime-context'
-import { useGitHubWorkItemTarget } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
+import { useGitHubWorkItemTarget } from '@/lib/work-items/github/github-work-item-target-context'
 import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { githubWorkItemTargetKey } from '../../../../shared/github/work-items/work-item-target'
 

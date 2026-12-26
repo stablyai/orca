@@ -1,5 +1,5 @@
 import type { AttachmentInsertion } from '../../composer/editor/native-chat-composer-input'
-import { hasNativeChatPendingAttachment } from '../chips/native-chat-pending-attachment-scopes'
+import { hasNativeChatPendingAttachment } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import { basename } from '@/lib/path'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'

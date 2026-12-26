@@ -60,6 +60,21 @@ function mappedPushBranch(spec: string, branch: string): string | null {
   return target.replace(/^refs\/heads\//, '')
 }
 
+/** Git refuses to push to an upstream that names several branches. */
+function pushesToSeveralUpstreams(
+  config: GitConfigSnapshot,
+  branch: string,
+  toTrackedRemote: boolean
+): boolean {
+  if ((config.get(`branch.${branch}.merge`)?.length ?? 0) < 2) {
+    return false
+  }
+  const pushDefault = config.get('push.default')?.at(-1)?.trim() || 'simple'
+  return pushDefault === 'simple'
+    ? toTrackedRemote
+    : pushDefault === 'upstream' || pushDefault === 'tracking'
+}
+
 export type GitReviewBranchSourceResolver = {
   resolve: (branch: string) => GitReviewBranchSource | Error
   remoteNames: string[]
@@ -190,6 +205,17 @@ export async function createGitReviewBranchSourceResolver(
         ) {
           throw new Error('Review upstream belongs to another remote')
         }
+      }
+      if (
+        trackedRemote &&
+        specs.length === 0 &&
+        pushesToSeveralUpstreams(
+          config,
+          branch,
+          !explicitRemote || explicitRemote === trackedRemoteValue
+        )
+      ) {
+        pushBranchName = null
       }
       const pullNumber = checkedOutPullNumber(config, branch)
       result = {

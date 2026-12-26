@@ -20,7 +20,7 @@ export const LINE_CONTINUATION = /[ \t]\\\r?\n[ \t]*/g
 
 // A whole setup line only. Keep substitutions, redirects and other executable syntax in view.
 const PLAIN_ASSIGNMENT_LINE =
-  /^(?:export[ \t]+)?[A-Za-z_]\w*=(?:[\w./:$@%+~-]*|"[\w./:$@%+~ -]*"|'[^'\r\n]*')[ \t]*\r?\n\s*/
+  /^(?:export[ \t]+)?[A-Za-z_]\w*=(?:[\w./:$@%+~-]*|"[\w./:$@%+~ -]*"|'[^'\r\n]*')[ \t]*(?:\r?\n\s*|$)/
 
 // A comment, or `set` with nothing but plain options, on its way to the real command.
 const SETUP_LINE =

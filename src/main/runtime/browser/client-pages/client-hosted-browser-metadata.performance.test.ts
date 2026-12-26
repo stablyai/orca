@@ -14,16 +14,16 @@ class DashboardRuntime extends OrcaRuntimeService {
     terminalLayoutsByTabId: {}
   }
 
-  override getWorkspaceSessionForWorktree() {
-    return this.session
+  constructor() {
+    super()
+    this.parts.sessions.getWorkspaceSessionForWorktree = () => this.session
+    this.parts.sessions.setWorkspaceSessionForWorktree = (list, session) => {
+      this.session = session
+      this.writes.push(list)
+    }
   }
 
-  override setWorkspaceSessionForWorktree(list: string, session: WorkspaceSessionState) {
-    this.session = session
-    this.writes.push(list)
-  }
-
-  protected readonly stopCollecting = this.sessionTabsPublication.onPublished((lists) =>
+  protected readonly stopCollecting = this.parts.tabs.sessionTabsPublication.onPublished((lists) =>
     this.notices.push(...lists)
   )
 
@@ -32,7 +32,7 @@ class DashboardRuntime extends OrcaRuntimeService {
   }
 
   queueStatus() {
-    this.sessionTabsPublication.schedule('dashboards')
+    this.parts.tabs.sessionTabsPublication.schedule('dashboards')
   }
 }
 
@@ -136,7 +136,7 @@ it('recovers a transient row publication failure without another guest update', 
   vi.useFakeTimers()
   try {
     const { runtime, pages } = dashboards()
-    vi.spyOn(runtime, 'notifyMobileSessionTabsChanged').mockImplementationOnce(() => {
+    vi.spyOn(runtime.parts.tabs, 'notifyMobileSessionTabsChanged').mockImplementationOnce(() => {
       throw new Error('transient failure')
     })
     runtime.notifyBrowserPageList(pages.getPage('a')!, 'metadata')

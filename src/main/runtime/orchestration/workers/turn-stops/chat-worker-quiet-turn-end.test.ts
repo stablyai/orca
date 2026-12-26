@@ -19,6 +19,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
+import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import { ChatWorkerModelWait } from './chat-worker-model-wait'
 import { reportChatWorkerProviderDeath } from './chat-worker-provider-death'
 import { chatWorkerTurnStopReporter, observeChatWorkerWorking } from './chat-worker-turn-stops'
@@ -90,11 +91,35 @@ async function startWorker() {
   )
   const deps = { getDb: () => db, notify: () => {}, isWaitingForMail: () => false }
   const clock = createClock()
-  const watch = new ChatWorkerModelWait(deps, undefined, clock.schedule, clock.now)
+  // A watch reads the running turn when it starts; only then can it tell how that turn ended.
+  let watchReading = false
+  const journal: ChatModelWaitJournal = {
+    observe: (sessionId, onItems, onSeed) => {
+      watchReading = true
+      const release = hostJournal.observe(sessionId, onItems, (state) => {
+        onSeed(state)
+        watchReading = false
+      })
+      return () => {
+        watchReading = false
+        release()
+      }
+    }
+  }
+  const watch = new ChatWorkerModelWait(deps, journal, clock.schedule, clock.now)
   disposals.push(() => watch.dispose())
   let status: string | null = null
+  let turnRuns: boolean | undefined
   const rig: QueuedMessageTestRig = await createQueuedMessageTestRig({
     sessionId: SESSION,
+    beforeAttach: (host) =>
+      void host.subscribeTurnCompletions({
+        id: 'observed-turns',
+        emit: () => {},
+        onObserved: (_sessionId, running) => {
+          turnRuns = running
+        }
+      }),
     hostDeps: {
       onSessionStatusChanged: (summary) => {
         if (summary.status === status) {
@@ -143,15 +168,25 @@ async function startWorker() {
   })
   disposals.push(() => lane.dispose())
 
+  let watchReadHeld = false
   const settle = async () => {
     lane.flush()
     await sink.written?.()
-    // Reads queue behind the status derived from that write.
-    await rig.host.history({ sessionId: SESSION, direction: 'tail' })
-    await new Promise<void>((resolve) => setImmediate(resolve))
+    // The chat's status and the watch each read the journal some time after the write.
+    await eventually(async () => {
+      const work = await rig.host.currentWork(SESSION)
+      expect(turnRuns).toBe(work?.working())
+      expect(watchReading).toBe(watchReadHeld)
+    })
   }
+  // The first status a chat is seen in is its baseline: a turn that ended before it is never reported.
+  await settle()
   return {
+    journal: sessions.get(SESSION)!.journal,
     chatStatus: () => status,
+    holdWatchRead: (held: boolean) => {
+      watchReadHeld = held
+    },
     say: async (text: string, messageId: string) => {
       const update = {
         sessionUpdate: 'agent_message_chunk',
@@ -270,4 +305,38 @@ it('reports only the exit when the provider dies after an inferred end', async (
   expect(exited).toHaveLength(1)
   await worker.advance(30 * MINUTE)
   expect(worker.mail()).toEqual(exited)
+})
+
+it('keeps a silent turn end inferred when the initial running-turn lookup finishes or fails after the end', async () => {
+  for (const fail of [false, true]) {
+    const worker = await startWorker()
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const readRunningTurn = worker.journal.reads.runningTurn.bind(worker.journal.reads)
+    vi.spyOn(worker.journal.reads, 'runningTurn').mockImplementationOnce(async (options) => {
+      started.resolve()
+      const running = await readRunningTurn(options)
+      await release.promise
+      if (fail) {
+        throw new Error('reader start failed')
+      }
+      return running
+    })
+
+    worker.holdWatchRead(true)
+    await worker.say('Checking the result.', 'msg_1')
+    await started.promise
+    await worker.advance(20 * SECOND)
+    expect(worker.chatStatus()).toBe('idle')
+    expect(worker.mail()).toEqual([])
+
+    worker.holdWatchRead(false)
+    release.resolve()
+    await worker.advance(8 * MINUTE)
+    expect(worker.mail()).toEqual([])
+    await worker.advance(3 * MINUTE)
+    expect(worker.mail()).toEqual(['Worker has made no progress'])
+    await worker.advance(180 * MINUTE)
+    expect(worker.mail()).toEqual(['Worker has made no progress'])
+  }
 })

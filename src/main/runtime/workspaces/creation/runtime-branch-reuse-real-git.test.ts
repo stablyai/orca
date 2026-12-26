@@ -11,15 +11,21 @@ import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/g
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
+import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
+import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   exactNameLateCollision,
   isRefusedWorktreeAdd
 } from '../../../workspaces/creation/worktree-create-exact-name'
+import { createWorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 import { WorktreeCreate } from '../../../../shared/rpc-contract/workspaces/worktree-create-params'
 import { buildManagedWorktreeCreateArgs } from '../../rpc/methods/workspaces/worktree-create-args'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
+import { resolveRuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
+import { createRuntimeLocalManagedWorktree } from './runtime-local-worktree-create'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
 
 const roots: string[] = []
@@ -204,6 +210,114 @@ describe('explicit branch reuse with real Git', () => {
   })
 })
 
+describe('missing base with real Git', () => {
+  const resolveBase = (
+    repo: Parameters<typeof fetchMissingCreateBase>[0],
+    baseBranch: string,
+    fetches: RuntimeRemoteFetchController
+  ) =>
+    resolveRuntimeLocalWorktreeCreateBase({
+      repoPath: repo.path,
+      baseBranch,
+      localWorktreeGitOptions: {},
+      allowLocalBaseFallback: false,
+      resolveRemoteTrackingBase: fetches.resolveRemoteTrackingBase.bind(fetches),
+      hasRemoteTrackingRef: fetches.hasRemoteTrackingRef.bind(fetches),
+      refreshRemoteTrackingBase: fetches.getOrStartRemoteTrackingBaseRefresh.bind(fetches),
+      fetchMissingBase: (base, options) => fetchMissingCreateBase(repo, base, fetches, options),
+      timing: createWorktreeCreateTimingRecorder()
+    })
+
+  it('takes a base from the recorded remote only when origin has no branch or tag of that name', async () => {
+    const { root, repoPath } = await fixture()
+    const upstream = join(root, 'upstream')
+    await git(root, 'clone', '--quiet', repoPath, upstream)
+    for (const tag of ['v2', 'v3', 'v4', 'v5']) {
+      await git(upstream, 'tag', tag)
+    }
+    await git(upstream, 'branch', 'v5')
+    await git(repoPath, 'branch', 'v2')
+    const clone = join(root, 'clone')
+    await git(root, 'clone', '--quiet', '--single-branch', '--branch', 'main', repoPath, clone)
+    await git(clone, 'remote', 'add', 'upstream', upstream)
+    await git(repoPath, 'checkout', '--quiet', '--detach')
+    await git(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'origin release')
+    await git(repoPath, 'tag', 'v3')
+    const repo = {
+      path: clone,
+      gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: upstream }
+    }
+    const fetches = new RuntimeRemoteFetchController()
+    const base = await resolveBase(repo, 'v2', fetches)
+    expect(base.baseBranch).toBe('origin/v2')
+    for (const originTag of ['v3', 'refs/tags/v3', 'v3^0']) {
+      await fetchMissingCreateBase(repo, originTag, fetches)
+    }
+    await fetchMissingCreateBase(repo, 'v5', fetches)
+    expect(await git(clone, 'tag', '--list')).toBe('')
+    await fetchMissingCreateBase(repo, 'v4', fetches)
+    expect(await git(clone, 'tag', '--list')).toBe('v4')
+  })
+
+  it.each([[[]], [['--single-branch', '--branch', 'main']]])(
+    'prefers a branch over a tag of that name when the only remote is not origin (clone %j)',
+    async (cloneArgs) => {
+      const { root, repoPath } = await fixture()
+      const clone = join(root, 'clone')
+      await git(repoPath, 'branch', 'v2')
+      await git(root, 'clone', '--quiet', '-o', 'upstream', ...cloneArgs, repoPath, clone)
+      await git(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'release')
+      await git(repoPath, 'tag', 'v2')
+      await git(repoPath, 'tag', 'only-tag')
+      const repo = {
+        path: clone,
+        gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: repoPath }
+      }
+      const fetches = new RuntimeRemoteFetchController()
+      expect((await resolveBase(repo, 'v2', fetches)).baseBranch).toBe('upstream/v2')
+      expect(await git(clone, 'tag', '--list')).toBe('')
+      expect((await resolveBase(repo, 'only-tag', fetches)).baseBranch).toBe('only-tag')
+      expect(await git(clone, 'tag', '--list')).toBe('only-tag')
+    }
+  )
+})
+
+describe('saved base with real Git', () => {
+  async function cloneWithReleaseBranch() {
+    const { root, repoPath } = await fixture()
+    await git(repoPath, 'checkout', '--quiet', '-b', 'release/1.0')
+    await git(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'release')
+    const releaseTip = await git(repoPath, 'rev-parse', 'HEAD')
+    await git(repoPath, 'checkout', '--quiet', 'main')
+    const clone = join(root, 'clone')
+    await git(root, 'clone', '--quiet', repoPath, clone)
+    return { repoPath, clone, releaseTip }
+  }
+
+  const chooseReleaseBase = (clone: string) =>
+    resolveLocalWorktreeCreateBase({
+      repoPath: clone,
+      repoWorktreeBaseRef: 'release/1.0',
+      resolveDefaultBaseRef: async () => 'origin/main',
+      gitOptions: {},
+      probes: new RuntimeRemoteFetchController()
+    })
+
+  it('starts from the remote branch of a saved name that has no local branch', async () => {
+    const { clone, releaseTip } = await cloneWithReleaseBranch()
+    const chosen = await chooseReleaseBase(clone)
+    expect(await git(clone, 'rev-parse', `${chosen?.baseBranch}`)).toBe(releaseTip)
+  })
+
+  it('starts from the default when the saved branch was deleted on the remote', async () => {
+    const { repoPath, clone, releaseTip } = await cloneWithReleaseBranch()
+    await git(repoPath, 'branch', '--quiet', '-D', 'release/1.0')
+    const chosen = await chooseReleaseBase(clone)
+    expect(await git(clone, 'rev-parse', 'refs/remotes/origin/release/1.0')).toBe(releaseTip)
+    expect(chosen?.baseBranch).toBe('origin/main')
+  })
+})
+
 describe('exact-name create with real Git', () => {
   const exact = (name: string) => ({
     name,
@@ -273,6 +387,60 @@ describe('refused worktree add with real Git', () => {
     const own = join(f.root, 'own')
     expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, own, 'hooked'))).toBe(false)
     await expect(runtimePathExists(own)).resolves.toBe(true)
+  })
+
+  it.each([
+    ['only fails', 'exit 1', false, 0],
+    ['commits before it fails', 'git commit --quiet --allow-empty -m hook && exit 1', false, 1],
+    ['sounds like a refused add of an existing branch', 'git branch main || exit 1', true, 1]
+  ])('reports what is left by a hook that %s', async (_case, body, reuse, branchesLeft) => {
+    const f = await fixture()
+    if (reuse) {
+      await git(f.repoPath, 'branch', 'hooked')
+    }
+    const hooks = join(f.root, 'hooks')
+    await mkdir(hooks)
+    await writeFile(join(hooks, 'post-checkout'), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+    await git(f.repoPath, 'config', 'core.hooksPath', hooks)
+    const fetches = new RuntimeRemoteFetchController()
+    const left: string[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a create that fails in its git add reads only the settings.
+    const store = {
+      getSettings: () => ({
+        workspaceDir: f.workspaceRoot,
+        nestWorkspaces: false,
+        branchPrefix: 'none'
+      })
+    } as unknown as RuntimeStore
+
+    await expect(
+      createRuntimeLocalManagedWorktree({
+        request: {
+          repoSelector: 'repo',
+          name: 'hooked',
+          baseBranch: 'main',
+          ...(reuse ? { branchNameOverride: 'hooked', branchIntent: 'open-existing-v2' } : {}),
+          onUnregisteredCheckoutLeft: () => left.push('checkout'),
+          onUnregisteredBranchLeft: () => left.push('branch')
+        },
+        repo: { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+        store,
+        createdWithAgent: undefined,
+        resolveRemoteTrackingBase: fetches.resolveRemoteTrackingBase.bind(fetches),
+        hasRemoteTrackingRef: fetches.hasRemoteTrackingRef.bind(fetches),
+        getOrStartRemoteTrackingBaseRefresh:
+          fetches.getOrStartRemoteTrackingBaseRefresh.bind(fetches),
+        fetchMissingBase: async () => undefined,
+        onWorktreeMetadataPersisted: () => expect.unreachable('the create should fail'),
+        rearm: { fire: () => {} },
+        timing: createWorktreeCreateTimingRecorder()
+      })
+    ).rejects.toThrow('Preparing worktree')
+
+    const branches = await git(f.repoPath, 'branch', '--list', 'hooked')
+    expect(branches ? 1 : 0).toBe(branchesLeft)
+    await expect(runtimePathExists(join(f.workspaceRoot, 'hooked'))).resolves.toBe(reuse)
+    expect(left).toEqual(branchesLeft ? ['branch'] : [])
   })
 })
 

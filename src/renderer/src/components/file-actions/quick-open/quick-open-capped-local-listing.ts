@@ -9,22 +9,35 @@ import {
 } from '@/runtime/files/search/runtime-file-search-client'
 
 /** Last capped local listing; name filters re-list such workspaces on the host. */
-export type CappedLocalListing = { key: string; hostFilterFailed: boolean }
+export type CappedLocalListing = {
+  scope: string
+  /** The listing whose host filter failed; a Refresh starts a new listing, so it retries. */
+  failedListingKey: string | null
+}
 
 export function nextCappedLocalListing(
   current: CappedLocalListing | null,
-  key: string,
+  scope: string,
   truncated: boolean
 ): CappedLocalListing | null {
   // Why: a failed host filter stays failed so re-listing the same workspace does not retry it.
   return truncated
-    ? { key, hostFilterFailed: current?.key === key && current.hostFilterFailed }
+    ? {
+        scope,
+        failedListingKey: current?.scope === scope ? current.failedListingKey : null
+      }
     : null
 }
 
 /** The Explorer name filter the host applies instead; empty once the host failed to. */
-export function cappedNameFilter(listing: CappedLocalListing | null, query = ''): string {
-  return listing && !listing.hostFilterFailed ? splitFileNameFilterTokens(query).join(' ') : ''
+export function cappedNameFilter(
+  listing: CappedLocalListing | null,
+  listingKey: string,
+  query = ''
+): string {
+  return listing && listing.failedListingKey !== listingKey
+    ? splitFileNameFilterTokens(query).join(' ')
+    : ''
 }
 
 export type CappedListingHostSearch = {

@@ -185,9 +185,14 @@ export function prepareSshProjectRemoval(
             break
           }
           try {
-            await runtime.removeWorktreeMetadataAndHistory(store, id, hostId, {
-              snapshotPruneBatchId: batch.batchId
-            })
+            await runtime.parts.workspaceRemoval.removeWorktreeMetadataAndHistory(
+              store,
+              id,
+              hostId,
+              {
+                snapshotPruneBatchId: batch.batchId
+              }
+            )
             selected.delete(id)
           } catch (error) {
             recordFailure(error)

@@ -35,7 +35,7 @@ const host = vi.hoisted(() => ({
   },
   serialize: (_sessionId: string, work: () => Promise<boolean>) => work(),
   hasSession: () => false,
-  isSessionTabVisible: () => false,
+  tabs: { isSessionTabVisible: () => false },
   mutations: { removeStatus: vi.fn() }
 }))
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({

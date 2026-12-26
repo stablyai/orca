@@ -9,7 +9,7 @@ import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import { clearNativeChatComposerDraftsForTests } from '@/components/native-chat/drafts/native-chat-draft-reset'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import {
   resolveAgentPaneAuthorityKey,
   retireAgentPaneAuthorityAliases

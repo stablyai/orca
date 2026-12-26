@@ -1,4 +1,4 @@
-import { nativeChatComposerDestination } from '../composer/focus/native-chat-composer-destination'
+import { nativeChatComposerDestination } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import { useCallback, useEffect, type RefObject } from 'react'
 
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
@@ -7,7 +7,7 @@ import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { pasteTextIntoTextControl } from '@/lib/text-input/paste/text-control-paste'
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '@/lib/text-input/paste/text-control-paste-model'
-import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { pasteNativeChatPlainTextOnMacChord } from './native-chat-plain-text-paste-chord'
 
 type NativeChatPasteBridgeRefs = {

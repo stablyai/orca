@@ -8,7 +8,7 @@ import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatStructuredComposerSend } from './use-native-chat-structured-composer-send'
-import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import { nativeChatImagesHoldSend } from '../../attachments/chips/native-chat-image-reattach'
 import {
   clearNativeChatComposerDraftIfUnchanged,

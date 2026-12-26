@@ -119,7 +119,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const declared = getOptionalStringFlag(flags, 'from')
     const from = isBackgroundWakeSender(declared)
       ? declared
-      : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+      : await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const sendParams = {
       from,
       to,

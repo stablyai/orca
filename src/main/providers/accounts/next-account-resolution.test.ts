@@ -14,7 +14,7 @@ import {
   activeCooldownKeys,
   clearFallbackCooldownsAfterReadings
 } from '../../../shared/settings/account-fallback-cooldowns'
-import { selectNextHostAccount } from './next-account-resolution'
+import { resolveNextHostAccount, selectNextHostAccount } from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -311,6 +311,29 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
         })
       )
       await expect(pick()).resolves.toBeUndefined()
+    }
+  )
+})
+
+it('renews the shared System default mark for a covered login', async () => {
+  await withClaudeAccounts(
+    ['covered', 'next'],
+    ['covered', 'next'],
+    async ({ systemHome, settings }) => {
+      const renewedPick = resolveNextHostAccount({
+        provider: 'claude',
+        settings,
+        observations: indexAccountUsageObservations(sessionReading(null, 12, 4), []),
+        cooldowns: { 'v1:s:c.5h': NOW + HOUR, 'v1:m:next:c.5h': NOW + HOUR },
+        launchEnv: {},
+        activeAccount: { id: 'next', home: join(systemHome, '..', 'next') },
+        affectedChats: [],
+        skipHistoryCheck: true,
+        recordsRenewed: true,
+        now: NOW
+      })
+      const covered = { candidate: { id: 'covered' }, renewed: ['v1:s:c.5h'] }
+      await expect(renewedPick).resolves.toMatchObject(covered)
     }
   )
 })

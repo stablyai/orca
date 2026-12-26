@@ -14,7 +14,7 @@ import * as ComposerInput from '../../composer/editor/native-chat-composer-input
 import { isNativeChatStagedUploadPath } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import * as Staged from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
-import type { NativeChatComposerImageAttachment } from '../chips/native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import type { StructuredAgentSessionUploadFailureReason } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 export { NativeChatComposerHostOfflineContext }
 type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>

@@ -333,3 +333,11 @@ export function isNoUpstreamError(error: unknown): boolean {
   const message = error.message
   return FATAL_PREFIX_PATTERN.test(message) && NO_UPSTREAM_PHRASE_PATTERN.test(message)
 }
+
+/** The branch has an upstream, but no fetch rule of this clone covers it. */
+export function isUnmappedUpstreamError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /(^|\n)fatal: upstream branch .* not stored as a remote-tracking branch/i.test(error.message)
+  )
+}

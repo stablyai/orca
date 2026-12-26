@@ -27,7 +27,8 @@ export async function copyGitCheckpointRefIfUnchanged(
   target: CheckpointGitTarget,
   fromCheckpointRef: string,
   toCheckpointRef: string,
-  includeSubmodules = true
+  includeSubmodules = true,
+  onDiffersFromHead?: () => void
 ): Promise<boolean> {
   if (checkpointWslDistro(target.cwd, target.wslDistro)) {
     return false
@@ -76,7 +77,8 @@ export async function copyGitCheckpointRefIfUnchanged(
     topLevel,
     prefix,
     head,
-    tree
+    tree,
+    onDiffersFromHead
   })
   if (!unchanged) {
     return false

@@ -1,4 +1,4 @@
-import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+import { moveNativeChatPaneDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import { load } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   forgetPaneDraftMove,

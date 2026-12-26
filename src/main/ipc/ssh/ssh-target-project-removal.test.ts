@@ -77,9 +77,10 @@ it.each(['failed child', 'refused project', 're-added project'])(
     if (refused) {
       await withProjectWorktreeCreate(repo, () => removal.remove())
     } else {
-      vi.spyOn(runtime, 'removeWorktreeMetadataAndHistory').mockRejectedValueOnce(
-        new Error('unavailable')
-      )
+      vi.spyOn(
+        runtime.parts.workspaceRemoval,
+        'removeWorktreeMetadataAndHistory'
+      ).mockRejectedValueOnce(new Error('unavailable'))
       await expect(removal.remove()).rejects.toThrow()
     }
     await closeTestStores()

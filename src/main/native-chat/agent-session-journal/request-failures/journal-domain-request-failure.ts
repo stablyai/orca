@@ -91,12 +91,20 @@ export class JournalDomainRequestFailure {
         submission.dispatchState === 'rejected' &&
         classifyDispatchRejection(submission).verdict === 'failure'
       const linked = failed && submission.answeredInTurn?.turnItemId
+      const task = item.body.kind === 'message' ? item.body.from?.orchestration : undefined
+      const undelivered =
+        failed &&
+        task?.message === 'task' &&
+        submission.handoverRecorded &&
+        submission.handedOverAt === undefined &&
+        !submission.answeredInTurn
       return {
         kind,
         id: item.itemId,
         fence,
         clientMessageId: id,
         mark: failed ? 'failure' : submission.dispatchState,
+        ...(undelivered ? { undeliveredTaskDispatchId: task.dispatchId } : {}),
         ...(linked
           ? {
               linkedTurnItemId: this.canonical(linked),

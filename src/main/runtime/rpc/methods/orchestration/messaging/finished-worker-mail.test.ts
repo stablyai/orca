@@ -12,7 +12,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
 
   function setupFinishedThenOpen() {
     const { db, runtime, ctx } = harness.setup()
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     const send = (taskId: string, dispatchId: string, outcome: string) =>
       harness.call(
         'orchestration.send',
@@ -56,9 +56,9 @@ describe('worker_done from a worker given a newer Dispatch', () => {
     { retry: 'stalled before an older attempt reported failure', corrects: true }
   ])('late success of a stalled Dispatch whose retry $retry', async ({ retry, corrects }) => {
     const { db, runtime, ctx } = harness.setup()
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     const workerPaneKey = 'tab_w1:11111111-1111-1111-8111-111111111111'
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === WORKER ? workerPaneKey : harness.coordinatorPaneKey
     )
     const parent = db.tasks.createTask({ spec: 'parent' })

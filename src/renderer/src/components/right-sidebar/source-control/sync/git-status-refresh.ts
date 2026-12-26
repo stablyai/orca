@@ -1,4 +1,5 @@
 import { getRuntimeGitStatusNotingWslRefusal } from './wsl-status-refusals'
+import { settleCommitNotice, settleRemoteActionNotice } from './settle-worktree-notices'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { getBranchLineTotalMergeBase } from './branch-line-total-request-gate'
 import {
@@ -45,6 +46,8 @@ export type GitStatusRefreshDeps = {
 
 async function fetchAndApplyAutomaticUpstreamStatus({
   target,
+  ownerHostId,
+  status,
   worktreeId,
   worktreePath,
   connectionId,
@@ -56,6 +59,9 @@ async function fetchAndApplyAutomaticUpstreamStatus({
 }: {
   /** The worktree owner's transport. */
   target: RuntimeClientTarget
+  ownerHostId: ExecutionHostId | null
+  /** The answer these counts complete. */
+  status: GitStatusResult
   worktreeId: string
   worktreePath: string
   connectionId?: string
@@ -92,6 +98,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     return null
   }
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
+  settleRemoteActionNotice(worktreeId, ownerHostId, status, upstreamStatus)
   return upstreamStatus
 }
 
@@ -153,6 +160,7 @@ export async function refreshGitStatusForWorktree({
       },
       ownerHostId
     )
+    settleCommitNotice({ target, worktreeId, worktreePath, connectionId }, ownerHostId, status)
     request?.onStatusAccepted?.(status)
     if (
       status.upstreamStatus &&
@@ -160,6 +168,7 @@ export async function refreshGitStatusForWorktree({
     ) {
       if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
         deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
+        settleRemoteActionNotice(worktreeId, ownerHostId, status, status.upstreamStatus)
       }
       return
     }
@@ -179,6 +188,8 @@ export async function refreshGitStatusForWorktree({
       }
       const upstreamStatus = await fetchAndApplyAutomaticUpstreamStatus({
         target,
+        ownerHostId,
+        status,
         worktreeId,
         worktreePath,
         connectionId,
@@ -206,6 +217,8 @@ export async function refreshGitStatusForWorktree({
     }
     await fetchAndApplyAutomaticUpstreamStatus({
       target,
+      ownerHostId,
+      status,
       worktreeId,
       worktreePath,
       connectionId,
@@ -273,11 +286,13 @@ export async function refreshGitStatusForWorktreeStrict({
     },
     ownerHostId
   )
+  settleCommitNotice({ target, worktreeId, worktreePath, connectionId }, ownerHostId, status)
   if (
     status.upstreamStatus &&
     !needsUpstreamStatusFollowUp(status.upstreamStatus, pushTarget, 'exact')
   ) {
     deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
+    settleRemoteActionNotice(worktreeId, ownerHostId, status, status.upstreamStatus)
     return { status, upstreamStatus: status.upstreamStatus }
   }
   const upstreamStatus = await getRuntimeGitUpstreamStatus(
@@ -285,5 +300,6 @@ export async function refreshGitStatusForWorktreeStrict({
     pushTarget
   )
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
+  settleRemoteActionNotice(worktreeId, ownerHostId, status, upstreamStatus)
   return { status, upstreamStatus }
 }

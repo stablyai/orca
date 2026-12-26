@@ -11,6 +11,7 @@ import {
 } from '../workspace-sessions/workspace-session-write-listeners'
 import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
+import { isWorkspaceSessionDomain } from '../../workspace-session-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   invalidateLocalTaskFolderRootsIndex,
@@ -210,7 +211,13 @@ export class WriteSchedulingOperations {
       written?.refs
     )
     runtime.listeners.stateWritten(dirtyDomains, options)
-    runtime.automationList.forget()
+    if (
+      dirtyDomains === undefined ||
+      dirtyDomains.length === 0 ||
+      !dirtyDomains.every(isWorkspaceSessionDomain)
+    ) {
+      runtime.automationList.forget()
+    }
     // A run list replaced outside the run-patch path saves as a whole row; older pending patches are stale.
     if (
       (dirtyDomains === undefined || dirtyDomains.includes('automationRuns')) &&

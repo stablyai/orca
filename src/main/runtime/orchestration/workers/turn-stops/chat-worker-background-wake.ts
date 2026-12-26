@@ -30,6 +30,11 @@ export function heldTurnFinished(row: AgentStatusIpcPayload | null, since: numbe
   )
 }
 
+/** No newer turn seen: no status row yet, or the saved row of the turn `since` ended. */
+export function chatStillRestsSince(row: AgentStatusIpcPayload | null, since: number): boolean {
+  return !row || (row.structuredHost !== undefined && heldTurnFinished(row, since))
+}
+
 /** Its background tasks ended while the chat sat idle: wake that worker's own chat through its
  *  Dispatch mailbox, once per wait, instead of leaving it for the coordinator to relay. */
 export function wakeChatWorkerAfterBackgroundExit(

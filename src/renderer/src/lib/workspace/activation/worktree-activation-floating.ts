@@ -8,7 +8,7 @@ export function openFloatingWorkspace(
   state: ReturnType<typeof useAppStore.getState>
 ): WorkspaceActivationOutcome {
   if (revealFloatingWorkspacePanel(state)) {
-    signalWorkspaceActivation()
+    signalWorkspaceActivation(null)
   }
   return { opened: { primaryTabId: null } }
 }

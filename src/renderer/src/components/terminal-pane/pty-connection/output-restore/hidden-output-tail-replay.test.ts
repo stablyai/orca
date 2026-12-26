@@ -70,7 +70,7 @@ function createRevealedPane({ painted = true } = {}) {
     unregisterModelRestoreNeeded: null,
     hiddenRendererStateDirty: false,
     hiddenStartupRendererQueryPending: '',
-    deferredReattachLiveData: null,
+    reattachDeferral: { active: false },
     pendingReplayData: null,
     isHiddenDeliveryGateManagedPty: () => true,
     canUseHiddenOutputSnapshot: () => true,

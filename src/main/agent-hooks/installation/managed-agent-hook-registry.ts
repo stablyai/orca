@@ -8,6 +8,7 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { ampHookService } from '../../amp/hook-service'
@@ -36,7 +37,7 @@ export type ManagedAgentHookInstallOptions = {
   /** Re-checked by installers that await before writing, so a mid-install disable wins. */
   shouldContinue?: () => boolean
   /** The agents' launch settings, for an agent whose Arguments pick where it runs. */
-  launchSettings?: AgentLaunchProfileSettings
+  launchSettings?: AgentLaunchProfileSettings & Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 }
 export type ManagedAgentHookInstaller = readonly [
   HookInstallAgent,

@@ -39,7 +39,10 @@ export function localDaemons(provider: IPtyProvider): LocalDaemons | null {
   if (provider instanceof DaemonPtyAdapter) {
     return { current: provider, legacy: [] }
   }
-  if (provider instanceof DaemonPtyRouter || provider instanceof DegradedDaemonPtyProvider) {
+  if (
+    provider instanceof DaemonPtyRouter ||
+    (provider instanceof DegradedDaemonPtyProvider && !provider.isCurrentUnavailable)
+  ) {
     return { current: provider.getCurrentAdapter(), legacy: provider.getLegacyAdapters() }
   }
   return null

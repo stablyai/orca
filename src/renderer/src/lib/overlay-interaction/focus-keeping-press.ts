@@ -27,10 +27,30 @@ export const keepPaneFocusPressProps = {
   }
 }
 
+const FOCUS_OWNER_SELECTOR = 'button, input, textarea, select, a[href], [tabindex]'
+
+/** `keepPaneFocusPressProps` for a surface's empty space: controls inside it take focus as usual. */
+export const keepPaneFocusBackgroundPressProps = {
+  [KEEPS_FOCUS_ATTRIBUTE]: 'background',
+  onMouseDown: (event: MouseEvent) => {
+    if (isFocusKeepingPress(event.target)) {
+      keepPaneFocusPressProps.onMouseDown(event)
+    }
+  }
+}
+
+function isInFocusKeeper(target: Element): boolean {
+  const keeper = target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`)
+  if (keeper?.getAttribute(KEEPS_FOCUS_ATTRIBUTE) !== 'background') {
+    return keeper !== null
+  }
+  return target.closest(FOCUS_OWNER_SELECTOR)?.contains(keeper) !== false
+}
+
 export function isFocusKeepingPress(target: EventTarget | null, button?: number): boolean {
   return (
     target instanceof Element &&
-    (target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`) !== null ||
+    (isInFocusKeeper(target) ||
       (button === 1 && target.closest('[data-closes-on-middle-click="true"]') !== null))
   )
 }

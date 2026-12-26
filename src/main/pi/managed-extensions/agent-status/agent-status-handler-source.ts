@@ -29,7 +29,10 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
           "  onStatus('session_start', (event, ctx) => {",
           '    updateSessionMetadata(ctx)',
           ...statusOnly('    updateRuntimeOmpSessionMetadata(ctx)'),
-          ...piOnly(...statusOnly('    piUiPromptDepth = 0'), '    captureNativeChatUi(ctx)'),
+          ...piOnly(
+            ...statusOnly('    piUiPromptDepth = 0', '    watchComposerDraft(ctx)'),
+            '    captureNativeChatUi(ctx)'
+          ),
           ...statusOnly('    syncHeldTurnRepostCheck()'),
           '    // Reload replaces registration without ending the turn; preserve status and unread state.',
           "    if (event.reason === 'reload') return",
@@ -39,7 +42,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
             "    post('session_start', isOmpRuntime() ? ompUnwrittenSessionFields(lifecycleState) : {})"
           ),
           ...piOnly(
-            ...statusOnly('    replyFinishedAt = undefined'),
+            ...statusOnly('    clearReplyFinish()'),
             '    restoreParkedSubagents()',
             // session_start reports idle; restore busy status while children still own the run.
             ...statusOnly("    if (lifecycleState.waiting) post('agent_start')")
@@ -194,7 +197,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
     '    lifecycleState.runGeneration += 1',
     // Turn start proves no input-holding modal remains; recover missing dialog-close events.
     ...(kind === 'pi'
-      ? ['    piUiPromptDepth = 0', '    piTurnInFlight = true', '    replyFinishedAt = undefined']
+      ? ['    piUiPromptDepth = 0', '    piTurnInFlight = true', '    clearReplyFinish()']
       : []),
     "    post('agent_start')",
     '  })',

@@ -33,20 +33,20 @@ describe('restart-reissued worker handle across finished and federated Dispatche
 
   function setupRuntime(): void {
     ;({ db, runtime, ctx } = harness.setup())
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_coord' ? coordinatorPaneKey : handle === REMINTED_HANDLE ? WORKER_PANE : null
     )
-    vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalProcessIncarnation).mockImplementation((handle) =>
       handle === REMINTED_HANDLE ? paneIncarnation : null
     )
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
       paneKey === WORKER_PANE ? REMINTED_HANDLE : null
     )
-    vi.spyOn(runtime, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
+    vi.spyOn(runtime.parts.records, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
       (incarnation, hostScope) =>
         incarnation === paneIncarnation && hostScope === HOST_SCOPE ? REMINTED_HANDLE : null
     )
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     vi.spyOn(runtime, 'waitForMessage').mockResolvedValue('timed_out')
   }
 

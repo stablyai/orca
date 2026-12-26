@@ -39,7 +39,7 @@ import {
 import { openBotAutomation } from './bot-automation-open'
 import { botAutomationWhen } from './bot-automation-when'
 import { botErrorMessage } from '../core/bot-presentation'
-import { openBotSettings } from '../panel/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { ranText, upcomingAt } from './bot-upcoming-copy'
 import { waitRowDetail } from './bot-wait-copy'
 import {

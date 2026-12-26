@@ -8,7 +8,7 @@ import {
   buildBackgroundTaskGroupsFromViews,
   type BackgroundTaskGroup
 } from '../../../../../../shared/agent-status/presentation/background-tasks/background-task-roster'
-import { sayBackgroundTaskTranslated as say } from './background-task-words-text'
+import { sayBackgroundTaskTranslated as say } from '@/lib/agent-status/presentation/background-task-words-text'
 
 function buildBackgroundTaskGroups(
   tasks: readonly AgentSessionBackgroundTask[],

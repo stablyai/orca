@@ -1,6 +1,6 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
-import { CLI_BOOLEAN_FLAGS, findCliCommandIndex } from '../../shared/cli/cli-argument-boundary'
+import { CLI_BOOLEAN_FLAGS, findCliCommandIndex } from '#shared/cli/cli-argument-boundary'
 
 /** A `plugin …` command's args without `names`, by parseArgs' value rule; the command is never a value. */
 export function withoutPluginFlags(

@@ -7,6 +7,7 @@ import {
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { OvertakenWorktreeRelist } from '../../../workspaces/catalog/overtaken-worktree-relist'
 import {
   holdWslStoppedWorktreeRescan,
   releaseAllWslStoppedWorktreeRescans,
@@ -21,6 +22,10 @@ export function captureWslRescanLifetime() {
   return () => generation === current
 }
 let notifyRepoWorktreesChanged: ((repoId: string) => void) | null = null
+
+export const overtakenWorktreeRelist = new OvertakenWorktreeRelist((repoId) =>
+  notifyRepoWorktreesChanged?.(repoId)
+)
 
 export function setWslStoppedWorktreeRescanNotifier(
   notify: ((repoId: string) => void) | null

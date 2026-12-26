@@ -3,6 +3,7 @@ import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
 import { localizedCreateException } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   hostedReviewBaseMatchesHead,
   normalizeHostedReviewBaseRef as stripBaseRef,
@@ -141,6 +142,7 @@ export function useChecksPanelCreateReview(
         }
         const createInput = {
           repoId: repo.id,
+          repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           provider: hostedReviewCreateProvider,
           base,
           head: normalizeHostedReviewHeadRef(branch),

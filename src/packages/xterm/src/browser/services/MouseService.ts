@@ -239,8 +239,7 @@ export class MouseService implements IMouseService {
     // Note: Other emulators also do this for 'mousedown' while a button
     // is held, we currently limit 'mousedown' to the terminal only.
     // Use the element's current document in case it moved to another window after open.
-    const { element, document: targetDocument } = ctx.target;
-    const listenerDocument = element.ownerDocument ?? targetDocument;
+    const listenerDocument = this._getListenerDocument(ctx);
     // Why: on a repeated mousedown, re-adding the same callback is a no-op and the setter then removes it.
     ctx.mouseupListener.clear();
     ctx.mousedragListener.clear();
@@ -442,7 +441,15 @@ export class MouseService implements IMouseService {
       requestedEvents.mousedrag = null;
     } else {
       requestedEvents.mousedrag ??= eventListeners.mousedrag;
+      // Orca: apps re-send ?1000h ?1002h ?1003h mid-press, and ?1000h alone drops the held drag.
+      if (ctx.mouseupListener.value && !ctx.mousedragListener.value) {
+        ctx.mousedragListener.value = addDisposableListener(this._getListenerDocument(ctx), 'mousemove', requestedEvents.mousedrag);
+      }
     }
+  }
+
+  private _getListenerDocument(ctx: IMouseBindContext): Document {
+    return ctx.target.element.ownerDocument ?? ctx.target.document;
   }
 
   private _applyScrollModifier(amount: number, ev: WheelEvent): number {
@@ -542,7 +549,9 @@ export class MouseService implements IMouseService {
       if (this._mouseStateService.isDefaultEncoding) {
         this._coreService.triggerBinaryEvent(report);
       } else {
-        this._coreService.triggerDataEvent(report, true);
+        // Orca: a left press or wheel clears the selection like typing; hover and right-click keep it for copy.
+        const clearsSelection = e.button === CoreMouseButton.WHEEL || (e.button === CoreMouseButton.LEFT && e.action === CoreMouseAction.DOWN);
+        this._coreService.triggerDataEvent(report, true, !clearsSelection);
       }
     }
 

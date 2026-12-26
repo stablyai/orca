@@ -7,7 +7,7 @@ import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
-import { handOffWorktreeCreationChatDraft } from '@/components/native-chat/drafts/worktree-creation-chat-draft-handoff'
+import { handOffWorktreeCreationChatDraft } from '@/store/native-chat/drafts/worktree-creation-chat-draft-handoff'
 import {
   applyCrossWindowWorktreeChatHandoffInput,
   resolveStructuredSessionHandoffSource,
@@ -24,7 +24,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { placeCreatedChatBeforeSetup } from '@/lib/workspace/creation/worktree-creation-chat-tab-placement'
 import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
-import { nativeChatComposerHasUserContent } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+import { nativeChatComposerHasUserContent } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 
 export type WorktreeCreationStructuredSessionResult = {
   accepted: boolean

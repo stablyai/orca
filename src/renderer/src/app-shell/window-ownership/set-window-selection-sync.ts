@@ -1,3 +1,4 @@
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -89,7 +90,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
   const releasedMissingBotKeys = new Set<string>()
   const requestedHomeFetchKeys = new Set<string>()
 
-  const reconcile = (): void => {
+  const reconcileSelection = (): void => {
     if (syncing) {
       return
     }
@@ -218,6 +219,8 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       syncing = false
     }
   }
+
+  const reconcile = (): void => runAsAutomaticWorkspaceOpen(reconcileSelection)
 
   const unsubSnapshot = subscribeWindowOwnershipSnapshot(reconcile)
   const unsubStore = useAppStore.subscribe((next, prev) => {

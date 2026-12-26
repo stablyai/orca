@@ -8,7 +8,7 @@ import {
   matchFloatingWorkspacePanelOwnedAction,
   matchFloatingWorkspacePanelShortcut
 } from '@/lib/keyboard/floating-workspace-shortcut-policy'
-import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { isFloatingWorkspaceTerminalInputTarget } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'

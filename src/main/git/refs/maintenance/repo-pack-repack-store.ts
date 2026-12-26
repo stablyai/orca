@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import {
@@ -64,14 +64,16 @@ export async function isMappedDriveClassificationVerified(
   return known !== null && known.lookup === 'read'
 }
 
-/** True when `<commonDir>/shallow` exists (or cannot be checked cleanly). */
-export async function hasShallowFile(commonDir: string): Promise<boolean> {
+/** Boundary commits of a shallow clone; undefined for a complete one. Compared as text because a repack rewrites the file unchanged. */
+async function readShallowBoundary(commonDir: string): Promise<string | undefined> {
   const pathLib = isWindowsAbsolutePathLike(commonDir) ? win32 : posix
   try {
-    await stat(pathLib.join(commonDir, 'shallow'))
-    return true
+    return await readFile(pathLib.join(commonDir, 'shallow'), 'utf8')
   } catch (error) {
-    return !isFileMissing(error)
+    if (isFileMissing(error)) {
+      return undefined
+    }
+    throw error
   }
 }
 
@@ -139,6 +141,7 @@ export type RepackStoreSnapshot = {
   configStamp: string | undefined
   worktreeConfigStamp: string | undefined
   commonDirFileStamp: string | undefined
+  shallowBoundary: string | undefined
   extraConfigStamps: readonly { path: string; stamp: string | undefined }[]
 }
 
@@ -165,12 +168,14 @@ export async function readRepackStoreSnapshot(
       dedupedExtra.push(candidate)
     }
   }
-  const [configStamp, worktreeConfigStamp, commonDirFileStamp, ...extraStamps] = await Promise.all([
-    readRepoPackDirectoryStamp(configPath),
-    readRepoPackDirectoryStamp(worktreeConfigPath),
-    readRepoPackDirectoryStamp(commonDirFilePath),
-    ...dedupedExtra.map((filePath) => readRepoPackDirectoryStamp(filePath).catch(() => undefined))
-  ])
+  const [configStamp, worktreeConfigStamp, commonDirFileStamp, shallowBoundary, ...extraStamps] =
+    await Promise.all([
+      readRepoPackDirectoryStamp(configPath),
+      readRepoPackDirectoryStamp(worktreeConfigPath),
+      readRepoPackDirectoryStamp(commonDirFilePath),
+      readShallowBoundary(commonDir),
+      ...dedupedExtra.map((filePath) => readRepoPackDirectoryStamp(filePath).catch(() => undefined))
+    ])
   // Confirm the stamped commondir pointer actually targets commonDir (not a swapped repo).
   if (!(await verifyGitDirMatchesCommonDir(hostGitDir, commonDir))) {
     return null
@@ -185,6 +190,7 @@ export async function readRepackStoreSnapshot(
     configStamp,
     worktreeConfigStamp,
     commonDirFileStamp,
+    shallowBoundary,
     extraConfigStamps: dedupedExtra.map((filePath, index) => ({
       path: filePath,
       stamp: extraStamps[index]
@@ -203,7 +209,7 @@ export async function isRepackStoreSafeToWrite(
     curCommon,
     pointerMatches,
     alternates,
-    shallow,
+    shallowUnchanged,
     gcPid,
     maintLock,
     ...curExtraStamps
@@ -216,7 +222,10 @@ export async function isRepackStoreSafeToWrite(
     readRepoPackDirectoryStamp(store.commonDirFilePath).catch(() => undefined),
     verifyGitDirMatchesCommonDir(store.hostGitDir, store.commonDir),
     hasRepoAlternates(store.commonDir),
-    hasShallowFile(store.commonDir),
+    readShallowBoundary(store.commonDir).then(
+      (boundary) => boundary === store.shallowBoundary,
+      () => false
+    ),
     hasActiveGcPid(store.commonDir),
     hasActiveMaintenanceLock(store.commonDir),
     ...store.extraConfigStamps.map(({ path }) =>
@@ -234,7 +243,7 @@ export async function isRepackStoreSafeToWrite(
     extraConfigsUnchanged &&
     pointerMatches &&
     !alternates &&
-    !shallow &&
+    shallowUnchanged &&
     !gcPid &&
     !maintLock
   )

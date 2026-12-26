@@ -1,4 +1,7 @@
-import type { LegacyRelayTargetBridgeDeps } from './legacy-relay-target-bridge-contract'
+import type {
+  LegacyRelayEndpointState,
+  LegacyRelayTargetBridgeDeps
+} from './legacy-relay-target-bridge-contract'
 /** Bridge leased legacy panes until relay-proven exit or a complete census proves absence. Lost contact stays unverifiable (docs/agents-md-refs/ssh-execution-boundary.md). COMPAT(legacy-relay-bridge): revisit 2027-01-15. */
 import { toAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 
@@ -7,9 +10,10 @@ import type {
   LegacyRelayBridgedPane
 } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import type { LegacyRelayClient, LegacyRelayOwnerClaim } from './legacy-relay-client'
+import type { LegacyRelayClient } from './legacy-relay-client'
 import type { LegacyRelayEndpoint } from '../endpoints/legacy-relay-endpoints'
 import { LegacyRelayRetry, LegacyRelayWaiters } from './legacy-relay-bridge-timers'
+import { lowestServedNodeMajor, mergeEndpointNodeMajor } from './legacy-relay-node-major'
 import {
   ATTACH_WAIT_MS,
   liveRouteOf,
@@ -27,14 +31,8 @@ import {
 // Viewer acquisitions must stay unique across bridges so late releases cannot affect successors.
 let lastAcquisitionId = 0
 
-type EndpointState = {
-  endpoint: LegacyRelayEndpoint
-  client: LegacyRelayClient | null
-  claim: LegacyRelayOwnerClaim | null
-}
-
 export class LegacyRelayTargetBridge {
-  private readonly endpoints = new Map<string, EndpointState>()
+  private readonly endpoints = new Map<string, LegacyRelayEndpointState>()
   private readonly panes = new Map<string, Pane>()
   readonly livePaneForKey = (paneKey: string) =>
     findLivePane(this.panes, paneKey, this.deps.leases())
@@ -58,6 +56,12 @@ export class LegacyRelayTargetBridge {
   livePaneCount(): number {
     return this.snapshot().filter((pane) => pane.state === 'live').length
   }
+
+  readonly nodeMajorForEndpoint = (key?: string): number | null =>
+    key ? (this.endpoints.get(key)?.endpoint.nodeMajor ?? null) : null
+
+  readonly bridgedNodeMajor = (): number | null =>
+    lowestServedNodeMajor(this.snapshot(), this.panes, this.endpoints)
 
   snapshot(): LegacyRelayBridgedPane[] {
     return servedBridgedPanes(this.deps.targetId, this.panes, this.deps.leases())
@@ -192,9 +196,15 @@ export class LegacyRelayTargetBridge {
       const seen = relistedPane(lease, relayPtyId, listedRows, this.deps.owners, complete)
       if ('exited' in seen) {
         const proven = seen.exited !== null
-        const counted = proven || Boolean(this.panes.get(ptyId)?.endpoint)
+        const previousEndpoint = this.panes.get(ptyId)?.endpoint
+        const counted = proven || Boolean(previousEndpoint)
         this.deps.retireLease(relayPtyId, proven ? 'exit-observed' : 'absent')
-        this.emitExit(ptyId, seen.exited ?? -1, counted)
+        this.emitExit(
+          ptyId,
+          seen.exited ?? -1,
+          counted,
+          seen.endpoint ?? previousEndpoint ?? undefined
+        )
       } else {
         next.set(ptyId, seen)
       }
@@ -214,6 +224,7 @@ export class LegacyRelayTargetBridge {
   private async listEndpoint(endpoint: LegacyRelayEndpoint): Promise<ListedRow[] | null> {
     const state = this.endpoints.get(endpoint.endpoint) ?? { endpoint, client: null, claim: null }
     this.endpoints.set(endpoint.endpoint, state)
+    state.endpoint = mergeEndpointNodeMajor(state.endpoint, endpoint)
     if (!state.client || state.client.closed) {
       state.client = null
       if (!endpoint.connectCommand) {
@@ -226,6 +237,7 @@ export class LegacyRelayTargetBridge {
           return null
         }
         this.wireClient(endpoint.endpoint, client)
+        state.endpoint = endpoint
         state.client = client
         state.claim = client.ownerClaim
       } catch {
@@ -252,7 +264,7 @@ export class LegacyRelayTargetBridge {
       const pane = this.panes.get(ptyId)
       this.deps.owners.noteExit(relayPtyId, endpoint, code)
       if (pane && this.deps.owners.speaksFor(relayPtyId, endpoint, client)) {
-        this.retire(ptyId, pane, code)
+        this.retire(ptyId, pane, code, endpoint)
       }
     })
     client.onClose(() => {
@@ -276,23 +288,23 @@ export class LegacyRelayTargetBridge {
     })
   }
 
-  private retire(ptyId: string, pane: Pane, code: number | null): void {
+  private retire(ptyId: string, pane: Pane, code: number | null, endpoint = pane.endpoint): void {
     // A null code is the relay refusing an attach as proven exited.
     this.deps.owners.forget(pane.relayPtyId)
     this.deps.retireLease(pane.relayPtyId, code === null ? 'absent' : 'exit-observed')
     this.panes.delete(ptyId)
-    this.emitExit(ptyId, code ?? -1)
+    this.emitExit(ptyId, code ?? -1, true, endpoint ?? undefined)
     this.closeIdleClients(new Set([...this.panes.values()].map((entry) => entry.endpoint ?? '')))
     this.deps.onPanesChanged()
     this.waiters.wake()
   }
 
   /** Only a terminal this session saw running counts as a bridged exit in telemetry. */
-  private emitExit(ptyId: string, code: number, counted = true): void {
+  private emitExit(ptyId: string, code: number, counted = true, endpoint?: string): void {
     this.attached.delete(ptyId)
     this.deps.onExit(ptyId, code)
     if (counted) {
-      this.deps.onTerminalExited()
+      this.deps.onTerminalExited(endpoint)
     }
   }
 

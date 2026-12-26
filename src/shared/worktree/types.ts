@@ -59,6 +59,8 @@ export type GitWorktreeInfo = {
   /** Git 2.36+ reports prunable registration; older Git needs a directory-existence probe. */
   prunable?: boolean
   prunableReason?: string
+  /** Read from Git's records without touching its folder: this WSL distro (true: one Orca can't name) is not known to run. */
+  uncheckedInWslDistro?: string | true
   /** Git lists the main checkout first; linked worktrees set false. */
   isMainWorktree: boolean
   /** Local delete failed after Git deregistration; list the leftover so Delete can retry. */
@@ -246,6 +248,8 @@ export type GitPushTarget = {
   remoteCreated?: boolean
   /** Local branch that owns this push target; guards untargeted remote operations after external checkouts. */
   localBranchName?: string
+  /** The checked-out branch was renamed from `branchName`, whose remote tip was this; never stored, and the host verifies it before use. */
+  formerBranchTip?: string
 }
 
 export type GitHubPrStartPoint = {
@@ -259,6 +263,14 @@ export type GitHubPrStartPoint = {
   branchNameOverride?: string
   /** Fork PRs: false when "Allow edits from maintainers" is off; a push to the fork may be rejected. */
   maintainerCanModify?: boolean
+}
+
+export type GitLabMrStartPoint = {
+  baseBranch: string
+  compareBaseRef?: string
+  pushTarget?: GitPushTarget
+  /** Exact local branch name to create/reuse: the MR source branch. */
+  branchNameOverride?: string
 }
 
 export type WorktreeOwnership = 'orca-managed' | 'external' | 'unknown-legacy' | 'agent-scratch'

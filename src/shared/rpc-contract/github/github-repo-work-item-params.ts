@@ -54,7 +54,8 @@ export const WorkItemByOwnerRepo = lazyZodSchema(() =>
     type: z.enum(['issue', 'pr']),
     // Older hosts strip it and answer with the full lookup.
     preview: z.boolean().optional(),
-    speculative: z.boolean().optional()
+    speculative: z.boolean().optional(),
+    omitMergeSettings: z.boolean().optional()
   })
 )
 

@@ -3,8 +3,7 @@ import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID as WORKTREE_A
 } from '../terminal/layout/orca-runtime-layout-owner-start-fixture'
-import { registerBoundPty } from '../terminal/layout/bind-first-pane.test-fixture'
-import { storeOf } from '../terminal/layout/profile-session-store.test-fixture'
+import { registerBoundPty, storeOf } from '../terminal/layout/bind-first-pane.test-fixture'
 
 const WORKTREE_B = 'repo-1::/workspace-b'
 const TAB_A = '11111111-1111-4111-8111-111111111111'
@@ -24,8 +23,8 @@ function setupTwoWorkspaces() {
   registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
   registerBoundPty(runtime, 'pty-b2', WORKTREE_B, null, { tabId: TAB_B2, leafId: LEAF_B2 })
   const store = storeOf(runtime)!
-  const session = store.getWorkspaceSession!('local')!
-  store.parts!.sessionSnapshots!.setWorkspaceSession!(
+  const session = store.getWorkspaceSession('local')
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...session,
       tabGroups: {
@@ -57,7 +56,9 @@ function readFirstPaneSize(
   runtime: ReturnType<typeof setupLayoutOwnerRuntime>['runtime'],
   pane: { workspaceId: string; groupId?: string }
 ) {
-  return runtime['terminalStarts'].inputs.firstPaneSize(pane)
+  return runtime.parts.launches['terminalStarts'].mainPaneSplits['starts'].inputs.firstPaneSize(
+    pane
+  )
 }
 
 describe('multi-window graph merge', () => {

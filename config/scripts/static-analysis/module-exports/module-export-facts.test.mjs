@@ -25,6 +25,7 @@ it.each([
   `import * as ns from './m'\nuse(ns)`,
   `const m = await import('./m')`,
   `const { a, ...rest } = await import('./m')\n`,
+  `const { a, /* why */ b } = await import('./m')\n`,
   `const m = require('./m')`,
   `type M = typeof import('./m')`,
   `new Worker(new URL('./m', import.meta.url))`,
