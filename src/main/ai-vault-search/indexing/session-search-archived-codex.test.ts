@@ -1,4 +1,4 @@
-import { link, mkdir, rename, utimes, writeFile } from 'node:fs/promises'
+import { link, mkdir, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { expect, it } from 'vitest'
@@ -96,14 +96,19 @@ it('keeps one row per chat when passes list an archived copy apart from its live
     await Promise.all(live.map((path, index) => modifiedOn(path, `1${index}`)))
     await modifiedOn(archivedPath(codexHome, '02'), '05')
 
+    let previousRootsWithFiles: ReadonlySet<string> | undefined
+    let degradedRoots: string[] = []
     const rowsAfter = async (full: boolean) => {
-      await runSessionSearchPass({
+      const result = await runSessionSearchPass({
         store,
         roots,
         full,
         recentPerAgent: 2,
+        previousRootsWithFiles,
         listings: new SessionSearchDirectoryListings()
       })
+      previousRootsWithFiles = result.rootsWithFiles
+      degradedRoots = result.degradedRoots.map(({ root }) => root)
       return store
         .files()
         .map((row) => row.path)
@@ -115,7 +120,29 @@ it('keeps one row per chat when passes list an archived copy apart from its live
 
     await mkdir(join(accountHome, 'archived_sessions'))
     await rename(live[3], archivedPath(accountHome, '04'))
-    expect(await rowsAfter(false)).toEqual([archivedPath(accountHome, '04'), ...live.slice(0, 3)])
+    const withArchived = [archivedPath(accountHome, '04'), ...live.slice(0, 3)]
+    expect(await rowsAfter(false)).toEqual(withArchived)
+
+    await rm(codexHome, { recursive: true })
+    const unmountedHome = `${accountHome}-unmounted`
+    await rename(accountHome, unmountedHome)
+    for (const full of [true, false, true]) {
+      expect(await rowsAfter(full)).toEqual(withArchived)
+    }
+    await mkdir(accountHome)
+    for (const full of [true, false, true]) {
+      expect(await rowsAfter(full)).toEqual(withArchived)
+    }
+    await rm(accountHome, { recursive: true })
+    await rename(unmountedHome, accountHome)
+    expect(await rowsAfter(true)).toEqual(withArchived)
+
+    await rm(join(accountHome, 'archived_sessions'), { recursive: true })
+    expect(await rowsAfter(true)).toEqual(withArchived)
+    for (const full of [false, true]) {
+      expect(await rowsAfter(full)).toEqual(live.slice(0, 3))
+      expect(degradedRoots).toEqual([])
+    }
   } finally {
     unregister()
     store.close()
