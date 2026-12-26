@@ -225,7 +225,10 @@ export async function appendSheet(api: GoogleApi, args: ValuesWrite): Promise<Sh
   return written(api, sheet, `Added ${values.length} row${values.length === 1 ? '' : 's'}`, [range])
 }
 
-/** Updates the row whose key column matches, else adds it. Not atomic: a concurrent edit can race. */
+/**
+ * Updates the row whose key column matches, else adds it. Not atomic: a concurrent edit can race.
+ * A matched key cell is never written, so a key formula stays and must not depend on updated cells.
+ */
 export async function upsertSheet(
   api: GoogleApi,
   args: ValuesWrite & { key: string }

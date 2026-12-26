@@ -52,7 +52,7 @@ function sheetApi(rows: string[][]): GoogleApi {
   }
 }
 
-it.each(['007', '1234567890123456789'])(
+it.each(['007', '1234567890123456789', 1234567890123456])(
   'updates one row on every run for the digit key %s instead of adding duplicates',
   async (key) => {
     const rows = [['ID', 'Hours']]
@@ -62,7 +62,7 @@ it.each(['007', '1234567890123456789'])(
     }
     expect(rows).toEqual([
       ['ID', 'Hours'],
-      [key, '3']
+      [String(key), '3']
     ])
   }
 )

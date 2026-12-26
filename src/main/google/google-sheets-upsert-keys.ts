@@ -8,7 +8,8 @@ export function normalizeUpsertInputKey(rawText: string): string {
 
 /** Sheets would store `007` as 7 and cut an ID past 15 digits, so the next upsert would not find the row. */
 export function keyCellForNewRow<T>(cell: T): T | string {
-  const text = typeof cell === 'string' ? cell.trim() : ''
+  // An unsafe integer has already lost digits, so it is not kept as text.
+  const text = typeof cell === 'string' || Number.isSafeInteger(cell) ? String(cell).trim() : ''
   return /^(?:0\d+|\d{16,})$/.test(text) ? `'${text}` : cell
 }
 
