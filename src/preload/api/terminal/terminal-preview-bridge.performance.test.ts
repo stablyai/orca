@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 
 // PR #70485 allocated a Promise for each one-way preview acknowledgement.
 it('acknowledges direct preview output synchronously without allocating promises', async () => {
-  vi.doMock('../../../shared/backend/desktop-core-owner-switch', () => ({
+  vi.doMock('#shared/backend/desktop-core-owner-switch', () => ({
     ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
   }))
   let sent = 0
