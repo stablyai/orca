@@ -22,6 +22,7 @@ import type {
   PairingLocalUiField
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import { normalizeStatusBarSize } from '#shared/status-bar/status-bar-size'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -55,6 +56,7 @@ export function mergeWebUIState(
     agentActivityDisplayMode: normalizeAgentActivityDisplayMode(
       safeUpdates.agentActivityDisplayMode ?? base.agentActivityDisplayMode
     ),
+    statusBarSize: normalizeStatusBarSize(safeUpdates.statusBarSize ?? base.statusBarSize),
     usagePercentageDisplay: normalizeUsagePercentageDisplay(
       safeUpdates.usagePercentageDisplay ?? base.usagePercentageDisplay
     ),
@@ -80,6 +82,7 @@ export function mergeHostWebUIState(
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
     uiZoomLevel: local.uiZoomLevel,
+    statusBarSize: local.statusBarSize,
     nativeChatFontSize: undefined,
     activityBarPosition: local.activityBarPosition,
     activityBarOrder: local.activityBarOrder,

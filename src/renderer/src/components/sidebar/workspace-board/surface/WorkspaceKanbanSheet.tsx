@@ -2,7 +2,7 @@ import React from 'react'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { isWorkspaceBoardKeepOpenTarget } from './use-workspace-kanban-outside-dismiss'
 import {
-  STATUS_BAR_RESERVE_HEIGHT,
+  useStatusBarHeight,
   WORKSPACE_TOP_CHROME_HEIGHT
 } from '../../../../app-shell/chrome/workspace-chrome-metrics'
 import { resolveSidebarDrawerLeftEdge } from '../../chrome/sidebar-drawer-left-edge'
@@ -41,7 +41,7 @@ export default function WorkspaceKanbanSheet({
     sidebarWidth,
     railWidth
   })
-  const drawerBottom = `${statusBarVisible ? STATUS_BAR_RESERVE_HEIGHT : 0}px`
+  const drawerBottom = useStatusBarHeight(statusBarVisible)
   const keepOpenForOutsideEvent = (event: {
     preventDefault: () => void
     detail: { originalEvent: Event }

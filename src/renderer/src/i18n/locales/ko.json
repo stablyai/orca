@@ -228,6 +228,8 @@
         "cursorToggleDescription": "cursor-agent 또는 Cursor IDE 로그인으로 확인한 플랜 사용량입니다.",
         "zcodeToggleDescription": "Coding Plan 할당량 사용량입니다.",
         "museToggleDescription": "Muse CLI의 구독 할당량입니다.",
+        "sizeTitle": "상태 표시줄 크기",
+        "sizeDescription": "UI 확대 비율을 바꾸지 않고 상태 표시줄과 텍스트, 사용량 표시기의 크기를 조절합니다.",
         "gitBlameTitle": "Git blame",
         "gitBlameDescription": "커서가 있는 줄을 마지막으로 변경한 사람을 상태 표시줄에 표시합니다.",
         "gitBlameKeywordBlame": "블레임",

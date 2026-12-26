@@ -18,6 +18,7 @@ import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-server
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
+import { useStatusBarHeight } from './chrome/workspace-chrome-metrics'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
@@ -79,6 +80,11 @@ import {
   WorkspaceCleanupSetupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
 
+function StatusBarPlaceholder(): React.JSX.Element {
+  const height = useStatusBarHeight()
+  return <div className="shrink-0 bg-shell-frame" style={{ height }} />
+}
+
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces({
   floatingWorkspace,
@@ -137,7 +143,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         </Suspense>
       ) : null}
       {statusBarVisible && supportsStatusBar ? (
-        <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-shell-frame" />}>
+        <Suspense fallback={<StatusBarPlaceholder />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"
             resetKey={activeView}

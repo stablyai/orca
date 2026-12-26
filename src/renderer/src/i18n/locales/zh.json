@@ -250,6 +250,8 @@
         "cursorToggleDescription": "来自 cursor-agent 或 Cursor IDE 登录的套餐用量。",
         "zcodeToggleDescription": "已用的 Coding Plan 配额。",
         "museToggleDescription": "来自 Muse CLI 的订阅配额。",
+        "sizeTitle": "状态栏大小",
+        "sizeDescription": "同时调整状态栏、文字和用量指示器的大小，不影响界面缩放。",
         "gitBlameTitle": "Git blame",
         "gitBlameDescription": "在状态栏中显示光标所在行的最后修改者",
         "gitBlameKeywordBlame": "追溯",

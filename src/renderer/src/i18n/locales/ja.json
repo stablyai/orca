@@ -249,6 +249,8 @@
         "cursorToggleDescription": "cursor-agent または Cursor IDE のログインから取得したプラン使用量。",
         "zcodeToggleDescription": "Coding Plan のクォータ使用量。",
         "museToggleDescription": "Muse CLI から取得したサブスクリプションのクォータ。",
+        "sizeTitle": "ステータスバーのサイズ",
+        "sizeDescription": "UI のズームを変えずに、ステータスバーと文字、使用量メーターのサイズを調整します。",
         "gitBlameTitle": "Git blame",
         "gitBlameDescription": "カーソル行を最後に変更した人をステータスバーに表示します。",
         "gitBlameKeywordBlame": "blame",

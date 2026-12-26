@@ -906,6 +906,8 @@
         "cursorToggleDescription": "Utilisation du forfait via votre connexion cursor-agent ou Cursor IDE.",
         "zcodeToggleDescription": "Quota Coding Plan utilisé.",
         "museToggleDescription": "Quota d’abonnement provenant de la CLI Muse.",
+        "sizeTitle": "Taille de la barre d’état",
+        "sizeDescription": "Redimensionnez la barre, le texte et les indicateurs d’utilisation sans modifier le zoom de l’interface.",
         "gitBlameTitle": "Git blame",
         "gitBlameDescription": "Afficher dans la barre d'état qui a modifié en dernier la ligne du curseur.",
         "gitBlameKeywordBlame": "blame",

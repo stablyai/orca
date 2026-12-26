@@ -1,4 +1,8 @@
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import {
+  STATUS_BAR_RESERVE_HEIGHT,
+  useStatusBarZoom
+} from '@/app-shell/chrome/workspace-chrome-metrics'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
 import React, { useEffect, useState } from 'react'
@@ -84,6 +88,7 @@ export function StatusBarSurface({
 }: StatusBarProps): React.JSX.Element | null {
   const t = useTranslate()
   const controller = useStatusBarController(floatingTerminalOpen)
+  const zoom = useStatusBarZoom()
   // Mounted from the first open on, so the menu keeps its close animation and focus return.
   const [menuMounted, setMenuMounted] = useState(false)
   // Each right-click retries a menu whose load failed.
@@ -110,9 +115,10 @@ export function StatusBarSurface({
   return (
     <div
       data-orca-status-bar=""
+      style={{ height: STATUS_BAR_RESERVE_HEIGHT, zoom }}
       // Why: one line at any width. overflow-clip (not hidden) so focus can't scroll the bar; the clip margin spares focus rings and badge dots.
       // bg-shell-frame: the bar continues the shell frame below the pane card, with or without the rail (AppWorkspaceShell).
-      className="flex items-center h-6 min-h-[24px] px-3.5 gap-4 overflow-clip [overflow-clip-margin:3px] whitespace-nowrap bg-shell-frame text-xs select-none shrink-0 relative"
+      className="flex items-center px-3.5 gap-4 overflow-clip [overflow-clip-margin:3px] whitespace-nowrap bg-shell-frame text-xs select-none shrink-0 relative"
       onPointerEnter={preloadVisibilityMenu}
       onFocusCapture={preloadVisibilityMenu}
       onContextMenuCapture={(event) => {
@@ -122,8 +128,7 @@ export function StatusBarSurface({
         // Close peer menus and anchor at the cursor so repeated right-clicks reposition the menu.
         event.preventDefault()
         window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
-        const bounds = event.currentTarget.getBoundingClientRect()
-        setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+        setMenuPoint({ x: event.clientX, y: event.clientY })
         setMenuRequest((request) => request + 1)
         setMenuOpen(true)
       }}
