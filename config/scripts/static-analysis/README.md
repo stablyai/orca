@@ -101,8 +101,9 @@ Also part of the changed-code check, with no list. A change fails when it
 - touches a file in a finished folder of renderer `lib/`, `store/`, `hooks/` or `runtime/` that imports the layer
   above: `components/` (except `components/ui/`) or `app-shell/app-commands`, `ipc-events` or `window-ownership`.
   An import that was already there, or that replaced another, fails too;
-- makes the unfinished folders of those layers, or `src/main/runtime` importing `src/main/ipc`, import more modules
-  of the layer above than before.
+- makes the unfinished folders of those layers import more modules of the layer above than before;
+- makes `src/main` code outside `ipc/` import more modules of `src/main/ipc` than before. Start-up files that register
+  the handlers may: `startup/`, `backend/*-ipc-registration.ts` and `window/attach-main-window-services.ts`.
 
 Upward imports in tests are not checked. The `unfinished` list in the [script](../preflight/changed-checks/upward-import-growth.mjs)
 names the folders that still import up. It may only shrink: delete a folder once nothing in it does.

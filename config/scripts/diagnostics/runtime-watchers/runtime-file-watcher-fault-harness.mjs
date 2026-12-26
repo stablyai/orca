@@ -11,11 +11,7 @@ const ENTRY_PATH = join(MAIN_BUNDLE_DIR, 'parcel-watcher-process-entry.js')
 // Why: release gates run this harness against older tags; #41265 moved the supervisor into supervision/.
 const SUPERVISOR_SOURCE = ['supervision', '.']
   .map((subdir) =>
-    resolve(
-      'src/main/ipc/filesystem/watcher-process',
-      subdir,
-      'parcel-watcher-process-supervisor.ts'
-    )
+    resolve('src/main/filesystem/watcher-process', subdir, 'parcel-watcher-process-supervisor.ts')
   )
   .find((candidate) => existsSync(candidate))
 const WAIT_TIMEOUT_MS = 15_000

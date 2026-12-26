@@ -32,7 +32,7 @@ vi.mock('electron', () => ({
     removeAllListeners: s.noop
   }
 }))
-vi.mock('../../../../src/main/ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
+vi.mock('../../../../src/main/filesystem/watcher-process/parcel-watcher-process', () => ({
   disposeWatcherProcessAndWait: async () => {}
 }))
 vi.mock('../../../../src/main/wsl/execution/wsl-exe-process', async (orig) => ({

@@ -31,7 +31,7 @@ const {
 vi.mock('../../../workspaces/catalog/repo-worktrees', () => ({
   listRepoWorktreesForDetectedScan
 }))
-vi.mock('../../../ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
+vi.mock('../../../filesystem/watcher-process/parcel-watcher-process', () => ({
   subscribeViaWatcherProcess
 }))
 vi.mock('../../../ipc/worktrees/git/worktree-git-common-network-volume', () => ({
