@@ -55,7 +55,7 @@ function connectHost({
   host.machineName.start()
   // Host start: drop what a crashed run's staged saves left in the staging folder.
   commands.files.stagedSaves.sweepOrphans()
-  tabs.wireSessionTabLists(store?.parts?.mobileTabSelections?.getMobileClientTabSelections?.())
+  tabs.wireSessionTabLists(store?.parts.mobileTabSelections?.getMobileClientTabSelections?.())
   subscribeAgentStatusRowChanges((paneKey) => agents.onAgentStatusRowChanged(paneKey))
   // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL/folder AiVault sources.
   configureRuntimeAiVaultSessionSources(store, getAdditionalAiVaultCodexHomePaths ?? undefined)

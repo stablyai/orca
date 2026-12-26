@@ -10,6 +10,7 @@ import {
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import type { SavedThread } from './thread-record'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type ChatTabs = ActivityThreadSnapshot['storeData']['structuredTabs']
 
@@ -45,8 +46,6 @@ function isStopSettled(row: SavedThread, tab: ChatTabs[number]) {
 }
 
 const noStops: string[] = []
-const skipMappings = () => () => {}
-
 export function useSettledChatStops(
   pendingChats: readonly SavedThread[],
   recent: ReadonlyMap<string, SavedThread>,
@@ -79,7 +78,7 @@ export function useSettledChatStops(
     return settled
   })
   return useSyncExternalStore(
-    watched.length ? subscribeHostSessionTabMappings : skipMappings,
+    watched.length ? subscribeHostSessionTabMappings : subscribeToNothing,
     useCallback(() => read(undefined), [read])
   )
 }
