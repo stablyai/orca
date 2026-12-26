@@ -30,7 +30,6 @@ export const defaultTelegramStatePath = (userDataPath?: string): string =>
   join(connectorStateFolder('telegram', userDataPath), 'state.json')
 
 export class TelegramStateStore {
-  private readonly filePath: string
   private readonly persistDebounceMs: number
   private state: PersistedTelegramState = { version: 1, bots: {} }
   private loadPromise: Promise<void> | null = null
@@ -39,15 +38,10 @@ export class TelegramStateStore {
   private writeQueue: Promise<void> = Promise.resolve()
 
   constructor(
-    filePath: string = defaultTelegramStatePath(),
+    readonly path: string = defaultTelegramStatePath(),
     options?: { persistDebounceMs?: number }
   ) {
-    this.filePath = filePath
     this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
-  }
-
-  get path(): string {
-    return this.filePath
   }
 
   load(): Promise<void> {
@@ -64,7 +58,7 @@ export class TelegramStateStore {
   private async loadFromDisk(): Promise<void> {
     let raw: string
     try {
-      raw = await readFile(this.filePath, 'utf8')
+      raw = await readFile(this.path, 'utf8')
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         throw error
@@ -78,7 +72,7 @@ export class TelegramStateStore {
       return
     }
     // Preserve unreadable or newer-version state files instead of overwriting them.
-    await rename(this.filePath, `${this.filePath}.${parsed.reason}.bak`)
+    await rename(this.path, `${this.path}.${parsed.reason}.bak`)
     this.state = { version: 1, bots: {} }
   }
 
@@ -121,6 +115,18 @@ export class TelegramStateStore {
     this.schedulePersist()
     return true
   }
+
+  // Reply targets live until purgeBot, independently of delivery receipt pruning.
+  async rememberQuestionCard(botId: string, chatId: number, id: number): Promise<void> {
+    await this.load()
+    const cards = (this.ensureBot(botId).questionCards ??= {})
+    cards[`q:${chatId}:${id}`] = Date.now()
+    this.dirty = true
+    return this.flush()
+  }
+
+  wasQuestionCard = (bot: string, chat: number, id: number) =>
+    this.state.bots[bot]?.questionCards?.[`q:${chat}:${id}`] !== undefined
 
   hasClaimed = (telegramBotId: string, dedupKey: string): boolean =>
     dedupKey in (this.state.bots[telegramBotId]?.seenMessages ?? {})
@@ -328,7 +334,7 @@ export class TelegramStateStore {
 
   private persist(): Promise<void> {
     const snapshot = JSON.stringify(this.state)
-    const run = () => writeAtomicStateFile(this.filePath, snapshot)
+    const run = () => writeAtomicStateFile(this.path, snapshot)
     this.writeQueue = this.writeQueue.then(run, run)
     return this.writeQueue
   }

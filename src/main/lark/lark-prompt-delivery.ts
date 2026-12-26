@@ -39,17 +39,12 @@ export async function postLarkPromptCard(
   externalId: string,
   prompt: ConnectorPrompt,
   replyInThreadDisabled: Set<string>,
-  note?: LarkCardText
+  options: { note?: LarkCardText; remember?: (id: string) => Promise<void> } = {}
 ): Promise<LarkPendingPrompt | null> {
+  const pending = () => buildNoteCard(larkCardText((words) => words.needsAttention))
   // Outside a DM an Orca-raised prompt shows neither its text nor its option labels.
   if (prompt.raisedBy === 'orca' && target.isGroup) {
-    await deliverLarkMessage(
-      client,
-      target,
-      'interactive',
-      buildNoteCard(larkCardText((words) => words.needsAttention)),
-      { replyInThreadDisabled }
-    )
+    await deliverLarkMessage(client, target, 'interactive', pending(), { replyInThreadDisabled })
     return null
   }
   if (prompt.kind === 'unsupported') {
@@ -63,7 +58,7 @@ export async function postLarkPromptCard(
       question.trim() ? words.answerInOrca : `${words.needsAttention}\n\n${words.answerInOrca}`
     )
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
-    return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)
+    return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, { note })
   }
   const title: string | LarkCardText =
     prompt.kind === 'approval'
@@ -83,7 +78,7 @@ export async function postLarkPromptCard(
     kind: prompt.kind,
     title,
     body,
-    note,
+    note: options.note,
     options: prompt.options.map((opt) => ({
       ...opt,
       style:
@@ -92,7 +87,8 @@ export async function postLarkPromptCard(
   })
   let sent: { messageId: string }
   try {
-    sent = await deliverLarkMessage(client, target, 'interactive', card, {
+    const initial = options.remember ? pending() : card
+    sent = await deliverLarkMessage(client, target, 'interactive', initial, {
       replyInThreadDisabled
     })
   } catch (error: unknown) {
@@ -114,6 +110,11 @@ export async function postLarkPromptCard(
       { replyInThreadDisabled }
     )
     return null
+  }
+  // The initial note is also the fallback if saving the ID or activating the card fails.
+  if (options.remember && sent.messageId) {
+    await options.remember(sent.messageId)
+    await client.patchCardMessage(sent.messageId, card)
   }
   return sent.messageId
     ? {
@@ -216,7 +217,7 @@ export function handleLarkPromptSeamEvent(input: {
   const { client, appId, event } = input
   const { externalId } = event.conversation
   return input.router.promptCards.handle(event, {
-    post: async (prompt) => {
+    post: async (prompt, acceptsReply) => {
       const saved = resolveLarkDeliveryTarget(
         input.stateStore,
         input.getBotNameForApp,
@@ -229,10 +230,10 @@ export function handleLarkPromptSeamEvent(input: {
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }
-      return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
-    },
-    rememberReplyCard: (card) => {
-      input.stateStore.markMessageSeen(appId, `q:${card.openMessageId}`)
+      const remember = (id: string) => input.stateStore.rememberQuestionCard(appId, id)
+      return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled, {
+        remember: acceptsReply ? remember : undefined
+      })
     },
     retire: (cards, why) => retireLarkPrompts(client, cards, why),
     onShown: (promptId) => input.seam?.()?.promptShown?.(event.conversation, promptId)

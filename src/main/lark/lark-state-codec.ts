@@ -95,6 +95,7 @@ const LarkStateSnapshotSchema = lazyZodSchema(() =>
     threads: z.array(LarkThreadRecordSchema),
     seenPeople: z.array(LarkSeenPersonSchema),
     seenMessages: z.array(LarkSeenMessageSchema),
+    questionCards: z.array(z.object({ appId: z.string(), messageId: z.string() })).optional(),
     pendingStatusCards: z.array(z.unknown()).optional()
   })
 )
@@ -147,6 +148,15 @@ export function parseSnapshot(raw: string): LarkStateSnapshot | 'corrupt' | 'new
   const parsed = LarkStateSnapshotSchema.safeParse(json)
   if (parsed.success) {
     const { pendingStatusCards: rawCards, ...rest } = parsed.data
+    // Older snapshots stored reply targets alongside expiring delivery receipts.
+    rest.seenMessages = rest.seenMessages.filter(({ appId, messageId }) => {
+      if (!messageId.startsWith('q:')) {
+        return true
+      }
+      rest.questionCards ??= []
+      rest.questionCards.push({ appId, messageId: messageId.slice(2) })
+      return false
+    })
     const validCards = rawCards?.flatMap((entry) => {
       const checked = LarkPendingStatusCardSchema.safeParse(entry)
       if (!checked.success) {
@@ -179,15 +189,24 @@ export function listForApp<T extends { appId: string }>(
   return out
 }
 
-export function deleteForApp(map: Map<string, { appId: string }>, appId: string): boolean {
-  let changed = false
-  for (const [key, entry] of map) {
-    if (entry.appId === appId) {
-      map.delete(key)
-      changed = true
+export function latestSeenAt(entries: Iterable<{ appId: string; seenAt: number }>, appId: string) {
+  let latest: number | undefined
+  for (const entry of entries) {
+    if (entry.appId === appId && (latest === undefined || entry.seenAt > latest)) {
+      latest = entry.seenAt
     }
   }
-  return changed
+  return latest
+}
+
+export function deleteMatching<T>(map: Map<string, T>, matches: (entry: T) => boolean): number {
+  const before = map.size
+  for (const [key, entry] of map) {
+    if (matches(entry)) {
+      map.delete(key)
+    }
+  }
+  return before - map.size
 }
 
 export async function readSnapshotFile(
@@ -218,6 +237,7 @@ export function serializeSnapshot(snapshot: {
   threads: Iterable<LarkThreadRecord>
   seenPeople: Iterable<LarkSeenPerson>
   seenMessages: Iterable<{ appId: string; messageId: string; seenAt: number }>
+  questionCards?: { appId: string; messageId: string }[]
   pendingStatusCards: LarkPendingStatusCard[]
 }): string {
   return JSON.stringify({
@@ -225,6 +245,7 @@ export function serializeSnapshot(snapshot: {
     threads: [...snapshot.threads],
     seenPeople: [...snapshot.seenPeople],
     seenMessages: [...snapshot.seenMessages],
+    ...(snapshot.questionCards?.length ? { questionCards: snapshot.questionCards } : {}),
     ...(snapshot.pendingStatusCards.length > 0
       ? { pendingStatusCards: snapshot.pendingStatusCards }
       : {})

@@ -198,11 +198,15 @@ function answerFields(
 export async function answerChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
-  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
+  answer: { promptId: string; signal: AbortSignal; isStale?: () => boolean } & ConnectorAnswer,
   taking?: (promptId: string) => void,
   deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
+  // The installation can be detached while currentWork reads the journal.
+  if (answer.isStale?.()) {
+    return refused('connectors_disabled')
+  }
   const item = work
     ?.actionablePrompts()
     .find(({ itemId }) => itemId === answer.promptId || connectorWireId(itemId) === answer.promptId)

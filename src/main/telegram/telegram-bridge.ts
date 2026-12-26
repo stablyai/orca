@@ -108,8 +108,13 @@ export class TelegramBridge {
       this.deps.getClient(telegramBotId) && (this.deps.getInstallationId?.(telegramBotId) ?? '')
     const startedOn = connection()
     const isStale = () => signal?.aborted || connection() !== startedOn
-    if (await answerTelegramReply(routed, client, seam, this.deps, this.prompts)) {
-      return 'consumed'
+    if (routed.message.reply_to_message) {
+      if (await answerTelegramReply(routed, client, seam, this.deps, this.prompts, isStale)) {
+        return 'consumed'
+      }
+      if (isStale()) {
+        return
+      }
     }
     const noticeKey = `n:${routed.target.chatId}:${routed.message.message_id}`
     const { text, images } = await prepareInboundTelegramText(

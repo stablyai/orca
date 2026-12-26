@@ -127,6 +127,7 @@ describe('LarkStateStore', () => {
       first.recordSeenPerson('cli_a1b2c3d4e5f60001', 'ou_maya', 'Maya Lin', 1_700_000_000_100)
       expect(first.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_dup', 1_700_000_000_200)).toBe(true)
       await first.flush()
+      await first.rememberQuestionCard('cli_a1b2c3d4e5f60001', 'om_question')
 
       const reopened = new LarkStateStore(filePath)
       stores.push(reopened)
@@ -146,6 +147,11 @@ describe('LarkStateStore', () => {
       expect(reopened.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_dup', 1_700_000_001_000)).toBe(
         false
       )
+      expect(reopened.pruneSeenMessages(1_700_000_000_200 + LARK_SEEN_MESSAGE_TTL_MS + 1)).toBe(1)
+      expect(reopened.wasQuestionCard('cli_a1b2c3d4e5f60001', 'om_question')).toBe(true)
+      reopened.purgeApp('cli_a1b2c3d4e5f60001')
+      expect(reopened.wasQuestionCard('cli_a1b2c3d4e5f60001', 'om_question')).toBe(false)
+      await reopened.flush()
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

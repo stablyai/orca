@@ -79,7 +79,8 @@ export async function postTelegramPrompt(
   stateStore: TelegramStateStore,
   target: TelegramConversationTarget,
   externalId: string,
-  prompt: ConnectorPrompt
+  prompt: ConnectorPrompt,
+  acceptsReply = false
 ): Promise<PendingTelegramPrompt | null> {
   if (prompt.kind !== 'unsupported' && prompt.options.length === 0) {
     return null
@@ -101,19 +102,28 @@ export async function postTelegramPrompt(
           : prompt.question
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
   const orcaOnly = !masked && options.length === 0
-  const msg = await client.sendMessage({
-    chatId: target.chatId,
+  const content = {
     text: orcaOnly
       ? promptWithStatus(text, 'Answer in Orca to continue.')
       : sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
-    parseMode: orcaOnly ? 'HTML' : undefined,
-    messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
+    parseMode: orcaOnly ? ('HTML' as const) : undefined,
     replyMarkup: masked || orcaOnly ? undefined : buildPromptKeyboard(token, options, isApproval)
+  }
+  const { chatId, telegramBotId } = target
+  // Never invite replies until the message ID survives a restart.
+  const msg = await client.sendMessage({
+    chatId,
+    messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
+    ...(acceptsReply ? { text: 'Needs attention in Orca.' } : content)
   })
   if (masked) {
     return null
   }
-  await stateStore.addMessageToThread(target.telegramBotId, externalId, msg.message_id)
+  if (acceptsReply) {
+    await stateStore.rememberQuestionCard(telegramBotId, chatId, msg.message_id)
+    await client.editMessageText({ chatId, messageId: msg.message_id, ...content })
+  }
+  await stateStore.addMessageToThread(telegramBotId, externalId, msg.message_id)
   return {
     token,
     externalId,
@@ -162,10 +172,15 @@ export const handleTelegramPromptSeamEvent = (
   event: ConversationEvent
 ): Promise<boolean> =>
   prompts.handle(event, {
-    post: (p) =>
-      postTelegramPrompt(client, deps.stateStore, target, event.conversation.externalId, p),
-    rememberReplyCard: (card) =>
-      deps.stateStore.claimMessage(target.telegramBotId, `q:${card.chatId}:${card.messageId}`),
+    post: (p, acceptsReply) =>
+      postTelegramPrompt(
+        client,
+        deps.stateStore,
+        target,
+        event.conversation.externalId,
+        p,
+        acceptsReply
+      ),
     retire: (cards, why) => retireTelegramPrompts(client, cards, why),
     onShown: (promptId) => deps.seam()?.promptShown?.(event.conversation, promptId)
   })
@@ -175,7 +190,8 @@ export async function answerTelegramReply(
   client: TelegramBotApiClient,
   seam: ExternalConversationSeam,
   deps: Pick<TelegramBridgeDeps, 'host' | 'stateStore'>,
-  prompts: ConnectorPromptCards<PendingTelegramPrompt>
+  prompts: ConnectorPromptCards<PendingTelegramPrompt>,
+  isStale: () => boolean
 ): Promise<boolean> {
   const { bot, botRef, message, senderId, externalId, text } = routed
   const parent = message.reply_to_message
@@ -190,7 +206,7 @@ export async function answerTelegramReply(
   )
   if (
     !card &&
-    !deps.stateStore.hasClaimed(botRef.telegramBotId, `q:${message.chat.id}:${parent.message_id}`)
+    !deps.stateStore.wasQuestionCard(botRef.telegramBotId, message.chat.id, parent.message_id)
   ) {
     return false
   }
@@ -199,6 +215,7 @@ export async function answerTelegramReply(
     seam,
     host: deps.host,
     cards: prompts,
+    isStale,
     card,
     text,
     allowed: canActOnLocalConversation(

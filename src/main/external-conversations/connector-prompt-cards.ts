@@ -12,12 +12,10 @@ export type PromptCardRetirement =
 
 export type PromptCardOps<C> = {
   /** Null when shown as a note that never closes; rejects when nothing was shown. */
-  post: (prompt: ConnectorPrompt) => Promise<C | null>
+  post: (prompt: ConnectorPrompt, acceptsReply: boolean) => Promise<C | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   /** Called once `post` returned a live button card (not retired mid-post). */
   onShown?: (promptId: string) => void
-  /** Late replies to a retired card must not start a new turn, even after a restart. */
-  rememberReplyCard?: (card: C) => void | Promise<unknown>
 }
 
 type Slot<C> = {
@@ -105,12 +103,9 @@ export class ConnectorPromptCards<C> {
     await this.retire(externalId, (entry) => entry.promptId !== promptId, { kind: 'closed' }, ops)
     let card: C | null
     try {
-      card = slot.retired ? null : await ops.post(event.prompt)
-      if (card && slot.acceptsReply) {
-        await ops.rememberReplyCard?.(card)
-      }
+      card = slot.retired ? null : await ops.post(event.prompt, slot.acceptsReply)
     } catch (error) {
-      // Nothing was shown, so a repeat of the event posts again.
+      // No active card was published. A repeat of the event may try again.
       if (this.slots.get(key) === slot) {
         this.slots.delete(key)
       }

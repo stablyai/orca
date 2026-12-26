@@ -11,6 +11,7 @@ export async function answerCardReply<C extends { externalId: string; promptId: 
   card: C | undefined
   text: string
   allowed: boolean
+  isStale?: () => boolean
   retire: (cards: C[], why: PromptCardRetirement) => Promise<void>
   notify: (message: string) => Promise<unknown>
 }): Promise<boolean> {
@@ -27,9 +28,16 @@ export async function answerCardReply<C extends { externalId: string; promptId: 
     await notify('Reply with an answer or choose Skip.')
     return true
   }
-  const result = await seam.answer(host(), { source, externalId: card.externalId }, card.promptId, {
-    text
-  })
+  const result = await seam.answer(
+    host(),
+    { source, externalId: card.externalId },
+    card.promptId,
+    { text },
+    { isStale: input.isStale }
+  )
+  if (result.outcome === 'refused' && input.isStale?.()) {
+    return false
+  }
   if (
     result.outcome === 'accepted' ||
     (result.outcome === 'refused' && result.reason === 'prompt_not_pending')

@@ -18,6 +18,7 @@ import {
 
 export type AnswerMeta = Pick<ConnectorMessage, 'asker' | 'reply' | 'sent'> & {
   deliveryId?: string
+  isStale?: () => boolean
 }
 
 export type AnswerSeam = Pick<ExternalConversationSeamDeps, 'store'> & {
