@@ -26,7 +26,11 @@ export const tapEmulatorLabel: CommandHandler = async (ctx) => {
     'The Orca running these emulators is too old for `emulator tap --label`. Nothing was sent; update Orca there and try again.'
   )
   const target = await getEmulatorCommandTarget(flags, cwd, client)
-  const tree = await client.call('emulator.ax', target)
+  // A screen transition can interrupt AX. Only repeat the read, never the tap.
+  const tree = await waitForAxLabel(() => client.call('emulator.ax', target), label, {
+    timeoutMs: DEFAULT_WAIT_MS,
+    mode: 'tap'
+  })
   const { x, y } = requireSingleAxMatch(tree.result, label)
   const axOrientation = axTreeOrientation(tree.result)
   const tapped = await client.call('emulator.tap', { x, y, axOrientation, ...target })
@@ -46,7 +50,10 @@ export const waitForEmulatorLabel: CommandHandler = async (ctx) => {
   const target = await getEmulatorCommandTarget(flags, cwd, client)
   const readTree = (readTimeoutMs: number) =>
     client.call('emulator.ax', target, { timeoutMs: readTimeoutMs })
-  const found = await waitForAxLabel(readTree, label, { timeoutMs, gone })
+  const found = await waitForAxLabel(readTree, label, {
+    timeoutMs,
+    mode: gone ? 'gone' : 'present'
+  })
   printResult({ ...found, result: { ok: true } }, json, () =>
     gone ? `"${label}" is gone` : `"${label}" is on screen`
   )
