@@ -27,7 +27,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import {
   activityTabHostsOf,
   resolveActivityExecutionHostId
-} from '../events/activity-event-builder-context'
+} from '@/lib/workspace/activity/activity-tab-hosts'
 
 type WorkspaceRef = Pick<Worktree, 'id' | 'hostId'>
 

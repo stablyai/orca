@@ -39,7 +39,7 @@ import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import { clearNativeChatComposerDraftsForTests } from '@/components/native-chat/drafts/native-chat-draft-reset'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { captureOwnershipHeldInput } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { installWindowOwnershipReleaseListener } from './window-ownership-release-listener'
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
