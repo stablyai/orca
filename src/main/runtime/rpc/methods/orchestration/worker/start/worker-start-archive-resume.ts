@@ -52,10 +52,7 @@ export function withRestoredBranch(receipt: unknown, branch: string | undefined)
  * worktree is created before the Dispatch, as `--worktree id:` names an existing one.
  */
 export async function withArchiveResume<T extends WorkerStartInput>(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'createManagedWorktree' | 'showRepo' | 'removeManagedWorktree' | 'parts'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'showRepo' | 'removeManagedWorktree' | 'parts'>,
   params: T
 ): Promise<T> {
   const from = params.resumeFrom

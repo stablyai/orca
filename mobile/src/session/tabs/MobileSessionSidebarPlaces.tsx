@@ -119,7 +119,7 @@ export function MobileSessionSidebarPlaces({
       icon: Gauge,
       current: false,
       opensPage: true,
-      onPress: go(() => router.push(hostUsagePath(hostId, worktreeId)))
+      onPress: go(false, () => router.push(hostUsagePath(hostId, worktreeId)))
     }
   ]
   return (

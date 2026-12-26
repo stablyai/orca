@@ -1,5 +1,6 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { WorkspaceCreationsPart } from '../../../workspaces/creation/workspace-creations-part'
 import { OrchestrationError } from '../../orchestration-error'
 import { composeWorktreeId } from '#shared/worktree/id'
 import type { RuntimeRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
@@ -20,8 +21,8 @@ import { restoreTranscript, type AgentHistoryRoots } from './session-archive-tra
 
 export type SessionArchiveRestoreRuntime = Pick<
   OrcaRuntimeService,
-  'createManagedWorktree' | 'showRepo' | 'removeManagedWorktree'
->
+  'showRepo' | 'removeManagedWorktree'
+> & { parts: { workspaceCreation: Pick<WorkspaceCreationsPart, 'createManagedWorktree'> } }
 
 export type RestoredWorktree = {
   worktreeId: string
@@ -222,7 +223,7 @@ async function createOnBranch(
   repoPath: string
 ) {
   try {
-    return await args.runtime.createManagedWorktree({
+    return await args.runtime.parts.workspaceCreation.createManagedWorktree({
       repoSelector,
       name: args.worktreeName,
       branchNameOverride: branch,
