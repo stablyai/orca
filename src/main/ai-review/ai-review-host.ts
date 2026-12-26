@@ -36,4 +36,6 @@ export type AiReviewHost = {
     beforeCommit: () => void
   ): Promise<unknown>
   notify(title: string, body: string): void
+  /** Undefined where this host has no notification language; the English fallback is used. */
+  translate?(key: string, fallback: string, values?: Record<string, unknown>): string | undefined
 }

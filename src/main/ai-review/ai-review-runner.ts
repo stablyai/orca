@@ -20,7 +20,6 @@ import type { AiReviewDiff } from './ai-review-diff'
 import { resolveAiReviewer } from './ai-review-reviewers'
 import { finishAiReviewRun, updateAiReviewer } from './ai-review-run-registry'
 import type { AiReviewHost, AiReviewTarget } from './ai-review-host'
-import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { errorMessage } from '../../shared/errors/error-message'
 
 const REVIEW_TIMEOUT_MS = 10 * 60_000
@@ -207,12 +206,13 @@ async function runReviewer(
   })
 }
 
-function describeFinished(status: AiReviewRunStatus): { title: string; body: string } {
-  const surface = getRuntimeDesktopSurface()
+function describeFinished(
+  status: AiReviewRunStatus,
+  host: AiReviewHost
+): { title: string; body: string } {
   const t = (key: string, fallback: string, values?: Record<string, unknown>): string =>
-    surface.translateNotification
-      ? surface.translateNotification(key, fallback, values)
-      : fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(values?.[name] ?? ''))
+    host.translate?.(key, fallback, values) ??
+    fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(values?.[name] ?? ''))
   const total = status.reviewers.reduce((sum, reviewer) => sum + (reviewer.findingCount ?? 0), 0)
   const failed = status.reviewers.filter((reviewer) => reviewer.state === 'failed').length
   return {
@@ -260,7 +260,7 @@ export async function executeAiReviewRun(
   }
   const finished = finishAiReviewRun(worktreeId, ctx.runId)
   if (finished && !ctx.isCanceled()) {
-    const { title, body } = describeFinished(finished)
+    const { title, body } = describeFinished(finished, ctx.host)
     ctx.host.notify(title, body)
   }
 }

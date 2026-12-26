@@ -41,7 +41,7 @@ export const AI_REVIEW_METHODS = [
     handler: async (params, { runtime }) => {
       const [{ startAiReview }, { runtimeAiReviewHost }] = await Promise.all([
         import('../../../../../ai-review/ai-review-start'),
-        import('../../../../../ai-review/ai-review-runtime-host')
+        import('./ai-review-runtime-host')
       ])
       return startAiReview(runtimeAiReviewHost(runtime), {
         worktree: params.worktree,
