@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/index'
 import {
   clearLastConfirmedClientValues,
   getLastConfirmedClientValue
-} from '@/components/task-page/github/mutations/task-page-github-confirmed-client-values'
+} from '@/store/github/task-records/task-page-github-confirmed-client-values'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { PRActionsPanel } from './pr-actions-panel'
 
@@ -14,7 +14,7 @@ const mockConfirm = vi.hoisted(() => vi.fn(async () => true))
 const mockRunPullRequestStateUpdate = vi.hoisted(() => vi.fn(async () => undefined))
 const mockMergePR = vi.hoisted(() => vi.fn(async () => ({ ok: true })))
 
-vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
+vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => mockConfirm
 }))
 

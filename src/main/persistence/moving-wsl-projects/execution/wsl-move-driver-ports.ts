@@ -183,6 +183,8 @@ export type WslMoveDriverDeps = {
   resumePausedWorkspaces: (when: ProjectMoveResumeWhen) => void
   newMigrationId: () => string
   now: () => Date
+  /** Whether a phone connected through another computer would stop seeing moved projects. */
+  relayedPhonesLoseProjects?: () => boolean
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */
   initiator?: WslMoveInitiator
   /**
