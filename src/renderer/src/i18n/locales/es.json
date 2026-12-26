@@ -36113,6 +36113,12 @@
       "usePrevious": "Usar la opción anterior",
       "keepNew": "Mantener la nueva opción"
     },
+    "pins": {
+      "saveFailed": "No se pudieron guardar los elementos fijados en este dispositivo.",
+      "removed": "{{name}} desanclado",
+      "position": "{{name}}, {{at}} de {{count}}",
+      "last": "Última decisión pendiente"
+    },
     "folders": {
       "none": "Sin carpeta",
       "invalid": "Carpeta de bots no válida",

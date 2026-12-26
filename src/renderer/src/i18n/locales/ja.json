@@ -35538,6 +35538,12 @@
       "usePrevious": "従来の動作に戻す",
       "keepNew": "変更後の既定の動作を使う"
     },
+    "pins": {
+      "saveFailed": "このデバイスにピン留めを保存できませんでした。",
+      "removed": "{{name}} のピン留めを解除しました",
+      "position": "{{name}}、{{count}} 件中 {{at}} 件目",
+      "last": "最後の保留中の決定です"
+    },
     "folders": {
       "none": "フォルダーなし",
       "invalid": "ボットフォルダーが無効です",
