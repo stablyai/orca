@@ -117,18 +117,27 @@ describe("the bridge move prompt's Not now and Don't ask again", () => {
       return orchestrator
     }
     const retry = (orchestrator: WslMoveOrchestrator) => orchestrator.userAction('Ubuntu', 'retry')
+    const moveToHost = (orchestrator: WslMoveOrchestrator) =>
+      orchestrator.userAction('Ubuntu', 'move-to-new-host')
 
-    it('releases the old moves first, also after a second Retry', async () => {
+    it('releases the old moves first, once, also after a second click', async () => {
       await duringCheck(async (orchestrator) => {
-        await retry(orchestrator)
-        await retry(orchestrator)
+        await moveToHost(orchestrator)
+        await moveToHost(orchestrator)
       })
       expect(ports.releaseForNewHost).toHaveBeenCalledTimes(1)
     })
 
+    it('only offers it again after a Retry', async () => {
+      const orchestrator = await duringCheck(retry)
+      expect(ports.releaseForNewHost).not.toHaveBeenCalled()
+      expect(ports.start).not.toHaveBeenCalled()
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+    })
+
     it('does nothing once the user removed the host, and a later Retry only offers it again', async () => {
       const orchestrator = await duringCheck(async (running) => {
-        await retry(running)
+        await moveToHost(running)
         await running.releasedByUser('Ubuntu', 'removed')
       })
       await retry(orchestrator)

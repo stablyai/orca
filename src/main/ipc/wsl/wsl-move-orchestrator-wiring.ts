@@ -78,6 +78,7 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
 // Restore after a replaced distro is retired: an older window's `restore` is refused like any unknown action.
 const USER_ACTIONS: WslMoveOrchestratorUserAction[] = [
   'retry',
+  'move-to-new-host',
   'not-now',
   'decline',
   'remove-not-found',
@@ -229,8 +230,9 @@ export function registerWslMoveOrchestrator(
         return null
       }
       const action = USER_ACTIONS.find((candidate) => candidate === request.action)
-      // Retry starts a move; Not now stays available after a block or with the setting off.
-      if (!action || (action === 'retry' && !wslHostsOptedIn(store.getSettings()))) {
+      // These start a move; Not now stays available after a block or with the setting off.
+      const startsMove = action === 'retry' || action === 'move-to-new-host'
+      if (!action || (startsMove && !wslHostsOptedIn(store.getSettings()))) {
         return null
       }
       const projects = 'projects' in request ? request.projects : undefined

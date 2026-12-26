@@ -191,7 +191,7 @@ export function useNewHostRig() {
   async function moveToHost(orchestrator: WslMoveOrchestrator): Promise<void> {
     await orchestrator.trigger('Ubuntu', 'connect')
     expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
-    await orchestrator.userAction('Ubuntu', 'retry')
+    await orchestrator.userAction('Ubuntu', 'move-to-new-host')
     await orchestrator.whenIdle()
   }
 

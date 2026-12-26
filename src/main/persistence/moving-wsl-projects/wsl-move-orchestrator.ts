@@ -29,6 +29,7 @@ import {
   WslMoveOrchestratorQueuedWakes,
   type WslMoveOrchestratorWake
 } from './orchestration/wsl-move-orchestrator-queued-wakes'
+import { readWslMoveUserAction } from './orchestration/wsl-move-orchestrator-user-action'
 import { WslMoveOrchestratorTimers } from './orchestration/wsl-move-orchestrator-timers'
 import { trackWslMoveCommit, trackWslMoveSeen } from './orchestration/wsl-move-orchestrator-notice'
 import {
@@ -105,8 +106,7 @@ export class WslMoveOrchestrator {
   async trigger(
     distro: string,
     trigger: WslMoveOrchestratorTrigger,
-    /** The user's Move to a replaced distro's host. */
-    newHost = false
+    newHost: WslMoveOrchestratorWake['newHost'] = null
   ): Promise<void> {
     const key = wslMoveJournalKey(distro)
     if (this.disposed || (trigger !== 'user' && !this.ports.autoMoveEnabled())) {
@@ -246,23 +246,18 @@ export class WslMoveOrchestrator {
     this.retryLoad()
     const key = wslMoveJournalKey(distro)
     const current = this.recordFor(key, distro)
-    // A choice that only records lands mid-step too: every step re-reads, so the user's wins.
-    // A notice seen for a distro with no record (pruned since) has nothing to clear.
-    // Orca's own check can't start the distro, so a Retry during it takes over from it.
-    const ignored =
-      action === 'retry'
-        ? this.busy.get(key) === 'user' || (this.busy.has(key) && current.state.kind === 'moving')
-        : action === 'notice-seen' && !this.records.has(key)
-    if (ignored) {
+    const isRecorded = this.records.has(key)
+    const asked = readWslMoveUserAction(action, current, isRecorded, this.busy.get(key))
+    if (asked.ignored) {
       return { record: current }
     }
     const act = (record: WslMoveOrchestratorRecord) =>
       applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion, keys)
     const next = this.commit(key, 'user', act(current), undefined, act)
     trackWslMoveSeen(this.ports, action, current, next)
-    if (action === 'retry') {
+    if (asked.startsMove) {
       // The reply carries the new state; the move itself reports through status events.
-      void this.trigger(distro, 'user', current.state.kind === 'distro-replaced')
+      void this.trigger(distro, 'user', asked.newHost)
     }
     return { record: this.recordFor(key, distro) }
   }

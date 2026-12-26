@@ -19,6 +19,7 @@ import {
   withWslMoveUserListEdits
 } from './wsl-move-orchestrator-retake'
 import {
+  applyWslMoveNewHostRefused,
   applyWslMovedDistroVerdict,
   applyWslMoveHostRemovalPending,
   applyWslMoveHostRemovalSettled,
@@ -38,6 +39,7 @@ import {
 } from './wsl-move-orchestrator-transitions'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
+import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 import { releaseOldMovesForNewHost } from './wsl-move-orchestrator-new-host'
 import { userPresent } from './wsl-move-orchestrator-away'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
@@ -50,8 +52,8 @@ export type WslMoveOrchestratorStepContext = {
   changedUnder: (seen: WslMoveOrchestratorRecord) => boolean
   /** The record stored now. */
   current: () => WslMoveOrchestratorRecord | undefined
-  /** The user's Move from `distro-replaced`: the old moves are released before the preview. */
-  newHost?: boolean
+  /** `taken`: the old moves are released before the preview. */
+  newHost?: WslMoveNewHostOffer
   /** A timer step re-checking a move that waited for the user to step away (no host may be up). */
   awayRecheck?: boolean
   /**
@@ -177,11 +179,15 @@ export async function runWslMoveOrchestratorStep(
     record = commit(confirmed)
   }
   // The user's Move to a replaced distro's host already answered that check: it goes ahead.
-  if (finished && !context.newHost) {
+  if (finished && context.newHost !== 'taken') {
     const verdict = await ports
       .checkMovedDistro(distro, wslMoveAcceptedFinishedMove(record, finished))
       .catch((): WslMovedDistroVerdict => 'unknown')
     if (changedUnder(record)) {
+      return
+    }
+    if (verdict === 'unknown' && context.newHost === 'shown') {
+      commit(applyWslMoveNewHostRefused(record, { failed: 'registry-unreadable' }, now()))
       return
     }
     record = commit(applyWslMovedDistroVerdict(record, verdict, now()))
@@ -190,7 +196,7 @@ export async function runWslMoveOrchestratorStep(
       return
     }
   }
-  if (finished && trigger === 'user' && context.newHost) {
+  if (finished && trigger === 'user' && context.newHost === 'taken') {
     const released = await releaseOldMovesForNewHost(
       { ports, record, changedUnder, commit },
       distro,

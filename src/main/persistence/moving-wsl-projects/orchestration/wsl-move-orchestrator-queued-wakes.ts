@@ -6,11 +6,13 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 
+/** The offer to move to a replaced distro's host: `shown` when a plain Retry came while it stood. */
+export type WslMoveNewHostOffer = 'taken' | 'shown' | null
+
 export type WslMoveOrchestratorWake = {
   distro: string
   trigger: WslMoveOrchestratorTrigger
-  /** The user's Move to a replaced distro's host. */
-  newHost: boolean
+  newHost: WslMoveNewHostOffer
 }
 
 export class WslMoveOrchestratorQueuedWakes {
