@@ -1,5 +1,14 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
@@ -24,6 +33,18 @@ const wsl = vi.hoisted(
     helper: vi.fn()
   })
 )
+/** The share's paths, read from the made-up distro's folder. */
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const share = () => `\\\\wsl.localhost\\${wsl.distro}`
+  return {
+    ...actual,
+    lstat: (path: string) =>
+      actual.lstat(
+        path.startsWith(share()) ? path.slice(share().length).replaceAll('\\', '/') : path
+      )
+  }
+})
 vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
   getWslHomeAsync: async () => `\\\\wsl.localhost\\${wsl.distro}${wsl.home.replaceAll('/', '\\')}`,
@@ -139,21 +160,30 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     await vi.waitFor(() => expect(pointer()).toBe(homeOf('b')), 10_000)
   })
 
-  it('stops setting up its folder once the distro stops', async () => {
+  it.each([
+    ['setting up its folder', false],
+    ["checking its folder's address", true]
+  ])('stops %s once the distro stops', async (_, isAddressCheck) => {
+    if (isAddressCheck) {
+      mkdirSync(homeOf('b'), { recursive: true })
+      writeFileSync(join(profilesDir(), 'b', 'profile.json'), '{}')
+    }
     const nextStep = Promise.withResolvers<void>()
-    const setups = vi.fn(async (requireRunning?: () => Promise<void>) => {
+    const steps = vi.fn(async (requireRunning?: () => Promise<void>) => {
       await nextStep.promise
       await requireRunning?.()
       return ''
     })
     wsl.helper.mockImplementation(async ({ helperArgs, requireRunning }) =>
-      helperArgs.at(-1) === 'b' ? setups(requireRunning) : ''
+      helperArgs.at(-1) === 'b' && helperArgs.includes('check:address') === isAddressCheck
+        ? steps(requireRunning)
+        : ''
     )
     await select('b')
-    await vi.waitFor(() => expect(setups).toHaveBeenCalled(), 10_000)
+    await vi.waitFor(() => expect(steps).toHaveBeenCalled(), 10_000)
     wsl.running = []
     nextStep.resolve()
-    await vi.waitFor(() => expect(setups.mock.settledResults[0]?.type).toBe('rejected'), 10_000)
+    await vi.waitFor(() => expect(steps.mock.settledResults[0]?.type).toBe('rejected'), 10_000)
   })
 
   it('is written as a terminal starts the distro', async () => {

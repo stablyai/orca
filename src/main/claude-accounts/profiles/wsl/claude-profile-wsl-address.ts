@@ -78,7 +78,8 @@ export class WslAddressChecks {
       return 'skipped'
     }
     await this.setups.get(id)?.catch(() => {})
-    const requireRunning = () => assertWslUncPathRunning('', distro)
+    // Past the lease, as the setup: the user may just have stopped the distro, and a step would boot it.
+    const requireRunning = () => assertWslUncPathRunning('', distro, { fresh: true })
     await requireRunning()
     const { profile } = wslClaudeProfile(home, distro, id)
     const marker = posix.join(posix.dirname(profile.home), 'address-checked.json')
