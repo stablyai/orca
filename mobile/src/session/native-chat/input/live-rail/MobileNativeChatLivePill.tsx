@@ -92,6 +92,7 @@ export function MobileNativeChatLivePill({
               // Reticks every second; the label carries the state instead.
               <Text
                 style={[styles.time, chatMetaType(fontScale)]}
+                numberOfLines={1}
                 importantForAccessibility="no"
                 accessibilityElementsHidden
               >

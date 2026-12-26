@@ -5,6 +5,7 @@ import {
   wslMappedDriveFileUrlToLinux
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 export const WSL_MOVE_FREE_TEXT_KEYS: ReadonlySet<string> = new Set([
   'dirtyDraftContent',
@@ -48,7 +49,7 @@ export function parseEditorFileId(value: string): [string, string, string] | nul
 export function createWslMoveStringNormalizer(
   scope: Pick<WslMoveProjectionScope, 'distro' | 'hostAliases' | 'mappedDrives'>
 ): (value: string) => string {
-  const distro = escapeRegExp(scope.distro)
+  const distro = escapeRegex(scope.distro)
   const mappedDrives = scope.mappedDrives ?? []
   // A mapped-drive identity, in the same shape: `W:\x`, `repoId::W:\x`, `worktree:repoId::W:\x`.
   const driveIdentity = /^((?:worktree:)?(?:[^\s\\/]*::)?)([A-Za-z]:(?:[\\/][^\\/:]*)+)(::.*)?$/
@@ -145,8 +146,4 @@ export function canonicalizeWslMoveValue(
   }
   entries.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
   return Object.fromEntries(entries)
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

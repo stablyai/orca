@@ -4,7 +4,8 @@ import {
   SETUP_SCRIPT_IMPORT_MAX_TOML_LINES,
   SETUP_SCRIPT_IMPORT_MAX_UNSUPPORTED_FIELDS
 } from './setup-script-import-limits'
-import { asRecord, parseTomlObject } from './setup-script-import-parsers'
+import { parseTomlObject } from './setup-script-import-parsers'
+import { asPlainRecord } from '../validation/plain-record'
 
 const CODEX_ENVIRONMENT_PATH = '.codex/environments/environment.toml'
 
@@ -21,8 +22,8 @@ export async function inspectCodexEnvironmentConfig(
   if (!config) {
     return null
   }
-  const setupTable = asRecord(config.setup)
-  const cleanupTable = asRecord(config.cleanup)
+  const setupTable = asPlainRecord(config.setup)
+  const cleanupTable = asPlainRecord(config.cleanup)
   const setup = normalizeCodexScript(setupTable?.script)
   if (!setup) {
     return null
@@ -44,13 +45,13 @@ function unsupportedActions(actions: unknown): string[] {
   if (actions === undefined) {
     return []
   }
-  const table = asRecord(actions)
+  const table = asPlainRecord(actions)
   if (!table) {
     return ['actions']
   }
   // Preserve the named [actions.build] labels in the setup review.
   const sections = Object.keys(table)
-    .filter((name) => /^[A-Za-z0-9_.-]+$/.test(name) && asRecord(table[name]))
+    .filter((name) => /^[A-Za-z0-9_.-]+$/.test(name) && asPlainRecord(table[name]))
     .slice(0, SETUP_SCRIPT_IMPORT_MAX_UNSUPPORTED_FIELDS)
     .map((name) => `[actions.${name}]`)
   return sections.length > 0 ? sections : ['[actions]']
