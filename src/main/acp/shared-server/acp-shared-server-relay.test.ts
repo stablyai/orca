@@ -8,6 +8,7 @@ import {
 } from '../../daemon/protocol/daemon-errors'
 import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../../daemon/transport/client/daemon-client-listener-registry'
 import {
   installProviderRelayRoute,
   takeProviderRelayRunPlacement
@@ -15,7 +16,7 @@ import {
 import { takeProviderRelayFrontPin } from '../../provider-relay/provider-relay-front-pins'
 import { KeptProviderRelayUnreachableError } from '../../provider-relay/provider-relay-kept-rebind'
 import { providerRelayLaunchClaimed } from '../../provider-relay/provider-relay-shared-agents'
-import { AgyAccountSelection } from '../../antigravity/agy-account-selection'
+import { AgyAccountSelection } from '../../antigravity/accounts/agy-account-selection'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
 import { AcpSharedServerPool } from './acp-shared-server-pool'
 
@@ -157,6 +158,7 @@ function createFakeRelayDaemon(
       eventListeners.add(listener)
       return () => eventListeners.delete(listener)
     },
+    connectedListeners: new DaemonClientListeners<() => void>(),
     onConnectionClosed: (listener: (explicit: boolean) => void) => {
       disconnectListeners.add(listener)
       return () => disconnectListeners.delete(listener)

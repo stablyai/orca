@@ -1,5 +1,4 @@
-import type { QuickSubmitPreparationInput } from './quick-submit-input-contract'
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
@@ -21,34 +20,36 @@ import { resolveParentBranchBase } from '../workspace-start-point/parent-branch-
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 
-export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
+export function useQuickSubmitPreparation(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'providerRuntimeSync'
+    | 'derivedComposerState'
+    | 'quickSubmitSourcePreparation'
+  >
+) {
+  const { enableIssueAutomation, isSubmissionCancelled, settings } = groups.composerTargetStore
   const {
-    branchAutoNameRef,
-    branchIntent,
-    branchNameOverridePreservesNameEdits,
-    checkedHooksContextKey,
-    commitHookCheckIfCurrent,
-    enableIssueAutomation,
-    isSubmissionCancelled,
-    loadHookCheckForRepo,
-    name,
-    note,
-    parentBranchPrefill,
-    prepareQuickSubmitSource,
     repoId,
-    resolvedSetupDecision,
     selectedRepo,
     selectedRepoExecutionHostId,
     selectedRepoHookContextKey,
-    selectedRepoIsGit,
-    revealSetupChoice,
-    settings,
-    setupConfig,
-    setupSupport,
-    setupDecision,
-    setupPolicy,
-    smartNameMode
-  } = input
+    selectedRepoIsGit
+  } = groups.runtimeTargetSelection
+  const { name, note } = groups.sourceContextState
+  const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
+    groups.workspaceIdentityState
+  const { branchAutoNameRef, checkedHooksContextKey, revealSetupChoice, setupDecision } =
+    groups.asyncComposerState
+  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
+  const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
+    groups.derivedComposerState
+  const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
 
   const prepareQuickSubmit = useCallback(
     async (

@@ -14,7 +14,7 @@ import { openAgentSessionHistoryModal } from '@/components/right-sidebar/ai-vaul
 import { usePreloadAgentSessionHistoryDialog } from '@/components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatPickerState } from '@/components/native-chat/composer/pickers/use-native-chat-picker-state'
-import { findNativeChatTabOwnerWorktreeId } from '@/components/native-chat/pane/ownership/native-chat-tab-owner'
+import { findNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 import {
   textAfterPickedCommand,
   writeNativeChatComposerText,

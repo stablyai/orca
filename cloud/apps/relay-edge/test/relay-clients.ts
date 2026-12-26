@@ -13,18 +13,27 @@ export const sha = (s: string) => createHash('sha256').update(s).digest('base64u
 export async function waitFor(cond: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms
   while (Date.now() < end) {
-    if (cond()) { return true }
+    if (cond()) {
+      return true
+    }
     await sleep(10)
   }
   return cond()
 }
 
-export type Host = { relayHostId: string; keypair: { publicKey: Uint8Array; secretKey: Uint8Array; publicKeyB64: string } }
+export type Host = {
+  relayHostId: string
+  keypair: { publicKey: Uint8Array; secretKey: Uint8Array; publicKeyB64: string }
+}
 export function newHost(): Host {
   const box = nacl.box.keyPair()
   return {
     relayHostId: createHash('sha256').update(box.publicKey).digest('base64url').slice(0, 16),
-    keypair: { publicKey: box.publicKey, secretKey: box.secretKey, publicKeyB64: Buffer.from(box.publicKey).toString('base64') }
+    keypair: {
+      publicKey: box.publicKey,
+      secretKey: box.secretKey,
+      publicKeyB64: Buffer.from(box.publicKey).toString('base64')
+    }
   }
 }
 
@@ -68,14 +77,22 @@ export function desktop(
     onDrain: () => {},
     onClose: (code) => events.closes.push(code),
     createSocket: (url, token) => {
-      const target = opts.dialOrigin ? url.replace(new URL(url).origin, opts.dialOrigin.replace(/^http/, 'ws')) : url
+      const target = opts.dialOrigin
+        ? url.replace(new URL(url).origin, opts.dialOrigin.replace(/^http/, 'ws'))
+        : url
       const ws = new WebSocket(target, {
-        headers: { authorization: `Bearer ${token}`, 'x-orca-host-capabilities': 'pending-conn-details', ...opts.extraHeaders },
+        headers: {
+          authorization: `Bearer ${token}`,
+          'x-orca-host-capabilities': 'pending-conn-details',
+          ...opts.extraHeaders
+        },
         perMessageDeflate: false,
         maxPayload: 1024 * 1024 + 1024
       })
       ws.on('message', (raw) => {
-        if (raw.toString().startsWith('{"type":"ping"')) { events.serverPings++ }
+        if (raw.toString().startsWith('{"type":"ping"')) {
+          events.serverPings++
+        }
       })
       ws.on('pong', () => events.socketPongs++)
       return ws
@@ -86,8 +103,13 @@ export function desktop(
     events,
     async connect() {
       const ack = await client.connect()
-      transport = new CloudRelayTransport({ cellUrl, relayHostId: host.relayHostId, generation: ack.generation })
-      transport.onMessage(((m: string | Uint8Array, reply: (r: string | Uint8Array) => void) => reply(m)) as never)
+      transport = new CloudRelayTransport({
+        cellUrl,
+        relayHostId: host.relayHostId,
+        generation: ack.generation
+      })
+      transport.onMessage(((m: string | Uint8Array, reply: (r: string | Uint8Array) => void) =>
+        reply(m)) as never)
       return ack
     }
   }
@@ -95,12 +117,26 @@ export function desktop(
 
 // A phone-like socket: auth frame, then the relay hello, then raw frames.
 export function phone(origin: string, relayHostId: string, credential: string) {
-  const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}/v1/connect/${relayHostId}`, { perMessageDeflate: false, maxPayload: 8 * 1024 * 1024 })
-  const state = { hello: null as Record<string, unknown> | null, frames: [] as Buffer[], closed: null as number | null, closedAt: 0, reason: '' }
-  ws.on('open', () => ws.send(JSON.stringify({ type: 'relay-auth', v: 1, mode: 'connect', credential })))
+  const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}/v1/connect/${relayHostId}`, {
+    perMessageDeflate: false,
+    maxPayload: 8 * 1024 * 1024
+  })
+  const state = {
+    hello: null as Record<string, unknown> | null,
+    frames: [] as Buffer[],
+    closed: null as number | null,
+    closedAt: 0,
+    reason: ''
+  }
+  ws.on('open', () =>
+    ws.send(JSON.stringify({ type: 'relay-auth', v: 1, mode: 'connect', credential }))
+  )
   ws.on('message', (raw) => {
-    if (state.hello === null) { state.hello = JSON.parse(raw.toString()) }
-    else { state.frames.push(raw as Buffer) }
+    if (state.hello === null) {
+      state.hello = JSON.parse(raw.toString())
+    } else {
+      state.frames.push(raw as Buffer)
+    }
   })
   ws.on('close', (code, reason) => {
     state.closed = code
@@ -124,7 +160,13 @@ export async function adminAssign(
   relayHostId: string,
   devices: unknown[] = []
 ) {
-  const raw = JSON.stringify({ userId: account.user, relayHostId, cellId: 'edge', assignmentEpoch: account.epoch, devices })
+  const raw = JSON.stringify({
+    userId: account.user,
+    relayHostId,
+    cellId: 'edge',
+    assignmentEpoch: account.epoch,
+    devices
+  })
   const token = await new SignJWT({ purpose: 'edge-admin', op: 'assign', bodySha256: sha(raw) })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(admin.issuer)
@@ -132,7 +174,11 @@ export async function adminAssign(
     .setIssuedAt()
     .setExpirationTime('1m')
     .sign(new TextEncoder().encode(admin.key))
-  const r = await fetch(`${edge}/__admin/assign`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: raw })
+  const r = await fetch(`${edge}/__admin/assign`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: raw
+  })
   return { status: r.status, ...((await r.json().catch(() => ({}))) as { outcome?: string }) }
 }
 
@@ -157,7 +203,10 @@ export function unauthenticatedControl(origin: string): Promise<number> {
 
 // A control frame over 1 MiB closes 1009 (the JWT is valid; the frame is checked before the hello).
 export function oversizeControl(origin: string, jwt: string): Promise<number> {
-  const big = new WebSocket(`${origin.replace(/^http/, 'ws')}/v1/host/control`, { headers: { authorization: `Bearer ${jwt}` }, perMessageDeflate: false })
+  const big = new WebSocket(`${origin.replace(/^http/, 'ws')}/v1/host/control`, {
+    headers: { authorization: `Bearer ${jwt}` },
+    perMessageDeflate: false
+  })
   big.on('error', () => {})
   return new Promise<number>((res) => {
     big.on('open', () => big.send('x'.repeat(1024 * 1024 + 1)))

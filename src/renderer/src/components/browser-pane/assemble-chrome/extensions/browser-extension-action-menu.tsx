@@ -15,7 +15,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { browserExtensionRemovalDescription } from '@/components/browser-pane/assemble-chrome/extensions/browser-extension-removal-description'
 import { type Translate, useTranslate } from '@/i18n/use-translate'
 import { browserExtensionFailureMessage } from '@/components/settings/browser/extensions/browser-extension-failure-message'

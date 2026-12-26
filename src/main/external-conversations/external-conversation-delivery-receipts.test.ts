@@ -46,14 +46,14 @@ describe('DeliveryReceipts ledger capacity', () => {
       outcome: 'refused',
       reason: 'delivery_backlog_full'
     })
-    expect(db.countPendingMutationReceipts(['connector:slack'])).toBe(
+    expect(db.mutationReceipts.countPendingMutationReceipts(['connector:slack'])).toBe(
       CONNECTOR_PENDING_RECEIPT_LIMIT
     )
     db.close()
 
     // Reopen without starting connectors to model a process restart before connector initialization.
     const reopened = new OrchestrationDb(path)
-    expect(reopened.beginMutationReceipt(ORDINARY).disposition).toBe('started')
+    expect(reopened.mutationReceipts.beginMutationReceipt(ORDINARY).disposition).toBe('started')
     reopened.close()
   })
 
@@ -79,10 +79,10 @@ describe('DeliveryReceipts ledger capacity', () => {
         reason: 'delivery_backlog_full'
       })
     }
-    expect(db.countPendingMutationReceipts(['connector:slack'])).toBe(
+    expect(db.mutationReceipts.countPendingMutationReceipts(['connector:slack'])).toBe(
       CONNECTOR_PENDING_RECEIPT_LIMIT + CONNECTOR_CANCEL_RECEIPT_RESERVE
     )
-    expect(db.beginMutationReceipt(ORDINARY).disposition).toBe('started')
+    expect(db.mutationReceipts.beginMutationReceipt(ORDINARY).disposition).toBe('started')
     db.close()
   })
 
@@ -92,7 +92,7 @@ describe('DeliveryReceipts ledger capacity', () => {
     for (let i = 0; i < CONNECTOR_PENDING_RECEIPT_LIMIT; i++) {
       void before.run(KEY, String(i), 'connector.send', ['hello'], never)
     }
-    db.beginMutationReceipt(ORDINARY)
+    db.mutationReceipts.beginMutationReceipt(ORDINARY)
     db.close()
 
     const reopened = new OrchestrationDb(path)
@@ -107,16 +107,20 @@ describe('DeliveryReceipts ledger capacity', () => {
       reason: 'replayed_after_restart'
     })
     expect(
-      reopened.getMutationReceipt('connector:slack', JSON.stringify(['thread', '0']))?.state
+      reopened.mutationReceipts.getMutationReceipt(
+        'connector:slack',
+        JSON.stringify(['thread', '0'])
+      )?.state
     ).toBe('completed')
     await expect(after.run(KEY, 'new', 'connector.send', ['hello'], execute)).resolves.toEqual({
       outcome: 'accepted'
     })
     expect(executed).toBe(1)
-    expect(reopened.countPendingMutationReceipts(['connector:slack'])).toBe(0)
-    expect(reopened.getMutationReceipt(ORDINARY.callerFingerprint, ORDINARY.requestId)?.state).toBe(
-      'pending'
-    )
+    expect(reopened.mutationReceipts.countPendingMutationReceipts(['connector:slack'])).toBe(0)
+    expect(
+      reopened.mutationReceipts.getMutationReceipt(ORDINARY.callerFingerprint, ORDINARY.requestId)
+        ?.state
+    ).toBe('pending')
     reopened.close()
   })
 })

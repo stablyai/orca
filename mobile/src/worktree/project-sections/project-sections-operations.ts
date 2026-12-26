@@ -11,8 +11,6 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 
-export type { ServedProjectSections }
-
 export const projectSectionsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'mobileRelay.projectSections-or-skip',

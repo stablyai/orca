@@ -1,4 +1,5 @@
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
+import { canWatchLinkedFolder } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
 import {
   isUnavailablePathError,
   watchForPathAvailability
@@ -7,24 +8,24 @@ import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { wslBridgeOfflineDistroOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS } from '../../../../shared/file-watch/runtime-file-watch-limits'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
-import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
+import { WatcherChildCapacityError } from '../../../filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry'
 import {
   isWatcherCrashFuseFailure,
   isWatcherProcessFailure,
   isWatcherSubscribeTimeoutFailure,
   isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
-} from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type {
   LocalWatcherInstallResult,
   LocalWatcherInstallToken
-} from './filesystem-watcher-lifecycle-state'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import {
   UNWATCHABLE_ROOT_CACHE_MAX,
   watcherLifecycleState
-} from './filesystem-watcher-lifecycle-state'
-import { isFilesystemDriveRoot } from './filesystem-watcher-paths'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
+import { isFilesystemDriveRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
 import { createLocalWatcher, scheduleLocalBatchFlush } from './filesystem-watcher-local-events'
 import {
   clearLocalSetupAttempts,
@@ -33,13 +34,13 @@ import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
-import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { cancelLocalBatchFlush } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import {
   waitForLocalWatcherCooldown,
   waitForWatcherCrashFuseCooldown,
   type WaitForLocalWatcherRetry
 } from './filesystem-watcher-local-capacity'
-import { crashFuseCooldownMs } from '../watcher-process/supervision/parcel-watcher-crash-fuse'
+import { crashFuseCooldownMs } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 import { setBoundedMapEntry } from '../../../runtime/repositories/remote-fetch-cache'
 import {
   noteWslDistroMayHaveStopped,
@@ -71,6 +72,13 @@ function waitAfterWatchLimit(rootKey: string): WaitForLocalWatcherRetry {
   return waitForLocalWatcherCooldown(crashFuseCooldownMs(attempts - 1))
 }
 
+/** False when the path came back leading to another folder that is too large to watch unasked. */
+async function canRewatchReturnedRoot(rootPath: string, formerTarget?: string): Promise<boolean> {
+  // Why the former target when missing: the retry then waits for the path again.
+  const target = await realpath(rootPath).catch(() => formerTarget)
+  return target === formerTarget || canWatchLinkedFolder(rootPath, rootPath)
+}
+
 export async function installLocalWatcher(
   rootKey: string,
   rootPath: string,
@@ -89,6 +97,16 @@ export async function installLocalWatcher(
     watchForPathAvailability(
       rootPath,
       () => void retry(),
+      (stats) => stats.isDirectory()
+    )
+  const waitForDeletedRoot: WaitForLocalWatcherRetry = (retry, resync) =>
+    watchForPathAvailability(
+      rootPath,
+      () =>
+        void canRewatchReturnedRoot(rootPath, root.watchedPath).then((canRewatch) =>
+          // The retry stays queued: the Explorer drops it, while an open tab or a workspace here asks again.
+          canRewatch ? retry() : resync.run({ linkTooLarge: true })
+        ),
       (stats) => stats.isDirectory()
     )
   const wslPath = isWslPath(worktreePath)
@@ -167,7 +185,7 @@ export async function installLocalWatcher(
             (listeners, error) => {
               if (!watcherLifecycleState.localWatchersClosed) {
                 if (error.message === WATCHER_ROOT_DELETED) {
-                  scheduleRetry(listeners, waitForRoot)
+                  scheduleRetry(listeners, waitForDeletedRoot)
                   return true
                 }
                 if (isWatcherCrashFuseFailure(error)) {

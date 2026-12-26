@@ -11,17 +11,11 @@ import {
   type KeyframePtsTrack,
   type SegmentScanCursor
 } from './mobile-media-segment-cursor'
-export {
-  createSegmentScanCursor,
-  keyframeAlignedEvictEnd,
-  type SegmentScanCursor
-} from './mobile-media-segment-cursor'
+export { createSegmentScanCursor, keyframeAlignedEvictEnd } from './mobile-media-segment-cursor'
 export {
   bindMediaStreamListeners,
   hasRemovedBufferedRanges,
-  resolveMediaSourceCtor,
-  type ManagedMediaSourceLike,
-  type MediaSourceConstructor
+  resolveMediaSourceCtor
 } from './mobile-media-segment-probe'
 
 const BEHIND_EVICT_SEC = 10

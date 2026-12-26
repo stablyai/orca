@@ -4,8 +4,8 @@ import {
   forgetSettledBotOfferRead,
   sharedBotOfferRead,
   type BotOfferReadEntry
-} from '../../../../src/shared/bots/bot-offer-agent-read-cache'
-import type { BotNewChatAgent } from '../../../../src/shared/bots/bot-agent-choices'
+} from '../../../../src/shared/bots/requests/bot-offer-agent-read-cache'
+import type { BotNewChatAgent } from '../../../../src/shared/bots/settings/bot-agent-choices'
 import {
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,

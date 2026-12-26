@@ -3,6 +3,7 @@
 // (an older daemon) keeps today's joining, and an untagged piece is never dropped.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type {
   ProviderRelayAttachResult,
   ProviderRelayDetachPolicy
@@ -30,6 +31,7 @@ function harness() {
       emit = listener
       return () => {}
     },
+    connectedListeners: new DaemonClientListeners<() => void>(),
     onConnectionClosed: () => () => {},
     request: (type: string, payload: AttachRequest['payload']) =>
       new Promise((resolve) => {

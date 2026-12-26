@@ -7,17 +7,17 @@ import type {
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import { automationHomeOf, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
+import { automationHomeOf, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
+import type { BotAccountShare } from '../../shared/bots/sharing/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { withCallerHome } from '../runtime/rpc/methods/automations/runs-in-caller-chat'
-import type { BotRunFields } from '../bots/bot-run-message-body'
+import type { BotRunFields } from '../bots/runs/bot-run-message-body'
 import { readBotActingTurn } from '../bots/access/bot-request-asker'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   createBotAutomationDispatcher,
@@ -56,8 +56,12 @@ const ACTS_FOR: Record<string, BotRequestAsker[]> = {
 }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads only this record.
 const db = {
-  listBotConversationActsFor: (roots: readonly string[]) =>
-    new Map(roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : [])))
+  botConversationActsFor: {
+    listBotConversationActsFor: (roots: readonly string[]) =>
+      new Map(
+        roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : []))
+      )
+  }
 } as unknown as OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads the agent list and these records.
 const runtime = {

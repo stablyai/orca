@@ -1,4 +1,4 @@
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type { AgyTerminalNote } from './antigravity-running-pane-move-types'
 
 /** The note a listed agy terminal keeps, or a new one on `unnoted` once agy was started again. */

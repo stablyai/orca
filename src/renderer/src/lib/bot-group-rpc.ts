@@ -1,5 +1,5 @@
 import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { stampBotGroupHost } from './bot-group-catalog-snapshot'
 import { callBotRpc, type BotOnHost } from './bot-hosts'
 

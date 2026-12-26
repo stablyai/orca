@@ -1,8 +1,12 @@
 import type { OrchestrationMutationRequestShowResult } from '../../../shared/orchestration/orchestration-mutation-request'
 import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../../runtime/client'
-import { isRequestUnsent } from '../../runtime/connection/client-error-recovery'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
+import {
+  isReplyLost,
+  isRequestUnsent,
+  rewordClientError
+} from '../../runtime/connection/client-error-recovery'
+import { RuntimeRpcFailureError } from '../../runtime/connection/types'
 import {
   isLocalEnvironmentSelector,
   LOCAL_ENVIRONMENT
@@ -21,11 +25,10 @@ export async function reconcileWorkerStartTimeout(
   flags: ReadonlyMap<string, string | boolean>,
   error: unknown
 ): Promise<RuntimeRpcSuccess<WorkerStartAgentReceipt> | undefined> {
-  if (
-    !(error instanceof RuntimeClientError) ||
-    error.code !== 'runtime_timeout' ||
-    isRequestUnsent(error)
-  ) {
+  // Forwarded with --on: this Orca answered that it lost the server, which may still be starting the worker.
+  const serverLost =
+    error instanceof RuntimeRpcFailureError && error.code === 'remote_runtime_unavailable'
+  if (!(isReplyLost(error) || serverLost) || isRequestUnsent(error)) {
     return undefined
   }
   const data = error.data
@@ -61,7 +64,7 @@ export async function reconcileWorkerStartTimeout(
   }
   const receipt = record.receipt
   // This Orca has not recorded a start only the server reports, so it cannot be kept open or listed here yet.
-  if (record.state === 'completed' && !forwardedTo && isWorkerStartReceipt(receipt)) {
+  if (record.state === 'completed' && !on && isWorkerStartReceipt(receipt)) {
     return { ...response, result: receipt }
   }
   const dispatchId = record.state === 'pending' ? acceptedDispatchId(receipt) : undefined
@@ -102,13 +105,7 @@ export async function reconcileWorkerStartTimeout(
     },
     nextSteps: [step]
   }
-  if (error instanceof RuntimeRpcFailureError) {
-    throw new RuntimeRpcFailureError({
-      ...error.response,
-      error: { ...error.response.error, message, data: recoveredData }
-    })
-  }
-  throw new RuntimeClientError(error.code, message, recoveredData)
+  throw rewordClientError(error, message, recoveredData)
 }
 
 function acceptedDispatchId(receipt: unknown): string | undefined {

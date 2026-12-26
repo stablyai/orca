@@ -9,7 +9,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -59,10 +61,12 @@ export function RemoteWorkspaceDirectorySetting({
   const [draftValue, setDraftValue] = useState(confirmedValue)
   const draftValueRef = useRef(confirmedValue)
   const skipNextBlurCommitRef = useRef(false)
+  const editedRef = useRef(false)
 
   useEffect(() => {
     setDraftValue(confirmedValue)
     draftValueRef.current = confirmedValue
+    editedRef.current = false
   }, [confirmedValue])
 
   const setDraft = (next: string): void => {
@@ -75,7 +79,16 @@ export function RemoteWorkspaceDirectorySetting({
       return
     }
     const isWindowsRemote = WINDOWS_PATH_PREFIX_RE.test(confirmedValue)
-    const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsRemote)
+    const typed = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsRemote)
+    const next =
+      editedRef.current && hostScope.target.kind === 'environment'
+        ? typedPathForHostOrRefuse(typed, toRuntimeExecutionHostId(hostScope.target.environmentId))
+        : typed
+    // A refused draft stays an edit, so leaving the field again cannot save it as typed.
+    if (next === null) {
+      return
+    }
+    editedRef.current = false
     setDraft(next)
     if (next === confirmedValue) {
       return
@@ -116,6 +129,7 @@ export function RemoteWorkspaceDirectorySetting({
         value={draftValue}
         disabled={isDisabled}
         onChange={(e) => {
+          editedRef.current = true
           setDraft(e.target.value)
         }}
         onBlur={handleBlur}
@@ -131,6 +145,7 @@ export function RemoteWorkspaceDirectorySetting({
           }
           if (e.key === 'Escape') {
             skipNextBlurCommitRef.current = true
+            editedRef.current = false
             setDraft(confirmedValue)
             e.currentTarget.blur()
           }

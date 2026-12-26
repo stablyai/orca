@@ -8,7 +8,7 @@ import {
   flushRemovalPendingEdits,
   lastViewUnsavedFiles
 } from '@/components/editor/save/flush/removal-unsaved-editor-files'
-import { runAfterEditorFramesFlush } from '@/components/editor/save/flush/editor-pending-flush'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   listOtherWindowUnsavedFiles,
   NO_UNSAVED_FILES,

@@ -210,6 +210,8 @@ export type PtyApi = PtyPaneAttachApi &
     ) => Promise<TerminalProcessInspection>
     cancelRunningWorkCheck: (checkId: string) => void
     confirmForegroundProcess: (id: string) => Promise<string | null>
+    /** The host proved a dead program left mouse tracking armed; false also means it could not tell. */
+    confirmMouseTrackingStale: (id: string) => Promise<boolean>
     /** Local panes only; never joined for any other pane. */
     isCodexOnSharedServer: (id: string) => Promise<CodexSharedServerStatus>
     /** Runs the fix with the pane's own Codex; true only once verified. Local panes only. */

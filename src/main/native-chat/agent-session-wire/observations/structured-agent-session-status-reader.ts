@@ -8,7 +8,7 @@ import {
   StructuredAgentSessionJournalProjections,
   type StructuredAgentSessionJournalProjection
 } from './structured-agent-session-status-journal-projection'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { CorruptJournalReads } from './corrupt-journal-reads'
 
 type Observed = (projection: StructuredAgentSessionJournalProjection) => void
@@ -97,6 +97,16 @@ export function createStructuredAgentSessionStatusReader(
     return source ? readSql(sessionId, source, refresh, observed) : null
   }
 
+  const usageLimitCut = async (id: string, sweep: boolean) => {
+    const journal = deps.sessions.get(id)?.journal
+    const p = await read(id, journal)
+    if (!p && sweep && journal && !journal.isClosed) {
+      const cut = await journal.reads.usageLimitSweepCut()
+      return !journal.isClosed && deps.sessions.get(id)?.journal === journal ? cut : null
+    }
+    return (sweep ? (p?.signedOutContinue ?? p?.usageLimitCut) : p?.usageLimitCut) ?? null
+  }
+
   const capture = (sessionId: string, journal: SqlAgentSessionJournal) => () =>
     captureStructuredAgentSessionWorkAuthority(journal, sessionId, deps, {
       cursor: journal.cursor(),
@@ -143,5 +153,5 @@ export function createStructuredAgentSessionStatusReader(
       : null
   }
 
-  return Object.assign(read, { work, workFrame })
+  return Object.assign(read, { work, workFrame, usageLimitCut })
 }

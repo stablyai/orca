@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
 import type {
   Project,
   ProjectHostSetup,
@@ -131,7 +132,7 @@ export async function fetchProjectHostSetupCompatibility(
     }
     await assertProjectHostSetupRuntimeCapability(target)
     const [projectResponse, setupResponse] = await Promise.all([
-      callRuntimeRpc<{ projects: Project[] } & DeferredCatalogIcons>(
+      callRuntimeRpc<RpcResultByMethod['project.list']>(
         target,
         'project.list',
         params,

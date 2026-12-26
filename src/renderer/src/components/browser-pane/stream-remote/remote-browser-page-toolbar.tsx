@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { setBrowserPageAgentViewport } from '../host-guest/viewport/browser-page-agent-viewport'
+import { setBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'

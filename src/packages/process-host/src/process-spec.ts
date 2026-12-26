@@ -36,6 +36,8 @@ export type ProcessSpec = {
   onChildTerminated?: () => void
   /** Fires only when the whole process tree is proven exited; never fires on root-only fallback after a barrier stop. */
   onTreeTerminationVerified?: () => void
+  /** Every raw stdout chunk as it arrives, including any past the capture cap. */
+  onStdout?: (chunk: Buffer | string) => void
   /** Every raw stderr chunk as it arrives, including any past the capture cap. */
   onStderr?: (chunk: Buffer | string) => void
   /** Starts the child off this thread; null spawns it here. */

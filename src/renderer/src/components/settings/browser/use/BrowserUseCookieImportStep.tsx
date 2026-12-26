@@ -9,7 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { BrowserDataImportDialog } from '../../../browser-pane/import/BrowserDataImportDialog'
-import type { BrowserImportDestinationRoute } from '../../../browser-pane/import/browser-data-import-model'
+import type { BrowserImportDestinationRoute } from '@/lib/browser/cookies/browser-data-import-model'
 import type { BrowserUseImportReason } from './browser-use-import-target'
 
 type BrowserUseCookieImportStepProps = {

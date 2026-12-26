@@ -32,7 +32,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
 
   type Setup = ReturnType<typeof harness.setup>
   const makeWorker = (s: Setup, taskSpec: string, ready = true) => {
-    const { dispatch } = s.db.createStartingWorkerDispatch({
+    const { dispatch } = s.db.workerStarts.createStartingWorkerDispatch({
       taskSpec,
       taskRunId: s.activeRunId!,
       creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
@@ -41,7 +41,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       runtimeEpoch: s.runtime.getRuntimeId()
     })
     if (ready) {
-      s.db.markWorkerDispatchReady(dispatch.id)
+      s.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     }
     return dispatch
   }
@@ -53,7 +53,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     deliveryContract: 'current_delivery' | 'legacy_direct' | 'audit_only' = 'current_delivery',
     body = 'body'
   ) =>
-    s.db.insertMessage({
+    s.db.messages.insertMessage({
       from: 'term_coord',
       to: `dispatch:${id}`,
       subject,
@@ -74,9 +74,9 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       data: { effectsApplied: false, ...(hold ? { hold } : {}) }
     })
   const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
-  const mailCount = (s: Setup, handle: string) => s.db.getAllMessagesForHandle(handle).length
+  const mailCount = (s: Setup, handle: string) => s.db.inbox.getAllMessagesForHandle(handle).length
   const bouncesFor = (s: Setup, subject: string) =>
-    s.db.getAllMessagesForHandle(`run:${s.activeRunId}`).filter((m) => m.subject === subject)
+    s.db.inbox.getAllMessagesForHandle(`run:${s.activeRunId}`).filter((m) => m.subject === subject)
   const hasBounce = (
     s: Setup,
     needle: string,
@@ -84,14 +84,14 @@ describe('worker-mail silent-drop delivery guarantees', () => {
   ) => bouncesFor(s, subject).some((m) => m.body.includes(needle))
   it('refuses not-read/unreachable targets, allows relayed peer replies, and queues transient holds', async () => {
     const s = harness.setup()
-    const notRead = s.db.createDispatchContext({
-      taskId: s.db.createTask({ spec: 'coord ctx' }).id,
+    const notRead = s.db.dispatches.createDispatchContext({
+      taskId: s.db.tasks.createTask({ spec: 'coord ctx' }).id,
       assigneeHandle: 'term_coord',
       assigneePaneKey: harness.coordinatorPaneKey,
       creator: { kind: 'system' },
       maxDepth: 5
     })
-    vi.spyOn(s.runtime, 'getTerminalPaneKey').mockImplementation((h) =>
+    vi.spyOn(s.runtime.parts.records, 'getTerminalPaneKey').mockImplementation((h) =>
       h === 'term_coord'
         ? harness.coordinatorPaneKey
         : h === 'term_remote'
@@ -128,13 +128,13 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const deliverPeer = (id: string, keep?: true) =>
       storePeerMailForAgent(
         s.runtime,
-        { ...peer, messageId: id, ...(keep ? { keepLegacyAttachedRouting: true } : {}) },
+        { ...peer, messageId: id, ...(keep ? { noSenderToRefuse: true } : {}) },
         () => null
       )
     await expectRefused(deliverPeer('msg_peer_direct'), 'recipient_unreachable')
-    expect(s.db.getPeerMailMessage('msg_peer_direct')).toBeUndefined()
+    expect(s.db.peerMail.getPeerMailMessage('msg_peer_direct')).toBeUndefined()
     await deliverPeer('msg_peer_relayed', true)
-    expect(s.db.getPeerMailMessage('msg_peer_relayed')).toBeDefined()
+    expect(s.db.peerMail.getPeerMailMessage('msg_peer_relayed')).toBeDefined()
     holdSpy.mockImplementation((_m, o) => (o?.ownershipOnly ? null : { kind: 'prompt' }))
     const queued = await send(s, 'term_remote', 'Normal queued mail')
     expect(queued).toMatchObject({
@@ -150,8 +150,8 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const notify = (h: string, t: string) => s.runtime.notifyMessageArrived(h, t)
     const stopped = makeWorker(s, 'stopped worker')
     queueMail(s, stopped.id, 'Urgent redirect')
-    s.db.beginWorkerStop(stopped.id, s.runtime.getRuntimeId())
-    s.db.settleWorkerStop(stopped.id)
+    s.db.workerStops.beginWorkerStop(stopped.id, s.runtime.getRuntimeId())
+    s.db.workerStops.settleWorkerStop(stopped.id)
     continueAllUnreadWorkerMail(s.runtime, s.db)
     continueAllUnreadWorkerMail(s.runtime, s.db)
     const stopBounces = bouncesFor(s, 'Mail did not reach the stopped worker')
@@ -171,7 +171,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     observeWorkerEnd(
       s.db,
       s.runtime.getRuntimeId(),
-      s.db.getDispatchContextById(exiting.id)!,
+      s.db.dispatches.getDispatchContextById(exiting.id)!,
       exitInfo,
       {
         getDb: () => s.db,
@@ -182,7 +182,11 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(bouncesFor(s, 'Mail did not reach the ended worker')).toHaveLength(1)
     const failedStart = makeWorker(s, 'failed start task', false)
     queueMail(s, failedStart.id, 'Early guidance')
-    const failedWorker = s.db.failWorkerStart(failedStart.id, 'agent_readiness', 'timed out')
+    const failedWorker = s.db.workerDispatches.failWorkerStart(
+      failedStart.id,
+      'agent_readiness',
+      'timed out'
+    )
     reportFailedWorkerStart(s.db, failedWorker, notify)
     reportFailedWorkerStart(s.db, failedWorker, notify)
     const all = bouncesFor(s, 'Mail did not reach the ended worker')
@@ -264,7 +268,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const b1 = queueMail(s, batched.id, 'Batch 1 mail')
     monitor.arm(mk(batched.id, async () => ({ description: 'Held.' }), b1.id))
     await tick(900)
-    s.db.markAsRead([b1.id], { kind: 'orca' })
+    s.db.inbox.markAsRead([b1.id], { kind: 'orca' })
     const b2 = queueMail(s, batched.id, 'Batch 2 fresh mail')
     monitor.arm(mk(batched.id, async () => ({ description: 'Held.' }), b2.id))
     await tick(150)
@@ -287,8 +291,10 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(mailCount(s, `dispatch:${unreadable.id}`)).toBe(0)
     const racing = makeWorker(s, 'racing immediate worker')
     holdSpy.mockReturnValue(null)
-    vi.spyOn(s.runtime, 'readSleepingMailHold').mockImplementation(async () => {
-      queueMicrotask(() => queueMicrotask(() => s.db.completeDispatch(racing.id)))
+    vi.spyOn(s.runtime.parts.resume, 'readSleepingMailHold').mockImplementation(async () => {
+      queueMicrotask(() =>
+        queueMicrotask(() => s.db.dispatchCompletion.completeDispatch(racing.id))
+      )
       return null
     })
     await expect(
@@ -312,7 +318,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       }
       return origPrepare(sql)
     })
-    const getUnreadSpy = vi.spyOn(s.db, 'getUnreadMessages')
+    const getUnreadSpy = vi.spyOn(s.db.inbox, 'getUnreadMessages')
     const notify = (h: string, t: string) => s.runtime.notifyMessageArrived(h, t)
     expect(listActiveDispatchesWithUnreadMail(s.db)).toEqual([
       { dispatchId: mixed.id, messageId: oldest.id }
@@ -344,11 +350,15 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       term_coord: harness.coordinatorPaneKey,
       term_worker: workerPane
     }
-    vi.spyOn(s.runtime, 'getTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
-    vi.spyOn(s.runtime, 'getLiveTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
+    vi.spyOn(s.runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
+      (h) => panes[h] ?? null
+    )
+    vi.spyOn(s.runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation(
+      (h) => panes[h] ?? null
+    )
     const worker = createRootDispatch(
       s.db,
-      s.db.createTask({ spec: 'devin worker', runId: s.activeRunId! }).id,
+      s.db.tasks.createTask({ spec: 'devin worker', runId: s.activeRunId! }).id,
       'term_worker'
     )
     const workerMailbox = `dispatch:${worker.id}`
@@ -358,7 +368,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
         : null
     )
     const answer = async (question: string, wait?: (messageId: string) => Promise<unknown>) => {
-      const ask = s.db.createQuestion({
+      const ask = s.db.questions.createQuestion({
         runId: s.activeRunId!,
         dispatchId: worker.id,
         askerHandle: 'term_worker',
@@ -389,8 +399,8 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(checkWaiter).not.toMatchObject({ warnings: expect.arrayContaining([held]) })
     await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
     expect(stranded()).toHaveLength(0)
-    s.db.markAsRead(
-      s.db.getUnreadMessages(workerMailbox).map((m) => m.id),
+    s.db.inbox.markAsRead(
+      s.db.inbox.getUnreadMessages(workerMailbox).map((m) => m.id),
       { kind: 'orca' }
     )
 

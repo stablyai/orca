@@ -12,7 +12,7 @@ import {
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { isCodeViewTab } from './editor-code-view-tab'
 import type { EditorSaveTrigger } from './editor-save-disk-precondition'
-import { canAutoSaveOpenFile } from '../../autosave/editor-autosave'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import { captureEditorDiscardGeneration } from '../flush/editor-discard-epoch'
 
 export function sameEditorSaveResource(state: AppState, source: OpenFile, view: OpenFile): boolean {
@@ -26,6 +26,18 @@ function hasCurrentProvenance(state: AppState, file: OpenFile): boolean {
   }
   try {
     captureEditorFileOperationForOwner(state, file, file.operationProvenance)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** False once the host this save was captured for reconnected or moved: the save can only be refused. */
+export function isEditorSaveOwnerCurrent({ invocation }: EditorSaveRequest): boolean {
+  try {
+    if ('operation' in invocation) {
+      invocation.operation.assertAuthorityCurrent()
+    }
     return true
   } catch {
     return false

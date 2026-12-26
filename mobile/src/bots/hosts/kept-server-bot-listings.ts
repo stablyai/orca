@@ -2,8 +2,8 @@
 // phone restart still lists its bots, dimmed; and the writer and fences Home's kept computers share
 // (kept-computer-bots.ts). Written only when a record changed, a burst at a time.
 import * as z from 'zod'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
+import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type {
   WorkspaceLineage,

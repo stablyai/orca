@@ -2,12 +2,36 @@ import { describe, expect, it } from 'vitest'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
 import {
   extractTerminalFileLinkReadings,
+  extractTerminalFileLinks,
   isPathInsideWorktree,
   toWorktreeRelativePath
 } from './terminal-links'
 import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
+    const text =
+      '[![Preview](https://example.com/preview.png)](<file:///tmp/team notes.md>) ./other.ts'
+    expect(extractTerminalFileLinks(text)).toEqual([
+      {
+        pathText: '/tmp/team notes.md',
+        displayText: 'file:///tmp/team notes.md',
+        line: null,
+        column: null,
+        startIndex: 47,
+        endIndex: 72
+      },
+      {
+        pathText: './other.ts',
+        displayText: './other.ts',
+        line: null,
+        column: null,
+        startIndex: 75,
+        endIndex: 85
+      }
+    ])
+  })
+
   it('keeps worktree-relative paths for forward-slash Windows UNC paths', () => {
     expect(isPathInsideWorktree('//server/share/repo/src/file.ts', '\\\\server\\share\\repo')).toBe(
       true
@@ -101,9 +125,10 @@ describe('terminal path helpers', () => {
     ['C:\\src\\Program.cs(12,5,12,9): error CS0103', 4, 'C:\\src\\Program.cs', 12, 5],
     ['/home/u/src/Program.cs(12,5,12,9): error CS0103', 3, '/home/u/src/Program.cs', 12, 5],
     ['see math.ts(12,5,12,9) for details', 5, 'math.ts', null, null],
-    ['see a.js (12:x)', 5, 'a.js', null, null]
+    ['see a.js (12:x)', 5, 'a.js', null, null],
+    ['  at file:///home/u/a.mjs?mtime=17:7:31', 5, '/home/u/a.mjs', 7, 31]
   ])(
-    'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC and Rollup print after %s',
+    'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC, Rollup and Node print after %s',
     (lineText, column, pathText, line, lineColumn) => {
       const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
       expect(readings).toEqual([{ pathText, line, column: lineColumn }])
@@ -129,7 +154,8 @@ describe('terminal path helpers', () => {
   it.each([
     ['file://Dev-Mac.local/private/tmp/demo/a.txt', '/private/tmp/demo/a.txt', null],
     ['file://dev-mac.local/tmp/mod.py:12', '/tmp/mod.py', 12],
-    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3]
+    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3],
+    ['file://Dev-Mac.local/tmp/a.log?time=12:34:56', '/tmp/a.log', null]
   ])('reads OSC file URL %s that names this machine as local', (target, filePath, line) => {
     expect(
       classifyTerminalOscLinkTarget(target, {

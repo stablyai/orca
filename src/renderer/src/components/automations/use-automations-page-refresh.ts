@@ -78,9 +78,11 @@ export function useAutomationsPageRefresh({
 
   const refresh = useCallback(
     async (options?: {
-      awaitExternalManagers?: boolean
       forPendingNavigation?: boolean
-      /** An explicit Retry: probe these external scopes afresh rather than replay a cached failure. */
+      /**
+       * Also reloads external managers, probing these scopes afresh. Left out, the last result stays:
+       * each read starts CLI processes, so automatic refreshes must not ask for one.
+       */
       refreshExternalScopeKeys?: Iterable<string>
     }): Promise<void> => {
       setIsLoading(true)
@@ -94,9 +96,11 @@ export function useAutomationsPageRefresh({
           ? { kind: 'runtime', environmentId: target.environmentId }
           : { kind: 'desktop' }
       )
-      const managersSettled = reloadExternalManagers({
-        refreshScopeKeys: options?.refreshExternalScopeKeys
-      }).catch(() => undefined)
+      if (options?.refreshExternalScopeKeys) {
+        void reloadExternalManagers({
+          refreshScopeKeys: options.refreshExternalScopeKeys
+        }).catch(() => undefined)
+      }
       try {
         const nextAutomations = await listAutomationsForTarget(target)
         // A bot's waits are listed in its sidebar, never with automations.
@@ -126,9 +130,6 @@ export function useAutomationsPageRefresh({
         setIsLoading(false)
         setHasCompletedInitialLoad(true)
       }
-      if (options?.awaitExternalManagers) {
-        await managersSettled
-      }
     },
     [
       reloadExternalManagers,
@@ -156,7 +157,7 @@ export function useAutomationsPageRefresh({
     void fetchAllWorktrees()
   }, [fetchAllWorktrees, startupWorktreeRefreshCompleted])
   useEffect(() => {
-    void refresh()
+    void refresh({ refreshExternalScopeKeys: [] })
   }, [refresh])
   useEffect(() => {
     return installWindowVisibilityInterval({

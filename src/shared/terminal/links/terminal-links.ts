@@ -16,6 +16,7 @@ import {
 import {
   hasPathSeparator,
   LOCAL_PATH_CHAR,
+  LOCAL_PATH_FOLDER_MARK,
   LOCAL_PATH_LOCATION,
   mergeTerminalFileLinkRanges,
   readParenthesizedTerminalPathRange,
@@ -27,6 +28,7 @@ import {
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
 import {
+  detectQuotedSpacedPathRanges,
   growSpacedPathStartRanges,
   quotedPathLinks,
   type SpacedPathGrowthStart
@@ -58,7 +60,7 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 
 // Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
 // Why: Go's module cache spells a capital as `!` + lowercase (`github.com/!burnt!sushi/toml`); a drive (`cjs.js!c:\a.css`) is never escaped.
-const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?:!(?![a-z]:[\\/])[a-z]${LOCAL_PATH_CHAR}*)*${LOCAL_PATH_LOCATION}`
+const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?:(?:!(?![a-z]:[\\/])[a-z]|${LOCAL_PATH_FOLDER_MARK})${LOCAL_PATH_CHAR}*)*${LOCAL_PATH_LOCATION}`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
 const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
 // Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
@@ -105,24 +107,25 @@ function readGitDiffUnprefixedRange(
     : null
 }
 
-const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
-
-function getImmediateUriPrefix(lineText: string, endIndex: number): string {
-  let start = endIndex
-  while (start > 0 && URI_PREFIX_CHAR_PATTERN.test(lineText[start - 1])) {
-    start -= 1
-  }
-  return lineText.slice(start, endIndex)
-}
-
 function isInsideUriScheme(lineText: string, range: DetectedTerminalFileLinkRange): boolean {
-  const prefix = getImmediateUriPrefix(lineText, range.startIndex)
+  if (range.text.includes('://')) {
+    return true
+  }
   // Why: local-path matching can start at the `//host/path` portion of a URL.
-  return (
-    range.text.includes('://') ||
-    (/[A-Za-z][A-Za-z0-9+.-]*:(?:\/\/)?$/.test(prefix) &&
-      (prefix.endsWith('://') || range.text.startsWith('//')))
-  )
+  const followsSchemeSlashes = lineText.endsWith('://', range.startIndex)
+  if (!followsSchemeSlashes && !range.text.startsWith('//')) {
+    return false
+  }
+  const colonIndex = range.startIndex - (followsSchemeSlashes ? 3 : 1)
+  if (lineText[colonIndex] !== ':') {
+    return false
+  }
+  // Why: read back only to the scheme's nearest letter; scanning the whole `a:b:c` list is quadratic.
+  let index = colonIndex - 1
+  while (index >= 0 && /[0-9+.-]/.test(lineText[index])) {
+    index -= 1
+  }
+  return index >= 0 && /[A-Za-z]/.test(lineText[index])
 }
 
 /** Separator paths plus their spaced extensions, ported from VS Code TerminalLocalLinkDetector. */
@@ -241,7 +244,7 @@ export type TerminalFileLinkReadings = {
 export function extractTerminalFileLinkReadings(
   lineText: string,
   windowsHost = false,
-  options?: { trimmedLineStart?: boolean }
+  options?: { trimmedLineStart?: boolean; skipBareFilenames?: boolean }
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const text = markdown.remainingText
@@ -254,14 +257,19 @@ export function extractTerminalFileLinkReadings(
     ...claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex]),
     ...remote
   ])
-  const bare = detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
+  // Quoted guesses use the spans of bare names to avoid offering duplicates.
+  const quoted = detectQuotedSpacedPathRanges(text)
+  const bare =
+    options?.skipBareFilenames && quoted.length === 0
+      ? { links: [], guesses: [] }
+      : detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
   const withLine = createTerminalLineSuffixReader(text)
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
       ...spacedPaths,
       ...bare.guesses,
-      ...quotedPathLinks(text, remote, {
+      ...quotedPathLinks(quoted, remote, {
         claimingLinks,
         spacedPaths,
         ...bare

@@ -49,9 +49,10 @@ Only Developer ID builds exercise the helper path in practice. A local ad hoc bu
 requirement is a cdhash, which the helper (a different binary) cannot match, so it falls back to the
 fork.
 
-## The JIT helper
+## The Bun helper
 
-`macos-daemon-v2` (off by default) runs the daemon on a Bun build with a JIT instead of Node. The provider
+`macos-daemon-v3` (off by default) runs the daemon on Bun AOT instead of Node. Names with `jit`
+are historical: the first version had a JIT. The provider
 relay stays on Node, and so does every install the switch does not select.
 
 - **Same identity.** `macos-daemon-jit-host-bundle.cjs` builds a second `Orca Agents.app` from the release's

@@ -64,9 +64,14 @@ export function splitPaneAroundLeafIdsOnManager(
   })
 }
 
-export function closePaneOnManager(host: PaneManagerHost, paneId: number): void {
+export function closePaneOnManager(
+  host: PaneManagerHost,
+  paneId: number,
+  closedByUser?: boolean
+): void {
   closeManagedPane({
     paneId,
+    closedByUser,
     activePaneId: host.getActivePaneId(),
     panes: host.panes,
     root: host.root,

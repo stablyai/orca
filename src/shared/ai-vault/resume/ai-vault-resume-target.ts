@@ -11,6 +11,7 @@ import {
 import { isWslUncPath, parseWslUncPath } from '../../file-access/wsl-paths'
 import { antigravitySessionOrigin } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { getRepoIdFromWorktreeId } from '../../worktree/id'
+import { isFloatingWorkspaceId } from '../../workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { canResumeAiVaultSessionOnSshHost } from './ai-vault-ssh-resume-target'
 import {
@@ -139,6 +140,9 @@ export function getAiVaultResumeWorkspaceExecutionHostId<R extends FolderHostRep
     return getAiVaultResumeFolderExecutionHostId(catalog, workspaceKey.folderWorkspaceId)
   }
 
+  if (isFloatingWorkspaceId(workspaceId)) {
+    return LOCAL_EXECUTION_HOST_ID
+  }
   const worktreeId = workspaceKey?.type === 'worktree' ? workspaceKey.worktreeId : workspaceId
   const worktree = catalog.findWorktree(worktreeId)
   const worktreeHostId = normalizeExecutionHostId(worktree?.hostId)
@@ -163,6 +167,9 @@ export function getAiVaultResumeWorkspaceTargetStatus<R extends FolderHostRepo &
     return getAiVaultResumeFolderTargetStatus(catalog, workspaceKey.folderWorkspaceId)
   }
 
+  if (isFloatingWorkspaceId(workspaceId)) {
+    return 'local'
+  }
   const worktreeId = workspaceKey?.type === 'worktree' ? workspaceKey.worktreeId : workspaceId
   const worktree = catalog.findWorktree(worktreeId)
   const worktreeHost = getAiVaultResumeExecutionHostTargetStatus(worktree?.hostId)

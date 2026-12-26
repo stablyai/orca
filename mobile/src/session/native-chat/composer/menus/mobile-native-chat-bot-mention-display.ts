@@ -5,7 +5,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   botMentionLabel,
   botMentionsAt
-} from '../../../../../../src/shared/bots/bot-mention-context'
+} from '../../../../../../src/shared/bots/turns/bot-mention-context'
 import {
   queuedEditOffsetForKeptImages,
   queuedEditTextForKeptImages

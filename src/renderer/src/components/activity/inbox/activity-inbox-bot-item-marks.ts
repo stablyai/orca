@@ -1,14 +1,14 @@
 // Read, unread and clear for bot items in Activity, over this device's per-item marks and the bot host's
 // per-bot seen cursor. Everything compares event ids, so no clock is involved.
 import type { BotRef } from '@/lib/bot-hosts'
-import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemActivityMarkBotKey,
   botItemActivityMarkKey,
   botItemActivityMarkPrefix,
   prunedBotItemActivityMark,
   type BotItemActivityMark
-} from '../../../../../shared/bots/bot-item-activity-marks'
+} from '../../../../../shared/bots/items/bot-item-activity-marks'
 
 export type BotItemActivityMarks = Readonly<Record<string, BotItemActivityMark>>
 

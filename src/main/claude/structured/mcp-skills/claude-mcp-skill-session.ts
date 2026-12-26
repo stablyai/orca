@@ -19,6 +19,8 @@ import { manageClaudeMcp } from '../lifecycle/claude-structured-mcp'
 import { claudeMcpToolIndex } from '../mcp-apps/claude-mcp-tool-index'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import * as S from './claude-mcp-skills'
+import { claudeMcpPromptName, connectClaudeMcpPromptServer } from './claude-mcp-prompt-server'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const SETTINGS_TIMEOUT_MS = 15_000
 const INVOKE_REFRESH_BUDGET_MS = 3_000
@@ -29,9 +31,10 @@ export function resolveClaudeStdioServer(
   session: ClaudeSession,
   row: McpServerStatus
 ): McpSkillsServer | null {
-  const cfg = E.record(row.config)
+  const cfg = asPlainRecord(row.config)
   const { cwd, mcpServers } = session.initialization ?? {}
-  const entry = (row.source ?? row.scope) === 'dynamic' ? E.record(mcpServers?.[row.name]) : null
+  const entry =
+    (row.source ?? row.scope) === 'dynamic' ? asPlainRecord(mcpServers?.[row.name]) : null
   if (
     !cwd ||
     !entry ||
@@ -65,8 +68,8 @@ async function readSessionOAuthMetadata(session: ClaudeSession): Promise<S.Claud
 }
 
 const verOf = (s: unknown): string | null =>
-  typeof E.record(s)?.claude_code_version === 'string'
-    ? String(E.record(s)?.claude_code_version)
+  typeof asPlainRecord(s)?.claude_code_version === 'string'
+    ? String(asPlainRecord(s)?.claude_code_version)
     : null
 
 async function readClaudeInitMeta(session: ClaudeSession) {
@@ -78,7 +81,7 @@ async function readClaudeInitMeta(session: ClaudeSession) {
     proofMsg = session.initialization?.proof?.seen()?.message
   } catch {}
   return {
-    account: E.record(init)?.account ?? null,
+    account: asPlainRecord(init)?.account ?? null,
     version: verOf(init) ?? verOf(facts?.init?.message) ?? verOf(proofMsg)
   }
 }
@@ -172,11 +175,14 @@ export async function withClaudeMcpSkill(
   invalidate: (serverName: string) => void = (name) => L.mcpSkillsListings.invalidateServer(name)
 ): Promise<{ content: unknown[]; clientComposed: boolean }> {
   const pass = () => ({ content: [...content], clientComposed: false })
-  const last = E.record(content.at(-1))
-  const inv =
-    last?.type === 'text' && typeof last.text === 'string'
-      ? S.claudeMcpSkillInvocation(last.text)
-      : null
+  const last = asPlainRecord(content.at(-1))
+  const text = last?.type === 'text' && typeof last.text === 'string' ? last.text : ''
+  const mcpPrompt = claudeMcpPromptName(text)
+  if (mcpPrompt) {
+    await connectClaudeMcpPromptServer(session, mcpPrompt, signal)
+    return pass()
+  }
+  const inv = S.claudeMcpSkillInvocation(text)
   if (
     !inv ||
     !claudeVersionReaches(
@@ -236,6 +242,9 @@ export async function withClaudeMcpSkill(
     }
     throw skillNoLongerOffered(inv.name, offer.server.name)
   }
-  const text = S.claudeMcpSkillPrompt(offer, markdown, inv.request)
-  return { content: [...content.slice(0, -1), { type: 'text', text }], clientComposed: true }
+  const prompt = S.claudeMcpSkillPrompt(offer, markdown, inv.request)
+  return {
+    content: [...content.slice(0, -1), { type: 'text', text: prompt }],
+    clientComposed: true
+  }
 }

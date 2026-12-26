@@ -13,7 +13,13 @@ import type { WslOrcadDeployOptions, WslOrcadLaunch } from '../orcad/wsl-orcad-l
 import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
+import { WslHostStatusBoard } from './wsl-host-status-board'
 import { connectWslHostForUser } from './wsl-host-user-connect'
+import { spawn as spawnChild } from 'node:child_process'
+import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
+import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
+import { deployAndLaunchWslOrcad } from '../orcad/wsl-orcad-deploy'
+import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
 
 export const ENVIRONMENT_ID = 'wsl:ubuntu'
@@ -101,6 +107,44 @@ export type ReplacedDistroRig = {
   unanswered?: readonly number[]
   /** The fresh server runs under another account than the unpinned record's paired one. */
   accountChanged?: boolean
+  /** Runs the real deploy against this folder as the distro's home, up to its first own process. */
+  guestHome?: string
+}
+
+/** The deploy went past its check and is about to start the distro's holder. */
+export class DeployWentOnError extends Error {}
+
+function deployInGuestHome(
+  home: string,
+  registry: ReplacedDistroRig['registry'],
+  distro: string,
+  options: WslOrcadDeployOptions
+) {
+  const spawn: PipedProcessSpawner = (spec) => {
+    const args = [...(spec.args ?? [])]
+    const guest = args.slice(args.indexOf('--exec') + 1)
+    return spawnChild(guest[0], guest.slice(1), {
+      env: { ...process.env, HOME: home },
+      stdio: 'pipe'
+    })
+  }
+  return deployAndLaunchWslOrcad(distro, {
+    ...options,
+    createTransport: (target) =>
+      createWslOrcadHostTransport({ target, spawn, user: null, commandLoops: false }),
+    readRegistryId: async () => {
+      if (registry instanceof Error) {
+        throw registry
+      }
+      return registry
+    },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the deploy ends at its first holder call.
+    holder: {
+      ensureHeld: async () => {
+        throw new DeployWentOnError()
+      }
+    } as Partial<WslDistroHolder> as WslDistroHolder
+  })
 }
 
 /** The user's Connect, through the real connection manager, against `server` in the distro now. */
@@ -114,6 +158,9 @@ export function replacedDistroConnectRig(userDataPath: string, rig: ReplacedDist
     createTransport: () => ({}) as OrcadHostTransport,
     deployAndLaunch: async (distro, options) => {
       deploys.push(options)
+      if (rig.guestHome) {
+        return deployInGuestHome(rig.guestHome, rig.registry, distro, options)
+      }
       if (rig.accountChanged && options.pairedOffer) {
         throw new WslHostAccountChangedError(distro, { uid: '1000', name: 'dev' })
       }
@@ -125,6 +172,8 @@ export function replacedDistroConnectRig(userDataPath: string, rig: ReplacedDist
       close: async () => {},
       dispose: () => {}
     }),
+    recordedDistroId: async (environmentId) =>
+      core.findWslHostDeployment(userDataPath, environmentId)?.distroId ?? null,
     getPairingOffer: async (environmentId) =>
       resolveEnvironmentPairingOffer(userDataPath, environmentId),
     // Only the distro's current server key completes the handshake; another reads as a foreign port.
@@ -167,7 +216,13 @@ export function replacedDistroConnectRig(userDataPath: string, rig: ReplacedDist
   } as Partial<WslHostServiceDependencies> as WslHostServiceDependencies
   const connect = (request: WslHostConnectRequest = {}) =>
     connectWslHostForUser(
-      { deps, connector, removing: new Set(), parked: new Set() },
+      {
+        deps,
+        connector,
+        removing: new Set(),
+        parked: new Set(),
+        board: new WslHostStatusBoard(() => {})
+      },
       core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)!,
       { withdrawPendingRemoval: false, ...request }
     )

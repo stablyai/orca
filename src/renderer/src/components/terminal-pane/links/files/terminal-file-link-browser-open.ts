@@ -13,7 +13,7 @@ import type {
   BrowserOpenOutcome
 } from '@/lib/browser/navigation/browser-link-destination'
 
-export async function openResolvedHtmlFileInBrowser(
+async function openResolvedHtmlFileInBrowser(
   params: FileBrowserLinkTarget & {
     clientLocal: boolean
     linkContext?: BrowserLinkOpenContext
@@ -112,8 +112,4 @@ export function openTerminalHtmlFileInBrowser(params: TerminalHtmlFileBrowserTar
       : {})
   })
   return true
-}
-
-export function isHtmlFilePath(filePath: string): boolean {
-  return /\.html?$/i.test(filePath)
 }

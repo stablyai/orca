@@ -159,7 +159,7 @@ function threadsGate(
   botAuthorOverrides?: ReadonlySet<string>
 ): PrGateRow {
   const base = { key: 'threads', target: 'comments' } as const
-  if (!details) {
+  if (!details || (details.commentsLoaded === false && details.comments.length === 0)) {
     return {
       ...base,
       tone: detailsLoading ? 'loading' : 'idle',
@@ -172,6 +172,18 @@ function threadsGate(
   const threads = groupPRComments(details.comments).filter((group) => group.kind === 'thread')
   const unresolved = threads.filter((group) => group.root.isResolved !== true)
   if (unresolved.length === 0) {
+    // An incomplete read can lack a thread, and GitHub's REST fallback lacks the resolved state.
+    if (
+      details.commentsLoaded === false ||
+      details.comments.some((comment) => comment.path && !comment.threadId)
+    ) {
+      return {
+        ...base,
+        tone: 'idle',
+        title: t('pullRequest.gates.threads', 'Review threads'),
+        subtitle: null
+      }
+    }
     return {
       ...base,
       tone: threads.length > 0 ? 'passed' : 'idle',

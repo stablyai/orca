@@ -68,7 +68,7 @@ describe('headless chat split save and host restart restore', () => {
       const probe = ownerWindowProbe(r.runtime, r.profile, r.home, {
         ownerPtyIds: [ownersTerminal.ptyId]
       })
-      r.runtime['publishHeldWorktrees']()
+      r.runtime.parts.resume['sleptAgentControls'].sleepingMail.heldWorktrees.publish()
       await chatTabCommandsSettled()
       probe.relays.length = 0
 

@@ -46,7 +46,7 @@ afterEach(async () => {
 function profile(session: Partial<WorkspaceSessionState>, repoPath = saved.slice('app::'.length)) {
   const store = createStore()
   store.addRepo(makeRepo({ id: 'app', path: repoPath }))
-  store.setWorkspaceSession({ ...getDefaultWorkspaceSession(), ...session })
+  store.parts.sessionSnapshots.setWorkspaceSession({ ...getDefaultWorkspaceSession(), ...session })
   return store
 }
 

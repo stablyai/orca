@@ -3,7 +3,8 @@ import { resolveHistoryDependencies } from './codex-history-dependencies'
 import { codexHistoryAddresses } from './codex-history-addresses'
 import { savedTurnFacts, retainedSize } from './codex-history-workspace'
 import { constrainSavedHistoryItem } from './codex-history-saved-constraints'
-import { historySourceItem } from './codex-history-item-values'
+import { actionHint } from './codex-history-action-script'
+import { capHistoryToolOutput, historySourceItem } from './codex-history-item-values'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -16,7 +17,7 @@ import {
   readCodexThreadItem,
   type CodexThreadItem
 } from '../../structured/items/codex-thread-item-identity'
-import { codexTurnLifecycleIdentity } from '../../structured/journal/codex-structured-journal-translation-turns'
+import { historyTurnIdentity, importedMessageIdentity } from './codex-history-item-keys'
 import {
   type HistoryAnchor,
   type CodexHistoryObservation,
@@ -34,6 +35,7 @@ import { readCodexJournalRecord } from '../../structured/journal/codex-structure
 export function createCodexHistoryObservations(input: {
   sessionId: string
   threadId: string
+  unfinishedImport?: string
   journal: JournalHistoryItems
   nativePromptKeys: Pick<ReadonlySet<string>, 'has'>
   check: () => void
@@ -64,9 +66,10 @@ export function createCodexHistoryObservations(input: {
       group = null
       bytes = 0
     },
-    restore(
+    async restore(
       turn: Record<string, unknown>,
-      shifted?: ReadonlyMap<number, AgentJournalItemIdentity | null>
+      shifted?: ReadonlyMap<number, AgentJournalItemIdentity | null>,
+      continued = false
     ) {
       input.check()
       const turnId = turn.id
@@ -76,7 +79,8 @@ export function createCodexHistoryObservations(input: {
       if (turn.threadId !== undefined && turn.threadId !== input.threadId) {
         throw new Error('invalid-thread')
       }
-      const turnKey = agentJournalItemKey(codexTurnLifecycleIdentity(input.sessionId, turnId))
+      const turnKey = agentJournalItemKey(historyTurnIdentity(input, turnId))
+      const imported = input.unfinishedImport === turnId
       if (!group) {
         group = {
           id: turnId,
@@ -138,11 +142,16 @@ export function createCodexHistoryObservations(input: {
         if (typeof record.id !== 'string' || typeof record.type !== 'string') {
           continue
         }
-        const identity: AgentJournalItemIdentity = message
-          ? { provider: 'codex', threadId: input.threadId, turnId, ordinal: slot }
-          : live
-            ? codexNonMessageIdentity(input.threadId, turnId, record.id)
-            : codexNonMessageIdentity(input.threadId, turnId, record.id, true)
+        if (imported && record.type !== 'agentMessage') {
+          continue
+        }
+        const identity: AgentJournalItemIdentity = imported
+          ? importedMessageIdentity(input.threadId, record.id)
+          : message
+            ? { provider: 'codex', threadId: input.threadId, turnId, ordinal: slot }
+            : live
+              ? codexNonMessageIdentity(input.threadId, turnId, record.id)
+              : codexNonMessageIdentity(input.threadId, turnId, record.id, true)
         const key = agentJournalItemKey(identity)
         const metadata =
           retainedSize(
@@ -159,7 +168,7 @@ export function createCodexHistoryObservations(input: {
           ) + 64
         sourceBytes += metadata
         charge(metadata)
-        source.set(record.id, { key, raw })
+        source.set(record.id, { key, raw: actionHint(source.get(record.id)?.raw, record) })
         entries.push({ key, raw, identity })
       }
       const refusedInvocations = new Set<string>()
@@ -171,7 +180,7 @@ export function createCodexHistoryObservations(input: {
         if (!parsed) {
           continue
         }
-        const observed = historySourceItem(parsed)
+        let observed = historySourceItem(parsed)
         if (!observed) {
           refusedInvocations.add(parsed.id)
           continue
@@ -198,10 +207,8 @@ export function createCodexHistoryObservations(input: {
           continue
         }
         const key = chosen.key
-        const sourceEntry = source.get(parsed.id)
-        if (sourceEntry) {
-          sourceEntry.key = key
-        }
+        const sourceEntry = source.get(parsed.id)!
+        sourceEntry.key = key
         const canonical = input.journal.canonicalItemId(sourceKey)
         const native =
           previous?.native ??
@@ -224,29 +231,35 @@ export function createCodexHistoryObservations(input: {
         if (!validTurn && chosen.saved && !previous && !historyItemFinality(observed)) {
           continue
         }
-        const constrained = native
-          ? observed
-          : constrainSavedHistoryItem(chosen.saved, observed, turnId)
-        const anchorOnly: CodexThreadItem = {
+        const constrain = (item: CodexThreadItem) =>
+          native ? item : constrainSavedHistoryItem(chosen.saved, item, turnId, input.sessionId)
+        const invocation = constrain({
           ...historyInvocationFields(observed),
           type: observed.type,
           id: observed.id
-        }
+        })
         const invocationValid =
-          (!previous || compatibleHistoryInvocation(previous.item, observed)) &&
-          (native || constrainSavedHistoryItem(chosen.saved, anchorOnly) !== null)
+          invocation !== null &&
+          (!previous || compatibleHistoryInvocation(previous.item, invocation))
         if (!invocationValid) {
           refusedInvocations.add(parsed.id)
           continue
         }
         refusedInvocations.delete(parsed.id)
-        const accepted =
-          constrained &&
-          reconcileHistoryItem(
-            previous,
-            constrained,
-            validTurn && terminalHistoryStatus(next.status)
-          )
+        const terminal = validTurn && terminalHistoryStatus(next.status)
+        const capped = capHistoryToolOutput(
+          observed,
+          chosen.saved,
+          input.check,
+          { turnId, final: terminal || previous?.final || historyItemFinality(observed) },
+          previous?.item,
+          continued && sourceEntry.raw === undefined ? null : sourceEntry.raw
+        )
+        if (capped) {
+          observed = await capped
+        }
+        const constrained = constrain(observed)
+        const accepted = constrained && reconcileHistoryItem(previous, constrained, terminal)
         if (!accepted) {
           continue
         }
@@ -269,11 +282,7 @@ export function createCodexHistoryObservations(input: {
             identity: observation.identity,
             native,
             parent,
-            anchors: anchors.map((anchor) => [
-              anchor.key,
-              anchor.saved.itemId,
-              anchor.saved.revision
-            ])
+            anchors: anchors.map(({ key, saved }) => [key, saved.itemId, saved.revision])
           },
           chosen.saved
         )

@@ -47,7 +47,7 @@ export async function inspectSessionWorker(
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   // Structured registry proves pane/lineage identity without a PTY.
   // Omit agentWait: terminal scans cannot see journal questions, and null falsely claims no wait.
-  const exact = db.isDispatchProcessCurrent({
+  const exact = db.workerStops.isDispatchProcessCurrent({
     dispatchId,
     paneKey: structured.paneKey,
     processIncarnation: structured.processIncarnation

@@ -35,7 +35,13 @@ export async function startOrcadDaemon(
     await initDaemonPtyProvider(undefined, policy).catch((error: unknown) => {
       // Retry a cold-start miss once: managed activation refuses daemonless candidates.
       console.warn(`[orcad] The terminal daemon did not start (${errorMessage(error)}); retrying`)
-      return initDaemonPtyProvider(undefined, policy)
+      return initDaemonPtyProvider(undefined, {
+        ...policy,
+        onOnlyOlderDaemonsAdopted: supervised
+          ? undefined
+          : (cause) =>
+              console.error(`[orcad] The terminal daemon did not start: ${errorMessage(cause)}`)
+      })
     })
   } catch (error) {
     const reason = errorMessage(error)

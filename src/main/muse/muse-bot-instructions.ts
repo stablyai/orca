@@ -6,7 +6,7 @@ import {
   writeFolderContextFile
 } from '../acp/launch/acp-folder-context-file'
 import type { AcpInstructionsLaunch } from '../acp/launch/acp-instructions'
-import { botsRootFolder } from '../bots/bot-home'
+import { botsRootFolder } from '../bots/workspaces/bot-home'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 
 async function isOutsideGit(cwd: string): Promise<boolean> {

@@ -54,6 +54,10 @@ export class DaemonSpawner {
     this.pidPath = getDaemonPidPath(this.runtimeDir)
   }
 
+  get endpoint(): DaemonConnectionInfo {
+    return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+  }
+
   async ensureRunning(
     signal?: AbortSignal,
     restartOwner?: DaemonEndpointIdentity | null,
@@ -61,7 +65,7 @@ export class DaemonSpawner {
     options?: DaemonEnsureRunningOptions
   ): Promise<DaemonConnectionInfo> {
     if (!options?.clearHandleOnAdmit && this.handle) {
-      return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+      return this.endpoint
     }
     if (this.startingPromise) {
       return this.startingPromise
@@ -118,7 +122,7 @@ export class DaemonSpawner {
           throw new Error('Daemon spawner shut down during startup')
         }
         this.handle = launched
-        resolveStart({ socketPath: this.socketPath, tokenPath: this.tokenPath })
+        resolveStart(this.endpoint)
       } catch (error) {
         rejectStart(error)
       } finally {

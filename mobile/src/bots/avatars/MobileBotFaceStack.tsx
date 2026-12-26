@@ -5,7 +5,7 @@ import {
   BOT_GROUP_FACE_GAP,
   BOT_GROUP_FACE_SLOT,
   botGroupFaces
-} from '../../../../src/shared/bots/bot-group-face-layout'
+} from '../../../../src/shared/bots/groups/bot-group-face-layout'
 import { useMotionState } from '../../components/motion/page-motion'
 import { EASE_OUT } from '../../components/motion/sheet-motion-values'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'

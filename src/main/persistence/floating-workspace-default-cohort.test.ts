@@ -82,7 +82,7 @@ describe('floating workspace default cohort', () => {
     updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     expect(readPersistedState().chatUiLaunchTipAudience).toEqual(winningAudience)
     const store = createStore()
-    expect(store.getChatUiLaunchTipVariant()).toBe('chat-ui-on')
+    expect(store.parts.preferences.getChatUiLaunchTipVariant()).toBe('chat-ui-on')
     const settings = store.getSettings()
     expect(settings.floatingWorkspaceInSettings).toBe(false)
     expect(settings.floatingTerminalEnabled).toBe(false)

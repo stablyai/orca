@@ -11,7 +11,6 @@ import {
   BranchNamespaceConflictError,
   buildRemoteAncestorConflictRefs,
   buildRemoteBranchConflictRefs,
-  flattenBlockedBranchSegment,
   foldGitRefNameCase,
   resolveBranchConflictOrFlatten
 } from './branch-namespace-conflict'
@@ -22,20 +21,16 @@ import type {
 } from './exact-ref-probe'
 import { gitExecOptions, type LocalGitExecOptions } from './repo-default-base-ref'
 
-export {
-  BranchNamespaceConflictError,
-  flattenBlockedBranchSegment,
-  foldGitRefNameCase,
-  resolveBranchConflictOrFlatten
-}
+export { BranchNamespaceConflictError, foldGitRefNameCase, resolveBranchConflictOrFlatten }
 export type BranchConflictKind = 'local' | 'remote'
 /** Exact-name creates must refuse when a probe could not decide. */
 export type StrictBranchConflictKind = BranchConflictKind | 'unknown'
 
 /** Run branch-conflict policy through the host that owns Git execution. */
-export async function getBranchConflictKindViaExec(
+async function getBranchConflictKindViaExec(
   exec: ExactRefProbeExec,
   branchName: string,
+  remoteBranchNames: readonly string[],
   allowedBaseRef?: string,
   options: ExactRefProbeExecOptions = {},
   batchedExec?: ExactRefProbeStdinExec,
@@ -48,8 +43,12 @@ export async function getBranchConflictKindViaExec(
   const probeOptions: ExactRefProbeExecOptions = options
   const localRef = `refs/heads/${branchName}`
   const remoteNames = (await readRemoteNames(exec, probeOptions)) ?? []
-  const candidateRefs = buildRemoteBranchConflictRefs(remoteNames, branchName, allowedBaseRef)
-  const remoteAncestorRefs = buildRemoteAncestorConflictRefs(remoteNames, branchName)
+  const candidateRefs = buildRemoteBranchConflictRefs(
+    remoteNames,
+    remoteBranchNames,
+    allowedBaseRef
+  )
+  const remoteAncestorRefs = buildRemoteAncestorConflictRefs(remoteNames, remoteBranchNames)
   const remoteProbeRefs = [...candidateRefs, ...remoteAncestorRefs.keys()]
   // Overlap exact remote/ancestor probes with the combined local + remote-descendant `for-each-ref` scan.
   const remoteProbePromise =
@@ -61,7 +60,14 @@ export async function getBranchConflictKindViaExec(
   let inspected: BranchRefsInspection | null = null
   let localScanError: unknown
   try {
-    inspected = await inspectBranchRefs(exec, branchName, remoteNames, candidateRefs, probeOptions)
+    inspected = await inspectBranchRefs(
+      exec,
+      branchName,
+      remoteBranchNames,
+      remoteNames,
+      candidateRefs,
+      probeOptions
+    )
   } catch (error) {
     localScanError = error
   }
@@ -128,9 +134,10 @@ export async function getBranchConflictKindViaExec(
 
 /** Same policy as getBranchConflictKindViaExec, but a probe that could not decide is 'unknown', not free.
  * A known conflict still wins over 'unknown'. */
-export async function getBranchConflictKindStrictViaExec(
+async function getBranchConflictKindStrictViaExec(
   exec: ExactRefProbeExec,
   branchName: string,
+  remoteBranchNames: readonly string[],
   allowedBaseRef?: string,
   options: ExactRefProbeExecOptions = {},
   batchedExec?: ExactRefProbeStdinExec
@@ -144,10 +151,10 @@ export async function getBranchConflictKindStrictViaExec(
     const knownRemoteNames = remoteNames ?? []
     const candidateRefs = buildRemoteBranchConflictRefs(
       knownRemoteNames,
-      branchName,
+      remoteBranchNames,
       allowedBaseRef
     )
-    const remoteAncestorRefs = buildRemoteAncestorConflictRefs(knownRemoteNames, branchName)
+    const remoteAncestorRefs = buildRemoteAncestorConflictRefs(knownRemoteNames, remoteBranchNames)
     const remoteProbeRefs = [...candidateRefs, ...remoteAncestorRefs.keys()]
     const remoteProbePromise =
       remoteNames !== null && remoteProbeRefs.length > 0
@@ -161,6 +168,7 @@ export async function getBranchConflictKindStrictViaExec(
       const inspected = await inspectBranchRefs(
         exec,
         branchName,
+        remoteBranchNames,
         knownRemoteNames,
         candidateRefs,
         options
@@ -233,12 +241,14 @@ export function getBranchConflictKindStrict(
   path: string,
   branchName: string,
   allowedBaseRef?: string,
-  options: LocalGitExecOptions = {}
+  options: LocalGitExecOptions = {},
+  remoteBranchNames: readonly string[] = [branchName]
 ): Promise<StrictBranchConflictKind | null> {
   const runLocalGit = localGitProbeExec(path, options)
   return getBranchConflictKindStrictViaExec(
     runLocalGit,
     branchName,
+    remoteBranchNames,
     allowedBaseRef,
     {},
     runLocalGit
@@ -250,12 +260,15 @@ export function getBranchConflictKind(
   branchName: string,
   allowedBaseRef?: string,
   options: LocalGitExecOptions = {},
-  allowLocalBranch?: () => Promise<boolean>
+  allowLocalBranch?: () => Promise<boolean>,
+  /** Every spelling that counts as taken on a remote. */
+  remoteBranchNames: readonly string[] = [branchName]
 ): Promise<BranchConflictKind | null> {
   const runLocalGit = localGitProbeExec(path, options)
   return getBranchConflictKindViaExec(
     runLocalGit,
     branchName,
+    remoteBranchNames,
     allowedBaseRef,
     {},
     runLocalGit,

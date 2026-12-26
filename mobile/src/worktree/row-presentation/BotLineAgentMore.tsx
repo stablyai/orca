@@ -1,6 +1,6 @@
 import { Text } from 'react-native'
 import { agentRowStateDecaysAfter } from '../../../../src/shared/agent-status/presentation/agent-row-decay-state'
-import { botLineAgentNeedsYou } from '../../../../src/shared/bots/bot-sidebar-workspaces'
+import { botLineAgentNeedsYou } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { agentDotState } from '../agent-lineage/agent-row-display'

@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import { isDeepStrictEqual } from 'node:util'
 import { homedir } from 'node:os'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
@@ -34,7 +35,8 @@ import { watchSettingsFile, type SettingsFileWatch } from './settings-file-watch
 const WRITE_DELAY_MS = 250
 const MAX_WRITE_ATTEMPTS = 5
 
-export type SettingsFileStore = Pick<Store, 'getSettings' | 'updateSettings' | 'onSettingsApplied'>
+export type SettingsFileStore = Pick<Store, 'getSettings' | 'updateSettings'> &
+  StorePartsPick<{ preferences: 'onSettingsApplied' }>
 
 export type SettingsFileAppliedListener = (change: {
   updates: Partial<GlobalSettings>
@@ -60,6 +62,8 @@ export class SettingsFileService {
     ignoredKeys: [],
     invalidKeys: []
   }
+  /** The last status listeners were told, since a setting can change while a task runs. */
+  private announcedStatus: SettingsFileStatus
   private queue: Promise<unknown> = Promise.resolve()
   private writeTimer: ReturnType<typeof setTimeout> | undefined
   private watch: SettingsFileWatch | null = null
@@ -72,7 +76,8 @@ export class SettingsFileService {
     private readonly home = homedir()
   ) {
     this.defaults = getDefaultSettings(home)
-    store.onSettingsApplied((previous, next) => {
+    this.announcedStatus = this.getStatus()
+    store.parts.preferences.onSettingsApplied((previous, next) => {
       if (this.applying) {
         return
       }
@@ -84,6 +89,7 @@ export class SettingsFileService {
       )
       if (state) {
         this.saveState(state)
+        this.announceStatus()
         // Once closed, a last change stays pending and is written at the next launch.
         if (!this.closed) {
           this.scheduleWrite()
@@ -177,7 +183,12 @@ export class SettingsFileService {
     await this.queue
   }
 
-  private notifyStatusChanged(status: SettingsFileStatus): void {
+  private announceStatus(): void {
+    const status = this.getStatus()
+    if (isDeepStrictEqual(status, this.announcedStatus)) {
+      return
+    }
+    this.announcedStatus = status
     for (const listener of this.statusListeners) {
       try {
         listener(status)
@@ -188,17 +199,7 @@ export class SettingsFileService {
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(async () => {
-      const before = this.getStatus()
-      try {
-        return await task()
-      } finally {
-        const after = this.getStatus()
-        if (!isDeepStrictEqual(before, after)) {
-          this.notifyStatusChanged(after)
-        }
-      }
-    })
+    const run = this.queue.then(() => task().finally(() => this.announceStatus()))
     this.queue = run.catch(() => undefined)
     return run
   }

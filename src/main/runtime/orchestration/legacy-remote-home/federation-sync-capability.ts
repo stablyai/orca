@@ -58,8 +58,8 @@ export async function armHomeAutoReleaseForOlderHost(
   isCurrent: () => boolean = () => true
 ): Promise<void> {
   const db = runtime.getOrchestrationDb()
-  const federated = db.getFederatedDispatch(dispatchId)
-  const worker = db.getWorkerDispatch(dispatchId)
+  const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (
     !federated ||
     db.workerAutoReleaseEnabled?.() === false ||
@@ -85,6 +85,6 @@ export async function armHomeAutoReleaseForOlderHost(
     )
   )
   if (isCurrent() && !hostReleases?.supported && releasable?.supported !== false) {
-    db.armFederatedHomeAutoRelease(dispatchId)
+    db.federatedAutoReleases.armFederatedHomeAutoRelease(dispatchId)
   }
 }

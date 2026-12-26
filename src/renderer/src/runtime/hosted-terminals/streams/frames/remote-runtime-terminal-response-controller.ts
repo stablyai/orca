@@ -70,7 +70,8 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
       channelEnd = readChannelTerminalStreamEnd(received)
       event = channelEnd ?? received
     } catch (error) {
-      this.failConnection(error instanceof Error ? error : new Error(String(error)))
+      // A relay answers a lost host this way; its own socket stays open.
+      this.handleConnectionError(error instanceof Error ? error : new Error(String(error)))
       return
     }
 

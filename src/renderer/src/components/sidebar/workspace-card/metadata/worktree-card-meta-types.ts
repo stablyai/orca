@@ -5,9 +5,9 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance
 } from '../../../../../../shared/worktree/types'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import type { WorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
-import type { WorkspaceReferenceDetailsMap } from '../review/workspace-reference-details'
+import type { WorkspaceReferenceDetailsMap } from '@/lib/workspace/references/workspace-reference-details'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'

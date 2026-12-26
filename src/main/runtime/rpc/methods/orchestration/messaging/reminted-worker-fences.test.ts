@@ -35,29 +35,29 @@ describe('restart-recovered worker fences after entry', () => {
 
   function setupRuntime(): void {
     ;({ db, runtime, ctx } = harness.setup())
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_coord'
         ? harness.coordinatorPaneKey
         : handle === REMINTED_HANDLE
           ? WORKER_PANE
           : null
     )
-    vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalProcessIncarnation).mockImplementation((handle) =>
       handle === REMINTED_HANDLE ? paneIncarnation : null
     )
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
       paneKey === WORKER_PANE ? REMINTED_HANDLE : null
     )
-    vi.spyOn(runtime, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
+    vi.spyOn(runtime.parts.records, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
       (incarnation, hostScope) =>
         incarnation === paneIncarnation && hostScope === HOST_SCOPE ? REMINTED_HANDLE : null
     )
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     vi.spyOn(runtime, 'waitForMessage').mockResolvedValue('timed_out')
   }
 
   function setupLocalWorker(handle = STALE_HANDLE, paneKey = WORKER_PANE): { dispatchId: string } {
-    const task = db.createTask({ spec: 'worker spanning a restart' })
+    const task = db.tasks.createTask({ spec: 'worker spanning a restart' })
     const dispatch = createRootDispatch(db, task.id, handle, paneKey, undefined, INCARNATION)
     db.db
       .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
@@ -71,7 +71,7 @@ describe('restart-recovered worker fences after entry', () => {
     paneKey = WORKER_PANE,
     dispatchId = REMOTE_DISPATCH
   ): void {
-    db.createRemoteDispatchAttachment({
+    db.remoteAttachments.createRemoteDispatchAttachment({
       runId: 'run-home',
       dispatchId,
       taskId: 'task_remote_fences',
@@ -85,7 +85,7 @@ describe('restart-recovered worker fences after entry', () => {
         payloadHash: 'attach_payload'
       }
     })
-    db.prepareRemoteAttachmentAuthority({
+    db.remoteAuthority.prepareRemoteAttachmentAuthority({
       dispatchId,
       paneKey,
       processIncarnation: INCARNATION,
@@ -96,7 +96,7 @@ describe('restart-recovered worker fences after entry', () => {
       hostScope: HOST_SCOPE,
       terminalOwnership: 'created'
     })
-    db.markRemoteAttachmentReady(dispatchId)
+    db.remoteAuthority.markRemoteAttachmentReady(dispatchId)
   }
 
   const workerEnv = (): RpcContext => ({
@@ -120,8 +120,8 @@ describe('restart-recovered worker fences after entry', () => {
   }
 
   const answerRead = (questionId: string) => {
-    const answer = db.getQuestion(questionId)?.answer_message_id
-    return answer ? db.getMessageById(answer)?.read : undefined
+    const answer = db.questions.getQuestion(questionId)?.answer_message_id
+    return answer ? db.inbox.getMessageById(answer)?.read : undefined
   }
 
   describe('a waiting ask', () => {
@@ -143,7 +143,7 @@ describe('restart-recovered worker fences after entry', () => {
       await expect(ask({ question: 'Proceed?', timeoutMs: 60_000 })).rejects.toMatchObject({
         code: 'consumer_fenced'
       })
-      expect(db.getQuestion(questionId)?.dispatch_id).toBe(dispatchId)
+      expect(db.questions.getQuestion(questionId)?.dispatch_id).toBe(dispatchId)
       expect(answerRead(questionId)).toBe(0)
     })
   })
@@ -178,13 +178,13 @@ describe('restart-recovered worker fences after entry', () => {
 
     // Same pane, host and process, but the runtime now answers with yet another terminal handle.
     const reissuedAgain = 'term_reissued-again'
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === reissuedAgain ? WORKER_PANE : null
     )
-    vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalProcessIncarnation).mockImplementation((handle) =>
       handle === reissuedAgain ? paneIncarnation : null
     )
-    vi.spyOn(runtime, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
+    vi.spyOn(runtime.parts.records, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
       (incarnation, hostScope) =>
         incarnation === paneIncarnation && hostScope === HOST_SCOPE ? reissuedAgain : null
     )

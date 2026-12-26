@@ -1,9 +1,9 @@
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
-import { ClaudeOwedNotificationExpiryTimers } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-owed-notification-expiry-timers'
-import { dshHookPaneKey } from '../../../shared/agent-hook-listener/providers/dsh/dsh-child-liveness'
-import { DshChildLivenessExpiryTimers } from '../../../shared/agent-hook-listener/providers/dsh/dsh-child-liveness-expiry-timers'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { ClaudeOwedNotificationExpiryTimers } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-owed-notification-expiry-timers'
+import { dshHookPaneKey } from '#shared/agent-hook-listener/providers/dsh/dsh-child-liveness'
+import { DshChildLivenessExpiryTimers } from '#shared/agent-hook-listener/providers/dsh/dsh-child-liveness-expiry-timers'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 
 type ExpiryTimerHost = {
   state: HookListenerState

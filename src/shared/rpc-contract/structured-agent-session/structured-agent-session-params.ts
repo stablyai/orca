@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
+import { BotLinkOpenTargetSchema } from '../../bots/links/bot-link-open-target'
 import { CompactInstructions } from './structured-agent-session-message-params'
 import {
   Identifier,

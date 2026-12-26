@@ -54,6 +54,8 @@ export type GitDiffTextResult = {
   modifiedIsBinary: false
   /** The writer's UTF-8 baseline for a modified side displayed in another encoding. */
   modifiedUtf8DiskSignature?: string
+  /** The editor decodes the modified file too, so its baseline is `modifiedContent`, not the bytes. */
+  modifiedHasUtf16Bom?: true
   modifiedFromCommit?: true
   /** True when the modified side is a working-tree symlink (content is its link target, not an editable file). */
   modifiedIsSymlink?: true

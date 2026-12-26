@@ -27,7 +27,7 @@ export type JournalWriterHostFacts = {
   openedThrough?: AgentJournalCursor
   /** This handle's unmarked reopen boundary. */
   reopenFloor?: JournalReopenFloor | null
-  /** Orchestration senders (by `journalMailSenderKey`) and whether their mail is still owed. */
+  /** Orchestration senders (by `journalMailSenderKey`) and whether their mail or Task is still owed. */
   mail?: JournalMailCustody
   /** The exact failed turn whose quota cleared without an automatic continue. */
   releasedMailTurn?: string

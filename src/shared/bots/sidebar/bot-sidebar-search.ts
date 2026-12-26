@@ -1,0 +1,312 @@
+// Match a name first, then a bot’s purpose or a group’s members.
+// Case- and accent-insensitive substring or word-prefix matching, with no typo tolerance:
+// in a filter that hides everything else, a near-miss reads as a wrong result.
+
+export type BotSearchRange = { start: number; end: number }
+
+/** Text folded for matching, with each folded unit's source span; null spans mean the same offsets. */
+export type FoldedBotSearchText = {
+  folded: string
+  starts: readonly number[] | null
+  ends: readonly number[] | null
+}
+
+// ASCII including whitespace folds by plain lowercasing with no change in length.
+const PLAIN_ASCII = /^[\r\n\t -~]*$/
+const COMBINING_MARK = /\p{M}/u
+// Marks people leave out or swap: accents, Arabic and Hebrew points, Devanagari nasal signs (माँ, मां).
+// An Indic or Thai vowel sign is \p{M} too, but it spells the word: मेल is mail, माल is goods.
+const OPTIONAL_MARKS =
+  /(?=[\p{Diacritic}\p{Script=Inherited}\p{Script=Arabic}\p{Script=Hebrew}\u0901\u0902])\p{M}/gu
+const STARTS_KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}]/u
+// On kana the voicing marks spell the word: バス is bus, パス is pass.
+const OPTIONAL_KANA_MARKS = new RegExp(String.raw`(?![\u3099\u309a])${OPTIONAL_MARKS.source}`, 'gu')
+// Skips normalizing: a lone kana or Han character already folds to itself.
+const LONE_KANA_OR_HAN = /^[\u3041-\u3096\u30a1-\u30fa\u30fc\u4e00-\u9fff]$/
+// Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
+const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ\u3099\u309a]`
+const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
+const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{M}\p{N}])+`, 'gu')
+const ASCII_WORD = /[a-z0-9]+/g
+const WHITESPACE = /\s+/u
+
+export function startsUnspacedBotSearchWord(text: string): boolean {
+  return STARTS_UNSPACED.test(text)
+}
+
+function foldCluster(cluster: string): string {
+  if (LONE_KANA_OR_HAN.test(cluster)) {
+    return cluster
+  }
+  // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
+  const decomposed = cluster.normalize('NFD')
+  const kana = STARTS_KANA.test(decomposed)
+  const stripped = decomposed.replace(kana ? OPTIONAL_KANA_MARKS : OPTIONAL_MARKS, '')
+  // Kana is recomposed so ハ cannot match inside バ; Hangul stays decomposed.
+  const joined = kana ? stripped.normalize('NFC') : stripped
+  return joined.toLowerCase().replace(/ς/g, 'σ')
+}
+
+/** Folds case and accents one character (with its combining marks) at a time, keeping where each came from. */
+export function foldBotSearchText(text: string): FoldedBotSearchText {
+  if (PLAIN_ASCII.test(text)) {
+    return { folded: text.toLowerCase(), starts: null, ends: null }
+  }
+  let folded = ''
+  const starts: number[] = []
+  const ends: number[] = []
+  let index = 0
+  while (index < text.length) {
+    const codePoint = text.codePointAt(index)!
+    let end = index + (codePoint > 0xffff ? 2 : 1)
+    while (end < text.length) {
+      const next = text.codePointAt(end)!
+      if (next < 128 || !COMBINING_MARK.test(String.fromCodePoint(next))) {
+        break
+      }
+      end += next > 0xffff ? 2 : 1
+    }
+    const cluster = text.slice(index, end)
+    const chunk =
+      codePoint < 128 && end === index + 1 ? cluster.toLowerCase() : foldCluster(cluster)
+    for (let unit = 0; unit < chunk.length; unit += 1) {
+      starts.push(index)
+      ends.push(end)
+    }
+    folded += chunk
+    index = end
+  }
+  return { folded, starts, ends }
+}
+
+function sourceRange(text: FoldedBotSearchText, start: number, end: number): BotSearchRange {
+  if (!text.starts || !text.ends) {
+    return { start, end }
+  }
+  return { start: text.starts[start]!, end: text.ends[end - 1]! }
+}
+
+// A mark NFC could not compose (カ゚) still belongs to its kana, so a match cannot end before it.
+function endsBeforeKanaMark(folded: string, end: number): boolean {
+  return folded[end] === '\u3099' || folded[end] === '\u309a'
+}
+
+function indexOfWhole(folded: string, part: string): number {
+  let at = folded.indexOf(part)
+  while (at !== -1 && endsBeforeKanaMark(folded, at + part.length)) {
+    at = folded.indexOf(part, at + 1)
+  }
+  return at
+}
+
+/** A query folded once per keystroke: the whole phrase and its words. */
+export type BotSearchQuery = { phrase: string; tokens: { token: string; unspaced: boolean }[] }
+
+/** Null for a query with nothing to match. */
+export function parseBotSearchQuery(query: string): BotSearchQuery | null {
+  const phrase = foldBotSearchText(query.trim()).folded
+  if (!phrase) {
+    return null
+  }
+  const tokens = phrase
+    .split(WHITESPACE)
+    .filter(Boolean)
+    .map((token) => ({
+      token,
+      unspaced: startsUnspacedBotSearchWord(token)
+    }))
+  return { phrase, tokens }
+}
+
+export type IndexedText = FoldedBotSearchText & { wordStarts: number[] }
+
+export function indexText(text: string): IndexedText {
+  const folded = foldBotSearchText(text)
+  const wordStarts: number[] = []
+  const pattern = folded.starts ? WORD : ASCII_WORD
+  for (let match = pattern.exec(folded.folded); match; match = pattern.exec(folded.folded)) {
+    wordStarts.push(match.index)
+  }
+  return { ...folded, wordStarts }
+}
+
+export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
+  const at = indexOfWhole(text.folded, query.phrase)
+  if (at !== -1) {
+    return [sourceRange(text, at, at + query.phrase.length)]
+  }
+  if (query.tokens.length < 2) {
+    return null
+  }
+  // Every word of the query starts a word of the text, in any order: "rev eng" finds "Eng - Reviewer".
+  const ranges: BotSearchRange[] = []
+  for (const { token, unspaced } of query.tokens) {
+    const start = unspaced
+      ? indexOfWhole(text.folded, token)
+      : text.wordStarts.find(
+          (wordStart) =>
+            text.folded.startsWith(token, wordStart) &&
+            !endsBeforeKanaMark(text.folded, wordStart + token.length)
+        )
+    if (start === undefined || start < 0) {
+      return null
+    }
+    ranges.push(sourceRange(text, start, start + token.length))
+  }
+  return mergeBotSearchRanges(ranges)
+}
+
+/** Where `query` matches `text`, in `text`'s own offsets; null when it doesn't. */
+export function matchBotSearchText(text: string, query: string): BotSearchRange[] | null {
+  const parsed = parseBotSearchQuery(query)
+  return parsed ? matchIndexed(indexText(text), parsed) : null
+}
+
+/** Sorted, with overlapping or touching ranges joined, for marking. */
+export function mergeBotSearchRanges(ranges: readonly BotSearchRange[]): BotSearchRange[] {
+  const sorted = [...ranges].sort((left, right) => left.start - right.start)
+  const merged: BotSearchRange[] = []
+  for (const range of sorted) {
+    const last = merged.at(-1)
+    if (last && range.start <= last.end) {
+      last.end = Math.max(last.end, range.end)
+    } else {
+      merged.push({ ...range })
+    }
+  }
+  return merged
+}
+
+type SearchableEntry =
+  | { kind: 'bot'; id: string; bot: { name: string; paused: boolean } }
+  | { kind: 'group'; id: string; group: { name: string } }
+
+export type BotSearchMatch<E> = {
+  entry: E
+  /** Marks in the name; empty when only the purpose matched. */
+  nameRanges: BotSearchRange[]
+  /** Set when the bot's purpose or group's member list matched but the name didn't. */
+  purpose: { text: string; ranges: BotSearchRange[] } | null
+}
+
+export type BotSidebarSearchResult<E> = {
+  /** Name matches, then purpose-only matches, each in the list's own order. */
+  matches: BotSearchMatch<E>[]
+  /** Paused bots the list leaves out that match by name. */
+  hiddenPausedMatches: number
+}
+
+type IndexedEntry<E> = {
+  entry: E
+  name: IndexedText
+  purpose: { text: string; indexed: IndexedText } | null
+}
+
+/** Names are indexed once; each purpose is refreshed only when its reader supplies different text. */
+export function createBotSidebarSearchIndex<E extends SearchableEntry>({
+  shown,
+  all,
+  purposeOf
+}: {
+  /** The entries as the list shows them, in its order. */
+  shown: readonly E[]
+  /** Every entry, filters ignored, for the hidden paused bots that match. */
+  all: readonly E[]
+  purposeOf: (entry: E) => string | null
+}): (query: string, currentPurposeOf?: (entry: E) => string | null) => BotSidebarSearchResult<E> {
+  const nameOf = (entry: E): string => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)
+  const indexed: IndexedEntry<E>[] = shown.map((entry) => {
+    return {
+      entry,
+      name: indexText(nameOf(entry)),
+      purpose: null
+    }
+  })
+  const shownIds = new Set(shown.map((entry) => entry.id))
+  const hiddenPaused = all
+    .filter((entry) => entry.kind === 'bot' && entry.bot.paused && !shownIds.has(entry.id))
+    .map((entry) => indexText(nameOf(entry)))
+  return (query, currentPurposeOf = purposeOf) => {
+    const parsed = parseBotSearchQuery(query)
+    if (!parsed) {
+      return { matches: [], hiddenPausedMatches: 0 }
+    }
+    const byName: BotSearchMatch<E>[] = []
+    const byPurpose: BotSearchMatch<E>[] = []
+    for (const item of indexed) {
+      const { entry, name } = item
+      const nameRanges = matchIndexed(name, parsed)
+      if (nameRanges) {
+        byName.push({ entry, nameRanges, purpose: null })
+        continue
+      }
+      const text = currentPurposeOf(entry)
+      if (text !== (item.purpose?.text ?? null)) {
+        item.purpose = text ? { text, indexed: indexText(text) } : null
+      }
+      const { purpose } = item
+      const purposeRanges = purpose ? matchIndexed(purpose.indexed, parsed) : null
+      if (purpose && purposeRanges) {
+        byPurpose.push({
+          entry,
+          nameRanges: [],
+          purpose: { text: purpose.text, ranges: purposeRanges }
+        })
+      }
+    }
+    return {
+      matches: [...byName, ...byPurpose],
+      hiddenPausedMatches: hiddenPaused.filter((name) => matchIndexed(name, parsed) !== null).length
+    }
+  }
+}
+
+/** Text split into plain and marked parts. */
+export function splitBotSearchText(
+  text: string,
+  ranges: readonly BotSearchRange[]
+): { text: string; marked: boolean }[] {
+  const parts: { text: string; marked: boolean }[] = []
+  let at = 0
+  for (const { start, end } of mergeBotSearchRanges(ranges)) {
+    if (start > at) {
+      parts.push({ text: text.slice(at, start), marked: false })
+    }
+    parts.push({ text: text.slice(start, end), marked: true })
+    at = end
+  }
+  if (at < text.length) {
+    parts.push({ text: text.slice(at), marked: false })
+  }
+  return parts
+}
+
+// How much of a purpose to keep before its first match, so a one-line snippet shows the match.
+const SNIPPET_LEAD = 24
+
+/** A purpose cut to start shortly before its first match, at a word, with "…" when cut. */
+export function botPurposeSnippet(
+  text: string,
+  ranges: readonly BotSearchRange[]
+): { text: string; ranges: BotSearchRange[] } {
+  const first = ranges[0]
+  if (!first || first.start <= SNIPPET_LEAD) {
+    return { text, ranges: [...ranges] }
+  }
+  const from = first.start - SNIPPET_LEAD
+  const space = text.indexOf(' ', from)
+  let cut = space !== -1 && space < first.start ? space + 1 : from
+  // Never start on the second half of a surrogate pair.
+  if (/[\udc00-\udfff]/.test(text[cut] ?? '')) {
+    cut += 1
+  }
+  // The "…" takes one unit in front.
+  const shift = cut - 1
+  return {
+    text: `…${text.slice(cut)}`,
+    ranges: ranges.map(({ start, end }) => ({
+      start: start - shift,
+      end: end - shift
+    }))
+  }
+}

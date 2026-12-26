@@ -1,4 +1,4 @@
-import type { AgentPickerEntry, AgentPickerSurface } from './agent-launch-picker'
+import type { AgentPickerSurface } from './agent-launch-picker'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
   nativeChatPreferenceFor,
@@ -22,7 +22,7 @@ export type HostChatAnswer =
   /** The installed CLI on the host is older than chat requires. */
   | 'too-old'
   | 'no-chats'
-export type ChatProgramObservation = AgentSessionChatProgram | 'unlearned'
+type ChatProgramObservation = AgentSessionChatProgram | 'unlearned'
 const chatProgramOffered = (program: ChatProgramObservation) =>
   program === 'available' || program === 'installable'
 
@@ -194,19 +194,4 @@ export function buildNewTabAgentMenuRows(args: {
       ...(chatToo.has(agent) ? { chat: true as const } : {})
     }))
   ]
-}
-
-export function agentPickerHydrationQueue(
-  entries: readonly AgentPickerEntry[],
-  selected: () => TuiAgent | undefined
-): () => number | undefined {
-  const pending = new Set(entries.flatMap((entry, index) => (entry.surfaces.length ? [index] : [])))
-  return () => {
-    const preferred = entries.findIndex((entry) => entry.agent === selected())
-    const index = pending.has(preferred) ? preferred : pending.values().next().value
-    if (index !== undefined) {
-      pending.delete(index)
-    }
-    return index
-  }
 }

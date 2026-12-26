@@ -31,18 +31,25 @@ export function sessionScreenReadMountAdapters(
       const hook = hookMount(() => {
         readers = useReaders(
           mountFixture<Parameters<typeof useReaders>[0]>({
-            worktreeId: WORKSPACE,
-            client,
-            markdownDocsRef: {
-              get current() {
-                return markdownDocs
+            route: {
+              worktreeId: WORKSPACE
+            },
+            connection: {
+              client
+            },
+            tabState: {},
+            documents: {
+              markdownDocsRef: {
+                get current() {
+                  return markdownDocs
+                }
+              },
+              setMarkdownDocs: (update) => {
+                markdownDocs = typeof update === 'function' ? update(markdownDocs) : update
+              },
+              setFileDocs: (update) => {
+                fileDocs = typeof update === 'function' ? update(fileDocs) : update
               }
-            },
-            setMarkdownDocs: (update) => {
-              markdownDocs = typeof update === 'function' ? update(markdownDocs) : update
-            },
-            setFileDocs: (update) => {
-              fileDocs = typeof update === 'function' ? update(fileDocs) : update
             }
           })
         )
@@ -83,33 +90,51 @@ export function sessionScreenReadMountAdapters(
       const hook = hookMount(() => {
         listModel = useList(
           mountFixture<Parameters<typeof useList>[0]>({
-            hostId: 'host-1',
-            worktreeId: WORKSPACE,
-            client,
-            setTerminals: (update) => {
-              terminals = typeof update === 'function' ? update(terminals) : update
+            route: {
+              hostId: 'host-1',
+              worktreeId: WORKSPACE
             },
-            terminalsRef,
-            sessionTabsRef,
-            setTerminalKeyboardMetrics: () => {},
-            setTerminalModes: () => {},
-            ptyModesRef: { current: new Map() },
-            terminalCwdRef: { current: new Map() },
-            subscribeSeqRef: { current: new Map() },
-            initialModesSeenRef: { current: new Set() },
-            webReadyHandlesRef: { current: new Set() },
-            terminalRefs: { current: new Map() },
-            terminalUnsubsRef: { current: unsubs },
-            viewportResubscribeBudgetRef: {
-              current: {
-                forget: (handle: string) => effect('forget-viewport-budget', { handle }),
-                notifyListedHandles: () => {}
+            connection: {
+              client
+            },
+            tabState: {
+              sessionTabsRef
+            },
+            terminalState: {
+              setTerminals: (update) => {
+                terminals = typeof update === 'function' ? update(terminals) : update
+              },
+              terminalsRef,
+              setTerminalKeyboardMetrics: () => {},
+              setTerminalModes: () => {}
+            },
+            streams: {
+              ptyModesRef: { current: new Map() },
+              terminalCwdRef: { current: new Map() },
+              subscribeSeqRef: { current: new Map() },
+              initialModesSeenRef: { current: new Set() },
+              webReadyHandlesRef: { current: new Set() },
+              terminalRefs: { current: new Map() },
+              terminalUnsubsRef: { current: unsubs },
+              viewportResubscribeBudgetRef: {
+                current: {
+                  forget: (handle: string) => effect('forget-viewport-budget', { handle }),
+                  notifyListedHandles: () => {}
+                }
               }
             },
-            activeHandleRef: { current: HANDLE },
-            showNativeChatRef: { current: false },
-            unsubscribeTerminal: (handle: string) => effect('unsubscribe-terminal', { handle }),
-            nativeChatStream: { notifyListedHandles: () => {} }
+            selection: {
+              activeHandleRef: { current: HANDLE }
+            },
+            nativeChat: {
+              showNativeChatRef: { current: false }
+            },
+            subscriptions: {
+              unsubscribeTerminal: (handle: string) => effect('unsubscribe-terminal', { handle })
+            },
+            streamDisplay: {
+              nativeChatStream: { notifyListedHandles: () => {} }
+            }
           })
         )
       })

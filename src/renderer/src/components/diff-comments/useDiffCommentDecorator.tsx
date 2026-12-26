@@ -28,11 +28,10 @@ import {
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
-import { useDiffCommentDraftZone, type DiffCommentDraft } from './diff-comment-draft-zone'
-
-export type { DiffCommentDraft }
+import { useDiffCommentDraftZone } from './diff-comment-draft-zone'
 
 type DecoratorArgs = {
+  draftKey?: string
   captureCreateComment?: boolean
   commentOwner?: DiffCommentOwner | null
   editor: monacoEditor.ICodeEditor | null
@@ -66,6 +65,7 @@ type DecoratorArgs = {
 }
 
 export function useDiffCommentDecorator({
+  draftKey,
   captureCreateComment = false,
   commentOwner = null,
   editor,
@@ -122,6 +122,7 @@ export function useDiffCommentDecorator({
   onPendingScrollConsumedRef.current = onPendingScrollConsumed
 
   const { onAddCommentClickRef, isDraftOpen } = useDiffCommentDraftZone({
+    draftKey,
     imageUploadAddress,
     captureCreateComment,
     editor,

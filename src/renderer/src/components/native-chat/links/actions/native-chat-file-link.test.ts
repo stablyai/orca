@@ -53,4 +53,18 @@ describe('resolveNativeChatFileLink', () => {
       expect(clicked?.absolutePath).toBe(expected)
     }
   )
+
+  it.each([
+    ['/src/C#/Billing/Program.cs:7', '/src/C#/Billing/Program.cs', 7],
+    ['C:\\src\\C# Projects\\App.cs#L3', 'C:/src/C# Projects/App.cs', 3],
+    ['/src/C#/api.yaml#/paths/users', '/src/C#/api.yaml', null]
+  ])('keeps the `#` of a folder name in %s', (href, absolutePath, line) => {
+    expect(
+      resolveNativeChatFileLink(href, {
+        worktreeId: 'w',
+        worktreePath: '/src',
+        runtimeEnvironmentId: null
+      })
+    ).toMatchObject({ absolutePath, line })
+  })
 })

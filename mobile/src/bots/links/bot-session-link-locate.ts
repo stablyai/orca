@@ -1,5 +1,5 @@
 import { readWhileBotLinkConnected } from './bot-link-connection-read'
-import type { BotLinkOpenTarget } from '../../../../src/shared/bots/bot-link-open-target'
+import type { BotLinkOpenTarget } from '../../../../src/shared/bots/links/bot-link-open-target'
 import { hostConnectionEpoch, readHostStatusReply } from '../../query/host-status-query'
 import { readProbedHostStatus } from '../../transport/connection/host-status-probe-operations'
 import { BOTS_SESSION_LINKS_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'

@@ -3,10 +3,6 @@
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
-  keepPartitionHeldLayout,
-  partitionHeldLayoutOf
-} from '../../loading-store/workspace-sessions/held-layouts'
-import {
   applyChatTabBatchToSession,
   type BatchedChatTabRefusal,
   type BatchedChatTabStep
@@ -32,21 +28,19 @@ export function applyChatTabBatch(
   return traced<ChatTabBatchOutcome>(
     'apply_layout',
     () => {
-      const { editorViews } = context
+      const { heldLayouts } = context
       const changes = batches.map(({ hostId, steps }) => ({
         hostId,
         change: applyChatTabBatchToSession(
           hostId,
           context.getSession(hostId),
           steps,
-          editorViews && partitionHeldLayoutOf(editorViews, hostId)
+          heldLayouts?.of(hostId)
         )
       }))
       const refused = changes.flatMap(({ change }) => change.value)
       const viewRestores = changes.flatMap(({ hostId, change }) =>
-        editorViews && change.views
-          ? [keepPartitionHeldLayout(editorViews, hostId, change.views)]
-          : []
+        heldLayouts && change.views ? [heldLayouts.replace(hostId, change.views)] : []
       )
       const writtenHostIds: WorkspaceSessionPartitionId[] = []
       const sessionRestores = changes.flatMap(({ hostId, change }) => {

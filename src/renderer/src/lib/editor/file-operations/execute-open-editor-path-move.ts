@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { renameRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { requestEditorSaveQuiesce } from '@/components/editor/autosave/editor-autosave'
+import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
 import {
   beginEditorPathMove,
   settleEditorPathMove
@@ -78,10 +78,9 @@ export async function executeOpenEditorPathMove(args: {
     })
   }
 
-  // Wait for autosaves so a trailing write cannot recreate the old path after rename.
-  await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
-
   try {
+    // Wait for autosaves so a trailing write cannot recreate the old path after rename.
+    await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
     await renameRuntimePath(
       context,
       fromPath,

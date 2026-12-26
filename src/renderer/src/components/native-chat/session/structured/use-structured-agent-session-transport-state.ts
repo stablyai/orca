@@ -8,7 +8,10 @@ import { isStructuredAgentSessionMainAgentWorking } from '../../../../../../shar
 import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
 import { selectStructuredAgentTurnActivity } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
-import { structuredSessionBackgroundTasksView } from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
+import {
+  offersQueuedCommandStop,
+  structuredSessionBackgroundTasksView
+} from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import { structuredSessionForegroundCommands } from '../../../../../../shared/agent-session/view/structured-session-foreground-commands'
 import { useStructuredAgentTurnTiming } from '../../conversation/turns/use-structured-agent-turn-timing'
 import { agentSessionCurrentContextRows } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
@@ -121,6 +124,17 @@ export function useStructuredAgentSessionTransportState(
     /** A new send waits: the agent works, or the host holds a queued one ahead of it. */
     sendsWait: isWorking || nextQueuedMessageId != null,
     backgroundTasks,
+    /** Set while only commands this idle Codex chat can stop together are running. */
+    commandStopFence:
+      enabled &&
+      agent === 'codex' &&
+      isMonitoring &&
+      !isWorking &&
+      !state.queuePause &&
+      !awaitingCurrentRequestsAuthority(state) &&
+      offersQueuedCommandStop(state.backgroundTasks)
+        ? fence
+        : null,
     conversationBusy: Boolean(turnId || isMonitoring)
   }
 }

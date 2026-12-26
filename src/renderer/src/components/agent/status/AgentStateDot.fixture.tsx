@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { AgentStateDot, agentStateLabel, type AgentDotState } from './AgentStateDot'
+import { AgentStateDot, type AgentDotState } from './AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 
 const ALL_STATES: AgentDotState[] = [
   'working',

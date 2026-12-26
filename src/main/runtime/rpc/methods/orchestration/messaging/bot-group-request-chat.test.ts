@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
-import type * as BotGroupRuntime from '../../../../../bots/bot-group-runtime'
-import type * as BotsChats from '../../bots-chats'
+import type * as BotGroupRuntime from '../../../../../bots/groups/bot-group-runtime'
+import type * as BotsChatReach from '../../bots/chats/chat-reach'
 import {
   DOCS_CHAT,
   RANGER_CHAT,
@@ -18,7 +18,7 @@ const peerScope = vi.hoisted(() => vi.fn())
 const seats = vi.hoisted((): Record<string, string> => ({}))
 // Runs after each seat lookup, so a test can take the seat away mid-send.
 const afterSeatRead = vi.hoisted(() => ({ run: (): void => {} }))
-vi.mock('../../../../../bots/bot-group-runtime', async (original) => {
+vi.mock('../../../../../bots/groups/bot-group-runtime', async (original) => {
   const actual = await original<typeof BotGroupRuntime>()
   return {
     ...actual,
@@ -37,27 +37,27 @@ vi.mock('../../../../../bots/bot-group-runtime', async (original) => {
   }
 })
 // Every item's chat still takes mail.
-vi.mock('../../bots-chats', async (original) => ({
-  ...(await original<typeof BotsChats>()),
+vi.mock('../../bots/chats/chat-reach', async (original) => ({
+  ...(await original<typeof BotsChatReach>()),
   botChatTakingMail: async (_runtime: unknown, _bot: unknown, id: string) => ({
     title: null,
     sessionId: id
   })
 }))
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('./recipient-routing', async (original) =>
@@ -96,7 +96,7 @@ describe('mail to a room member from outside the room', () => {
   ])('is refused from %s, storing nothing', async (_, from, refusal) => {
     await expect(toSeat(from)).rejects.toThrow(refusal)
     expect(requests()).toEqual([])
-    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
+    expect(mail.runtime.parts.mail.notifyMessageArrived).not.toHaveBeenCalled()
   })
 
   it("is refused from a teammate's chat of the same shared bot", async () => {
@@ -111,7 +111,7 @@ describe('mail to a room member from outside the room', () => {
         acceptedAt: 2
       }
     ]
-    mail.db.recordBotConversationActsFor(RANGER_THREAD, {
+    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
       actsFor: [
         {
           kind: 'person',

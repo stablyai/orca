@@ -8,8 +8,12 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import type { ReadyEditorSurface, MirroredEditorTab } from '../state'
 import type { WebSessionExistingTabIndex } from '../placement/web-session-existing-tab-index'
 import { isReadyEditorTab } from './terminal-surfaces'
-import { createMirroredEditorFileResolver } from './mirrored-editor-file-identity'
+import {
+  createMirroredEditorFileResolver,
+  mirroredEditorView
+} from './mirrored-editor-file-identity'
 import { buildOwnedEditorFileId } from '../../../store/slices/editor/file-ids/editor-file-ids'
+import { editorTabContentTypeForMode } from '../../../store/slices/editor/tabs/editor-tab-content-type'
 
 export function buildTerminalUnifiedTab(
   tab: TerminalTab,
@@ -87,7 +91,7 @@ export function buildEditorUnifiedTab(
     groupId,
     worktreeId: file.worktreeId,
     executionHostId: toRuntimeExecutionHostId(environmentId),
-    contentType: 'editor',
+    contentType: editorTabContentTypeForMode(file.mode),
     label,
     customLabel: null,
     color: tab.color !== undefined ? tab.color : (existingUnifiedTab?.color ?? null),
@@ -209,7 +213,7 @@ export function buildMirroredEditorTabs(
             language: tab.language,
             isDirty: tab.isDirty || keepsClientDirty,
             runtimeEnvironmentId: environmentId,
-            mode: tab.type === 'markdown' ? tab.mode : 'edit',
+            ...mirroredEditorView(tab),
             markdownPreviewSourceFileId: sourceFileId,
             // Why: marks this tab host-owned so a later snapshot that omits it can cull it; locally opened tabs lack this flag and survive.
             mirroredFromRuntimeSession: true

@@ -5,13 +5,14 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeLarkServer, type FakeLarkAppConfig } from './__tests__/fake-lark-server'
 import { makeFakeJournal } from './__tests__/fake-reply-journal'
 import { LarkHostService } from './lark-host-service'
+import { LarkRestClient } from './lark-rest-client'
 
 const APP_ID = 'cli_c1d2e3f4a5b60009'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -290,5 +291,58 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     expect(ownQuoted && 'text' in ownQuoted ? ownQuoted.text : '').toContain(
       `saved at ${deliveries[2]!.images![0]!}`
     )
+  })
+
+  it('keeps a photo ahead of the text sent after it without holding up other chats', async () => {
+    const { server: srv, service: host, deliveries } = await boot()
+    host.stateStore.upsertThread({
+      appId: APP_ID,
+      threadId: 'om_group_ask',
+      rootMessageId: 'om_group_ask',
+      chatId: 'oc_allowed_grp',
+      botId: 'bot-scout'
+    })
+    const download = LarkRestClient.prototype.downloadMessageResource
+    const held = Promise.withResolvers<void>()
+    const downloads = vi
+      .spyOn(LarkRestClient.prototype, 'downloadMessageResource')
+      .mockImplementation(async function (this: LarkRestClient, ...args) {
+        await held.promise
+        return download.apply(this, args)
+      })
+    const push = (id: string, chat: object, text?: string, openId = 'ou_owner_mira') => {
+      srv.addResource(id, 'img_shot', { bytes: PNG_A, contentType: 'image/png' })
+      return srv.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: openId }, sender_type: 'user' },
+        message: {
+          message_id: id,
+          ...chat,
+          message_type: text ? 'text' : 'image',
+          content: JSON.stringify(text ? { text } : { image_key: 'img_shot' })
+        }
+      })
+    }
+    const direct = { chat_id: 'oc_dm_mira', chat_type: 'p2p' }
+    const plainReply = {
+      chat_id: 'oc_allowed_grp',
+      chat_type: 'group',
+      root_id: 'om_group_ask',
+      parent_id: 'om_group_ask'
+    }
+    await push('om_dm_photo', direct)
+    await push('om_dm_text', direct, 'What is wrong here?')
+    await push('om_group_photo', plainReply)
+    await push('om_group_text', plainReply, 'What is wrong here?')
+    await push('om_kai', { chat_id: 'oc_dm_kai', chat_type: 'p2p' }, 'Hello', 'ou_member_kai')
+    await vi.waitFor(() => expect(deliveries.map((d) => d.text)).toContain('Hello'))
+    await vi.waitFor(() => expect(downloads).toHaveBeenCalledTimes(2))
+    held.resolve()
+    await vi.waitFor(() => expect(deliveries).toHaveLength(5))
+    const received = (container: string) =>
+      deliveries
+        .filter((d) => d.externalId === `${APP_ID}:${container}`)
+        .map((d) => (d.images?.length ? 'photo' : d.text))
+    expect(received('oc_dm_mira')).toEqual(['photo', 'What is wrong here?'])
+    expect(received('om_group_ask')).toEqual(['photo', 'What is wrong here?'])
   })
 })

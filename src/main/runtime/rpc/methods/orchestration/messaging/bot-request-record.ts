@@ -11,7 +11,7 @@ import { selfNamedSenderName } from '../../../../../../shared/orchestration/mail
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
-  const request = db.getBotRequest(messageId)
+  const request = db.botRequests.getBotRequest(messageId)
   if (!request) {
     return null
   }
