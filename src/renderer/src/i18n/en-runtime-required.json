@@ -3312,6 +3312,8 @@
           "blocked_other": "Save or close {{count}} unsaved files in {{name}} first",
           "closedToast_one": "Closed {{count}} file with unsaved edits from {{workspace}}",
           "closedToast_other": "Closed {{count}} files with unsaved edits from {{workspace}}",
+          "discardedWithServer_one": "Unsaved edits in {{count}} file on this host will be discarded.",
+          "discardedWithServer_other": "Unsaved edits in {{count}} files on this host will be discarded.",
           "discarded_one": "Unsaved edits in {{count}} file will be discarded:",
           "discarded_other": "Unsaved edits in {{count}} files will be discarded:",
           "line_one": "Unsaved edits in {{count}} file will be discarded: {{files}}",
@@ -4390,6 +4392,10 @@
     "entry": {
       "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
       "hostRowOffer_other": "{{count}} projects open this distro's files from Windows."
+    },
+    "keptEdits": {
+      "title_one": "Found {{count}} unsaved edit",
+      "title_other": "Found {{count}} unsaved edits"
     },
     "leftOut": {
       "openChats_one": "{{count}} open chat in this project will be closed.",

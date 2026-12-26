@@ -13,7 +13,7 @@ import { composioBotsOf } from '../../runtime/rpc/methods/bots-composio'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import type * as BotToolsHost from '../bot-tools-host'
-import type * as BotToolsFile from '../bot-tools-file'
+import type * as BotToolsFile from '../tools/bot-tools-file'
 import type * as setupHomes from '../../composio/composio-setup-homes'
 import { makeTestBot } from '../bot.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
@@ -49,7 +49,7 @@ vi.mock('../bot-tools-host', async (importOriginal) => ({
   })),
   botToolProblems: vi.fn(async (): Promise<Record<string, BotToolProblem>> => ({}))
 }))
-vi.mock('../bot-tools-file', async (importOriginal) => ({
+vi.mock('../tools/bot-tools-file', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolsFile>()),
   readBotToolServers: vi.fn(async () => [])
 }))

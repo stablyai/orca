@@ -72,7 +72,7 @@ describe('teammate own workspace', () => {
     await r.create('owner-desk', `id:${r.home}`)
     await r.list('owner-desk', `id:${r.home}`)
     expect(r.profile.getWorkspaceSessionHostIds()).toEqual(['local'])
-    expect(r.profile.hasWorkspaceSessionHost(TEAM)).toBe(false)
+    expect(r.profile.parts.sessions.hasWorkspaceSessionHost(TEAM)).toBe(false)
   })
 
   it("keeps a write to a teammate's list off the owner's window, desktop, phones and saved layout", async () => {
@@ -333,7 +333,7 @@ describe('teammate home first', () => {
     const r = await rig({ firstOpen: true })
     const ownerBefore = await r.ownerView()
     const saved = r.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
-    r.profile.setWorkspaceSession(
+    r.profile.parts.sessionSnapshots.setWorkspaceSession(
       {
         ...saved,
         unifiedTabs: { ...saved?.unifiedTabs, [r.listOf()]: [] }
@@ -591,7 +591,7 @@ describe('teammate window boundary', () => {
     const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
     const LEAF_A = '0f8fad5b-d9cb-469f-a165-708677289501'
     const LEAF_B = LEAF
-    r.profile.setWorkspaceSession(
+    r.profile.parts.sessionSnapshots.setWorkspaceSession(
       {
         ...getDefaultWorkspaceSession(),
         tabsByWorktree: { [K]: [terminalTab('tab-a', K, 0), terminalTab('tab-b', K, 1)] },
@@ -663,7 +663,7 @@ describe('teammate window boundary', () => {
     )
     const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
     r.runtime.attachWindow(1)
-    r.runtime['graphStatus'] = 'ready'
+    r.runtime['graphAuthority'].status = 'ready'
     const saved = () => r.profile.getWorkspaceSession(TEAM).tabsByWorktree[K] ?? []
     return { r, K, probe, saved, before: await probe.ownerState() }
   }

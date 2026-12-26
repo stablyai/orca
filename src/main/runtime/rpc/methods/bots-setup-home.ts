@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/bots/bot-home-of'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { botHomeOfChat } from '../../../bots/access/bot-conversation-acts-for'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'

@@ -12,8 +12,8 @@ import {
   runtimeBotChatTreeHost,
   type BotChatTreeParts
 } from '../../../bots/chat-tree/bot-chat-tree-host'
-import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
-import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
+import { readBotOwnWork } from '../../../bots/chats/bot-own-chat-panes'
+import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/chats/bot-chat-search-host'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { defineMethod, notShared } from '../core'
 import {

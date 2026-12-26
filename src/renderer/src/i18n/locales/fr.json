@@ -15873,6 +15873,7 @@
           "nothingNew": "Rien de nouveau à ajouter.",
           "notReflected": "Modifié ou supprimé sur la version plus ancienne ; le serveur conserve sa propre copie",
           "cancel": "Annuler",
+          "pathConflict": "Rien n’a été déplacé : {{path}} existe déjà sur le serveur Orca de cet hôte en tant qu’autre projet. Pour utiliser le projet du serveur, fermez cette fenêtre et choisissez « Conserver la version du serveur… » dans le menu de l’hôte.",
           "confirm": "Déplacer les nouveaux projets",
           "kind": {
             "repository": "Dépôt {{name}}",
@@ -24076,7 +24077,8 @@
         "unverifiable": "Impossible de vérifier {{value0}} : {{value1}}",
         "unresolved": "Impossible de résoudre {{value0}} dans cet espace de travail",
         "folderUnavailable": "Cet ordinateur ne peut pas ouvrir le dossier {{value0}}",
-        "orcaBrowserFailed": "Impossible d’ouvrir {{value0}} dans le navigateur Orca"
+        "orcaBrowserFailed": "Impossible d’ouvrir {{value0}} dans le navigateur Orca",
+        "movedProjectUnavailable": "{{project}} a été déplacé vers {{distro}}, mais Orca ne le trouve pas à cet endroit."
       },
       "contextUsage": {
         "label": "Contexte : {{used}} tokens sur {{window}}, {{percent}} % utilisés",
@@ -25898,7 +25900,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Impossible de coller le fichier copié. Essayez de le faire glisser dans le terminal."
-      }
+      },
+      "draftRestored": "Brouillon non envoyé restauré dans le chat",
+      "draftChanged": "Le volet ou le brouillon a changé. Rouvrez le menu pour réessayer.",
+      "restoreDraft": "Restaurer le brouillon de chat précédent",
+      "draftCopied": "Texte du brouillon et références de fichiers copiés",
+      "draftCopyFailed": "Impossible de copier le brouillon",
+      "copyPreviousDraft": "Copier le brouillon de chat précédent"
     },
     "settings": {
       "TerminalInteraction": {
@@ -31201,6 +31209,20 @@
       "giveBackTitle": "Préparation de vos projets pour un nouveau déplacement…",
       "description": "Votre texte non enregistré est conservé. Vous pourrez de nouveau écrire dans un instant. Les terminaux et les discussions continuent."
     },
+    "keptEdits": {
+      "answerNotSaved": "Orca n’a pas pu enregistrer votre choix, cet avis reste donc affiché. Réessayez.",
+      "openFailed": "Certaines modifications n’ont pas pu être ouvertes. Ouvrez un espace de travail et réessayez.",
+      "label": "Modifications non enregistrées d’avant un déplacement vers WSL",
+      "title_one": "{{count}} modification non enregistrée trouvée",
+      "title_many": "{{count}} de modifications non enregistrées trouvées",
+      "title_other": "{{count}} modifications non enregistrées trouvées",
+      "fromProjects": "D’avant le déplacement vers WSL : {{projects}}. Ouvrir ajoute chacune comme nouveau fichier dans son propre espace de travail, ou dans l’espace actuel s’il n’est pas disponible, nommé d’après l’original. Vos fichiers enregistrés ne changent pas.",
+      "fromMove": "D’avant le déplacement vers WSL. Ouvrir ajoute chacune comme nouveau fichier dans son propre espace de travail, ou dans l’espace actuel s’il n’est pas disponible, nommé d’après l’original. Vos fichiers enregistrés ne changent pas.",
+      "openSome": "Ouvrir {{n}}",
+      "open": "Ouvrir",
+      "later": "Plus tard",
+      "hide": "Ne plus afficher"
+    },
     "leftOut": {
       "remove": "Retirer de cet ordinateur",
       "nowOnHost": "Son dossier est maintenant un projet sur l’hôte {{distro}}.",
@@ -34838,6 +34860,10 @@
         "failedFor": "Impossible de générer une image pour {{name}}.",
         "cancel": "Annuler",
         "cancelRunning": "Annuler la génération",
+        "tryAgain": "Réessayer",
+        "discard": "Abandonner",
+        "unsaved": "Nouvelle image, pas encore enregistrée : {{description}}",
+        "readyFor": "Nouvelle image prête pour {{name}}",
         "signedOut": "{{agent}} n’est pas connecté. Connectez-vous, puis réessayez.",
         "signIn": "Se connecter",
         "signInAgent": "Se connecter à {{agent}}",
@@ -34849,7 +34875,8 @@
         "face": "Générer une image",
         "agent": "Générer avec {{agent}}",
         "setupAgents": "Configurez Codex, Grok ou Antigravity pour générer des images.",
-        "signInForPicture": "Connectez-vous pour générer une image"
+        "signInForPicture": "Connectez-vous pour générer une image",
+        "checking": "Vérification…"
       }
     },
     "linear": {
@@ -36014,6 +36041,7 @@
     },
     "homeAgentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
+      "titleWithModel": "Passer {{name}} à {{agent}} · {{model}} ?",
       "action": "Passer à {{agent}}",
       "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les autres chats et fils Slack ne changeront pas."
     },

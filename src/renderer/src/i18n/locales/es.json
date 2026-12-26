@@ -15217,6 +15217,7 @@
           "nothingNew": "No hay nada nuevo que agregar.",
           "notReflected": "Modificado o eliminado en la versión anterior; el servidor conserva su propia copia",
           "cancel": "Cancelar",
+          "pathConflict": "No se movió nada: {{path}} ya está en el servidor de Orca de este host como un proyecto distinto. Para usar el proyecto del servidor, cierra esto y elige «Conservar la versión del servidor…» en el menú del host.",
           "confirm": "Mover proyectos nuevos",
           "kind": {
             "repository": "Repositorio {{name}}",
@@ -23096,7 +23097,8 @@
         "unverifiable": "No se pudo comprobar {{value0}}: {{value1}}",
         "unresolved": "No se pudo resolver {{value0}} en este espacio de trabajo",
         "folderUnavailable": "Este equipo no puede abrir la carpeta {{value0}}",
-        "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca"
+        "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca",
+        "movedProjectUnavailable": "{{project}} se movió a {{distro}}, pero Orca no lo encuentra allí."
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}} % usados",
@@ -25105,7 +25107,13 @@
       },
       "paste": {
         "clipboardUnpastable": "No se pudo pegar el archivo copiado. Prueba a arrastrarlo al terminal."
-      }
+      },
+      "draftRestored": "Borrador sin enviar restaurado en el chat",
+      "draftChanged": "El panel o el borrador cambió. Vuelve a abrir el menú para intentarlo de nuevo.",
+      "restoreDraft": "Restaurar el borrador de chat anterior",
+      "draftCopied": "Se copiaron el texto del borrador y las referencias a archivos",
+      "draftCopyFailed": "No se pudo copiar el borrador",
+      "copyPreviousDraft": "Copiar el borrador de chat anterior"
     },
     "agentChildRow": {
       "ended": "Finalizado"
@@ -31201,6 +31209,20 @@
       "giveBackTitle": "Preparando tus proyectos para trasladarlos de nuevo…",
       "description": "Tu texto sin guardar se conserva. Podrás volver a escribir en un momento. Las terminales y los chats siguen en marcha."
     },
+    "keptEdits": {
+      "answerNotSaved": "Orca no pudo guardar tu elección, así que este aviso se queda. Inténtalo de nuevo.",
+      "openFailed": "No se pudieron abrir algunas ediciones. Abre un espacio de trabajo e inténtalo de nuevo.",
+      "label": "Ediciones sin guardar de antes de un traslado a WSL",
+      "title_one": "Se encontró {{count}} edición sin guardar",
+      "title_many": "Se encontraron {{count}} de ediciones sin guardar",
+      "title_other": "Se encontraron {{count}} ediciones sin guardar",
+      "fromProjects": "De antes del traslado a WSL: {{projects}}. Abrir añade cada una como archivo nuevo en su propio espacio de trabajo, o en el actual si ese no está disponible, con el nombre del original. Tus archivos guardados no cambian.",
+      "fromMove": "De antes del traslado a WSL. Abrir añade cada una como archivo nuevo en su propio espacio de trabajo, o en el actual si ese no está disponible, con el nombre del original. Tus archivos guardados no cambian.",
+      "openSome": "Abrir {{n}}",
+      "open": "Abrir",
+      "later": "Más tarde",
+      "hide": "No volver a mostrar"
+    },
     "leftOut": {
       "remove": "Quitar de este equipo",
       "nowOnHost": "Su carpeta ahora es un proyecto en el host {{distro}}.",
@@ -32095,6 +32117,10 @@
         "failedFor": "No se pudo generar una imagen para {{name}}.",
         "cancel": "Cancelar",
         "cancelRunning": "Cancelar la generación",
+        "tryAgain": "Reintentar",
+        "discard": "Descartar",
+        "unsaved": "Imagen nueva, aún sin guardar: {{description}}",
+        "readyFor": "Imagen nueva lista para {{name}}",
         "signedOut": "{{agent}} no ha iniciado sesión. Inicia sesión en él y vuelve a intentarlo.",
         "signIn": "Iniciar sesión",
         "signInAgent": "Iniciar sesión en {{agent}}",
@@ -32106,7 +32132,8 @@
         "face": "Generar una imagen",
         "agent": "Generar con {{agent}}",
         "setupAgents": "Configura Codex, Grok o Antigravity para generar imágenes.",
-        "signInForPicture": "Inicia sesión para generar una imagen"
+        "signInForPicture": "Inicia sesión para generar una imagen",
+        "checking": "Comprobando…"
       }
     },
     "linear": {
@@ -36014,6 +36041,7 @@
     },
     "homeAgentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
+      "titleWithModel": "¿Cambiar {{name}} a {{agent}} · {{model}}?",
       "action": "Cambiar a {{agent}}",
       "body": "Home Chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los demás chats y los hilos de Slack no cambiarán."
     },
