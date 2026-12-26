@@ -295,6 +295,7 @@ export type StructuredAgentSessionHostDeps = {
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
   /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
   onProviderSwitched?: ProviderSwitchedHook
+  ownerHomeBotId?: (record: AgentSessionRecord) => string | null
   /** A /clear committed in the same session. Never awaited: bot writes can wait on work that closes chats. */
   onContextCleared?: (record: AgentSessionRecord, clearedAt: number) => Promise<void>
   /** Derives an effective target pick for targetless independent turns (e.g. owner bot Home following a saved default change). */

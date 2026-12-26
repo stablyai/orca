@@ -1,4 +1,5 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
+import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
 import type { Bot, BotAgent } from '../../../shared/bot-types'
 import {
   createBotProviderSwitchWiring,
@@ -114,6 +115,7 @@ export function botStructuredSessionWiring(
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
     | 'onProviderSwitched'
+    | 'ownerHomeBotId'
     | 'onContextCleared'
     | 'resolveDefaultTargetSelection'
     | 'configuredPermissionMode'
@@ -245,6 +247,15 @@ export function botStructuredSessionWiring(
       onSessionObserved: ownSkills.noteSession,
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
+    ownerHomeBotId: (record) => {
+      const bot = botOfRecord(record)
+      return bot &&
+        !bot.paused &&
+        !bot.shareViewer &&
+        botHomeOfSession(bot, record.sessionId, deps.rootOfSession) === 'owner'
+        ? bot.id
+        : null
+    },
     onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
