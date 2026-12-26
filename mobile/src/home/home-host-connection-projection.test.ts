@@ -3,7 +3,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { hostAgents, type AgentListInput } from '../agents/agent-list-rows'
 import { buildAgentList, DEFAULT_AGENT_LIST_VIEW } from '../agents/agent-list-model'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import type { KeptComputerBots } from '../bots/hosts/kept-computer-bots'
 import { homeBotRows, homeNewBotComputers } from './bots/home-bot-rows'
@@ -39,6 +39,30 @@ describe('non-auto-connected paired hosts', () => {
 
     expect(homeNotConnectedHostIds(hosts, inputs)).toEqual(['h2'])
     expect(homeUnreachableHostIds(hosts, inputs, 2000, t)).toEqual([])
+  })
+
+  it('surfaces steady relay verdicts for non-auto-connect hosts after a failed manual connect attempt', () => {
+    const failedManualInputs: HomeHostConnectionInputs = {
+      autoConnectHostIds: ['h1'],
+      hostAttempts: { h2: 1 },
+      hostConnections: {
+        h2: {
+          hostId: 'h2',
+          path: 'relay',
+          pendingPath: null,
+          pairingRejected: false,
+          relayHostReachability: 'host-offline'
+        }
+      },
+      hostLastConnected: { h1: 1000, h2: null },
+      hostStates: { h1: 'connected', h2: 'disconnected' }
+    }
+
+    const h2 = classifyHomeHostConnection(hosts[1]!, failedManualInputs, t, 2000)
+    expect(h2.state).toBe('disconnected')
+    expect(h2.verdict.label).not.toBe('Not connected')
+    expect(homeNotConnectedHostIds(hosts, failedManualInputs)).toEqual([])
+    expect(homeUnreachableHostIds(hosts, failedManualInputs, 2000, t)).toEqual(['h2'])
   })
 
   it('labels kept bots on un-auto-connected hosts as Not connected rather than Offline', () => {

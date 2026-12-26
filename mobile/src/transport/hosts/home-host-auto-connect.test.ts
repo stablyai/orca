@@ -69,4 +69,14 @@ describe('home-host-auto-connect', () => {
     )
     expect(stalled.stalledHostIds.size).toBe(0)
   })
+
+  it('caps numeric limit 10 spillover at HOME_AUTO_CONNECT_MAX_HOSTS while keeping null unbounded', () => {
+    const hosts = Array.from({ length: 14 }, (_, index) => makeHost(`h${index + 1}`, 1400 - index))
+    const stalled = new Set(['h1', 'h2', 'h3'])
+
+    expect(selectHomeAutoConnectHostIds(hosts, 10, stalled)).toHaveLength(
+      HOME_AUTO_CONNECT_MAX_HOSTS
+    )
+    expect(selectHomeAutoConnectHostIds(hosts, null, stalled)).toHaveLength(14)
+  })
 })

@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
 import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
 import { mobileBotGroupFaces } from '../../bots/host-bot-row-facts'
