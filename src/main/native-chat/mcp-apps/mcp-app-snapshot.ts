@@ -69,7 +69,7 @@ export function readMcpAppDocument(
           ? Buffer.from(content.blob, 'base64').toString('utf8')
           : null
     if (html === null || html.trim() === '') {
-      return null
+      continue
     }
     const meta =
       isPlainRecord(content._meta) && isPlainRecord(content._meta.ui) ? content._meta.ui : {}
