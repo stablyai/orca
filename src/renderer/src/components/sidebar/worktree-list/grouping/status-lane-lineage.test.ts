@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorkspaceStatus, Worktree } from '#shared/worktree/types'
 import {
   cloneDefaultWorkspaceStatuses,
   getWorkspaceStatusGroupKey
-} from '../../../../../../shared/workspace/status/workspace-statuses'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
+} from '#shared/workspace/status/workspace-statuses'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getPinnedWorktreeDisplayPolicy } from '#shared/sidebar-list/row-types'
+import { planSidebarRows } from '#shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from './pr-group-key'
 import { repoMap, worktree } from './worktree-list-groups-test-fixtures'
 

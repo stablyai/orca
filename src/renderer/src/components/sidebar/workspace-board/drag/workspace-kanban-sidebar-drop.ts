@@ -3,7 +3,7 @@ import type {
   WorkspaceStatusDefinition,
   Worktree
 } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   parseWorkspaceLaneFullIds,
   resolveFullLaneDropIndex

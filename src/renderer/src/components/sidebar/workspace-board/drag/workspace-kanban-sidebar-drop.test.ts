@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { makeWorktree } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { DEFAULT_WORKSPACE_STATUSES } from '../../../../../../shared/workspace/status/workspace-status-defaults'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { DEFAULT_WORKSPACE_STATUSES } from '#shared/workspace/status/workspace-status-defaults'
 import { buildWorkspaceKanbanSidebarDropUpdates } from './workspace-kanban-sidebar-drop'
 
 it('keeps a nested card’s saved status when it is dropped in the lane it is shown in', () => {

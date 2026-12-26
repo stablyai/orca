@@ -9,14 +9,14 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { WorktreeWithInlineLineage } from '../../../../shared/worktree/lineage/workspace-lineage-graph'
-import { workspaceKeyOfRow } from '../../../../shared/worktree/lineage/lineage-row-identity'
-import { lineageStoreKeyOfRow } from '../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { isCrossStoreWorkspaceLineage } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
-import { projectGroupIdFromRepoId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { ancestorStatusAfterChildWorkStarts } from '../../../../shared/workspace/status/workspace-status-child-work'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { WorktreeWithInlineLineage } from '#shared/worktree/lineage/workspace-lineage-graph'
+import { workspaceKeyOfRow } from '#shared/worktree/lineage/lineage-row-identity'
+import { lineageStoreKeyOfRow } from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import { isCrossStoreWorkspaceLineage } from '#shared/worktree/lineage/cross-store-lineage-records'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { ancestorStatusAfterChildWorkStarts } from '#shared/workspace/status/workspace-status-child-work'
 
 // A child record older than this was not opened just now (a restart or a host reconnect lists it again).
 const NEW_CHILD_WINDOW_MS = 5 * 60_000
