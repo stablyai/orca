@@ -91,9 +91,12 @@ const IN_PLACE: {
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
   inboxReply: readInboxReply,
-  // Why: importing this query here would load it on main; only the thread runs it.
+  // Why: importing these queries here would load them on main; only the thread runs them.
   mailboxesHoldingMail: () => {
     throw new Error('mailboxesHoldingMail needs an orchestration database file')
+  },
+  lastQuestionToBotAt: () => {
+    throw new Error('lastQuestionToBotAt needs an orchestration database file')
   }
 }
 

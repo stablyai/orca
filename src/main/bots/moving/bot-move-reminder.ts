@@ -3,19 +3,13 @@
 import { nextBotMove, oldBotReminderDue } from '../../../shared/bots/moving/bot-move'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { runtimeBotOwnerNotice } from '../automations/bot-could-not-finish'
 import { botOwnerNoticeText } from '../core/bot-owner-notice-copy'
 
-/** When the old bot last took a question, from Orca's own record of requests to it. */
-function lastQuestionAt(runtime: OrcaRuntimeService, botId: string): number | undefined {
-  const row = runtime
-    .getOrchestrationDb()
-    .db.prepare(
-      "SELECT MAX(created_at) AS at FROM bot_requests WHERE to_bot_id = ? AND purpose = 'question'"
-    )
-    .get(botId)
-  const at = typeof row?.at === 'string' ? Date.parse(`${row.at.replace(' ', 'T')}Z`) : Number.NaN
-  return Number.isFinite(at) ? at : undefined
+/** Read on the reader thread; the reminder runs on the runtime's loop. */
+function lastQuestionAt(runtime: OrcaRuntimeService, botId: string): Promise<number | undefined> {
+  return orchestrationReader().read(runtime.getOrchestrationDb(), 'lastQuestionToBotAt', { botId })
 }
 
 export async function remindAboutOldBots(
@@ -23,7 +17,7 @@ export async function remindAboutOldBots(
   now = Date.now()
 ): Promise<void> {
   for (const bot of runtime.bots.list()) {
-    const asked = bot.move?.role === 'old' ? lastQuestionAt(runtime, bot.id) : undefined
+    const asked = bot.move?.role === 'old' ? await lastQuestionAt(runtime, bot.id) : undefined
     const move =
       asked !== undefined && asked > (bot.move?.lastQuestionAt ?? 0)
         ? nextBotMove(bot.move, { kind: 'question', at: asked })
@@ -41,14 +35,13 @@ export async function remindAboutOldBots(
       continue
     }
     // Marked first: a notice that fails is better skipped once than sent every minute. Rechecked on
-    // the move as saved now, with any question since the list read: a keep, a cancel or a new
-    // question since then sends nothing.
+    // the move as saved now, and then for a new question: a keep, a cancel or a question since the
+    // list read sends nothing.
     let reminded = false
     await runtime.bots.update(bot.id, (current) => {
-      const latest = lastQuestionAt(runtime, bot.id)
       const quiet =
-        latest !== undefined && latest > (current.move?.lastQuestionAt ?? 0)
-          ? nextBotMove(current.move, { kind: 'question', at: latest })
+        asked !== undefined && asked > (current.move?.lastQuestionAt ?? 0)
+          ? nextBotMove(current.move, { kind: 'question', at: asked })
           : current.move
       if (!oldBotReminderDue(quiet, now)) {
         return null
@@ -56,7 +49,7 @@ export async function remindAboutOldBots(
       reminded = true
       return { move: nextBotMove(quiet, { kind: 'reminded', at: now }) ?? null }
     })
-    if (!reminded) {
+    if (!reminded || (await lastQuestionAt(runtime, bot.id)) !== asked) {
       continue
     }
     runtimeBotOwnerNotice(runtime).notify({

@@ -29,6 +29,7 @@ import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
+import { readLastQuestionToBotAt } from '../bot-requests/last-question-to-bot-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -125,6 +126,8 @@ function runRead(
       return readInboxReply(connection, request.args)
     case 'mailboxesHoldingMail':
       return readMailboxesHoldingMail(connection, request.args)
+    case 'lastQuestionToBotAt':
+      return readLastQuestionToBotAt(connection, request.args)
   }
 }
 

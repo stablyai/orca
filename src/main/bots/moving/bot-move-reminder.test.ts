@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotMove } from '../../../shared/bots/moving/bot-move'
 import { makeTestBot } from '../../../shared/bots/core/bot.test-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { remindAboutOldBots } from './bot-move-reminder'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -17,8 +18,9 @@ const old: BotMove = {
 }
 
 /** One old bot; `during` changes the saved record or the questions while the update waits. */
-function fakeRuntime(during: (state: { move: BotMove; asked: string | null }) => void) {
-  const state: { move: BotMove; asked: string | null } = { move: old, asked: null }
+function fakeRuntime(during: (state: { move: BotMove; asked?: number }) => void) {
+  const state: { move: BotMove; asked?: number } = { move: old }
+  vi.spyOn(orchestrationReader(), 'read').mockImplementation(async () => state.asked)
   const notices: string[] = []
   const bot = () =>
     makeTestBot({ id: 'b', name: 'reviewer (old)', folderWorkspaceId: 'f', move: state.move })
@@ -34,15 +36,15 @@ function fakeRuntime(during: (state: { move: BotMove; asked: string | null }) =>
         }
       }
     },
-    getOrchestrationDb: () => ({
-      db: { prepare: () => ({ get: () => ({ at: state.asked }) }) }
-    }),
+    getOrchestrationDb: () => ({}),
     isWorkspaceNotificationMuted: () => false,
     requireStore: () => ({ getSettings: () => ({ notifications: {} }) }),
     dispatchOwnerNotice: (notice: { id: string }) => notices.push(notice.id)
   } as unknown as OrcaRuntimeService
   return { runtime, state, notices }
 }
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('the old bot reminder', () => {
   it('goes out 7 quiet days after the package left', async () => {
@@ -60,7 +62,7 @@ describe('the old bot reminder', () => {
     expect(kept.notices).toEqual([])
 
     const asked = fakeRuntime((state) => {
-      state.asked = new Date(6 * DAY).toISOString().replace('T', ' ').replace('Z', '')
+      state.asked = 6 * DAY
     })
     await remindAboutOldBots(asked.runtime, 7 * DAY)
     expect(asked.notices).toEqual([])
