@@ -229,6 +229,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   createsWorktree: boolean
   capabilities?: readonly string[]
   serverName: string
+  listedEfforts?: readonly string[]
 }): {
   model: string | undefined
   effort: string | undefined
@@ -244,7 +245,8 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
       agent: tuiAgent,
       createsWorktree,
       model,
-      effort
+      effort,
+      listedEfforts: args.listedEfforts
     })
     if ('refusal' in checked) {
       if (!params.inheritedLaunchPreferences) {

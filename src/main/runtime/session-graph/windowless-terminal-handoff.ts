@@ -14,7 +14,7 @@ export type WindowlessTerminalHandoffHost = {
 /** Saves terminals that ran without a window, so the desktop window attaching now restores them. */
 export function saveWindowlessTerminals(host: WindowlessTerminalHandoffHost): void {
   const store = host.getStore()
-  if (!store?.getWorkspaceSession || !store.parts?.sessionSnapshots?.setWorkspaceSession) {
+  if (!store) {
     return
   }
   const partitions = new Map<

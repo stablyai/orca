@@ -9,6 +9,8 @@ export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineLayoutWriteMethod({
   name: 'agentSession.delete',
   permission: 'workspace',
   share: 'not-shared',
+  // Delete chat in an agent's Chats; phones gate on agent-session.delete.phone.v1.
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: OptionsParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)

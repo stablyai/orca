@@ -1,3 +1,19 @@
+export type FileWriteStep = 'folder' | 'temp' | 'backup' | 'replace'
+
+// Out-of-band tag so error message, code, path and class stay unchanged for callers.
+const fileWriteSteps = new WeakMap<object, FileWriteStep>()
+
+export function tagFileWriteStep<T>(error: T, step: FileWriteStep): T {
+  if (typeof error === 'object' && error !== null && !fileWriteSteps.has(error)) {
+    fileWriteSteps.set(error, step)
+  }
+  return error
+}
+
+export function fileWriteStep(error: unknown): FileWriteStep | undefined {
+  return typeof error === 'object' && error !== null ? fileWriteSteps.get(error) : undefined
+}
+
 // Atomic writes can fail on a temporary file. Report the destination without changing retry or log details.
 export function rethrowFileWriteError(error: unknown, path: string): never {
   if (error instanceof Error) {

@@ -25,6 +25,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { TerminalCreateOptions } from '../runtime/terminal/launch/terminal-create-options'
 import type { Store } from '../persistence/loading-store/store'
 import { readClaudePinnedLaunchErrorCode } from '#shared/claude/claude-pinned-launch-error'
+import { toError } from '#shared/errors/to-error'
 
 export type PaneAgentLaunch = {
   runtime: OrcaRuntimeService
@@ -212,10 +213,6 @@ function stopClosed(launch: PaneAgentLaunch): void {
 
 function isClaudePinnedRefusal(error: unknown): boolean {
   return error instanceof Error && readClaudePinnedLaunchErrorCode(error.message) !== null
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }
 
 function diagnosticFields(failure: TerminalStartFailure | undefined): {
