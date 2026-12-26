@@ -1,9 +1,6 @@
-import type {
-  AgentSessionOwnerVerdict,
-  AgentSessionWireRefusalCode
-} from './agent-session-wire-refusals'
+import type { AgentSessionWireRefusalCode } from './agent-session-wire-refusals'
 
-export type AgentSessionRefusalOperationState = 'settled-rejected' | 'pending-admission' | 'unknown'
+type AgentSessionRefusalOperationState = 'settled-rejected' | 'pending-admission' | 'unknown'
 
 export function agentSessionRefusalOperationState(
   code: AgentSessionWireRefusalCode
@@ -30,12 +27,4 @@ export function agentSessionRefusalOperationState(
       // These refusals do not prove the operation reached durable settlement.
       return 'pending-admission'
   }
-}
-
-/** Stored exited is final and permits a new operation ID. Other stored verdicts are floors: only current lease evidence can prove exit because the original effect may still land. */
-export function agentSessionOwnerVerdictAllowsFreshOperationId(
-  stored: AgentSessionOwnerVerdict | undefined,
-  current?: AgentSessionOwnerVerdict
-): boolean {
-  return stored === 'exited' || current === 'exited'
 }

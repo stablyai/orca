@@ -11,7 +11,7 @@ import {
 import type { BotItem } from '../../../shared/bots/items/bot-items'
 import { CONNECTOR_SOURCE_NAMES } from '../../../shared/connectors/external-conversation-link'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
-import type { BotItemClose } from '../bot-items-reads'
+import type { BotItemClose } from '../items/bot-items-reads'
 import { cleanBotWorkText } from '../work/bot-work-turn-note'
 
 export type JournalItem = Pick<BotItem, 'number' | 'title' | 'status' | 'links'> & {

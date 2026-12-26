@@ -9,7 +9,7 @@ import WslMoveKeptEdits from './WslMoveKeptEdits'
 const TEXT = 'typed before the move'
 const opened = vi.hoisted(() => vi.fn())
 // Creating the new file needs a host; the tab it opens is what counts here.
-vi.mock('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast', () => ({
+vi.mock('@/lib/editor/unsaved-files/closed-unsaved-files-toast', () => ({
   reopenClosedUnsavedFiles: async (files: readonly { content: string }[]) => {
     for (const { content } of files) {
       opened(content)
@@ -18,6 +18,7 @@ vi.mock('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast
   }
 }))
 
+let listed = true
 let sent = ''
 let onDisk = ''
 let onDiskAtAnswer = ''
@@ -32,6 +33,7 @@ function AppWithCard(): React.JSX.Element {
 }
 
 beforeEach(() => {
+  listed = true
   sent = ''
   onDisk = ''
   onDiskAtAnswer = ''
@@ -50,21 +52,22 @@ beforeEach(() => {
     session,
     ui: { onWindowCloseRequested: () => () => {} },
     wslMove: {
-      listKeptEdits: async () => [
-        {
-          id: 'kept',
-          projectName: 'app',
-          environmentId: 'wsl:Ubuntu',
-          file: {
-            filePath: '/home/dev/app/a.txt',
-            relativePath: 'a.txt',
-            worktreeId: 'app::/home/dev/app',
-            language: 'plaintext',
-            runtimeEnvironmentId: 'wsl:Ubuntu',
-            dirtyDraftContent: TEXT
+      listKeptEdits: async () =>
+        [
+          {
+            id: 'kept',
+            projectName: 'app',
+            environmentId: 'wsl:Ubuntu',
+            file: {
+              filePath: '/home/dev/app/a.txt',
+              relativePath: 'a.txt',
+              worktreeId: 'app::/home/dev/app',
+              language: 'plaintext',
+              runtimeEnvironmentId: 'wsl:Ubuntu',
+              dirtyDraftContent: TEXT
+            }
           }
-        }
-      ]
+        ].filter(() => listed)
     }
   })
   opened.mockImplementation((content: string) =>
@@ -110,4 +113,20 @@ it('answers no opened text while the start could not load the session, and does 
   await waitFor(() => expect(answer).toHaveBeenCalledWith({ wslMoveKeptEditsAnswered: ['kept'] }))
   expect(onDiskAtAnswer).toContain(TEXT)
   expect(opened).toHaveBeenCalledOnce()
+})
+
+it('says where an edit went that its host took over while the notice was on screen', async () => {
+  const info = vi.spyOn(toast, 'info').mockReturnValue('toast')
+  useAppStore.setState({
+    workspaceSessionReady: true,
+    hydrationSucceeded: true,
+    runtimeEnvironmentCatalogHydrated: true,
+    updateSettingsOrThrow: answer
+  })
+  render(<AppWithCard />)
+  const open = await screen.findByRole('button', { name: 'Open' })
+  listed = false
+  fireEvent.click(open)
+  await waitFor(() => expect(info).toHaveBeenCalledOnce())
+  expect(opened).not.toHaveBeenCalled()
 })
