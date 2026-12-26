@@ -8,8 +8,8 @@ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-li
 
 type GoalHost = Pick<
   StructuredAgentSessionHost,
-  'send' | 'deps' | 'conversation' | 'changeThreadGoal' | 'observeConversationPublications'
->
+  'send' | 'deps' | 'conversation' | 'observeConversationPublications'
+> & { mutations: Pick<StructuredAgentSessionHost['mutations'], 'changeThreadGoal'> }
 type UsageLimitDistroReads = Pick<GoalHost['deps'], 'store' | 'resolveWorkspacePath' | 'logger'>
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
@@ -135,7 +135,7 @@ async function resumeUsageLimitedThreadGoal(
   }
   // Entropy names the continue, so each accepted continue owns one goal operation.
   const entropy = createHash('sha256').update(`${sessionId}\0${continueId}`).digest('hex')
-  const result = await host.changeThreadGoal(CALLER, {
+  const result = await host.mutations.changeThreadGoal(CALLER, {
     envelope: {
       sessionId,
       clientOperationId: `${Math.trunc(now)}-${entropy.slice(0, 32)}`,

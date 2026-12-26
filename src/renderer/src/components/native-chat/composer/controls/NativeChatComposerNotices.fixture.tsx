@@ -187,3 +187,30 @@ export const codexTooOldUpdating = cliTooOld('running')
 export const codexTooOldUpdateFailed = cliTooOld('failed')
 export const codexTooOldOnServer = cliTooOld('idle', 'Build server')
 export const antigravityTooOldUpdate = cliTooOld('idle', 'this computer', 'antigravity')
+
+function runWslAsHost(width: number) {
+  return defineFixture({
+    width,
+    render: () => (
+      <div className="native-chat-appearance p-4">
+        <NativeChatComposerNotices
+          notices={structuredSessionNotices({
+            launch: { lifecycle: 'failed', failure: null, retry: () => {} },
+            agentLabel: 'Claude',
+            wslHostOffer: {
+              distro: 'Ubuntu',
+              projectKind: 'repo',
+              projectId: 'project',
+              hostReady: false
+            },
+            sessionError: null,
+            composerError: null
+          })}
+        />
+      </div>
+    )
+  })
+}
+
+export const wslAsHost = runWslAsHost(720)
+export const wslAsHostNarrow = runWslAsHost(352)
