@@ -24,6 +24,8 @@ import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-a
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
 
 let root: string
+// Windows file links require Developer Mode in these fixtures.
+const supportsFileSymlinks = process.platform !== 'win32'
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-claude-trust-')))
@@ -64,15 +66,12 @@ describe('grantClaudeFolderTrust', () => {
   })
 
   // Windows reports every writable file as 0666 and has no owner-only mode to preserve.
-  it.skipIf(process.platform === 'win32')(
-    'keeps an owner-only mode through the rewrite',
-    async () => {
-      const file = join(root, '.claude.json')
-      writeConfig(file, {}, 0o600)
-      await grantClaudeFolderTrust({ configFile: file, folderKeys: ['/wt'] })
-      expect(statSync(file).mode & 0o777).toBe(0o600)
-    }
-  )
+  it.skipIf(!supportsFileSymlinks)('keeps an owner-only mode through the rewrite', async () => {
+    const file = join(root, '.claude.json')
+    writeConfig(file, {}, 0o600)
+    await grantClaudeFolderTrust({ configFile: file, folderKeys: ['/wt'] })
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+  })
 
   it('creates a missing config holding only the trust, unless its folder or a backup says not to', async () => {
     const file = join(root, '.claude.json')
@@ -115,7 +114,7 @@ describe('grantClaudeFolderTrust', () => {
   })
 
   // A file link needs the symlink privilege on Windows (Developer Mode).
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(!supportsFileSymlinks)(
     'updates a symlinked config through its target and keeps the link',
     async () => {
       const target = join(root, 'dotfiles-claude.json')
