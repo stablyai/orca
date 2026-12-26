@@ -21,7 +21,8 @@ const shutdownState = vi.hoisted(() => ({
 vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: probe
 }))
-vi.mock('../../../../host/host-shutdown-state', () => ({
+vi.mock('../../../../host/host-shutdown-state', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   isHostShuttingDown: () => shutdownState.hostShuttingDown
 }))
 vi.mock('../../../../crash-reporting/process-exits/expected-teardown-state', () => ({

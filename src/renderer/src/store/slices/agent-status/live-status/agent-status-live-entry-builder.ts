@@ -196,6 +196,7 @@ export function buildAgentStatusLiveEntry(
     ...(payload.observation ? { observation: payload.observation } : {}),
     ...(programStatus ? { programStatus } : {}),
     interrupted: payload.interrupted,
+    ...(payload.permissionSettled ? { permissionSettled: true as const } : {}),
     ...resolveLiveEntryBoundary(existing, payload)
   }
   entry.firstStateStartedAt = conversationSessionStartedAt(
