@@ -19,6 +19,10 @@ export type NativeChatAppearanceSettings = {
   matchTerminalInterface?: boolean
 }
 
+export const NATIVE_CHAT_PROMPT_SUGGESTION_KEEP_CHOICES = [1, 3, 5, 'never'] as const
+export type NativeChatPromptSuggestionKeep =
+  (typeof NATIVE_CHAT_PROMPT_SUGGESTION_KEEP_CHOICES)[number]
+
 export type AgentDefaultSurface = 'chat' | 'terminal'
 
 export type NativeChatGlobalSettings = {
@@ -49,6 +53,8 @@ export type NativeChatGlobalSettings = {
   nativeChatComposerMarkdown?: boolean
   /** The agent's suggested next prompt in an empty composer. Absent means on. */
   nativeChatPromptSuggestions?: boolean
+  /** How many sent messages remove a suggestion the user has not taken. Absent means 3. */
+  nativeChatPromptSuggestionKeep?: NativeChatPromptSuggestionKeep
   /** Opt-in sidecar next-prompt suggestions for ACP and other agents without native predictions. Absent means off. */
   nativeChatPromptSuggestionsFallback?: boolean
   /** Which connected CLI predictor generates sidecar next-prompt suggestions (`auto` or explicit agent/model). */
@@ -240,6 +246,13 @@ export function nativeChatShowsPromptSuggestions(
   settings: { readonly nativeChatPromptSuggestions?: unknown } | null | undefined
 ): boolean {
   return settings?.nativeChatPromptSuggestions !== false
+}
+
+export function nativeChatPromptSuggestionKeep(
+  settings: { readonly nativeChatPromptSuggestionKeep?: unknown } | null | undefined
+): NativeChatPromptSuggestionKeep {
+  const saved = settings?.nativeChatPromptSuggestionKeep
+  return NATIVE_CHAT_PROMPT_SUGGESTION_KEEP_CHOICES.find((choice) => choice === saved) ?? 3
 }
 
 /** Opt-in sidecar suggestions require both the master switch and explicit opt-in. */

@@ -32,6 +32,7 @@ import {
   useSettingsHostLabel,
   type HostSetting
 } from '../host-scope/use-host-setting'
+import { ChatPromptSuggestionKeepSetting } from './ChatPromptSuggestionKeepSetting'
 
 const PREDICTOR_AUTO_VALUE = 'auto'
 
@@ -187,6 +188,9 @@ export function ChatPromptSuggestionsSetting({
         ariaLabel={title}
         onChange={() => updateSettings({ nativeChatPromptSuggestions: !masterEnabled })}
       />
+      {masterEnabled ? (
+        <ChatPromptSuggestionKeepSetting settings={settings} updateSettings={updateSettings} />
+      ) : null}
       {showHostControls ? (
         <div className="ml-2 border-l border-border/60 pl-4">
           <SettingsSwitchRow
