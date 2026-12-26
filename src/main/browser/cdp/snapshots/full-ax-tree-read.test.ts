@@ -83,3 +83,24 @@ it('leaves accessibility off when the client turns it off during a read', async 
   expect(await readFullAxTree(page, {}, undefined, () => false)).toEqual(FRESH)
   expect(sent).not.toContain('Accessibility.enable')
 })
+
+it('ends its own events before a client starts watching nodes, and never after', async () => {
+  const sent: string[] = []
+  const page = openPage({ root: ['a'], a: ['x'] }, (id) => {
+    if (id === 'root') {
+      noteClientAccessibility(page, 'Accessibility.getChildAXNodes')
+      sent.push('client watches')
+    }
+  })
+  const { sendCommand } = page.debugger
+  page.debugger.sendCommand = (method, params) => {
+    sent.push(method.replace('Accessibility.', ''))
+    return sendCommand(method, params)
+  }
+  expect(await readFullAxTree(page, {}, undefined, () => false)).toEqual(FRESH)
+  const whole = ['getFullAXTree']
+  expect(sent.slice(2)).toEqual(['disable', 'enable', 'client watches', ...whole])
+  sent.length = 0
+  await readFullAxTree(page, {}, undefined, () => false)
+  expect(sent).toEqual(whole)
+})
