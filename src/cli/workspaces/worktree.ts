@@ -157,7 +157,12 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue')
     const activate = flags.get('activate') === true || flags.get('run-hooks') === true
     const name = getRequiredStringFlag(flags, 'name')
-    const { selectedGitMemberIds, ...repoTarget } = cwdContext.repoId
+    const {
+      selectedGitMemberIds,
+      memberBaseBranches,
+      rootBaseBranch,
+      ...repoTarget
+    }: Awaited<ReturnType<typeof getCreateRepoTarget>> = cwdContext.repoId
       ? { repo: `id:${cwdContext.repoId}` }
       : await getCreateRepoTarget(flags, undefined, client, explicitParentWorkspace).catch(
           (error: unknown) => {
@@ -175,6 +180,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       // Older hosts drop `repoHostId` and keep refusing an id on several hosts, as before.
       ...repoTarget,
       ...(selectedGitMemberIds ? { selectedGitMemberIds } : {}),
+      ...(memberBaseBranches ? { memberBaseBranches } : {}),
       name,
       displayName: name,
       displayNameKind: 'user',
@@ -187,7 +193,12 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       activate,
       // CLI activation targets its runtime's desktop, never unrelated paired viewers.
       ...(activate ? { navigation: 'host' as const } : {}),
-      ...(await resolveCliSetupCreateFields(client, repoTarget, flags, baseBranch)),
+      ...(await resolveCliSetupCreateFields(
+        client,
+        repoTarget,
+        flags,
+        rootBaseBranch ?? baseBranch
+      )),
       ...(await resolveCreateParentFields(client, {
         explicitParent,
         inferredParent: envParentWorkspace,

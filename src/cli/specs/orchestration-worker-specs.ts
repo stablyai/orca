@@ -4,13 +4,14 @@ import type { CommandSpec } from '../discovery/command-spec'
 export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'worker-start'],
+    repeatableFlags: ['member', 'member-base'],
     summary: 'Start one supervised worker on the Run home or a connected Orca server',
     rootHelp: {
       section: 'Orchestration',
       summary: 'Start a supervised worker locally or on a connected Orca server'
     },
     usage:
-      'orca orchestration worker-start (--task <task_id> | --spec <text> | --spec-file <path|->) [--keep-open] [--on <saved-environment>] [--worktree <current|selector|new-child|new-top-level>] (--agent <agent> | --terminal <handle>) [--task-title <text>] [--deps <json_array>] [--parent <task_id>] [--model <id>] [--effort <level>] [--name <name>] [--repo <selector>] [--base-branch <ref>] [--display-name <text>] [--comment <text>] [--setup <run|skip|inherit>] [--retry-of <dispatch_id>] [--timeout-ms <n>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--item <n>] [--for <message_id>] [--json]',
+      'orca orchestration worker-start (--task <task_id> | --spec <text> | --spec-file <path|->) [--keep-open] [--on <saved-environment>] [--worktree <current|selector|new-child|new-top-level>] (--agent <agent> | --terminal <handle>) [--task-title <text>] [--deps <json_array>] [--parent <task_id>] [--model <id>] [--effort <level>] [--name <name>] [--repo <selector>|--project <id-or-name> [--member <id-or-name>...] [--member-base <member>=<ref>...]] [--base-branch <ref>] [--display-name <text>] [--comment <text>] [--setup <run|skip|inherit>] [--retry-of <dispatch_id>] [--timeout-ms <n>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--item <n>] [--for <message_id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'task',
@@ -24,6 +25,9 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'worktree',
       'name',
       'repo',
+      'project',
+      'member',
+      'member-base',
       'base-branch',
       'display-name',
       'comment',
@@ -55,7 +59,8 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'New worktrees use agent-first creation; without --setup, setup runs only when the project runs it by default, and setup that includes shared orca.yaml commands is skipped until they are approved for the repository (approve them in Orca or pass --setup run). Repository start-immediately runs setup beside the agent; wait-for-setup gates agent readiness and task input.',
       'New worktrees without --name get the name Orca gives an unnamed workspace; the receipt names it. Servers older than this change still require --name.',
       "new-child and new-top-level start from the repo's default base branch, never the caller's branch; pass --base-branch <ref> to stack on other commits. The receipt's baseRef names the ref used.",
-      'Creation flags (--name, --repo, --base-branch, --display-name, --comment, --setup) are rejected for current/existing worktrees. Use exact --repo on the selected server; project/host convenience routing remains on worktree create.',
+      'Creation flags (--name, --repo, --project, --member, --member-base, --base-branch, --display-name, --comment, --setup) are rejected for current/existing worktrees. --project uses the project as set up on the computer running this Orca; for another host, or with --on, use exact --repo.',
+      'Repeat --member with --project to check out only those repositories of a Multi-Repo Project; omit it for all of them. The project root must be a Git repository and one of the members; for a folder root, run worktree create first and pass that workspace to --worktree. Repeat --member-base <member>=<ref> to start a repository from another ref; it wins over --base-branch and the project default. The receipt lists the repositories, with the base ref of each one that did not start from its current branch.',
       'Without --on a start never picks a server: it runs on the Orca this command reaches. That is this machine unless --environment, ORCA_ENVIRONMENT or a pairing code selects another; --environment local pins it here. To find the server a project is set up on, run `orca project setups --environment <id>` for each server `orca host list` prints.',
       "New workers normally follow the Chat or CLI preference for new agent tabs. Workers started from a bot's home chat, and workers they start, use chat when supported even if CLI is selected. This also applies to retries and follow-ups.",
       'To reuse a running terminal agent, pass --terminal <handle>. There is no worker-start flag to force a new terminal. The start receipt records the mode and explains a fallback to a terminal.',

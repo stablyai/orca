@@ -51,6 +51,12 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   if (workspace) {
     const baseRef = createdWorktreeField(value.effects, 'baseRef')
     lines.push(`Created workspace: ${workspace}${baseRef ? ` (from ${baseRef})` : ''}`)
+    const repositories = createdWorktreeRepositories(value.effects)
+    if (repositories) {
+      lines.push(
+        `Repositories: ${repositories.map((repo) => (repo.baseRef ? `${repo.name} (from ${repo.baseRef})` : repo.name)).join(', ')}`
+      )
+    }
   }
   if (value.lastError) {
     lines.push(`${value.failedStage ?? 'start'}: ${value.lastError}`)
@@ -91,6 +97,20 @@ export function createdWorktreeField(
     }
   }
   return undefined
+}
+
+/** The checkouts of a created Multi-Repo Project workspace; absent for one repository. */
+export function createdWorktreeRepositories(
+  effects: unknown[] | undefined
+): { name: string; baseRef?: string }[] | undefined {
+  const created = effects?.find(
+    (effect): effect is { repositories: { name: string; baseRef?: string }[] } =>
+      typeof effect === 'object' &&
+      effect !== null &&
+      'repositories' in effect &&
+      Array.isArray(effect.repositories)
+  )
+  return created?.repositories
 }
 
 export function formatWorkerRead(

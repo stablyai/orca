@@ -17,16 +17,22 @@ export function readStatusCapabilities(raw: unknown): readonly string[] | null {
   return raw.capabilities
 }
 
+/** Hosts without the capability ignore both fields and check out every repository. */
+export function selectsProjectMembers(create: Record<string, unknown>): boolean {
+  return create.selectedGitMemberIds !== undefined || create.memberBaseBranches !== undefined
+}
+
 export function memberResolutionError(
   error: unknown,
   flags: ReadonlyMap<string, string | boolean>,
   requestId?: string,
   operationId?: string
 ): unknown {
-  if (!flags.has('member') || (!requestId && !operationId)) {
+  if ((!flags.has('member') && !flags.has('member-base')) || (!requestId && !operationId)) {
     return error
   }
-  const cause = error instanceof RuntimeClientError ? error.message : 'Could not resolve --member.'
+  const cause =
+    error instanceof RuntimeClientError ? error.message : 'Could not resolve the project members.'
   if (operationId) {
     return new RuntimeClientError(
       'agent_session_operation_unknown',
@@ -56,15 +62,15 @@ export function assertMemberSelectionSupported(
   if (retry && 'operationId' in retry) {
     throw new RuntimeClientError(
       'agent_session_operation_unknown',
-      'This host cannot replay a launch with --member. Check the original execution host and keep the same --retry-launch ID.',
+      'This host cannot replay a launch with --member or --member-base. Check the original execution host and keep the same --retry-launch ID.',
       { ...refusal, ...retry, launchOutcome: 'unknown' }
     )
   }
   throw new RuntimeClientError(
     'incompatible_runtime',
     retry
-      ? 'This host cannot replay a create with --member. The earlier create may have succeeded. Check worktree ps on the original host and keep the same --retry-request ID.'
-      : 'Update Orca on the execution host before using --member. This host cannot confirm repository selection.',
+      ? 'This host cannot replay a create with --member or --member-base. The earlier create may have succeeded. Check worktree ps on the original host and keep the same --retry-request ID.'
+      : 'Update Orca on the execution host before using --member or --member-base. This host cannot confirm repository selection.',
     {
       ...refusal,
       ...(retry ? { ...retry, worktreeCreateOutcome: 'unknown' } : { effectsApplied: false })
@@ -79,7 +85,7 @@ export function withMemberSelectionCheck(
   options?: RuntimeCallOptions,
   retryRequestId?: string
 ): RuntimeCallOptions | undefined {
-  if (create.selectedGitMemberIds === undefined) {
+  if (!selectsProjectMembers(create)) {
     return options
   }
   const selection = options?.requestSelection

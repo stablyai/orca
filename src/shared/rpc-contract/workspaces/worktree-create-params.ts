@@ -11,6 +11,10 @@ import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
 import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
 import {
+  memberBaseBranchesSchema,
+  selectedGitMemberIdsSchema
+} from './project-member-selection-params'
+import {
   OptionalBoolean,
   OptionalFiniteNumber,
   OptionalString,
@@ -38,19 +42,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
       /** Generated names may skip/retire candidates; absent means user-typed and bypasses that policy. */
       nameWasGenerated: z.boolean().optional(),
       baseBranch: OptionalString,
-      selectedGitMemberIds: z.array(z.string().min(1).max(256)).min(1).max(128).optional(),
-      memberBaseBranches: z
-        .record(
-          z.string().trim().min(1).max(256),
-          z
-            .string()
-            .trim()
-            .min(1)
-            .max(256)
-            .refine((value) => !value.startsWith('-'), 'Invalid git ref')
-        )
-        .refine((record) => Object.keys(record).length <= 128, 'Too many member base branches')
-        .optional(),
+      selectedGitMemberIds: selectedGitMemberIdsSchema.optional(),
+      memberBaseBranches: memberBaseBranchesSchema.optional(),
       compareBaseRef: OptionalString,
       branchNameOverride: OptionalString,
       branchIntent: z

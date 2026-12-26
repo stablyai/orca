@@ -47,6 +47,8 @@ orca orchestration task-create --spec "Audit billing settings for mobile layout"
 orca orchestration worker-start --task <taskId> --worktree current --agent codex
 # or new worktree:
 orca orchestration worker-start --task <taskId> --worktree new-child --name billing-audit --agent codex --setup run
+# or only some repositories of a Multi-Repo Project:
+orca orchestration worker-start --task <taskId> --worktree new-child --project example-app --member example-app --member api --agent codex
 # optional per-worker model / effort (Claude, Codex, Copilot, Cursor, Antigravity, Grok, Muse, Pi; not with --terminal):
 orca orchestration worker-start --task <taskId> --worktree current --agent claude --model <opaque-model-id> --effort high
 ```

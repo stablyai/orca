@@ -32,6 +32,7 @@ import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
+import { resolveWorkerStartRepoTarget, workerStartMemberCheck } from './worker-start-project-target'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
@@ -81,11 +82,11 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       // The host checks the caller is a bot's own chat and the item is open, then records it.
       ...(item ? { origin: `bot-item:${item}` } : {}),
       ...(forQuestion ? { forQuestion } : {}),
-      // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
+      // An empty --on/--worktree must fail: a dropped selector silently places the worker here.
       on,
       worktree: getPresentStringFlag(flags, 'worktree'),
       name: getOptionalStringFlag(flags, 'name'),
-      repo: getPresentStringFlag(flags, 'repo'),
+      ...(await resolveWorkerStartRepoTarget(flags, client)),
       baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
@@ -105,7 +106,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       client,
       flags,
       'orchestration.workerStart',
-      params
+      params,
+      workerStartMemberCheck(params)
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {

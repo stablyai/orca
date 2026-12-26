@@ -37,6 +37,10 @@ Different repositories in a multi-repo project often track different remotes or 
 
 In the CLI, repeat `--member` to choose repositories for one workspace. For example, `orca worktree create --project example-app --name add-pagination --member api --member web` creates checkouts for `api` and `web`. Shared folders stay available, and Git-rooted projects require their root repository. Omit `--member` to include every repository.
 
+To start a repository from another ref for one workspace, repeat `--member-base <member>=<ref>`, such as `--member-base api=origin/release`. It wins over `--base-branch` and the project default.
+
+When the project's root is a Git repository, `orca orchestration worker-start --worktree new-child --project example-app --member example-app --member api` starts a supervised worker the same way. The receipt lists the repositories it checked out; one shown without a base ref started from its current branch. It uses the project as set up on the computer running Orca, so it can't be combined with `--on`. When the root is a plain folder, create the workspace first, then pass it to `worker-start --worktree`.
+
 Choose a member by name, path, or ID. If a selector matches several members, use `--member id:<member-id>`. The execution host must support member selection and manage the project locally.
 
 The member remote determines where to look for the base. Git push settings determine where to publish. Check each repository’s push configuration if you use forks.

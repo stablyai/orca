@@ -29,6 +29,7 @@ import { printLineageSummary } from './worktree-lineage-summary'
 import { printHookWarning } from './worktree-removal-warnings'
 import {
   assertMemberSelectionSupported,
+  selectsProjectMembers,
   withMemberSelectionCheck
 } from './worktree-create-capabilities'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
@@ -54,7 +55,7 @@ export async function createWorktreeWithAgent(args: {
   const { client, flags, create, launch, json, rawArgs } = args
   const capabilities = await getAgentLaunchCapabilities(client)
   // Report unsupported selection before launch recovery would mark the outcome unknown.
-  if (create.selectedGitMemberIds !== undefined) {
+  if (selectsProjectMembers(create)) {
     assertMemberSelectionSupported(
       capabilities,
       launch.operationId ? { operationId: launch.operationId } : undefined

@@ -60,6 +60,8 @@ function rejectCreationAndSetupOptions(
     name?: string
     repo?: string
     baseBranch?: string
+    selectedGitMemberIds?: readonly string[]
+    memberBaseBranches?: Readonly<Record<string, string>>
     setup?: string
     setupSource?: string
     terminal?: string
@@ -70,6 +72,8 @@ function rejectCreationAndSetupOptions(
     ...(params.name ? ['--name'] : []),
     ...(params.repo ? ['--repo'] : []),
     ...(params.baseBranch ? ['--base-branch'] : []),
+    ...(params.selectedGitMemberIds ? ['--member'] : []),
+    ...(params.memberBaseBranches ? ['--member-base'] : []),
     ...(params.setup ? ['--setup'] : []),
     ...(params.setupSource ? ['setupSource'] : [])
   ]

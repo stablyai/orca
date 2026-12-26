@@ -5,7 +5,12 @@ import {
   renderOrchestrationArgv,
   type OrchestrationAgentView
 } from '../agent-view'
-import { createdWorktreeField, formatLinkedItem, type WorkerStartReceipt } from './worker-output'
+import {
+  createdWorktreeField,
+  createdWorktreeRepositories,
+  formatLinkedItem,
+  type WorkerStartReceipt
+} from './worker-output'
 
 type LaunchChoice = {
   agent?: string | null
@@ -67,6 +72,7 @@ type WorkerStartFields = {
   terminal?: string
   workspace?: string
   baseRef?: string
+  repositories?: { name: string; baseRef?: string }[]
   failedStage?: string
   lastError?: string
   warning?: string
@@ -104,6 +110,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         terminal: findEffectId(value.effects, 'terminal', 'agent'),
         workspace: findEffectId(value.effects, 'worktree'),
         baseRef: createdWorktreeField(value.effects, 'baseRef'),
+        repositories: createdWorktreeRepositories(value.effects),
         failedStage: value.failedStage,
         lastError: unobserved ? undefined : value.lastError,
         warning: value.warning
