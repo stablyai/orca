@@ -1,10 +1,133 @@
-import { DBUS_DAEMON, type DbusSessionConnection } from './dbus-session-connection'
+import { runProcess } from '@orca/process-host'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { DBUS_DAEMON, openSessionBus, type DbusSessionConnection } from './dbus-session-connection'
 import { dbusString, dbusStringArray } from './dbus-wire-types'
 
 export const SECRET_SERVICE = {
   destination: 'org.freedesktop.secrets',
   path: '/org/freedesktop/secrets',
   interface: 'org.freedesktop.Secret.Service'
+}
+
+const DEFAULT_COLLECTION = '/org/freedesktop/secrets/aliases/default'
+const PROBE_TIMEOUT_MS = 1500
+type CollectionState = 'unlocked' | 'locked' | 'unavailable'
+
+// GLib can use a TCP session bus that our Unix socket client cannot open.
+function probeTcpBus(deadline: number): Promise<CollectionState> {
+  // A child ignoring SIGTERM can take two more seconds to reap. Do not hold up navigation.
+  return withTimeout(callUnlock(deadline, 'gdbus'), deadline - Date.now(), 'unavailable')
+}
+
+async function callUnlock(
+  deadline: number,
+  program: 'gdbus' | 'dbus-send'
+): Promise<CollectionState> {
+  const timeoutMs = deadline - Date.now()
+  if (timeoutMs <= 0) {
+    return 'unavailable'
+  }
+  const method = `${SECRET_SERVICE.interface}.Unlock`
+  const args =
+    program === 'gdbus'
+      ? [
+          'call',
+          '--session',
+          '--dest',
+          SECRET_SERVICE.destination,
+          '--object-path',
+          SECRET_SERVICE.path,
+          '--method',
+          method,
+          `['${DEFAULT_COLLECTION}']`
+        ]
+      : [
+          '--session',
+          '--print-reply',
+          `--reply-timeout=${timeoutMs}`,
+          `--dest=${SECRET_SERVICE.destination}`,
+          SECRET_SERVICE.path,
+          method,
+          `array:objpath:${DEFAULT_COLLECTION}`
+        ]
+  let result
+  try {
+    result = await runProcess({ program, args, timeoutMs, maxOutputBytes: 1024 })
+  } catch (error) {
+    // Portable installs may ship dbus-send without the GLib command line tools.
+    if (
+      program === 'gdbus' &&
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'ENOENT' || error.code === 'EACCES')
+    ) {
+      return callUnlock(deadline, 'dbus-send')
+    }
+    return 'unavailable'
+  }
+  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+    return 'unavailable'
+  }
+  const reply = result.stdout.trim()
+  if (program === 'dbus-send') {
+    if (!reply.startsWith('method return ')) {
+      return 'unavailable'
+    }
+    const body = reply
+      .slice(reply.indexOf('\n') + 1)
+      .trim()
+      .replace(/\s+/g, ' ')
+    if (/^array \[ object path "(?:\/[a-zA-Z0-9_]+)+" \] object path "\/"$/.test(body)) {
+      return 'unlocked'
+    }
+    return /^array \[ \] object path "\/org\/freedesktop\/secrets\/prompt(?:\/[a-zA-Z0-9_]+)+"$/.test(
+      body
+    )
+      ? 'locked'
+      : 'unavailable'
+  }
+  // A service may return the collection's canonical object path instead of its alias.
+  if (/^\(\[objectpath '(?:\/[a-zA-Z0-9_]+)+'\], objectpath '\/'\)$/.test(reply)) {
+    return 'unlocked'
+  }
+  return /^\(@ao \[\], objectpath '\/org\/freedesktop\/secrets\/prompt(?:\/[a-zA-Z0-9_]+)+'\)$/.test(
+    reply
+  )
+    ? 'locked'
+    : 'unavailable'
+}
+
+// A passwordless collection can report Locked until opened. Never invoke the returned Prompt.
+export async function openDefaultCollectionWithoutPrompt(): Promise<CollectionState> {
+  const deadline = Date.now() + PROBE_TIMEOUT_MS
+  const address = process.env.DBUS_SESSION_BUS_ADDRESS ?? ''
+  const tcp = address.search(/(?:^|;)(?:nonce-)?tcp:/)
+  if (tcp === 0) {
+    return probeTcpBus(deadline)
+  }
+  // A later Unix entry must not certify a different bus from the first one GLib would open.
+  const env = tcp < 0 ? process.env : { DBUS_SESSION_BUS_ADDRESS: address.slice(0, tcp + 1) }
+  const connection = await openSessionBus(deadline, env).catch(() => null)
+  if (!connection) {
+    return tcp > 0 ? probeTcpBus(deadline) : 'unavailable'
+  }
+  try {
+    const [items, prompt] = await connection.call({
+      ...SECRET_SERVICE,
+      member: 'Unlock',
+      signature: 'ao',
+      body: [[DEFAULT_COLLECTION]],
+      timeoutMs: deadline - Date.now()
+    })
+    if (dbusString(prompt) !== '/') {
+      return 'locked'
+    }
+    return dbusStringArray(items).length === 1 ? 'unlocked' : 'unavailable'
+  } catch {
+    return 'unavailable'
+  } finally {
+    connection.close()
+  }
 }
 
 export type UnlockResult = { items: string[]; dismissed: boolean; prompted: boolean }

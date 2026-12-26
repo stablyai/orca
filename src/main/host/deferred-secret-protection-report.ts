@@ -1,5 +1,10 @@
+import { isBrowserEngineSidecarLaunch } from '../runtime/rpc/callers/browser-engine-sidecar-launch'
+import { readLinuxBackend } from './electron-secret-store'
 import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'
-import { reportSecretProtectionGap } from './secret-protection-report'
+import {
+  markSecretProtectionReportSkipped,
+  reportSecretProtectionGap
+} from './secret-protection-report'
 
 /** Defer diagnostic keyring probes: locked Linux keyrings can block startup for 76s (STA-5765). */
 
@@ -22,17 +27,19 @@ export function scheduleSecretProtectionGapReport({
   if (skipInDevelopment && !options.force) {
     return
   }
-
-  if (!deferUntilFirstWindow) {
-    reportSecretProtectionGap(options)
+  // The headless browser cannot answer a GNOME unlock prompt.
+  if (
+    !options.force &&
+    isBrowserEngineSidecarLaunch() &&
+    readLinuxBackend() === 'gnome_libsecret'
+  ) {
+    void markSecretProtectionReportSkipped(options)
     return
   }
 
   // Deferred throws become fatal uncaught exceptions instead of promise rejections (#9441).
   const report = (): void => {
-    try {
-      reportSecretProtectionGap(options)
-    } catch (error) {
+    void reportSecretProtectionGap(options).catch((error: unknown) => {
       try {
         ;(options.log ?? console.warn)(
           `[secrets] could not run the deferred protection report: ${String(error)}`
@@ -40,8 +47,12 @@ export function scheduleSecretProtectionGapReport({
       } catch {
         // Diagnostics must survive a throwing log sink.
       }
-    }
+    })
   }
 
-  runAfterFirstWindowShown(report, REPORT_FALLBACK_MS)
+  if (deferUntilFirstWindow) {
+    runAfterFirstWindowShown(report, REPORT_FALLBACK_MS)
+  } else {
+    report()
+  }
 }

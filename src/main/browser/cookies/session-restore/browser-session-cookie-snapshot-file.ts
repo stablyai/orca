@@ -1,6 +1,9 @@
 import { app } from 'electron'
 import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { BROWSER_SIDECAR_COOKIE_WARNING } from '../../../../shared/browser/runtime/browser-sidecar-lifetime'
+import { readLinuxBackend } from '../../../host/electron-secret-store'
+import { isBrowserEngineSidecarLaunch } from '../../../runtime/rpc/callers/browser-engine-sidecar-launch'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
@@ -94,6 +97,32 @@ export type SessionCookieSnapshotUnreadReason =
   | 'io_error'
   | 'invalid_rows'
 
+type CookieKeyringIssue = 'keychain_locked' | 'keychain_unavailable'
+let sidecarKeyring: Promise<CookieKeyringIssue | null> | undefined
+let warnedAboutKeyring = false
+
+// Share the first probe across profiles. An unread tracker still fences saves after a later unlock.
+function sidecarCookieKeyringFailure(): Promise<CookieKeyringIssue | null> | undefined {
+  if (!isBrowserEngineSidecarLaunch() || readLinuxBackend() !== 'gnome_libsecret') {
+    return
+  }
+  return (sidecarKeyring ??= (async () => {
+    const { openDefaultCollectionWithoutPrompt } =
+      await import('../../../linux-secret-service/secret-service-unlock')
+    const state = await openDefaultCollectionWithoutPrompt()
+    if (state === 'unlocked') {
+      return null
+    }
+    sidecarKeyring = undefined
+    if (!warnedAboutKeyring) {
+      warnedAboutKeyring = true
+      console.warn(BROWSER_SIDECAR_COOKIE_WARNING)
+      process.send?.(BROWSER_SIDECAR_COOKIE_WARNING, () => {})
+    }
+    return state === 'locked' ? 'keychain_locked' : 'keychain_unavailable'
+  })())
+}
+
 type SessionCookieSnapshotReadOutcome =
   | { ok: true; snapshot: SessionCookieSnapshot }
   | { ok: false; reason: SessionCookieSnapshotUnreadReason }
@@ -128,6 +157,10 @@ export async function readSessionCookieSnapshotOutcome(
     (persisted.alternates !== undefined && !isStringArray(persisted.alternates))
   ) {
     return { ok: false, reason: 'unsupported_format' }
+  }
+  const blocked = await sidecarCookieKeyringFailure()
+  if (blocked) {
+    return { ok: false, reason: blocked }
   }
   const rawAlternates = persisted.alternates
     ? persisted.alternates.slice(0, MAX_ALTERNATE_SNAPSHOTS)
@@ -197,8 +230,12 @@ function keychainProbeFailure(): 'keychain_unavailable' | 'keychain_locked' | nu
   }
 }
 
-export function canSealSessionCookies(): boolean {
-  return hasSecretStore() && getSecretStore().isEncryptionAvailable()
+export async function canSealSessionCookies(): Promise<boolean> {
+  return (
+    hasSecretStore() &&
+    !(await sidecarCookieKeyringFailure()) &&
+    getSecretStore().isEncryptionAvailable()
+  )
 }
 
 /** An empty set removes the file unless alternate keychain blobs remain; unusable rows fail before touching disk. */
@@ -226,7 +263,7 @@ export async function writeSessionCookieSnapshot(
     }
     // Session cookies never sit on disk in the clear. Why fail rather than remove the file: it may
     // hold other sites' sign-ins, which an unrelated write must not drop.
-    if (!canSealSessionCookies()) {
+    if (!(await canSealSessionCookies())) {
       throw new Error('browser_session_cookies_unsealable')
     }
     persisted = {
