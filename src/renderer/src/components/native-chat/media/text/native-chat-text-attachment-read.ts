@@ -167,7 +167,9 @@ function createStagedChatAttachmentReader(stagedScope: string): AttachmentTextRe
 export function createChatAttachmentReader(
   target: RuntimeClientTarget | null,
   text?: string,
-  stagedScope?: string
+  stagedScope?: string,
+  /** Not asked for by the user, such as a thumbnail: must not wake an idle WSL host. */
+  background = false
 ): AttachmentTextRead {
   if (text !== undefined) {
     const blob = new Blob([text])
@@ -209,6 +211,7 @@ export function createChatAttachmentReader(
       }
       status ??= callRuntimeRpc<RuntimeStatus>(owner, 'status.get', undefined, {
         expectedEnvironmentPairingRevision,
+        background,
         signal,
         timeoutMs: 15_000
       })
@@ -225,6 +228,7 @@ export function createChatAttachmentReader(
           callRuntimeRpc(owner, 'agentSessionAttachment.readTextChunk', request, {
             expectedEnvironmentPairingRevision,
             expectedEnvironmentRuntimeId: host.runtimeId,
+            background,
             timeoutMs: 15_000,
             signal
           }),

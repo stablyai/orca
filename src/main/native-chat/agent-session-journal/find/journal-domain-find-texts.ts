@@ -1,10 +1,7 @@
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { findFoldedText } from '../../../../shared/locale-lowercase-index'
 import { projectStructuredItemToNativeChat } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import {
-  nativeChatFindSource,
-  nativeChatFindText
-} from '../../../../shared/native-chat/find/native-chat-find-text'
+import { nativeChatFindMessageText } from '../../../../shared/native-chat/find/native-chat-find-text'
 import { scanNativeChatFindMatches } from '../../../../shared/native-chat/find/native-chat-find-match-count'
 import { hasJournalTextTailTable, hydrateJournalTextTail } from '../text-tail/journal-text-tail'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -104,11 +101,5 @@ function foldFindText(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the admitted payload holds the stored render item.
   const item = JSON.parse(String(payload)) as AgentJournalRenderItem
   const message = projectStructuredItemToNativeChat(hydrateJournalTextTail(db, prefix, item))
-  const source = message && nativeChatFindSource(message)
-  return source
-    ? findFoldedText(
-        nativeChatFindText(source, message.drawnMarkdown !== undefined),
-        foldSearchVariants
-      )
-    : ''
+  return message ? findFoldedText(nativeChatFindMessageText(message), foldSearchVariants) : ''
 }

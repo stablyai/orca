@@ -19,6 +19,8 @@ import {
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
+import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
+import { nativeChatReplyAttachmentDisplay } from '../../../../../../shared/native-chat/attachments/native-chat-reply-attachment-display'
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
 import { useTranslate } from '@/i18n/use-translate'
@@ -106,19 +108,29 @@ export function NativeChatAssistantMessageRow({
         enablePreview={runtimeContext !== undefined}
       />
       {shownWords ? (
-        <NativeChatPacedMarkdown
-          rowKey={message.id}
-          data-native-chat-find-entry={isSystem ? undefined : message.id}
-          savedRevision={message.journalRevision}
+        <NativeChatTextAttachments
           content={shownWords}
-          variant="document"
-          className="text-sm"
-          renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
-          linkifyFilePaths
-          {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
-          visualMessageId={message.role === 'assistant' ? message.id : undefined}
-          // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
-          streaming={streaming}
+          structured={!isSystem && !streaming}
+          display={nativeChatReplyAttachmentDisplay}
+          withPreviews
+          findEntry={isSystem ? undefined : message.id}
+          runtimeContext={runtimeContext}
+          renderText={(text) => (
+            <NativeChatPacedMarkdown
+              rowKey={message.id}
+              data-native-chat-find-entry={isSystem ? undefined : message.id}
+              savedRevision={message.journalRevision}
+              content={text}
+              variant="document"
+              className="text-sm"
+              renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
+              linkifyFilePaths
+              {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
+              visualMessageId={message.role === 'assistant' ? message.id : undefined}
+              // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
+              streaming={streaming}
+            />
+          )}
         />
       ) : null}
       {quiet.nothingToReport ? (

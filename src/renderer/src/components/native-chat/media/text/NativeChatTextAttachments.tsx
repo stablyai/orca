@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useState, useMemo, type ReactNode } from 'react'
 import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
 import {
   isNativeChatStagedFileInScope,
@@ -17,7 +17,8 @@ import {
   chatTextAttachmentName,
   isAbsoluteChatPath,
   isAttachmentCardPath,
-  isChatAttachmentStorePath
+  isChatAttachmentStorePath,
+  nativeChatFindCardName
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isDropStagingPath } from '../../../../../../shared/file-import/drop-staging-ignore'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
@@ -27,6 +28,8 @@ import {
 } from '../../links/actions/native-chat-link-click-context'
 import type { NativeChatFileOpener } from '../../links/actions/use-native-chat-file-link-click'
 import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
+import { NativeChatAttachmentThumbnail } from '../files/NativeChatAttachmentThumbnail'
+import { nativeChatThumbnailKind } from '../files/native-chat-attachment-thumbnail'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { handleChatAttachmentClick, isChatAttachmentHtmlPage } from './native-chat-attachment-click'
@@ -145,15 +148,21 @@ function StructuredAttachmentScope({
 function AttachmentButton({
   path,
   runtimeContext,
-  stagedScope
+  stagedScope,
+  withPreview,
+  findEntry
 }: {
   path: string
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
+  withPreview?: boolean
+  findEntry?: string
 }) {
   const t = useTranslate()
   useUiLanguageRevision()
   const [open, setOpen] = useState<'staged' | 'stored' | null>(null)
+  const [previewUnavailable, setPreviewUnavailable] = useState(false)
+  const markPreviewUnavailable = useCallback(() => setPreviewUnavailable(true), [])
   const opener = useContext(NativeChatAttachmentOpener)
   const fileOpen = useNativeChatFileOpen()
   const onLinkClick = useNativeChatLinkClick()
@@ -216,6 +225,20 @@ function AttachmentButton({
             : nativeChatFileType(path)
         }
         uploadState={uploadState}
+        findEntry={nativeChatFindCardName(path) === null ? undefined : findEntry}
+        preview={
+          withPreview &&
+          !previewUnavailable &&
+          !staged &&
+          stored &&
+          nativeChatThumbnailKind(path) ? (
+            <NativeChatAttachmentThumbnail
+              path={path}
+              target={effectiveTarget}
+              onUnavailable={markPreviewUnavailable}
+            />
+          ) : undefined
+        }
         action={
           canOpen
             ? {
@@ -260,6 +283,9 @@ export function NativeChatTextAttachments({
   hideTokens = true,
   runtimeContext,
   stagedScope,
+  display,
+  withPreviews = false,
+  findEntry,
   renderText
 }: {
   content: string
@@ -267,6 +293,12 @@ export function NativeChatTextAttachments({
   hideTokens?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
+  /** Picks the cards and the text left around them instead of the default `@` rule. */
+  display?: (content: string) => { text: string; paths: string[] }
+  /** Draw stored images and PDFs on their cards. */
+  withPreviews?: boolean
+  /** The stored message whose host Find text counts these cards' names. */
+  findEntry?: string
   renderText: (text: string) => ReactNode
 }) {
   const stagedPaths = useNativeChatStagedScopePaths(stagedScope)
@@ -274,29 +306,38 @@ export function NativeChatTextAttachments({
   const effectiveTarget = runtimeContext?.target ?? visualOwner?.target ?? null
   const { paths, text } = useMemo(
     () =>
-      structured
-        ? nativeChatAttachmentDisplay(
-            content,
-            stagedScope
-              ? (path) =>
-                  isAttachmentCardPath(path) ||
-                  (isPairedStagedAttachmentTarget(effectiveTarget, path) && stagedPaths.has(path))
-              : isAttachmentCardPath
-          )
-        : { paths: [], text: content },
-    [content, effectiveTarget, stagedPaths, stagedScope, structured]
+      !structured
+        ? { paths: [], text: content }
+        : display
+          ? display(content)
+          : nativeChatAttachmentDisplay(
+              content,
+              stagedScope
+                ? (path) =>
+                    isAttachmentCardPath(path) ||
+                    (isPairedStagedAttachmentTarget(effectiveTarget, path) && stagedPaths.has(path))
+                : isAttachmentCardPath
+            ),
+    [content, display, effectiveTarget, stagedPaths, stagedScope, structured]
   )
+  const cards = paths.map((path) => (
+    <AttachmentButton
+      key={JSON.stringify([path, runtimeContext])}
+      path={path}
+      runtimeContext={runtimeContext}
+      stagedScope={stagedScope}
+      withPreview={withPreviews}
+      findEntry={findEntry}
+    />
+  ))
   return (
     <>
       {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
-      {paths.map((path) => (
-        <AttachmentButton
-          key={JSON.stringify([path, runtimeContext])}
-          path={path}
-          runtimeContext={runtimeContext}
-          stagedScope={stagedScope}
-        />
-      ))}
+      {withPreviews && paths.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-2">{cards}</div>
+      ) : (
+        cards
+      )}
     </>
   )
 }
