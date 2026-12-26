@@ -1,10 +1,10 @@
-import type { ApiKeyEntry, ApiKeyFields } from '../../shared/api-keys/api-keys-types'
+import type { ApiKeyEntry, ApiKeyFields } from '#shared/api-keys/api-keys-types'
 import {
   apiKeyEnvName,
   apiKeyEnvVariables,
   checkApiKeyFields
-} from '../../shared/api-keys/api-key-validation'
-import { apiKeyLimitsWidened } from '../../shared/api-keys/api-key-use-limits'
+} from '#shared/api-keys/api-key-validation'
+import { apiKeyLimitsWidened } from '#shared/api-keys/api-key-use-limits'
 
 /** `ask` is the default, so it is stored as absent, as saved logins store it. */
 export function withoutAskAccess<T extends { agentAccess: { mode: string } }>(

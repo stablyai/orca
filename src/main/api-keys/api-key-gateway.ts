@@ -13,7 +13,7 @@ import {
   API_KEY_HTTP_TIMEOUT_MS,
   type ApiKeyCallFailureStatus,
   type ApiKeyHttpResult
-} from '../../shared/api-keys/api-key-call-types'
+} from '#shared/api-keys/api-key-call-types'
 import type { ApiKeyAgentDeps } from './api-key-agent'
 import { loadApiKeyAgentDeps } from './api-key-agent-host'
 import { sendThroughGrant } from './api-key-grant-use'

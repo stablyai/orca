@@ -15,7 +15,7 @@ import {
   type RelayFolders
 } from '../bots/tool-relay/bot-tool-relay'
 import { relayProcessUrl } from '../bots/tool-relay/bot-tool-relay-grants'
-import { withLoopbackNoProxy } from '../../shared/network/loopback-no-proxy'
+import { withLoopbackNoProxy } from '#shared/network/loopback-no-proxy'
 import type { ToolRelayKeep } from '../bots/tool-relay/bot-tool-relay-fronts'
 
 /** A bot's session, whose own tools and token come from its home folder; null for any other session. */

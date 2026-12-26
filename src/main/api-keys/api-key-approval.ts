@@ -4,8 +4,8 @@
  * program's grant is approved once when it is made (`approveApiKeyGrant`), and each request it then
  * sends is counted in api-key-grant-use.ts.
  */
-import type { ApiKeyAuditRecord, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
-import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
+import type { ApiKeyAuditRecord, ApiKeyEntry } from '#shared/api-keys/api-keys-types'
+import type { BrowserPasswordAgentAuditCaller } from '#shared/browser/passwords/browser-password-agent-access'
 import { decideBrowserPasswordAgentAccess } from '../browser-passwords/browser-password-agent-access-rule'
 import { auditApprovalOf } from '../browser-passwords/browser-password-agent-audit-record'
 import type { ApiKeyAgentCaller, ApiKeyAgentDeps } from './api-key-agent'

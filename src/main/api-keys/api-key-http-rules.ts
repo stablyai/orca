@@ -8,9 +8,9 @@
  * the caller named and nowhere else. A caller that wants the new place calls it again, and the same
  * host check applies.
  */
-import type { ApiKeyAttach, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
-import { isReservedApiKeyHeader } from '../../shared/api-keys/api-key-validation'
-import { apiKeyEchoForms, scrubApiKeyText } from '../../shared/api-keys/api-key-scrub'
+import type { ApiKeyAttach, ApiKeyEntry } from '#shared/api-keys/api-keys-types'
+import { isReservedApiKeyHeader } from '#shared/api-keys/api-key-validation'
+import { apiKeyEchoForms, scrubApiKeyText } from '#shared/api-keys/api-key-scrub'
 
 export const API_KEY_HTTP_MAX_HEADERS = 64
 const SHOWN_TARGET_MAX = 300

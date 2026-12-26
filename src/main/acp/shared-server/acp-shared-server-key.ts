@@ -9,7 +9,7 @@ import {
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { withLoopbackNoProxy } from '../../../shared/network/loopback-no-proxy'
+import { withLoopbackNoProxy } from '#shared/network/loopback-no-proxy'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
