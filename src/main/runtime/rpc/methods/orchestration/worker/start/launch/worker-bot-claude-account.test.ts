@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { refuse } from '../../../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { formatOrcaSessionAddress } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { agentSessionConversationView } from '../../../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
   claudeAccountPinFor,
   installClaudeAccountPins
@@ -32,7 +32,7 @@ const WORKER_CHAT = testOrcaSessionId('8c673b73-db35-4202-a1b7-9d9dacfd17fb')
 const BOT_HOME = 'folder:bot-home'
 const PROJECT = 'repo::worktree'
 const UNAVAILABLE = {
-  message: expect.stringContaining('which is signed out or was removed'),
+  message: expect.stringContaining('has no sign-in of its own'),
   data: { effectsApplied: false, reason: 'claudeBotAccountUnavailable' }
 }
 
@@ -156,10 +156,8 @@ beforeEach(() => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub ends the launch at host create and supplies the reads made before it.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   const router = {
-    envReady: Promise.resolve(),
-    savedAccount: (id: string) => (accounts.has(id) ? { id } : undefined),
-    accountLogin: (id: string) => (accounts.get(id) === 'signedIn' ? { id } : null),
-    coveredBySystemDefault: () => false
+    savedAccount: (id: string) => (accounts.has(id) ? { id, lastAuthenticatedAt: 1 } : undefined),
+    accountLogin: (id: string) => (accounts.get(id) === 'signedIn' ? { id } : null)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start asks the router only whether an account is saved and signed in.
   installClaudeProfileRouter(router as never)
@@ -257,7 +255,7 @@ it("checks the bot's account when a terminal follow-up cannot resume and starts 
   accounts.delete('account-a')
   await expect(followUp()).resolves.toMatchObject({
     state: 'failed',
-    lastError: expect.stringContaining('which is signed out or was removed')
+    lastError: expect.stringContaining('has no sign-in of its own')
   })
   expect(created).toHaveLength(1)
 })
@@ -265,7 +263,7 @@ it("checks the bot's account when a terminal follow-up cannot resume and starts 
 it("starts a bot worker's own helper on the bot's account", async () => {
   const { db, runtime, activeRunId } = fixture
   const handle = 'worker_bot_a'
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     taskSpec: "The bot's work",
     taskRunId: activeRunId,
     creator: { kind: 'session', orcaSessionId: BOT_CHAT },

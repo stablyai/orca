@@ -1,7 +1,7 @@
 // `--account`: one launch of Claude on a chosen saved account, whatever the host selection or a
 // bot's pin says. It never falls back: a launch that cannot run on that account is refused.
-import type { AgentLaunchMode } from '../../shared/agent-launch/contracts/agent-launch-intent'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import type { AgentLaunchMode } from '#shared/agent-launch/contracts/agent-launch-intent'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { pinnedClaudeAccountState } from '../claude-accounts/profiles/routing/claude-profile-pinned-launch'
 import type { ClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-router'
@@ -44,20 +44,20 @@ export function assertClaudeLaunchAccountAdmissible(
 }
 
 /** Refuses an account this host has no saved login for, or one that is signed out. */
-export async function assertClaudeLaunchAccountUsable(
+export function assertClaudeLaunchAccountUsable(
   accountId: string,
   router: Pick<
     ClaudeProfileRouter,
-    'savedAccount' | 'accountLogin' | 'coveredBySystemDefault' | 'envReady'
+    'savedAccount' | 'accountLogin'
   > | null = getClaudeProfileRouter() ?? null
-): Promise<void> {
+): void {
   if (!router) {
     throw new OrchestrationError(
       'capability_unsupported',
       'This Orca host does not manage Claude accounts, so it cannot start Claude on a chosen account. Omit --account.'
     )
   }
-  const state = await pinnedClaudeAccountState(router, accountId)
+  const state = pinnedClaudeAccountState(router, accountId)
   if (state === 'missing') {
     throw new OrchestrationError(
       'invalid_argument',
@@ -67,7 +67,7 @@ export async function assertClaudeLaunchAccountUsable(
   if (state === 'signedOut') {
     throw new OrchestrationError(
       'invalid_argument',
-      `Claude account "${accountId}" is signed out. Sign in to it again, or pick another account. Orca does not start it on a different account.`
+      `Claude account "${accountId}" is signed out or has no sign-in of its own; a System default sign-in does not count. Sign in to it separately in Settings → Accounts, or pick another account. Orca does not start it on a different account.`
     )
   }
 }

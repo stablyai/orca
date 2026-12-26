@@ -239,15 +239,29 @@ it('leaves every launch on the host selection when nothing was chosen', async ()
   await expect(launchAccount(OTHER_HOME, 'plain')).resolves.toBe('profile:personal')
 })
 
-it('refuses --account for an unknown or signed-out account, never another one', async () => {
+it('refuses --account for an unknown account or one with no sign-in of its own', async () => {
+  // work is signed in only through System default.
   await setUp(['personal'])
-  await expect(assertClaudeLaunchAccountUsable('personal', router)).resolves.toBeUndefined()
-  await expect(assertClaudeLaunchAccountUsable('work', router)).rejects.toMatchObject({
-    code: 'invalid_argument',
-    message: expect.stringContaining('signed out')
-  })
-  await expect(assertClaudeLaunchAccountUsable('missing-account', router)).rejects.toMatchObject({
-    code: 'invalid_argument',
-    message: expect.stringContaining('No saved Claude account')
-  })
+  const systemLogin = claudeStateFile(router.userConfigDir(), root)
+  await mkdir(dirname(systemLogin), { recursive: true })
+  await writeFile(
+    systemLogin,
+    JSON.stringify({ oauthAccount: { emailAddress: 'work@example.test' } })
+  )
+  const refused = (accountId: string, message: string) =>
+    expect(() => assertClaudeLaunchAccountUsable(accountId, router)).toThrow(
+      expect.objectContaining({
+        code: 'invalid_argument',
+        message: expect.stringContaining(message)
+      })
+    )
+  expect(() => assertClaudeLaunchAccountUsable('personal', router)).not.toThrow()
+  refused('work', 'signed out')
+  refused('missing-account', 'No saved Claude account')
+  // Marked signed out while its folder still has the login file.
+  settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((account) => ({
+    ...account,
+    signedOutAt: NOW
+  }))
+  refused('personal', 'signed out')
 })

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
+import { AgentLaunchSessionAlreadyExistsError } from '#shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { OrchestrationDb } from '../orchestration-db'
 import {
   createWithLaunchClaudeAccount,
@@ -28,7 +28,7 @@ afterEach(() => {
 })
 
 it('never founds a chat on a crash-left binding when clearing it failed', async () => {
-  db.recordLaunchClaudeAccount('session-1', 'work')
+  db.launchClaudeAccounts.recordLaunchClaudeAccount('session-1', 'work')
   let installs = 0
   const created = createWithLaunchClaudeAccount({
     db,
@@ -53,7 +53,7 @@ it('never founds a chat on a crash-left binding when clearing it failed', async 
 })
 
 it('holds a plain create joining a launch until the launch has cleared a crash-left binding', async () => {
-  db.recordLaunchClaudeAccount('session-1', 'work')
+  db.launchClaudeAccounts.recordLaunchClaudeAccount('session-1', 'work')
   let installed = (): void => {}
   const installing = new Promise<void>((done) => {
     installed = done
@@ -91,7 +91,7 @@ it('holds a plain create joining a launch until the launch has cleared a crash-l
 })
 
 it('clears a crash-left binding before a plain Claude create founds the chat', async () => {
-  db.recordLaunchClaudeAccount('session-1', 'work')
+  db.launchClaudeAccounts.recordLaunchClaudeAccount('session-1', 'work')
   let seen: string | null | undefined
   await createWithLaunchClaudeAccount({
     db,
@@ -137,12 +137,14 @@ it('lets a plain create reach an existing chat when the shared binding step fail
 it('founds a plain create of a fresh id when the store cannot write but holds no binding', async () => {
   // Another connection holds the write lock: a delete fails, a read still answers.
   const locked = {
-    getLaunchClaudeAccount: (id: string) => db.getLaunchClaudeAccount(id),
-    recordLaunchClaudeAccount: () => {
-      throw new Error('database is locked')
-    },
-    deleteLaunchClaudeAccount: () => {
-      throw new Error('database is locked')
+    launchClaudeAccounts: {
+      getLaunchClaudeAccount: (id: string) => db.launchClaudeAccounts.getLaunchClaudeAccount(id),
+      recordLaunchClaudeAccount: () => {
+        throw new Error('database is locked')
+      },
+      deleteLaunchClaudeAccount: () => {
+        throw new Error('database is locked')
+      }
     }
   }
   const result = await createWithLaunchClaudeAccount({
@@ -201,7 +203,7 @@ it.each([
 })
 
 it('clears a crash-left binding and founds a plain create once a failed host install recovers', async () => {
-  db.recordLaunchClaudeAccount('session-1', 'work')
+  db.launchClaudeAccounts.recordLaunchClaudeAccount('session-1', 'work')
   let installs = 0
   const result = await createWithLaunchClaudeAccount({
     db,
@@ -226,12 +228,14 @@ it('clears a crash-left binding and founds a plain create once a failed host ins
 })
 
 it('still refuses a plain create when the host installs but the crash-left binding stays', async () => {
-  db.recordLaunchClaudeAccount('session-1', 'work')
+  db.launchClaudeAccounts.recordLaunchClaudeAccount('session-1', 'work')
   const stuck = {
-    getLaunchClaudeAccount: (id: string) => db.getLaunchClaudeAccount(id),
-    recordLaunchClaudeAccount: () => {},
-    deleteLaunchClaudeAccount: () => {
-      throw new Error('database is locked')
+    launchClaudeAccounts: {
+      getLaunchClaudeAccount: (id: string) => db.launchClaudeAccounts.getLaunchClaudeAccount(id),
+      recordLaunchClaudeAccount: () => {},
+      deleteLaunchClaudeAccount: () => {
+        throw new Error('database is locked')
+      }
     }
   }
   const plain = createWithLaunchClaudeAccount({

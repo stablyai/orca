@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeAgentLaunchFingerprint } from '../../shared/agent-launch/contracts/agent-launch-operation'
+import { computeAgentLaunchFingerprint } from '#shared/agent-launch/contracts/agent-launch-operation'
 import {
   assertClaudeLaunchAccountAdmissible,
   assertClaudeLaunchAccountUsable
@@ -30,10 +30,10 @@ describe('assertClaudeLaunchAccountAdmissible', () => {
   })
 })
 
-it('refuses --account on a host that does not manage Claude accounts', async () => {
-  await expect(assertClaudeLaunchAccountUsable('work', null)).rejects.toMatchObject({
-    code: 'capability_unsupported'
-  })
+it('refuses --account on a host that does not manage Claude accounts', () => {
+  expect(() => assertClaudeLaunchAccountUsable('work', null)).toThrow(
+    expect.objectContaining({ code: 'capability_unsupported' })
+  )
 })
 
 it('never replays a launch for a retry that names another account, or none', () => {

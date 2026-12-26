@@ -137,7 +137,7 @@ export async function placeWorkerAgent(
     }
   }
   if (reopened === null && args.launch.claudeAccountId) {
-    await assertBotAccountUsable(args.launch.claudeAccountId)
+    assertBotAccountUsable(args.launch.claudeAccountId)
   }
   const extraSpec = reopened === null ? args.followUp?.earlierWork : undefined
   if (extraSpec) {

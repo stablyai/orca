@@ -34,6 +34,7 @@ import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-wor
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { BotGroupDb } from './bot-groups/bot-group-store-db'
 import { BotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
+import { LaunchClaudeAccountStore } from './launch-accounts/launch-claude-account-store'
 import { BotRequestOutcomeStore } from './bot-requests/bot-request-outcomes'
 import { BotRequestStore } from './bot-requests/bot-request-store'
 import { BotRunResendStore } from './bot-requests/bot-run-resend-store'
@@ -180,6 +181,7 @@ export class OrchestrationDb extends OrchestrationConnection {
   readonly botRequests: BotRequestStore
   readonly botRequestOutcomes: BotRequestOutcomeStore
   readonly botConversationActsFor: BotConversationActsForStore
+  readonly launchClaudeAccounts: LaunchClaudeAccountStore
   readonly botRunResends: BotRunResendStore
   readonly mailWakeAttempts: MailWakeAttemptStore
   readonly structuredMailSends: StructuredMailSendStore
@@ -219,6 +221,7 @@ export class OrchestrationDb extends OrchestrationConnection {
     this.botRequests = new BotRequestStore(db, this)
     this.botRequestOutcomes = new BotRequestOutcomeStore(db, this)
     this.botConversationActsFor = new BotConversationActsForStore(db)
+    this.launchClaudeAccounts = new LaunchClaudeAccountStore(db)
     this.botRunResends = new BotRunResendStore(db)
     this.mailWakeAttempts = new MailWakeAttemptStore(db)
     this.structuredMailSends = new StructuredMailSendStore(db, this)

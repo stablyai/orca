@@ -183,7 +183,7 @@ it("keeps the current pin's quota hold when an attribution under another pin is 
 
 /** When a chat pinned to `bot-b`, on a host that selects `host-acct`, may continue its cut. */
 async function continuesAtWhileSpent(spentAccount: string): Promise<number> {
-  installClaudeAccountPins((ws) => (ws === 'bot-home' ? 'bot-b' : null))
+  installClaudeAccountPins({ bot: (ws) => (ws === 'bot-home' ? 'bot-b' : null) })
   const record = {
     provider: 'claude',
     location: { workspaceId: 'bot-home', wslDistro: null },

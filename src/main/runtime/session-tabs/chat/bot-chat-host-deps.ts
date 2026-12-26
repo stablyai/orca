@@ -68,7 +68,8 @@ function wireBotSessions(
     bot: (workspaceId) => homes.byHome(workspaceId)?.claudeAccountId ?? null,
     // Opens an existing DB on demand: a chat restored at startup can launch before anything
     // else has opened it, and a missed binding would start it on the host selection.
-    launch: (sessionId) => launchClaudeAccountOf(orchestration.getExistingOrchestrationDb(), sessionId)
+    launch: (sessionId) =>
+      launchClaudeAccountOf(orchestration.getExistingOrchestrationDb(), sessionId)
   })
   return wire({
     store,

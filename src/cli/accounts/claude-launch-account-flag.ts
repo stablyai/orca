@@ -1,7 +1,7 @@
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { AGENT_LAUNCH_CLAUDE_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { AGENT_LAUNCH_CLAUDE_ACCOUNT_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { resolveClaudeAccountId } from './account-selection'
 
 type Flags = Map<string, string | boolean>
