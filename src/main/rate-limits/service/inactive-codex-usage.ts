@@ -21,7 +21,7 @@ export class InactiveCodexUsage {
   private accountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
   private generation = 0
   private lastFetchAt = 0
-  private inFlight: { generation: number; done: Promise<void> } | null = null
+  private inFlight: { generation: number; plain: boolean; done: Promise<void> } | null = null
 
   constructor(
     private readonly deps: {
@@ -55,8 +55,16 @@ export class InactiveCodexUsage {
     this.prune()
     const active = this.inFlight
     if (active) {
+      if (plain) {
+        return active.done
+      }
+      if (active.plain) {
+        // A switch's plain read has no credits or renewal, so it never stands in for the menu's own.
+        await active.done
+        return isStopped() ? undefined : this.fetch(force)
+      }
       if (!force) {
-        return plain ? active.done : undefined
+        return
       }
       const requestedGeneration = this.generation
       if (active.generation === requestedGeneration) {
@@ -81,10 +89,10 @@ export class InactiveCodexUsage {
     const signal = gate.fetchSignal('codex', controller.signal)
     const isCancelled = (): boolean => signal.aborted || fetchGeneration !== this.generation
     const done = Promise.withResolvers<void>()
-    this.inFlight = { generation: fetchGeneration, done: done.promise }
+    this.inFlight = { generation: fetchGeneration, plain, done: done.promise }
 
     let staggerNextProbe = false
-    const concurrentReads: Promise<void>[] = []
+    const concurrentReads: Promise<unknown>[] = []
     try {
       for (const account of accounts) {
         if (isCancelled()) {
@@ -109,13 +117,15 @@ export class InactiveCodexUsage {
           continue
         }
         const read = this.readAccount(account, home, isCancelled, signal, plain)
-        // HTTP-only reads start no app-server, so they run beside the probes instead of delaying them.
-        if (home.backendUsageOnly) {
+        // The menu can overlap probes. Switch reads wait for each response in case of a 429.
+        if (home.backendUsageOnly && !plain) {
           concurrentReads.push(read)
           continue
         }
-        staggerNextProbe = true
-        await read
+        staggerNextProbe = !home.backendUsageOnly
+        if ((await read) === 'rate-limited' && plain) {
+          break
+        }
       }
     } finally {
       await Promise.all(concurrentReads)
@@ -123,7 +133,7 @@ export class InactiveCodexUsage {
       done.resolve()
       cycles.finish(controller)
     }
-    if (!isCancelled()) {
+    if (!isCancelled() && !plain) {
       this.lastFetchAt = Date.now()
     }
   }
@@ -168,7 +178,7 @@ export class InactiveCodexUsage {
     isCancelled: () => boolean,
     signal: AbortSignal,
     plain: boolean
-  ): Promise<void> {
+  ): Promise<'rate-limited' | void> {
     const { push, history } = this.deps
     this.fetching.add(account.id)
     push()
@@ -189,6 +199,9 @@ export class InactiveCodexUsage {
       }
       this.cache.set(account.id, applied)
       history.record(applied, account.id)
+      if (fresh.usageMetadata?.failureKind === 'rate-limited') {
+        return 'rate-limited'
+      }
     } catch {
       // Isolate per-account failures so sibling previews continue.
     } finally {

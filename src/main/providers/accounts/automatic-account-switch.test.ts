@@ -331,3 +331,25 @@ it.each(['room', 'failed', 'late', 'manual'] as const)(
     }
   }
 )
+
+it.each([true, false])('leaves the account menu its own reading (refresh %s)', async (refresh) => {
+  const rateLimits = new RateLimitService()
+  try {
+    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+    rateLimits.setInactiveCodexAccountsResolver(() => [
+      { id: 'b', resolveHome: () => ({ kind: 'ready', managedHomePath: 'fixture' }) }
+    ])
+    const pending = Promise.withResolvers<never>()
+    vi.mocked(fetchCodexRateLimits).mockReturnValueOnce(pending.promise)
+    const read = rateLimits.readOtherAccounts('codex')
+    await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1))
+    const during = refresh ? rateLimits.fetchInactiveCodexAccountsOnOpen(true) : undefined
+    pending.reject(new Error('offline'))
+    await read
+    await (during ?? rateLimits.fetchInactiveCodexAccountsOnOpen())
+    const modes = vi.mocked(fetchCodexRateLimits).mock.calls.map(([o]) => o?.backendUsageOnly)
+    expect(modes).toEqual(['plain', undefined])
+  } finally {
+    rateLimits.stop()
+  }
+})

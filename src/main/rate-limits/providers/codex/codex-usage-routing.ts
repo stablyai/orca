@@ -73,9 +73,13 @@ export async function readUnselectedSystemDefaultCodexUsage(
     canRunLockedAttempt?: () => Promise<boolean>
   ) => Promise<ProviderRateLimits | null>
 ): Promise<ProviderRateLimits> {
-  const rpcFirst = options.backendUsageOnly !== 'plain' && (await codexUsageConfigNeedsRpc(options))
+  const rpcFirst = await codexUsageConfigNeedsRpc(options)
   if (options.signal?.aborted) {
     return abortedCodexRateLimitResult()
+  }
+  if (rpcFirst && options.backendUsageOnly === 'plain') {
+    // An unattended read never sends a login past its configured endpoint.
+    return codexUnavailable('Codex usage is unavailable', 'error')
   }
   const rpcResult = rpcFirst
     ? await tryReadSystemDefaultCodexViaRpc(options, readViaRpc, supplementBackendMetadata)
