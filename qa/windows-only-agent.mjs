@@ -30,6 +30,15 @@ async function parts(mode) {
     windowsCopy: existsSync(winLog) ? readFileSync(winLog, 'utf8').trim().split('\n') : [],
     distroCopy: user("ps -eo pid,args | grep '[c]laude' | cut -c1-160").split('\n')
   })
+  if (mode === 'cli') {
+    // #84129: typed in a terminal of the workspace on the host, as a user does it; each answer goes to a file so the screen can't cut it
+    await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id }); await terminal(); const F = `/home/u/cli-${w}`
+    const type = async (name, line, ms) => { await q.type(`${line} > ${F}-${name}.out 2> ${F}-${name}.err; echo $? > ${F}-${name}.exit`); await enter(); for (const t = Date.now(); Date.now() - t < ms; await sleep(2000)) if (root(`cat ${F}-${name}.exit 2>/dev/null`)) break; return { exit: root(`cat ${F}-${name}.exit 2>/dev/null`) || 'NOT ENDED', out: root(`cat ${F}-${name}.out`), err: root(`cat ${F}-${name}.err`) } }
+    await type('name', 'O=$(command -v orca-ide || command -v orca); echo $O', 20000); const list = await type('list', '$O worktree list --json', 60000); log(`SETUP CLI, worktree list: exit ${list.exit} ${list.out.slice(0, 1500)} ${list.err.slice(0, 500)}`)
+    let rows = []; try { const j = JSON.parse(list.out); rows = j.result?.worktrees ?? j.worktrees ?? [] } catch {} const row = rows.find((x) => x.path === `${H}/cw`); if (!row) throw new Error('SETUP: the CLI does not list the workspace'); const selector = row.selector ?? `id:${row.id}`; log('selector ' + selector)
+    for (const [name, json] of [['json', ' --json'], ['text', '']]) { const was = await state(), got = await type(name, `$O agent launch --agent claude --surface terminal --worktree '${selector}' --prompt "hi"${json}`, 150000); await sleep(10000); log(`RESULT agent launch${json}: exit ${got.exit}\n--- output\n${got.out}\n--- error output\n${got.err}\n---\n  before ${short(was)}\n  after  ${short(await state())}\n  tabs ${short(await js(`return (g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label])`))}`); await q.shot('cli-' + name) }
+    return
+  }
   root(`mkdir -p ${H}/grp && chown u ${H}/grp`)
   const group = (await rpc('projectGroup.create', { name: `grp-${w}`, parentPath: `${H}/grp` }))?.result?.group
   if (!group?.id) throw new Error('SETUP: no project group')
