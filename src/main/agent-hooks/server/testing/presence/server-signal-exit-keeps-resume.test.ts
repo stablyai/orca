@@ -21,7 +21,8 @@ const shutdownState = vi.hoisted(() => ({
 vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: probe
 }))
-vi.mock('../../../../host/host-shutdown-state', () => ({
+vi.mock('../../../../host/host-shutdown-state', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   isHostShuttingDown: () => shutdownState.hostShuttingDown
 }))
 vi.mock('../../../../crash-reporting/process-exits/expected-teardown-state', () => ({
@@ -100,9 +101,9 @@ describe('an agent a signal ends', () => {
   /** The agent is gone; its shell marks the command's status, then its prompt sets a title. */
   const agentDies = async (exitCode: number) => {
     probe.mockResolvedValue('exited')
-    runtime.onPtyData('pty-1', `\x1b]133;D;${exitCode}\x07`, 1)
+    runtime.parts.ingestion.onPtyData('pty-1', `\x1b]133;D;${exitCode}\x07`, 1)
     await settle()
-    runtime.onPtyData('pty-1', '\x1b]0;user@host: ~\x07user@host:~$ ', 2)
+    runtime.parts.ingestion.onPtyData('pty-1', '\x1b]0;user@host: ~\x07user@host:~$ ', 2)
     await settle()
   }
   const expectEnded = () => {
@@ -214,7 +215,7 @@ describe('an agent its user quits', () => {
 
   it.each([0, 130])('retires the resume on its shell’s %i mark', async (code) => {
     probe.mockResolvedValue('exited')
-    runtime.onPtyData('pty-1', `\x1b]133;D;${code}\x07`, 1)
+    runtime.parts.ingestion.onPtyData('pty-1', `\x1b]133;D;${code}\x07`, 1)
     await settle()
     expectRetired()
   })
@@ -282,7 +283,7 @@ describe('an agent ending during host or OS shutdown', () => {
   ])('keeps the resume on a $code mark while $latch is set', async ({ latch, code }) => {
     shutdownState[latch] = true
     probe.mockResolvedValue('exited')
-    runtime.onPtyData('pty-1', `\x1b]133;D;${code}\x07`, 1)
+    runtime.parts.ingestion.onPtyData('pty-1', `\x1b]133;D;${code}\x07`, 1)
     await settle()
     expectKept()
   })
@@ -290,7 +291,7 @@ describe('an agent ending during host or OS shutdown', () => {
   it('keeps the resume on a 0 mark within the query-session-end window', async () => {
     server.noteSystemSessionQueryEnding()
     probe.mockResolvedValue('exited')
-    runtime.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
+    runtime.parts.ingestion.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
     await settle()
     expectKept()
   })

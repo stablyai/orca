@@ -85,7 +85,7 @@ export async function launchServeMode(
     // Tabs saved under a profile an older build deleted would otherwise stay listed but never load.
     void runtime.browserCloseServerPagesOfMissingProfiles()
   }
-  publishHeadlessRuntimeGraph(runtime)
+  publishHeadlessRuntimeGraph(runtime.parts.graph)
   // Register SSH before binding RPC so the first paired client sees targets.
   await registerHeadlessServeSshHandlers(state.store!, runtime)
   // No window opens saved servers' status here; without it paired phones list them as unreachable (#53287).

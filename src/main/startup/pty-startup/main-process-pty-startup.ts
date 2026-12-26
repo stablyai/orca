@@ -105,7 +105,9 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
   const provider = getDaemonProvider()
   if (!provider) {
     state.core.runtime?.agentTransitions.seedRestoredRows()
-    await state.core.runtime?.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
+    await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(
+      getLocalPtyProvider()
+    )
     return
   }
   await scheduleRebootRecovery(state.core.runtime, store, agentHookServer, provider)
@@ -121,7 +123,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
     getPersistedPtyIdForPaneKey: (paneKey) => persistedPtyIdByPaneKey.get(paneKey)
   })
   state.core.runtime?.agentTransitions.seedRestoredRows()
-  await state.core.runtime?.sidebarFacts?.reconcileSortStampTiers(provider)
+  await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(provider)
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
