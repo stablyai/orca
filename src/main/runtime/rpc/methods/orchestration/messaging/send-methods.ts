@@ -1,5 +1,4 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import {
   currentImplicitReportMailbox,
@@ -9,17 +8,13 @@ import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
-import {
-  assertDispatchMailboxDeliverable,
-  resolveBareOrchestrationRecipient
-} from './recipient-routing'
+import { assertDispatchMailboxDeliverable } from './recipient-routing'
 import { replayAcceptedSend } from './send-replay'
 import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
 import { withPeerMailSend } from './peer-mail-send'
 import { routeBotMail } from './bot-chat-address'
-import { prepareSessionRecipient } from './session-recipient'
-import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
+import { resolveBareSendRecipient } from './send-bare-recipient'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -28,7 +23,7 @@ import { withSendDispatchQuestion } from './send-question-link'
 import { deliverLocalDispatchSend } from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
-import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
+import { assertFollowUpForItem, splitForItem, workingWorkerIsOnItem } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
@@ -145,34 +140,20 @@ export const ORCHESTRATION_SEND_METHODS = [
       const sentSessionRequest = capture && (await capture)
       to = currentImplicitReportMailbox(db, reporting, to, implicitRecipient)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
-        const recipient = resolveBareOrchestrationRecipient({
+        const recipient = await resolveBareSendRecipient({
           runtime,
           db,
-          handle: to,
+          to,
+          originalTo: params.to,
+          sender,
           senderRunId: routing.run?.id,
-          senderCoordinates: (runId) => db.runs.getCoordinatedRun(sender, runId) !== undefined,
           explicitRunId: params.run,
-          terminalRecipient: await prepareSessionRecipient(runtime, to, revalidateLegacyCoordinator)
+          revalidateLegacyCoordinator,
+          orchestrationCaller,
+          sendWarnings
         })
-        if (!recipient.ok) {
-          throw sendRecipientRefusal(db, to, recipient)
-        }
-        // A paired Orca's former worker may since have taken up local work; it is no longer its to reach.
-        if (
-          orchestrationCaller?.kind === 'peer' &&
-          recipient.runId !== orchestrationCaller.peerRun.run_id
-        ) {
-          throw new OrchestrationError(
-            'forbidden',
-            `${params.to} now works outside the Run ${orchestrationCaller.peerRun.home_label} coordinates here. No effects were applied.`,
-            { effectsApplied: false }
-          )
-        }
         to = recipient.to
         messageRunId = recipient.runId
-        if (recipient.warning) {
-          sendWarnings.push(recipient.warning)
-        }
       }
       const withSendWarnings = withRecipientWarnings(sendWarnings)
 
@@ -191,15 +172,28 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         if (addressedDispatchId && !federatedTarget) {
           // Immediate delivery is live-only: never resurrect a finished worker as a follow-up.
+          const localDispatchId = addressedDispatchId
+          const localPlanFollowUp = params.delivery === 'immediate' ? () => undefined : planFollowUp
           const deliveredOrPromise = deliverLocalDispatchSend({
             ctx: context,
             runtime,
             db,
-            addressedDispatchId,
+            addressedDispatchId: localDispatchId,
             from,
             params,
             forItem,
-            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp,
+            checkItem:
+              forItem === undefined
+                ? undefined
+                : () =>
+                    workingWorkerIsOnItem({
+                      ctx: context,
+                      db,
+                      addressedDispatchId: localDispatchId,
+                      forItem,
+                      planFollowUp: localPlanFollowUp
+                    }),
+            planFollowUp: localPlanFollowUp,
             sender,
             implicitRecipient,
             reporting,

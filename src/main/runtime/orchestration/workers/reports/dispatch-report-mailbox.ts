@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, MessageType } from '../../db/orchestration-records'
+import { OrchestrationError } from '../../orchestration-error'
 
 export function federatedMessageNamesOnlyHome(
   params: { to?: string; run?: string },
@@ -83,4 +84,25 @@ export function currentImplicitReportMailbox(
     return to
   }
   return dispatchReportMailbox(db, reporting)
+}
+
+/** An unmatched `--item` check can throw after the creator settled; omitted mail then belongs on the Run. */
+export function mailboxAfterUnmatchedItemError(
+  error: unknown,
+  db: OrchestrationDb,
+  reporting: Pick<DispatchContextRow, 'creator_dispatch_id' | 'run_id'> | undefined,
+  to: string,
+  implicitRecipient: boolean
+): string {
+  const refreshed = currentImplicitReportMailbox(db, reporting, to, implicitRecipient)
+  if (
+    error instanceof OrchestrationError &&
+    error.code === 'invalid_argument' &&
+    implicitRecipient &&
+    reporting &&
+    refreshed === `run:${reporting.run_id}`
+  ) {
+    return refreshed
+  }
+  throw error
 }
