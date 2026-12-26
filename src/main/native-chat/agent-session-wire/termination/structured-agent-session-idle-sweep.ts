@@ -36,8 +36,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   hasOpenDispatch: (sessionId: string) => boolean
   /** Provider-retained, unanswered sends. */
   providerHoldsDispatch: (sessionId: string) => boolean
-  /** Provider-declared background work, asked fresh before a running child's idle stop. */
-  confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
+  /** Agent-declared work and jobs it left running, asked fresh before a running child's idle stop. */
+  confirmIdle: (sessionId: string, agentOnly?: boolean) => Promise<AgentSessionIdleConfirmation>
   /** A provider schedule soon starts a turn, which stopping the child would lose. */
   awaitsSchedule?: (sessionId: string, now: number) => boolean
   /** Settle provider child work whose process exited or idle hold elapsed, before checking childWorkOpen. */
@@ -179,7 +179,8 @@ export class StructuredAgentSessionIdleSweep {
       idle() &&
       (signal || !history ? await journalFree(signal) : await history.initialCheck(journalFree)) &&
       idle()
-    const confirmed = (await free()) && ((await deps.confirmIdle(id)) ?? 'idle') === 'idle'
+    // An update's restart ends the whole tree, as any shutdown does, so left jobs don't hold it.
+    const confirmed = (await free()) && (await deps.confirmIdle(id, !history)) === 'idle'
     if (!confirmed || !idle() || (history && !(await history.revalidate()))) {
       return false
     }
@@ -229,7 +230,7 @@ export class StructuredAgentSessionIdleSweep {
     if (!unconfirmed || this.deps.isDisposed()) {
       return
     }
-    const answer = (await this.deps.confirmIdle(sessionId)) ?? 'idle'
+    const answer = await this.deps.confirmIdle(sessionId)
     if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }

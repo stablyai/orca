@@ -24,6 +24,7 @@ import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
 import { useNativeHostFileVerbs } from '../platform/host-file-handoff/use-native-host-file-verbs'
+import { useSupportedVideoSave } from '../platform/file-sharing/native-file-share'
 import { useNativeImageActions } from '../platform/image-actions/native-image-actions'
 import { processDeviceStore } from '../device-store/device-store'
 import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-server'
@@ -264,8 +265,7 @@ export function MobileWebShellScreen({
     colorScheme,
     uiLocale,
     pageRoutes,
-    pageRouteGrants,
-    routeGrants,
+    ...useSupportedVideoSave({ routeGrants, pageRouteGrants }),
     ownsHostArea,
     session: state,
     sessionEstablished: pageReady,

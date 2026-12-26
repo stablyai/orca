@@ -34,7 +34,7 @@ import {
   type ActingMail
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
-import { botChatMailReachNow } from '../../bots-chats'
+import { botChatMailReachNow } from '../../bots-chat-reach'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
@@ -271,7 +271,7 @@ async function admitBotRequestMail(
       return blockedReceipt(admission)
     }
     const { message } = admission
-    room?.groups.noteMailed(groupScope?.operationId, target.id)
+    room?.groups.noteMailed(groupScope, target.id, message.id)
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,

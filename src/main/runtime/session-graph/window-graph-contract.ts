@@ -13,6 +13,7 @@ import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../terminal/lifecycle/pty-registry-contract'
 import type { TerminalOutput } from '../terminal/output/terminal-output-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
+import type { MainSurfaces } from '../terminal/surface/main-surfaces-contract'
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { SavedSessions } from '../workspaces/session-hosts/saved-sessions-contract'
 import type { StartupPrompts } from '../workspaces/startup/startup-prompts-contract'
@@ -34,6 +35,7 @@ export type WindowGraph = {
 }
 
 export type WindowGraphDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration

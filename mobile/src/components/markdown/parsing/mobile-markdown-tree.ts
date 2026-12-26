@@ -24,6 +24,7 @@ import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdow
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
 import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
+import { mobileMarkdownGitHubStrikethrough } from './mobile-markdown-strikethrough'
 import { mobileMarkdownWindowsPaths } from './mobile-markdown-windows-paths'
 import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
@@ -35,6 +36,7 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(mobileMarkdownMath)
   .use(mobileMarkdownWindowsPaths)
   .use(mobileMarkdownUnknownTags)
+  .use(mobileMarkdownGitHubStrikethrough)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
 endLinkifyUrlsAtProsePunctuation(markdown.linkify)
@@ -215,9 +217,7 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
       case 'inline':
         parent.children.push(...phrasing(token.children ?? [], 0).nodes)
         noteInlineHtml(
-          (token.children ?? []).flatMap((child) =>
-            child.type === 'html_inline' ? [child.content] : []
-          ),
+          (token.children ?? []).flatMap((c) => (c.type === 'html_inline' ? [c.content] : [])),
           stack
         )
         break

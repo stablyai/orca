@@ -25,7 +25,11 @@ import {
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasLeftoverServerFiles } from '@/runtime/hosts/wsl/wsl-host-set-aside'
-import { paneShowsWslHostStoppedCard } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
+import {
+  failedUserStartDistro,
+  paneShowsWslHostStoppedCard
+} from '@/runtime/hosts/wsl/wsl-host-stopped-status'
+import { useWslStartCardInView } from '@/runtime/hosts/wsl/wsl-start-card-in-view'
 import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
@@ -81,6 +85,10 @@ export function createPaneRecoveryReconnect(
   }
 }
 
+// Why only when unknown: a bridged pane reports null on purpose and must not borrow the owner's server.
+const paneServer = (transport: PtyTransport | undefined, owner: string | null): string | null =>
+  transport?.getRuntimeEnvironmentId ? transport.getRuntimeEnvironmentId() : owner
+
 export function TerminalPaneRecoveryPortals({
   controller
 }: {
@@ -109,7 +117,9 @@ export function TerminalPaneRecoveryPortals({
   const ownerWslHost = useAppStoreKey('wslHostStatuses', (wslHostStatuses) =>
     ownerEnvironmentId ? wslHostStatuses[ownerEnvironmentId] : undefined
   )
-  const stoppedWslDistro = ownerWslHost?.state === 'distro-stopped' ? ownerWslHost.distro : null
+  const failedStartDistro = failedUserStartDistro(ownerWslHost)
+  const startableWslDistro =
+    ownerWslHost?.state === 'distro-stopped' ? ownerWslHost.distro : failedStartDistro
   const distroToSetAside = hasLeftoverServerFiles(ownerWslHost) ? ownerWslHost?.distro : undefined
   const waitFor = useAppStoreFieldsWhen(
     ownerEnvironmentId !== null,
@@ -137,7 +147,11 @@ export function TerminalPaneRecoveryPortals({
     ownerEnvironmentId,
     ownerWslHost?.state ?? relayedPairing.state,
     // A host held back by leftover files dead-ends its panes until it is ready too.
-    refusingUntilReady || distroToSetAside !== undefined || relayedPairing.refused,
+    // So do panes opened after a failed start, which never saw the stop.
+    refusingUntilReady ||
+      distroToSetAside !== undefined ||
+      failedStartDistro !== null ||
+      relayedPairing.refused,
     paneTransportsRef,
     clearHostRefusalErrors
   )
@@ -156,10 +170,28 @@ export function TerminalPaneRecoveryPortals({
     !awaitingSignInHere &&
     !wslHostUnavailable &&
     // Why: "retrying automatically" would be false; each pane offers Start instead.
-    stoppedWslDistro === null &&
+    startableWslDistro === null &&
     !managedPanes.some((pane) => isStartingPane(pane.id)) &&
     distroToSetAside === undefined &&
     pairingRefusedEnvironmentId === null
+  useWslStartCardInView(
+    ownerEnvironmentId,
+    () =>
+      !showSshReconnectOverlay &&
+      managedPanes.some(
+        (pane) =>
+          controller.isPaneInView(pane.id) &&
+          paneShowsWslHostStoppedCard({
+            wslHostUnavailable: wslHostUnavailable !== null,
+            stoppedWslDistro: ownerWslDistro,
+            ownerEnvironmentId,
+            paneEnvironmentId: paneServer(
+              paneTransportsRef.current.get(pane.id),
+              ownerEnvironmentId
+            )
+          })
+      )
+  )
   const serverDown = useRetryingServerOutage(ownerEnvironmentId)
   const notice = useRemoteServerNoticeClaim(ownerEnvironmentId, serverDown, canSpeak)
   const [noticeEnvironmentId, setNoticeEnvironmentId] = useState<string | null>(null)
@@ -194,11 +226,10 @@ export function TerminalPaneRecoveryPortals({
       {managedPanes.map((pane) => {
         const recoveryState = ptyRecoveryStatesByPaneId[pane.id]
         const awaitingSignIn = recoveryState?.reason === 'ssh-sign-in'
-        const transport = paneTransportsRef.current.get(pane.id)
-        // Why only when unknown: a bridged pane reports null on purpose and must not borrow the owner's server.
-        const paneEnvironmentId = transport?.getRuntimeEnvironmentId
-          ? transport.getRuntimeEnvironmentId()
-          : ownerEnvironmentId
+        const paneEnvironmentId = paneServer(
+          paneTransportsRef.current.get(pane.id),
+          ownerEnvironmentId
+        )
         const onReconnect = createPaneRecoveryReconnect(
           () => paneTransportsRef.current.get(pane.id),
           pairingRefusedEnvironmentId ?? (awaitingConnect ? ownerEnvironmentId : null),
@@ -206,11 +237,11 @@ export function TerminalPaneRecoveryPortals({
         )
         // Why with or without a recovery: a stopped distro's pane is dead either way, and only Start revives it.
         if (
-          stoppedWslDistro !== null &&
+          startableWslDistro !== null &&
           ownerEnvironmentId !== null &&
           paneShowsWslHostStoppedCard({
             wslHostUnavailable: wslHostUnavailable !== null,
-            stoppedWslDistro,
+            stoppedWslDistro: startableWslDistro,
             ownerEnvironmentId,
             paneEnvironmentId
           })
@@ -219,7 +250,8 @@ export function TerminalPaneRecoveryPortals({
             <Suspense fallback={null}>
               <WslHostStoppedCard
                 environmentId={ownerEnvironmentId}
-                distro={stoppedWslDistro}
+                distro={startableWslDistro}
+                startFailed={failedStartDistro !== null}
                 // The button goes at once, so the terminal takes the focus now, never later from elsewhere.
                 onStart={() => pane.terminal.focus()}
                 onStarted={onReconnect}
