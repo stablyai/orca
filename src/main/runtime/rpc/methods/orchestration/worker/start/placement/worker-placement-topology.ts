@@ -88,6 +88,8 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   worktreeId: string
   agent: TuiAgent
   launchPreferences?: AgentLaunchPreferences
+  /** The worker's own dispatch credential. */
+  accountEnv?: Record<string, string>
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   title: string
@@ -110,6 +112,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     startupAgent: args.agent,
     launchSource: 'orchestration',
     suppressStartupUpdatePrompt: true,
+    ...(args.accountEnv ? { accountEnv: args.accountEnv } : {}),
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),

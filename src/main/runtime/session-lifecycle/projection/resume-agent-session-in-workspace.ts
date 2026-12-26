@@ -13,6 +13,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { MobileTerminals } from '../../terminal/launch/mobile-terminals-contract'
+import { withAgentSessionAccountEnv } from '../../agent-session/environment/agent-session-account-env'
 import { deterministicAgentSessionUuid } from '../../terminal/launch/runtime-agent-launch-resolution'
 import { isUnclaimedRunningSleepRecord } from './sleep-record-pane-claim'
 import type { AgentSessionResumeClaims, ResumedAgentSession } from './agent-session-resume-claims'
@@ -71,6 +72,8 @@ export class WorkspaceAgentSessionResume {
       launchConfig?: SleepingAgentLaunchConfig | null
       /** Explicit launch model/effort to apply on resume (e.g. worker follow-up). */
       launchPreferences?: AgentLaunchPreferences
+      /** Merged over the resume command's own env; never saved with the pane. */
+      accountEnv?: Record<string, string>
       signal?: AbortSignal
     }
   ): Promise<AgentSessionResumeResult> {
@@ -121,6 +124,7 @@ export class WorkspaceAgentSessionResume {
       mutationId: string
       launchConfig?: SleepingAgentLaunchConfig | null
       launchPreferences?: AgentLaunchPreferences
+      accountEnv?: Record<string, string>
       signal?: AbortSignal
     },
     create: {
@@ -204,7 +208,7 @@ export class WorkspaceAgentSessionResume {
       // A resume the user asked for (a vault or external-conversation reopen).
       wslUserAct: true,
       command: resume.command,
-      env: resume.env,
+      env: withAgentSessionAccountEnv(resume.env, request.accountEnv),
       startupCommandDelivery: resume.startupCommandDelivery,
       launchConfig: resume.launchConfig,
       launchAgent: resume.launchAgent,

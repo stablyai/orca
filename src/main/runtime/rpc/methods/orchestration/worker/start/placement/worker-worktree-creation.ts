@@ -215,6 +215,7 @@ export async function createWorkerWorktree(args: {
           startupTitle: args.terminalTitle,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
+          startupAccountEnv: db.dispatchCredentials.mintDispatchCapability(dispatchId, args.agent),
           ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
           ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
           ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})

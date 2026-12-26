@@ -12,6 +12,7 @@ import {
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV,
   REMOTE_RUNTIME_SELECTOR_ENV_KEYS
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { DISPATCH_CAPABILITY_ENV } from '../../../shared/orchestration/dispatch-capability'
 import {
   ORCHESTRATION_COMPATIBILITY_ATTACHMENT_ENV,
   ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV,
@@ -27,6 +28,7 @@ export const AGENT_TEAMS_TEAM_ID_ENV = 'ORCA_AGENT_TEAMS_TEAM_ID'
 
 export const INHERITED_ORCA_IDENTITY_ENV_KEYS: readonly string[] = [
   'ORCA_TERMINAL_HANDLE',
+  DISPATCH_CAPABILITY_ENV,
   ...AGENT_PANE_HOOK_ENV_KEYS,
   ...ORCA_AGENT_SESSION_CALLER_ENV_KEYS,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,

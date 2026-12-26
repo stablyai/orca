@@ -209,6 +209,8 @@ export function rebindRestartedWorkerTerminal(
     paneKey: string
     processIncarnation: string
     hostScope?: string | null
+    /** Of the credential Orca opened this terminal with; a pane started again in place has none. */
+    capabilityHash?: string | null
   }
 ): boolean {
   db.db.exec('BEGIN IMMEDIATE')
@@ -227,7 +229,8 @@ export function rebindRestartedWorkerTerminal(
       .prepare(
         `UPDATE dispatch_contexts
             SET assignee_handle = ?, assignee_pane_key = ?, process_incarnation = ?,
-                host_scope = COALESCE(?, host_scope), consumer_generation = consumer_generation + 1
+                host_scope = COALESCE(?, host_scope), consumer_generation = consumer_generation + 1,
+                worker_credential_hash = ?
           WHERE id = ?`
       )
       .run(
@@ -235,6 +238,7 @@ export function rebindRestartedWorkerTerminal(
         params.paneKey,
         params.processIncarnation,
         params.hostScope ?? null,
+        params.capabilityHash ?? null,
         params.dispatchId
       )
     db.db

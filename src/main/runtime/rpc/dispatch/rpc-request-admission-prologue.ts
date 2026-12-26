@@ -222,10 +222,13 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       (error) => reject(mapDispatcherError(rawRequest, meta, error))
     )
   }
-  const identityRestore = waitForRestoredWorkerCallerIdentity(runtime, rawRequest, callerField, [
-    options?.signal,
-    options?.connectionSignal
-  ])
+  const identityRestore = waitForRestoredWorkerCallerIdentity(
+    runtime,
+    rawRequest,
+    // A worker's credential is judged after its own wait; a second one would outdate that.
+    callerScope.kind === 'dispatch-worker' ? undefined : callerField,
+    [options?.signal, options?.connectionSignal]
+  )
   return identityRestore
     ? identityRestore.then(
         () => admitResolved({ request: rawRequest }),

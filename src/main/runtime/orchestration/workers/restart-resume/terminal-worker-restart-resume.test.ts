@@ -54,7 +54,7 @@ function lostWorker(presence: 'working' | 'resting' | 'prompt', index = 0): stri
 
 function owner(
   overrides: {
-    reopen?: () => Promise<{ handle: string } | null>
+    reopen?: () => Promise<{ handle: string; capabilityHash?: string } | null>
     handleForPane?: () => string | null
     sendPrompt?: () => Promise<boolean | { withheldFor: 'terminal-input' }>
     reportResting?: () => Promise<void>
@@ -149,6 +149,26 @@ describe('TerminalWorkerRestartResume', () => {
       )
     )
     expect(reopen).not.toHaveBeenCalled()
+  })
+
+  it('gives a Dispatch the credential of the terminal it was reopened in, and none in its old pane', async () => {
+    const reopened = lostWorker('resting')
+    const inPlace = lostWorker('resting', 1)
+    const credentials = () =>
+      db!.db.prepare('SELECT id, worker_credential_hash AS hash FROM dispatch_contexts').all()
+    db!.db.prepare("UPDATE dispatch_contexts SET worker_credential_hash = 'lost'").run()
+    const { resume } = owner({
+      reopen: async () => ({ handle: 'term_resumed', capabilityHash: 'own' })
+    })
+    resume.holdForReopen(reopened, vi.fn())
+    resume.holdInPlace(inPlace, 'tab_lost:leaf_lost1', 'pty-lost:old', vi.fn())
+    resume.settleStartup()
+    resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost1', sessionId: 'thread-1' }])
+    await vi.waitFor(() => expect(resume.isHeld(reopened)).toBe(false))
+    expect(credentials()).toEqual([
+      { id: reopened, hash: 'own' },
+      { id: inPlace, hash: null }
+    ])
   })
 
   it('answers a repeat Resume with the first one’s outcome while its conversation reopens', async () => {

@@ -2,6 +2,7 @@ import { isDurableMutation } from '../../../../shared/orchestration/orchestratio
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../orchestration/addressing/orchestration-caller-identity'
+import { DISPATCH_WORKER_CALLER_PARAMS } from '../callers/dispatch-worker-methods'
 import type { RpcContext, RpcMethod, RpcRequest } from '../core'
 import type {
   DurableMutationInvocation,
@@ -104,7 +105,9 @@ export class OrchestrationDispatchRouting {
     }
     return await mutations.run(
       request,
-      effectiveParams,
+      context.callerScope?.kind === 'dispatch-worker'
+        ? withoutCaller(effectiveParams)
+        : effectiveParams,
       (mutation) => invoke(callerFingerprint, mutation),
       callerFingerprint,
       context.orchestrationCaller
@@ -145,4 +148,11 @@ export class OrchestrationDispatchRouting {
     }
     return this.legacyPromise
   }
+}
+
+/** A worker's receipts are its Dispatch's: a repeat still matches from the terminal a reboot moved it to. */
+function withoutCaller(params: unknown): unknown {
+  return Object.fromEntries(
+    Object.entries(params ?? {}).filter(([name]) => !DISPATCH_WORKER_CALLER_PARAMS.has(name))
+  )
 }

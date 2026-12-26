@@ -1,9 +1,12 @@
 import { isLocalChatAppSource } from '../../../../shared/connectors/chat-app-registry'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { DISPATCH_CAPABILITY_PREFIX } from '#shared/orchestration/dispatch-capability'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import type { PairingAdminRpcContext, RpcRequest, RpcResponse } from '../core'
 import type { RpcDispatcher } from '../dispatcher'
+import { admitDispatchWorkerCall } from '../orchestration/callers/dispatch-worker-caller'
 import type { BuildRpcError } from '../responses/rpc-response'
 import type { RpcMessageContext } from '../transport'
 import type { ClientAdmission } from './client-admission'
@@ -37,7 +40,7 @@ function stopsOnDisconnect({ method, params }: RpcRequest): boolean {
   )
 }
 
-/** Calls from this computer over the runtime's own socket or named pipe, proven by the shared token. */
+/** Calls from this computer over the runtime's own socket or named pipe, proven by the shared token or a worker's own credential. */
 export class LocalRpcRequests {
   constructor(
     private readonly host: {
@@ -45,12 +48,13 @@ export class LocalRpcRequests {
       admission: Pick<ClientAdmission, 'isFenced' | 'refusal' | 'trackRequest'>
       longPolls: Pick<LongPollAdmission, 'admit' | 'release'>
       dispatcher: Pick<RpcDispatcher, 'dispatch' | 'dispatchStreaming'>
+      runtime: OrcaRuntimeService
       buildError: BuildRpcError
       ownerPairingAdmin: () => PairingAdminRpcContext
     }
   ) {}
 
-  // One-shot Unix requests use shared tokens from mode-0600 metadata.
+  // One-shot Unix requests use shared tokens from mode-0600 metadata, or a worker's own credential.
   private async answer(rawMessage: string, context?: RpcMessageContext): Promise<RpcResponse> {
     if (this.host.admission.isFenced) {
       return this.host.admission.refusal(rawMessage)
@@ -68,7 +72,15 @@ export class LocalRpcRequests {
     if ('error' in parsed) {
       return parsed.error
     }
-    const { request, callerScope } = parsed
+    const { callerScope } = parsed
+    const admitted =
+      callerScope.kind === 'dispatch-worker'
+        ? await admitDispatchWorkerCall(this.host.runtime, parsed.request, context?.signal)
+        : { request: parsed.request }
+    if ('error' in admitted) {
+      return admitted.error
+    }
+    const { request, authenticatedCallerFingerprint } = admitted
 
     const longPoll = classifyRuntimeLongPoll(request)
     const rejection = this.host.longPolls.admit(longPoll, context?.connectionId)
@@ -86,6 +98,7 @@ export class LocalRpcRequests {
         connectionSignal: context?.signal,
         caller: LOCAL_CLI_RPC_CALLER,
         callerScope,
+        authenticatedCallerFingerprint,
         pairingAdmin:
           callerScope.kind === 'owner' && request.method.startsWith('pairing.')
             ? this.host.ownerPairingAdmin()
@@ -186,6 +199,10 @@ export class LocalRpcRequests {
     }
     if (request.authToken === this.host.authToken) {
       return { request, callerScope: OWNER_RPC_CALLER_SCOPE }
+    }
+    // Only its shape is known here; admitDispatchWorkerCall finds the Dispatch that holds it.
+    if (request.authToken.startsWith(DISPATCH_CAPABILITY_PREFIX)) {
+      return { request, callerScope: { kind: 'dispatch-worker' } }
     }
     return { error: this.host.buildError(request.id, 'unauthorized', 'Invalid auth token') }
   }

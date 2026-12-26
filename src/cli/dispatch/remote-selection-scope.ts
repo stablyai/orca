@@ -1,5 +1,15 @@
 import { PLUGIN_AUTHORING_KEYS } from '../plugins/plugin-handler-groups'
 
+/** `orchestration as-worker` has no access to Orca but the worker's own credential, for the Orca that gave it. */
+function isAsWorker(commandPath: readonly string[]): boolean {
+  return commandPath[0] === 'orchestration' && commandPath[1] === 'as-worker'
+}
+
+/** What can lead to a call as Orca's owner before the command itself runs. As-worker makes none. */
+export function ownerCallEnv(commandPath: readonly string[]): NodeJS.ProcessEnv {
+  return isAsWorker(commandPath) ? {} : process.env
+}
+
 /** Commands that act only on this machine: dispatch ignores --environment / --pairing-code for them, and help does not offer them. */
 export function ignoresRemoteSelection(
   commandPath: readonly string[],
@@ -9,6 +19,7 @@ export function ignoresRemoteSelection(
     commandPath[0] === 'account' ||
     commandPath[0] === 'auth' ||
     commandPath[0] === 'artifacts' ||
+    isAsWorker(commandPath) ||
     commandPath[0] === 'environment' ||
     // Google sign-ins belong to this machine's Orca; the handler refuses explicit remote flags.
     commandPath[0] === 'google' ||

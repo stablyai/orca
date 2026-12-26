@@ -35,7 +35,7 @@ import {
   isInertAntigravityMcpConnect,
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
-import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
+import { ignoresRemoteSelection, ownerCallEnv } from './dispatch/remote-selection-scope'
 import {
   isLocalEnvironmentSelector,
   LOCAL_ENVIRONMENT,
@@ -135,7 +135,7 @@ export async function runCliMain(
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.
-    await adoptSessionToolCaller(process.env, async (token) =>
+    await adoptSessionToolCaller(ownerCallEnv(parsed.commandPath), async (token) =>
       tradeSessionToolToken(await loadLocalRuntimeClient(), token)
     )
     // Every client below uses the default profile; a foreign pane handle must not reach it.
@@ -143,7 +143,7 @@ export async function runCliMain(
       const fence = await import('./runtime/connection/runtime-source-fence.js')
       fence.dropForeignTerminalHandle(process.env)
     }
-    await dropBorrowedPaneIdentity(process.env, loadLocalRuntimeClient)
+    await dropBorrowedPaneIdentity(ownerCallEnv(parsed.commandPath), loadLocalRuntimeClient)
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
     await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()

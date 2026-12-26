@@ -18,6 +18,13 @@ const COMMAND_GROUP_FLAG_HELP: readonly { group: string; flags: Record<string, s
     }
   },
   {
+    group: 'orchestration as-worker',
+    flags: {
+      from: '--from <handle>        Optional, and only your own name: the credential decides',
+      terminal: '--terminal <handle>    Optional, and only your own name: the credential decides'
+    }
+  },
+  {
     group: 'orchestration',
     flags: {
       full: '--full                 Print the full record Orca returned instead of the concise view',

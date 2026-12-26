@@ -3,6 +3,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { MobileTerminals } from '../../../terminal/launch/mobile-terminals-contract'
 import type { LaunchedAgentReadinessRuntime } from '../../../terminal/wait/launched-agent-composer-readiness'
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
+import { newDispatchCapability } from '../../db/worker-dispatch/worker-dispatch-capability'
 import { paneConversation, paneLiveSessions } from './pane-runs-conversation'
 import { sendRestartContinuePrompt } from './restart-continue-prompt'
 import type { TerminalWorkerRestartResumeDeps } from './terminal-worker-restart-resume'
@@ -45,7 +46,15 @@ export function reopenedWorkerTerminals(
     reopen: async (worktreeId, session, mutationId) => {
       const { reopenWorkerTerminal } =
         await import('../../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement')
-      return reopenWorkerTerminal(mobileTerminals, worktreeId, session, mutationId)
+      const { env, hash } = newDispatchCapability(session.agent)
+      const opened = await reopenWorkerTerminal(
+        mobileTerminals,
+        worktreeId,
+        session,
+        mutationId,
+        env
+      )
+      return opened && { handle: opened.handle, capabilityHash: hash }
     },
     terminalAuthority: (handle) => {
       const authority = runtime.getOrchestrationDispatchAuthority(handle)

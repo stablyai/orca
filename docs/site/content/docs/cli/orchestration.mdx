@@ -178,6 +178,10 @@ orca orchestration ask \
 
 `ask` records the question and returns at once with `pending: true`. Add `--wait` (or `--resume <message_id>`) to block until the answer instead; with `--json`, read it with `jq -r .result.answer`.
 
+### Workers in a sandbox
+
+A sandbox that blocks Unix sockets also keeps a worker from reporting. Leave it on and let out one command, `orca orchestration as-worker`: it can only report on that worker's own Dispatch, ask about it, and read and answer its mail. Only Codex and Claude Code workers that Orca starts in a terminal can use it. For the Codex and Claude Code settings on macOS and Linux, run `orca skills get orchestration --reference references/sandboxed-workers.md`.
+
 ## Decision gates
 
 Use `ask` for worker-to-coordinator questions. Use explicit gates when the coordinator has created a task DAG and wants to block a task until a decision is recorded:

@@ -12,7 +12,7 @@ export type RpcCallerIdentity =
   | { kind: 'paired-device'; deviceId: string; agent?: true }
 
 export const DESKTOP_RPC_CALLER: RpcCallerIdentity = { kind: 'desktop' }
-/** Stamped by the owner-token runtime socket, which only the local `orca` CLI holds. */
+/** Stamped by the local runtime socket, for the owner's token and a worker's credential alike. */
 export const LOCAL_CLI_RPC_CALLER: RpcCallerIdentity = { kind: 'local-cli' }
 
 /** The orca CLI agents run, on this host or over a device's pairing; people's windows and phones are not. */

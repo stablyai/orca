@@ -20,11 +20,13 @@ export function orchestrationMutationRecoveryError(
   {
     unsent = false,
     flags,
-    method
+    method,
+    asWorker = false
   }: {
     unsent?: boolean
     flags?: ReadonlyMap<string, string | boolean>
     method?: string
+    asWorker?: boolean
   } = {}
 ): unknown {
   if (!(error instanceof RuntimeClientError) || !isUnknownMutationOutcomeCode(error.code)) {
@@ -63,6 +65,8 @@ export function orchestrationMutationRecoveryError(
     : [
         executable,
         'orchestration',
+        // A worker's receipts are kept under its credential, so only that can read them.
+        ...(asWorker ? ['as-worker'] : []),
         'request-show',
         '--request',
         requestId,
