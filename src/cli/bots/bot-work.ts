@@ -38,7 +38,7 @@ async function workspacesUnder(client: RuntimeClient, botName: string): Promise<
       return {
         id: row.worktreeId,
         name: row.displayName,
-        agent: agent ? `agent ${agentStateWords(agent.state)}` : null
+        agent: agent ? `agent ${agentStateWords(agent)}` : null
       }
     })
   return { workspaces, ...(ps.result.hostScope ? { hostScope: ps.result.hostScope } : {}) }

@@ -53,7 +53,13 @@ export function ago(at: number | undefined, now: number): string | null {
   return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`
 }
 
-export function agentStateWords(state: string): string {
+export function agentStateWords({
+  state,
+  workingMode
+}: Pick<RuntimeWorktreeAgentRow, 'state' | 'workingMode'>): string {
+  if (state === 'working' && workingMode === 'monitoring') {
+    return 'monitoring'
+  }
   return AGENT_STATE_WORDS[state] ?? state
 }
 
@@ -98,10 +104,7 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
 
 function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: number): string[] {
   // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.
-  const state =
-    !agent.address && agent.hasLivePty
-      ? 'open, no handle yet'
-      : (AGENT_STATE_WORDS[agent.state] ?? agent.state)
+  const state = !agent.address && agent.hasLivePty ? 'open, no handle yet' : agentStateWords(agent)
   const when = ago(agent.updatedAt, now)
   const address = agent.address ? ` (--terminal ${agent.address})` : ''
   const asked = oneLine(agent.prompt)
