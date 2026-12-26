@@ -93,7 +93,9 @@ export async function addLocalRepoFromPath(
       kind: repoKind,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     }),
-    options?.keepFolderKind && repoKind === 'folder' ? hasGitMarker(resolvedPath) : false
+    options?.keepFolderKind && repoKind === 'folder'
+      ? hasGitMarker(resolvedPath, { followSymlink: true })
+      : false
   ])
   // Another registration can finish while the awaits above are pending.
   const raceWinner = store.getRepos().find((repo) => {
