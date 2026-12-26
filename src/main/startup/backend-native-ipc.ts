@@ -31,10 +31,15 @@ import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
 import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import {
+  DEVELOPER_PERMISSION_CHANNELS,
+  registerLazyDeveloperPermissionHandlers
+} from '../ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers'
+import {
   CLI_IPC_CHANNELS,
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
 import { registerNativeUIHandlers } from '../ipc/ui'
+import { registerLazyNativeChatFrameCaptureHandler } from '../window/capture/lazy-native-chat-frame-capture'
 import {
   NON_WINDOWS_ALL_CHANNELS,
   registerNonWindowsWslIpcStubs
@@ -132,7 +137,12 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }))
   })
 
-  removeHandlers([...DIRECT_NATIVE_CHANNELS, ...KEYBINDINGS_IPC_CHANNELS, ...CLI_IPC_CHANNELS])
+  removeHandlers([
+    ...DIRECT_NATIVE_CHANNELS,
+    ...KEYBINDINGS_IPC_CHANNELS,
+    ...CLI_IPC_CHANNELS,
+    ...DEVELOPER_PERMISSION_CHANNELS
+  ])
 
   const initialSettings = nativeSettings.getSettings()
   const createKeybindings = (settings = initialSettings) =>
@@ -222,6 +232,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   let unsubscribeFloatingKeybindingSync = syncFloating()
 
   registerLazyCliHandlers()
+  registerLazyDeveloperPermissionHandlers()
   const registeredWslStubs = process.platform !== 'win32'
   if (registeredWslStubs) {
     registerNonWindowsWslIpcStubs()
@@ -245,6 +256,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   })
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
+  registerLazyNativeChatFrameCaptureHandler()
   const disposeDesktopActions = registerBackendDesktopActions(state.backend)
   ipcMain.handle('app:restart', async (event) => {
     if (!isFullTrustRendererSender(event.sender)) {
@@ -299,6 +311,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...CRASH_REPORTING_IPC_CHANNELS,
       ...UPDATER_IPC_CHANNELS,
       ...CLI_IPC_CHANNELS,
+      'nativeChat:captureFrame',
+      ...DEVELOPER_PERMISSION_CHANNELS,
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])
     ])
     ipcMain.removeAllListeners?.('crashReports:recordBreadcrumb')
