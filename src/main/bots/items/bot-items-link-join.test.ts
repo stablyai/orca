@@ -36,3 +36,42 @@ it('matches a pr link to its cached PR when the repository casing differs', () =
     pr: { shown: true, url, state: 'open', title: 'Fix parser' }
   })
 })
+
+it('matches a www.github.com issue link to its cached issue', () => {
+  const url = 'https://github.com/StablyAI/Orca/issues/42'
+  const join = new BotItemLinkJoin(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: URL links read no worker state.
+    {} as never,
+    () => ({
+      pr: {},
+      issue: {
+        'stablyai/orca#42': {
+          data: {
+            number: 42,
+            title: 'Fix issue lookup',
+            state: 'open',
+            url,
+            labels: []
+          },
+          fetchedAt: 1_000
+        }
+      }
+    })
+  )
+
+  expect(
+    join.linkView(
+      {
+        itemUid: 'item-1',
+        kind: 'url',
+        ref: 'https://www.github.com/stablyai/orca/issues/42#issuecomment-1',
+        addedEvent: 1
+      },
+      undefined
+    )
+  ).toEqual({
+    kind: 'url',
+    ref: 'https://www.github.com/stablyai/orca/issues/42#issuecomment-1',
+    issue: { title: 'Fix issue lookup', state: 'open' }
+  })
+})

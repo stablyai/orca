@@ -14,6 +14,7 @@ import { translate } from '@/i18n/i18n'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { holdsText, isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { reopenFromNotice } from './reopen-from-notice'
 import { holdTextsBeingReopened, isReopened, reportReopenedTexts } from './reopened-text-report'
 import {
   recordSelfWrite,
@@ -84,9 +85,11 @@ export async function reopenClosedUnsavedFiles(
         context.connectionId,
         context.target,
         {
-          recoveredDocument: asDirtyDrafts
-            ? { originalPath: file.filePath }
-            : { originalPath: file.filePath, content: file.content },
+          recoveredDocument: {
+            originalPath: file.filePath,
+            from: file.recoveredFrom,
+            ...(asDirtyDrafts ? {} : { content: file.content })
+          },
           operationProvenance,
           expectedSshConnectionGeneration: context.expectedSshConnectionGeneration,
           expectedSshTargetId: context.expectedSshTargetId,
@@ -143,14 +146,6 @@ export async function reopenClosedUnsavedFiles(
         error
       })
     }
-  }
-  if (failed.length > 0 && !asDirtyDrafts) {
-    toast.error(
-      translate(
-        'components.workspace.delete.unsavedEdits.reopenFailed',
-        "Some files couldn't be reopened. Open a workspace and try Reopen again."
-      )
-    )
   }
   return failed
 }
@@ -249,7 +244,7 @@ export function showClosedUnsavedFilesToast(
         reopening = true
         const asked = holder.files
         const release = holdTextsBeingReopened(asked.flatMap(({ draft }) => draft ?? []))
-        void reopenClosedUnsavedFiles(asked).then((failed) => {
+        void reopenFromNotice(asked, reopenClosedUnsavedFiles).then((failed) => {
           reopening = false
           const reopened = asked.flatMap((file) =>
             file.draft && !failed.includes(file) ? [file.draft] : []
