@@ -11,12 +11,10 @@ import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
 import { chatTabLabel, getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
-import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useStructuredChatTabPresentation } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { readStructuredChatSessionNamingOnTabHost } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { forkSourceTooltipText } from '../../native-chat/fork/fork-marked-name-text'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
@@ -111,11 +109,6 @@ function TabBarItemRow({
     hasLiveLabel ? item.data.label : ''
   )
   const chatTabItem = item.type === 'agent-session' ? item.data : undefined
-  // The saved tab keeps the agent it opened with; the chat's status row follows a harness switch.
-  const liveAgent = useAgentStatusSelector(
-    chatTabItem ? chatPaneKey(chatTabItem.entityId) : null,
-    (entry) => entry?.agentType
-  )
   // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
   // records own the workspace; the session then names its Home, as the close command tests it.
   const isBotChat = chatTabItem !== undefined && isBotHomeTab(chatTabItem, bot)
@@ -131,7 +124,6 @@ function TabBarItemRow({
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const { chatNaming, conversationName, namingFailure, preWork } = useStructuredChatTabPresentation(
     chatTabItem,
-    liveAgent,
     liveTabLabel,
     isBotChat,
     ownHome ? t('bots.tabs.homeTitle', 'Home') : undefined,
@@ -242,7 +234,7 @@ function TabBarItemRow({
   }
   if (effectiveItem.type === 'agent-session') {
     const chatTab = effectiveItem.data
-    const effectiveAgent = preWork?.agent ?? liveAgent ?? chatTab.agentSessionAgent
+    const effectiveAgent = preWork?.agent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
     const showsUserName = chatNaming.userNamed && conversationName !== null
     const customLabel = showsUserName ? null : chatTab.customLabel
