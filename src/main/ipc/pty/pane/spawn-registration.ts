@@ -11,7 +11,7 @@ import {
   ptyOwnership,
   setAdoptedPtyOwnership,
   setPtyOwnership
-} from '../provider/ownership-state'
+} from '../../../providers/pty/ownership-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { PtyExitProof } from '../../../pty/process-retirement/pty-exit-proof'
@@ -120,7 +120,10 @@ export function registerPersistedPtySpawn(
   ...args: Parameters<OrcaRuntimeService['registerPty']>
 ): Promise<never> | undefined {
   try {
-    if (claim && !runtime?.narrowPtyRegistration(args[0], claim, args[3]?.incarnationId)) {
+    if (
+      claim &&
+      !runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(args[0], claim, args[3]?.incarnationId)
+    ) {
       throw new PaneOwnerContentionError()
     }
     runtime?.registerPty(...args)

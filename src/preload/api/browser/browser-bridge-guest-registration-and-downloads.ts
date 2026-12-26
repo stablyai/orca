@@ -20,6 +20,8 @@ import type { PreloadApi } from '../../api-types'
 
 export const browserGuestRegistrationAndDownloadsApi = {
   ...browserGuestDiscardApi,
+  onClientPageGuestDestroyed: (callback: (webContentsId: number) => void): (() => void) =>
+    subscribeToIpc('browser:clientPageGuestDestroyed', (_event, id: number) => callback(id)),
   onClientPageRendererRequest: browserClientPageRendererRequests.subscribe,
   readClientHostId: (): string | null => readBrowserClientHostIdArgument(process.argv),
   getGuestMetadata: (args: {
@@ -132,8 +134,6 @@ export const browserGuestRegistrationAndDownloadsApi = {
   }): void => ipcRenderer.send('browser:reportViewportScrollState', args),
   setAnnotationViewportBridge: (args): Promise<boolean> =>
     ipcRenderer.invoke('browser:setAnnotationViewportBridge', args),
-  publishClientPageMetadata: (args) =>
-    ipcRenderer.invoke('browser:publishClientPageMetadata', args),
   onGuestLoadFailed: (
     callback: (args: {
       browserPageId: string

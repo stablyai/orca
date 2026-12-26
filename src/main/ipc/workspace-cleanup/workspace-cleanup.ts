@@ -1,3 +1,5 @@
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WORKSPACE_CLEANUP_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
@@ -11,9 +13,9 @@ import type {
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { applyWorkspaceCleanupDismissArgs } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
-import type { WorkspaceCleanupBotHoldsRuntime } from './workspace-cleanup-scan-bot-holds'
+import type { WorkspaceCleanupBotHoldsRuntime } from '../../workspaces/cleanup/scan/workspace-cleanup-scan-bot-holds'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { hasTargetedWorkspaceCleanupScan } from './workspace-cleanup-scan-targets'
+import { hasTargetedWorkspaceCleanupScan } from '../../workspaces/cleanup/scan/workspace-cleanup-scan-targets'
 
 type WorkspaceCleanupIpcRegistrar = IpcHandleRegistrar & {
   removeHandler?: (channel: string) => void
@@ -65,7 +67,7 @@ export function registerWorkspaceCleanupHandlers(
         if (prBackfillRuntime) {
           // Hidden rows aren't polled by the sidebar; refresh stale linked PRs first, bounded.
           const { backfillWorkspaceCleanupPRCache } =
-            await import('./workspace-cleanup-pr-backfill')
+            await import('../../workspaces/cleanup/scan/workspace-cleanup-pr-backfill')
           await backfillWorkspaceCleanupPRCache({
             store,
             runtime: prBackfillRuntime,
@@ -74,7 +76,8 @@ export function registerWorkspaceCleanupHandlers(
             signal: controller.signal
           })
         }
-        const { scanWorkspaceCleanup } = await import('./workspace-cleanup-scan')
+        const { scanWorkspaceCleanup } =
+          await import('../../workspaces/cleanup/scan/workspace-cleanup-scan')
         const result = await scanWorkspaceCleanup(store, scanArgs, {
           signal: controller.signal,
           getOrchestrationDb,
@@ -163,6 +166,18 @@ export function registerWorkspaceCleanupHandlers(
       ) {
         const { recordWorkspaceCleanupRemovalSnapshotPrune } =
           await import('../../workspaces/cleanup/workspace-cleanup-removal-snapshot-prune')
+        if (args.pairing) {
+          const { resolveEnvironment } =
+            await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
+          const id = pairingEnvironmentId(args.pairing.environmentId)
+          const current = await resolveEnvironment(getAppEnvironment().getPath('userData'), id)
+          if (
+            current.id !== id ||
+            (current.pairingRevision ?? current.createdAt) !== args.pairing.revision
+          ) {
+            return
+          }
+        }
         recordWorkspaceCleanupRemovalSnapshotPrune(snapshotDirectory, args)
       }
     }

@@ -1,11 +1,16 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronUp, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
+import {
+  consumeBrowserFindQuery,
+  saveBrowserFindQuery
+} from '@/lib/browser/navigation/browser-find-session'
 import { useGuestEscape } from '../../host-guest/input/use-guest-escape'
 import type { BrowserFindResultEvent, BrowserFindTarget } from './browser-find-target'
+import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
 import { subscribeBrowserFindFocus } from './browser-find-focus-request'
 import { BROWSER_FIND_BAR_ATTRIBUTE } from '../../annotate/palette/use-palette-top-offset'
 
@@ -28,6 +33,7 @@ export default function BrowserFind({
   const t = useTranslate()
   const inputRef = useRef<HTMLInputElement>(null)
   const wasOpenRef = useRef(isOpen)
+  const queryRef = useRef('')
   const activeFindRef = useRef<{
     query: string
     guestGeneration: number | null
@@ -47,12 +53,25 @@ export default function BrowserFind({
   const activeMatch = currentResult?.activeMatch ?? 0
   const totalMatches = currentResult?.totalMatches ?? 0
 
+  useLayoutEffect(() => {
+    const restoredQuery = consumeBrowserFindQuery(browserPageId)
+    if (restoredQuery) {
+      setQuery(restoredQuery)
+    }
+    return () => saveBrowserFindQuery(browserPageId, queryRef.current)
+  }, [browserPageId])
+
+  useEffect(() => {
+    queryRef.current = query
+  }, [query])
+
   const safeFindInPage = useCallback(
     (text: string, opts?: { forward?: boolean; findNext?: boolean }): void => {
       const webview = webviewRef.current
       if (!webview || !text) {
         return
       }
+      void resetBrowserPinchZoom(webview)
       try {
         const requestId = webview.findInPage(text, opts)
         activeFindRef.current = { query: text, guestGeneration, webview, requestId }

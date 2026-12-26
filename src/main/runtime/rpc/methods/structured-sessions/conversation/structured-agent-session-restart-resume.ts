@@ -15,8 +15,6 @@ import {
   RestartResumeParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { ContinueInterruptedParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { structuredAgentsReadBy } from '../structured-agent-session-policy'
 import { restartRowsFor } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
 import {
@@ -34,7 +32,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     handler: async (_params, ctx) => {
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredHost(ctx)
-      const audience = structuredAgentsReadBy(ctx, host.knownAgentIds())
+      const audience = structuredAgentsReadBy(ctx, host.reads.knownAgentIds())
       return {
         sessions: await listRestartOffers(ctx.runtime, host, audience),
         // Acted-on offers whose agent did not carry on. Optional on the wire; older clients ignore it.
@@ -52,7 +50,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredHost(ctx)
       // Offers this client was never shown stay for a client that can show them.
-      const audience = structuredAgentsReadBy(ctx, host.knownAgentIds())
+      const audience = structuredAgentsReadBy(ctx, host.reads.knownAgentIds())
       const dismissed = await dismissRestartOffers(ctx.runtime, host, params.sessionIds, audience)
       if (params.sessionIds === undefined) {
         // Dismissal already removed everything this client sees; another read adds only a post-success failure point.
@@ -79,7 +77,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
         host,
         params.sessionIds,
         structuredCallerFor(ctx).callerKey,
-        structuredAgentsReadBy(ctx, host.knownAgentIds())
+        structuredAgentsReadBy(ctx, host.reads.knownAgentIds())
       )
     }
   }),
@@ -102,7 +100,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
         await ensureStructuredHostInstalled(ctx)
         const host = requireStructuredHost(ctx)
         return {
-          sessions: restartRowsFor(taken, structuredAgentsReadBy(ctx, host.knownAgentIds()))
+          sessions: restartRowsFor(taken, structuredAgentsReadBy(ctx, host.reads.knownAgentIds()))
         }
       }
       const { continued, answer } = await launch.done
@@ -118,7 +116,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       // Shaped as restartContinue's answer, so a window closes its run of these chats the same way.
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredHost(ctx)
-      const audience = structuredAgentsReadBy(ctx, host.knownAgentIds())
+      const audience = structuredAgentsReadBy(ctx, host.reads.knownAgentIds())
       return {
         continuedSessionIds: [...continued],
         continued: answer.continued,

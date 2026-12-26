@@ -1,4 +1,4 @@
-// Layout-owner windows draw main’s locally owned, held workspaces; paired servers remain mirror-owned. Local tab changes stay drawn until main answers (layout-owner-drawn-tab-holds). Records frames apply binding/title deltas directly and rebuild other changed workspaces from store. Startup/reopen/new/whole workspaces use full save/Loader builds (E2a/E2b).
+// Layout-owner windows draw main’s locally owned, held workspaces; paired servers remain mirror-owned. Local tab changes stay drawn until main answers (layout-owner-drawn-tab-holds). Records frames apply binding/title deltas directly and rebuild other changed workspaces from store. Startup/reopen/new/whole workspaces use full save/Loader builds.
 
 import {
   showFramePatch,
@@ -6,6 +6,7 @@ import {
   type FramePatchSelectionsTaken
 } from '@/store/slices/tabs/moved-tab-selection'
 import { useAppStore } from '@/store/index'
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { createFrameClosedTerminalTabs } from '@/store/workspace-layout/frames/frame-closed-terminal-tabs'
@@ -17,7 +18,8 @@ import {
 } from './workspace-layout-frame-drawn-workspaces'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { framePaneTreesPatch } from './workspace-layout-frame-pane-trees'
-import { reconcileMountedPaneTreesAfterFlush } from './mounted-pane-tree-reconcilers'
+import { reconcileFramePanes } from './mounted-pane-tree-reconcilers'
+import { recoverLatePaneDrafts } from './frame-moved-terminal-panes'
 import { framePaneFactsShown, framePaneStartsPatch } from './workspace-layout-frame-pane-starts'
 import {
   applyFlushWithHeldDragEnds,
@@ -48,11 +50,8 @@ import {
 } from '../testing/workspace-layout-frame-apply-observer'
 import { liveTitlesAcrossFlush } from '../testing/frame-apply-live-titles'
 import { createRendererLayoutCacheOracle } from '../testing/renderer-open-files-oracle-harness'
-import { createRemovedWorkspaces } from './workspace-layout-frame-removed'
-import {
-  provideLayoutFrameTerminalPanes,
-  type LayoutFrameTerminalQueries
-} from './layout-frame-terminal-panes'
+import { keepMissingTexts, createRemovedWorkspaces } from './workspace-layout-frame-removed'
+import * as terminalFrames from './layout-frame-terminal-panes'
 import { onTabPaneTreeRedraw } from '../intents/layout-owner-pane-tree-holds'
 import { onDrawnTabsRedraw } from '../intents/layout-owner-drawn-tab-holds'
 import { shownLiveTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
@@ -69,7 +68,7 @@ type FrameSyncStore = {
   subscribe: (listener: (state: AppState) => void) => () => void
 }
 
-export type WorkspaceLayoutFrameSync = LayoutFrameTerminalQueries & {
+export type WorkspaceLayoutFrameSync = terminalFrames.LayoutFrameTerminalQueries & {
   /** Shows every workspace the frames own once the snapshot is in, then keeps them current. */
   start: () => void
   close: () => void
@@ -94,9 +93,8 @@ export function openWorkspaceLayoutFrameSync(
   const shown = new Set<string>()
   /** Workspaces present in `cache` that are not yet in `shown`, avoiding full-cache scans per flush. */
   const unshown = new Set<string>()
-  const isLocalSource = source.target.kind === 'local' && !source.subscribeParams?.environmentId
-  /** Shown workspaces main removed, and tabs it closed, since the last flush. */
-  const removed = createRemovedWorkspaces(isLocalSource ? cacheStore : null)
+  /** Shown workspaces main removed since the last flush. */
+  const removed = createRemovedWorkspaces()
   /** Workspace key → what its records frames changed since the last flush. */
   const pending = new Map<string, PendingWorkspaceChanges>()
   let started = false
@@ -104,7 +102,8 @@ export function openWorkspaceLayoutFrameSync(
   let snapshotReceived = false
   let flushQueued = false
   let streamOpen = true
-  const closedTabs = isLocalSource ? createFrameClosedTerminalTabs(cacheStore) : null
+  const isLocalSource = source.target.kind === 'local' && !source.subscribeParams?.environmentId
+  const closedTabs = isLocalSource ? createFrameClosedTerminalTabs() : null
   const localRetirements = isLocalSource ? createLocalPaneRetirementTracker() : null
   // Workspaces needing pane trees after a build or skipped held-tab update.
   let paneTreeKeys = new Set<string>()
@@ -112,7 +111,7 @@ export function openWorkspaceLayoutFrameSync(
 
   let selectionsTaken: FramePatchSelectionsTaken[] = []
   const show = (patch: LayoutFrameBuildPatch, keys: readonly string[], before: AppState): void => {
-    const closes = closedTabs?.take(before)
+    const closes = closedTabs?.take(before, cacheStore.current)
     selectionsTaken.push(showFramePatch(store, { ...patch, ...closes }, keys, before))
   }
   const resetDrawn = (clear = localRetirements?.reset): void => {
@@ -131,7 +130,7 @@ export function openWorkspaceLayoutFrameSync(
       return
     }
     const cache = cacheStore.current
-    const state = store.getState()
+    const state = keepMissingTexts(store, pending.keys(), cache)
     const drawn = source.draws(state)
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds = layoutFrameSourceHolds(source, rowFieldsTaken)
@@ -169,7 +168,7 @@ export function openWorkspaceLayoutFrameSync(
     // Pane trees fold into the same store write when the stream is open.
     const trees = streamOpen
       ? framePaneTreesPatch(
-          hasPatchKeys(patch) ? { ...base, ...patch } : base,
+          hasPatchKeys(patch) ? createDraftOverlay(base, patch) : base,
           cache,
           paneTreeKeys,
           drawn
@@ -181,7 +180,7 @@ export function openWorkspaceLayoutFrameSync(
       show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
     })
     source.onFlushed?.(builtKeys)
-    const layoutsAfterFlush = store.getState().terminalLayoutsByTabId
+    const after = store.getState()
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
@@ -212,8 +211,7 @@ export function openWorkspaceLayoutFrameSync(
       })
     }
     followHeldTabs()
-    reconcileMountedPaneTreesAfterFlush(base.terminalLayoutsByTabId, layoutsAfterFlush)
-    removed.retireClosedTabs(store, state)
+    reconcileFramePanes(base, after, cache, changed, streamOpen)
   }
 
   const scheduleFlush = (): void => {
@@ -238,7 +236,7 @@ export function openWorkspaceLayoutFrameSync(
   const receive = (frame: WorkspaceLayoutChangeFrame): void => {
     const previous = cacheStore.apply(frame)
     const after = cacheStore.current
-    closedTabs?.noteFrame(frame, previous)
+    closedTabs?.noteFrame(frame, previous, after)
     localRetirements?.noteFrame(frame)
     cacheOracle?.verify(after, frame)
     removed.noteFrame(previous, after, shown)
@@ -280,6 +278,8 @@ export function openWorkspaceLayoutFrameSync(
     () => streamOpen && scheduleFlush()
   )
 
+  const liveStore = () => live && streamOpen && store.getState()
+  const stopDraftRecovery = recoverLatePaneDrafts(cacheStore, shown, liveStore)
   let stopWorkspaceReader = (): void => {}
   return {
     start: () => {
@@ -309,6 +309,7 @@ export function openWorkspaceLayoutFrameSync(
       live = false
       localRetirements?.reset()
       stopWorkspaceReader()
+      stopDraftRecovery()
       stopHeldWorkspacesListener()
       stopHeldTabsListener()
       stopReleaseListener()
@@ -335,7 +336,7 @@ export function showStartupLayoutFrames(): void {
   // Kept for the document's life: a local stream ends only with main, and a re-run boot reuses it.
   if (!startupFrames) {
     startupFrames = openWorkspaceLayoutFrameSync(useAppStore)
-    provideLayoutFrameTerminalPanes(startupFrames)
+    terminalFrames.provideLayoutFrameTerminalPanes(startupFrames)
   }
   startupFrames.start()
 }

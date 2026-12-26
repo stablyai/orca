@@ -1,11 +1,8 @@
 import { open } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import {
-  SLACK_CARD_LIMITS,
-  validateSlackCard,
-  type SlackCard
-} from '../../shared/connector-slack-card'
+import { SLACK_CARD_LIMITS, validateSlackCard, type SlackCard } from '#shared/connector-slack-card'
+import { errorMessage } from '#shared/errors/error-message'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
@@ -45,7 +42,7 @@ function lineAndColumnAt(text: string, offset: number): { line: number; column: 
 }
 
 function describeJsonParseError(raw: string, error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const lineColMatch = /line\s+(\d+)\s+column\s+(\d+)/i.exec(message)
   if (lineColMatch) {
     return `card: invalid JSON at line ${lineColMatch[1]}, column ${lineColMatch[2]} (${message})`

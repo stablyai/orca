@@ -107,6 +107,7 @@ const BRACKET_LINE_SWALLOWED_REGEX = /\[\d+$/
 const BRACKET_LINE_SUFFIX_REGEX = /\[(\d+), (\d+)\]:/y
 
 // .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`,
+// irb `a.rb @ line 12 :`,
 // JSHint `a.js: line 12, col 5`; Maven's javac prints `Foo.java:[12,5]`, SpotBugs `Foo.java:[lines 12-14]`
 // and kotlinc `A.kt: (12, 5)` (as VS Code reads); webpack `ERROR in ./a.js 12:5-9` and Rollup `src/a.js (12:5)`
 // count the column from 0, so webpack's is skipped and Rollup's is shifted. Groovy prints `script.groovy: 5: message`,
@@ -115,7 +116,7 @@ const BRACKET_LINE_SUFFIX_REGEX = /\[(\d+), (\d+)\]:/y
 // `path: Cannot parse: 12:5` ending the line, and blackd `cannot parse: 12:5`, all with a 0-based column; 26.10 and
 // later print `path:12:5`, which the path scanner already reads.
 const TOOL_LINE_SUFFIX_REGEX =
-  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(?:lines? )?(\d+)(?:,(\d+)|-\d+)?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):| Line: (\d+) Column: (\d+)(?!\w)|: [Cc]annot parse(?: for target version Python \d+\.\d+)?: (\d+):(\d+)(?=:|$)/my
+  /(?:: ?| on | @ | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(?:lines? )?(\d+)(?:,(\d+)|-\d+)?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):| Line: (\d+) Column: (\d+)(?!\w)|: [Cc]annot parse(?: for target version Python \d+\.\d+)?: (\d+):(\d+)(?=:|$)/my
 const LINE_WORD = ':line'
 
 function withToolLineSuffix(
@@ -162,11 +163,12 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 // `path(l)func()`. The path scanner may keep `(line`, `(line-line` or pdb's `(line)func(` or `(line)func()-`, so
 // read from the paren and require the anchor these tools print.
 // Cadence Xcelium prints `(path,l|c):`.
-// Catch2 built with MSVC prints `path(l)` alone above each failing test, and Qt Test on Linux and macOS prints
-// `Loc: [path(l)]`; a line ending anchors them only after an extension, as `Photos(3)` can be a folder.
+// Catch2 built with MSVC prints `path(l)` alone above each failing test, Qt Test on Linux and macOS prints
+// `Loc: [path(l)]`, and ts-loader ends `[tsl] ERROR in path(l,c)` there; a line ending anchors them only after an
+// extension, as `Photos(3)` can be a folder.
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?(?:\)[A-Za-z_]\w*\((?:\)-?)?)?$/
 const PAREN_LINE_SUFFIX_REGEX =
-  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\))|(?<=\.[A-Za-z][\w+]*\(\d+\))(?=\]?\s*$))|,(\d+)\|(\d+)\):/my
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\))|(?<=\.[A-Za-z][\w+]*\(\d+(?:, ?\d+)?\))(?=\]?\s*$))|,(\d+)\|(\d+)\):/my
 
 // Windows Script Host (`cscript`) prints `path(line, column) Source: message`, where the source is any text a script or
 // component sets (`Microsoft VBScript runtime error`, `(null)`), so the script extension anchors it.

@@ -11,7 +11,7 @@ export const SESSION_TAB_OPEN_FILE_METHOD = defineLayoutWriteMethod({
   params: OpenFileTab,
   handler: async (params, context) => {
     const tabTarget = await resolveSessionTabTarget(params, context)
-    return context.runtime.openTabListFile(
+    return context.runtime.tabListFiles.open(
       params.worktree,
       {
         relativePath: params.relativePath,

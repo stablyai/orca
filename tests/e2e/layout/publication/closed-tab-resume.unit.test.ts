@@ -83,7 +83,7 @@ it('delivers a close for an already removed tab without reconnecting the window'
   expect(state().closedTerminalTabTombstonesByTabId[TAB_ID]?.reason).toBe('user')
   expect(state().sleepingAgentSessionsByPaneKey[paneKey]).toBeUndefined()
   working(now)
-  expect(state().sleepingAgentSessionsByPaneKey[paneKey]).toBeUndefined()
+  expect(state().sleepingAgentSessionsByPaneKey[paneKey]?.state).toBe('working')
   resumeSleepingAgentSessionsForWorktree(WORKTREE_ID, { suppressNavigation: true })
   await layoutApplyTestTransport.settle()
   expect(layoutApplyTestTransport.sentOfType('createTerminalTab')).toEqual([])

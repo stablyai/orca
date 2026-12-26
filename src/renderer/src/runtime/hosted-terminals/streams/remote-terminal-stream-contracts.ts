@@ -20,6 +20,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
       terminalOwner?: 'shell'
       /** The host's tracked title when this image was taken; absent from older hosts. */
       lastTitle?: string
+      /** The program follows light/dark switches (mode 2031); absent means unknown. */
+      mode2031Subscribed?: boolean
       /** Grid the host serialized this image at. Absent from hosts that omit
        *  it, which must read as unknown so replay keeps the pane's own grid. */
       cols?: number
@@ -31,12 +33,14 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
   onSubscribed?: () => void
   /** The host installed the stream and named its capabilities; its initial snapshot is still on the way. */
   onSubscribeAcknowledged?: (result?: TerminalAttachmentLaunchResult) => void
+  onPreviewPhoneFitCapability?: () => void
   onOutputPauseCapability?: () => void
   /** The host discarded output while this stream was paused (negotiated streams only). */
   onPausedOutputDropped?: () => void
   /** A complete, authoritative pushed snapshot replaced missing output. */
   onOutputGapRecovered?: () => void
-  onEnd?: (verdict: TerminalStreamEndVerdict) => void
+  /** `onChannel`: ended on a binary channel, so by a host whose `exited` is a recorded exit. */
+  onEnd?: (verdict: TerminalStreamEndVerdict, onChannel: boolean) => void
   onError?: (message: string) => void
   onFitOverrideChanged?: (event: {
     mode: 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit'
@@ -54,6 +58,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
 
 export type RemoteTerminalTransportCloseEvent = {
   recoverable: boolean
+  /** Why it is permanent, for a stream refused before it subscribed (`onError` tells the others). */
+  refusal?: string
   retryWithBackoff?: boolean
   /** This stream stopped answering while the shared connection may be healthy. */
   stalled?: true

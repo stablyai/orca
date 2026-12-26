@@ -1,4 +1,4 @@
-import type { PublishedClosedTab, PublishedTab } from './workspace-layout-published'
+import type { LayoutClosedTab } from '../workspace-layout-model'
 import { diffRecordMaps } from './record-map-diff'
 import type {
   PublishedWorkspaceFields,
@@ -9,34 +9,12 @@ export type ClosedTerminalTabChanges = NonNullable<
   WorkspaceLayoutRecordChanges['closedTerminalTabs']
 >
 
-export function markLiveClosedTerminalTabs(
-  tabs: readonly PublishedTab[],
-  records: Record<string, PublishedClosedTab> | undefined
-): Record<string, PublishedClosedTab> | undefined {
-  if (!records) {
-    return undefined
-  }
-  let marked = records
-  for (const { entityId } of tabs) {
-    const close = Object.hasOwn(records, entityId) ? records[entityId] : undefined
-    if (close && !close.liveInLayout) {
-      if (marked === records) {
-        marked = { ...records }
-      }
-      marked[entityId] = { ...close, liveInLayout: true }
-    }
-  }
-  return marked
-}
-
-const sameClose = (left: PublishedClosedTab, right: PublishedClosedTab): boolean =>
-  left.closedAt === right.closedAt &&
-  left.reason === right.reason &&
-  left.liveInLayout === right.liveInLayout
+const sameClose = (left: LayoutClosedTab, right: LayoutClosedTab): boolean =>
+  left.closedAt === right.closedAt && left.reason === right.reason
 
 export function diffClosedTerminalTabs(
-  before: Record<string, PublishedClosedTab> | undefined,
-  after: Record<string, PublishedClosedTab> | undefined
+  before: Record<string, LayoutClosedTab> | undefined,
+  after: Record<string, LayoutClosedTab> | undefined
 ): ClosedTerminalTabChanges | undefined {
   return diffRecordMaps(before, after, sameClose, (tabId, record) => ({ tabId, ...record }))
 }
@@ -47,7 +25,7 @@ export function applyWorkspaceFieldsWithCloses(
 ): PublishedWorkspaceFields {
   const workspace = change.workspace ?? before
   if (!change.closedTerminalTabs) {
-    return change.workspace && !change.workspace.closedTerminalTabs && before.closedTerminalTabs
+    return change.workspace && before.closedTerminalTabs
       ? { ...workspace, closedTerminalTabs: before.closedTerminalTabs }
       : workspace
   }

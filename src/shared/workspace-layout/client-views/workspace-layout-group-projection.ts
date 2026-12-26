@@ -1,5 +1,4 @@
 import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
-import { markLiveClosedTerminalTabs } from '../published-layout/workspace-layout-closed-tabs'
 import type { PublishedWorkspaceLayout } from '../published-layout/workspace-layout-published'
 import { TAB_CONTENT_TRAITS } from '../tab-groups/tab-types'
 import { visibleGroupTree } from './workspace-layout-client-visibility'
@@ -16,7 +15,7 @@ function pickKeys<V>(
 }
 
 /** A window's part of a workspace: these groups, their tabs, those tabs' editor files and browser tabs, and
- * the group tree collapsed around them. Every close stays, marked live while main lays its tab out again. */
+ * the group tree collapsed around them. */
 export function projectLayoutGroups(
   layout: PublishedWorkspaceLayout,
   visibleGroupIds: ReadonlySet<string>
@@ -24,9 +23,6 @@ export function projectLayoutGroups(
   const groups = layout.groups.filter((group) => visibleGroupIds.has(group.id))
   const tabIds = new Set(groups.flatMap((group) => group.tabIds))
   const tabs = layout.tabs.filter((tab) => tabIds.has(tab.id))
-  // A tab reopened under its closed id, maybe in a group this window does not draw, is not closed;
-  // its close keeps its time, so the tab's later exit is no new close.
-  const closedTerminalTabs = markLiveClosedTerminalTabs(layout.tabs, layout.closedTerminalTabs)
   const files = new Set(
     tabs.flatMap((tab) => {
       const file =
@@ -44,7 +40,6 @@ export function projectLayoutGroups(
   const browserPagesByWorkspace = pickKeys(layout.browserPagesByWorkspace, browserIds)
   const groupLayout = visibleGroupTree(layout.groupLayout, new Set(groups.map((group) => group.id)))
   const {
-    closedTerminalTabs: _closedTerminalTabs,
     groupLayout: _groupLayout,
     editorDrafts: _editorDrafts,
     browserTabStates: _browserTabStates,
@@ -53,8 +48,6 @@ export function projectLayoutGroups(
   } = layout
   return {
     ...rest,
-    ...(closedTerminalTabs ? { closedTerminalTabs } : {}),
-    ...(groups.length < layout.groups.length ? { hasHiddenGroups: true as const } : {}),
     groups,
     ...(groupLayout ? { groupLayout } : {}),
     tabs,

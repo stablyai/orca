@@ -3,12 +3,12 @@
 // the connector's own page in Settings › Connectors.
 import { useMemo } from 'react'
 import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
-import { botConnectorTitleLine } from '../../../../src/shared/bots/bot-connector-titles'
+import { botConnectorTitleLine } from '../../../../src/shared/bots/connectors/bot-connector-titles'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import {
   phoneConnectorEntries,
   type PhoneConnectorEntry,
@@ -109,7 +109,7 @@ export function usePhoneConnectorNeeds({
     hostKey,
     bot.id,
     again,
-    shown && botSlackApps(bot).length > 0
+    shown && (botSlackApps(bot).length > 0 || bot.slackPending !== undefined)
   )
   const linear = usePhoneLinearAccount(
     client,

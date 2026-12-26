@@ -9,9 +9,19 @@ import { useReachableServerClients } from '../../worktree/execution-hosts/use-re
 import { useServerRepos } from '../../worktree/repositories/use-server-repos'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { routeTaskRepoCalls } from './task-repo-host-routing'
+import { aliasTwinRepos } from './twin-repo-ids'
 import type { HostRepoListResource } from './use-host-repo-list'
 
 const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
+
+/** Aliased against these desktop repos, which can be newer than the rendered ones. */
+function withServerRepos(
+  desktopRepos: readonly RepoSummary[],
+  serverRepos: readonly RepoSummary[]
+): RepoSummary[] {
+  const desktopIds = desktopRepos.map((repo) => repo.id)
+  return [...desktopRepos, ...aliasTwinRepos(desktopIds, serverRepos)]
+}
 
 export function useTaskHostRepos(args: {
   hostId: string | undefined
@@ -28,7 +38,20 @@ export function useTaskHostRepos(args: {
     connState === 'connected',
     serverListGeneration
   )
-  const serverRepoList = useMemo(() => [...reposByHost.values()].flat(), [reposByHost])
+  const desktopRepos = desktopRepoList.state.repos
+  const listedServerRepos = useMemo(() => [...reposByHost.values()].flat(), [reposByHost])
+  // Keyed by the ids, not the desktop array: the task lists reload whenever serverRepoList changes identity.
+  const desktopTwinIds = useMemo(() => {
+    const desktopIds = new Set(desktopRepos.map((repo) => repo.id))
+    return listedServerRepos
+      .filter((repo) => desktopIds.has(repo.id))
+      .map((repo) => repo.id)
+      .join('\n')
+  }, [desktopRepos, listedServerRepos])
+  const serverRepoList = useMemo(
+    () => aliasTwinRepos(desktopTwinIds.split('\n'), listedServerRepos),
+    [desktopTwinIds, listedServerRepos]
+  )
   const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
   const repoHostLabels = useMemo<HostContextLabelSources | null>(
     () =>
@@ -40,17 +63,16 @@ export function useTaskHostRepos(args: {
           },
     [desktopPlatform, serverRepoList, servers]
   )
-  const desktopRepos = desktopRepoList.state.repos
   const repos = useMemo(
     () => (serverRepoList.length === 0 ? desktopRepos : [...desktopRepos, ...serverRepoList]),
     [desktopRepos, serverRepoList]
   )
 
   // A call can follow list arrival before React commits state; expose the latest list through a ref.
-  const serverReposRef = useRef(serverRepoList)
+  const serverReposRef = useRef(listedServerRepos)
   useLayoutEffect(() => {
-    serverReposRef.current = serverRepoList
-  }, [serverRepoList])
+    serverReposRef.current = listedServerRepos
+  }, [listedServerRepos])
   const { current: currentDesktopRepos, ensureLoaded, reload } = desktopRepoList
   const client = useMemo(
     () =>
@@ -63,12 +85,12 @@ export function useTaskHostRepos(args: {
   )
 
   const repoListEnsureLoaded = useCallback(
-    async (): Promise<RepoSummary[]> => [...(await ensureLoaded()), ...serverReposRef.current],
+    async () => withServerRepos(await ensureLoaded(), serverReposRef.current),
     [ensureLoaded]
   )
-  const repoListReload = useCallback(async (): Promise<RepoSummary[]> => {
+  const repoListReload = useCallback(async () => {
     setServerListGeneration((generation) => generation + 1)
-    return [...(await reload()), ...serverReposRef.current]
+    return withServerRepos(await reload(), serverReposRef.current)
   }, [reload])
 
   return {

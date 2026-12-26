@@ -91,6 +91,7 @@ export type PublishedTab = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
   terminal?: PublishedTerminal
   /** What a non-plain editor tab shows, so a window lacking its open file can rebuild it. */
@@ -113,16 +114,11 @@ export type PublishedEditorFile = Pick<
 /** `createdAt` is optional on the wire: a host from before it was published omits it. */
 export type PublishedBrowserTab = Omit<LayoutBrowserTab, 'createdAt'> & { createdAt?: number }
 
-/** `liveInLayout`: main lays the tab out again under its closed id, maybe in a group this window does not draw. */
-export type PublishedClosedTab = LayoutClosedTab & { liveInLayout?: true }
-
 /** Addressed by its workspace key alone; which partition owns it stays the host's routing. */
 export type PublishedWorkspaceLayout = {
   worktreeId: string
   /** Desktop windows use main's close records to distinguish a closed tab from a missing one. */
-  closedTerminalTabs?: Record<string, PublishedClosedTab>
-  /** A window's share of some groups: main lays out others, whose tabs this window never sees. */
-  hasHiddenGroups?: true
+  closedTerminalTabs?: Record<string, LayoutClosedTab>
   /** In canonical tab order. */
   groups: { id: string; tabIds: string[] }[]
   groupLayout?: TabGroupLayoutNode
@@ -132,6 +128,8 @@ export type PublishedWorkspaceLayout = {
   /** Unsaved drafts (`editorFileKey` → `EditorDraft`) for writable open files; omitted when clean. */
   editorDrafts?: Record<string, EditorDraft>
   browserTabs: PublishedBrowserTab[]
+  /** Set for a window that draws only some groups: the paths of the files whose tabs are in the others. */
+  filesInOtherWindows?: string[]
   /** Desktop-window-only browser tab live state (url, title, activePageId) attached on full layout delivery. */
   browserTabStates?: Record<string, BrowserTabLiveState>
   /** Desktop-window-only persisted browser pages keyed by browserWorkspaceId, attached on full layout delivery. */
@@ -150,6 +148,7 @@ export function publishEditorView(editorView: LayoutEditorView): LayoutEditorVie
         'worktreeId',
         'runtimeEnvironmentId',
         'externalSshTargetId',
+        'sourceControlOwnerHostId',
         'readOnly'
       ])
     }
@@ -192,6 +191,7 @@ function publishTab(
       'isPinned',
       'viewMode',
       'isPreview',
+      'sourceControlOwnerHostId',
       'agentSessionAgent'
     ])
   }

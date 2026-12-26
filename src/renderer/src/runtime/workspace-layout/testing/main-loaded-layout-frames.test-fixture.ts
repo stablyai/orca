@@ -30,22 +30,9 @@ export function publishedLayoutsOf(
   return Object.fromEntries(
     Object.entries(model.workspaces).map(([key, workspace]) => [
       key,
-      {
-        ...publishWorkspaceLayout(workspace, model.hostId),
-        ...(workspace.closedTerminalTabs
-          ? { closedTerminalTabs: workspace.closedTerminalTabs }
-          : {})
-      }
+      publishWorkspaceLayout(workspace, model.hostId)
     ])
   )
-}
-
-/** What main publishes for one stored partition, by workspace key. */
-export function mainLoadedLayouts(
-  hostId: ExecutionHostId,
-  session: WorkspaceSessionState
-): Record<string, PublishedWorkspaceLayout> {
-  return publishedLayoutsOf(loadMainLayoutModel(hostId, session))
 }
 
 /** The snapshot frame a stream opens with. */

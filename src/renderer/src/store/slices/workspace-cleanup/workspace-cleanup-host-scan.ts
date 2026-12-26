@@ -82,15 +82,19 @@ export async function scanWorkspaceCleanupHosts(
   state: AppState,
   onProgress?: (progress: WorkspaceCleanupScanProgress) => void
 ): Promise<WorkspaceCleanupScanResult> {
+  const targets =
+    args.worktreeIds && args.worktreeIds.length >= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT
+      ? { ...args, catalogPassId: args.catalogPassId ?? args.scanId }
+      : args
   const controller = new AbortController()
   if (args.scanId) {
     remoteScanControllers.set(args.scanId, controller)
   }
   try {
     const [local, ...remote] = await Promise.all([
-      scanLocalHost(args, controller.signal, onProgress),
+      scanLocalHost(targets, controller.signal, onProgress),
       ...listRemoteCleanupHosts(state).map((host) =>
-        scanRemoteHost(host, args, state, controller.signal)
+        scanRemoteHost(host, targets, state, controller.signal)
       )
     ])
     return {
@@ -175,11 +179,12 @@ async function scanRemoteHost(
         skipGitByHost && batchSkipSet
           ? skipGitByHost.filter((id) => batchSkipSet.has(id))
           : skipGitByHost
-      const result = await callRuntimeRpc<WorkspaceCleanupScanResult>(
+      const result = await callRuntimeRpc(
         { kind: 'environment', environmentId: host.environmentId },
         'workspaceCleanup.scan',
         {
           ...(worktreeIds ? { worktreeIds } : {}),
+          ...(args.catalogPassId ? { catalogPassId: args.catalogPassId } : {}),
           ...(skipGitWorktreeIds !== undefined ? { skipGitWorktreeIds } : {}),
           ...(args.includeAllWorkspaces !== undefined
             ? { includeAllWorkspaces: args.includeAllWorkspaces }

@@ -11,7 +11,6 @@ import {
   publishWorkspaceLayout,
   type PublishedWorkspaceLayout
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { markLiveClosedTerminalTabs } from '../../../../shared/workspace-layout/published-layout/workspace-layout-closed-tabs'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
@@ -29,7 +28,6 @@ export function runtimeLayoutLoadContext(
   store: Pick<RuntimeStore, 'getPtyBindingGeneration' | 'getHeldLayouts'> | null,
   hostId: WorkspaceSessionPartitionId
 ): WorkspaceLayoutLoadContext {
-  // Window-owned builds retain name-based loading without views or generations.
   if (!store) {
     return nameBasedLoadContext()
   }
@@ -48,7 +46,7 @@ export function runtimeLayoutLoadContext(
 export type ProjectedLayout = {
   layout: PublishedWorkspaceLayout
   /** Kept off the public layout; only desktop window streams carry it. */
-  closedTerminalTabs?: PublishedWorkspaceLayout['closedTerminalTabs']
+  closedTerminalTabs?: WorkspaceLayout['closedTerminalTabs']
 }
 
 export type ProjectionStore = Pick<
@@ -66,10 +64,9 @@ export function publishProjectedLayout(
   workspace: WorkspaceLayout,
   hostId: WorkspaceSessionPartitionId
 ): ProjectedLayout {
-  const layout = publishWorkspaceLayout(workspace, hostId)
   return {
-    layout,
-    closedTerminalTabs: markLiveClosedTerminalTabs(layout.tabs, workspace.closedTerminalTabs)
+    layout: publishWorkspaceLayout(workspace, hostId),
+    closedTerminalTabs: workspace.closedTerminalTabs
   }
 }
 
