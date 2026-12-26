@@ -37,34 +37,40 @@ export const COMPOSER_FRAME_LINE = /^[\u2500\u2501-]{8,}\s*$/
 export const COMPOSER_TOP_FRAME_PREFIX = /^[\u2500\u2501-]{8,}/
 // Codex can follow the model with reasoning effort and service tier (`gpt-5.4 high Fast`).
 const CODEX_FOOTER_LINE = /^\s*(?:gpt-\S+|o\d\S*)(?:\s+[\w-]+){0,2}\s+[\u00B7\u2022]\s+\S.*$/i
-// Codex marks a draft scrolled past its top with a dim up arrow (U+2191) right of the prompt row's text.
-const CODEX_SCROLL_INDICATOR_END = /\u2191\s*$/
+// Codex marks rows scrolled out of view with a dim arrow (U+2191, U+2193) right of the first or last row.
+const CODEX_SCROLL_INDICATOR_END = /[\u2191\u2193]\s*$/
 
-function isCodexScrolledPromptRow(context: TerminalCursorContext, index: number): boolean {
-  return (
-    CODEX_SCROLL_INDICATOR_END.test(context.rows[index] ?? '') &&
-    !CODEX_SCROLL_INDICATOR_END.test(context.typedRows[index] ?? '')
-  )
+function endsInCodexScrollIndicator(row = '', typedRow = ''): boolean {
+  return CODEX_SCROLL_INDICATOR_END.test(row) && !CODEX_SCROLL_INDICATOR_END.test(typedRow)
 }
 
 function isCodexPrompt(
   context: TerminalCursorContext,
   index: number,
   footerIndex: number,
-  closedByFrame: boolean,
+  belowIndex: number,
   typedOnly: boolean
 ): boolean {
   if (context.cursorHidden || context.promptGlyphBoldRows[index] !== true) {
     return false
   }
+  const [lastRow, lastTypedRow] =
+    belowIndex > 0
+      ? [context.rowsBelow[belowIndex - 1], context.typedRowsBelow[belowIndex - 1]]
+      : [context.rows.at(-1), context.typedRows.at(-1)]
+  // A tall draft shows only in part and can displace the footer, so typed reads stay null (#51750).
   if (
-    footerIndex !== -1 ||
-    (closedByFrame && COMPOSER_FRAME_LINE.test(context.rows[index - 1] ?? ''))
+    endsInCodexScrollIndicator(context.rows[index], context.typedRows[index]) ||
+    endsInCodexScrollIndicator(lastRow, lastTypedRow)
   ) {
-    return true
+    return !typedOnly
   }
-  // A tall draft can displace the footer. Only its tail shows, so typed reads stay null (#51750).
-  return !typedOnly && isCodexScrolledPromptRow(context, index)
+  return (
+    footerIndex !== -1 ||
+    (COMPOSER_FRAME_LINE.test(context.rows[index - 1] ?? '') &&
+      // Blank rows here are the draft's own trailing newlines.
+      COMPOSER_FRAME_LINE.test(context.rowsBelow.slice(belowIndex).find((row) => row.trim()) ?? ''))
+  )
 }
 
 function composerContinuationRows(
@@ -219,7 +225,7 @@ function detectTerminalComposer(
         ) {
           return null
         }
-      } else if (!isCodexPrompt(context, index, codexFooterIndex, closedByFrame, typedOnly)) {
+      } else if (!isCodexPrompt(context, index, codexFooterIndex, frameIndex, typedOnly)) {
         return null
       }
       const lines: { text: string; wrapped: boolean }[] =

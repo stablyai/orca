@@ -126,6 +126,16 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
       `${CODEX_RULE}\r\n${CODEX_PROMPT}retain it\x1b7\r\n${CODEX_RULE}\r\n  100% context left\x1b8`
     ],
     [
+      'codex-ruled-newline',
+      'codex',
+      `${CODEX_RULE}\r\n${CODEX_PROMPT}retain it\x1b7\r\n\r\n${CODEX_RULE}\r\n  100% context left\x1b8`
+    ],
+    [
+      'codex-ruled-tall',
+      'codex',
+      `${CODEX_RULE}\r\n${CODEX_PROMPT}first line\x1b7\r\n  second line\x1b[100G\x1b[2m↓\x1b[0m\r\n${CODEX_RULE}\x1b8`
+    ],
+    [
       'codex-shell',
       'codex',
       '\x1b[1m!\x1b[0m ls -la\x1b7\r\n\r\n  gpt-5.4 default · ~\r\n  Shell mode\x1b8'
@@ -140,11 +150,15 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     'claude-draft',
     'codex-wrapped',
     'codex-ruled',
+    'codex-ruled-newline',
+    'codex-ruled-tall',
     'codex-shell',
     'codex-tall-draft',
     'agy-draft'
   ])
   expect(panes.parts.screens.readCaughtUpComposerTypedText('codex-shell')).toBe('!ls -la')
+  // Part of a scrolled draft must not pass for the whole.
+  expect(panes.parts.screens.readCaughtUpComposerTypedText('codex-ruled-tall')).toBeNull()
 })
 
 it('keeps text typed while a terminal waits for the host to restart it, unless a person chose to', async () => {
