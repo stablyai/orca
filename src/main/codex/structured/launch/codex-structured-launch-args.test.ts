@@ -7,6 +7,17 @@ describe('codexStructuredLaunchArgs', () => {
     expect(codexStructuredLaunchArgs(['--full-auto', '--yolo', '--search'])).toEqual(['--search'])
   })
 
+  it('drops terminal-only --cloud and --env options so native chat opens', () => {
+    expect(codexStructuredLaunchArgs(['--cloud', '-m', 'gpt-5'])).toEqual(['-m', 'gpt-5'])
+    expect(codexStructuredLaunchArgs(['--cloud', '--env', 'env-123', '--search'])).toEqual([
+      '--search'
+    ])
+    expect(codexStructuredLaunchArgs(['--env=env-123', '--cloud', '-m', 'o3'])).toEqual([
+      '-m',
+      'o3'
+    ])
+  })
+
   it('drops a permission override in every spelling Codex accepts for -c/--config', () => {
     expect(
       codexStructuredLaunchArgs([
@@ -22,15 +33,22 @@ describe('codexStructuredLaunchArgs', () => {
     ).toEqual(['-c=model="o3"'])
   })
 
-  it('refuses a --remote with no address rather than swallowing the next option', () => {
+  it('refuses a --remote or --env with no value rather than swallowing the next option', () => {
     for (const tokens of [
       ['--remote', '--search'],
       ['--remote'],
-      ['--remote-auth-token-env', '-m', 'o3']
+      ['--remote-auth-token-env', '-m', 'o3'],
+      ['--env', '--search'],
+      ['--env'],
+      ['--env', '-m', 'o3'],
+      ['--env=']
     ]) {
       expect(() => codexStructuredLaunchArgs(tokens)).toThrow(
         expect.objectContaining({
-          argumentProblem: expect.objectContaining({ option: tokens[0], problem: 'missingValue' })
+          argumentProblem: expect.objectContaining({
+            option: tokens[0].split('=', 1)[0],
+            problem: 'missingValue'
+          })
         })
       )
     }

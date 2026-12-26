@@ -29,7 +29,9 @@ const DROPPED_VALUE_OPTIONS = new Set([
   '--image',
   // Terminal-only: a chat runs its own app-server over stdio.
   '--remote',
-  '--remote-auth-token-env'
+  '--remote-auth-token-env',
+  // Cloud sessions only run in interactive, agents, resume, and exec launches, not app-server.
+  '--env'
 ])
 
 const DROPPED_SWITCHES = new Set([
@@ -41,6 +43,7 @@ const DROPPED_SWITCHES = new Set([
   '--dangerously-bypass-hook-trust',
   '--worktree',
   '--strict-config',
+  '--cloud',
   '--help',
   '-h',
   '--version',
