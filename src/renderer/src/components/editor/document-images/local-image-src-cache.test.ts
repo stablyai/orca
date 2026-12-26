@@ -6,7 +6,8 @@ import type { FsChangeEvent } from '../../../../../shared/file-watch/filesystem-
 import {
   blobUrlCache,
   cacheLocalImageBlob,
-  resetLocalImageCacheState
+  resetLocalImageCacheState,
+  subscribeToLocalImageCacheKey
 } from './local-image-src-cache'
 import { getLocalImageCacheKey } from './local-image-src-path'
 import { readLocalImagePreview } from './local-image-src-reader'
@@ -27,7 +28,7 @@ function changeFiles(worktreePath: string, events: FsChangeEvent[]): void {
   )
 }
 
-it('never caches bytes read before the file changed, and leaves other reads running', async () => {
+it('reads a changed image once more after its running read, and leaves other reads running', async () => {
   const finishReads: (() => void)[] = []
   vi.mocked(readLocalImagePreview).mockImplementation(
     () =>
@@ -35,22 +36,33 @@ it('never caches bytes read before the file changed, and leaves other reads runn
         finishReads.push(() => resolve({ content: 'AAAA', isBinary: true, mimeType: 'image/png' }))
       })
   )
-  const staleRead = loadLocalImageAbsolutePath('/worktree/fig.png')
+  const key = getLocalImageCacheKey('/worktree/fig.png')
+  const firstRead = loadLocalImageAbsolutePath('/worktree/fig.png')
   const otherRead = loadLocalImageAbsolutePath('/worktree/other.png')
+  subscribeToLocalImageCacheKey(key, () => void loadLocalImageAbsolutePath('/worktree/fig.png'))
 
-  changeFiles('/worktree', [
-    { kind: 'update', absolutePath: '/worktree/fig.png' },
-    { kind: 'update', absolutePath: '/worktree/unused.png' }
-  ])
-  const freshRead = loadLocalImageAbsolutePath('/worktree/fig.png')
-  for (const finish of finishReads) {
-    finish()
+  for (let change = 0; change < 3; change += 1) {
+    changeFiles('/worktree', [
+      { kind: 'update', absolutePath: '/worktree/fig.png' },
+      { kind: 'update', absolutePath: '/worktree/unused.png' }
+    ])
   }
+  expect(readLocalImagePreview).toHaveBeenCalledTimes(2)
 
-  expect(await staleRead).toBeNull()
+  finishReads[0]()
+  const firstUrl = await firstRead
+  expect(blobUrlCache.get(key)).toBe(firstUrl)
+  expect(readLocalImagePreview).toHaveBeenCalledTimes(3)
+
+  const lastRead = loadLocalImageAbsolutePath('/worktree/fig.png')
+  finishReads[1]()
+  finishReads[2]()
+  const lastUrl = await lastRead
+  expect(lastUrl).toMatch(/^blob:/)
+  expect(lastUrl).not.toBe(firstUrl)
+  expect(blobUrlCache.get(key)).toBe(lastUrl)
   expect(await otherRead).toMatch(/^blob:/)
-  expect(await freshRead).toBe(blobUrlCache.get(getLocalImageCacheKey('/worktree/fig.png')))
-  expect(await freshRead).toMatch(/^blob:/)
+  expect(readLocalImagePreview).toHaveBeenCalledTimes(3)
 })
 
 it('matches changed paths without case on Windows and with case elsewhere', () => {

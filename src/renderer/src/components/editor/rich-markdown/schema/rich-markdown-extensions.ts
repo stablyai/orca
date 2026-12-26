@@ -178,7 +178,6 @@ export function createRichMarkdownExtensions({
             releaseImageLease = undefined
             const fp = this.storage.filePath as string
             const runtimeContext = readRichMarkdownImageRuntimeContext(this.storage)
-            const contextVersionAtLoad = getImageContextVersion(this.storage)
             if (src && fp) {
               const access = documentResourceAccess(fp)
               const lease = acquireLocalImageSrcLease(
@@ -187,16 +186,19 @@ export function createRichMarkdownExtensions({
                 undefined,
                 runtimeContext,
                 access,
-                () => loadImage(currentSrc)
+                (cachedSrc) => {
+                  // The new load ignores the read that just ended, so show its picture here.
+                  if (cachedSrc && img.src !== cachedSrc) {
+                    img.src = cachedSrc
+                  }
+                  loadImage(currentSrc)
+                }
               )
               releaseImageLease = lease
               void loadLocalImageSrc(src, fp, undefined, runtimeContext, access).then(
                 (resolved) => {
-                  if (
-                    releaseImageLease !== lease ||
-                    currentSrc !== src ||
-                    currentContextVersion !== contextVersionAtLoad
-                  ) {
+                  // Every reload, including one for a new context, takes a new lease.
+                  if (releaseImageLease !== lease || currentSrc !== src) {
                     return
                   }
                   if (resolved) {

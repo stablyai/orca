@@ -18,6 +18,7 @@ import {
 } from './local-image-blob-revocation'
 import {
   clearLocalImageCacheKeyListeners,
+  hasLocalImageCacheKeyListeners,
   listLocalImageCacheKeysWithListeners,
   notifyLocalImageCacheKeyListeners as notifyKeyListeners,
   notifyLocalImageCacheKeysListeners as notifyKeysListeners,
@@ -46,6 +47,8 @@ const BLOB_URL_CACHE_PINNED_MAX_BYTES = 128 * 1024 * 1024
 export const blobUrlCache = new Map<string, string>()
 const blobUrlCacheBytes = new Map<string, number>()
 export const inFlightBlobUrlLoads = new Map<string, Promise<string | null>>()
+// Files changed since their last read began; a cached URL stays on screen until its reread ends.
+const changedImageKeys = new Set<string>()
 
 let cacheGeneration = 0
 const cacheListeners = new Set<() => void>()
@@ -138,6 +141,29 @@ export function getLocalImageCacheGeneration(): number {
   return cacheGeneration
 }
 
+/** The cached URL, unless its file is due a reread: that read's result must be awaited instead. */
+export function getCurrentLocalImageUrl(key: string): string | undefined {
+  return changedImageKeys.has(key) || inFlightBlobUrlLoads.has(key)
+    ? undefined
+    : blobUrlCache.get(key)
+}
+
+/** Changes from here on need another read. */
+export function beginLocalImageRead(key: string): void {
+  changedImageKeys.delete(key)
+}
+
+/** However often the file changed during this read, it is read once more. */
+export function finishLocalImageRead(key: string, url: string | null): void {
+  inFlightBlobUrlLoads.delete(key)
+  if (changedImageKeys.has(key)) {
+    rereadChangedImages(new Set([key]))
+  } else if (url === null && blobUrlCache.has(key) && !isImmutableLocalImageCacheKey(key)) {
+    evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, [])
+    notifyKeyListeners(key)
+  }
+}
+
 export function touchLocalImageCache(key: string): void {
   clearLocalImageGrace(key)
   const url = blobUrlCache.get(key)
@@ -197,6 +223,11 @@ function dropLocalImages(shouldDrop: (key: string) => boolean): string[] {
       inFlightBlobUrlLoads.delete(key)
     }
   }
+  for (const key of changedImageKeys) {
+    if (shouldDrop(key)) {
+      changedImageKeys.delete(key)
+    }
+  }
   if (staleEntries.length > 0) {
     scheduleBlobUrlRevocation(staleEntries)
   }
@@ -210,6 +241,19 @@ export function invalidateLocalImageCache(): void {
     listener()
   }
   notifyKeysListeners(staleKeys)
+}
+
+/** One read at a time per image: a running read is followed by the next one when it ends. */
+function rereadChangedImages(keys: Set<string>): void {
+  dropLocalImages((key) => keys.has(key) && !hasLocalImageCacheKeyListeners(key))
+  for (const key of keys) {
+    if (hasLocalImageCacheKeyListeners(key)) {
+      changedImageKeys.add(key)
+      if (!inFlightBlobUrlLoads.has(key)) {
+        requestLocalImageRetry(key)
+      }
+    }
+  }
 }
 
 /** Rereads only the matching images: a build writing one image must not wake every other one. */
@@ -230,12 +274,8 @@ function invalidateLocalImagesAt(matchesPath: (normalizedPath: string) => boolea
       }
     }
   }
-  if (staleKeys.size === 0) {
-    return
-  }
-  dropLocalImages((key) => staleKeys.has(key))
-  for (const key of staleKeys) {
-    requestLocalImageRetry(key)
+  if (staleKeys.size > 0) {
+    rereadChangedImages(staleKeys)
   }
 }
 
@@ -248,6 +288,7 @@ export function resetLocalImageCacheState(): void {
   blobUrlCacheBytes.clear()
   clearLocalImageCachePins()
   inFlightBlobUrlLoads.clear()
+  changedImageKeys.clear()
   cacheGeneration = 0
   cacheListeners.clear()
   clearLocalImageCacheKeyListeners()

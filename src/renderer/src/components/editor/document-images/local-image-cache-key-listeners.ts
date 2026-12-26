@@ -8,6 +8,10 @@ export function listLocalImageCacheKeysWithListeners(): Iterable<string> {
   return keyListeners.keys()
 }
 
+export function hasLocalImageCacheKeyListeners(key: string): boolean {
+  return keyListeners.has(key)
+}
+
 export function requestLocalImageRetry(key: string): void {
   const entry = keyListeners.get(key)
   if (entry) {

@@ -171,16 +171,15 @@ async function matchesOriginal(
 export async function findMatchingLocalImageUrl(
   key: string,
   blob: Blob,
-  superseded: () => boolean
+  superseded: () => boolean,
+  cached?: InvalidatedImage & { url: string }
 ): Promise<string | undefined> {
-  const urls = candidates.get(key)
-  if (!urls) {
-    return undefined
-  }
+  const urls = [...(cached ? [cached.url] : []), ...(candidates.get(key) ?? [])]
   for (const url of urls) {
     const hold = heldUrls.get(url)
     // A tile alone can't attest to a successful full decode.
-    const original = hold?.invalidated ?? pendingBlobUrlRevocations.get(url)
+    const original =
+      url === cached?.url ? cached : (hold?.invalidated ?? pendingBlobUrlRevocations.get(url))
     if (!hold?.viewers || original?.key !== key || original.bytes !== blob.size) {
       continue
     }
