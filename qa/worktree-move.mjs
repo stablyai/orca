@@ -31,6 +31,8 @@ const known = (name) => js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/'
     terminals:rows.map(w=>[w.path,(g().tabsByWorktree[w.id]||[]).length]).sort()}`, { name })
 const open = (path) => js(`const n=p=>p.replace(/\\\\/g,'/').toLowerCase();const w=Object.values(g().worktreesByRepo).flat().find(w=>n(w.path)===n(A.path));if(!w)return null;g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(5000);return w.id`, { path })
 const screen = () => js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('\\n')`)
+/** every line the terminal on screen holds, also those scrolled out of view, which screen() misses */
+const allLines = () => js(`const m=window.__paneManagers?.get((g().tabsByWorktree[g().activeWorktreeId]||[])[0]?.id);const b=(m?.getActivePane?.()??m?.getPanes?.()[0])?.terminal?.buffer.active;if(!b)return 'NO BUFFER';const o=[];for(let i=0;i<b.length;i++){const l=b.getLine(i);if(l.isWrapped&&o.length)o[o.length-1]+=l.translateToString(true);else o.push(l.translateToString(true))}return o.join('\\n').trim()`)
 async function enter(text) {
   await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`)
   await q.type(text)
@@ -105,8 +107,8 @@ async function dieAt(name, end) {
 const look = async (name) => ({ state: await known(name), old: both((end) => oldDisk(name, end)), git: both((end) => oldGit(name, end)), records: records(name), refs: refs(name), main: mainFiles(name) })
 /** the terminal of the first worktree still has its text and stands in `sub` */
 async function terminalChecks(title, name, path, linux) {
-  await terminal(path).catch((error) => log(error.message)); const text = String(await screen()); await enter('pwd'); const now = String(await screen()); await q.shot(title.replace(/\W+/g, '-')); log(`${title}: terminal ${J(now.slice(-700))}`)
-  return { 'terminal text kept': (text + now).includes(`MARK-${name}`), 'terminal in its folder': now.replace(/\s+/g, '').includes(`${linux}/sub`) }
+  await terminal(path).catch((error) => log(error.message)); const text = String(await allLines()); await enter('pwd'); const now = String(await screen()); await q.shot(title.replace(/\W+/g, '-')); log(`${title}: terminal ${J(now.slice(-700))}; all lines before ${J(text.slice(-1500), 2000)}`)
+  return { 'terminal text kept': text.includes(`MARK-${name}`), 'terminal in its folder': now.replace(/\s+/g, '').includes(`${linux}/sub`) }
 }
 const named = (state, folders) => J(state?.worktrees.filter(([path]) => folders.some((folder) => same(folder, path))).map(([, label, note]) => [label, note]).sort())
 async function moved(title, name, before, targets) {

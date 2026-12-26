@@ -15,7 +15,9 @@ const has = (text, part) => String(typeof text === 'string' ? text : JSON.string
 const J = (value) => JSON.stringify(value)
 
 const repos = () => js(`await g().fetchReposForAllHosts?.();return g().repos.map(r=>[r.path,r.executionHostId||'local'])`)
-const at = async (path) => (await repos()).filter(([saved]) => saved.toLowerCase() === path.toLowerCase()).map(([, host]) => host)
+// Git answers C:/..., so Orca saves Windows repositories with forward slashes
+const norm = (path) => String(path).replaceAll('/', '\\').toLowerCase()
+const at = async (path) => (await repos()).filter(([saved]) => norm(saved) === norm(path)).map(([, host]) => host)
 const dialog = () => js(`const d=[...document.querySelectorAll('[role=dialog]')].find(e=>e.getClientRects().length);return d?{text:d.innerText.replace(/\\n+/g,' | '),buttons:[...d.querySelectorAll('button')].filter(b=>b.innerText.trim()).map(b=>b.innerText.trim())}:null`)
 const toasts = () => js(`return [...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | '))`)
 const button = (name) => q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.innerText.trim()===${J(name)}&&!b.disabled)`))
@@ -29,6 +31,7 @@ const api = (name, args) => js(`try{const r=await window.api.repos[A.name](A.arg
 function cli(...args) {
   return q.sh('node', [join(q.root, 'out/cli/index.js'), ...args], 90000)
 }
+// an unpackaged build keeps its data here whatever --user-data-dir says
 const cliEnv = () => { process.env.ORCA_USER_DATA_PATH = join(q.dataDir(TAG), 'orca-dev') }
 
 async function startOffline() {
@@ -58,13 +61,13 @@ async function offlineNoHost() {
   const after = listing(); verdict('neither wrote anything in the distro', before === after, [before, after])
 
   for (const distro of ['qarun', 'qastop']) log(`ADD THROUGH ${distro} ` + J(await js(`return window.api.repos.add({path:A.p})`, { p: share('win', distro) })))
-  verdict('a Windows folder picked through either distro is saved once, as C:\\', (await at(`${ROOT}\\win`)).join() === 'local' && !(await repos()).some(([p]) => /mnt\\c\\qaadd\\win/.test(p)), await repos())
+  verdict('a Windows folder picked through either distro is saved once, as C:\\', (await at(`${ROOT}\\win`)).join() === 'local' && !(await repos()).some(([p]) => /mnt\\c\\qaadd\\win/.test(norm(p))), await repos())
   const gone = await js(`return window.api.repos.add({path:A.p})`, { p: share('not-there') })
   verdict('a Windows folder that is not there names its C:\\ path', gone?.error === "Orca can't open Windows folders through WSL distro 'qarun' anymore. Add C:\\qaadd\\not-there instead.", gone)
   const made = await api('create', { parentPath: share('parent'), name: 'made', kind: 'git' })
-  verdict('create through the distro lands on C:\\', made?.repo?.path === `${ROOT}\\parent\\made` && existsSync(`${ROOT}\\parent\\made\\.git`), made)
+  verdict('create through the distro lands on C:\\', norm(made?.repo?.path) === norm(`${ROOT}\\parent\\made`) && existsSync(`${ROOT}\\parent\\made\\.git`), made)
   const cloneWin = await api('clone', { url: `${ROOT}\\src`, destination: share('parent'), folderName: 'cloned' })
-  verdict('clone through the distro lands on C:\\', cloneWin?.path === `${ROOT}\\parent\\cloned` && existsSync(`${ROOT}\\parent\\cloned\\.git`), cloneWin)
+  verdict('clone through the distro lands on C:\\', norm(cloneWin?.path) === norm(`${ROOT}\\parent\\cloned`) && existsSync(`${ROOT}\\parent\\cloned\\.git`), cloneWin)
 
   await pick([U(W, 'm1'), `${ROOT}\\two`, U(W, 'm2')]); const notice = await until(async () => (await toasts()).find((t) => /WSL folder/.test(t)), 40000); await q.sleep(5000); await q.shot('several')
   verdict('several folders: the notice counts the WSL ones', has(notice, "2 WSL folders weren't added") && has(notice, 'Add them one at a time. Orca then offers the host for each.'), notice)
