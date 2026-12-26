@@ -7,6 +7,7 @@ import {
   InboundAttachmentError,
   MAX_INBOUND_ATTACHMENTS,
   resolveInboundAttachments,
+  type InboundAttachmentErrorKind,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
@@ -23,7 +24,12 @@ import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
-const LARK_FILE_TOO_LARGE_CODE = 234037
+const LARK_DOWNLOAD_REFUSALS = new Map<number | null, InboundAttachmentErrorKind>([
+  [234037, 'too_large'],
+  // Worded as missing permissions, but Lark's docs tie it to external groups.
+  [234009, 'external_group'],
+  [234038, 'restricted']
+])
 const LARK_FILE_DEFAULTS = {
   file: { name: 'file', kind: 'file' as const },
   audio: { name: 'audio.opus', mimeType: 'audio/ogg', kind: 'audio' as const },
@@ -134,11 +140,12 @@ export function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   }
   if (error instanceof LarkApiError) {
     const kind =
-      error.code === LARK_FILE_TOO_LARGE_CODE || error.httpStatus === 413
+      LARK_DOWNLOAD_REFUSALS.get(error.code) ??
+      (error.httpStatus === 413
         ? 'too_large'
         : error.httpStatus === 403 || isLarkPermissionPendingError(error)
           ? 'permission'
-          : 'failed'
+          : 'failed')
     return new InboundAttachmentError(kind, error.message)
   }
   return new InboundAttachmentError('failed')
