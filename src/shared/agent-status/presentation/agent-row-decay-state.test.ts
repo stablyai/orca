@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentStatusEntry } from '../contracts/agent-status-types'
+import { resolveAgentStatusIdentity } from '../identity/agent-status-identity'
 import { agentRowStateDecaysAfter, resolveAgentRowState } from './agent-row-decay-state'
 
 const now = 1_800_000_000_000
@@ -32,6 +33,18 @@ it('still decays that turn when its paired server went quiet', () => {
   const mirrored = { ...monitoring, mirroredEvidenceReceivedAt: now - hour }
   expect(resolveAgentRowState(mirrored, now, true)).toBe('unverifiable')
   expect(agentRowStateDecaysAfter(mirrored)).toBe(now - hour / 2)
+})
+
+it('lets another agent claim the pane once that turn is quiet for too long', () => {
+  expect(resolveAgentStatusIdentity({ existing: monitoring, incoming: 'codex', now })).toEqual({
+    agentType: 'codex',
+    inheritedFromActivePane: false
+  })
+})
+
+it('still decays a restored hold that no hook has confirmed', () => {
+  const restored = { ...monitoring, restoredUnconfirmed: true }
+  expect(resolveAgentRowState(restored, now, true)).toBe('idle')
 })
 
 it('still decays a quiet foreground turn to unverifiable', () => {

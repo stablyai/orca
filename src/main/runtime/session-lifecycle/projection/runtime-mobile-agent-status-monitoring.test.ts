@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   EMPTY_TAIL_LINE_RING,
   EMPTY_TRANSCRIPT_LINE_RING
@@ -9,6 +10,7 @@ import {
   resolveRuntimeHookLiveAgentRow,
   selectRuntimeHookAgentRowForPane
 } from './runtime-mobile-agent-status-projection'
+import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
 
 const now = 1_800_000_000_000
 const hour = 60 * 60 * 1000
@@ -97,9 +99,8 @@ it.each<[string, Partial<AgentStatusIpcPayload>]>([
   ['work nothing watches', { mainAgent: { state: 'done', stateStartedAt: now - 3 * hour } }],
   ['a restored row', { restoredUnconfirmed: true }]
 ])('still bounds a silent monitoring row of %s', (_case, overrides) => {
-  const row = selectRuntimeHookAgentRowForPane([{ ...monitoring, ...overrides }])
-  expect(row.live).toBeNull()
-  expect(row.agentIsLive).toBe(false)
+  const { live } = selectRuntimeHookAgentRowForPane([{ ...monitoring, ...overrides }])
+  expect(live).toBeNull()
 })
 
 it('does not hand a replaced process the monitoring row of the one before it', () => {
@@ -111,4 +112,36 @@ it('does not hand a replaced process the monitoring row of the one before it', (
 it('still lets a silent foreground turn fall back to the title', () => {
   const { live } = selectRuntimeHookAgentRowForPane([hookRow({})])
   expect(resolveRuntimeHookLiveAgentRow(live, restingClaudeTitle, false)).toBeNull()
+})
+
+it('publishes a turn held by a watched background shell as monitoring after hours without hooks', () => {
+  const tab: RuntimeMobileSessionTerminalTab = {
+    type: 'terminal',
+    id: 'tab',
+    title: '\u2733 Claude Code',
+    parentTabId: 'tab',
+    leafId: 'leaf',
+    ptyId: 'pty-1',
+    isActive: true
+  }
+  const built = buildRuntimeMobileAgentStatus(
+    restingClaudeTitle,
+    tab,
+    null,
+    null,
+    () => [monitoring],
+    {
+      getPaneKey: () => 'tab:leaf',
+      getLeaf: () => null,
+      getTrackedTitle: () => null
+    }
+  )
+  expect(built.agentStatus?.state).toBe('working')
+  expect(built.agentStatus?.workingMode).toBe('monitoring')
+})
+
+it('gives an aged monitoring row no live agent identity', () => {
+  const lookup = selectRuntimeHookAgentRowForPane([monitoring])
+  expect(lookup.agentIsLive).toBe(false)
+  expect(lookup.agentType).toBeNull()
 })

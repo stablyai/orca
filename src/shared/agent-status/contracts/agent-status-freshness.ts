@@ -50,6 +50,7 @@ export function isFreshNonDoneAgentStatus(
         | 'mirroredEvidenceReceivedAt'
         | 'restoredUnconfirmed'
         | 'structuredHostOwned'
+        | 'mainAgent'
       >
     | undefined,
   now = Date.now(),
