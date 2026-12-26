@@ -1,5 +1,5 @@
-import { restorableSessionSpend } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import { restorableSessionSpend } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import { latestStructuredAgentContextFacts } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { describe, expect, it } from 'vitest'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { AcpContextTimeline } from './acp-context-usage'

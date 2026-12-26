@@ -171,9 +171,8 @@ export async function initializeAcpStructuredSession(
           liveLane?.dispose()
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
-          if (savedSpend !== undefined) {
-            attaching.translator.context.restoreSpend(savedSpend)
-          }
+          // Only a fresh launch starts at zero. Older resumed sessions may predate spend tracking.
+          attaching.translator.context?.restoreSpend(savedSpend ?? null)
           liveLane = attaching
           const opened = await startSession(cwd, true, resume.sessionId)
           assertStarting()

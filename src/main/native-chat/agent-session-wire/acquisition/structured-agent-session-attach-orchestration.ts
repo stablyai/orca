@@ -1,4 +1,4 @@
-import { restorableSessionSpend } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { restorableSessionSpend } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import { noteStructuredAgentSessionCompacted } from '../host/structured-agent-session-compacted-context'
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { withAttachAbort } from './structured-agent-session-acquisition'
