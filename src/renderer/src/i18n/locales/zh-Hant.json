@@ -30576,6 +30576,12 @@
       "autoMovedNoticeBlockedNamed_other": "{{count}} 個專案留在此電腦上，因為 Orca 目前還無法移動其部分已儲存的資料：{{names}}。原因請見設定中 {{distro}} 主機的「移動專案」。",
       "autoMovedNoticeBlocked_other": "{{count}} 個專案留在此電腦上，因為 Orca 目前還無法移動其部分已儲存的資料。原因請見設定中 {{distro}} 主機的「移動專案」。",
       "autoMovedNoticeUnlisted_other": "另有 {{count}} 個專案也留在此電腦上。原因請見設定中 {{distro}} 主機的「移動專案」。",
+      "pausedStep": {
+        "exportIncomplete": "若要查看這些專案為何留在這裡，請在「設定」中開啟 {{distro}} 主機的選單，然後選擇「從此發行版移動專案」。",
+        "manifestTooLarge": "請關閉不需要的分頁，或每次移動較少的專案：在「設定」中開啟 {{distro}} 主機的選單，然後選擇「從此發行版移動專案」。"
+      },
+      "earlierMoveWaitsForText": "先前移至 {{distro}} 主機的操作正在等待未儲存的變更。請儲存或復原你未儲存的變更。如果檔案未開啟，請重新開啟你編輯它時所用的變更檢視，例如「所有變更」。",
+      "unsavedTextNotKept": "未移動任何內容，因為移動無法保留部分未儲存的變更。請儲存或復原你未儲存的變更。如果檔案未開啟，請重新開啟你編輯它時所用的變更檢視，例如「所有變更」。",
       "autoLeftBehindNotice": "部分 {{distro}} 專案留在此電腦上。",
       "autoMovedNoticeSkipped_one": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
       "autoMovedNoticeSkipped_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
