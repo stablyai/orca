@@ -23,7 +23,7 @@ export function retireTerminalLaunchAuthority(
   deps.usageLimits().noteAutomaticSwitchPtyExited(ptyId)
   deps.usageLimits().antigravityPaneMoves.forget(ptyId)
   const finishedBefore = records.ptysById.get(ptyId)?.launchEvidence?.kind === 'gone'
-  const pty = daemonLaunchNotes.retireHeld(ptyId)
+  const pty = daemonLaunchNotes.retireHeld(ptyId, confirmedExit !== true)
   const receipt = authority.restoredAuthorityOf(ptyId)
   const launch = pty && (pty.launchToken || pty.launchAgent || pty.launchCommandAgent)
   // A restored receipt whose launch already finished retires nothing; an agent typed since is
