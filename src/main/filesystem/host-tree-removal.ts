@@ -293,7 +293,7 @@ export async function removeUnregisteredHostCheckout(
             return
           }
         }
-        await removeHostEmptyDirectory(root)
+        await removeHostDirectoryHoldingOnlyDsStore(root, assertMarkerlessRoot)
       }
     })
   } catch (error) {
@@ -311,61 +311,66 @@ export async function removeUnregisteredHostCheckout(
   }
 }
 
-const OS_METADATA_FILE_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
-const EMPTY_DIRECTORY_METADATA_ATTEMPTS = 4
-
-/** Finder and Explorer can rewrite OS metadata between unlink and rmdir. */
-async function unlinkOsMetadataLeftovers(root: string): Promise<boolean> {
-  let names: string[]
+export async function removeHostEmptyDirectory(targetPath: string): Promise<void> {
+  const root = toHostRemovalPath(targetPath)
   try {
-    names = await readdir(root)
+    await rmdir(root)
   } catch (error) {
-    const code = getErrorCode(error)
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
-      return false
+    // Windows rmdir can report ENOENT for an existing regular-file replacement.
+    if (getErrorCode(error) === 'ENOENT' && (await orNullIfMissing(lstat(root))) === null) {
+      return
     }
     throw error
   }
-  for (const name of names) {
-    if (!OS_METADATA_FILE_NAMES.has(name)) {
-      return false
-    }
-    const entry = await orNullIfMissing(lstat(join(root, name)))
-    if (!entry || !entry.isFile() || entry.isSymbolicLink()) {
-      return false
-    }
-  }
-  for (const name of names) {
-    await unlink(join(root, name)).catch((error: unknown) => {
-      if (getErrorCode(error) !== 'ENOENT') {
-        throw error
-      }
-    })
-  }
-  return true
 }
 
-export async function removeHostEmptyDirectory(targetPath: string): Promise<void> {
+const DS_STORE_RETRIES = 3
+
+/** Finder can write `.DS_Store` into a folder mid-delete; anything else in it still fails the rmdir. */
+export async function removeHostDirectoryHoldingOnlyDsStore(
+  targetPath: string,
+  assertRoot?: () => Promise<boolean>
+): Promise<void> {
   const root = toHostRemovalPath(targetPath)
-  let lastError: unknown
-  for (let attempt = 0; attempt < EMPTY_DIRECTORY_METADATA_ATTEMPTS; attempt += 1) {
+  for (let retries = 0; ; retries += 1) {
     try {
-      await rmdir(root)
+      await removeHostEmptyDirectory(root)
       return
     } catch (error) {
-      // Windows rmdir can report ENOENT for an existing regular-file replacement.
-      if (getErrorCode(error) === 'ENOENT' && (await orNullIfMissing(lstat(root))) === null) {
-        return
-      }
-      lastError = error
-      const code = getErrorCode(error)
-      if (code !== 'ENOTEMPTY' && code !== 'EEXIST') {
+      if (
+        process.platform !== 'darwin' ||
+        getErrorCode(error) !== 'ENOTEMPTY' ||
+        retries >= DS_STORE_RETRIES
+      ) {
         throw error
       }
-      if (!(await unlinkOsMetadataLeftovers(root))) {
+      if (assertRoot && !(await assertRoot())) {
+        return
+      }
+      if (!(await clearLoneDsStore(root))) {
         throw error
       }
     }
   }
-  throw lastError
+}
+
+async function clearLoneDsStore(root: string): Promise<boolean> {
+  try {
+    const names = await readdir(root)
+    if (names.length === 0) {
+      return true
+    }
+    if (names.length > 1 || names[0] !== '.DS_Store') {
+      return false
+    }
+    const dsStorePath = join(root, '.DS_Store')
+    const entry = await orNullIfMissing(lstat(dsStorePath))
+    if (entry && !entry.isFile()) {
+      return false
+    }
+    await orNullIfMissing(unlink(dsStorePath))
+    return true
+  } catch {
+    return false
+  }
 }
