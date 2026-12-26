@@ -2947,6 +2947,7 @@
     "setup": {
       "alreadyActive": "Auf dem Computer oder einem anderen Smartphone wird bereits diktiert. Orca auf dem Computer aktualisieren, um auf mehreren Geräten gleichzeitig zu diktieren.",
       "cloudModelNeedsKey": "OpenAI-Schlüssel erforderlich",
+      "cloudModelNeedsDeepgramKey": "Deepgram-Schlüssel erforderlich",
       "openAiCompatibleLabel": "OpenAI-kompatibel",
       "inUseNeedsUpdate": "Auf einem anderen Gerät wird bereits diktiert. Zum Diktieren auf beiden Geräten Orca aktualisieren ({{update}}).",
       "deleteFailed": "Modell konnte nicht gelöscht werden",
@@ -5371,7 +5372,16 @@
       "hostUpdateFeature": "Die Einstellungen für die Spracheingabe erfordern eine neuere Version.",
       "title": "Spracheingabe",
       "toggleMode": "Umschalten",
-      "updateFailed": "Aktualisierung fehlgeschlagen"
+      "updateFailed": "Aktualisierung fehlgeschlagen",
+      "deepgramSmartFormat": "Intelligente Formatierung",
+      "deepgramSmartFormatDescription": "Schreibt Zahlen und Daten als Ziffern.",
+      "deepgramProfanityFilter": "Schimpfwörter filtern",
+      "deepgramProfanityFilterDescription": "Ersetzt Schimpfwörter durch Sternchen.",
+      "language": "Sprache",
+      "languageAuto": "Automatisch erkennen",
+      "removeFillerWords": "Füllwörter entfernen",
+      "removeFillerWordsDescription": "Deaktiviert bleiben „um“ und „uh“ bei englischer Sprache erhalten.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Transkribieren auf",

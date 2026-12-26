@@ -2767,6 +2767,7 @@
     "setup": {
       "alreadyActive": "Dikte şu anda bilgisayarda veya başka bir telefonda kullanılıyor. Aynı anda birden fazla cihazdan dikte etmek için bilgisayardaki Orca'yı güncelleyin.",
       "cloudModelNeedsKey": "OpenAI anahtarı gerekli",
+      "cloudModelNeedsDeepgramKey": "Deepgram anahtarı gerekli",
       "openAiCompatibleLabel": "OpenAI uyumlu",
       "inUseNeedsUpdate": "Dikte şu anda başka bir cihazda kullanılıyor. Her iki cihazdan da dikte etmek için {{update}}.",
       "deleteFailed": "Model silinemedi",
@@ -5161,7 +5162,16 @@
       "runsOn": "{{name}} üzerinde çalışır",
       "dictationOffFooter": "Sohbetlerde ve terminallerde yazmak yerine konuşun.",
       "swipeToDelete": "İndirilen modeli silmek için sola kaydırın.",
-      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir."
+      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir.",
+      "deepgramSmartFormat": "Akıllı biçimlendirme",
+      "deepgramSmartFormatDescription": "Sayıları ve tarihleri rakamla yazar.",
+      "deepgramProfanityFilter": "Küfürleri filtrele",
+      "deepgramProfanityFilterDescription": "Küfürleri yıldız işaretiyle değiştirir.",
+      "language": "Dil",
+      "languageAuto": "Otomatik algıla",
+      "removeFillerWords": "Dolgu sözcüklerini kaldır",
+      "removeFillerWordsDescription": "Kapalıyken İngilizce dilinde “um” ve “uh” korunur.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Yazıya dökme yeri",

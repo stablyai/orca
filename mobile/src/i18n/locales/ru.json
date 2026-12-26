@@ -3040,6 +3040,7 @@
     "setup": {
       "alreadyActive": "Диктовка уже используется на компьютере или другом телефоне. Обновите Orca на компьютере, чтобы диктовать с нескольких устройств одновременно.",
       "cloudModelNeedsKey": "Нужен ключ OpenAI",
+      "cloudModelNeedsDeepgramKey": "Нужен ключ Deepgram",
       "openAiCompatibleLabel": "Совместимо с OpenAI",
       "inUseNeedsUpdate": "Диктовка уже используется на другом устройстве. Чтобы диктовать с обоих, обновите Orca ({{update}}).",
       "deleteFailed": "Не удалось удалить модель",
@@ -5553,7 +5554,16 @@
       "runsOn": "Работает на {{name}}",
       "dictationOffFooter": "Говорите вместо ввода текста в чатах и терминалах.",
       "swipeToDelete": "Смахните скачанную модель влево, чтобы удалить её.",
-      "hostUpdateFeature": "Для настроек голоса нужна более новая версия."
+      "hostUpdateFeature": "Для настроек голоса нужна более новая версия.",
+      "deepgramSmartFormat": "Умное форматирование",
+      "deepgramSmartFormatDescription": "Записывает числа и даты цифрами.",
+      "deepgramProfanityFilter": "Фильтр нецензурной лексики",
+      "deepgramProfanityFilterDescription": "Заменяет ругательства звёздочками.",
+      "language": "Язык",
+      "languageAuto": "Определять автоматически",
+      "removeFillerWords": "Убирать слова-паразиты",
+      "removeFillerWordsDescription": "Если выключено, «um» и «uh» сохраняются при английском языке.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Где распознавать",

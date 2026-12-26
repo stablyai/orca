@@ -31,6 +31,18 @@ export const speechApi = {
     ipcRenderer.invoke('speech:saveOpenAiApiKey', apiKey),
   clearOpenAiApiKey: (): Promise<{ configured: boolean }> =>
     ipcRenderer.invoke('speech:clearOpenAiApiKey'),
+  getDeepgramApiKeyStatus: (): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+  }> => ipcRenderer.invoke('speech:getDeepgramApiKeyStatus'),
+  saveDeepgramApiKey: (
+    apiKey: string
+  ): Promise<{ configured: boolean; protection: SecretAtRestProtection | null }> =>
+    ipcRenderer.invoke('speech:saveDeepgramApiKey', apiKey),
+  clearDeepgramApiKey: (): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+  }> => ipcRenderer.invoke('speech:clearDeepgramApiKey'),
   getOpenAiCompatibleProvider: (): Promise<OpenAiCompatibleSpeechProviderSummary | null> =>
     ipcRenderer.invoke('speech:getOpenAiCompatibleProvider'),
   saveOpenAiCompatibleProvider: (provider: OpenAiCompatibleSpeechProvider): Promise<void> =>

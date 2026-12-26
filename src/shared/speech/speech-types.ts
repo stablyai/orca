@@ -6,7 +6,8 @@ export type SpeechModelType =
   | 'senseVoice'
   | 'nemo-ctc'
   | 'openai'
-export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible'
+  | 'deepgram'
+export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible' | 'deepgram'
 
 export type SpeechModelDownloadFile = {
   name: string
@@ -123,6 +124,10 @@ export type VoiceSettings = {
   dictationHoldToRecord: boolean
   /** Drops "um", "uh" and their equivalents in the dictation language before text is inserted. */
   removeFillerWords: boolean
+  /** Deepgram writes numbers, dates and the like as text would. Absent = on. */
+  deepgramSmartFormat?: boolean
+  /** Deepgram masks swear words with asterisks. Absent = off. */
+  deepgramProfanityFilter?: boolean
   terminalConfirmBeforeInsert: boolean
   openAiApiKeyConfigured: boolean
   /** null = system default input device */

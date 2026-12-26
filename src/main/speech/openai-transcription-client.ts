@@ -2,6 +2,8 @@ import { getMainHttpClient } from '../network/http-client'
 import { resampleToRate } from './stt-audio-resample'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
+import { uploadToDeepgram } from './deepgram-transcription-client'
+import type { DictationTextSettings } from '../../shared/speech/dictation/dictation-text-pipeline'
 import {
   CLOUD_TRANSCRIPTION_SAMPLE_RATE,
   MAX_CLOUD_TRANSCRIPTION_SECONDS,
@@ -114,7 +116,8 @@ export class OpenAiTranscriptionSession {
   constructor(
     private readonly readTarget: () => CloudTranscriptionTarget | Promise<CloudTranscriptionTarget>,
     private readonly language?: string,
-    private readonly vocabulary: readonly string[] = []
+    private readonly vocabulary: readonly string[] = [],
+    private readonly settings?: Partial<DictationTextSettings>
   ) {}
 
   cancel(): void {
@@ -171,13 +174,24 @@ export class OpenAiTranscriptionSession {
       return { form, hasKeywords: appended > 0 }
     }
 
-    const initial = buildForm(true)
     const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
+    const signal = AbortSignal.any([this.abortController.signal, timeout])
     try {
+      if (target.api === 'deepgram') {
+        return await uploadToDeepgram(
+          target,
+          wavBlob,
+          this.language,
+          this.vocabulary,
+          signal,
+          this.settings
+        )
+      }
+      const initial = buildForm(true)
       return await upload(
         target,
         initial.form,
-        AbortSignal.any([this.abortController.signal, timeout]),
+        signal,
         initial.hasKeywords ? () => buildForm(false).form : undefined
       )
     } catch (error) {

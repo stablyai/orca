@@ -3022,6 +3022,7 @@
     "setup": {
       "alreadyActive": "El dictado ya se está usando en el ordenador o en otro teléfono. Actualiza Orca en el ordenador para dictar desde varios dispositivos a la vez.",
       "cloudModelNeedsKey": "Requiere una clave de OpenAI",
+      "cloudModelNeedsDeepgramKey": "Requiere una clave de Deepgram",
       "openAiCompatibleLabel": "Compatible con OpenAI",
       "inUseNeedsUpdate": "El dictado ya se está usando en otro dispositivo. Para dictar desde ambos, actualiza Orca ({{update}}).",
       "deleteFailed": "No se pudo eliminar el modelo",
@@ -5500,7 +5501,16 @@
       "hostUpdateFeature": "Los ajustes de voz requieren una versión más reciente.",
       "title": "Voz",
       "toggleMode": "Alternar",
-      "updateFailed": "No se pudo actualizar"
+      "updateFailed": "No se pudo actualizar",
+      "deepgramSmartFormat": "Formato inteligente",
+      "deepgramSmartFormatDescription": "Escribe los números y las fechas con cifras.",
+      "deepgramProfanityFilter": "Filtrar palabrotas",
+      "deepgramProfanityFilterDescription": "Sustituye las palabrotas por asteriscos.",
+      "language": "Idioma",
+      "languageAuto": "Detección automática",
+      "removeFillerWords": "Quitar muletillas",
+      "removeFillerWordsDescription": "Desactivado, conserva “um” y “uh” con un idioma inglés.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Transcribir en",

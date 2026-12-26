@@ -68,7 +68,9 @@ export const SpeechSetupRead = lazyZodSchema(() =>
     .object({
       worktreeId: OptionalString,
       // The phone's first language, which Recommended follows; older phones omit it and older hosts strip it.
-      locale: OptionalString
+      locale: OptionalString,
+      // Set by phones that can ask for a Deepgram key, so they also get the unready row.
+      namesDeepgramKey: z.boolean().optional()
     })
     .nullable()
 )
@@ -76,7 +78,8 @@ export const SpeechSetupRead = lazyZodSchema(() =>
 export const SpeechModelDelete = lazyZodSchema(() =>
   z.object({
     modelId: requiredString('Missing model ID'),
-    locale: OptionalString
+    locale: OptionalString,
+    namesDeepgramKey: z.boolean().optional()
   })
 )
 
@@ -92,7 +95,16 @@ export const DictationSetup = lazyZodSchema(() =>
     modelId: OptionalString,
     dictationMode: z.enum(['toggle', 'hold']).optional(),
     dictationHoldToRecord: z.boolean().optional(),
-    locale: OptionalString
+    // 'auto' or a language tag such as 'es' or 'es-419'.
+    dictationLanguage: z
+      .string()
+      .regex(/^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,4})?)$/)
+      .optional(),
+    removeFillerWords: z.boolean().optional(),
+    deepgramSmartFormat: z.boolean().optional(),
+    deepgramProfanityFilter: z.boolean().optional(),
+    locale: OptionalString,
+    namesDeepgramKey: z.boolean().optional()
   })
 )
 

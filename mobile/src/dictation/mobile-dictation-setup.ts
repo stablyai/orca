@@ -189,7 +189,8 @@ export async function fetchDictationSetup(
 ): Promise<MobileSpeechSetup> {
   const reply = await requestDictationSetupReply(client, {
     ...(worktreeId ? { worktreeId } : {}),
-    locale: phoneSpeechLocale()
+    locale: phoneSpeechLocale(),
+    namesDeepgramKey: true
   })
   if (isLegacyDesktopSpeechSetupReply(reply)) {
     throw new DictationHostUpdateError(
@@ -210,7 +211,7 @@ export async function fetchDictationSetup(
 
 async function requestDictationSetupReply(
   client: UnvalidatedRpcRequestPort,
-  params: { worktreeId?: string; locale: string | undefined }
+  params: { worktreeId?: string; locale: string | undefined; namesDeepgramKey: boolean }
 ): Promise<RpcResponse> {
   try {
     return await dictationSetupRead.request(client, params)
@@ -240,7 +241,8 @@ export async function deleteDictationModel(
 ): Promise<MobileSpeechSetup> {
   const reply = await dictationModelDelete.request(client, {
     modelId,
-    locale: phoneSpeechLocale()
+    locale: phoneSpeechLocale(),
+    namesDeepgramKey: true
   })
   return interpretOrThrowRefusalMessage(
     () => dictationModelDelete.interpret(reply),
@@ -248,18 +250,25 @@ export async function deleteDictationModel(
   )
 }
 
+export type DictationConfigChange = {
+  enabled?: boolean
+  modelId?: string
+  dictationMode?: 'toggle' | 'hold'
+  dictationHoldToRecord?: boolean
+  dictationLanguage?: string
+  removeFillerWords?: boolean
+  deepgramSmartFormat?: boolean
+  deepgramProfanityFilter?: boolean
+}
+
 export async function setDictationConfig(
   client: UnvalidatedRpcRequestPort,
-  params: {
-    enabled?: boolean
-    modelId?: string
-    dictationMode?: 'toggle' | 'hold'
-    dictationHoldToRecord?: boolean
-  }
+  params: DictationConfigChange
 ): Promise<MobileSpeechSetup> {
   const reply = await dictationConfigWrite.request(client, {
     ...params,
-    locale: phoneSpeechLocale()
+    locale: phoneSpeechLocale(),
+    namesDeepgramKey: true
   })
   return interpretOrThrowRefusalMessage(
     () => dictationConfigWrite.interpret(reply),
@@ -294,11 +303,6 @@ export function dictationNeedsSetup(setup: MobileSpeechSetup): boolean {
   }
   const status = setup.models.find((m) => m.id === setup.selectedModelId)?.status
   return status !== undefined && status !== 'ready'
-}
-
-// Keep copy short and host-neutral: the paired computer may be a headless server.
-export function cloudModelNeedsKey(t: Translate): string {
-  return t('dictation.setup.cloudModelNeedsKey', 'Needs an OpenAI key')
 }
 
 export function dictationModelLabel(

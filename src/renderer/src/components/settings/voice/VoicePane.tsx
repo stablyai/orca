@@ -6,10 +6,12 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { toast } from 'sonner'
+import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+import { DeepgramTranscriptionKeySettings } from './DeepgramTranscriptionKeySettings'
 import {
   handleVoiceDictationToggle,
   voiceDictationPermissionToasts
@@ -70,6 +72,7 @@ export function VoicePane({
   )
   const [pendingCloudModelId, setPendingCloudModelId] = useState<string | null>(null)
   const [compatibleDialogOpen, setCompatibleDialogOpen] = useState(false)
+  const [deepgramSetup, setDeepgramSetup] = useState<{ modelId: string | null } | null>(null)
   const mountedRef = useRef(true)
   // Merge async whole-object writes into committed current settings; render snapshots could undo toggles changed during IPC and disable the microphone picker.
   const voiceSettingsRef = useRef(voiceSettings)
@@ -83,12 +86,9 @@ export function VoicePane({
 
   const updateVoiceSettings = useCallback(
     (updates: Partial<VoiceSettings>): void => {
-      updateSettings({
-        voice: {
-          ...voiceSettingsRef.current,
-          ...updates
-        }
-      })
+      // The store publishes only after the write lands; later reads must already see this change.
+      voiceSettingsRef.current = { ...voiceSettingsRef.current, ...updates }
+      updateSettings({ voice: voiceSettingsRef.current })
     },
     [updateSettings]
   )
@@ -166,7 +166,10 @@ export function VoicePane({
   }
 
   const openCloudSetup = (modelId: string): void => {
-    if (catalog.find((m) => m.id === modelId)?.provider === 'openai-compatible') {
+    const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider === 'deepgram') {
+      setDeepgramSetup({ modelId })
+    } else if (provider === 'openai-compatible') {
       openCompatibleDialog(modelId)
     } else {
       openOpenAiDialog(modelId)
@@ -333,6 +336,34 @@ export function VoicePane({
                   />
                 </>
               ) : null}
+              <DeepgramTranscriptionKeySettings
+                voiceSettings={voiceSettings}
+                onUpdateVoiceSettings={updateVoiceSettings}
+                modelReady={modelStates.some(
+                  (s) =>
+                    s.status === 'ready' &&
+                    catalog.find((m) => m.id === s.id)?.provider === 'deepgram'
+                )}
+                setup={deepgramSetup}
+                onSetupChange={setDeepgramSetup}
+                onSaved={(modelId) => {
+                  if (modelId) {
+                    updateVoiceSettings({ sttModel: modelId })
+                  }
+                  refreshModelStates()
+                }}
+                onCleared={() => {
+                  // Another model may have been picked while the key was being cleared. The ref also keeps
+                  // picks whose write failed, so the saved selection must be a Deepgram model too.
+                  const savedId = useAppStore.getState().settings?.voice?.sttModel
+                  const isDeepgram = (id: string | undefined): boolean =>
+                    catalog.find((m) => m.id === id)?.provider === 'deepgram'
+                  if (isDeepgram(voiceSettingsRef.current.sttModel) && isDeepgram(savedId)) {
+                    updateVoiceSettings({ sttModel: '' })
+                  }
+                  refreshModelStates()
+                }}
+              />
               {compatibleConfigured ? (
                 <OpenAiTranscriptionSettingsRow
                   variant="compatible"

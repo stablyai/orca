@@ -25109,6 +25109,7 @@
           "teamLocalOnly": "팀에서 클라우드 음성 인식 모델과 AI 정리를 꺼 두었습니다.",
           "retired": "더 이상 제공되지 않습니다. 삭제하면 공간을 확보할 수 있습니다.",
           "sendsToOpenAi": "오디오를 OpenAI로 보냅니다.",
+          "sendsToDeepgram": "오디오를 Deepgram으로 보냅니다.",
           "delete": "삭제",
           "inUse": "사용 중",
           "use": "사용",
@@ -25247,6 +25248,25 @@
           "description": "로드되어 있는 동안 받아쓰기가 바로 시작됩니다.",
           "always": "항상",
           "never": "안 함"
+        },
+        "deepgram": {
+          "title": "Deepgram 받아쓰기",
+          "rowConfigured": "Deepgram 음성 인식용 API 키가 설정되었습니다.",
+          "rowMissing": "Deepgram 모델을 선택하기 전에 Deepgram API 키를 추가하세요.",
+          "disconnect": "Deepgram API 키 연결 해제",
+          "dialogDescription": "Deepgram 음성 모델을 선택한 경우에만 오디오가 Deepgram으로 전송됩니다.",
+          "saved": "Deepgram API 키를 저장했습니다",
+          "saveFailed": "Deepgram API 키를 저장하지 못했습니다",
+          "cleared": "Deepgram API 키를 삭제했습니다",
+          "clearFailed": "Deepgram API 키를 삭제하지 못했습니다",
+          "keyName": "Deepgram 받아쓰기 키",
+          "smartFormat": "스마트 서식",
+          "smartFormatDescription": "숫자와 날짜를 숫자로 표기합니다.",
+          "profanityFilter": "비속어 필터",
+          "profanityFilterDescription": "비속어를 별표로 바꿉니다."
+        },
+        "search": {
+          "deepgram": "deepgram"
         }
       },
       "advanced": {

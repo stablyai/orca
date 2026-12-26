@@ -3022,6 +3022,7 @@
     "setup": {
       "alreadyActive": "La dictée est déjà utilisée sur l'ordinateur ou un autre téléphone. Mettez à jour Orca sur l'ordinateur pour dicter depuis plusieurs appareils à la fois.",
       "cloudModelNeedsKey": "Nécessite une clé OpenAI",
+      "cloudModelNeedsDeepgramKey": "Nécessite une clé Deepgram",
       "openAiCompatibleLabel": "Compatible OpenAI",
       "inUseNeedsUpdate": "La dictée est déjà utilisée sur un autre appareil. Pour dicter depuis les deux, mettez à jour Orca ({{update}}).",
       "deleteFailed": "Impossible de supprimer le modèle",
@@ -5500,7 +5501,16 @@
       "hostUpdateFeature": "Les paramètres vocaux nécessitent une version plus récente.",
       "title": "Voix",
       "toggleMode": "Bascule",
-      "updateFailed": "Impossible de mettre à jour"
+      "updateFailed": "Impossible de mettre à jour",
+      "deepgramSmartFormat": "Mise en forme intelligente",
+      "deepgramSmartFormatDescription": "Écrit les nombres et les dates en chiffres.",
+      "deepgramProfanityFilter": "Filtrer les grossièretés",
+      "deepgramProfanityFilterDescription": "Remplace les grossièretés par des astérisques.",
+      "language": "Langue",
+      "languageAuto": "Détection automatique",
+      "removeFillerWords": "Supprimer les mots de remplissage",
+      "removeFillerWordsDescription": "Désactivé, conserve « um » et « uh » avec une langue anglaise.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Transcrire sur",

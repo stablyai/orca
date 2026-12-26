@@ -93,7 +93,8 @@ export class SttService {
       dictationVocabulary(terms),
       owner,
       voice?.dictationLanguage,
-      converter instanceof Promise ? () => converter.then(withPipeline) : undefined
+      converter instanceof Promise ? () => converter.then(withPipeline) : undefined,
+      voice
     )
   }
 

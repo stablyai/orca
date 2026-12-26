@@ -5,6 +5,10 @@ import type {
   RuntimeSpeechSetupState
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
+import {
+  DICTATION_LANGUAGE_AUTO,
+  DICTATION_LANGUAGE_TRADITIONAL_CHINESE
+} from '../../../shared/speech/models/dictation-language'
 import { dictationShortcutModeSettings } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   getCatalogModel,
@@ -35,9 +39,15 @@ import {
   hasOpenAiSpeechApiKey
 } from '../../speech/openai-api-key-store'
 import { saveVerifiedOpenAiSpeechApiKey } from '../../speech/openai-api-key-verification'
+import {
+  clearDeepgramSpeechApiKey,
+  getDeepgramSpeechApiKeyProtection,
+  hasDeepgramSpeechApiKey
+} from '../../speech/deepgram-api-key-store'
+import { saveVerifiedDeepgramSpeechApiKey } from '../../speech/deepgram-transcription-client'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 
-export type OpenAiSpeechKeyStatus = {
+export type SpeechKeyStatus = {
   configured: boolean
   protection: SecretAtRestProtection | null
 }
@@ -57,14 +67,44 @@ function recommendedSpeechModelId(
   })?.id
 }
 
+// Each language is named in itself, so the list reads the same whatever language the phone shows.
+function languageName(code: string): string {
+  const name = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
+  return name.charAt(0).toLocaleUpperCase(code) + name.slice(1)
+}
+
+function languageChoices(
+  voice: VoiceSettings
+): Pick<RuntimeSpeechSetupState, 'dictationLanguage' | 'dictationLanguages'> {
+  const codes = getCatalogModel(voice.sttModel)?.dictationLanguages
+  return {
+    dictationLanguage: voice.dictationLanguage || DICTATION_LANGUAGE_AUTO,
+    ...(codes
+      ? {
+          dictationLanguages: [
+            ...codes,
+            ...(codes.includes('zh') ? [DICTATION_LANGUAGE_TRADITIONAL_CHINESE] : [])
+          ]
+            .map((code) => ({ code, name: languageName(code) }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        }
+      : {})
+  }
+}
+
 export class RuntimeMobileSpeechCatalog {
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
   /** `worktreeId` picks the repo terms a phone recognizing on its own spells with. */
   async list({
     worktreeId,
-    locale
-  }: { worktreeId?: string; locale?: string } = {}): Promise<RuntimeSpeechSetupState> {
+    locale,
+    namesDeepgramKey
+  }: {
+    worktreeId?: string
+    locale?: string
+    namesDeepgramKey?: boolean
+  } = {}): Promise<RuntimeSpeechSetupState> {
     const store = this.requireStore()
     const voice = store.getSettings().voice ?? getDefaultVoiceSettings()
     const states = await getSpeechModelManager(store).getModelStates({
@@ -78,7 +118,9 @@ export class RuntimeMobileSpeechCatalog {
         isOfferedSpeechModel(manifest) &&
         (isLocalSpeechModel(manifest) ? hasLocalSpeechRecognizer() : !cloudBlocked) &&
         // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up.
-        (manifest.provider !== 'openai-compatible' ||
+        // Older phones would ask for an OpenAI key on an unready Deepgram row.
+        ((manifest.provider !== 'openai-compatible' &&
+          (manifest.provider !== 'deepgram' || namesDeepgramKey === true)) ||
           stateById.get(manifest.id)?.status === 'ready')
     )
     const recommendedId = recommendedSpeechModelId(voice, locale)
@@ -87,7 +129,7 @@ export class RuntimeMobileSpeechCatalog {
       return {
         id: manifest.id,
         label: manifest.label,
-        // Older phones know only these two; both cloud providers transcribe on this host.
+        // Older phones know only these two; every cloud provider transcribes on this host.
         provider: isLocalSpeechModel(manifest) ? 'local' : 'openai',
         sizeBytes: manifest.sizeBytes ?? null,
         recommended: manifest.id === recommendedId,
@@ -106,6 +148,15 @@ export class RuntimeMobileSpeechCatalog {
       // The phone has no Whisper prompt to bias, and its text pass would only join the name; keeping the
       // hint out also spares a phone page from before hints, which would treat the name as a full term.
       dictationTerms: hostDictationTerms(store, worktreeId).filter((entry) => !entry.hint),
+      ...languageChoices(voice),
+      ...(getCatalogModel(voice.sttModel)?.provider === 'deepgram'
+        ? {
+            deepgram: {
+              smartFormat: voice.deepgramSmartFormat !== false,
+              profanityFilter: voice.deepgramProfanityFilter === true
+            }
+          }
+        : {}),
       models
     }
   }
@@ -128,7 +179,11 @@ export class RuntimeMobileSpeechCatalog {
     return { started: true }
   }
 
-  async delete(modelId: string, locale?: string): Promise<RuntimeSpeechSetupState> {
+  async delete(
+    modelId: string,
+    locale?: string,
+    namesDeepgramKey?: boolean
+  ): Promise<RuntimeSpeechSetupState> {
     const store = this.requireWritableStore()
     try {
       await deleteLocalSpeechModel({
@@ -143,7 +198,7 @@ export class RuntimeMobileSpeechCatalog {
     } catch (error) {
       throw new Error(getSpeechModelDeletionErrorCode(error) ?? 'voice_model_delete_failed')
     }
-    return this.list({ locale })
+    return this.list({ locale, namesDeepgramKey })
   }
 
   async configure(params: {
@@ -151,7 +206,12 @@ export class RuntimeMobileSpeechCatalog {
     modelId?: string
     dictationMode?: 'toggle' | 'hold'
     dictationHoldToRecord?: boolean
+    dictationLanguage?: string
+    removeFillerWords?: boolean
+    deepgramSmartFormat?: boolean
+    deepgramProfanityFilter?: boolean
     locale?: string
+    namesDeepgramKey?: boolean
   }): Promise<RuntimeSpeechSetupState> {
     const store = this.requireWritableStore()
     const current = store.getSettings().voice ?? getDefaultVoiceSettings()
@@ -168,6 +228,18 @@ export class RuntimeMobileSpeechCatalog {
       ...current,
       ...(params.enabled !== undefined ? { enabled: params.enabled } : {}),
       ...(params.modelId !== undefined ? { sttModel: params.modelId } : {}),
+      ...(params.dictationLanguage !== undefined
+        ? { dictationLanguage: params.dictationLanguage }
+        : {}),
+      ...(params.removeFillerWords !== undefined
+        ? { removeFillerWords: params.removeFillerWords }
+        : {}),
+      ...(params.deepgramSmartFormat !== undefined
+        ? { deepgramSmartFormat: params.deepgramSmartFormat }
+        : {}),
+      ...(params.deepgramProfanityFilter !== undefined
+        ? { deepgramProfanityFilter: params.deepgramProfanityFilter }
+        : {}),
       ...(params.dictationMode !== undefined ? { dictationMode: params.dictationMode } : {}),
       ...(params.dictationHoldToRecord !== undefined
         ? { dictationHoldToRecord: params.dictationHoldToRecord }
@@ -177,25 +249,42 @@ export class RuntimeMobileSpeechCatalog {
           : {})
     }
     store.updateSettings?.({ voice: nextVoice }, { notifyListeners: true })
-    return this.list({ locale: params.locale })
+    return this.list({ locale: params.locale, namesDeepgramKey: params.namesDeepgramKey })
   }
 
   /** Set cloud dictation keys over RPC for headless hosts without Settings; seal with the transcribing host's secret store. */
-  async openAiKeyStatus(): Promise<OpenAiSpeechKeyStatus> {
+  async openAiKeyStatus(): Promise<SpeechKeyStatus> {
     return {
       configured: await hasOpenAiSpeechApiKey(),
       protection: await getOpenAiSpeechApiKeyProtection()
     }
   }
 
-  async setOpenAiKey(apiKey: string): Promise<OpenAiSpeechKeyStatus> {
+  async setOpenAiKey(apiKey: string): Promise<SpeechKeyStatus> {
     await saveVerifiedOpenAiSpeechApiKey(apiKey)
     return this.openAiKeyStatus()
   }
 
-  async clearOpenAiKey(): Promise<OpenAiSpeechKeyStatus> {
+  async clearOpenAiKey(): Promise<SpeechKeyStatus> {
     await clearOpenAiSpeechApiKey()
     return this.openAiKeyStatus()
+  }
+
+  async deepgramKeyStatus(): Promise<SpeechKeyStatus> {
+    return {
+      configured: await hasDeepgramSpeechApiKey(),
+      protection: await getDeepgramSpeechApiKeyProtection()
+    }
+  }
+
+  async setDeepgramKey(apiKey: string): Promise<SpeechKeyStatus> {
+    await saveVerifiedDeepgramSpeechApiKey(apiKey)
+    return this.deepgramKeyStatus()
+  }
+
+  async clearDeepgramKey(): Promise<SpeechKeyStatus> {
+    await clearDeepgramSpeechApiKey()
+    return this.deepgramKeyStatus()
   }
 
   private requireStore(): RuntimeStore {

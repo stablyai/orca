@@ -95,6 +95,9 @@ export type RuntimeServiceCommandSurface = {
   getOpenAiSpeechKeyStatus: RuntimeMobileSpeechCatalog['openAiKeyStatus']
   setOpenAiSpeechKey: RuntimeMobileSpeechCatalog['setOpenAiKey']
   clearOpenAiSpeechKey: RuntimeMobileSpeechCatalog['clearOpenAiKey']
+  getDeepgramSpeechKeyStatus: RuntimeMobileSpeechCatalog['deepgramKeyStatus']
+  setDeepgramSpeechKey: RuntimeMobileSpeechCatalog['setDeepgramKey']
+  clearDeepgramSpeechKey: RuntimeMobileSpeechCatalog['clearDeepgramKey']
   startMobileDictation: RuntimeMobileDictationController['start']
   feedMobileDictation: RuntimeMobileDictationController['feed']
   finishMobileDictation: RuntimeMobileDictationController['finish']
@@ -221,8 +224,10 @@ export function installRuntimeServiceCommandSurface(
       speechOwners.loadMobileSpeech().then((speech) => speech.list(params)),
     downloadMobileSpeechModel: (modelId) =>
       speechOwners.loadMobileSpeech().then((speech) => speech.download(modelId)),
-    deleteMobileSpeechModel: (modelId, locale) =>
-      speechOwners.loadMobileSpeech().then((speech) => speech.delete(modelId, locale)),
+    deleteMobileSpeechModel: (modelId, locale, namesDeepgramKey) =>
+      speechOwners
+        .loadMobileSpeech()
+        .then((speech) => speech.delete(modelId, locale, namesDeepgramKey)),
     configureMobileDictation: (params) =>
       speechOwners.loadMobileSpeech().then((speech) => speech.configure(params)),
     getOpenAiSpeechKeyStatus: () =>
@@ -231,6 +236,12 @@ export function installRuntimeServiceCommandSurface(
       speechOwners.loadMobileSpeech().then((speech) => speech.setOpenAiKey(apiKey)),
     clearOpenAiSpeechKey: () =>
       speechOwners.loadMobileSpeech().then((speech) => speech.clearOpenAiKey()),
+    getDeepgramSpeechKeyStatus: () =>
+      speechOwners.loadMobileSpeech().then((speech) => speech.deepgramKeyStatus()),
+    setDeepgramSpeechKey: (apiKey) =>
+      speechOwners.loadMobileSpeech().then((speech) => speech.setDeepgramKey(apiKey)),
+    clearDeepgramSpeechKey: () =>
+      speechOwners.loadMobileSpeech().then((speech) => speech.clearDeepgramKey()),
     startMobileDictation: (params) =>
       speechOwners.loadMobileDictation().then((dictation) => dictation.start(params)),
     feedMobileDictation: (params) => {

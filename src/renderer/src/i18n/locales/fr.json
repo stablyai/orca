@@ -26187,6 +26187,7 @@
           "teamLocalOnly": "Votre équipe a désactivé les modèles de reconnaissance vocale dans le cloud et la correction par IA.",
           "retired": "N’est plus proposé. Supprimez-le pour libérer de l’espace.",
           "sendsToOpenAi": "Envoie votre audio à OpenAI.",
+          "sendsToDeepgram": "Envoie votre audio à Deepgram.",
           "openAiCompatibleLabel": "Compatible OpenAI",
           "delete": "Supprimer",
           "inUse": "Utilisé",
@@ -26325,6 +26326,25 @@
           "description": "La dictée démarre aussitôt tant qu’il est chargé.",
           "always": "Toujours",
           "never": "Jamais"
+        },
+        "deepgram": {
+          "title": "Transcription Deepgram",
+          "rowConfigured": "Clé API configurée pour la reconnaissance vocale Deepgram.",
+          "rowMissing": "Ajoutez une clé API Deepgram avant de sélectionner le modèle Deepgram.",
+          "disconnect": "Déconnecter la clé API Deepgram",
+          "dialogDescription": "L’audio n’est envoyé à Deepgram que lorsque le modèle vocal Deepgram est sélectionné.",
+          "saved": "Clé API Deepgram enregistrée",
+          "saveFailed": "Impossible d’enregistrer la clé API Deepgram",
+          "cleared": "Clé API Deepgram supprimée",
+          "clearFailed": "Impossible de supprimer la clé API Deepgram",
+          "keyName": "Votre clé de transcription Deepgram",
+          "smartFormat": "Mise en forme intelligente",
+          "smartFormatDescription": "Écrit les nombres et les dates en chiffres.",
+          "profanityFilter": "Filtrer les grossièretés",
+          "profanityFilterDescription": "Remplace les grossièretés par des astérisques."
+        },
+        "search": {
+          "deepgram": "deepgram"
         }
       },
       "advanced": {

@@ -25100,6 +25100,7 @@
           "teamLocalOnly": "チームがクラウドの音声認識モデルと AI クリーンアップを無効にしています。",
           "retired": "提供終了。削除すると空き容量が増えます。",
           "sendsToOpenAi": "音声を OpenAI に送信します。",
+          "sendsToDeepgram": "音声を Deepgram に送信します。",
           "openAiCompatibleLabel": "OpenAI 互換",
           "delete": "削除",
           "inUse": "使用中",
@@ -25238,7 +25239,26 @@
           "always": "常に",
           "never": "保持しない"
         },
-        "localOnlyNotice": "このコンピュータのどのペインでも音声入力できます。{{host}} は独自の設定を保持します。"
+        "localOnlyNotice": "このコンピュータのどのペインでも音声入力できます。{{host}} は独自の設定を保持します。",
+        "deepgram": {
+          "title": "Deepgram 文字起こし",
+          "rowConfigured": "Deepgram の音声認識用 API キーは設定済みです。",
+          "rowMissing": "Deepgram モデルを選択する前に Deepgram の API キーを追加してください。",
+          "disconnect": "Deepgram API キーを解除",
+          "dialogDescription": "音声は Deepgram の音声モデルを選択している場合にのみ Deepgram に送信されます。",
+          "saved": "Deepgram API キーを保存しました",
+          "saveFailed": "Deepgram API キーを保存できませんでした",
+          "cleared": "Deepgram API キーを削除しました",
+          "clearFailed": "Deepgram API キーを削除できませんでした",
+          "keyName": "Deepgram 文字起こしキー",
+          "smartFormat": "スマートフォーマット",
+          "smartFormatDescription": "数字と日付を算用数字で書き出します。",
+          "profanityFilter": "不適切な言葉を伏せる",
+          "profanityFilterDescription": "不適切な言葉をアスタリスクに置き換えます。"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        }
       },
       "advanced": {
         "localOnlyNotice": "互換性設定はこのコンピュータにのみ適用されます。{{host}} は独自の設定を保持します。"

@@ -44,6 +44,16 @@ export const dictationSetupSchema = z.looseObject({
   removeFillerWords: salvagedOptional('removeFillerWords', z.boolean()),
   // Absent from older hosts, which stop after a minute; the shared reader maps absent and unknown to that.
   stopAfterSilenceSeconds: salvagedOptional('stopAfterSilenceSeconds', z.number().nullable()),
+  // Absent from older hosts, which can't change these from a phone; the screen then hides them.
+  dictationLanguage: salvagedOptional('dictationLanguage', z.string()),
+  dictationLanguages: salvagedOptional(
+    'dictationLanguages',
+    z.array(z.object({ code: z.string(), name: z.string() }))
+  ),
+  deepgram: salvagedOptional(
+    'deepgram',
+    z.object({ smartFormat: z.boolean(), profanityFilter: z.boolean() })
+  ),
   // Absent from older hosts, which spell nothing; malformed entries are dropped.
   dictationTerms: salvagedOptional(
     'dictationTerms',

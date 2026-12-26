@@ -2886,6 +2886,7 @@
     "setup": {
       "alreadyActive": "电脑或另一部手机正在使用听写。请更新电脑上的 Orca，以便在多台设备上同时听写",
       "cloudModelNeedsKey": "需要 OpenAI 密钥",
+      "cloudModelNeedsDeepgramKey": "需要 Deepgram 密钥",
       "openAiCompatibleLabel": "OpenAI 兼容",
       "inUseNeedsUpdate": "另一台设备正在使用听写。{{update}}，即可在两台设备上同时听写。",
       "deleteFailed": "删除模型失败",
@@ -5310,7 +5311,16 @@
       "hostUpdateFeature": "语音设置需要更高版本。",
       "title": "语音",
       "toggleMode": "切换",
-      "updateFailed": "无法更新"
+      "updateFailed": "无法更新",
+      "deepgramSmartFormat": "智能格式化",
+      "deepgramSmartFormatDescription": "将数字和日期写成阿拉伯数字。",
+      "deepgramProfanityFilter": "过滤脏话",
+      "deepgramProfanityFilterDescription": "用星号替换脏话。",
+      "language": "语言",
+      "languageAuto": "自动检测",
+      "removeFillerWords": "移除语气词",
+      "removeFillerWordsDescription": "关闭后，使用英语时保留“um”和“uh”。",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "转写位置",

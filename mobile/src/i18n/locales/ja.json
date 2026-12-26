@@ -2940,6 +2940,7 @@
     "setup": {
       "alreadyActive": "コンピュータまたは別のスマートフォンで、すでに音声入力を使用中です。複数のデバイスから同時に音声入力するには、コンピュータの Orca をアップデートしてください。",
       "cloudModelNeedsKey": "OpenAI キーが必要",
+      "cloudModelNeedsDeepgramKey": "Deepgram キーが必要",
       "openAiCompatibleLabel": "OpenAI 互換",
       "inUseNeedsUpdate": "別のデバイスで、すでに音声入力を使用中です。両方のデバイスで音声入力するには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
@@ -5364,7 +5365,16 @@
       "hostUpdateFeature": "音声設定を使用するには新しいバージョンが必要です。",
       "title": "音声",
       "toggleMode": "トグル",
-      "updateFailed": "更新できませんでした"
+      "updateFailed": "更新できませんでした",
+      "deepgramSmartFormat": "スマートフォーマット",
+      "deepgramSmartFormatDescription": "数字と日付を算用数字で書き出します。",
+      "deepgramProfanityFilter": "不適切な言葉を伏せる",
+      "deepgramProfanityFilterDescription": "不適切な言葉をアスタリスクに置き換えます。",
+      "language": "言語",
+      "languageAuto": "自動検出",
+      "removeFillerWords": "つなぎ言葉を削除",
+      "removeFillerWordsDescription": "オフにすると、英語の場合は「um」「uh」を残します。",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "文字起こしの場所",

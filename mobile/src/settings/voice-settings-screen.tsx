@@ -7,7 +7,6 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../components/list/ListGroup'
@@ -16,7 +15,6 @@ import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller
 import {
   DictationHostUpdateError,
   dictationModelLabel,
-  dictationSetupErrorMessage,
   isModelInFlight,
   modelPolling,
   type MobileSpeechModel,
@@ -29,40 +27,18 @@ import {
 } from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'
+import { voiceSettingsErrorMessage, type VoiceSettingsError } from './voice-settings-error'
+import { withDictationChange } from './voice-dictation-change'
+import {
+  VoiceDeepgramSection,
+  VoiceLanguagePicker,
+  VoiceLanguageRow
+} from './voice-dictation-options'
 import { dictationModes, isDictationShortcutMode } from './voice-dictation-modes'
 
 const POLL_INTERVAL_MS = 1500
 
 type ModelBusyAction = { modelId: string; type: 'download' | 'select' | 'delete' }
-type VoiceSettingsError =
-  | { message: string }
-  | 'loadFailed'
-  | 'updateFailed'
-  | 'selectModelFailed'
-  | 'downloadFailed'
-  | 'deleteFailed'
-
-function voiceSettingsErrorMessage(t: Translate, error: VoiceSettingsError | null): string | null {
-  if (error === null) {
-    return null
-  }
-  if (typeof error === 'object') {
-    return dictationSetupErrorMessage(error.message, t)
-  }
-  switch (error) {
-    case 'loadFailed':
-      return t('settings.voiceSettingsScreen.loadFailed', 'Failed to load voice settings')
-    case 'updateFailed':
-      return t('settings.voiceSettingsScreen.updateFailed', 'Could not update')
-    case 'selectModelFailed':
-      return t('settings.voiceSettingsScreen.selectModelFailed', 'Could not select model')
-    case 'downloadFailed':
-      return t('settings.voiceSettingsScreen.downloadFailed', 'Download failed')
-    case 'deleteFailed':
-      return t('settings.voiceSettingsScreen.deleteFailed', 'Delete failed')
-  }
-}
-
 export default function VoiceSettingsScreen({
   operations,
   hostId,
@@ -94,8 +70,15 @@ export default function VoiceSettingsScreen({
   const requestEpoch = useRef(0)
   const pendingChanges = useRef(0)
   const rereadWhenSettled = useRef(false)
+  // The last setup the host sent. `setup` can also hold changes it never accepted.
+  const confirmedSetup = useRef<MobileSpeechSetup | null>(null)
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false)
   const [modePickerOpen, setModePickerOpen] = useState(false)
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
+  // A choice made while disconnected would be dropped without a word.
+  if (!operations && languagePickerOpen) {
+    setLanguagePickerOpen(false)
+  }
   const refresh = useCallback(async () => {
     if (!operations) {
       return false
@@ -112,6 +95,7 @@ export default function VoiceSettingsScreen({
       if (epoch !== requestEpoch.current) {
         return undefined
       }
+      confirmedSetup.current = next
       setSetup(next)
       setLoadError(null)
       setHostTooOld(false)
@@ -137,15 +121,17 @@ export default function VoiceSettingsScreen({
 
   // Only the newest change's reply is applied; after a skipped reply or a failure, re-read once all changes settle.
   const sendChange = useCallback(
-    async <T,>(
-      send: () => Promise<T>
+    async (
+      send: () => Promise<MobileSpeechSetup>
     ): Promise<
-      { ok: true; reply: T; latest: boolean } | { ok: false; error: unknown; latest: boolean }
+      | { ok: true; reply: MobileSpeechSetup; latest: boolean }
+      | { ok: false; error: unknown; latest: boolean }
     > => {
       const epoch = ++requestEpoch.current
       pendingChanges.current += 1
       try {
         const reply = await send()
+        confirmedSetup.current = reply
         const latest = epoch === requestEpoch.current
         rereadWhenSettled.current ||= !latest
         return { ok: true, reply, latest }
@@ -169,19 +155,7 @@ export default function VoiceSettingsScreen({
         return
       }
       setError(null)
-      const { enabled, dictationMode, dictationHoldToRecord } = params
-      setSetup((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...(enabled === undefined ? {} : { enabled }),
-              ...(dictationMode === undefined ? {} : { dictationMode }),
-              ...(dictationHoldToRecord === undefined || prev.dictationHoldToRecord === undefined
-                ? {}
-                : { dictationHoldToRecord })
-            }
-          : prev
-      )
+      setSetup((prev) => (prev ? withDictationChange(prev, params) : prev))
       const result = await sendChange(() => operations.configure(params))
       if (!result.latest) {
         return
@@ -189,6 +163,8 @@ export default function VoiceSettingsScreen({
       if (result.ok) {
         setSetup(result.reply)
       } else {
+        // The re-read can fail too, which would leave the unsaved value showing.
+        setSetup(confirmedSetup.current)
         setError(result.error instanceof Error ? { message: result.error.message } : 'updateFailed')
       }
     },
@@ -295,6 +271,13 @@ export default function VoiceSettingsScreen({
               }
             }}
             onClose={() => setModePickerOpen(false)}
+          />
+          <VoiceLanguagePicker
+            visible={languagePickerOpen}
+            setup={setup}
+            hostName={hostName}
+            onSelect={(dictationLanguage) => void configure({ dictationLanguage })}
+            onClose={() => setLanguagePickerOpen(false)}
           />
           <BottomDrawer visible={modelDrawerOpen} onClose={() => setModelDrawerOpen(false)}>
             <SheetHeader
@@ -407,12 +390,16 @@ export default function VoiceSettingsScreen({
                 testID="voice-model-picker"
                 onPress={() => setModelDrawerOpen(true)}
               />
+              <VoiceLanguageRow setup={setup} onPress={() => setLanguagePickerOpen(true)} />
             </SettingsSection>
           ) : footerError ? (
             <SettingsNote error>{footerError}</SettingsNote>
           ) : null}
         </>
       )}
+      {operations && enabled && setup ? (
+        <VoiceDeepgramSection setup={setup} onChange={(change) => void configure(change)} />
+      ) : null}
       <VoiceTranscribeOnSection />
     </SettingsScreen>
   )
