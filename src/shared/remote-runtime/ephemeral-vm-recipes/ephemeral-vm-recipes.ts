@@ -69,6 +69,7 @@ export const EphemeralVmRecipeSshTargetSchema = lazyZodSchema(() =>
           `Relay grace period must be 0 or between ${MIN_SSH_RELAY_GRACE_PERIOD_SECONDS} and ${MAX_SSH_RELAY_GRACE_PERIOD_SECONDS} seconds.`
         )
         .optional(),
+      allowRemoteCliControl: z.boolean().optional(),
       portForwards: z.array(SavedPortForwardSchema).optional()
     })
     .strict()
