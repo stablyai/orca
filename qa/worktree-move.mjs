@@ -279,6 +279,39 @@ export async function restart(where) {
   } catch (error) { const line = `RESULT ${title}: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
   log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
 }
+/** #83742: the move from the project's settings while Orca no longer opens WSL folders from Windows */
+export async function runWindow() {
+  app(); const name = 'm-go'; FULL = [name]; NAMES = [name, 'm-ctl']
+  const button = (text) => q.click(q.rect(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&!b.disabled&&b.innerText.trim()===${JSON.stringify(text)}).pop()`))
+  const said = () => js(`const a=[...document.querySelectorAll('[role=dialog]')].pop();const rows=[...document.querySelectorAll('main,[role=main],[data-settings-section]')].filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\\n+/g,' | '));const page=rows.find(t=>/Project runtime/.test(t))||rows[0]||document.body.innerText.replace(/\\n+/g,' | ');const at=Math.max(0,page.search(/Project runtime/));return {dialog:a?.innerText.replace(/\\n+/g,' | ').slice(0,2500)??null,page:page.slice(at,at+2500),toasts:[...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | '))}`)
+  const see = async (title) => { await q.shot(title.replace(/\W+/g, '-')); const now = await said(); log(`SCREEN ${title}: ${J(now, 5500)}`); return now ?? {} }
+  async function settings() {
+    const id = await js(`return g().repos.find(r=>r.path.replace(/\\\\/g,'/').endsWith('/'+A.name))?.id`, { name })
+    for (const page of [null, 'Hosts & runtime', 'Execution', 'Runtime', 'Hosts', 'General', 'Worktrees & files', 'Repositories & folders']) {
+      await js(`g().openSettingsPage();g().openSettingsTarget({pane:'repo',repoId:A.id});await zz(3000);return 1`, { id })
+      if (page) { const c = await q.click(q.rect(`[...document.querySelectorAll('button,a,[role=button]')].find(b=>b.offsetParent&&b.innerText.trim().split('\\n')[0]===${JSON.stringify(page)})`)); if (/NOT FOUND/.test(c)) continue; await sleep(2500) }
+      if (await js(`return /Project runtime/.test(document.body.innerText)`)) { log(`project settings on ${page ?? 'the first page'}`); await sleep(4000); return }
+    }
+    await q.shot('no-project-runtime'); setup('no Project runtime in the settings of the project')
+  }
+  const press = async (text, ms = 6000) => { const c = await button(text); log(`press ${text}: ${c}`); if (/NOT FOUND/.test(c)) { await see('no button ' + text); setup('no button ' + text) } await sleep(ms) }
+  try {
+    await prepare(); const before = { [name]: await look(name), 'm-ctl': await look('m-ctl') }; await saved(); await kill()
+    OFF = { ...OFF, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }; await start('start with WSL folders offline')
+    await open(oldFolder(name, 'a')); await sleep(4000); await q.shot('offline-workspace'); log('offline workspace says ' + J(await js(`return document.body.innerText.replace(/\\n+/g,' | ').slice(0,3500)`), 3500))
+    log('stop ' + await q.stopDistro('qarun')); if (q.running().split(',').includes('qarun')) setup('the distro does not stay stopped')
+    await settings(); await press('Use Git for Windows', 20000); const stopped = await see('check with a stopped distro'), woke = q.running().split(',').includes('qarun')
+    verdict('check with a stopped distro', { 'the check does not start it': !woke, 'says it is not running': /isn.t running/.test(stopped.page), 'offers Start': /Start qarun/.test(stopped.page) })
+    await press('Start qarun', 25000); q.hold('qarun'); const card = await see('check after Start'); verdict('Start', { 'the distro runs': q.running().split(',').includes('qarun'), 'the move is offered': /Move to Windows/.test(card.page) })
+    const { targets } = await ask(name); await press('Move to Windows…'); const box = await see('confirmation')
+    verdict('confirmation', { 'names both new folders': ENDS.every((end) => String(box.dialog).replaceAll('/', '\\').includes(String(targets[end]).replaceAll('/', '\\'))), 'names the ignored files that stay': /ignored/.test(String(box.dialog)) })
+    await press('Move and restart', 2000); await see('right after the click'); await comesBack(name); await finished(name); await sleep(15000)
+    await moved('m-go moved from its settings', name, before[name], targets); await returned('m-ctl untouched', 'm-ctl', before['m-ctl'], null, {}, false)
+    await settings(); const notice = await see('notice after the restart'); verdict('notice after the restart', { 'says the workspaces are on the Windows drive': /now on your Windows drive/.test(notice.page), 'names the files only in the old folders': /ignored/.test(notice.page) })
+    await press('Dismiss', 3000); await settings(); verdict('notice dismissed', { 'gone when the settings open again': !/now on your Windows drive/.test((await see('after Dismiss')).page) })
+  } catch (error) { const line = `RESULT move from the settings: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
+  log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
+}
 export async function run(only = null) {
   wantedParts = only
   app(); const before = {}
