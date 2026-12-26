@@ -134,7 +134,8 @@ async function replaceTextInPlace(
     }
     const size = Number(stats.size)
     let oldText: Buffer = Buffer.alloc(0)
-    let phase: 'read' | 'write' | 'truncate' | 'shortened' = 'read'
+    let started = false
+    let shortened = false
     try {
       oldText = await readFileHandleBytes(handle, 0, Math.min(size, bytes.length))
       const nearlyFull = size !== bytes.length && (await isNearlyFull(filePath, bytes.length))
@@ -144,7 +145,7 @@ async function replaceTextInPlace(
           return conflict
         }
       }
-      phase = 'write'
+      started = true
       if (nearlyFull && bytes.length > size) {
         // APFS can refuse to shrink a grown file, so the old part must be on disk before it grows.
         await writeRange(handle, bytes, 0, oldText.length)
@@ -160,24 +161,19 @@ async function replaceTextInPlace(
         if (nearlyFull) {
           await flush(handle)
         }
-        phase = 'truncate'
         await handle.truncate(bytes.length)
-        phase = 'shortened'
+        shortened = true
       }
       // Until this, a power loss could keep the new bytes with the old length.
       await flush(handle)
       inPlace = true
       return FILE_WRITE_OK
     } catch (error) {
-      if (phase === 'shortened') {
+      if (shortened) {
         throw error
       }
-      const started = phase !== 'read'
       const intact = !started || (await restoreOldText(handle, oldText, size, bytes.length))
-      const code = errnoCodeOrUnknown(error)
-      // A file can allow truncation but refuse every write, including the retry.
-      const denied = phase === 'write' && (code === 'EPERM' || code === 'EACCES')
-      if (!intact || denied || !NO_IN_PLACE_WRITES.has(code)) {
+      if (!intact || !NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
         throw error
       }
       // The restored prefix cannot prove the untouched tail, and coarse timestamps can hide an edit there.
