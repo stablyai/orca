@@ -148,13 +148,15 @@ describe('a background follow-up whose connector origin accepted a steer', () =>
       journalReads: async () => ({
         operationWindow: async () => ({ snapshot: { items, submissions, cursor } }),
         canonicalItemIds: async () => [],
-        turnAttribution: async () => ({
-          cursor,
-          turnItemId: 't-origin',
-          opener: originOpener,
-          stamps: [],
-          messages: options.originSteered ? [originOpener, steerItem] : [originOpener]
-        })
+        turnAttributions: async () => [
+          {
+            cursor,
+            turnItemId: 't-origin',
+            opener: originOpener,
+            stamps: [],
+            messages: options.originSteered ? [originOpener, steerItem] : [originOpener]
+          }
+        ]
       })
     } as unknown as ConversationChat
     return { chat, cursor }

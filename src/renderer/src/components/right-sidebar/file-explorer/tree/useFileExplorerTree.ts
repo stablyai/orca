@@ -4,7 +4,7 @@ import type {
   FileExplorerTreeRefreshOptions,
   FileExplorerTreeRefreshOutcome,
   UseFileExplorerTreeResult
-} from './file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-types'
 import {
   createFileExplorerDirLoadTracker,
   trackFileExplorerExpandedRefresh
@@ -33,7 +33,7 @@ import {
   foldersToRecheck,
   keepFileExplorerTree,
   type FileExplorerTreeOwner
-} from './file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 
 /** Owns worktree-addressed directory caches and load tokens; display scoping changes traversal rather than cache identity. */
 export function useFileExplorerTree(
