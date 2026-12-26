@@ -99,6 +99,17 @@ export function useOsFileDropOwner<Destination = undefined>(
         return typeof availability === 'function' ? availability(event) : availability !== false
       }
 
+      // Claim dragenter without stopping propagation so Windows keeps the drop cursor steady across child boundaries while React bubble onDragEnter hover counters still fire.
+      const onDragEnter = (event: DragEvent): void => {
+        if (!hasOsFileDragTypes(event.dataTransfer?.types) || !isNearestOwner(root, event)) {
+          return
+        }
+        event.preventDefault()
+        if (event.dataTransfer) {
+          event.dataTransfer.dropEffect = canAccept(event) ? 'copy' : 'none'
+        }
+      }
+
       const onDragOver = (event: DragEvent): void => {
         if (!hasOsFileDragTypes(event.dataTransfer?.types) || !isNearestOwner(root, event)) {
           return
@@ -218,10 +229,12 @@ export function useOsFileDropOwner<Destination = undefined>(
 
       root.setAttribute(OS_FILE_DROP_OWNER_ATTRIBUTE, '')
       registeredRoots.set(root, true)
+      root.addEventListener('dragenter', onDragEnter, true)
       root.addEventListener('dragover', onDragOver, true)
       root.addEventListener('drop', onDrop, true)
       detachRef.current = () => {
         attached = false
+        root.removeEventListener('dragenter', onDragEnter, true)
         root.removeEventListener('dragover', onDragOver, true)
         root.removeEventListener('drop', onDrop, true)
         registeredRoots.delete(root)
