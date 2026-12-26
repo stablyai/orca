@@ -31297,7 +31297,10 @@
       "openSome": "Ouvrir {{n}}",
       "open": "Ouvrir",
       "later": "Plus tard",
-      "hide": "Ne plus afficher"
+      "hide": "Ne plus afficher",
+      "handedOver_one": "{{count}} modification se trouve désormais dans son propre espace de travail sur l’hôte WSL. Si vous ne l’y voyez pas, redémarrez Orca.",
+      "handedOver_many": "{{count}} de modifications se trouvent désormais dans leur propre espace de travail sur l’hôte WSL. Si vous ne les y voyez pas, redémarrez Orca.",
+      "handedOver_other": "{{count}} modifications se trouvent désormais dans leur propre espace de travail sur l’hôte WSL. Si vous ne les y voyez pas, redémarrez Orca."
     },
     "leftOut": {
       "remove": "Retirer de cet ordinateur",
