@@ -1,0 +1,31 @@
+# SCRATCH, never merged
+name: scratch bun mac diag
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-diag]
+permissions:
+  contents: read
+  actions: read
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  diag:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ os: macos-15, part: ssh }, { os: macos-15-intel, part: browser }]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with:
+          name: lab-${{ runner.arch }}
+          path: ${{ runner.temp }}
+          run-id: 52024474801
+          github-token: ${{ github.token }}
+      - run: |
+          zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; export LAB=$HOME/lab; read -r V1 V2 < "$LAB/versions"; export V1 V2
+          sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true
+          bash lab/diag/${{ matrix.part }}.sh
