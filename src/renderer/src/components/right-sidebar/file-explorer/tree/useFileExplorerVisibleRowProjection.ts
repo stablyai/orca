@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { createFileExplorerExclusionMatcher } from './file-explorer-exclusions'
 import { isDotfileRelativePath } from './file-explorer-entries'
 import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import {
@@ -25,6 +26,7 @@ type VisibleFileExplorerRowProjectionOptions = {
   compactFolders: boolean
   editingPath?: string
   ignoredSet: Set<string>
+  isExcluded?: (row: TreeNode) => boolean
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
 }
@@ -93,6 +95,9 @@ export function createVisibleFileExplorerRowProjection(
   }
   const shouldHideRow = (row: TreeNode): boolean => {
     if (!options.showDotfiles && isDotfileRelativePath(row.relativePath, worktreePath)) {
+      return true
+    }
+    if (options.isExcluded?.(row)) {
       return true
     }
     return !options.showGitIgnoredFiles && isPathIgnored(options.ignoredSet, row.relativePath)
@@ -196,6 +201,14 @@ export function useFileExplorerVisibleRowProjection(
     'settings',
     (settings) => settings?.showGitIgnoredFiles ?? true
   )
+  const excludePatterns = useAppStoreKey(
+    'settings',
+    (settings) => settings?.fileExplorerExcludePatterns ?? ''
+  )
+  const isExcluded = useMemo(
+    () => createFileExplorerExclusionMatcher(excludePatterns, worktreePath),
+    [excludePatterns, worktreePath]
+  )
   const updateSettings = appStoreActions.updateSettings
   const dirCache = useMemo(
     () => (showGitIgnoredFiles ? listedDirCache : withoutNodeModules(listedDirCache)),
@@ -236,6 +249,7 @@ export function useFileExplorerVisibleRowProjection(
           compactFolders,
           editingPath,
           ignoredSet,
+          isExcluded,
           showDotfiles,
           showGitIgnoredFiles
         }
@@ -244,6 +258,7 @@ export function useFileExplorerVisibleRowProjection(
       dirCache,
       expanded,
       ignoredSet,
+      isExcluded,
       compactFolders,
       editingPath,
       showDotfiles,

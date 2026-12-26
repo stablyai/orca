@@ -3585,6 +3585,15 @@
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
+    },
+    "fileExplorerExclusions": {
+      "title": "Hide files and folders by pattern",
+      "description": "Hide matching entries in every workspace’s file tree. Search and Git are unaffected.",
+      "glob": "glob",
+      "exclude": "exclude",
+      "edit": "Edit patterns",
+      "hint": "One glob per line. Names like *.log match anywhere. Paths like src/**/*.log start at the workspace root. Clear all lines to remove this filter.",
+      "placeholder": "**/.DS_Store\n**/Thumbs.db\n**/node_modules"
     }
   },
   "menu": {
