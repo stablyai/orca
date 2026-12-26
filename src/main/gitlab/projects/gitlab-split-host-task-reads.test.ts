@@ -510,11 +510,13 @@ it.each([
   ['the only source', ['git@mirror.home:me/app.git'], 'Review source is unavailable'],
   ['a dotless source', ['git@mirror-home:me/app.git'], 'Review source alias is unresolved'],
   ['the same path', ['git@mirror.home:me/app.git', `git@${apiHost}:me/app.git`], 5],
-  ["GitLab's own port", ['git@gitlab-own-port:me/app.git'], 5]
-])('checks the SSH port of a review source alias: %s', async (_, urls, expected) => {
+  ["GitLab's own port", ['git@gitlab-own-port:me/app.git'], 5],
+  ['an unreadable mirror', ['git@mirror.work:corp/hidden.git', `git@${apiHost}:me/app.git`], 5]
+])('finds the review source among SSH aliases: %s', async (_, urls, expected) => {
   mockSshConfig({
     'mirror.home': `${apiHost}:3022`,
     'mirror-home': `${apiHost}:3022`,
+    'mirror.work': apiHost,
     'gitlab-own-port': `${apiHost}:2222`
   })
   mockGlab({

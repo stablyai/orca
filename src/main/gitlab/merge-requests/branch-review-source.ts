@@ -27,7 +27,7 @@ export async function resolveReviewSourceProject(args: {
 }): Promise<{ project: ProjectRef; id: number }> {
   let source: { project: ProjectRef; id: number } | undefined
   const seen = new Set<string>()
-  const projects: { project: ProjectRef; alias?: CustomPortAlias }[] = []
+  const projects: { project: ProjectRef; alias?: CustomPortAlias; isFallback: boolean }[] = []
   for (const url of args.urls) {
     const candidate = parseRemoteProjectRefCandidate(url)
     if (!candidate) {
@@ -65,10 +65,13 @@ export async function resolveReviewSourceProject(args: {
         args.connectionId,
         args.localGitOptions
       ),
-      alias
+      alias,
+      isFallback: host !== candidate.host && !isUnresolvedSshHostAlias(candidate.host)
     })
   }
-  for (const { project, alias } of projects) {
+  // A push mirror behind a dotted alias can be on an account that glab cannot read.
+  const preferred = projects.filter(({ isFallback }) => !isFallback)
+  for (const { project, alias } of preferred.length > 0 ? preferred : projects) {
     const key = [project.host, project.path, alias?.name, alias?.port].join('\0')
     if (seen.has(key)) {
       continue
