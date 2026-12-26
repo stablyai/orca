@@ -13,7 +13,7 @@ import {
   writeAiVaultViewOptions,
   type AiVaultViewOptions
 } from './ai-vault-view-options-persistence'
-import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
 type AiVaultViewOptionsUpdate = (current: AiVaultViewOptions) => AiVaultViewOptions
 
@@ -152,7 +152,10 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   const resetViewOptions = useCallback(() => {
     updateOptions((current) => ({
       ...createDefaultAiVaultViewOptions(),
-      ...(local ? { disabledAgents: current.disabledAgents } : {})
+      // The Session History picker resets only what it shows, so the sidebar keeps its agents and empty-session setting.
+      ...(local
+        ? { disabledAgents: current.disabledAgents, hideEmptySessions: current.hideEmptySessions }
+        : {})
     }))
     if (local) {
       setLocalDisabledAgents([])

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { Globe, Loader2 } from 'lucide-react'
@@ -13,7 +14,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import type {
   BrowserCertificateFailure,
-  BrowserCertificateProceedResult,
   BrowserPage as BrowserPageState
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
@@ -34,7 +34,7 @@ import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
 import {
   shouldShowRemoteBrowserNewTabPage,
   useRemoteBrowserPendingInitialOpen
-} from './remote-browser-initial-open'
+} from '@/lib/browser/navigation/remote-browser-initial-open'
 import {
   canReconnectRemoteBrowserStream,
   type RemoteBrowserStreamStatus
@@ -59,8 +59,9 @@ export function RemoteBrowserPageViewport({
   attachKeyboardProxy,
   feedbackBadgeRef,
   find,
-  frameUrl,
-  frameMetadata,
+  hasFrame,
+  streamFrameUrlRef,
+  frameLayoutMetadata,
   pagePointer,
   pageDriver,
   busy,
@@ -97,8 +98,9 @@ export function RemoteBrowserPageViewport({
   attachKeyboardProxy: (node: HTMLTextAreaElement | null) => void
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
   find: RemoteBrowserPageFind
-  frameUrl: string | null
-  frameMetadata: BrowserScreencastFrameMetadata | null
+  hasFrame: boolean
+  streamFrameUrlRef: React.RefObject<string | null>
+  frameLayoutMetadata: Pick<BrowserScreencastFrameMetadata, 'deviceWidth' | 'deviceHeight'> | null
   /** The host page's cursor and hovered link; null from hosts that don't report them. */
   pagePointer: BrowserScreencastPointer | null
   /** Who drives the page on its host; null from hosts that don't report it. */
@@ -136,22 +138,29 @@ export function RemoteBrowserPageViewport({
     BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY
   )
   const getAgentCursorHost = useCallback(() => remoteViewportRef.current, [remoteViewportRef])
-  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost)
+  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost, isActive)
   const fileDrop = useWorkspaceDocPageFileDrop(browserTab.id, worktreeId, remoteViewportRef)
 
   // Transfer viewport focus to the first frame's keyboard proxy, which owns remote key input.
-  const hasStreamFrame = frameUrl !== null
   useEffect(() => {
-    if (!hasStreamFrame || document.activeElement !== remoteViewportRef.current) {
+    if (!hasFrame || document.activeElement !== remoteViewportRef.current) {
       return
     }
     keyboardProxyRef.current?.focus({ preventScroll: true })
-  }, [hasStreamFrame, keyboardProxyRef, remoteViewportRef])
+  }, [hasFrame, keyboardProxyRef, remoteViewportRef])
+
+  // Paint the latest blob URL synchronously on mount; steady frames update img.src imperatively.
+  useLayoutEffect(() => {
+    const node = imageRef.current
+    if (hasFrame && node && streamFrameUrlRef.current && node.src !== streamFrameUrlRef.current) {
+      node.src = streamFrameUrlRef.current
+    }
+  }, [hasFrame, imageRef, streamFrameUrlRef])
 
   const hasViewportPreset = Boolean(browserTab.viewportPresetId)
   const remoteFrameStyle = useMemo(
-    () => getRemoteBrowserFrameStyle(frameMetadata, hasViewportPreset),
-    [frameMetadata, hasViewportPreset]
+    () => getRemoteBrowserFrameStyle(frameLayoutMetadata, hasViewportPreset),
+    [frameLayoutMetadata, hasViewportPreset]
   )
   const pageCursor = pagePointer?.cursor
   const remoteImageStyle = useMemo(
@@ -181,6 +190,7 @@ export function RemoteBrowserPageViewport({
     <div
       ref={attachFileDrop}
       tabIndex={-1}
+      data-browser-page-mouse-history=""
       // Why a size container: the frame letterboxes itself in cq units of this pane.
       className={cn(
         '@container-size relative min-h-0 flex-1 overflow-hidden bg-background',
@@ -200,12 +210,11 @@ export function RemoteBrowserPageViewport({
         onClose={find.closeFind}
         webviewRef={find.findTargetRef}
       />
-      {frameUrl ? (
+      {hasFrame ? (
         <>
           <img
             data-testid="remote-browser-frame"
             ref={imageRef}
-            src={frameUrl}
             alt=""
             tabIndex={0}
             // Keys and paste reach the page through the proxy, so the phone's lock and Draw take its focus too.
@@ -308,7 +317,7 @@ export function RemoteBrowserPageViewport({
               return { ok: false, reason: 'missing' }
             }
             onBeforeProceedCertificate()
-            return callRuntimeRpc<BrowserCertificateProceedResult>(
+            return callRuntimeRpc(
               target,
               'browser.certificate.proceed',
               {
@@ -331,8 +340,10 @@ export function RemoteBrowserPageViewport({
           className="absolute bottom-4 left-1/2 z-30 flex max-w-md -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
         >
           <span>{remoteError}</span>
-          {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here. */}
-          {remotePageHandle?.placement?.kind === 'client' ? (
+          {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here.
+              A relayed WSL host's page streams from its paired machine, and the host can't place one itself. */}
+          {remotePageHandle?.placement?.kind === 'client' &&
+          !parseRelayedWslHostEnvironmentId(remotePageHandle.environmentId) ? (
             <ReopenBrowserPageOnServerButton
               browserPageId={browserTab.id}
               environmentId={remotePageHandle.environmentId}

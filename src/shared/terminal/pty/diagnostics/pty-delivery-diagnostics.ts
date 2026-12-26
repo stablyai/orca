@@ -10,12 +10,14 @@ export type PtyDeliveryBreadcrumb = {
 
 export type PtyDeliveryBreadcrumbRing = {
   record: (kind: string, detail?: PtyDeliveryBreadcrumb['detail']) => void
+  recordGate: (kind: string, ptyId: string) => void
   snapshot: () => PtyDeliveryBreadcrumb[]
   reset: () => void
 }
 
 const BREADCRUMB_RING_CAPACITY = 100
 const BREADCRUMB_COALESCE_MS = 1_000
+const MAX_GATE_PTY_IDS = 32
 
 // Coalesce pathological marker/gate floods to one ring slot/counter per second instead of unbounded memory/GC.
 export function createPtyDeliveryBreadcrumbRing(
@@ -23,28 +25,60 @@ export function createPtyDeliveryBreadcrumbRing(
   coalesceMs = BREADCRUMB_COALESCE_MS
 ): PtyDeliveryBreadcrumbRing {
   let entries: PtyDeliveryBreadcrumb[] = []
-  return {
-    record(kind, detail) {
-      const now = Date.now()
-      const last = entries.at(-1)
-      if (last && last.kind === kind && now - last.atMs < coalesceMs) {
-        last.repeats = (last.repeats ?? 1) + 1
-        last.atMs = now
-        if (detail !== undefined) {
-          last.detail = detail
+  let gatePtyIds: Set<string> | undefined
+  let gatePtyCountIsLowerBound = false
+
+  function resetGatePtyCount(): void {
+    gatePtyIds = undefined
+    gatePtyCountIsLowerBound = false
+  }
+
+  function record(kind: string, detail?: PtyDeliveryBreadcrumb['detail'], ptyId?: string): void {
+    const now = Date.now()
+    const last = entries.at(-1)
+    const coalesces = last && last.kind === kind && now - last.atMs < coalesceMs
+    if (!coalesces) {
+      resetGatePtyCount()
+    }
+    if (ptyId !== undefined) {
+      gatePtyIds ??= new Set()
+      if (!gatePtyCountIsLowerBound && !gatePtyIds.has(ptyId)) {
+        if (gatePtyIds.size < MAX_GATE_PTY_IDS) {
+          gatePtyIds.add(ptyId)
+        } else {
+          gatePtyCountIsLowerBound = true
         }
-        return
       }
-      entries.push(detail === undefined ? { atMs: now, kind } : { atMs: now, kind, detail })
-      if (entries.length > capacity) {
-        entries = entries.slice(entries.length - capacity)
+      detail = {
+        id: redactPtyIdForDiagnostics(ptyId),
+        distinctPtyCount: gatePtyCountIsLowerBound ? `${MAX_GATE_PTY_IDS}+` : gatePtyIds.size
       }
+    }
+    if (coalesces) {
+      last.repeats = (last.repeats ?? 1) + 1
+      last.atMs = now
+      if (detail !== undefined) {
+        last.detail = detail
+      }
+      return
+    }
+    entries.push(detail === undefined ? { atMs: now, kind } : { atMs: now, kind, detail })
+    if (entries.length > capacity) {
+      entries = entries.slice(entries.length - capacity)
+    }
+  }
+
+  return {
+    record,
+    recordGate(kind, ptyId) {
+      record(kind, undefined, ptyId)
     },
     snapshot() {
       return entries.map((entry) => ({ ...entry }))
     },
     reset() {
       entries = []
+      resetGatePtyCount()
     }
   }
 }

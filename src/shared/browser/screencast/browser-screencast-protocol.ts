@@ -23,10 +23,27 @@ const METADATA_KEYS = [
 ] as const
 
 export enum BrowserScreencastOpcode {
-  Frame = 1
+  Frame = 1,
+  Ack = 2,
+  UpdateViewport = 3
 }
 
 export type BrowserScreencastFormat = 'jpeg' | 'png'
+
+export type BrowserScreencastViewportUpdate = {
+  viewportWidth?: number
+  viewportHeight?: number
+  deviceScaleFactor?: number
+  mobile?: boolean
+  maxWidth?: number
+  maxHeight?: number
+  /** Optional client sequence ID echoed on viewport confirmation/failure for correlation. */
+  requestId?: number
+}
+
+export type BrowserScreencastControlMessage =
+  | { opcode: BrowserScreencastOpcode.Ack; seq: number }
+  | ({ opcode: BrowserScreencastOpcode.UpdateViewport } & BrowserScreencastViewportUpdate)
 
 export type BrowserScreencastFrameMetadata = {
   offsetTop?: number
@@ -128,6 +145,111 @@ export function readBrowserScreencastFrameSeq(bytes: Uint8Array): number | null 
     return null
   }
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true)
+}
+
+/** Cheap 3-byte header check for relay backpressure (droppable screencast video frames). */
+export function isBrowserScreencastFrameBytes(bytes: Uint8Array): boolean {
+  return (
+    bytes.byteLength >= HEADER_BYTES &&
+    bytes[0] === BROWSER_SCREENCAST_KIND &&
+    bytes[1] === BROWSER_SCREENCAST_VERSION &&
+    bytes[2] === BrowserScreencastOpcode.Frame
+  )
+}
+
+export function encodeBrowserScreencastAck(seq: number): Uint8Array {
+  const out = new Uint8Array(HEADER_BYTES)
+  const view = new DataView(out.buffer)
+  view.setUint8(0, BROWSER_SCREENCAST_KIND)
+  view.setUint8(1, BROWSER_SCREENCAST_VERSION)
+  view.setUint8(2, BrowserScreencastOpcode.Ack)
+  view.setUint8(3, 0)
+  view.setUint32(4, Math.max(0, Math.floor(seq)) >>> 0, true)
+  view.setUint32(8, 0, true)
+  view.setUint32(12, 0, true)
+  return out
+}
+
+export function encodeBrowserScreencastUpdateViewport(
+  viewport: BrowserScreencastViewportUpdate
+): Uint8Array {
+  const metadata = encodeJson(viewport)
+  const out = new Uint8Array(HEADER_BYTES + metadata.byteLength)
+  const view = new DataView(out.buffer)
+  view.setUint8(0, BROWSER_SCREENCAST_KIND)
+  view.setUint8(1, BROWSER_SCREENCAST_VERSION)
+  view.setUint8(2, BrowserScreencastOpcode.UpdateViewport)
+  view.setUint8(3, 0)
+  view.setUint32(4, 0, true)
+  view.setUint32(8, metadata.byteLength, true)
+  view.setUint32(12, 0, true)
+  out.set(metadata, HEADER_BYTES)
+  return out
+}
+
+export function decodeBrowserScreencastControlMessage(
+  bytes: Uint8Array
+): BrowserScreencastControlMessage | null {
+  if (bytes.byteLength < HEADER_BYTES) {
+    return null
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (
+    view.getUint8(0) !== BROWSER_SCREENCAST_KIND ||
+    view.getUint8(1) !== BROWSER_SCREENCAST_VERSION ||
+    view.getUint32(12, true) !== 0
+  ) {
+    return null
+  }
+  const opcode = view.getUint8(2)
+  if (opcode === BrowserScreencastOpcode.Ack) {
+    if (view.getUint32(8, true) !== 0 || bytes.byteLength !== HEADER_BYTES) {
+      return null
+    }
+    return { opcode: BrowserScreencastOpcode.Ack, seq: view.getUint32(4, true) }
+  }
+  if (opcode === BrowserScreencastOpcode.UpdateViewport) {
+    const metadataLength = view.getUint32(8, true)
+    if (
+      metadataLength > BROWSER_SCREENCAST_MAX_METADATA_BYTES ||
+      HEADER_BYTES + metadataLength !== bytes.byteLength
+    ) {
+      return null
+    }
+    const raw = decodeJson(bytes.subarray(HEADER_BYTES))
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return null
+    }
+    const input = raw as Record<string, unknown>
+    const viewport: BrowserScreencastViewportUpdate = {}
+    if (isFiniteNumber(input.viewportWidth)) {
+      viewport.viewportWidth = input.viewportWidth
+    }
+    if (isFiniteNumber(input.viewportHeight)) {
+      viewport.viewportHeight = input.viewportHeight
+    }
+    if (isFiniteNumber(input.deviceScaleFactor)) {
+      viewport.deviceScaleFactor = input.deviceScaleFactor
+    }
+    if (typeof input.mobile === 'boolean') {
+      viewport.mobile = input.mobile
+    }
+    if (isFiniteNumber(input.maxWidth)) {
+      viewport.maxWidth = input.maxWidth
+    }
+    if (isFiniteNumber(input.maxHeight)) {
+      viewport.maxHeight = input.maxHeight
+    }
+    if (
+      isFiniteNumber(input.requestId) &&
+      Number.isSafeInteger(input.requestId) &&
+      input.requestId > 0
+    ) {
+      viewport.requestId = input.requestId
+    }
+    return { opcode: BrowserScreencastOpcode.UpdateViewport, ...viewport }
+  }
+  return null
 }
 
 export function decodeBrowserScreencastFrame(bytes: Uint8Array): BrowserScreencastFrame | null {

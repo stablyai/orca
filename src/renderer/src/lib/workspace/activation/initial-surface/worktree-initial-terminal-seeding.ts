@@ -4,6 +4,7 @@ import type {
 } from '../../../../../../shared/worktree/creation/launch-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
+import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { isTerminalWorkspaceEmptiedOnPurpose } from '../../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../../../shared/worktree/creation/worktree-first-surface'
@@ -95,6 +96,7 @@ export function ensureWorktreeHasInitialTerminal(
     const sequenced = createSequencedSetupAgentCommands({
       runnerScriptPath: setup.runnerScriptPath,
       startupCommand: startup.command,
+      launchAgent: startup.launchAgent,
       platform,
       shell: setup.shell
     })
@@ -135,6 +137,7 @@ export function ensureWorktreeHasInitialTerminal(
       // Runtime tabs mirror asynchronously; retain commands until the first tab arrives.
       queueHookCommandsForFirstWorktreeTab({
         worktreeId,
+        ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {}),
         deliver: (state, firstTerminalTabId) =>
           queueSetupAndIssueCommands(
             state,
@@ -193,7 +196,9 @@ export function ensureWorktreeHasInitialTerminal(
     hostAuthority === 'none' &&
     shouldAutoCreateInitialTerminal(renderableTabCount, shouldHonourClosedTerminalTombstone) &&
     // Requested default tabs are explicit content; only the bare default yields to a waiting split chooser.
-    (Boolean(defaultTabs?.tabs.length) || !hasSplitLandingGroup(useAppStore.getState(), worktreeId))
+    (Boolean(defaultTabs?.tabs.length) ||
+      !hasSplitLandingGroup(useAppStore.getState(), worktreeId)) &&
+    !awaitsWorktreeDeleteRetry(worktreeId, opts?.executionHostId)
   const shouldCreateForExplicitWork = renderableTabCount === 0 && hasExplicitLaunchWork
   const shouldCreateNewStartupTerminal =
     opts?.createNewTerminalForStartup === true && sequencedStartup !== undefined
@@ -264,11 +269,9 @@ export function ensureWorktreeHasInitialTerminal(
     pendingActivationSpawn: true,
     ...(launchAgent ? { launchAgent } : {}),
     ...(opts?.activateCreatedTabs === false ? { activate: false } : {}),
-    ...(sequencedStartup ? { pendingStartup: sequencedStartup } : {})
+    ...(sequencedStartup ? { pendingStartup: sequencedStartup } : {}),
+    ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {})
   })
-  if (opts?.initialCwd) {
-    store.queueTabInitialCwd(terminalTab.id, opts.initialCwd)
-  }
   if (opts?.activateCreatedTabs !== false) {
     store.setActiveTab(terminalTab.id)
   }

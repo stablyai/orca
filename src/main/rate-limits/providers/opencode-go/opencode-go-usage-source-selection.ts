@@ -134,7 +134,8 @@ function fetchWithoutApiKey(
         input.signal
       )
     : emptyResult('No OpenCode Go API key or session cookie configured', 'unavailable', {
-        failureKind: 'missing-credentials'
+        failureKind: 'missing-credentials',
+        apiKeyBilling: true
       })
 }
 
@@ -218,5 +219,8 @@ export async function fetchOpenCodeGoUsage(
     input.networkProxySettings,
     input.signal
   )
+  if (input.signal?.aborted) {
+    return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
+  }
   return cookieResult.status === 'ok' ? cookieResult : apiFailureResult(outcome, tier)
 }

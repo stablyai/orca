@@ -31,13 +31,6 @@ export function applyHostRename(
   return setHostSettingOverride(settings, hostId, 'displayLabel', nextLabel)
 }
 
-export function clearHostRename(
-  settings: OverridesSlice | null | undefined,
-  hostId: ExecutionHostId
-): OverridesMap {
-  return clearHostSettingOverride(settings, hostId, 'displayLabel')
-}
-
 export function applyHostAppearance(
   settings: OverridesSlice | null | undefined,
   hostId: ExecutionHostId,

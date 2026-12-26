@@ -1,5 +1,6 @@
 import React from 'react'
-import { AlertTriangle, ChevronDown, Loader2, Server, ServerOff } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Server, ServerOff } from 'lucide-react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -45,7 +46,11 @@ function HostHeaderHealthIcon({
 }): React.JSX.Element | null {
   // Why: only surface states needing attention; healthy is the silent default.
   if (health === 'connecting') {
-    return <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
+    return (
+      <span className="inline-flex shrink-0 text-muted-foreground">
+        <LoadingSpinner className="size-3" />
+      </span>
+    )
   }
   if (health === 'blocked' || health === 'error') {
     return <AlertTriangle className="size-3 shrink-0 text-destructive" />
@@ -121,7 +126,7 @@ export function HostSectionHeader({
         aria-label={iconOnly ? displayLabel : undefined}
         className={cn(
           'group/host-header flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border px-2 text-left transition-all',
-          onDragPointerDown && 'cursor-grab active:cursor-grabbing',
+          onDragPointerDown && 'select-none',
           isBlocked
             ? 'border-destructive/40 bg-destructive/10'
             : isDisconnected || isSuspended
@@ -129,7 +134,11 @@ export function HostSectionHeader({
               : 'border-worktree-sidebar-border bg-worktree-sidebar-accent/70',
           dragging && 'pointer-events-none opacity-0'
         )}
-        onPointerDown={onDragPointerDown}
+        onPointerDown={(event) => {
+          if (event.target instanceof Element && event.target.closest('[data-host-drag-handle]')) {
+            onDragPointerDown?.(event)
+          }
+        }}
         onClick={onToggle}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -138,27 +147,35 @@ export function HostSectionHeader({
           }
         }}
       >
-        {nameOnly ? null : useSelectedIcon && appearance ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
-                <HostSidebarIcon
-                  name={appearance.icon}
-                  className="size-3.5 text-muted-foreground"
-                />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {displayLabel}
-            </TooltipContent>
-          </Tooltip>
-        ) : row.vmState ? (
-          <VmHostIcon state={row.vmState} muted={isSuspended} />
-        ) : isDisconnected ? (
-          <ServerOff className="size-3.5 shrink-0 text-muted-foreground/80" />
-        ) : (
-          <Server className="size-3.5 shrink-0 text-muted-foreground" />
-        )}
+        <span
+          data-host-drag-handle=""
+          className={cn(
+            'inline-flex shrink-0',
+            onDragPointerDown && 'cursor-grab active:cursor-grabbing'
+          )}
+        >
+          {nameOnly ? null : useSelectedIcon && appearance ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
+                  <HostSidebarIcon
+                    name={appearance.icon}
+                    className="size-3.5 text-muted-foreground"
+                  />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {displayLabel}
+              </TooltipContent>
+            </Tooltip>
+          ) : row.vmState ? (
+            <VmHostIcon state={row.vmState} muted={isSuspended} />
+          ) : isDisconnected ? (
+            <ServerOff className="size-3.5 shrink-0 text-muted-foreground opacity-80 forced-colors:opacity-100" />
+          ) : (
+            <Server className="size-3.5 shrink-0 text-muted-foreground" />
+          )}
+        </span>
         {row.vmState ? null : <HostHeaderHealthIcon health={row.health} />}
         {/* Why: badge hugs the label (like repo headers) instead of floating by the hover controls. */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">

@@ -1,6 +1,6 @@
 // Keep shapes aligned with shared types/rate-limit-types without pulling Electron-coupled desktop graph into mobile.
 import { formatResetCountdown } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { hasUsageData } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { hasWindowsOrPrepaidBalance } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { hostSystemDefaultUsageId } from '../../../../src/shared/agent-accounts/host-system-default-usage'
 import {
   getObservedAccountUsage,
@@ -139,7 +139,7 @@ export function getSystemDefaultProviderUsage(
 
 // System-default logins still fetch quota without managed accounts. Show successful provider or any window data; empty unavailable/error means no credentials.
 export function hasActiveProviderUsage(limits: ProviderRateLimits | null): boolean {
-  return limits !== null && (hasUsageData(limits) || limits.status === 'ok')
+  return limits !== null && (hasWindowsOrPrepaidBalance(limits) || limits.status === 'ok')
 }
 
 // Determine availability per window because transient provider errors retain successful window data.
@@ -157,24 +157,40 @@ export function getUsageBarState(
   }
 }
 
-// Use desktop formatResetCountdown copy with injectable now; return null without reset timestamp to retain bars-only UI.
+// Use desktop formatResetCountdown copy with injectable now; return null without a pending reset to retain bars-only UI.
 export function getWindowResetLabel(window: RateLimitWindow | null, now: number): string | null {
-  if (window?.resetsAt == null) {
+  if (window?.resetsAt == null || window.resetsAt <= now) {
     return null
   }
   return formatResetCountdown(window.resetsAt - now)
 }
 
+function isUnsupportedUsageNotice(limits: ProviderRateLimits): boolean {
+  return (
+    limits.status === 'unavailable' &&
+    Boolean(limits.error) &&
+    limits.usageMetadata?.unsupportedUsage === true
+  )
+}
+
 /** Every other provider the host reports usage for, in the host's order; Claude and Codex have their own sections. */
 export function getOtherUsageProviders(snapshot: AccountsSnapshot): ProviderRateLimits[] {
   const providers: ProviderRateLimits[] = []
+  const seen = new Set<string>(['claude', 'codex'])
   for (const [slot, value] of Object.entries(snapshot.rateLimits)) {
     if (slot === 'claude' || slot === 'codex') {
       continue
     }
     const parsed = ProviderRateLimitsSchema.safeParse(value)
-    // Hidden or signed-out providers come back idle or unavailable with no windows.
-    if (parsed.success && (hasUsageData(parsed.data) || parsed.data.status === 'error')) {
+    // Hidden or signed-out providers come back idle or unavailable with no windows; keep explicit signed-in unsupported-usage notices.
+    if (
+      parsed.success &&
+      !seen.has(parsed.data.provider) &&
+      (hasWindowsOrPrepaidBalance(parsed.data) ||
+        parsed.data.status === 'error' ||
+        isUnsupportedUsageNotice(parsed.data))
+    ) {
+      seen.add(parsed.data.provider)
       providers.push(parsed.data)
     }
   }

@@ -14,9 +14,11 @@ import type { ResourceViewAdmission } from '../../shared/diagnostics/resource-vi
 export function registerMemoryHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle(
     'memory:getSnapshot',
-    (event, admission?: ResourceViewAdmission): Promise<MemorySnapshot> => {
+    (event, admission?: ResourceViewAdmission): Promise<MemorySnapshot | null> => {
       assertResourceViewVisible(event, admission)
-      return collectMemorySnapshot(store)
+      return admission?.resourceManagerView
+        ? collectMemorySnapshot(store).catch(() => null)
+        : collectMemorySnapshot(store)
     }
   )
   ipc.handle('memory:readPerfNoticeSignals', () => readPerfNoticeSignals(store))

@@ -21,27 +21,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import {
   applyHostAppearance,
   clearHostAppearance,
   getHostDisplayLabelOverride
 } from './host-rename-remove'
 import { HostSidebarIcon } from './HostSidebarIcon'
-
-const ICON_LABELS: Record<HostSidebarIconName, string> = {
-  server: 'Server',
-  laptop: 'Laptop',
-  monitor: 'Monitor',
-  cloud: 'Cloud'
-}
-
-const MODE_LABELS: Record<HostSidebarDisplayMode, string> = {
-  default: 'Default',
-  'icon-label': 'Icon and name',
-  'name-only': 'Name only',
-  'icon-only': 'Icon only'
-}
 
 export function HostAppearanceDialog({
   open,
@@ -55,8 +42,20 @@ export function HostAppearanceDialog({
   derivedLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const iconLabels: Record<HostSidebarIconName, string> = {
+    server: t('auto.components.sidebar.HostAppearanceDialog.icons.server', 'Server'),
+    laptop: t('auto.components.sidebar.HostAppearanceDialog.icons.laptop', 'Laptop'),
+    monitor: t('auto.components.sidebar.HostAppearanceDialog.icons.monitor', 'Monitor'),
+    cloud: t('auto.components.sidebar.HostAppearanceDialog.icons.cloud', 'Cloud')
+  }
+  const modeLabels: Record<HostSidebarDisplayMode, string> = {
+    default: t('auto.components.sidebar.HostAppearanceDialog.mode.default', 'Default'),
+    'icon-label': t('auto.components.sidebar.HostAppearanceDialog.mode.both', 'Icon and name'),
+    'name-only': t('auto.components.sidebar.HostAppearanceDialog.mode.name-only', 'Name only'),
+    'icon-only': t('auto.components.sidebar.HostAppearanceDialog.mode.icon-only', 'Icon only')
+  }
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   const savedLabel = getHostDisplayLabelOverride(settings, hostId) ?? ''
   const savedAppearance = getHostSidebarAppearance(settings, hostId)
   const [draft, setDraft] = useState({ label: savedLabel, ...savedAppearance })
@@ -121,7 +120,7 @@ export function HostAppearanceDialog({
                 <button
                   key={icon}
                   type="button"
-                  aria-label={ICON_LABELS[icon]}
+                  aria-label={iconLabels[icon]}
                   aria-pressed={draft.icon === icon}
                   onClick={() => setDraft((current) => ({ ...current, icon }))}
                   className={cn(
@@ -147,10 +146,7 @@ export function HostAppearanceDialog({
                   aria-pressed={draft.displayMode === displayMode}
                   onClick={() => setDraft((current) => ({ ...current, displayMode }))}
                 >
-                  {t(
-                    `auto.components.sidebar.HostAppearanceDialog.mode.${displayMode}`,
-                    MODE_LABELS[displayMode]
-                  )}
+                  {modeLabels[displayMode]}
                 </Button>
               ))}
             </div>

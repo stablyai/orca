@@ -1,33 +1,33 @@
+import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { BrowserPageStateWriter } from '../describe-page/browser-page-types'
-import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { joinFrameDrawnServerTab, type FrameDrawnServerTab } from './frame-drawn-server-browser-tab'
+import { adoptHostPage } from './remote-browser-host-page-adoption'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
-import * as pending from './remote-browser-initial-open'
+import * as pending from '@/lib/browser/navigation/remote-browser-initial-open'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserOperationTokens
 } from './remote-browser-stream-tokens'
 
-export type RemoteBrowserRpcCall = <TResult>(
-  target: RuntimeClientTarget,
-  method: string,
-  params?: unknown,
-  options?: { timeoutMs?: number; suppressFeatureInteraction?: boolean; signal?: AbortSignal }
-) => Promise<TResult>
+export type RemoteBrowserRpcCall = typeof callRuntimeRpc
 
-export type RemoteBrowserPageHandle = {
-  environmentId: string
-  remotePageId: string
+export type RemoteBrowserPageHandle = { environmentId: string; remotePageId: string }
+
+export type RemoteBrowserTabInfoAdmission = {
+  isCurrent: () => boolean
+  apply: (tab: BrowserTabInfo, onApplied?: (tab: BrowserTabInfo) => void) => boolean
 }
 
 export type RemoteBrowserPageSessionDeps = {
   tokens: RemoteBrowserOperationTokens
   callRpc: RemoteBrowserRpcCall
   getWorktreeSelector(): string
+  /** The server tab this page belongs to when that server's frames draw its workspace, else null. */
+  frameDrawnServerTab?(environmentId: string, pageId: string): FrameDrawnServerTab | null
   getCurrentUrl(): string
   readCurrentObservation(): readonly unknown[]
   readStoredHandle(): RemoteBrowserPageHandle | null
@@ -95,10 +95,7 @@ export class RemoteBrowserPageSession {
     this.applyObservedWrite(() => update(token.tabId, { loading }, owner))
   }
 
-  captureTabInfoAdmission(token: RemoteBrowserOperationToken): {
-    isCurrent: () => boolean
-    apply: (tab: BrowserTabInfo, onApplied?: (tab: BrowserTabInfo) => void) => boolean
-  } {
+  captureTabInfoAdmission(token: RemoteBrowserOperationToken): RemoteBrowserTabInfoAdmission {
     const id = ++this.nextObservationId
     const active = this.deps.tokens.isCurrent(token)
     if (active) {
@@ -137,6 +134,7 @@ export class RemoteBrowserPageSession {
   async refreshTabInfo(
     token: RemoteBrowserOperationToken,
     callbacks: {
+      passive?: boolean
       onApplied?: (tab: BrowserTabInfo) => void
       onError?: (error: unknown) => void
     } = {}
@@ -144,7 +142,7 @@ export class RemoteBrowserPageSession {
     const admission = this.captureTabInfoAdmission(token)
     let tab: BrowserTabInfo | null
     try {
-      tab = await this.readTabInfo(token)
+      tab = await this.readTabInfo(token, callbacks.passive)
     } catch (error) {
       if (!admission.isCurrent()) {
         return null
@@ -158,20 +156,15 @@ export class RemoteBrowserPageSession {
     return tab && admission.apply(tab, callbacks.onApplied) ? { loadError: tab.loadError } : null
   }
 
-  async resolveNavigationPage(token: RemoteBrowserOperationToken): Promise<string | null> {
-    if (!this.deps.tokens.isCurrent(token)) {
-      return null
-    }
-    const handle = this.deps.readStoredHandle()
-    if (handle?.environmentId === token.environmentId) {
-      this.deps.tokens.setRemotePage(handle.remotePageId)
-      return handle.remotePageId
-    }
+  resolveNavigationPage(token: RemoteBrowserOperationToken): Promise<string | null> {
     // The command that asked has its own target, so this page is not opening the row's old address.
     return this.ensureRemotePage(token, true)
   }
 
-  private async readTabInfo(token: RemoteBrowserOperationToken): Promise<BrowserTabInfo | null> {
+  private async readTabInfo(
+    token: RemoteBrowserOperationToken,
+    passive = false
+  ): Promise<BrowserTabInfo | null> {
     if (!this.deps.tokens.isCurrent(token) || !token.remotePageId) {
       return null
     }
@@ -179,7 +172,7 @@ export class RemoteBrowserPageSession {
       { kind: 'environment', environmentId: token.environmentId },
       'browser.tabShow',
       { worktree: this.deps.getWorktreeSelector(), page: token.remotePageId },
-      { timeoutMs: 15_000, suppressFeatureInteraction: true }
+      { timeoutMs: 15_000, suppressFeatureInteraction: true, ...(passive ? { wake: false } : {}) }
     )
     return shown.tab
   }
@@ -188,38 +181,71 @@ export class RemoteBrowserPageSession {
     token: RemoteBrowserOperationToken,
     navigating = false
   ): Promise<string | null> {
+    const target = this.existingPage(token)
+    if (navigating && target && target !== 'row' && this.deps.tokens.isCurrent(token)) {
+      this.deps.tokens.setRemotePage(target.remotePageId)
+      return target.remotePageId
+    }
+    const existing = target ? await this.readExistingPage(token, target) : undefined
+    return existing === undefined
+      ? this.createRemotePage(token, navigating)
+      : existing && existing.pageId
+  }
+
+  existingPage(token: RemoteBrowserOperationToken): RemoteBrowserPageHandle | 'row' | null {
+    const handle = this.deps.readStoredHandle()
+    if (handle?.environmentId === token.environmentId) {
+      return handle
+    }
+    const { tabId, environmentId } = token
+    return tabId && this.deps.frameDrawnServerTab?.(environmentId, tabId) ? 'row' : null
+  }
+
+  // Only the original open may turn an absent row into a create.
+  async readExistingPage(
+    token: RemoteBrowserOperationToken,
+    existingHandle: RemoteBrowserPageHandle | 'row',
+    passive = false
+  ): Promise<
+    | { pageId: string; tab: BrowserTabInfo; tabAdmission: RemoteBrowserTabInfoAdmission }
+    | null
+    | undefined
+  > {
     const { tokens } = this.deps
     if (!tokens.isCurrent(token)) {
       return null
     }
-    const existingHandle = this.deps.readStoredHandle()
-    if (existingHandle?.environmentId !== token.environmentId) {
-      // Switch point: a frame-drawn host tab has no handle, but its row id is the host's page id.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        const adopted = await this.adoptHostPage(token)
-        if (adopted !== undefined) {
-          return adopted
-        }
+    if (existingHandle === 'row') {
+      let adoptedAdmission: RemoteBrowserTabInfoAdmission | null = null
+      const adopted = await adoptHostPage(
+        this.deps,
+        (probe) => {
+          // Capture admission before awaiting browser.tabShow so newer navigations or observations win.
+          adoptedAdmission = this.captureTabInfoAdmission(probe)
+          return this.readTabInfo(probe, passive)
+        },
+        token
+      )
+      if (!adopted) {
+        return adopted
       }
-      return this.createRemotePage(token, navigating)
+      return adoptedAdmission ? { ...adopted, tabAdmission: adoptedAdmission } : null
     }
-    tokens.setRemotePage(existingHandle.remotePageId)
+    const { remotePageId: pageId } = existingHandle
+    const pageToken = { ...token, remotePageId: pageId }
+    tokens.setRemotePage(pageId)
+    const tabAdmission = this.captureTabInfoAdmission(pageToken)
     try {
-      const cachedTab = await this.readTabInfo({
-        ...token,
-        remotePageId: existingHandle.remotePageId
-      })
-      return cachedTab ? existingHandle.remotePageId : null
+      const tab = await this.readTabInfo(pageToken, passive)
+      return tab ? { pageId, tab, tabAdmission } : null
     } catch (error) {
       if (!isRemoteBrowserPageMissingError(error)) {
         throw error
       }
-      this.deps.removeStoredHandle(existingHandle.remotePageId)
-      if (tokens.remotePage === existingHandle.remotePageId) {
+      if (tokens.isCurrent(pageToken)) {
+        this.deps.removeStoredHandle(pageId)
         tokens.setRemotePage(null)
-      }
-      if (tokens.isCurrent(token)) {
-        this.deps.closeMissingRemotePage(existingHandle.remotePageId)
+        this.deps.closeMissingRemotePage(pageId)
       }
       return null
     }
@@ -253,43 +279,14 @@ export class RemoteBrowserPageSession {
     }
   }
 
-  /** The row's own id when the host runs that page; undefined when the host has none, so create. */
-  private async adoptHostPage(
-    token: RemoteBrowserOperationToken
-  ): Promise<string | null | undefined> {
-    const { tokens } = this.deps
-    const provisional = token.tabId
-    const probe = { ...token, remotePageId: provisional }
-    const release = (): void => {
-      if (tokens.remotePage === provisional) {
-        tokens.setRemotePage(null)
-      }
-    }
-    tokens.setRemotePage(provisional)
-    try {
-      // tabShow also starts a saved page the host has not opened yet.
-      if (!(await this.readTabInfo(probe)) || !tokens.isCurrent(probe)) {
-        release()
-        return null
-      }
-    } catch (error) {
-      release()
-      // Only a page the host truly lacks is created; a timeout must not duplicate a live page.
-      if (!isRemoteBrowserPageMissingError(error)) {
-        throw error
-      }
-      // A handle-less row has nothing to close.
-      return tokens.isCurrent(token) ? undefined : null
-    }
-    this.deps.writeStoredHandle({ environmentId: token.environmentId, remotePageId: provisional })
-    return provisional
-  }
-
-  private async createRemotePage(
+  async createRemotePage(
     token: RemoteBrowserOperationToken,
-    navigating: boolean
+    navigating = false
   ): Promise<string | null> {
     const { tokens, callRpc, getWorktreeSelector, getCurrentUrl, writeStoredHandle } = this.deps
+    if (!tokens.isCurrent(token)) {
+      return null
+    }
     const target: RuntimeClientTarget = { kind: 'environment', environmentId: token.environmentId }
     const worktree = getWorktreeSelector()
     const currentUrl = getCurrentUrl()
@@ -300,7 +297,11 @@ export class RemoteBrowserPageSession {
       const { browserPageId } = await callRpc<{ browserPageId: string }>(
         target,
         'browser.tabCreate',
-        { worktree, url: initialUrl },
+        {
+          worktree,
+          url: initialUrl,
+          ...joinFrameDrawnServerTab(this.deps.frameDrawnServerTab, token)
+        },
         { timeoutMs: 30_000, suppressFeatureInteraction: true }
       )
       if (!tokens.isCurrent(token)) {

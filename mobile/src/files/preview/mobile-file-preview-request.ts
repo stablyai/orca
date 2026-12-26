@@ -1,5 +1,9 @@
 import { terminalArtifactPreviewMatchesBase } from './mobile-file-preview-editability'
-import { mobileFileMedia } from '../media/mobile-file-media'
+import {
+  mobileFileMedia,
+  mobileImageFileMedia,
+  mobileTerminalArtifactMedia
+} from '../media/mobile-file-media'
 import { classifyMobileArtifact } from './mobile-artifact-kind'
 import type { RpcAcceptedResult } from '../../transport/rpc/rpc-accepted-result'
 import type { RpcFailure, RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -12,6 +16,7 @@ import {
   type MobileFilePreviewRpcSender
 } from './mobile-file-preview-operations'
 import {
+  isFileTooLargePreviewRefusal,
   normalizeMobileFilePreviewResult,
   previewError,
   previewErrorFromRefusal,
@@ -23,6 +28,7 @@ import {
   type MobileTerminalArtifactPreviewSource,
   type TerminalArtifactRetryOptions
 } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
+import { readCachedLargeHtmlPreview, settleMobileFilePreviewRead } from './mobile-html-chunk-read'
 
 export type MobileFilePreviewReadMethod = 'files.read' | 'files.readPreview'
 export type MobileTerminalArtifactPreviewReadMethod =
@@ -139,21 +145,24 @@ export async function loadMobileFilePreview(
   relativePath?: string,
   options: TerminalArtifactRetryOptions = {}
 ): Promise<MobileFilePreviewResult> {
-  const media =
+  let source: MobileFilePreviewSource =
     typeof worktreeIdOrSource === 'string'
-      ? mobileFileMedia(worktreeIdOrSource, relativePath)
-      : worktreeIdOrSource.source === 'worktree'
-        ? mobileFileMedia(worktreeIdOrSource.worktreeId, worktreeIdOrSource.relativePath)
-        : null
+      ? { source: 'worktree', worktreeId: worktreeIdOrSource, relativePath: relativePath! }
+      : worktreeIdOrSource
+  const media =
+    source.source === 'worktree'
+      ? mobileFileMedia(source.worktreeId, source.relativePath)
+      : mobileTerminalArtifactMedia(source)
   if (media) {
     return { status: 'ready', kind: 'media', media }
   }
-  let source = worktreeIdOrSource
-  let read = await sendMobileFilePreviewRead(
-    client,
-    createMobileFilePreviewRequest(source, relativePath)
-  )
-  if (!read.accepted && typeof source !== 'string' && source.source === 'terminalArtifact') {
+  const largeCachedHtml = await readCachedLargeHtmlPreview(client, source, options)
+  if (largeCachedHtml) {
+    return largeCachedHtml
+  }
+  const request = createMobileFilePreviewRequest(source)
+  let read = await sendMobileFilePreviewRead(client, request)
+  if (!read.accepted && source.source === 'terminalArtifact') {
     const refreshed = await refreshTerminalArtifactSourceAfterGrantFailure(
       client,
       source,
@@ -163,16 +172,20 @@ export async function loadMobileFilePreview(
     if (refreshed && options.isCurrent?.() !== false) {
       source = refreshed
       options.onTerminalArtifactSourceRefreshed?.(refreshed)
-      read = await sendMobileFilePreviewRead(
-        client,
-        createMobileFilePreviewRequest(source, relativePath)
-      )
+      read = await sendMobileFilePreviewRead(client, createMobileFilePreviewRequest(source))
     }
   }
-  const previewPath = typeof source === 'string' ? relativePath! : previewPathForSource(source)
-  return read.accepted
-    ? normalizeMobileFilePreviewResult(previewPath, read.payload)
-    : previewErrorFromRefusal(read.refusal)
+  if (!read.accepted && isFileTooLargePreviewRefusal(read.refusal)) {
+    const largeImage =
+      request.method === 'files.readPreview' ||
+      request.method === 'files.readTerminalArtifactPreview'
+        ? mobileImageFileMedia(source)
+        : null
+    if (largeImage) {
+      return { status: 'ready', kind: 'media', media: largeImage }
+    }
+  }
+  return settleMobileFilePreviewRead(client, source, read, options)
 }
 
 export async function saveMobileTerminalArtifactPreview(
@@ -298,8 +311,4 @@ async function writeTerminalArtifactPreview(
     }),
     terminalArtifactWrite.interpret
   )
-}
-
-function previewPathForSource(source: MobileFilePreviewSource): string {
-  return source.source === 'terminalArtifact' ? source.absolutePath : source.relativePath
 }

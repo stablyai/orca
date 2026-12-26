@@ -1,11 +1,17 @@
-import React, { createContext, useContext, useMemo } from 'react'
+import React, { useContext, useMemo } from 'react'
 import type { Components } from 'react-markdown'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import CodeBlockCopyButton from './CodeBlockCopyButton'
+import {
+  MarkdownPreviewImage,
+  MarkdownPreviewImageContext,
+  type MarkdownPreviewImageContextValue
+} from './MarkdownPreviewImage'
 import MermaidBlock from '../../diagrams/MermaidBlock'
 import { useMermaidDiagramExpand } from '../../diagrams/use-mermaid-diagram-expand'
 import {
   getMarkdownDocLinkAnchor,
+  getMarkdownDocumentIndex,
   parseMarkdownDocLinkHref,
   resolveMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
@@ -26,31 +32,25 @@ import type { MarkdownPreviewPositionNode } from './markdown-preview-types'
 import { useMarkdownPreviewAnnotations } from '../review/markdown-preview-annotation-context'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import type { MarkdownPreviewViewport } from '../viewport/use-markdown-preview-viewport'
-import { useLocalImageSrc } from '../../document-images/useLocalImageSrc'
 import { DocumentMarkdownImageCarousel } from '../../document-images/MarkdownImageCarousel'
-import type { MarkdownCarouselImageContext } from '../../document-images/markdown-image-carousel-export'
 import {
   hasMarkdownCarouselCodeClass,
   parseMarkdownImageCarousel
 } from '../../../../../../shared/markdown/markdown-carousel'
 import { getMarkdownPreviewTreeText } from './markdown-preview-tree-content'
-import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-github-callout'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { readGitHubCalloutKind } from '../../../../../../shared/github/markdown/github-callouts'
 import { useTranslate } from '@/i18n/use-translate'
 
-type MarkdownPreviewImageContextValue = {
-  imageContext: MarkdownCarouselImageContext
-  onModifierClick?: (event: React.MouseEvent<HTMLImageElement>, src?: string) => boolean
-}
-
-export const MarkdownPreviewImageContext = createContext<MarkdownPreviewImageContextValue>({
-  imageContext: { filePath: '' }
-})
+// A fresh listing updates wiki links without reparsing the entire Markdown body.
+export const MarkdownPreviewDocIndexContext = React.createContext(getMarkdownDocumentIndex([]))
 
 function hasMermaidCodeClass(value: unknown): boolean {
-  return typeof value === 'string' && /language-mermaid/.test(value)
+  return (
+    typeof value === 'string' &&
+    (/language-mermaid/.test(value) || /^language-mermaid(?:\s|$)/i.test(value))
+  )
 }
 
 function mermaidLinkHref(event: React.MouseEvent): string | undefined {
@@ -101,31 +101,13 @@ const annotatedBlockComponents = {
           onModifierClick={onModifierClick}
         />
       ) : (
-        <CodeBlockCopyButton {...props} wrapInPre={!classes.some(hasMermaidCodeClass)}>
+        <CodeBlockCopyButton {...props} wrapInPre={!hasMermaidCodeClass(classes.join(' '))}>
           {children}
         </CodeBlockCopyButton>
       )
     )
   },
-  img: function MarkdownImg({ src, alt, ...props }) {
-    const { imageContext, onModifierClick } = useContext(MarkdownPreviewImageContext)
-    // Why: preview images come from document text, so main limits them to the document's roots.
-    const resolvedSrc = useLocalImageSrc(
-      src,
-      imageContext.filePath,
-      undefined,
-      imageContext.runtimeContext,
-      documentResourceAccess(imageContext.filePath)
-    )
-    return (
-      <img
-        {...props}
-        src={resolvedSrc}
-        alt={alt ?? ''}
-        onClick={(event) => void onModifierClick?.(event, src)}
-      />
-    )
-  },
+  img: MarkdownPreviewImage,
   p: function MarkdownPreviewParagraph({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     return wrapAnnotatedBlock(
@@ -225,9 +207,7 @@ export function useMarkdownPreviewComponents({
   ) => void | Promise<void>
 }): { components: Components; previewImageContext: MarkdownPreviewImageContextValue } {
   const {
-    markdownDocumentIndex,
     activateMarkdownLink,
-    isDark,
     isMac,
     imageRuntimeContext,
     sourceRoutingWorktreeId,
@@ -304,11 +284,11 @@ export function useMarkdownPreviewComponents({
 
     return {
       ...annotatedBlockComponents,
-      a: ({ href, children, className, ...props }) => {
+      a: function MarkdownPreviewAnchor({ href, children, className, ...props }) {
         const docLinkTarget = parseMarkdownDocLinkHref(href)
         if (docLinkTarget !== null) {
-          const resolution = resolveMarkdownDocLink(docLinkTarget, markdownDocumentIndex)
-          const resolvedDocument = resolution.status === 'resolved' ? resolution.document : null
+          const index = React.use(MarkdownPreviewDocIndexContext)
+          const resolution = resolveMarkdownDocLink(docLinkTarget, index)
           const title =
             resolution.status === 'ambiguous'
               ? t(
@@ -319,9 +299,9 @@ export function useMarkdownPreviewComponents({
 
           const handleDocLinkClick = (event: React.MouseEvent<HTMLAnchorElement>): void => {
             event.preventDefault()
-            if (resolvedDocument && onOpenDocument) {
-              void onOpenDocument(resolvedDocument, {
-                anchor: getMarkdownDocLinkAnchor(docLinkTarget)
+            if (resolution.status === 'resolved' && onOpenDocument) {
+              void onOpenDocument(resolution.document, {
+                anchor: getMarkdownDocLinkAnchor(resolution.heading)
               })
             }
           }
@@ -331,9 +311,9 @@ export function useMarkdownPreviewComponents({
               {...props}
               href={href}
               className={`${className ?? ''} ${
-                resolvedDocument ? 'markdown-doc-link' : 'markdown-doc-link-broken'
+                resolution.status === 'resolved' ? 'markdown-doc-link' : 'markdown-doc-link-broken'
               }`.trim()}
-              title={resolvedDocument ? undefined : title}
+              title={resolution.status === 'resolved' ? undefined : title}
               onClick={handleDocLinkClick}
             >
               {children}
@@ -380,11 +360,7 @@ export function useMarkdownPreviewComponents({
                 handleMarkdownPreviewLinkAuxClick(linkAction(event, mermaidLinkHref(event)))
               }
             >
-              <MermaidBlock
-                content={String(children).trimEnd()}
-                isDark={isDark}
-                onExpand={expandMermaidDiagram}
-              />
+              <MermaidBlock content={String(children).trimEnd()} onExpand={expandMermaidDiagram} />
             </div>
           )
         }
@@ -399,9 +375,7 @@ export function useMarkdownPreviewComponents({
     filePath,
     activateMarkdownLink,
     expandMermaidDiagram,
-    isDark,
     isMac,
-    markdownDocumentIndex,
     onOpenDocument,
     openFile,
     openMarkdownPreview,

@@ -9,12 +9,14 @@ import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import { metric, requestPlace } from './metrics'
 import { admitPreAuth, notOnEdge } from './preauth'
 import { objectHealth } from './health'
+import { probeRegion, regionProbeHealth } from './region-probe'
 import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-header'
 import { fromTokenSource, readIngress, type Ingress } from './ingress'
-import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, USER_INDEX_ADMIN_OPS, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
+import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, InspectBodySchema, USER_INDEX_ADMIN_OPS, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
 import { handleUserIndexAdmin } from './admin-user-index'
 import { dialledHostname, directorConfig } from './director-config'
 import { handleDirector, type DirectorContext } from './director'
+import { frontDoorDirectorFeatures, frontDoorDirectorRoute, handleFrontDoorDirector } from './front-door-director'
 
 export { HostRelay, SpliceRelay, UserHosts }
 
@@ -26,14 +28,18 @@ function reject(status: number, retryAfter?: number): Response {
 }
 
 // Edge-native director endpoints (dark): only when DIRECTOR_HOSTNAME is set, valid, the backend is
-// the object one, and the client dialled that hostname. Otherwise null and routing is unchanged.
+// the object one, and the client dialled that hostname or one of DIRECTOR_HOSTNAME_ALIASES.
+// Otherwise null and routing is unchanged.
 function directorFor(env: Env, request: Request, ingress: Ingress | null): DirectorContext | null {
   if (!env.DIRECTOR_HOSTNAME) { return null }
   const config = directorConfig(env)
-  if (!config || edgeConfig(env).backend !== 'object' || dialledHostname(request, ingress) !== config.hostname) { return null }
+  if (!config || edgeConfig(env).backend !== 'object') { return null }
+  const directorHost = dialledHostname(request, ingress)
+  if (directorHost !== config.hostname && !config.aliases.includes(directorHost)) { return null }
   const cf = (request as Request & { cf?: { country?: string } }).cf
   return {
     config,
+    directorHost,
     host: (relayHostId, locationHint) => {
       const id = env.HOST_RELAY.idFromName(relayHostId)
       return locationHint ? env.HOST_RELAY.get(id, { locationHint }) : env.HOST_RELAY.get(id)
@@ -123,6 +129,13 @@ async function handleAdminCall(env: Env, request: Request, op: AdminOp): Promise
     const result = await host(body.data.relayHostId).adminVerify(body.data, replay)
     return Response.json(result, { status: result.outcome === 'replay' || result.outcome === 'jti_full' ? 409 : 200 })
   }
+  if (op === 'inspect') {
+    const body = InspectBodySchema.safeParse(verified.body)
+    if (!body.success) { return reject(400) }
+    // none and assigned are answers (200); only a replayed or overflowing jti is 409.
+    const result = await host(body.data.relayHostId).adminInspect(body.data, replay)
+    return Response.json(result, { status: result.outcome === 'replay' || result.outcome === 'jti_full' ? 409 : 200 })
+  }
   const body = EraseBodySchema.safeParse(verified.body)
   if (!body.success) { return reject(400) }
   const { outcome } = await host(body.data.relayHostId).adminErase(body.data.userId, replay)
@@ -135,13 +148,16 @@ export default {
     edgeConfig(env)
     const url = new URL(request.url)
     if (url.pathname === '/health') {
+      // The director's region probe hosts measure the distance to their region's objects.
+      const region = probeRegion(env, url.hostname)
+      if (region) { return regionProbeHealth(env, request, region) }
       return Response.json({ ok: true, connectionCapacityProtocol: 2 })
     }
     if (url.search) { return reject(400) }
     if (url.pathname === '/__health/object') { return objectHealth(env, request) }
     // Director admin calls are signature-authenticated and never go through a front door: matched
     // before the ingress rules, so an egress overlap with a front door's ranges cannot 403 them.
-    const admin = url.pathname.match(/^\/__admin\/(assign|export|erase|drain|verify|list-hosts|index-host|erase-user-index)$/)
+    const admin = url.pathname.match(/^\/__admin\/(assign|export|erase|drain|verify|inspect|list-hosts|index-host|erase-user-index)$/)
     if (admin) { return handleAdmin(env, request, admin[1] as AdminOp) }
     // A trusted ingress hop (ingress.ts) stands in for the Worker's own URL and the caller's address;
     // anything else, including a header that fails to verify, is treated as absent.
@@ -155,6 +171,22 @@ export default {
     if (!ingress && request.headers.has(INGRESS_HEADER)) { metric(env, 'ingress_refused', 1, '', [], '', requestPlace(request)) }
     const director = directorFor(env, request, ingress)
     if (director) { return handleDirector(request, url.pathname, director) }
+    // Director calls through a trusted front door (dark unless FRONT_DOOR_DIRECTOR is set).
+    if (ingress && env.FRONT_DOOR_DIRECTOR && edgeConfig(env).backend === 'object') {
+      const features = frontDoorDirectorFeatures(env)
+      const route = frontDoorDirectorRoute(features, request.method, url.pathname)
+      if (route) {
+        return handleFrontDoorDirector(request, route, {
+          features,
+          origin: ingress.origin,
+          host: (relayHostId) => env.HOST_RELAY.get(env.HOST_RELAY.idFromName(relayHostId)),
+          verifyToken: (token) => verifyRelayJwt(env, token),
+          admit: (kind) => admitPreAuth(env, request, kind, ingress),
+          record: (label) => metric(env, 'front_door_director', 1, label, [], '', requestPlace(request, ingress)),
+          now: () => Date.now()
+        })
+      }
+    }
     // Spike-only: force the object to reset (simulates eviction / runtime restart).
     const abort = url.pathname.match(/^\/__spike\/abort\/([^/]+)$/)
     if (abort && env.SPIKE_ADMIN === '1') {
@@ -173,7 +205,7 @@ export default {
         const cf = (request as Request & { cf?: { colo?: string; country?: string } }).cf
         return Response.json({ colo: cf?.colo ?? 'local', country: cf?.country ?? null, version: env.EDGE_VERSION ?? 'dev', now: Date.now() })
       }
-      // R6: per-operation database latency from this colo (fresh client per op, as the backend does).
+      // Per-operation database latency from this colo (fresh client per op, as the backend does).
       if (url.pathname === '/__spike/db' && env.HYPERDRIVE) {
         // Query strings are rejected above, so the count is fixed.
         const cf = (request as Request & { cf?: { colo?: string } }).cf

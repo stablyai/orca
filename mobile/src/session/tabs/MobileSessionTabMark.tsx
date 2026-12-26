@@ -1,30 +1,22 @@
 import { useState } from 'react'
 import { Image } from 'react-native'
 import { File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { mobileSessionTabKindLabel, type MobileSessionTabRow } from './mobile-session-tab-rows'
-import type { MobileSessionTab } from './mobile-session-tabs'
-import type { Translate } from '../../i18n/mobile-i18n'
+import type { MobileSessionTabRow } from './mobile-session-tab-rows'
 
-/** A tab menu's header: the tab's title centred, with what kind of tab it is under it. */
-export function mobileSessionTabMenuHeader(
-  tab: MobileSessionTab | null | undefined,
-  t: Translate
-): { centeredTitle: true; subtitle?: string } {
-  return tab
-    ? { centeredTitle: true, subtitle: mobileSessionTabKindLabel(tab, t) }
-    : { centeredTitle: true }
-}
-
-/** The tab's agent icon, else the page's favicon, else an icon for what kind of tab it is. */
+/** The bot's avatar for its Home chat, else the tab's agent icon, else the page's favicon, else the tab kind's icon. */
 export function MobileSessionTabMark({
   row,
   size
 }: {
-  row: Pick<MobileSessionTabRow, 'tab' | 'agentId'>
+  row: Pick<MobileSessionTabRow, 'tab' | 'agentId' | 'botAvatar'>
   size: number
 }) {
+  if (row.botAvatar) {
+    return <MobileBotAvatar avatar={row.botAvatar} size={size} />
+  }
   if (row.agentId) {
     return <MobileAgentIcon agentId={row.agentId} size={size} />
   }
