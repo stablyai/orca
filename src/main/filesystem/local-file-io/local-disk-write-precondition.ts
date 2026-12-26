@@ -5,7 +5,6 @@ import {
 } from '../../../shared/file-write/disk-baseline-signature'
 import {
   compareDiskWritePrecondition,
-  FILE_WRITE_OK,
   FILE_WRITE_UNCHANGED,
   type FileWriteDiskComparison,
   type FileWriteDiskPrecondition,
@@ -17,7 +16,8 @@ import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-s
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
 import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { writeTextFile } from './in-place-text-file-write'
+import { fileStatSignature } from '../file-stat-signature'
+import { textWriteConflict, writeTextFile } from './in-place-text-file-write'
 import {
   assertLocalWriteTargetIsRegularFile,
   FileTooLargeError,
@@ -32,7 +32,8 @@ import { diskSignatureOfUtf16Text } from './utf16-disk-signature'
 export async function checkLocalDiskWritePrecondition(
   filePath: string,
   precondition: FileWriteDiskPrecondition,
-  content: string
+  content: string,
+  observe?: (signature: string) => void
 ): Promise<FileWriteDiskComparison> {
   let opened: Awaited<ReturnType<typeof openLocalRegularFile>>
   try {
@@ -46,6 +47,7 @@ export async function checkLocalDiskWritePrecondition(
   }
   const { handle, stats } = opened
   try {
+    observe?.(fileStatSignature(await handle.stat({ bigint: true })))
     const written = Buffer.from(content, 'utf8')
     const expectedLength = diskBaselineSignatureLength(precondition.expectedSignature)
     // Decoding drops the UTF-16 BOM, so it isn't part of the expected length.
@@ -155,7 +157,7 @@ async function editorWriteInodeKey(filePath: string): Promise<string | null> {
   }
 }
 
-/** Serialize compare/write by canonical path then inode across IPC/runtime writers; external-process races remain possible during the read.
+/** Serialize compare/write by canonical path then inode across IPC/runtime writers.
  *  `beforeWrite` runs with `requestedPath` just before the write, after a guarded save's check and under its lock. */
 export async function writeLocalTextFileWithDiskPrecondition(
   requestedPath: string,
@@ -169,13 +171,20 @@ export async function writeLocalTextFileWithDiskPrecondition(
   if (!precondition) {
     await assertLocalWriteTargetIsRegularFile(filePath)
     await beforeWrite?.(requestedPath)
-    await writeTextFile(filePath, content)
-    return FILE_WRITE_OK
+    return writeTextFile(filePath, content)
   }
   const compareAndWrite = async (): Promise<FileWriteResult> => {
-    const diskConflict = await checkLocalDiskWritePrecondition(filePath, precondition, content)
+    let version: string | null = null
+    const diskConflict = await checkLocalDiskWritePrecondition(
+      filePath,
+      precondition,
+      content,
+      (signature) => {
+        version = signature
+      }
+    )
     if (diskConflict === 'identical') {
-      return FILE_WRITE_UNCHANGED
+      return (await textWriteConflict(filePath, version)) ?? FILE_WRITE_UNCHANGED
     }
     if (diskConflict) {
       return { ok: false, diskConflict }
@@ -193,8 +202,7 @@ export async function writeLocalTextFileWithDiskPrecondition(
       Number.isInteger(createMode) &&
       createMode >= 0 &&
       createMode <= 0o777
-    await writeTextFile(filePath, content, isPermissionBits ? createMode : undefined)
-    return FILE_WRITE_OK
+    return writeTextFile(filePath, content, isPermissionBits ? createMode : undefined, version)
   }
   // Refuse symlink loops whose baseline and shared lock cannot be proven.
   return runSerializedLocalFileWrite(filePath, compareAndWrite, () => ({
