@@ -13,7 +13,10 @@ import {
   claudeChatPinAnswer,
   readClaudeChatAccount
 } from '../../../../../claude-accounts/chat-account/claude-chat-account'
-import { keptClaudeAgentAccountHome } from '../../../../../claude/relay/claude-kept-agent-account'
+import {
+  keptAgentHome,
+  keptClaudeAgentAccountRecipe
+} from '../../../../../claude/relay/claude-kept-agent-account'
 import { defineMethod } from '../../../core'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
@@ -46,7 +49,7 @@ export const STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS = [
         return { status: 'none', ...claudeChatPinAnswer(settings, pin) }
       }
       const recordHome = (
-        keptClaudeAgentAccountHome(record) ??
+        keptAgentHome(keptClaudeAgentAccountRecipe(record)) ??
         requireLegacyAgentSessionAccountHome(record.accountHome)
       ).path
       // `identity`: a signed-out pinned account is still named, as the send would name it.
