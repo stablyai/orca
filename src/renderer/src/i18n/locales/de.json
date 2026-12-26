@@ -15811,7 +15811,7 @@
           "loading": "Wird geladen…",
           "settingsLink": "Copilot-Einstellungen",
           "title": "GitHub Copilot",
-          "subtitle": "Credits aus deiner lokalen Copilot-CLI-Anmeldung lesen. Orca verwendet oder speichert dein GitHub-Token niemals.",
+          "subtitle": "Credits aus deiner lokalen Copilot-CLI-Anmeldung lesen. Orca verwendet oder speichert deinen GitHub-Token niemals.",
           "signedOutHelp": "Führe copilot login im Terminal aus und klicke hier auf „Nutzung aktualisieren“.",
           "bucketChat": "Chat",
           "bucketCompletions": "Vervollständigungen"
@@ -28549,7 +28549,7 @@
       "lastReadAgo": "Zuletzt gelesen {{time}}",
       "gateway": "Konfiguriertes Gateway",
       "gatewayOption": "Dein konfiguriertes Antigravity-Gateway",
-      "selectedAccount": "das ausgewählte Konto",
+      "selectedAccount": "Das ausgewählte Konto",
       "terminalAccountFallbackActual": "Antigravity wurde mit {{account}} geöffnet",
       "terminalAccountFallbackCurrent": "Antigravity wurde ohne Kontowechsel geöffnet",
       "terminalAccountFallbackDescription": "{{selected}} konnte nicht verwendet werden: {{reason}}",
@@ -28583,7 +28583,7 @@
     },
     "claude": {
       "added": "Konto hinzugefügt. Das Konto auswählen, um es beim nächsten Start von Claude zu verwenden.",
-      "nextLaunch": "{{value0}} → {{value1}}. Beim nächsten Start verwendet Claude dieses Konto. Laufende Sitzungen behalten ihr Konto.",
+      "nextLaunch": "{{value0}} → {{value1}}. Das nächste Claude-Terminal, das du startest, verwendet dieses Konto. Laufende Claude-Terminals behalten ihr Konto.",
       "systemDefault": "Systemstandard",
       "unnamedAccount": "Claude-Konto",
       "systemDefaultNamed": "Systemstandard: {{value0}}",
@@ -28628,7 +28628,7 @@
         "groupCantMove": "Wechsel nicht möglich",
         "selectGroup": "Alle Sitzungen in {{group}} auswählen",
         "reasonWsl": "WSL-Terminal",
-        "reasonOwnFolder": "Verwendet den eigenen Claude-Ordner",
+        "reasonOwnFolder": "Verwendet deinen eigenen Claude-Ordner",
         "reasonUnknownAccount": "Konto unbekannt",
         "reasonNoSession": "Fortsetzen nicht möglich",
         "notMovedOne": "1 weitere Sitzung wurde nicht umgestellt.",
@@ -28652,7 +28652,7 @@
         "hostAskOther": "{{count}} Claude-Sitzungen laufen noch auf {{previous}}.",
         "hostAskDescription": "Ein Neustart beendet laufende Arbeit.",
         "hostAskRestart": "Neu starten",
-        "heldBusyAndFresh": "{{count}} Sitzungen laufen weiter ({{busy}} aktiv, {{fresh}} würden einen neuen Chat starten).",
+        "heldBusyAndFresh": "{{count}} Sitzungen laufen weiter ({{busy}} aktiv, bei {{fresh}} würde ein neuer Chat gestartet).",
         "heldBusyOne": "1 Sitzung ist aktiv und läuft weiter.",
         "heldBusyOther": "{{count}} Sitzungen sind aktiv und laufen weiter.",
         "heldFreshOne": "1 Sitzung hat keinen gespeicherten Chat zum Fortsetzen und läuft weiter.",
@@ -28712,7 +28712,7 @@
     "remoteCodexAddFailed": "Für {{value0}} konnte kein Codex-Konto hinzugefügt werden.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Die WSL-Umgebung dieses Hosts lässt sich von hier aus noch nicht auf den Systemstandard zurücksetzen.",
-      "claudeSwitchesHostOnly": "Wechselt nur den Host. WSL behält sein aktuelles Claude-Konto.",
+      "claudeSwitchesHostOnly": "Wechselt das Konto nur auf dem Host. WSL behält sein aktuelles Claude-Konto.",
       "claudeWslLanesNotReset": "WSL-Claude-Konten lassen sich von hier aus noch nicht zurücksetzen.",
       "codexSystemDefaultIncludingWsl": "Die Codex-Anmeldung auf {{value0}} verwenden, einschließlich WSL.",
       "systemDefaultIncludingWsl": "{{value0}} · einschließlich WSL"
