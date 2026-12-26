@@ -1,12 +1,13 @@
-import { createHash } from 'node:crypto'
 import { dirname, isAbsolute, parse, resolve } from 'node:path'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { nativeChatScratchFolderFor } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
+import { sanitizeAgentSessionAttachmentName } from '../../../../shared/agent-session/agent-session-attachments'
 
-export function viewedImageSourceName(path: string): string {
-  return `view-${createHash('sha256').update(resolve(path)).digest('hex')}`
+/** The copy's name without its extension: chats label an image by its file name. */
+export function viewedImageCopyName(path: string): string {
+  return sanitizeAgentSessionAttachmentName(parse(path).name)
 }
 
 export function matchesViewedImageSource(
@@ -28,6 +29,6 @@ export function matchesViewedImageSource(
       resolve(observed),
       nativeChatScratchFolderFor(dirname(store.rootDir), sessionId)
     ) &&
-    parse(copy.name).name === viewedImageSourceName(observed)
+    parse(copy.name).name === viewedImageCopyName(observed)
   )
 }

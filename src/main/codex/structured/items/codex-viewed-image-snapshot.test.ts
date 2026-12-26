@@ -1,9 +1,9 @@
 import { constrainSavedHistoryItem } from '../../history/journal-views/codex-history-saved-constraints'
 import { codexImageItemBody } from './codex-image-item-translation'
 import { renameSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rm, truncate, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -96,6 +96,7 @@ it('preserves each viewed image when a chat reuses and then removes the original
     if (!first || !second) {
       throw new Error('Image capture did not produce both attachment paths')
     }
+    expect(basename(first)).toBe('screenshot.png')
     const observed = { id: 'first', type: 'imageView', path: original }
     const saved = {
       itemId: 'first',
@@ -137,6 +138,9 @@ it('preserves each viewed image when a chat reuses and then removes the original
     expect(
       await capture('replaced-during-capture', () => renameSync(replacement, original))
     ).toBeNull()
+    // Too large for the store, but the live file still previews.
+    await truncate(original, 10 * 1024 * 1024 + 1)
+    expect(await capture('oversized')).toBe(original)
     await rm(original)
 
     expect(first).not.toBe(second)

@@ -1,4 +1,4 @@
-import { viewedImageSourceName } from './codex-viewed-image-source'
+import { viewedImageCopyName } from './codex-viewed-image-source'
 import type { Stats } from 'node:fs'
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -46,28 +46,29 @@ export function snapshotCodexViewedImage(
   })
   return snapshotReads.acquire(0).then((release) =>
     readViewedImage(stateDirectory, scope, targetPath, receivedAt)
-      .then(({ buffer, extension }) =>
-        withPath(store.storeContent(buffer, extension, viewedImageSourceName(targetPath)))
+      .then((image) =>
+        withPath(
+          image
+            ? store.storeContent(image.buffer, image.extension, viewedImageCopyName(targetPath))
+            : path
+        )
       )
       .catch(() => withPath(null))
       .finally(release)
   )
 }
 
+/** Null when the live file must do: it is outside the chat's folder or too large for the store. */
 async function readViewedImage(
   stateDirectory: string,
   scope: string,
   targetPath: string,
   receivedAt: number
 ) {
-  const observed = await lstat(targetPath)
-  // Changes in the receipt millisecond cannot be ordered against this event.
-  if (
-    !observed.isFile() ||
-    observed.size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES ||
-    Math.max(observed.ctimeMs, observed.mtimeMs) >= receivedAt
-  ) {
-    throw new Error('Could not identify the viewed image version at receipt')
+  const expectedRoot = join(await realpath(stateDirectory), relative(stateDirectory, scope))
+  const expectedTarget = await realpath(targetPath)
+  if (!isDescendantOrEqualExact(expectedTarget, expectedRoot)) {
+    return null
   }
   const { handle, canonicalTarget, stats } = await openAuthorizedDocPreviewTarget({
     boundaryPath: stateDirectory,
@@ -77,9 +78,17 @@ async function readViewedImage(
     authorizedRootPaths: []
   })
   try {
-    const expectedRoot = join(await realpath(stateDirectory), relative(stateDirectory, scope))
-    if (!isDescendantOrEqualExact(canonicalTarget, expectedRoot) || !sameVersion(observed, stats)) {
-      throw new Error('The viewed image moved or changed before opening')
+    // Read after opening, so a link pointed at another file before the open shows its new ctime.
+    const link = await lstat(targetPath)
+    // Changes in the receipt millisecond cannot be ordered against this event.
+    if (
+      canonicalTarget !== expectedTarget ||
+      Math.max(stats.ctimeMs, stats.mtimeMs, link.ctimeMs) >= receivedAt
+    ) {
+      throw new Error('Could not identify the viewed image version at receipt')
+    }
+    if (stats.size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
+      return null
     }
     const { buffer } = await readNodeFileHandleWithinLimit(
       handle,
