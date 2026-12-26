@@ -2,7 +2,7 @@
 import type { IDisposable } from '@xterm/xterm'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { installTerminalPaneInputHandling } from './terminal-pane-pane-input'
 
 function openTerminalPane() {
