@@ -1,10 +1,10 @@
 import { dirname } from 'node:path'
-import * as folders from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import * as sessions from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import * as folders from '#shared/agent-accounts/claude/claude-pane-account-folder'
+import * as sessions from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   isResumeAccountFailure,
   resumeAccountErrors
-} from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+} from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
