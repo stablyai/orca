@@ -184,6 +184,7 @@ export async function buildPluginList(
           commands: [],
           hasWorker: false,
           vmRecipes: [],
+          linkRoutes: [],
           restarts: 0,
           ...lockEntrySource(lockEntry)
         }
@@ -336,6 +337,15 @@ export async function buildPluginList(
             ? ({ description: recipe.description } satisfies AddsRecipeText)
             : {}),
           commands: listPluginVmRecipeCommands(recipe)
+        })),
+        // Why the manifest: the registry is empty while plugins are off, and consent must list every route.
+        linkRoutes: plugin.manifest.contributes.linkRoutes.map((route) => ({
+          ...route,
+          ...(service.contentPacks.linkRoutes
+            .declared(plugin.pluginKey)
+            .some((declared) => declared.hostname === route.hostname && declared.conflict)
+            ? { conflict: true as const }
+            : {})
         })),
         restarts: worker.restarts,
         ...(killListEntry

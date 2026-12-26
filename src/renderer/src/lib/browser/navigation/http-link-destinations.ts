@@ -13,6 +13,8 @@ import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-rou
 import type { BrowserLinkOpenContext } from './browser-link-destination'
 import type { HttpLinkBrowserRequestFields } from './http-link-browser-placement'
 import type { Translate } from '@/i18n/use-translate'
+import { getPluginLinkRoutes } from '@/store/plugins/links/plugin-link-routes'
+import { matchLinkRoute } from '../../../../../shared/plugins/contributions/plugin-link-route-matching'
 
 export type OpenHttpLinkOptions = {
   worktreeId?: string | null
@@ -80,11 +82,20 @@ export function httpLinkActionDestinationsFor(
   settings: { openLinksInApp?: boolean } | null | undefined,
   sourceOwner: HttpLinkSourceOwner,
   canOpenOwnedBrowser: boolean,
+  /** The clicked http(s) URL, matched against plugin link routes; absent for a local file. */
   url?: string,
   worktreeId?: string | null
 ): HttpLinkActionDestinations {
+  // Ownership first: a plugin route must never promote a link the source cannot reach.
   if (!canSourceOwnerOpenInOrca(sourceOwner, canOpenOwnedBrowser)) {
     return { primary: 'system' }
+  }
+  const route = url === undefined ? null : matchLinkRoute(url, getPluginLinkRoutes())
+  if (route) {
+    // Alternate is always the opposite: Shift stays an escape hatch out of the route.
+    return route.destination === 'orca-browser'
+      ? { primary: 'orca', alternate: 'system' }
+      : { primary: 'system', alternate: 'orca' }
   }
   return settings?.openLinksInApp === true || isRemoteLoopbackHttpLink(url, sourceOwner, worktreeId)
     ? { primary: 'orca', alternate: 'system' }
