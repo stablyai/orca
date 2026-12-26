@@ -1,0 +1,52 @@
+import { decodeMarkdownEntities, escapeHtml, escapeLiteralHtml } from './markdown-escaping'
+
+/** Holds how the source spelled a `<` or `>` as a reference. Written bare, it could start HTML, a comment, an autolink or a quote. */
+export const SPELLED_ANGLE_ATTRIBUTE = 'data-spelled-angle'
+
+const ANGLE_REFERENCE = /&(?:lt|gt|#0*6[02]|#x0*3[ce]);/gi
+
+/** Text as the page shows it, each angle bracket the source spelled as a reference marked with that spelling. */
+export function spelledAngleHtml(text: string): string {
+  if (!text.includes('&')) {
+    return escapeHtml(text)
+  }
+  let html = ''
+  let last = 0
+  for (const reference of text.matchAll(ANGLE_REFERENCE)) {
+    const spelled = escapeLiteralHtml(reference[0])
+    html += `${escapeHtml(text.slice(last, reference.index))}<span ${SPELLED_ANGLE_ATTRIBUTE}="${spelled}">${escapeHtml(reference[0])}</span>`
+    last = reference.index + reference[0].length
+  }
+  return html + escapeHtml(text.slice(last))
+}
+
+// The spellings met by the write in progress. The write holds `&\0<index>;` in place of each: text encoding leaves
+// it alone, and its ends read as punctuation, like the reference that replaces it. The page drops a NUL from text.
+let spellings: string[] = []
+const HELD_SPELLING = /&\0(\d+);/g
+
+/** A text node's text, its leading bracket held for the reference the source spelled it with, unless edited away. */
+export function holdSpelledAngle(node: Node, text: string): string {
+  const span = node.parentElement
+  const spelled = span?.firstChild === node ? span.getAttribute(SPELLED_ANGLE_ATTRIBUTE) : null
+  if (!spelled || !text.startsWith(decodeMarkdownEntities(spelled))) {
+    return text
+  }
+  spellings.push(spelled)
+  return `&\0${spellings.length - 1};${text.slice(1)}`
+}
+
+/** Runs a write and puts each held bracket back as the reference the source spelled it with. */
+export function keepingSpelledAngles(write: () => string): string {
+  const outer = spellings
+  spellings = []
+  try {
+    const markdown = write()
+    const held = spellings
+    return held.length
+      ? markdown.replace(HELD_SPELLING, (_, index: string) => held[+index]!)
+      : markdown
+  } finally {
+    spellings = outer
+  }
+}

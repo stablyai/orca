@@ -19,3 +19,14 @@ it.each([
   expect(reopened.editor.textContent).toBe(shown)
   expect(currentMarkdown(reopened.scope)).toBe(saved)
 })
+
+it.each([
+  ['tag name', 'Use the &lt;Button&gt; component.'],
+  ['placeholder', 'Set the header to &lt;your-api-key&gt;'],
+  ['HTML tag at a line start', '&lt;div align="center"&gt; centers the logo'],
+  ['HTML comment', 'Write &lt;!-- note --&gt; to hide a line'],
+  ['email address', 'Ask the maintainers &lt;team@example.com&gt;'],
+  ['tag in numeric references', 'Press &#60;kbd&#x3E; keys']
+])('keeps an escaped %s escaped through saves', (_what, markdown) => {
+  expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
+})

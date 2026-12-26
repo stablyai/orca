@@ -22,6 +22,8 @@ import {
   renderInline
 } from './markdown-inline-render'
 
+export { holdSpelledAngle } from './markdown-spelled-angles'
+
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
 export const LINE_BREAK_TAG = '<br />'
 
