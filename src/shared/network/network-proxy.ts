@@ -76,7 +76,9 @@ export function withExplicitProxyPort(proxyUrl: string): string {
   if (!/^https?:/.test(proxyUrl) || /:\d+$/.test(proxyUrl)) {
     return proxyUrl
   }
-  return `${proxyUrl}:${proxyUrl.startsWith('https:') ? 443 : 80}`
+  const withPort = `${proxyUrl}:${proxyUrl.startsWith('https:') ? 443 : 80}`
+  // Some callers validate the result again, which would drop a URL over the limit.
+  return withPort.length > PROXY_URL_MAX_LENGTH ? proxyUrl : withPort
 }
 
 function splitBypassRules(value: unknown, separators: RegExp): string {
