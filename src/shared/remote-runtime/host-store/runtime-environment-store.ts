@@ -2,6 +2,8 @@ import type * as core from './runtime-environment-store-operations'
 import { pairedTeammateViewHost } from '../pairing/paired-teammate-views'
 import { submitEnvironmentStoreCommand } from './runtime-environment-store-worker-client'
 import { sharedHostEnvironment } from '../pairing/shared-host-keys'
+import { exactEnvironmentLookups } from './runtime-environment-exact-lookups'
+import { RuntimeEnvironmentStoreError } from './runtime-environment-store-records'
 
 export async function listEnvironments(
   ...args: Parameters<typeof core.listEnvironments>
@@ -102,6 +104,9 @@ export async function resolveEnvironment(
   const reply = await submitEnvironmentStoreCommand({ operation: 'resolveEnvironment', args })
   if (reply.operation !== 'resolveEnvironment') {
     throw new Error('Unexpected environment store response')
+  }
+  if (exactEnvironmentLookups() && reply.value.id !== args[1]) {
+    throw new RuntimeEnvironmentStoreError('invalid_argument', `Unknown environment: ${args[1]}`)
   }
   return reply.value
 }

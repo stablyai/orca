@@ -51,7 +51,8 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
   vi.spyOn(server['parts'].serverRelay, 'relay', 'get').mockReturnValue({
     runtimeHosts: {
       owns: async (environmentId: string) =>
-        options.ownsWslHost !== false && environmentId === 'wsl-ubuntu'
+        options.ownsWslHost !== false && environmentId === 'wsl-ubuntu',
+      relaysRuntimeClients: true
     },
     binaryLanes: { expect: () => () => {} },
     forward,

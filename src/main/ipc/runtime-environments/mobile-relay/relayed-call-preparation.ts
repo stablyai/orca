@@ -5,9 +5,11 @@ import type { ManagedRuntimeCallPreparation } from '../managed-orcad/runtime-env
 
 // Why: a WSL host is this desktop's own distro; a phone reaches it only while it already runs.
 // A phone's open of a sleeping recipe VM is answered before the phone itself gives up.
+// Relayed by exact saved id: a server merely named like a removed one's id is never reached for it.
 export const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
   wslStart: 'never',
-  recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
+  recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS,
+  exactId: true
 }
 
 export function relayedCallPreparation(request: {

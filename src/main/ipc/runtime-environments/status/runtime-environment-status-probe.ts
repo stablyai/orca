@@ -21,6 +21,10 @@ import {
 } from '../requests/runtime-environment-revision-guard'
 import { attachRemoteControlDiagnostics } from './runtime-environment-status-diagnostics'
 import { withTailscaleHintForResponse } from '../requests/runtime-environment-tailscale-response'
+import {
+  requireExactEnvironmentId,
+  resolveExactEnvironment
+} from '../catalog/runtime-environment-exact-id'
 
 export async function getRuntimeEnvironmentStatus(
   userDataPath: string,
@@ -33,11 +37,13 @@ export async function getRuntimeEnvironmentStatus(
     force?: true
     directSendQueuedAt?: number
     expectedEnvironmentPairingRevision?: number
+    /** Never a server merely named like `selector` (relayed calls). */
+    exactId?: true
   },
   /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */
   followRepair = true
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const environment = await resolveExactEnvironment(userDataPath, selector, options?.exactId)
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
     return {
       id: 'status.get',
@@ -53,6 +59,8 @@ export async function getRuntimeEnvironmentStatus(
     userDataPath,
     environment.id,
     (pairing, owner) => {
+      // The owner's own lookup may also have found a server by name since.
+      requireExactEnvironmentId(pairing, environment.id, options?.exactId)
       // The pairing can change while resolving the owner.
       const failure = runtimeEnvironmentRevisionFailure(
         pairing,

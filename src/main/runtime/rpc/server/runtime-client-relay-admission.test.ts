@@ -59,7 +59,7 @@ function desktop(options: { relays?: boolean } = {}) {
   if (options.relays !== false) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads only these members of the relay.
     vi.spyOn(server['parts'].serverRelay, 'relay', 'get').mockReturnValue({
-      runtimeHosts: { owns: isOwnWslHost },
+      runtimeHosts: { owns: isOwnWslHost, relaysRuntimeClients: true },
       binaryLanes: { expect: () => () => {} },
       forward,
       localRequestFor: () => null,

@@ -1,4 +1,4 @@
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveExactEnvironment } from '../catalog/runtime-environment-exact-id'
 import {
   getOrcadSshDeployment,
   type KnownRuntimeEnvironment
@@ -46,6 +46,8 @@ export type ManagedRuntimeCallPreparation = {
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
+  /** The selector is an exact saved id: a server merely named like it is never prepared or called. */
+  exactId?: true
   /** An explicit act (a relayed client's own word for it): it may reconnect a host that is down. */
   personAsked?: boolean
 }
@@ -57,7 +59,7 @@ export async function resolveManagedRuntimeEnvironment(
   /** The request that needs the server: only one that opens a workspace wakes a sleeping recipe VM. */
   method?: string,
   signal?: AbortSignal
-): Promise<Awaited<ReturnType<typeof resolveEnvironment>>> {
+): Promise<KnownRuntimeEnvironment> {
   return (await prepareManagedRuntimeRequest(userDataPath, selector, preparation, method, signal))
     .environment
 }
@@ -70,7 +72,7 @@ export async function prepareManagedRuntimeRequest(
   method?: string,
   signal?: AbortSignal
 ): Promise<PreparedManagedRuntimeRequest> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const environment = await resolveExactEnvironment(userDataPath, selector, preparation?.exactId)
   // Enforce the WSL gate for calls, subscriptions and status probes.
   assertWslHostReachable(environment)
   const vm = await prepareRecipeVm(
@@ -94,9 +96,8 @@ export async function prepareManagedRuntimeRequest(
       await prepareNetworkServerForCall(userDataPath, environment)
       break
   }
-  const prepared = await resolveEnvironment(userDataPath, environment.id)
   return {
-    environment: prepared,
+    environment: await resolveExactEnvironment(userDataPath, environment.id, preparation?.exactId),
     before: environment,
     wokenPairingRevision: vm.wokenPairingRevision
   }
@@ -116,7 +117,7 @@ export async function requireWslHostWithoutStart(
   selector: string,
   preparation: ManagedRuntimeCallPreparation
 ): Promise<void> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const environment = await resolveExactEnvironment(userDataPath, selector, preparation.exactId)
   if (classifyRuntimeEnvironmentHost(environment).kind === 'wsl') {
     assertWslHostReachable(environment)
     await prepareWslHostForCall(environment, preparation)
