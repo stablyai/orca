@@ -1,5 +1,5 @@
 import { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -243,17 +243,24 @@ it.each([
           ? { ok: true, ptyId: 'replacement' }
           : { ok: false, reason: 'busy' }
     })
-    const result = await mover.movePane(
-      'claude',
-      {
-        ...adapter,
-        hostAccount: () => 'b',
-        paneAccount: () => 'a',
-        panes: async () => [pane]
-      },
-      pane,
-      { deadline: Date.now() + 5000 }
-    )
-    expect(result.moved ? 'moved' : result.reason).toBe(expected)
+    vi.useFakeTimers()
+    try {
+      const move = mover.movePane(
+        'claude',
+        {
+          ...adapter,
+          hostAccount: () => 'b',
+          paneAccount: () => 'a',
+          panes: async () => [pane]
+        },
+        pane,
+        { deadline: 5000, now: () => 0 }
+      )
+      await vi.runAllTimersAsync()
+      const result = await move
+      expect(result.moved ? 'moved' : result.reason).toBe(expected)
+    } finally {
+      vi.useRealTimers()
+    }
   }
 )
