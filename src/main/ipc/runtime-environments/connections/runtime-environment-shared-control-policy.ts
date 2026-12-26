@@ -1,4 +1,5 @@
 import type { RemoteRuntimeSharedControlConnectionOptions } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import { GIT_DIFF_STAGED_REPLY_CLIENT_CAPABILITY } from '#shared/git/diff/git-diff-transport-budget'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
@@ -31,7 +32,10 @@ export function sharedControlEnvironmentPolicy(
   | 'onSocketClosed'
 > {
   return {
-    clientCapabilities: desktopRuntimeClientCapabilities(environmentId),
+    clientCapabilities: [
+      ...desktopRuntimeClientCapabilities(environmentId),
+      GIT_DIFF_STAGED_REPLY_CLIENT_CAPABILITY
+    ],
     isManuallyDisconnected: () => isRuntimeEnvironmentManuallyDisconnected(environmentId),
     isCapabilityPaused: () => isRuntimeEnvironmentCapabilityPaused(environmentId),
     // Only a WSL host has a wake for its hold; any other server's idle-stop close is a plain close.

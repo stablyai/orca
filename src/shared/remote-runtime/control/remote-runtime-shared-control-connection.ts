@@ -45,6 +45,7 @@ export class RemoteRuntimeSharedControlConnection {
 
   private readonly requests = new SharedControlRequests({
     connection: () => this.connection,
+    clientCapabilities: () => this.options.clientCapabilities,
     pendingRequests: this.pendingRequests,
     subscriptions: this.subscriptions,
     retiredRequestIds: this.retiredRequestIds,
@@ -126,8 +127,7 @@ export class RemoteRuntimeSharedControlConnection {
   isReady(): boolean {
     return sharedControlReady.isSharedControlReady({ state: this.state, channel: this.channel })
   }
-  getDiagnostics = (): SharedControlTypes.RemoteRuntimeSharedConnectionDiagnostics =>
-    this.diagnostics.get()
+  getDiagnostics = () => this.diagnostics.get()
   reconnectNow(): void {
     refreshRemoteRuntimeSharedControl({
       intentionallyClosed: this.intentionallyClosed,

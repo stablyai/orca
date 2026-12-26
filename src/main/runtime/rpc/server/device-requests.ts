@@ -1,6 +1,8 @@
 // One authenticated device's call, once its message is parsed and routed: shared by full pairings and
 // teammates' share devices, which get only what `dispatch` gives every device.
 import type { WebSocket } from 'ws'
+import { readsStagedGitDiff } from '#shared/git/diff/git-diff-transport-budget'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
 import {
@@ -88,7 +90,18 @@ export class DeviceRequests {
     const abortRegistration = ws ? this.host.dispatchAborts.register(ws) : null
 
     const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
-    const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
+    const negotiated = effectiveStagedReplyCapabilities(
+      authenticatedSocket?.clientCapabilities,
+      relayed
+    )
+    // A desktop opts in per diff. Its other calls and streams still share a single-frame socket.
+    const caps =
+      device.scope === 'runtime' &&
+      device.parentDeviceId === undefined &&
+      request.binaryChannel === undefined &&
+      readsStagedGitDiff(request.method, negotiated)
+        ? [...(negotiated ?? []), RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY]
+        : negotiated
 
     // Older pairings lack scope metadata; stamp authenticated scope on status.get.
     const boundedReply = limitRuntimeRpcReplySize(
