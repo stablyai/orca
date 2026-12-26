@@ -69,13 +69,12 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
   // A static import would make every pull request refresh load the chunk where diff lives.
   const { diffArrays } = await import('diff')
   await yieldToEventLoop()
-  const baseLast = from.at(-1)
-  // Trailing spaces alone at the end of the text are no edit of its last line.
-  const compared =
-    baseLast !== undefined && to.at(-1)?.trimEnd() === baseLast.trimEnd()
-      ? to.with(-1, baseLast)
-      : to
-  const parts = diffArrays(from, compared, { maxEditLength: MAX_CHANGED_LINES })
+  const parts = diffArrays([...from.keys()], [...to.keys()], {
+    maxEditLength: MAX_CHANGED_LINES,
+    // comparableLines cut the spaces after the last line, so their absence there is no edit.
+    comparator: (old, now) =>
+      from[old] === to[now] || (now === to.length - 1 && from[old].trimEnd() === to[now])
+  })
   if (!parts) {
     return null
   }
@@ -92,7 +91,7 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
       edits.push(edit)
     }
     if (part.added) {
-      edit.lines.push(...part.value)
+      edit.lines.push(...part.value.map((line) => to[line]))
     } else {
       at += part.value.length
       edit.end = at
@@ -136,11 +135,8 @@ function withoutMovedLines(from: string[], kept: LineEdit[], overridden: LineEdi
 
 // GitHub's web form saves CRLF, and editors differ in the last line break.
 function comparableLines(text: string): string[] {
-  const lines = toLf(text).split('\n')
-  while (lines.at(-1)?.trim() === '') {
-    lines.pop()
-  }
-  return lines
+  const comparable = toLf(text).trimEnd()
+  return comparable === '' ? [] : comparable.split('\n')
 }
 
 /** Applies the edit from `base` to `mine` on top of what others wrote; on the same lines `mine` wins.
@@ -214,9 +210,9 @@ export async function mergeDescriptionEdit(
   }: { body: string; baseBody: string } & GitHubDescriptionEdit,
   current: string
 ): Promise<string | null> {
-  const currentText = toLf(current).trimEnd()
+  const currentText = comparableLines(current).join('\n')
   const known = [baseBody, body, ...unconfirmedBodies]
-  if (known.some((text) => toLf(text).trimEnd() === currentText)) {
+  if (known.some((text) => comparableLines(text).join('\n') === currentText)) {
     return body
   }
   let startingText: string | null = null
