@@ -66,29 +66,39 @@ function newestTicket(): {
  *  focus (the bot or another app may have changed it), and when the host comes back. */
 export function useBotSoulDescription(listedHome: BotHome | null): string | null {
   const t = useTranslate()
-  const [description, setDescription] = useState<string | null>(null)
+  const [read, setRead] = useState<{ key: string; description: string } | null>(null)
   const home = useStableBotHome(listedHome)
+  const key = home ? botHomeKey(home) : null
   // A disconnected host can't be read; coming back reads again, so a read that failed while it was down recovers.
   const offline = useBotHostOffline(listedHome?.bot.hostId ?? 'local')
   useEffect(() => {
-    if (!home || offline) {
+    if (!home || key === null || offline) {
       return
     }
     // Every read and save takes a ticket, so only the newest one sets the text.
     const tickets = newestTicket()
+    const apply = (content: string): void => {
+      const next = soulDescription(content)
+      setRead((current) => {
+        if (next === null) {
+          return null
+        }
+        return current?.key === key && current.description === next
+          ? current
+          : { key, description: next }
+      })
+    }
     const show = (content: string): void => {
       tickets.take()
-      setDescription(soulDescription(content))
+      apply(content)
     }
-    const read = (): void => {
+    const readSoul = (): void => {
       const ticket = tickets.take()
       readBotHomeFile(home, 'SOUL.md').then(
-        (content) =>
-          tickets.isNewest(ticket) ? setDescription(soulDescription(content)) : undefined,
+        (content) => (tickets.isNewest(ticket) ? apply(content) : undefined),
         () => undefined
       )
     }
-    const key = botHomeKey(home)
     const stopSaves = subscribeToBotHomeFileSaves((save) => {
       if (save.relativePath === 'SOUL.md' && botHomeKey(save.home) === key) {
         show(save.content)
@@ -101,15 +111,16 @@ export function useBotSoulDescription(listedHome: BotHome | null): string | null
       }
     }
     window.addEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, onEditorSaved)
-    window.addEventListener('focus', read)
-    read()
+    window.addEventListener('focus', readSoul)
+    readSoul()
     return () => {
       tickets.close()
       stopSaves()
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, onEditorSaved)
-      window.removeEventListener('focus', read)
+      window.removeEventListener('focus', readSoul)
     }
-  }, [home, offline])
+  }, [home, key, offline])
+  const description = key !== null && read?.key === key ? read.description : null
   // Why: a template's purpose is saved in English; it reads in the UI language until the owner rewrites it.
   return description === null ? null : botTemplateText(description, t)
 }
