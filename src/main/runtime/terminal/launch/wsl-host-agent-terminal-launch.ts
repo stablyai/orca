@@ -56,20 +56,31 @@ export function resolveWslHostAgentLaunchInputs(
   return cmdOverrides === inputs.cmdOverrides ? inputs : { ...inputs, cmdOverrides }
 }
 
-/** {@link resolveWslHostAgentLaunchInputs} with its PATH lookups off the event loop. */
+/**
+ * {@link resolveWslHostAgentLaunchInputs} for a workspace being created, its PATH lookups off the event
+ * loop. Only the Windows-only refusal may stop a create: a failed lookup leaves the inputs unchanged.
+ */
 export async function resolveWslHostAgentLaunchInputsAsync<Inputs extends WslHostAgentCommandArgs>(
   inputs: Inputs
 ): Promise<Inputs> {
-  if (!appliesToLaunch(inputs) || !(await isWslHostOrcadProcessAsync())) {
+  try {
+    if (!appliesToLaunch(inputs) || !(await isWslHostOrcadProcessAsync())) {
+      return inputs
+    }
+    const lookup = stockProgramLookup(inputs.agent, inputs.platform, inputs.shell)
+    const options = { platform: inputs.platform }
+    let step = lookup.next()
+    while (!step.done) {
+      step = lookup.next(await resolveGuestNativeAgentCommandAsync(step.value, options))
+    }
+    return step.value ? { ...inputs, cmdOverrides: withStockHead(inputs, step.value) } : inputs
+  } catch (error) {
+    if (error instanceof WslHostWindowsOnlyAgentError) {
+      throw error
+    }
+    console.warn('[wsl-host] could not look up the agent before the create', error)
     return inputs
   }
-  const lookup = stockProgramLookup(inputs.agent, inputs.platform, inputs.shell)
-  const options = { platform: inputs.platform }
-  let step = lookup.next()
-  while (!step.done) {
-    step = lookup.next(await resolveGuestNativeAgentCommandAsync(step.value, options))
-  }
-  return step.value ? { ...inputs, cmdOverrides: withStockHead(inputs, step.value) } : inputs
 }
 
 /** The same rule for builders that take the override map directly (fork); same map when unchanged. */

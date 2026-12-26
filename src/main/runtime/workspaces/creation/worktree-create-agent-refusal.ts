@@ -23,28 +23,29 @@ function rethrowWorktreeCreateAgentRefusal(error: unknown): never {
 }
 
 /** `planned`, refusing before the create when the workspace's agent is installed only on Windows. */
-export async function refuseWindowsOnlyCreateAgent<T extends { effectiveStartup?: unknown }>(
+export async function refuseWindowsOnlyCreateAgent<
+  T extends { effectiveStartup?: unknown; effectiveCreatedWithAgent?: TuiAgent }
+>(
   planned: Promise<T>,
   args: RuntimeManagedWorktreeCreateArgs,
   repo: Repo,
   settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 ): Promise<T> {
   const startup = await planned.catch(rethrowWorktreeCreateAgentRefusal)
-  if (!startup.effectiveStartup) {
-    await refuseAgentStartedLater(args, repo, settings.agentCmdOverrides)
+  // An agent disabled on this host is absent here: nothing starts it.
+  const agent = startup.effectiveCreatedWithAgent
+  if (!startup.effectiveStartup && agent && !args.promisedAgentChat) {
+    await refuseAgentStartedLater(agent, repo, settings.agentCmdOverrides)
   }
   return startup
 }
 
 /** The New Workspace window names its agent but starts it after the create, once Chat or CLI is settled. */
 async function refuseAgentStartedLater(
-  { createdWithAgent: agent, promisedAgentChat }: RuntimeManagedWorktreeCreateArgs,
+  agent: TuiAgent,
   repo: Repo,
   cmdOverrides: Partial<Record<TuiAgent, string>> = {}
 ): Promise<void> {
-  if (!agent || promisedAgentChat) {
-    return
-  }
   try {
     await resolveWslHostAgentLaunchInputsAsync({
       agent,
@@ -53,11 +54,8 @@ async function refuseAgentStartedLater(
       isRemote: repoIsRemote(repo)
     })
   } catch (error) {
-    // A failed lookup is the later start's to report; and a chat can still run Orca's own copy.
-    if (
-      error instanceof WslHostWindowsOnlyAgentError &&
-      !(await readInstalledManagedAgents()).some((installed) => installed === agent)
-    ) {
+    // A chat can still run Orca's own copy.
+    if (!(await readInstalledManagedAgents()).some((installed) => installed === agent)) {
       rethrowWorktreeCreateAgentRefusal(error)
     }
   }

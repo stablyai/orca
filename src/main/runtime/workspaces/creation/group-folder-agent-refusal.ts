@@ -1,5 +1,6 @@
 import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { repoIsRemote } from '#shared/agent-launch/startup/agent-launch-remote'
 import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { FolderWorkspaceCreateRefusedError } from '../../../project-groups/folder-workspace-create-refusal'
@@ -19,8 +20,11 @@ export async function refuseGroupFolderWindowsOnlyAgent(
   folderPath: string,
   settings: ReturnType<RuntimeStore['getSettings']>
 ): Promise<void> {
+  // An agent disabled on this host never starts.
   const hostStartsAgent =
-    !input.startupCommand && (!input.rendererOwnsSetup || input.agentLaunchMode === 'structured')
+    !input.startupCommand &&
+    (!input.rendererOwnsSetup || input.agentLaunchMode === 'structured') &&
+    (!input.startupAgent || isTuiAgentEnabled(input.startupAgent, settings.disabledTuiAgents))
   if (
     !hostStartsAgent ||
     !(input.startupAgent || input.startupDraft) ||
