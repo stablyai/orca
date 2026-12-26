@@ -13,7 +13,7 @@ import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/ho
 // People hide a few files by hand; more flags than this come from sparse checkouts or core.ignorestat.
 const MAX_FLAGGED_FILES = 500
 // A non-collapsed sparse index can list many skipped files that do not exist on disk.
-const MAX_LISTED_FOR_REMOVAL = 10_000
+const MAX_FLAGGED_INDEX_BYTES = 4 * 1024 * 1024
 const MAX_HASHED_BYTES = 32 * 1024 * 1024
 
 type FlaggedEntry = { mode: string; oid: string }
@@ -45,7 +45,7 @@ export async function listHiddenTrackedEdits(
   const read = async (): Promise<string[]> => {
     const listFlagged = async (args: string[]): Promise<Map<string, FlaggedEntry> | null> => {
       const flagged = new Map<string, FlaggedEntry>()
-      const limit = required ? MAX_LISTED_FOR_REMOVAL : MAX_FLAGGED_FILES
+      let remaining = required ? MAX_FLAGGED_INDEX_BYTES : MAX_FLAGGED_FILES
       let carry = ''
       const { stoppedEarly } = await gitStreamStdout(args, {
         ...execution,
@@ -63,7 +63,8 @@ export async function listHiddenTrackedEdits(
             }
             if (match) {
               flagged.set(match[3], { mode: match[1], oid: match[2] })
-              if (flagged.size > limit) {
+              remaining -= required ? Buffer.byteLength(record) + 1 : 1
+              if (remaining < 0) {
                 return true
               }
             }
@@ -158,6 +159,11 @@ export async function listHiddenTrackedEdits(
         throw new Error('Incomplete hidden file comparison')
       }
       edited = edited.filter((path, index) => oids[index].trim() !== flagged.get(path)?.oid)
+      // With core.symlinks=false, Git stores link text in a regular file without clean filters.
+      const changedLink = required && edited.find((path) => flagged.get(path)?.mode === '120000')
+      if (changedLink) {
+        return [changedLink]
+      }
     }
     return edited
   }
