@@ -1,9 +1,10 @@
-import { readdir } from 'node:fs/promises'
+import { readdir, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { macDaemonJitCopiesToKeep } from './macos-daemon-jit-copy'
+import { discardedMacBundlePath, listDeadMacBundlePublishers } from './macos-bundle-publish-lock'
 import { isMacDaemonCopyClaimed, MAC_TERMINAL_HOST_BUNDLE } from './macos-daemon-bundle'
 
 const LSREGISTER =
@@ -52,6 +53,16 @@ export async function retireUnusedMacDaemonCopy(directory: string): Promise<void
   }
 }
 
+/** A publisher that crashed after replacing a damaged copy leaves that copy in its lock. */
+async function retireCopiesOfDeadPublishers(lockDir: string): Promise<void> {
+  for (const publisherDir of await listDeadMacBundlePublishers(lockDir)) {
+    await retireUnusedMacDaemonCopy(discardedMacBundlePath(publisherDir))
+    // Neither goes while it still holds something: a copy in use, or another publisher.
+    await rmdir(publisherDir).catch(() => {})
+    await rmdir(lockDir).catch(() => {})
+  }
+}
+
 async function collect(
   root: string,
   current: string,
@@ -65,13 +76,16 @@ async function collect(
       continue
     }
     const directory = join(root, name)
+    if (name.endsWith('.lock')) {
+      await retireCopiesOfDeadPublishers(directory)
+      continue
+    }
     // Preserve current, in-flight staging dirs, and origin bundles still referenced by handed-over PTYs for TCC.
     if (
       directory !== current &&
       !protectedDirs?.has(directory) &&
       !fetchedAhead.has(directory) &&
-      !name.includes(`.staging-${process.pid}-`) &&
-      !name.endsWith('.lock')
+      !name.includes(`.staging-${process.pid}-`)
     ) {
       await retireUnusedMacDaemonCopy(directory)
     }
