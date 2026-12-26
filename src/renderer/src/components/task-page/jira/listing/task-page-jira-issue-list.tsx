@@ -364,7 +364,12 @@ export function TaskPageJiraIssueList({
               columns={columns.filter((column) => column.id === fitColumn)}
               formatUpdatedAt={formatUpdatedAt}
               getStatusTone={getStatusTone}
-              issue={issue}
+              // The initial takes the same space as the picture, without requesting it.
+              issue={
+                issue.assignee
+                  ? { ...issue, assignee: { ...issue.assignee, avatarUrl: undefined } }
+                  : issue
+              }
               onOpenIssue={onOpenIssue}
               onStartWorkspace={onStartWorkspace}
               selected={false}
