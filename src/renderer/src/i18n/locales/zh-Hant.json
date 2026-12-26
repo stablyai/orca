@@ -32778,7 +32778,10 @@
         "place": "{{index}} / {{total}}",
         "next": "下一個項目",
         "loading": "正在載入項目…",
-        "showEarlier": "顯示較早的"
+        "showEarlier": "顯示較早的",
+        "earlierFailed": "無法顯示較早的。",
+        "readFailed": "無法讀取這個項目。",
+        "activityFailed": "無法讀取。"
       },
       "activity": {
         "canceled": "取消了這個項目",
