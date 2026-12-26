@@ -315,8 +315,8 @@ export function enqueueFilledJournalConnectorReply(
   row: JournalConnectorFilledReply
 ): boolean {
   db.prepare(`INSERT INTO journal_connector_replies
-      (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,binding_id,outcome,answer_delivery_id,prose,filled_at,turn_started_at)
-      VALUES(?,?,?,?,?,'','',0,?,'answered',?,?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`).run(
+      (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,binding_id,outcome,answer_delivery_id,prose,lark_plain,filled_at,turn_started_at)
+      VALUES(?,?,?,?,?,'','',0,?,'answered',?,?,?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`).run(
     row.account,
     row.deliveryId,
     row.conversation.source,
@@ -325,6 +325,7 @@ export function enqueueFilledJournalConnectorReply(
     row.bindingId ?? null,
     row.deliveryId,
     row.prose,
+    row.larkPlain ? 1 : null,
     row.filledAt,
     row.turnStartedAt ?? null
   )

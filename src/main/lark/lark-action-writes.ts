@@ -5,6 +5,7 @@ import type {
 } from '../../shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { replyPreferringThread } from './lark-bridge-delivery'
+import { fitsLarkPlainMessage, LARK_PLAIN_LIMIT } from '#shared/connectors/lark-message-size'
 import { prepareAnswerDelivery } from './lark-cards'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
@@ -84,7 +85,7 @@ export async function sendLarkToDestination(
   host: LarkActionHost,
   client: LarkRestClient,
   target: ResolvedLarkDeliveryTarget,
-  msgType: 'interactive' | 'file' | 'image',
+  msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   uuid: string | undefined,
   signal?: AbortSignal
@@ -113,7 +114,8 @@ export async function sendLarkToDestination(
     },
     host.bridge?.replyInThreadDisabled,
     target.appId,
-    target.chatId
+    target.chatId,
+    msgType === 'text'
   )
 }
 
@@ -148,8 +150,8 @@ export async function handleLarkPost(
   if (wakingRefusal) {
     return wakingRefusal
   }
-  const rawText = args.text?.trim()
-  if (!rawText) {
+  const rawText = args.plain ? args.text : args.text?.trim()
+  if (!rawText?.trim()) {
     return {
       ok: false,
       refusal: 'invalid_args',
@@ -163,20 +165,23 @@ export async function handleLarkPost(
     if ('ok' in target) {
       return target
     }
-    const text = await larkMentionText(client, target, rawText)
-    const delivery = await prepareAnswerDelivery(text)
+    const text = await larkMentionText(client, target, rawText, args.plain)
+    if (args.plain && !fitsLarkPlainMessage(text.message)) {
+      return { ok: false, refusal: 'invalid_args', message: LARK_PLAIN_LIMIT }
+    }
+    const delivery = args.plain ? { mode: 'text' as const } : await prepareAnswerDelivery(text)
     const aborted = abortedLarkAction(context.signal)
     if (aborted) {
       return aborted
     }
-    if (delivery.mode === 'card') {
+    if (delivery.mode === 'card' || delivery.mode === 'text') {
       writeAttempted = true
       const sent = await sendLarkToDestination(
         host,
         client,
         target,
-        'interactive',
-        delivery.card,
+        delivery.mode === 'text' ? 'text' : 'interactive',
+        delivery.mode === 'text' ? { text: text.message } : delivery.card,
         larkActionUuid(args.postId),
         context.signal
       )

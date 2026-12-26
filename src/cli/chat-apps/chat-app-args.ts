@@ -67,7 +67,11 @@ export async function coreChatActionArgs(
       }
     }
     case 'post':
-      return { text: await readMessageText(flags, cwd, true), postId: randomUUID() }
+      return {
+        text: await readMessageText(flags, cwd, true),
+        postId: randomUUID(),
+        ...(flags.has('plain') ? { plain: true as const } : {})
+      }
     case 'react':
       return {
         emoji: getRequiredStringFlag(flags, 'emoji'),

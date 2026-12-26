@@ -143,6 +143,7 @@ export function recordLarkSendOutcome(
 export async function runLarkOutboxSend(ctx: {
   appId: string
   send: () => Promise<boolean>
+  keepOwed?: (error: unknown) => boolean
   cleanup: () => Promise<void>
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
 }): Promise<boolean> {
@@ -152,7 +153,7 @@ export async function runLarkOutboxSend(ctx: {
     }
     return true
   } catch (error) {
-    if (!isLarkPermanentSendFailure(error)) {
+    if (!isLarkPermanentSendFailure(error) || ctx.keepOwed?.(error)) {
       throw error
     }
     if (isLarkSendPermissionError(error)) {

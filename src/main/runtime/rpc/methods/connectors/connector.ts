@@ -71,6 +71,9 @@ export const CONNECTOR_METHODS = [
         throw new Error('not_a_cloud_conversation')
       }
       const conversation = cloudConversation(target.key)
+      if (params.larkPlainText !== undefined && (conversation || target.key.source !== 'lark')) {
+        throw new InvalidArgumentError('--plain is only available in Feishu / Lark chats.')
+      }
       // Cloud file replies go straight to connector.act (even in a bot's Chat), matching prior CLI routing.
       if (conversation && files?.length) {
         throw new Error(CONNECTOR_REPLY_CLOUD_FILES)
@@ -111,7 +114,8 @@ export const CONNECTOR_METHODS = [
           paneKey,
           replyId,
           key: target.key,
-          text: text!,
+          text: params.larkPlainText ?? text!,
+          ...(params.larkPlainText !== undefined ? { larkPlain: true } : {}),
           turnId: target.turnId
         })
         wakeReplyDrainers(context.runtime)

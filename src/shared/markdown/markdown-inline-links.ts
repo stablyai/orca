@@ -52,11 +52,37 @@ function hasUnescapedBangBefore(text: string, index: number, minStart: number): 
   return slashes % 2 === 0
 }
 
+// A literal label can contain ordinary balanced brackets, e.g. [report[1].pdf].
+// Yield inside-out without copying outer labels until a pair is actually used.
+export function* balancedOpenings(text: string): Generator<{ index: number; destStart: number }> {
+  const opens: number[] = []
+  for (const { 0: token, index } of text.matchAll(/\\[^]|\[|\]/g)) {
+    if (token === '[') {
+      opens.push(index)
+    } else if (token === ']') {
+      const start = opens.pop()
+      if (start !== undefined && text[index + 1] === '(') {
+        yield { index: start, destStart: index + 2 }
+      }
+    }
+  }
+}
+
 /** Replaces `[label](url)` (and optionally `![alt](url)`) links; URLs may use `<...>` or balanced/escaped parens. */
 export function replaceInlineLinks(
   text: string,
-  onLink: (label: string, url: string, rawUrl: string, isImage: boolean) => string,
-  options?: { includeImages?: boolean; allowEmptyLabel?: boolean }
+  onLink: (
+    label: string,
+    url: string,
+    rawUrl: string,
+    isImage: boolean,
+    isAngle: boolean
+  ) => string,
+  options?: {
+    includeImages?: boolean
+    allowEmptyLabel?: boolean
+    scan?: 'balanced' | 'destinationsOnly'
+  }
 ): string {
   if (!text.includes('](')) {
     return text
@@ -65,9 +91,20 @@ export function replaceInlineLinks(
   const parts: string[] = []
   let last = 0
   let stop = -1
-  const openRe = options?.allowEmptyLabel ? ANY_LINK_OPEN_RE : LINK_OPEN_RE
-  for (const match of text.matchAll(openRe)) {
-    const destStart = match.index + match[0].length
+  // A final redaction pass can inspect every remaining ](destination) even
+  // when deeply nested labels would prevent pairing the opening bracket.
+  const openRe =
+    options?.scan === 'destinationsOnly'
+      ? /\]\(/g
+      : options?.allowEmptyLabel
+        ? ANY_LINK_OPEN_RE
+        : LINK_OPEN_RE
+  const openings = options?.scan === 'balanced' ? balancedOpenings(text) : text.matchAll(openRe)
+  for (const match of openings) {
+    const destStart = 'destStart' in match ? match.destStart : match.index + match[0].length
+    if (!options?.allowEmptyLabel && destStart === match.index + 3) {
+      continue
+    }
     if (match.index < last) {
       continue
     }
@@ -95,7 +132,8 @@ export function replaceInlineLinks(
     const start = isImage ? match.index - 1 : match.index
     const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
     const url = rawUrl.replace(ESCAPED_PAREN_RE, '$1')
-    parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage))
+    const label = text.slice(match.index + 1, destStart - 2)
+    parts.push(text.slice(last, start), onLink(label, url, rawUrl, isImage, isAngle))
     last = close + 1
   }
   parts.push(text.slice(last))

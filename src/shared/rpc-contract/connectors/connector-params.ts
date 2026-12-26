@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { fitsLarkPlainMessage, LARK_PLAIN_LIMIT } from '../../connectors/lark-message-size'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ConnectorReview } from '../../connector-review-contract'
 import { CONNECTOR_SOURCES } from '../../connectors/external-conversation-link'
@@ -37,6 +38,8 @@ export const CONNECTOR_REPLY_UNAVAILABLE =
   "Replies aren't available from this host yet; the agent's final message is posted to the thread when the turn ends."
 
 const createReplyText = () => ({
+  // A distinct field makes hosts without plain delivery refuse missing text rather than post a card.
+  larkPlainText: z.string().refine(fitsLarkPlainMessage, LARK_PLAIN_LIMIT).optional(),
   replyId: z.string().min(1, 'Missing reply id'),
   text: z.string().min(1, 'Missing text').optional(),
   files: z
@@ -57,20 +60,39 @@ export const ConnectorReply = lazyZodSchema(() =>
       z.object({ paneKey: z.string().min(1, 'Missing pane key'), ...createReplyText() }),
       z.object({ sessionId: z.string().min(1, 'Missing session id'), ...createReplyText() })
     ])
-    .refine((value) => Boolean(value.text || value.files?.length), {
+    .refine(
+      (value) =>
+        value.larkPlainText === undefined ||
+        !(value.text || value.files || value.review || value.pagesAsFiles),
+      { message: 'Plain replies take text alone' }
+    )
+    .refine((value) => Boolean(value.larkPlainText || value.text || value.files?.length), {
       message: 'Missing text or files'
     })
 )
 
 /** A bot's shared verb in a source, from one of its chats; `source` scopes routing and resolution strictly to one app. */
 export const ConnectorAct = lazyZodSchema(() =>
-  z.object({
-    sessionId: z.string().min(1, 'Missing session id'),
-    source: z.enum(CONNECTOR_SOURCES).optional(),
-    verb: z.enum([...CONNECTOR_ACTION_VERBS, 'capabilities', 'places', 'reply']),
-    ref: z.string().min(1).max(2048).optional(),
-    args: ConnectorActionArgs.default({})
-  })
+  z
+    .object({
+      sessionId: z.string().min(1, 'Missing session id'),
+      source: z.enum(CONNECTOR_SOURCES).optional(),
+      verb: z.enum([...CONNECTOR_ACTION_VERBS, 'capabilities', 'places', 'reply']),
+      ref: z.string().min(1).max(2048).optional(),
+      args: ConnectorActionArgs.default({})
+    })
+    .refine(({ args, source, verb }) => !args.plain || (source === 'lark' && verb === 'post'), {
+      message: '--plain is only for Feishu / Lark posts'
+    })
+    .refine(
+      ({ args }) =>
+        !args.plain ||
+        Object.keys(args).every((key) => key === 'plain' || key === 'text' || key === 'postId'),
+      { message: 'Plain posts take text alone' }
+    )
+    .refine(({ args }) => !args.plain || fitsLarkPlainMessage(args.text ?? ''), {
+      message: LARK_PLAIN_LIMIT
+    })
 )
 
 /** Where the calling bot chat's running turn started, for a worker start to name. */

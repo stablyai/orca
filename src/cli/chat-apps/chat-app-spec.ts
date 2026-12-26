@@ -13,6 +13,7 @@ export const CHAT_WOKEN_NOTE =
 export type ChatAppVerbSpec = {
   readonly summary: string
   readonly usage: string
+  readonly booleanFlags?: readonly string[]
   readonly extraFlags?: readonly string[]
   readonly notes: readonly string[]
 }
@@ -65,7 +66,13 @@ export function buildChatAppCommandSpecs(reg: ChatAppSpecRegistration): CommandS
       ...(shape.aliasVerb ? { aliases: [[reg.command, shape.aliasVerb]] } : {}),
       summary: config.summary,
       usage: config.usage,
-      allowedFlags: [...GLOBAL_FLAGS, ...shape.flags, ...(config.extraFlags ?? [])],
+      allowedFlags: [
+        ...GLOBAL_FLAGS,
+        ...shape.flags,
+        ...(config.extraFlags ?? []),
+        ...(config.booleanFlags ?? [])
+      ],
+      ...(config.booleanFlags ? { booleanFlags: [...config.booleanFlags] } : {}),
       positionalArgs: [...shape.positional],
       notes: [...config.notes]
     })

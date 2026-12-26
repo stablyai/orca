@@ -1,5 +1,6 @@
 // Lark's gateway answers some words (`sleep 70` as inline code) with an empty HTTP 403.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fitsLarkPlainMessage } from '#shared/connectors/lark-message-size'
 import type { LarkRegion } from '../../shared/connector-bot-lark-contract'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { makeFakeJournal } from './__tests__/fake-reply-journal'
@@ -24,7 +25,8 @@ describe('an answer whose words Lark refuses', () => {
       appId: APP,
       appSecret: 'sec_test_1',
       botOpenId: 'ou_bot_scout',
-      botName: 'Scout'
+      botName: 'Scout',
+      chats: [{ chatId: 'oc_1', members: [{ openId: 'ou_1', name: 'Pat' }] }]
     })
     await server.start()
   })
@@ -38,7 +40,7 @@ describe('an answer whose words Lark refuses', () => {
   const { rows, journal } = makeFakeJournal()
   beforeEach(() => void rows.splice(0))
 
-  const owe = (prose: string, deliveryId = 'om_ask'): void =>
+  const owe = (prose: string, deliveryId = 'om_ask', larkPlain?: true): void =>
     void rows.push({
       account: larkReplyAccount(APP),
       deliveryId,
@@ -47,7 +49,7 @@ describe('an answer whose words Lark refuses', () => {
       epoch: 'e1',
       messageId: deliveryId,
       queued: false,
-      fill: { outcome: 'answered', prose, answerDeliveryId: deliveryId, filledAt: 1 }
+      fill: { outcome: 'answered', prose, answerDeliveryId: deliveryId, filledAt: 1, larkPlain }
     })
 
   /** One run of the app: a new one on the same rows is a restart. */
@@ -108,6 +110,102 @@ describe('an answer whose words Lark refuses', () => {
   const replies = () => server.ops.filter((op) => op.kind === 'reply')
   const cardText = (index: number): string =>
     JSON.parse(replies()[index]!.content!).body.elements[0].content
+
+  it('keeps a notice owed when mentions take a queued plain reply over budget', async () => {
+    const text = `${'x'.repeat(24540)} <@ou_1> <@ou_1>`
+    expect(fitsLarkPlainMessage(text)).toBe(true)
+    owe(text, 'om_copy', true)
+    const blocked = run({ refuses: ({ path }) => path.includes('/im/') })
+    await blocked.drain()
+    expect(blocked.posts.map((post) => post.status)).toEqual([403])
+    expect(blocked.posts[0]?.body).not.toContain('xxxxxxxxxx')
+    expect(rows).toHaveLength(1)
+    await run().drain()
+    expect(replies().map((op) => op.msgType)).toEqual(['interactive'])
+    expect(replies()[0]?.content).not.toContain('ou_1')
+    expect(replies()[0]?.content).not.toContain('xxxxxxxxxx')
+    expect(server.uploads).toEqual([])
+    expect(rows).toEqual([])
+  })
+
+  it.each([230022, 230025, 230028, 230099])(
+    'keeps the plain reply owed when its refusal notice is blocked (%i)',
+    async (code) => {
+      owe('private words', 'om_copy', true)
+      const blocked = run({
+        refuses: ({ path }) => path.includes('/im/'),
+        refusal: (body) =>
+          Response.json(
+            { code: body.includes('private words') ? 230022 : code, msg: 'blocked' },
+            { status: 400 }
+          )
+      })
+      await blocked.drain()
+      expect(blocked.posts).toHaveLength(2)
+      expect(blocked.posts[1]?.body).not.toContain('private words')
+      expect(rows).toHaveLength(1)
+      await run({ refuses: ({ body }) => body.includes('private words') }).drain()
+      expect(replies().map((op) => op.msgType)).toEqual(['interactive'])
+      expect(cardText(0)).not.toContain('private words')
+      expect(rows).toEqual([])
+    }
+  )
+
+  it('falls back to a plain notice when interactive cards are disallowed (230054)', async () => {
+    owe('private words', 'om_copy', true)
+    const sender = run({
+      refuses: ({ body }) => body.includes('private words') || body.includes('"interactive"'),
+      refusal: (body) =>
+        Response.json(
+          {
+            code: body.includes('"interactive"') ? 230054 : 230022,
+            msg: body.includes('"interactive"') ? 'message type not allowed' : 'blocked'
+          },
+          { status: 400 }
+        )
+    })
+    await sender.drain()
+    expect(sender.posts).toHaveLength(3)
+    const sent = replies()
+    expect(sent.map((op) => op.msgType)).toEqual(['text'])
+    const postedText: unknown = JSON.parse(sent[0]!.content!).text
+    expect(typeof postedText === 'string' && postedText.length > 0).toBe(true)
+    expect(postedText).not.toContain('private words')
+    expect(rows).toEqual([])
+  })
+
+  it('keeps a blocked plain message owed without retrying its words outside the thread', async () => {
+    owe('Copy **004**', 'om_copy', true)
+    const blocked = run({ refuses: ({ path }) => path.includes('/im/') })
+    await blocked.drain()
+    expect(blocked.posts.map((post) => post.status)).toEqual([403, 403])
+    expect(blocked.posts[1]?.body).not.toContain('Copy **004**')
+    expect(rows).toHaveLength(1)
+    await run().drain()
+    expect(replies().map((op) => [op.msgType, JSON.parse(op.content!).text])).toEqual([
+      ['text', 'Copy **004**']
+    ])
+    expect(rows).toEqual([])
+  })
+
+  it.each([230022, 230025, 230028, 403])(
+    'reports a refused plain reply before retiring it (%i)',
+    async (code) => {
+      owe('private words', 'om_copy', true)
+      const sender = run({
+        refuses: ({ body }) => body.includes('private words'),
+        refusal: () =>
+          code === 403
+            ? new Response(null, { status: 403 })
+            : Response.json({ code, msg: 'blocked' }, { status: 400 })
+      })
+      await sender.drain()
+      expect(sender.posts).toHaveLength(2)
+      expect(replies().map((op) => op.msgType)).toEqual(['interactive'])
+      expect(cardText(0)).not.toContain('private words')
+      expect(rows).toEqual([])
+    }
+  )
 
   it('stays owed while even the line is refused, then arrives as written', async () => {
     owe('Wait with `git status`')

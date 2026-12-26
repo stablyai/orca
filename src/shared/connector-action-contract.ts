@@ -92,6 +92,7 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
       limit: z.number().int().min(1).max(100).optional(),
       before: z.string().min(1).max(2048).optional(),
       text: z.string().min(1).max(40_000).optional(),
+      plain: z.literal(true).optional(),
       join: z.literal(true).optional(),
       // Minted once by the CLI, so the host's retries post at most once.
       postId: z.string().min(1).max(128).optional(),

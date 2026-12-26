@@ -56,10 +56,11 @@ export async function larkNamesAt(
 export async function larkMentionText(
   client: LarkChatClient,
   place: LarkMentionPlace,
-  written: string
+  written: string,
+  plain = false
 ): Promise<LarkMentionText> {
   // Before tags are read: a file name decoded from a link can hold one.
-  const text = unwrapLocalLinks(written)
+  const text = unwrapLocalLinks(written, plain ? 'literal' : 'markdown')
   if (text.search(TAG) === -1) {
     return { markdown: text, message: text, plain: text, file: text }
   }

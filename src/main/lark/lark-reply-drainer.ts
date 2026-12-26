@@ -11,7 +11,12 @@ import {
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
-import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
+import {
+  isLarkCardContentRefusal,
+  isLarkTextRefusal,
+  resolveLarkDeliveryTarget,
+  type ActiveLarkTurnUi
+} from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkOutboxRetry } from './lark-outbox-retry'
@@ -133,6 +138,10 @@ export class LarkReplyDrainer {
             runLarkOutboxSend({
               appId,
               send: () => this.sendGroup(client, appId, first, ids),
+              // A plain reply already handled refused words. Its notice still has to arrive.
+              keepOwed: first.fill.larkPlain
+                ? (error) => isLarkTextRefusal(error) || isLarkCardContentRefusal(error)
+                : undefined,
               onSendOutcome: this.deps.onSendOutcome,
               cleanup: () =>
                 this.deps
@@ -144,7 +153,7 @@ export class LarkReplyDrainer {
             return
           }
           hadFailure = true
-          if (isLarkLastingRefusal(error)) {
+          if (isLarkLastingRefusal(error) || (first.fill.larkPlain && isLarkTextRefusal(error))) {
             this.retry.noteRefused(appId, first.deliveryId)
           } else {
             onlyRefused = false
@@ -199,7 +208,9 @@ export class LarkReplyDrainer {
   ): Promise<boolean> {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
-    const markdown = localReplyText(row.fill, getBotNameForApp(appId))
+    const markdown = row.fill.larkPlain
+      ? (row.fill.prose ?? null)
+      : localReplyText(row.fill, getBotNameForApp(appId))
     const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
     if (!target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)

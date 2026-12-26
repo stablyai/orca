@@ -1,4 +1,5 @@
 // Sends a turn's final answer: a card, text when Lark refuses the card, or a preview plus reply.md.
+import { fitsLarkPlainMessage } from '#shared/connectors/lark-message-size'
 import { botLarkServiceName } from '../../shared/bot-types'
 import { larkActionUuid } from './lark-action-refs'
 import { withoutInlineCode } from './lark-answer-markdown'
@@ -6,6 +7,7 @@ import {
   deliverLarkCard,
   deliverLarkMessage,
   isLarkCardContentRefusal,
+  isLarkMessageTypeRefusal,
   isLarkTextRefusal,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
@@ -26,6 +28,7 @@ export async function deliverLarkAnswer(
   options: {
     replyInThreadDisabled: Set<string>
     uuid?: string
+    plain?: true
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
   }
@@ -36,6 +39,16 @@ export async function deliverLarkAnswer(
     uuid: options.uuid ? `${options.uuid}:${part}` : undefined
   })
   const sendWords = async (words: typeof answer) => {
+    if (options.plain) {
+      const sent = await deliverLarkMessage(
+        client,
+        target,
+        'text',
+        { text: words.message },
+        textOptions
+      )
+      return { messageId: sent.messageId || undefined }
+    }
     const delivery = await prepareAnswerDelivery(words)
     const sendCard = async (card: LarkCard2, opts = textOptions) => {
       try {
@@ -76,16 +89,35 @@ export async function deliverLarkAnswer(
     }
     return null
   }
-  let sent = await sendWords(answer).catch(orRefused)
-  const quoted = sent ? null : await withoutInlineCode(answer)
+  // A queued reply can grow when mentions are expanded. Deliver the notice through the
+  // same outbox send so losing the notice does not silently retire the original reply.
+  const cannotSendPlain = options.plain && !fitsLarkPlainMessage(answer.message)
+  let sent = cannotSendPlain ? null : await sendWords(answer).catch(orRefused)
+  const quoted = sent || options.plain ? null : await withoutInlineCode(answer)
   if (quoted) {
     sent = await sendWords({ ...answer, ...quoted }).catch(orRefused)
   }
   if (!sent) {
     const app = botLarkServiceName(client)
-    const line = larkCardText((words) => fillLarkWords(words.refusedAnswer, { app }))
+    const line = larkCardText((words) =>
+      cannotSendPlain ? words.plainAnswerUnavailable : fillLarkWords(words.refusedAnswer, { app })
+    )
     const lineOptions = { ...textOptions, updateStatusCard: undefined }
-    await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
+    try {
+      await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
+    } catch (error) {
+      if (!options.plain || !isLarkMessageTypeRefusal(error)) {
+        throw error
+      }
+      // Some destinations forbid interactive cards (230054); deliver the short notice as text instead.
+      await deliverLarkMessage(
+        client,
+        target,
+        'text',
+        { text: line.content },
+        { ...lineOptions, uuid: larkActionUuid(lineOptions.uuid, 'notice') }
+      )
+    }
   } else if (sent.fileKey) {
     const content = { file_key: sent.fileKey }
     await deliverLarkMessage(client, target, 'file', content, partOptions('file'))
