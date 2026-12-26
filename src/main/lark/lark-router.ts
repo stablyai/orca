@@ -1,4 +1,5 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
+import type { Bot } from '#shared/bot-types'
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole, refusedText } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
@@ -134,6 +135,29 @@ export class LarkRouter {
 
   roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
 
+  /** Only people's messages come here: handleMessage drops another bot's untagged one. */
+  private async passOnUnasked(
+    app: LarkAppCredential,
+    bot: Bot,
+    event: LarkInboundMessageEvent,
+    text: string | null,
+    hasAttachments: boolean
+  ): Promise<void> {
+    const { onUnaskedMessage, stateStore } = this.deps
+    if (!onUnaskedMessage || (!text && !hasAttachments)) {
+      return
+    }
+    const start = () => onUnaskedMessage({ app, bot, event, text: text ?? '' })
+    // Replies to a new message wait for its run, so they reach the chat that answers it.
+    await (event.threadId || findLarkGroupThread(stateStore, event)
+      ? start()
+      : runSerializedByKey(
+          this.topicQueues,
+          `${app.appId}:${larkUnaskedThreadId(stateStore, event)}`,
+          start
+        ))
+  }
+
   private async routeAdmitted(
     receivedBy: LarkAppCredential,
     event: LarkInboundMessageEvent,
@@ -184,18 +208,8 @@ export class LarkRouter {
       return
     }
     if (decision.kind !== 'admit') {
-      // Only people get here untagged: handleMessage drops another bot's.
-      const unasked = decision.kind === 'ignore' && isGroup && !mentionedBot
-      if (unasked && (text || attachments.length > 0) && this.deps.onUnaskedMessage) {
-        const start = () => this.deps.onUnaskedMessage!({ app, bot, event, text: text ?? '' })
-        // Replies to a new message wait for its run, so they reach the chat that answers it.
-        await (thread || event.threadId
-          ? start()
-          : runSerializedByKey(
-              this.topicQueues,
-              `${app.appId}:${larkUnaskedThreadId(this.deps.stateStore, event)}`,
-              start
-            ))
+      if (decision.kind === 'ignore' && isGroup && !mentionedBot) {
+        await this.passOnUnasked(app, bot, event, text, attachments.length > 0)
       }
       return
     }
