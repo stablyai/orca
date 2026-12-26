@@ -184,25 +184,21 @@ export function ResizeHandle({
     []
   )
 
-  const onPointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
+  const startResize = useCallback(
+    (event: PointerEvent, handle: HTMLDivElement) => {
       event.preventDefault()
       // Why: a second pointer must not steal or finalize the active gesture.
       if (activeResizeCleanupRef.current) {
         return
       }
-      const handle = event.currentTarget
       // Canceling pointerdown suppresses mousedown, so release keyboard focus here.
       if (document.activeElement === handle) {
         handle.blur()
       }
       const container = handle.parentElement
-      if (!container) {
-        return
-      }
       const firstPane = handle.previousElementSibling as HTMLElement | null
       const secondPane = handle.nextElementSibling as HTMLElement | null
-      if (!firstPane || !secondPane) {
+      if (!container || !firstPane || !secondPane) {
         return
       }
       onResizeStart()
@@ -344,6 +340,33 @@ export function ResizeHandle({
     [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
   )
 
+  // A visible hover lifts its pane over the gutter's transparent grab area.
+  useEffect(() => {
+    const handle = handleRef.current
+    const container = handle?.parentElement
+    if (!gutter || !handle || !container) {
+      return
+    }
+    const onCoveredGrab = (event: PointerEvent): void => {
+      const { target, clientX, clientY } = event
+      if (!(target instanceof Element) || target.closest('.monaco-resizable-hover')) {
+        return
+      }
+      const pane = target.closest('[data-tab-group-body-id]')
+      if (!pane?.querySelector('.monaco-resizable-hover[monaco-visible-content-widget]')) {
+        return
+      }
+      const stack = document.elementsFromPoint(clientX, clientY)
+      const grab = stack.find((node) => node.classList.contains('tab-group-split-grab'))
+      if (grab?.parentElement === handle) {
+        event.stopPropagation()
+        startResize(event, handle)
+      }
+    }
+    container.addEventListener('pointerdown', onCoveredGrab, true)
+    return () => container.removeEventListener('pointerdown', onCoveredGrab, true)
+  }, [gutter, startResize])
+
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       const handle = event.currentTarget
@@ -428,7 +451,7 @@ export function ResizeHandle({
       )}
       aria-valuenow={valueNow}
       aria-valuetext={`${valueNow}%`}
-      onPointerDown={onPointerDown}
+      onPointerDown={(event) => startResize(event.nativeEvent, event.currentTarget)}
       onKeyDown={onKeyDown}
     >
       {grabSegments?.map((style, index) => (
