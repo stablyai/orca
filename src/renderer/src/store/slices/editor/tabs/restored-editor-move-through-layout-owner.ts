@@ -12,6 +12,7 @@ import {
   framesShowTabRekeys,
   type TabRekey
 } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
+import type { ActiveWorktreeStateTransition } from '../../worktrees/session/worktree-selection-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import type {
@@ -101,7 +102,7 @@ export function reparentRestoredEditorThroughLayoutOwner(
   set: AppStoreSet,
   get: AppStoreGet,
   args: RestoredEditorOwnerMigration,
-  activatesTarget: boolean,
+  openTarget: ((transition: ActiveWorktreeStateTransition) => void) | null,
   today: () => void
 ): RestoredEditorOwnerResult | null {
   const state = get()
@@ -156,14 +157,12 @@ export function reparentRestoredEditorThroughLayoutOwner(
       expected.applied((patch) => set(patch), get())
       // Main's answer names the tab the move landed as, a folded one's kept tab included.
       const landed = result.tabId ?? rekeys.at(-1)?.newTabId
-      if (activatesTarget && landed) {
-        get().setActiveWorktree(to, args.targetExecutionHostId, {
-          stateTransition: () => ({
-            patch: {},
-            activate: true,
-            preferredActiveUnifiedTabId: landed
-          })
-        })
+      if (landed) {
+        openTarget?.(() => ({
+          patch: {},
+          activate: true,
+          preferredActiveUnifiedTabId: landed
+        }))
       }
     },
     asToday: () => {

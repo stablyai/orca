@@ -6,6 +6,7 @@ import type { WorkspaceSessionHostRead } from '../../lib/workspace/persistence/w
 import { seedHydratedMainOwnedSessionBaselines } from '../../lib/workspace/persistence/window-layout-copy-state'
 import { collectWslMovedWorkspaceKeysFromSession } from '../../store/repos/wsl-moved-projects'
 import { noteLaunchSessionPanes } from '../../lib/workspace/persistence/launch-session-panes'
+import { noteRestoredActiveEditor } from '../../store/slices/editor/hydration/restored-active-editor'
 import { loadChunkWithRetry } from './lazy-with-retry'
 import type { StartupActions } from './startup-actions-selector'
 import type * as LayoutStreamsModule from './reconcile-hydrated-workspace-tab-models'
@@ -47,6 +48,7 @@ export function hydrateStartupSessionStores(
       actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
       actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
       actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
+      noteRestoredActiveEditor(useAppStore.getState().activeFileId)
       seedHydratedMainOwnedSessionBaselines(sessionRead.hydratedMainOwnedSessionsByHost)
       layoutStreams.startHydratedWorkspaceLayoutStreams()
     })

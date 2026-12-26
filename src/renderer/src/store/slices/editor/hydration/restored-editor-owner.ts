@@ -3,6 +3,9 @@ import type { RestoredEditorOwnerResult } from '../types/restored-editor-owner'
 import { buildRestoredEditorOwnerTransition } from './restored-editor-owner-transition'
 import { reparentRestoredEditorThroughLayoutOwner } from '../tabs/restored-editor-move-through-layout-owner'
 import { updateEditorBuffer } from '../buffers/editor-buffer-record'
+import { takeRestoredActiveEditor } from './restored-active-editor'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import type { ActiveWorktreeStateTransition } from '../../worktrees/session/worktree-selection-contract'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createRestoredEditorOwner(
@@ -31,11 +34,21 @@ export function createRestoredEditorOwner(
         get().activeWorktreeId === initialSource.worktreeId &&
         get().activeFileId === initialSource.id
       )
+      const isRestored = activatesTargetWorkspace && takeRestoredActiveEditor(args.fileId)
+      const openTarget = (stateTransition: ActiveWorktreeStateTransition): void => {
+        const open = () =>
+          get().setActiveWorktree(args.targetWorktreeId, args.targetExecutionHostId, {
+            stateTransition
+          })
+        if (isRestored) {
+          runAsAutomaticWorkspaceOpen(open)
+        } else {
+          open()
+        }
+      }
       const moveHere = (): void => {
         if (activatesTargetWorkspace) {
-          get().setActiveWorktree(args.targetWorktreeId, args.targetExecutionHostId, {
-            stateTransition: projectReparent
-          })
+          openTarget(projectReparent)
         } else {
           set((state) => projectReparent(state).patch)
         }
@@ -45,7 +58,7 @@ export function createRestoredEditorOwner(
         set,
         get,
         args,
-        activatesTargetWorkspace,
+        activatesTargetWorkspace ? openTarget : null,
         moveHere
       )
       if (sent) {

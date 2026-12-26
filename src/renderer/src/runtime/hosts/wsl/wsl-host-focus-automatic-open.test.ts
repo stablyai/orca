@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { hydrateStartupSessionStores } from '@/app-shell/startup/startup-session-stores'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { findWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { migrateRestoredEditorFileOwner } from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { registerWslHostIpcBridge } from './wsl-host-ipc-bridge'
@@ -56,6 +58,27 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
+/** Two files in the restored workspace that belong to the other one. */
+const strayFile = (name: string) => ({
+  id: name,
+  filePath: `/other/${name}`,
+  relativePath: `/other/${name}`,
+  worktreeId: 'repo::/restored',
+  runtimeEnvironmentId: 'wsl:qarun',
+  language: 'typescript',
+  isDirty: false,
+  mode: 'edit' as const
+})
+
+async function moveToItsWorkspace(name: string): Promise<void> {
+  const route = findWorkspaceFileRoute(useAppStore.getState(), hostId, `/other/${name}`)
+  expect(route?.worktreeId).toBe('repo::/other')
+  expect(await migrateRestoredEditorFileOwner(name, route!, 'wsl:qarun')).toMatchObject({
+    ok: true
+  })
+  expect(useAppStore.getState().activeWorktreeId).toBe('repo::/other')
+}
+
 function restore(): void {
   const nothing = (): void => {}
   hydrateStartupSessionStores(
@@ -68,7 +91,11 @@ function restore(): void {
           activeWorkspaceExecutionHostId: hostId
         }),
       hydrateTabsSession: nothing,
-      hydrateEditorSession: nothing,
+      hydrateEditorSession: () =>
+        useAppStore.setState({
+          openFiles: [strayFile('front.ts'), strayFile('behind.ts')],
+          activeFileId: 'front.ts'
+        }),
       hydrateBrowserSession: nothing
     } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hydration passes the session through and reads only these fields.
@@ -101,4 +128,20 @@ it("reports a deletion's successor as automatic, and an unmarked open as the use
   leaveActiveWorktreeBeingDeleted([target])
   expect(useAppStore.getState().activeWorktreeId).toBe('repo::/other')
   expect(reports.slice(1)).toEqual([{ environmentId: 'wsl:qarun', automatic: true }])
+})
+
+it('reports the workspace of the restored editor in front as automatic', async () => {
+  restore()
+  await moveToItsWorkspace('front.ts')
+  expect(reports).toEqual([
+    { environmentId: 'wsl:qarun', automatic: true },
+    { environmentId: 'wsl:qarun', automatic: true }
+  ])
+})
+
+it("reports the workspace of a restored editor the user clicked as the user's", async () => {
+  restore()
+  useAppStore.getState().setActiveFile('behind.ts')
+  await moveToItsWorkspace('behind.ts')
+  expect(reports.at(-1)).toEqual({ environmentId: 'wsl:qarun', automatic: false })
 })
