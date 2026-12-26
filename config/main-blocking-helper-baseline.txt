@@ -492,6 +492,12 @@
 2 src/main/filesystem/local-file-io/filesystem-path-containment.ts
 7 src/main/filesystem/owner-only-durable-file-write.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
+2 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
+1 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
+2 src/main/filesystem/watcher-process/parcel-watcher-entry-path.ts
+6 src/main/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
+1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
+1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 6 src/main/gemini/hook-service.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
@@ -568,12 +574,6 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
 3 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
-2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
-1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
-2 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
-6 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
-1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
-1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts
 1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
 1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
@@ -586,18 +586,13 @@
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
 2 src/main/ipc/pty/delivery/wire-session.ts
-8 src/main/ipc/pty/host-env/assembly.ts
-6 src/main/ipc/pty/host-env/codex-home.ts
-2 src/main/ipc/pty/host-env/opencode-config.ts
-3 src/main/ipc/pty/host-env/pi-agent.ts
-2 src/main/ipc/pty/host-env/spawn-host-env.ts
-1 src/main/ipc/pty/host-env/spawn-startup-target.ts
 2 src/main/ipc/pty/ipc/codex-shared-server.ts
 1 src/main/ipc/pty/ipc/pty-management.ts
 1 src/main/ipc/pty/provider/local-configure.ts
 1 src/main/ipc/pty/register-handlers.ts
 1 src/main/ipc/pty/register-headless-runtime.ts
 1 src/main/ipc/pty/spawn/spawn-begin.ts
+2 src/main/ipc/pty/spawn/spawn-host-env.ts
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
 2 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
@@ -1002,6 +997,11 @@
 6 src/main/pty/history/terminal-history-deletion.ts
 9 src/main/pty/history/terminal-history-gc.ts
 6 src/main/pty/history/terminal-history.ts
+8 src/main/pty/host-env/assembly.ts
+6 src/main/pty/host-env/codex-home.ts
+2 src/main/pty/host-env/opencode-config.ts
+3 src/main/pty/host-env/pi-agent.ts
+1 src/main/pty/host-env/spawn-startup-target.ts
 2 src/main/pty/process-retirement/posix-pty-process-groups.ts
 3 src/main/pty/scrollback/overlay-mirror.ts
 2 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
