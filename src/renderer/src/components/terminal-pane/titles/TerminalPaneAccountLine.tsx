@@ -10,8 +10,8 @@ import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isKeptResumeFailure,
   isResumeAccountFailure

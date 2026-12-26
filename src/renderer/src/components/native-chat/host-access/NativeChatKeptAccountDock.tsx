@@ -14,7 +14,7 @@ import {
 import { useStructuredAgentSessionHostPlace } from '../pane/ownership/use-structured-agent-session-host-label'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
 import { NativeChatUsageLimitActionsProvider } from '../usage/NativeChatUsageLimitActions'
-import type { KeptChat } from '../../../../../shared/agent-session/view/kept-chat-account-hooks'
+import type { KeptChat } from '#shared/agent-session/view/kept-chat-account-hooks'
 
 const ACCOUNT = '{account}'
 const HOST = '{host}'
