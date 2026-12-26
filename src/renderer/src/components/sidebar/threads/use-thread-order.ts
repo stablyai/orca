@@ -1,8 +1,22 @@
 import { useMemo } from 'react'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import { useShallow } from '@/store/shallow'
 import type { SidebarThread } from './thread-record'
 
 const empty: readonly SidebarThread[] = []
+
+export function isHomeThread(thread: SidebarThread) {
+  const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
+  return groupId?.startsWith(THREAD_HOME_GROUP_PREFIX) ?? false
+}
+
+export function useVisibleThreads(showOnlyHomeThreads: boolean, rows = empty) {
+  return useMemo(
+    () => (showOnlyHomeThreads ? rows.filter(isHomeThread) : rows),
+    [rows, showOnlyHomeThreads]
+  )
+}
 
 function newest(a: SidebarThread, b: SidebarThread) {
   return b.latestTimestamp - a.latestTimestamp

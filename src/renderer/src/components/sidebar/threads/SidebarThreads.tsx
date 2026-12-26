@@ -1,6 +1,4 @@
 import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
-import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
@@ -30,6 +28,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { useDeleteThread } from './use-delete-thread'
 import { ThreadMenu } from './ThreadMenu'
 import { ThreadList } from './ThreadList'
+import { isHomeThread } from './use-thread-order'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import {
   useAppStoreEntry,
@@ -336,8 +335,6 @@ export default function SidebarThreads({
           selectedKey={selectedKey}
           renderRow={(thread) => {
             const record = history.records.get(thread.paneKey)
-            const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
-            const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
             const done = Boolean(record?.done || record?.archived)
             const action = done
               ? t('threads.reopen', 'Reopen thread')
@@ -356,7 +353,7 @@ export default function SidebarThreads({
               <ThreadCard
                 key={thread.paneKey}
                 thread={thread}
-                home={home}
+                home={isHomeThread(thread)}
                 selected={selectedKey === thread.paneKey}
                 open={open}
                 action={

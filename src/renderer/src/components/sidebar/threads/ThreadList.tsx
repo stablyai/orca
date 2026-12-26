@@ -1,4 +1,5 @@
-import { useThreadOrder } from './use-thread-order'
+import { useThreadOrder, useVisibleThreads } from './use-thread-order'
+import { useThreadDisplay } from './ThreadDisplayMenu'
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
@@ -30,13 +31,15 @@ export function ThreadList({
   const active = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const savedTop = useRef<number | null>(null)
-  const count = doneThreads.length + (closed?.doneThreads.length ?? 0)
+  const { showOnlyHomeThreads } = useThreadDisplay()
+  const activeRows = useVisibleThreads(showOnlyHomeThreads, threads)
+  const closedRows = useVisibleThreads(showOnlyHomeThreads, closed?.threads)
+  const doneRows = useVisibleThreads(showOnlyHomeThreads, doneThreads)
+  const closedDoneRows = useVisibleThreads(showOnlyHomeThreads, closed?.doneThreads)
+  const count = doneRows.length + closedDoneRows.length
   const hasDone = count > 0
-  const openOrder = useThreadOrder(threads, closed?.threads)
-  const doneOrder = useThreadOrder(
-    expanded ? doneThreads : [],
-    expanded ? closed?.doneThreads : undefined
-  )
+  const openOrder = useThreadOrder(activeRows, closedRows)
+  const doneOrder = useThreadOrder(expanded ? doneRows : [], expanded ? closedDoneRows : undefined)
   if (!hasDone && expanded) {
     setExpanded(false)
   }

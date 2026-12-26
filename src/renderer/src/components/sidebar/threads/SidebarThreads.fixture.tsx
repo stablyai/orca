@@ -1,3 +1,6 @@
+import { folderWorkspaceRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { ThreadMenu } from './ThreadMenu'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { THREADS } from '../../activity/sidebar/activity-inbox-v1-data-fixture'
@@ -6,13 +9,18 @@ import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import { ThreadList } from './ThreadList'
 import { ThreadDoneButton, ThreadCard } from './ThreadCard'
+import { isHomeThread } from './use-thread-order'
 
 const [first, ...rest] = THREADS.filter((thread) => thread.repo)
 const home = {
   ...first,
   paneKey: 'home',
   repo: null,
-  worktree: { ...first.worktree, displayName: 'Home' },
+  worktree: {
+    ...first.worktree,
+    repoId: folderWorkspaceRepoId(`${THREAD_HOME_GROUP_PREFIX}fixture`),
+    displayName: 'Home'
+  },
   paneTitle: 'New thread',
   latestEvent: null,
   currentAgentState: null,
@@ -41,7 +49,7 @@ function sampleRow(thread: typeof first) {
     <ThreadCard
       key={thread.paneKey}
       thread={thread}
-      home={thread === home}
+      home={isHomeThread(thread)}
       selected={thread === home}
       open={() => {}}
       action={
@@ -74,9 +82,28 @@ export const rows = defineFixture({
           </>
         }
       />
-      <ThreadList threads={[home, first, ...rest]} doneThreads={completed} renderRow={sampleRow} />
+      <ThreadList
+        threads={[home, first, ...rest]}
+        doneThreads={[
+          { ...home, paneKey: 'done-home', paneTitle: 'Compare train routes' },
+          ...completed
+        ]}
+        renderRow={sampleRow}
+      />
     </div>
   )
+})
+
+export const homeOnly = defineFixture({
+  ...rows,
+  store: {
+    settings: {
+      ...getDefaultSettings('/home/fixture'),
+      threadRowDisplay: { showOnlyHomeThreads: true }
+    }
+  },
+  interact: (frame) =>
+    frame.querySelector<HTMLElement>('[data-thread-target][aria-expanded]')?.click()
 })
 
 const longList = completed.map((_, i) => ({ ...rest[i % rest.length], paneKey: `active-${i}` }))

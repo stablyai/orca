@@ -31,6 +31,7 @@ export function RowDisplayItems({
 }) {
   const t = useTranslate()
   const options = [
+    ['showOnlyHomeThreads', t('threads.showOnlyHomeThreads', 'Show only Home threads')],
     ['projectBadge', t('threads.projectBadge', 'Project badge')],
     ['workspaceName', t('threads.workspaceName', 'Workspace name')],
     ['projectName', t('threads.projectName', 'Project name')],
