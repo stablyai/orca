@@ -1,3 +1,4 @@
+import { foldDottedI } from '#shared/palette-match/normalized-text'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import {
   composeQuickOpenText,
@@ -30,14 +31,15 @@ export function filterSearchableSelectGroups<
   if (normalizedQuery === null) {
     return []
   }
-  const terms = normalizedQuery.split(/\s+/).filter(Boolean).map(toComposedSearchQuery)
+  const terms = foldDottedI(normalizedQuery).split(/\s+/).filter(Boolean).map(toComposedSearchQuery)
   if (terms.length === 0) {
     return groups.filter((group) => group.options.length > 0)
   }
   return groups.flatMap((group) => {
     const options = group.options.filter((option) => {
-      const text =
+      const text = foldDottedI(
         `${option.label} ${option.keywords?.join(' ') ?? ''} ${group.heading ?? ''}`.toLowerCase()
+      )
       // Compose the row at most once, and only when a non-ASCII term misses the plain text.
       let composedText: string | undefined
       return terms.every(({ lower, composed }) => {
