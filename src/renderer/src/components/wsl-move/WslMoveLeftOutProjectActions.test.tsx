@@ -162,11 +162,12 @@ describe('a project a move leaves on this computer', () => {
   })
 
   it('removes a folder workspace without running its Archive script', async () => {
+    // The store loads it on first use, which can outlast waitFor.
+    await import('@/store/folder-workspaces/folder-workspace-mutations')
     show('folder', 'notes', true)
     await click('Remove from this computer')
     expect(deleteFolder).not.toHaveBeenCalled()
     await click('Remove from this computer')
-    // The store loads its removal code on first use.
     await waitFor(() =>
       expect(deleteFolder).toHaveBeenCalledWith({ folderWorkspaceId: 'notes', runHooks: false })
     )
