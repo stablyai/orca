@@ -1,7 +1,7 @@
 import { recoverConfirmedMacPrimaries } from '../../executable-host/macos/macos-retired-primary'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
 import * as listenerLifecycle from '../../../ipc/pty/provider/listener-lifecycle'
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import * as adoption from '../../launch/daemon-endpoint-adoption'
 import * as launchPaths from '../../launch/daemon-launch-paths'

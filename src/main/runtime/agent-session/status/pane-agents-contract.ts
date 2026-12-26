@@ -33,8 +33,9 @@ import type {
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { WindowlessTerminalActivity } from '../../terminal/stop/windowless-terminal-activity'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { AntigravityMailGuard } from '../../terminal/wait/antigravity-mail-guard'
-import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground-verdict'
 import type { LaunchedAgentForegrounds } from '../../terminal/wait/launched-agent-foregrounds'
 import type { RestoredAgentDialogs } from '../../terminal/wait/restored-agent-dialogs'
 import type { TuiIdleEvidenceSource } from '../../terminal/wait/tui-idle-evidence-source'
@@ -137,6 +138,7 @@ export type PaneAgents = {
 }
 
 export type PaneAgentsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
