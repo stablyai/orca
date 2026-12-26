@@ -7,15 +7,14 @@ import type { BotItemsTables } from './bot-items-tables'
 export function botItemStillAsks(
   tables: Pick<BotItemsTables, 'events'>,
   item: BotItemRecord,
-  waitingAsk: number | null,
-  next: { answered: string; open: string }
+  openQuestions: readonly string[],
+  next = { answered: ' (`--status done` if nothing is left)', open: 'leave it' }
 ): string {
-  const asked = [...new Set([waitingAsk, item.questionEvent])]
-    .flatMap((id) => (id === null ? [] : tables.events(item.uid, id - 1, 1)))
-    .flatMap(({ data }) => {
-      const { body, decisions } = botItemQuestionShape(data)
-      return decisions.length > 0 ? decisions.map(({ question }) => question) : [body]
-    })
+  const id = item.questionEvent
+  const plain = (id === null ? [] : tables.events(item.uid, id - 1, 1))
+    .map(({ data }) => botItemQuestionShape(data))
+    .flatMap(({ body, decisions }) => (decisions.length > 0 ? [] : [body]))
+  const asked = [...openQuestions, ...plain]
   const quoted = asked.map((words) => `"${botItemQuestionLine(words)}"`).join(', ')
-  return `Item ${item.number} still asks your owner: ${quoted || 'take a look.'} If your owner answered that question, dropped it or handed it to someone else, run \`orca bot item set ${item.number} --expected-version ${item.version} --status in-progress --comment 'You said in chat: <their words>'\`${next.answered}. If not, ${next.open}.`
+  return `Item ${item.number} still asks your owner: ${quoted || 'take a look.'} If your owner answered ${asked.length > 1 ? 'all of that' : 'that question'}, dropped it or handed it to someone else, run \`orca bot item set ${item.number} --expected-version ${item.version} --status in-progress --comment 'You said in chat: <their words>'\`${next.answered}. If not, ${next.open}.`
 }

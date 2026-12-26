@@ -99,3 +99,12 @@ it.each([
     expect(view()).toBe(botItemEventId(asked))
   }
 )
+
+it('names only the questions the owner has not answered yet', () => {
+  const { store, uid, ask, answerFirstLine } = item()
+  answerFirstLine(ask([HOSTS, GO]))
+  store.set(uid, { status: 'needs_you' }, AGENT, NOW)
+  const { tip } = store.comment(uid, 'Hosts are set.', AGENT, [], NOW).advice!
+  expect(tip).toContain(`"${GO}"`)
+  expect(tip).not.toContain(HOSTS)
+})

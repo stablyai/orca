@@ -34,7 +34,10 @@ export class BotItemsWrites {
       BotItemsTables,
       'events' | 'links' | 'requireItem' | 'requireOwnerWrite'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run' | 'waitingAsk'>,
+    private readonly transactions: Pick<
+      BotItemTransactions,
+      'appendEvent' | 'openQuestions' | 'run'
+    >,
     private readonly steps: Pick<
       BotItemSteps,
       'endSnooze' | 'insertLinks' | 'moveToWorking' | 'picksUpOnWorker' | 'writeStatus'
@@ -71,10 +74,7 @@ export class BotItemsWrites {
         return { uid, eventId }
       }
       const written = this.tables.requireItem(uid)
-      const tip = botItemStillAsks(this.tables, written, this.transactions.waitingAsk(item), {
-        answered: ' (`--status done` if nothing is left)',
-        open: 'leave it'
-      })
+      const tip = botItemStillAsks(this.tables, written, this.transactions.openQuestions(item))
       return { uid, eventId, advice: { codes: ['still_asks'], tip } }
     })
   }

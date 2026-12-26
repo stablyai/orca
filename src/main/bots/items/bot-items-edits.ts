@@ -40,7 +40,10 @@ export class BotItemsEdits {
       BotItemsTables,
       'events' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run' | 'waitingAsk'>,
+    private readonly transactions: Pick<
+      BotItemTransactions,
+      'appendEvent' | 'openQuestions' | 'run'
+    >,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
   ) {}
 
@@ -128,7 +131,7 @@ export class BotItemsEdits {
     if (waitNote !== undefined && item.status === 'needs_you') {
       throw new BotItemError(
         'invalid_argument',
-        botItemStillAsks(this.tables, item, this.transactions.waitingAsk(item), {
+        botItemStillAsks(this.tables, item, this.transactions.openQuestions(item), {
           answered: ', then set Waiting again',
           open: 'it stays Needs you; put the wait in a comment'
         })
@@ -224,7 +227,16 @@ export class BotItemsEdits {
       eventId = move(comment)
     }
     const asked = status === 'needs_you' && item.status !== 'needs_you'
-    return { uid, eventId, ...(asked ? { asked: true as const } : {}) }
+    // A comment that asks nothing can leave an earlier ask open.
+    const open =
+      status === 'needs_you' && comment !== null && !changes.ask
+        ? this.transactions.openQuestions(item)
+        : []
+    const advice = open.length > 0 && {
+      codes: ['still_asks'],
+      tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
+    }
+    return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
   }
 
   private writeFields(

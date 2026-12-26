@@ -108,7 +108,9 @@ describe('Waiting items', () => {
     }
     ask('Ship the blue banner?')
     // A later comment that asks nothing leaves the ask open: both are named.
-    store.set(uid, { status: 'needs_you', comment: 'The mockup is ready.' }, BOT)
+    const noted = store.set(uid, { status: 'needs_you', comment: 'The mockup is ready.' }, BOT)
+    expect(noted.advice?.tip).toContain('"Ship the blue banner?"')
+    expect(versionIn(noted.advice!.tip)).toBe(store.get(uid)!.version)
     expect(refusal()).toContain('"Ship the blue banner?", "The mockup is ready."')
 
     const tip = store.comment(uid, 'Asked Sam.', BOT).advice!.tip
