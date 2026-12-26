@@ -163,16 +163,7 @@ export function NativeChatMessageList({
     turnStatuses
   })
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
-  const {
-    slots: allSlots,
-    foldedTurnOf,
-    liveLine,
-    barLine,
-    liveStep,
-    forkPoint,
-    botChat,
-    unfoldedForFind
-  } = useNativeChatTranscriptSlots({
+  const transcript = useNativeChatTranscriptSlots({
     session,
     transcriptKey,
     journalItems,
@@ -196,6 +187,8 @@ export function NativeChatMessageList({
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
     line: { ...tail, stopping, activityText: turnActivity?.text, retry: turnActivity?.retry }
   })
+  const { slots: allSlots, foldedTurnOf, liveLine, barLine, liveStep } = transcript
+  const { forkPoint, botChat, unfoldedForFind } = transcript
   useNativeChatSideChatForkPointReport(forkPoint)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
   const { slots, waitingSlots } = useMemo(
