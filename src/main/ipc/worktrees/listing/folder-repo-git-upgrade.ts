@@ -6,7 +6,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
 import { prepareLocalWorktreeRootForRepo } from '../../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
-import { pollMissingRemoteConfigs } from '../../../workspaces/catalog/missing-remote-config'
+import { findReposWithChangedRemoteConfig } from '../../../workspaces/catalog/missing-remote-config'
 import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
 import { notifyReposChanged } from '../../repos/repos-changed-notification'
 import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
@@ -42,6 +42,7 @@ type UpgradeWatch = {
   parkedWhileHidden: boolean
   disposed: boolean
   stop: AbortController
+  nextRemoteConfigCheckAt: number
   onRemoteChanged: () => void
 }
 
@@ -127,20 +128,10 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
 
 async function pollOnce(watch: UpgradeWatch): Promise<void> {
   // Closed macOS windows leave the app running; keep polling while headless or any full window stays open.
-  const repos = isParkedOnClosedWindow(watch) ? [] : watch.store.getRepos()
-  const candidates = repos.filter(isUpgradeCandidate)
-  const watchingRemotes = pollMissingRemoteConfigs(
-    repos,
-    watch.stop.signal,
-    watch.store,
-    (request) => {
-      scheduleMissingRepoGitRemoteIdentityEnrichment(watch.store, {
-        ...request,
-        onChanged: watch.onRemoteChanged
-      })
-    }
-  )
-  watch.hasCandidates = candidates.length > 0 || watchingRemotes
+  const candidates = isParkedOnClosedWindow(watch)
+    ? []
+    : watch.store.getRepos().filter(isUpgradeCandidate)
+  watch.hasCandidates = candidates.length > 0
   const liveKeys = new Set(candidates.map((repo) => normalizeRuntimePathForComparison(repo.path)))
   const markers = candidates.length
     ? await readWorktreeStats(
@@ -197,6 +188,25 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
   }
 }
 
+/** Without a desktop window no Git watcher reports a remote added to a project that had none. */
+async function recheckAddedRemotes(watch: UpgradeWatch): Promise<void> {
+  const now = performance.now()
+  if (watch.disposed || hasLiveFullWindowOrFallback(null) || now < watch.nextRemoteConfigCheckAt) {
+    return
+  }
+  watch.nextRemoteConfigCheckAt = now + IDLE_POLL_INTERVAL_MS
+  const changed = await findReposWithChangedRemoteConfig(watch.store.getRepos(), watch.stop.signal)
+  if (watch.disposed) {
+    return
+  }
+  for (const { id } of changed) {
+    scheduleMissingRepoGitRemoteIdentityEnrichment(watch.store, {
+      recheckRepoId: id,
+      onChanged: watch.onRemoteChanged
+    })
+  }
+}
+
 function scheduleTick(watch: UpgradeWatch): void {
   const delay = watch.hasCandidates ? watch.pollIntervalMs : watch.idlePollIntervalMs
   watch.timer = setTimeout(() => void runTick(watch), delay)
@@ -231,6 +241,7 @@ async function runTick(watch: UpgradeWatch): Promise<void> {
   }
   try {
     await pollOnce(watch)
+    await recheckAddedRemotes(watch)
   } catch {
     // Transient fs error: retry on the next tick.
   }
@@ -271,6 +282,7 @@ export function startFolderRepoGitUpgradeWatch(
     parkedWhileHidden: false,
     disposed: false,
     stop: new AbortController(),
+    nextRemoteConfigCheckAt: 0,
     onRemoteChanged: () => notifyReposChanged(watch.mainWindow)
   }
   activeWatch = watch

@@ -15,15 +15,14 @@ import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { hasLiveFullWindowOrFallback } from '../../host/full-window-broadcast-port'
 import {
   getRepoLocationKey,
   missingRemoteConfigs,
-  NO_IDENTITY_RETRY_TTL_MS,
-  pauseMissingRemoteConfig,
-  rememberMissingRemoteConfig
-} from './missing-remote-config-cache'
-import { needsRemoteConfigStamp, readConfigBeforeProbe } from './missing-remote-config'
+  readRemoteConfigStamp
+} from './missing-remote-config'
 
+const NO_IDENTITY_RETRY_TTL_MS = 5 * 60 * 1000
 // Refresh renamed/transferred projects without probing on every list call.
 const RESOLVED_IDENTITY_REFRESH_TTL_MS = 6 * 60 * 60 * 1000
 // Avoid probing every resolved repo immediately after a restart.
@@ -44,13 +43,11 @@ type EnrichmentOptions = {
   onChanged?: () => void
   /** Its Git config just changed, so an earlier "no remote" answer no longer holds. */
   recheckRepoId?: string
-  retryConfigLocations?: ReadonlySet<string>
 }
 
 type InFlightProbe = {
   controller: AbortController
   promise: Promise<boolean>
-  recheckRequested?: boolean
 }
 
 const inFlightProbesByLocation = new Map<string, InFlightProbe>()
@@ -133,7 +130,8 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
     return false
   }
   const locationKey = getRepoLocationKey(repo)
-  if ((probeRetryAfterByLocation.get(locationKey) ?? 0) > Date.now()) {
+  const retryAfter = probeRetryAfterByLocation.get(locationKey) ?? 0
+  if (retryAfter > Date.now()) {
     return false
   }
   const inFlight = inFlightProbesByLocation.get(locationKey)
@@ -145,22 +143,23 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
     ? RESOLVED_IDENTITY_REFRESH_TTL_MS
     : NO_IDENTITY_RETRY_TTL_MS
   const controller = new AbortController()
-  const resumeConfigWatch = pauseMissingRemoteConfig(locationKey)
   const promise = (async () => {
     // A local project's runtime may run its Git in a distro, whatever its path.
     const git = getProjectRuntimeReadGitOptions(store, repo)
-    const stamp =
-      hostId === LOCAL_EXECUTION_HOST_ID && needsRemoteConfigStamp(repo)
-        ? await readConfigBeforeProbe(repo, controller.signal, git.wslDistro)
-        : undefined
     // Git on a stopped distro's repo boots it; no deadline, so the next sweep retries once it runs.
     // Checked synchronously first so host repos keep probing without an extra await.
-    if (
-      wslDistroForPath(repo.path, git.wslDistro) &&
-      (await blockedWslDistroForPath(repo.path, git.wslDistro))
-    ) {
+    const distro = wslDistroForPath(repo.path, git.wslDistro)
+    if (distro && (await blockedWslDistroForPath(repo.path, git.wslDistro))) {
       return false
     }
+    // A desktop window's Git watcher reports config changes. Read before Git so none is missed.
+    const configStamp =
+      !repo.gitRemoteIdentity &&
+      hostId === LOCAL_EXECUTION_HOST_ID &&
+      !hasLiveFullWindowOrFallback(null) &&
+      !distro
+        ? await readRemoteConfigStamp(repo, controller.signal)
+        : null
     const result = await probeGitRemoteIdentity(repo.path, hostId, {
       signal: controller.signal,
       // Only the project-runtime Git router reads it, to wait for a stopped distro; main's sweep keeps its tier.
@@ -171,9 +170,8 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       result.status === 'resolved'
         ? await withGlabWebOrigin(result.identity, repo.gitRemoteIdentity, git)
         : null
-    const recheckRequested = inFlightProbesByLocation.get(locationKey)?.recheckRequested
-    // Publishing a superseded identity would exclude the repo from the queued sweep for six hours.
-    if (controller.signal.aborted || (identity && recheckRequested)) {
+    // Aborted probes resolve as unavailable; prevent retired probes from re-seeding deadlines.
+    if (controller.signal.aborted) {
       return false
     }
     if (isWslMoveRepoBlocked(repo)) {
@@ -181,25 +179,23 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       return false
     }
     if (!identity) {
-      if (!recheckRequested) {
-        probeRetryAfterByLocation.set(locationKey, Date.now() + missTtlMs)
-      }
+      probeRetryAfterByLocation.set(locationKey, Date.now() + missTtlMs)
       // Unreachable hosts leave identity pending; only a successful git read can settle no-remote.
-      const changed = result.status === 'no-remote' && writeIdentity(store, repo, null)
-      if (stamp && result.status === 'no-remote') {
-        rememberMissingRemoteConfig(locationKey, stamp)
+      if (result.status !== 'no-remote') {
+        return false
       }
-      return changed
+      if (configStamp) {
+        missingRemoteConfigs.set(locationKey, configStamp)
+      }
+      return writeIdentity(store, repo, null)
     }
 
-    missingRemoteConfigs.delete(locationKey)
     probeRetryAfterByLocation.set(locationKey, Date.now() + RESOLVED_IDENTITY_REFRESH_TTL_MS)
     return writeIdentity(store, repo, identity)
   })().finally(() => {
     // Retirement may have replaced this entry while the probe was running.
     if (inFlightProbesByLocation.get(locationKey)?.controller === controller) {
       inFlightProbesByLocation.delete(locationKey)
-      resumeConfigWatch?.(probeRetryAfterByLocation.get(locationKey))
     }
   })
   inFlightProbesByLocation.set(locationKey, { controller, promise })
@@ -216,8 +212,15 @@ function isIdentityRefreshDue(repo: Repo, now: number): boolean {
   return dueAt <= now
 }
 
+function retireLocation(locationKey: string): void {
+  probeRetryAfterByLocation.delete(locationKey)
+  missingRemoteConfigs.delete(locationKey)
+  inFlightProbesByLocation.get(locationKey)?.controller.abort()
+  inFlightProbesByLocation.delete(locationKey)
+}
+
 // A row on an unreachable host can share the id; its hold stays.
-function requestRechecks(allRepos: Repo[], repoId: string): boolean {
+function retireMissingIdentityAnswers(allRepos: Repo[], repoId: string): boolean {
   const missing = allRepos.filter(
     (repo) =>
       repo.id === repoId &&
@@ -225,29 +228,21 @@ function requestRechecks(allRepos: Repo[], repoId: string): boolean {
       !repo.gitRemoteIdentity &&
       getRepoProbeHostId(repo) === LOCAL_EXECUTION_HOST_ID
   )
-  for (const key of missing.map(getRepoLocationKey)) {
-    probeRetryAfterByLocation.delete(key)
-    const active = inFlightProbesByLocation.get(key)
-    if (active) {
-      active.recheckRequested = true
-    }
-  }
+  missing.map(getRepoLocationKey).forEach(retireLocation)
   return missing.length > 0
 }
 
-function retireRemovedLocations(repos: Repo[]): void {
-  const liveKeys = new Set(repos.filter((repo) => repo.kind !== 'folder').map(getRepoLocationKey))
+function retireRemovedLocations(allRepos: Repo[]): void {
+  const liveKeys = new Set(
+    allRepos.filter((repo) => repo.kind !== 'folder').map(getRepoLocationKey)
+  )
   // A wedged probe may never reach finally; retire it before this location can be re-added.
   for (const locationKey of [
     ...probeRetryAfterByLocation.keys(),
-    ...missingRemoteConfigs.keys(),
     ...inFlightProbesByLocation.keys()
   ]) {
     if (!liveKeys.has(locationKey)) {
-      missingRemoteConfigs.delete(locationKey)
-      probeRetryAfterByLocation.delete(locationKey)
-      inFlightProbesByLocation.get(locationKey)?.controller.abort()
-      inFlightProbesByLocation.delete(locationKey)
+      retireLocation(locationKey)
     }
   }
 }
@@ -258,14 +253,9 @@ function listProbeableRepos(store: RepoIdentityStore): Repo[] {
     .filter((repo) => repo.kind !== 'folder' && getRepoProbeHostId(repo) !== null)
 }
 
-function selectEnrichmentCandidates(store: RepoIdentityStore, retry?: ReadonlySet<string>): Repo[] {
+function selectEnrichmentCandidates(store: RepoIdentityStore): Repo[] {
   const now = Date.now()
   const repos = listProbeableRepos(store)
-  if (retry) {
-    return repos.filter(
-      (repo) => repo.gitRemoteIdentity === null && retry.has(getRepoLocationKey(repo))
-    )
-  }
   // Retry settled null markers: repos can gain remotes later.
   const candidates = repos.filter((repo) => !repo.gitRemoteIdentity)
   let refreshes = 0
@@ -281,9 +271,12 @@ function selectEnrichmentCandidates(store: RepoIdentityStore, retry?: ReadonlySe
   return candidates
 }
 
-async function runSweep(store: RepoIdentityStore, options: EnrichmentOptions): Promise<void> {
+async function enrichMissingRepoGitRemoteIdentitiesInBackground(
+  store: RepoIdentityStore
+): Promise<void> {
+  const candidates = selectEnrichmentCandidates(store)
   let changed = false
-  for (const repo of selectEnrichmentCandidates(store, options.retryConfigLocations)) {
+  for (const repo of candidates) {
     // Snapshot the probed location so store mutations cannot bypass stale-write checks.
     if (await enrichRepoGitRemoteIdentity(store, { ...repo })) {
       changed = true
@@ -302,8 +295,11 @@ export function refreshDueRepoGitRemoteIdentities(
   onChanged: () => void
 ): void {
   const now = Date.now()
-  const repos = listProbeableRepos(store)
-  if (repos.some((repo) => repo.gitRemoteIdentity && isIdentityRefreshDue(repo, now))) {
+  if (
+    listProbeableRepos(store).some(
+      (repo) => repo.gitRemoteIdentity && isIdentityRefreshDue(repo, now)
+    )
+  ) {
     enrichMissingRepoGitRemoteIdentities(store, { onChanged })
   }
 }
@@ -312,7 +308,10 @@ export function enrichMissingRepoGitRemoteIdentities(
   store: RepoIdentityStore,
   options: EnrichmentOptions = {}
 ): void {
-  if (options.recheckRepoId && !requestRechecks(store.getRepos(), options.recheckRepoId)) {
+  if (
+    options.recheckRepoId &&
+    !retireMissingIdentityAnswers(store.getRepos(), options.recheckRepoId)
+  ) {
     return
   }
   // Retire even during a stuck sweep so removed repos do not retain probes.
@@ -326,10 +325,10 @@ export function enrichMissingRepoGitRemoteIdentities(
   }
   if (sweepInFlight) {
     // A repo added mid-pass needs a follow-up without stacking whole sweeps.
-    rerunRequested ||= !options.retryConfigLocations
+    rerunRequested = true
     return
   }
-  sweepInFlight = runSweep(store, options)
+  sweepInFlight = enrichMissingRepoGitRemoteIdentitiesInBackground(store)
     .catch((error: unknown) => {
       console.error('[repo-identity] Failed to enrich git remote identities:', error)
     })
