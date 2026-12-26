@@ -86,8 +86,12 @@ export function restorePersistedStructuredLaunchState(
   callers.outcome = record.lifecycle === 'failed' ? 'failed' : 'unknown'
   callers.failedAt = record.failedAt
   structuredLaunchSelectionController(state)
-  if (record.pendingClaudeAccount && !state.intent.createPrepared) {
-    setLaunchClaudeAccount(sessionId, record.pendingClaudeAccount)
+  // A prepared create's account too: retrying it rebuilds the create from the pending account.
+  const claudeAccount = state.intent.createPrepared
+    ? record.claudeAccount
+    : record.pendingClaudeAccount
+  if (claudeAccount) {
+    setLaunchClaudeAccount(sessionId, claudeAccount)
   }
   setStructuredLaunchState(state)
   if (

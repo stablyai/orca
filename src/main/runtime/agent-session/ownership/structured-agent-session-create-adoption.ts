@@ -54,6 +54,7 @@ export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {
   resumeFrom?: { providerSessionId: string }
   location: AgentSessionExecutionLocation
   options?: Readonly<Record<string, string>>
+  claudeAccount?: ClaudeAccountBinding
 }): AgentSessionAttachParams | null {
   const history = structuredAgentRuntimeMetadata(input.agent)?.sessionHistory
   const replay =
@@ -83,6 +84,8 @@ export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {
     provider: input.agent,
     agent: input.agent,
     accountHome: replay.record.accountHome,
+    // Part of the fingerprint the first attempt recorded.
+    ...(input.claudeAccount ? { claudeAccount: input.claudeAccount } : {}),
     ...(input.forkFrom
       ? {
           options: {

@@ -84,6 +84,10 @@ export function createRepoUpdateActions(
           ) {
             return false
           }
+          // Null: the project is gone, so a saved account would exist only in this window.
+          if (sanitizedUpdates.claudeAccount !== undefined && !updatedRepo) {
+            return false
+          }
           // A host from before dictionaries drops the field and still answers with its row.
           if (
             sanitizedUpdates.dictationTerms !== undefined &&
