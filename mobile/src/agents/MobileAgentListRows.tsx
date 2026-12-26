@@ -123,8 +123,10 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   staleStateEmpty?: boolean
   /** Matches the enclosing FlatList keyExtractor so off-screen working rings pause. */
   visibilityKey?: string
-  /** The one-line rows Sessions shares with Workspaces. */
+  /** The compact rows Sessions shares with Workspaces. */
   simple?: boolean
+  /** Sessions keeps the project visible even after its heading scrolls away. */
+  project?: string
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
 }) {
@@ -149,13 +151,19 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
       : needsYou
         ? needsYouWord
         : stateWord
+  const project = props.project || null
+  const sessionNames = project ? [title, preview, project] : null
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
     row.entry.executionHost?.label,
     props.nameDesktop ? desktop : null
   ]
-    .filter(Boolean)
+    .filter((part) => part && !sessionNames?.includes(part.trim()))
     .join(' · ')
+  // The spoken label already starts with the title, including its fork mark.
+  const spokenDetails = project
+    ? [...new Set([preview, project, place])].filter((name) => name !== title)
+    : [preview, place]
   const workerCount = row.workers.length
   const workersLabel =
     workerCount === 1
@@ -192,7 +200,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const lines = props.simple
     ? simpleSessionLines(row, props.footer, computer, props.feedLead)
     : null
-  const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
+  const lone =
+    !!lines && props.workersOpen === undefined && !lines.detail && !lines.place && !project
   return (
     <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
       {(guardPress) => {
@@ -218,14 +227,13 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 largeQuestion
               />
             </View>
-            {props.simple ? (
+            {lines ? (
               <MobileAgentSimpleRowContent
                 row={row}
-                footer={props.footer}
+                lines={lines}
+                project={project}
                 workersOpen={props.workersOpen}
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
-                computer={computer}
-                feedLead={props.feedLead}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
@@ -311,8 +319,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 row.forked ? mobileForkAccessibleName(title, t) : title,
                 unread ? t('agents.list.unread', 'Unread') : null,
                 spokenState || null,
-                preview || null,
-                place,
+                ...spokenDetails,
                 age,
                 workersAction ? workersLabel : null
               ]
