@@ -177,6 +177,7 @@ export class BotItemsStore {
   openInChats: BotItemsReads['openInChats'] = (...args) => this.reads.openInChats(...args)
   chatsWithWork: BotItemsReads['chatsWithWork'] = (...args) => this.reads.chatsWithWork(...args)
   stopped: BotItemsReads['stopped'] = (...args) => this.reads.stopped(...args)
+  chatItems: BotItemsReads['chatItems'] = (...args) => this.reads.chatItems(...args)
   markFacts: BotItemsReads['markFacts'] = (...args) => this.reads.markFacts(...args)
   closes: BotItemsReads['closes'] = (...args) => this.reads.closes(...args)
   viewRows: BotItemsReads['viewRows'] = (...args) =>

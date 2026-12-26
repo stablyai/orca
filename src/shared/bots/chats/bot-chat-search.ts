@@ -1,6 +1,6 @@
 // A bot's chat search over everything its host holds: every chat by title, place and last message,
 // and every worker by title. The host runs it.
-import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
+import type { BotChatTreeChat, BotChatTreeItem } from '../chat-tree/bot-chat-tree'
 import { isBotGroupMemberSession } from '../groups/bot-group'
 import {
   botSearchPhraseMatcher,
@@ -16,6 +16,9 @@ export const BOT_CHAT_SEARCH_WORKERS_PER_CHAT = 8
 /** Matching gives the event loop a turn this often. */
 const MATCH_SLICE_MS = 8
 
+/** An item and the chat that owns it, as a search matches it. */
+export type BotChatItem = BotChatTreeItem & { chatId: string }
+
 export type BotChatSearchChat = {
   chatId: string
   title: string
@@ -23,6 +26,8 @@ export type BotChatSearchChat = {
   preview?: string
   origin?: BotChatTreeChat['origin']
   closed?: boolean
+  /** The items it owns, newest activity first. */
+  items?: readonly BotChatTreeItem[]
 }
 
 export type BotChatSearchWorker = {
@@ -57,6 +62,25 @@ function addWorkerKey(keys: Map<string, string[]>, worker: BotChatSearchWorker):
   }
 }
 
+/** The item a query names: `370` or `#370` is that number exactly (else a title holding the text);
+ *  other text is part of a title, the whole phrase before the words in any order. */
+export function matchedBotChatItem(
+  items: readonly BotChatTreeItem[] | undefined,
+  query: string,
+  folds: BotSearchFolds = new Map()
+): BotChatTreeItem | undefined {
+  const needle = query.trim().toLocaleLowerCase()
+  if (!needle || !items) {
+    return undefined
+  }
+  const number = /^#?(\d+)$/.exec(needle)?.[1]
+  return (
+    (number === undefined ? undefined : items.find((item) => String(item.number) === number)) ??
+    items.find((item) => item.title.toLocaleLowerCase().includes(needle)) ??
+    items.find((item) => botSearchTextMatcher(query, folds)(item.title))
+  )
+}
+
 /** The first `limit` chats that match, and how many more do: whole-phrase matches, then those with
  *  only the query's words, each in the order given (the list's). */
 export async function matchBotChats(
@@ -80,10 +104,12 @@ export async function matchBotChats(
   if (!hasPhrase) {
     return { matches: [], more: 0 }
   }
+  const number = /^#?(\d+)$/.exec(needle)?.[1]
   // A group room session is its room's, not one of the bot's chats: only its workers match.
   const chatHit = (chat: BotChatSearchChat, hit: TextHit): boolean =>
     !isBotGroupMemberSession(chat.chatId) &&
-    (hit(chat.title) ||
+    (chat.items?.some((item) => String(item.number) === number || hit(item.title)) ||
+      hit(chat.title) ||
       (chat.originLabel !== undefined && hit(chat.originLabel)) ||
       (chat.preview !== undefined && hit(chat.preview)) ||
       (contentChatIds?.has(chat.chatId) ?? false))
