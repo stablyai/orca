@@ -32,9 +32,6 @@ const RemoteServerOutageNotice = lazy(() =>
     default: module.RemoteServerOutageNotice
   }))
 )
-const PaneServerRepairDialog = lazy(() =>
-  import('./PaneServerRepairDialog').then((module) => ({ default: module.PaneServerRepairDialog }))
-)
 const WslHostStoppedCard = lazy(() =>
   import('../../recovery/wsl/WslHostStoppedCard').then((module) => ({
     default: module.WslHostStoppedCard
@@ -45,6 +42,9 @@ const WslHostSetAsideCard = lazy(() =>
   import('../../recovery/wsl/WslHostSetAsideCard').then((module) => ({
     default: module.WslHostSetAsideCard
   }))
+)
+const PaneServerRepairDialog = lazy(() =>
+  import('./PaneServerRepairDialog').then((module) => ({ default: module.PaneServerRepairDialog }))
 )
 
 /** Reconnect connects first a server that refused pairing or a WSL host waiting on the user's
@@ -196,15 +196,6 @@ export function TerminalPaneRecoveryPortals({
           />
         </Suspense>
       ) : null}
-      {repairPane && ownerEnvironmentId ? (
-        <Suspense fallback={null}>
-          <PaneServerRepairDialog
-            environmentId={ownerEnvironmentId}
-            onClose={() => setRepairPane(null)}
-            onRestoreTerminalFocus={() => repairPane.terminal.focus()}
-          />
-        </Suspense>
-      ) : null}
       {managedPanes.map((pane) => {
         const recoveryState = ptyRecoveryStatesByPaneId[pane.id]
         const awaitingSignIn = recoveryState?.reason === 'ssh-sign-in'
@@ -286,6 +277,15 @@ export function TerminalPaneRecoveryPortals({
           `remote-runtime-reconnect-${pane.id}`
         )
       })}
+      {repairPane && ownerEnvironmentId ? (
+        <Suspense fallback={null}>
+          <PaneServerRepairDialog
+            environmentId={ownerEnvironmentId}
+            onClose={() => setRepairPane(null)}
+            onRestoreTerminalFocus={() => repairPane.terminal.focus()}
+          />
+        </Suspense>
+      ) : null}
     </>
   )
 }
