@@ -7039,7 +7039,12 @@
             "machine": "マシン",
             "unreachable": "接続できません",
             "show": "表示",
-            "view": "表示形式"
+            "view": "表示形式",
+            "order": "並び順",
+            "leastLeft": "残りが少ない順",
+            "mostLeft": "残りが多い順",
+            "soonestReset": "リセットが近い順",
+            "fixedOrder": "固定"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "アクティブ",

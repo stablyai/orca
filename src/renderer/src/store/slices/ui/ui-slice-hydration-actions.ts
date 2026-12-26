@@ -22,6 +22,7 @@ import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-con
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
+import { normalizeUsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
 import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
 import { isReleaseChannel } from '../../../../../shared/updater/release-channel'
@@ -162,6 +163,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),
           usageMachine: normalizeUsageMachine(ui.usageMachine),
+          usageOrder: normalizeUsageOrder(ui.usageOrder),
           statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),
           ...hydratePet(ui),
           dismissedUpdateVersion: ui.dismissedUpdateVersion ?? null,

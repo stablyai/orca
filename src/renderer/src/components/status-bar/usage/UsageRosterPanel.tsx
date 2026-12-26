@@ -5,6 +5,7 @@ import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-i
 import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
@@ -273,9 +274,12 @@ export function UsageRosterPanel({
         : resets
     })
   )
+  const order = useAppStoreKey('usageOrder')
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(
-    providers.map((provider) => usageAfterReset(provider, now))
+    providers.map((provider) => usageAfterReset(provider, now)),
+    order,
+    now
   )
 
   const refreshContext = React.useMemo(

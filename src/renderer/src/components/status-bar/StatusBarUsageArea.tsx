@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
@@ -72,14 +73,17 @@ export function StatusBarUsageArea({
     usagePercentageDisplay
   } = controller
   const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
+  const order = useAppStoreKey('usageOrder')
   // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
+  const adjusted = useMemo(() => readings.map((p) => usageAfterReset(p, now)), [readings, now])
   const rosterProviders = useMemo(
-    () => sortUsageRosterProviders(readings.map((p) => usageAfterReset(p, now))),
-    [readings, now]
+    () => sortUsageRosterProviders(adjusted, order, now),
+    [adjusted, order, now]
   )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
-  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
+  // Why re-sorted: a narrow bar folds chips from the end, so keep the ones nearest their limit in any order.
+  const chipFacts: UsageChipFacts[] = sortUsageRosterProviders(adjusted).map((p) => ({
     provider: p.provider,
     urgent: isUsageUrgent(p),
     percentage: [

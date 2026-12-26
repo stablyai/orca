@@ -6984,7 +6984,12 @@
             "machine": "Máquina",
             "unreachable": "Inacessível",
             "show": "Mostrar",
-            "view": "Exibição"
+            "view": "Exibição",
+            "order": "Ordem",
+            "leastLeft": "Menos restante",
+            "mostLeft": "Mais restante",
+            "soonestReset": "Próxima redefinição",
+            "fixedOrder": "Ordem fixa"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Ativa",
