@@ -200,7 +200,6 @@ export function RepositoryWorktreeDefaultsSection({
             if (typed === null) {
               return
             }
-            editedLocationRepoRef.current = null
             const worktreeBasePath = typed || undefined
             // Skip unchanged paths because main still prepares the root and may touch the filesystem.
             if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
