@@ -1,21 +1,47 @@
+import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { resolveGitBlameTarget, type GitBlameTarget } from '../blame/git-blame-target'
+import {
+  resolveGitBlameTarget,
+  type GitBlameTarget,
+  type GitFileOwner
+} from '../blame/git-blame-target'
 
 /** Which repo, path and host a file's remote URL comes from; null when none can be named. */
 export function resolveRemoteFileUrlTarget(
   state: AppState,
-  file: OpenFile,
+  file: GitFileOwner,
   // Why: a conflict overview borrows a tab but shows Git's own path for the file.
-  shownRelativePath: string
+  shownRelativePath: string,
+  // Only Explorer supplies its selected host. Editor tabs retain their captured ownership.
+  host?: ExecutionHostId
 ): GitBlameTarget | null {
   // Why: a folder workspace is not a repo; the file belongs to a repo inside it, as for blame.
-  if (parseWorkspaceKey(file.worktreeId)?.type === 'folder') {
+  const scope = parseWorkspaceKey(file.worktreeId)
+  if (scope?.type === 'folder') {
+    if (host) {
+      const selected = selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, host)
+      if (!selected) {
+        return null
+      }
+      // Folder and repo paths can both repeat across hosts. Scope both before matching paths.
+      return resolveGitBlameTarget(
+        {
+          ...state,
+          folderWorkspaces: [selected],
+          repos: state.repos.filter((repo) => getRepoExecutionHostId(repo) === host)
+        },
+        file
+      )
+    }
     return resolveGitBlameTarget(state, file)
   }
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(state), file.worktreeId)

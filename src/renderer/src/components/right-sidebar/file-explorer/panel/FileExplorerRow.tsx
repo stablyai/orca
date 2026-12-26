@@ -305,6 +305,7 @@ export function FileExplorerRow({
       </ContextMenuTrigger>
       {hasOpenedMenu ? (
         <FileExplorerRowContextMenu
+          closeMenu={menuOpen ? () => setMenuOpen(false) : null}
           node={node}
           isExpanded={isExpanded}
           deleteShortcutLabel={deleteShortcutLabel}
