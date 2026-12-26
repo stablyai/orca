@@ -157,7 +157,7 @@ export class ExternalConversationSeam {
     return Boolean(
       linked &&
       (conversationOwnsTurn(linked.link, this.turnFacts(chats)) ||
-        this.deps.slackMirror?.()?.turnPosted(sessionId))
+        this.deps.slackMirror?.()?.turnPosted(sessionId, linked.link))
     )
   }
 
@@ -166,7 +166,9 @@ export class ExternalConversationSeam {
     chatHost.runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
   linkForSession = (sessionId: string) => findLinkForSession(this.deps.store, sessionId)?.link
   private turnFacts = (chats: chatHost.ConversationChatHost | undefined) =>
-    chatHost.chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
+    chatHost.chatTurnFacts(chats, this.deps.store, (id, key) =>
+      this.chatDeliveries.pending(id, key)
+    )
   replyTarget = (paneKey: string): ReturnType<ConversationEvents['replyTarget']> =>
     this.events?.replyTarget(paneKey) ?? null
   turnBusy = (paneKey: string): boolean => this.events?.turnBusy(paneKey) ?? false

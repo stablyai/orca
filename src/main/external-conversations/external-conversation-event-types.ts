@@ -20,7 +20,7 @@ import type { ExternalConversationLinkStore } from './external-conversation-link
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import type { SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
 import type { ActivityEvent, ConversationTurnActivity } from './external-conversation-turn-activity'
-import type { ConversationPane } from './external-conversation-types'
+import type { ConversationKey, ConversationPane } from './external-conversation-types'
 import type { ConversationWorkersDeps, WorkersSnapshot } from './external-conversation-workers'
 import type { SlackMirrorTurn } from './slack-mirror'
 
@@ -124,7 +124,11 @@ export type ConversationEventsDeps = {
   ) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */
-  chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+  chatTurnOrigin: (
+    sessionId: string,
+    turnAt: number | null,
+    key?: ConversationKey
+  ) => ConnectorTurnOrigin
   /** Whether a delivery was sent to the chat (or its running turn claims some) and it hasn't ended. */
   chatTurnDelivered: (sessionId: string) => boolean
   /** The delivery a chat turn that began at `turnAt` answers; taken once. */
@@ -138,8 +142,8 @@ export type ConversationEventsDeps = {
   workerActivities: ConversationWorkersDeps['workerActivities']
   /** Whether the cloud routes a bot's prompts by who raised them (prompts.audience). */
   promptsAudience: () => boolean
-  /** The ended turn's owner posts to its Slack thread, taken once; null when none posted. */
-  mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
+  /** The ended turn's owner posts to its mirrored thread, taken once; null when none posted. */
+  mirrorTurn?: (sessionId: string, key?: ConversationKey) => SlackMirrorTurn | null
   /** Whom a chat's conversation acts for, as Orca recorded it. */
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
   replyFill?: () => ConversationReplyFill | null

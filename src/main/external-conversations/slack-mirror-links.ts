@@ -13,11 +13,20 @@ import {
 import {
   allLinks,
   findLinksForSession,
+  sameConversation,
   writeLink,
   type ExternalConversationLinkStore,
   type LinkedConversation
 } from './external-conversation-links'
-import { releaseHeldTurnEnds, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
+import {
+  postsWaiting,
+  releaseHeldTurnEnds,
+  withHeldTurnEnd,
+  type ConversationTurnEnd
+} from './slack-mirror-held'
+
+/** A turn some of whose messages posted: its end goes once those posts settled. */
+export type SlackMirrorTurn = { release: (event: ConversationTurnEnd) => void }
 
 export type MirrorLinkTarget = Pick<ExternalConversationLink, 'source' | 'externalId'>
 
@@ -36,6 +45,8 @@ export type SlackMirrorLinkDeps = {
 }
 
 export class SlackMirrorLinks {
+  private readonly turnPosts = new Map<string, { target: MirrorLinkTarget; items: Set<string> }>()
+
   constructor(protected readonly deps: SlackMirrorLinkDeps) {
     // A post this process didn't start was cut short by a quit: it reads as failed, with Retry.
     for (const linked of allLinks(deps.store)) {
@@ -58,6 +69,58 @@ export class SlackMirrorLinks {
     for (const linked of allLinks(this.deps.store)) {
       if (linked.link.mirrorHeld?.length) {
         this.release(linked, null)
+      }
+    }
+  }
+
+  protected trackTurnPost(sessionId: string, target: MirrorLinkTarget, itemId: string): void {
+    const existing = this.turnPosts.get(sessionId)
+    const items =
+      existing && sameConversation(existing.target, target) ? existing.items : new Set<string>()
+    items.add(itemId)
+    this.turnPosts.set(sessionId, { target, items })
+  }
+
+  /** Whether the thread saw the chat's running turn: one of its messages is posted or posting, not
+   *  failed or dismissed. A restart ends the turn (its continuation is Orca's), so memory suffices. */
+  turnPosted(sessionId: string, target?: MirrorLinkTarget): boolean {
+    const tracked = this.turnPosts.get(sessionId)
+    if (!tracked || (target && !sameConversation(tracked.target, target))) {
+      return false
+    }
+    const posts = this.linkOfTarget(sessionId, tracked.target)?.link.mirrorPosts ?? {}
+    return [...tracked.items].some((itemId) => {
+      const state = posts[itemId]?.state
+      return state === 'posting' || state === 'posted'
+    })
+  }
+
+  /** The chat's turn ended: null when none of its messages posted, so its reply stays in Orca. */
+  turnEnded(sessionId: string, target?: MirrorLinkTarget): SlackMirrorTurn | null {
+    const tracked = this.turnPosts.get(sessionId)
+    this.turnPosts.delete(sessionId)
+    if (
+      !tracked ||
+      tracked.items.size === 0 ||
+      (target && !sameConversation(tracked.target, target))
+    ) {
+      return null
+    }
+    const posts = [...tracked.items]
+    return {
+      release: (event) => {
+        if (!sameConversation(event.conversation, tracked.target)) {
+          return
+        }
+        const linked = this.linkOfTarget(sessionId, tracked.target)
+        if (!linked) {
+          return
+        }
+        const waiting = postsWaiting(linked.link, posts)
+        if (waiting.length === 0 && this.deps.emitTurnEnd(event)) {
+          return
+        }
+        this.write(linked, withHeldTurnEnd(linked.link, event, waiting))
       }
     }
   }

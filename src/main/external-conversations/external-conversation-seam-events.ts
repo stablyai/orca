@@ -20,7 +20,11 @@ import {
 } from './external-conversation-host'
 import { recordLastTurn } from './external-conversation-last-turn'
 import { writeChatLink } from './external-conversation-link-writes'
-import { findLink, type LinkedConversation } from './external-conversation-links'
+import {
+  findLink,
+  findLinkForSession,
+  type LinkedConversation
+} from './external-conversation-links'
 import { nameLinkedPlace } from './external-conversation-place'
 import { chatPromptReads } from './external-conversation-prompt-standing'
 import { resumeRefusal } from './external-conversation-resume'
@@ -100,11 +104,11 @@ export function attachExistingSeamLink(
   if (params.signal.aborted) {
     return
   }
+  const key = { source: link.source, externalId: link.externalId }
   const row = options?.adoptInFlightTurn ? params.deps.readHookRow(link.paneKey) : null
   if (row?.structuredHost && leadOf(row).state !== 'done') {
-    params.chatDeliveries.markDelivered(link.sessionId)
+    params.chatDeliveries.markDelivered(link.sessionId, key)
   }
-  const key = { source: link.source, externalId: link.externalId }
   params.linked.set(conversationId(key), { key, worktreeId: workspace.worktreeId })
   params.events?.linked({ workspace, link }, params.deps.actsForOf?.(link.sessionId))
   params.deps.onLinked?.()
@@ -152,7 +156,8 @@ export function followUnwatchedSeam(
     enqueueLocalTurnReply
       ? (news, origin) =>
           handleUnwatchedLocalTurnEnd({ store, news, origin, signal, enqueueLocalTurnReply })
-      : undefined
+      : undefined,
+    (sessionId) => findLinkForSession(store, sessionId)?.link
   )
 }
 
@@ -163,7 +168,7 @@ export function createSeamEvents(
   host: ExternalConversationHost,
   promptsAudience: () => boolean
 ): ConversationEvents {
-  const facts = chatTurnFacts(host.chat, deps.store, (id) => chatDeliveries.pending(id))
+  const facts = chatTurnFacts(host.chat, deps.store, (id, key) => chatDeliveries.pending(id, key))
   return new ConversationEvents({
     store: deps.store,
     readHookRow: deps.readHookRow,
@@ -173,7 +178,7 @@ export function createSeamEvents(
     onChatNews: (fn, onPlan) => (host.chat ? watchChatNews(host.chat, fn, onPlan) : () => {}),
     onWatchDisposed: () =>
       followUnwatchedSeam(deps, chatDeliveries, host.chat ?? deps.unwatchedChatHost, signal),
-    chatTurnOrigin: (id, at) => chatDeliveries.origin(id, at),
+    chatTurnOrigin: (id, at, key) => chatDeliveries.origin(id, at, key),
     ...(deps.actsForOf ? { actsForOf: deps.actsForOf } : {}),
     chatTurnDelivered: facts.delivered,
     runningTurnReported: facts.reported,
@@ -182,7 +187,7 @@ export function createSeamEvents(
     workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
     workerActivities: (links, opts) => conversationWorkerActivities(host, links, opts),
     promptsAudience,
-    mirrorTurn: (id) => deps.slackMirror?.()?.turnEnded(id) ?? null,
+    mirrorTurn: (id, key) => deps.slackMirror?.()?.turnEnded(id, key) ?? null,
     replyFill: () => deps.replyFill?.() ?? null,
     enqueueLocalTurnReply: deps.enqueueLocalTurnReply,
     ...(deps.onTurnEndSettled ? { turnEndSettled: deps.onTurnEndSettled } : {}),
