@@ -1,5 +1,5 @@
 import { constants, type Stats } from 'node:fs'
-import { open, statfs, writeFile, type FileHandle } from 'node:fs/promises'
+import { open, statfs, type FileHandle } from 'node:fs/promises'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { lstat, rm } from '../asar-transparent-fs'
 import { isSameIdentity } from './filesystem-path-containment'
@@ -102,10 +102,12 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
   try {
     const { size } = await handle.stat()
     let oldText: Buffer = Buffer.alloc(0)
+    let writing = false
     let shortened = false
     try {
       oldText = await readFileHandleBytes(handle, 0, Math.min(size, bytes.length))
       const nearlyFull = size !== bytes.length && (await isNearlyFull(filePath, bytes.length))
+      writing = true
       if (nearlyFull && bytes.length > size) {
         // APFS can refuse to shrink a grown file, so the old part must be on disk before it grows.
         await writeRange(handle, bytes, 0, oldText.length)
@@ -116,6 +118,7 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
         await writeRange(handle, bytes, oldText.length, bytes.length)
         await writeRange(handle, bytes, 0, oldText.length)
       }
+      writing = false
       if (size > bytes.length) {
         // Any wait here lets file watchers read the new text with the old end.
         if (nearlyFull) {
@@ -133,7 +136,10 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
         throw error
       }
       const intact = await restoreOldText(handle, oldText, size, bytes.length)
-      if (intact && NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
+      const code = errnoCodeOrUnknown(error)
+      // A file can allow truncation but refuse every write, including the retry.
+      const denied = writing && (code === 'EPERM' || code === 'EACCES')
+      if (intact && !denied && NO_IN_PLACE_WRITES.has(code)) {
         return false
       }
       throw error
@@ -179,6 +185,12 @@ export async function writeTextFile(
     !(await replaceTextInPlace(filePath, bytes)) &&
     !(await createTextFile(filePath, bytes, createMode))
   ) {
-    await writeFile(filePath, bytes)
+    // Bun's writeFile can report success with the old tail still present when shrinking fails.
+    const handle = await open(filePath, 'w')
+    try {
+      await handle.writeFile(bytes)
+    } finally {
+      await handle.close()
+    }
   }
 }
