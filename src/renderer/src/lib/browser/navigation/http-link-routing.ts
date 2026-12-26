@@ -100,6 +100,10 @@ export function registerWorkspaceHttpLinkBrowserOpener(
   workspaceHttpLinkBrowserOpener = fn
 }
 
+export function httpLinkModifierInverts(): boolean {
+  return storeAccessor?.().settings?.openLinksInAppModifierInverts === true
+}
+
 export function captureHttpLinkIntent(
   workspaceId: string,
   sourceTabId?: string | null,
@@ -189,7 +193,7 @@ function executeHttpLink(
   const modifier = resolveModifierRouting(
     Boolean(opts.modifierHeld),
     prefersOrca,
-    state?.settings?.openLinksInAppModifierInverts === true
+    httpLinkModifierInverts()
   )
   const wantsOrca =
     !forceSystemBrowser &&

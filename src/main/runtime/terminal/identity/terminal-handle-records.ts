@@ -85,3 +85,6 @@ export function buildLeafTerminalHandleRecord(
     ...(issuedForPaneKey ? { issuedForPaneKey } : {})
   }
 }
+
+/** A handle whose terminal main knows, with that terminal's record. */
+export type LivePtyHandle = { record: TerminalHandleRecord; pty: RuntimePtyWorktreeRecord }

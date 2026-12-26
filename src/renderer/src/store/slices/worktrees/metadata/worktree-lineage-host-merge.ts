@@ -98,14 +98,9 @@ export function mergeLineageForHost(
 }
 
 export function mergeWorkspaceLineageForHost(
-  state: Pick<
-    AppState,
-    | 'repos'
-    | 'settings'
-    | 'worktreesByRepo'
-    | 'detectedWorktreesByRepo'
-    | 'workspaceLineageByChildKey'
-  >,
+  state: Pick<AppState, 'repos' | 'settings' | 'worktreesByRepo' | 'detectedWorktreesByRepo'> & {
+    workspaceLineageByChildKey: Readonly<Record<string, WorkspaceLineage>>
+  },
   hostId: ExecutionHostId,
   lineage: Readonly<Record<string, WorkspaceLineage>>,
   lineageAtRequestStart?: Readonly<Record<string, WorkspaceLineage>>

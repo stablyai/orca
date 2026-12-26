@@ -7,7 +7,7 @@ import {
   SettingsGroupInsetList
 } from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'

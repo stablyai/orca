@@ -1,7 +1,7 @@
 import { AppState } from 'react-native'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 import type { PhoneAccount, PhoneAccountState, PhoneToken, SignInResult } from './phone-account'
-import { noAccountDeletion } from './phone-account-deletion'
+import { phoneAccountDeletion } from './phone-account-deletion'
 import { PhoneAccountStore, type PhoneSession, type SignInAttempt } from './phone-account-store'
 import {
   answersAttempt,
@@ -153,14 +153,12 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     return overtaken ? 'cancelled' : 'failed'
   }
 
-  /** Settles once stored, or once that failed. */
-  function endSession(session: PhoneSession): Promise<void> {
+  /** Settles once stored, or once that failed. `gone`: the service has ended it, so it needs no word of it. */
+  function endSession(session: PhoneSession, gone = false): Promise<void> {
     const { current } = store
-    const ended = [...current.ended, session.refreshToken]
+    const ended = gone ? current.ended : [...current.ended, session.refreshToken]
     const isCurrent = current.session === session
-    const written = store
-      .change({ ended, ...(isCurrent ? { session: null, attempt: null } : {}) })
-      .catch(() => {})
+    const written = store.change({ ended, ...(isCurrent ? { session: null } : {}) }).catch(() => {})
     void written.then(reportEnded)
     return written
   }
@@ -213,12 +211,11 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     return { status: 'ok', userId, accessToken, phoneKey, phonePass }
   }
 
-  async function signOut(): Promise<void> {
-    await store.load()
+  async function signOut(gone = false): Promise<void> {
     const { session } = store.current
     if (session) {
       open = true
-      const written = endSession(session)
+      const written = endSession(session, gone)
       show()
       await written
     }
@@ -276,7 +273,14 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       return signInProblemOf(result)
     },
     freshToken,
-    signOut,
-    ...noAccountDeletion
+    signOut: async () => {
+      if (await store.load()) {
+        // Only the person's own sign-out also gives up a sign-in that is under way.
+        await Promise.all([store.change({ attempt: null }).catch(() => {}), signOut()])
+      }
+    },
+    signInKey: () => store.signInKey(),
+    load: () => store.load(),
+    ...phoneAccountDeletion(service, store, freshToken, signOut)
   }
 }

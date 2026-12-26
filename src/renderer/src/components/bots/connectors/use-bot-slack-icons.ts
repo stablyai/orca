@@ -23,9 +23,12 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { BOTS_SLACK_ICON_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { wornBotOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
-import { botSlackIconLegacyLook, botSlackIconLook } from '../../../../../shared/bots/bot-slack-icon'
-import { botHasSyncedConnector } from '../../../../../shared/bots/bot-synced-connector'
+import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
+import {
+  botSlackIconLegacyLook,
+  botSlackIconLook
+} from '../../../../../shared/bots/connectors/bot-slack-icon'
+import { botHasSyncedConnector } from '../../../../../shared/bots/connectors/bot-synced-connector'
 import { allowOutfitReadsAgain } from '../avatars/bot-outfit-art'
 import { drawBotSlackIcon } from './bot-slack-icon-raster'
 import { botSlackIconWanted, uploadBotSlackIcon } from './bot-slack-icon-rpc'

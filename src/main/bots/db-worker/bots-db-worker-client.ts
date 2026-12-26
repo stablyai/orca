@@ -10,11 +10,11 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../worker-threads/worker-thread-transport'
-import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/bot-items'
+import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/items/bot-items'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { BotItemError } from '../bot-item-error'
-import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from '../bot-items-ops'
-import { BOT_WORK_OPS, type BotWorkRemote } from '../bot-work-ops'
+import { BotItemError } from '../items/bot-item-error'
+import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from '../items/bot-items-ops'
+import { BOT_WORK_OPS, type BotWorkRemote } from '../work/bot-work-ops'
 import type {
   BotsDbStoreName,
   BotsDbWorkerRequest,
