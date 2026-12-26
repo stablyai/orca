@@ -1,12 +1,18 @@
-import { stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { readdir, stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { isLegacySharedCodexHome } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import {
   hostCodexSessionsDirs,
   resolveSessionFilePath
 } from '../../../native-chat/session-file-resolver'
-import { COMPRESSED_ROLLOUT_SUFFIX, plainWins } from './codex-rollout-compressed-twin'
+import { codexArchivedDirForSessionsDir } from '../../../ai-vault/scanners/codex/session-scanner-codex-paths'
+import {
+  COMPRESSED_ROLLOUT_SUFFIX,
+  plainWins,
+  preferPlainRolloutTwin
+} from './codex-rollout-compressed-twin'
 import { parseCodexRolloutThreadId } from './codex-rollout-thread-id'
 
 type CodexStoreRolloutOptions = { strictErrors?: boolean; assertCurrent?: () => void }
@@ -32,7 +38,42 @@ export async function findCodexThreadRollout(
     rollout && rollout.segmentId !== rollout.threadId
       ? await findCodexStoreRollout(sessionsDir, rollout.segmentId, lookup)
       : null
-  return segment ?? findCodexStoreRollout(sessionsDir, threadId, lookup)
+  return (
+    segment ??
+    (await findCodexStoreRollout(sessionsDir, threadId, lookup)) ??
+    findCodexArchivedRollout(sessionsDir, threadId, lookup)
+  )
+}
+
+/** Codex archives a thread's segments together; its current one has the newest name. */
+async function findCodexArchivedRollout(
+  sessionsDir: string,
+  threadId: string,
+  { strictErrors, assertCurrent }: CodexStoreRolloutOptions
+): Promise<string | null> {
+  assertCurrent?.()
+  const archivedDir = codexArchivedDirForSessionsDir(sessionsDir)
+  const names = await readdir(archivedDir).catch((error: unknown) => {
+    if (strictErrors && !isDefinitiveAbsence(error)) {
+      throw error
+    }
+    return []
+  })
+  assertCurrent?.()
+  const includeCompressed = !isLegacySharedCodexHome(dirname(sessionsDir))
+  const newest = names
+    .filter(
+      (name) =>
+        parseCodexRolloutThreadId(name)?.threadId === threadId.toLowerCase() &&
+        (includeCompressed || !name.endsWith(COMPRESSED_ROLLOUT_SUFFIX))
+    )
+    .sort()
+    .at(-1)
+  if (!newest) {
+    return null
+  }
+  const path = join(archivedDir, newest)
+  return includeCompressed ? preferPlainRolloutTwin(path) : path
 }
 
 /**

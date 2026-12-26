@@ -1,10 +1,12 @@
 import { join } from 'node:path'
 import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/ai-vault-scan-roots'
+import { codexArchivedDirForSessionsDir } from '../../../ai-vault/scanners/codex/session-scanner-codex-paths'
 import {
   directoryTranscriptImport,
   resumeInvocationAfterMarker,
   type StructuredAgentCliConversations,
-  type StructuredAgentSessionHistory
+  type StructuredAgentSessionHistory,
+  type StructuredAgentTranscriptImport
 } from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import {
   getOrcaManagedCodexHomePath,
@@ -12,7 +14,7 @@ import {
 } from '../../configuration/homes/codex-home-paths'
 import { findCodexThreadRollout } from '../rollouts/codex-store-rollout'
 
-const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
+const LIVE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
   accountHomeCandidates: ({ settings, selectedAccountHomePath }) => [
     selectedAccountHomePath,
@@ -24,6 +26,16 @@ const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   findTranscript: ({ providerSessionId, store, launchEnv, strictErrors }) =>
     findCodexThreadRollout(store, providerSessionId, { launchEnv, strictErrors })
 })
+
+const CODEX_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
+  ...LIVE_TRANSCRIPT_IMPORT,
+  admitTranscriptPath: async ({ store, transcriptPath }) =>
+    (await LIVE_TRANSCRIPT_IMPORT.admitTranscriptPath({ store, transcriptPath })) ??
+    LIVE_TRANSCRIPT_IMPORT.admitTranscriptPath({
+      store: codexArchivedDirForSessionsDir(store),
+      transcriptPath
+    })
+}
 
 const CODEX_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: ['codex'],

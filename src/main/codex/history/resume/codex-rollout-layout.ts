@@ -14,6 +14,11 @@ const ROLLOUT_LAYOUTS = [
 const CODEX_ROLLOUT_LAYOUT_PATH =
   /(?:^|\/)(?:sessions\/\d{4}\/\d{2}\/\d{2}|archived_sessions)\/rollout-[^/]+\.jsonl(?:\.zst)?$/i
 
+/** Whether a rollout sits in a Codex home's flat archive; a live copy anywhere outranks it. */
+export function isArchivedCodexRolloutPath(filePath: string): boolean {
+  return filePath.split(/[\\/]/).at(-2) === 'archived_sessions'
+}
+
 // Only fold extended drive paths; reject device namespaces and extended UNC paths.
 export function toCodexTrustedPathComparisonCopy(filePath: string): string | null {
   if (filePath.startsWith('\\\\.\\')) {

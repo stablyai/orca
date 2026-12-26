@@ -4,6 +4,7 @@ import { sessionFileExecutionNamespace } from '../../../../shared/ai-vault/scann
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { sessionSortTime } from '../../parsing/session-scanner-accumulator'
+import { isArchivedCodexRolloutPath } from '../../../codex/history/resume/codex-rollout-layout'
 import { CODEX_ROLLOUT_FILE_NAME_PATTERN } from '../../../codex/history/rollouts/codex-rollout-compressed-twin'
 
 // Bridging and backfill expose one rollout through multiple roots; list only its canonical alias (#7521).
@@ -119,8 +120,7 @@ export function codexSessionRootRank(codexHome: string | null): number {
 
 /** Prefer any live copy, since an archived one can be stale, then the preferred home. */
 export function codexRolloutCopyRank(codexHome: string | null, filePath: string): number {
-  const archived = filePath.split(/[\\/]/).at(-2) === 'archived_sessions'
-  return codexSessionRootRank(codexHome) + (archived ? 3 : 0)
+  return codexSessionRootRank(codexHome) + (isArchivedCodexRolloutPath(filePath) ? 3 : 0)
 }
 
 /**

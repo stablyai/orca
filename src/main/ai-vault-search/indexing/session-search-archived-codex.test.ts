@@ -1,21 +1,25 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { link, mkdir, rename, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { expect, it } from 'vitest'
 import { jsonLines } from '../../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../../ai-vault/session-scanner'
+import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { discoverSessionSearchCandidates } from '../discovery/session-search-scan-roots'
+import { SessionSearchStore } from '../storage/session-search-store'
+import { registerSessionSearchIndexConsumer } from './session-search-index-consumer'
 import { openSessionSearchIndexerHarness } from './session-search-indexer-test-fixture'
+import { runSessionSearchPass } from './session-search-pass'
 
 const ID = '019f0000-1111-7222-8333-444444444444'
 const NAME = `rollout-2026-05-01T10-00-00-${ID}.jsonl`
 
-async function writeRollout(path: string): Promise<string> {
+async function writeRollout(path: string, question = 'archived question'): Promise<string> {
   const text = `${jsonLines([
     { type: 'session_meta', payload: { id: ID, cwd: '/repo/app' } },
     {
       type: 'response_item',
-      payload: { type: 'message', role: 'user', content: 'archived question' }
+      payload: { type: 'message', role: 'user', content: question }
     }
   ])}\n`
   await mkdir(dirname(path), { recursive: true })
@@ -59,3 +63,62 @@ it.each([
     }
   }
 )
+
+it('keeps one row per chat when passes list an archived copy apart from its live one', async () => {
+  const harness = await openSessionSearchIndexerHarness('orca-search-archived-codex-passes')
+  const store = new SessionSearchStore(join(harness.root, 'search.sqlite'))
+  const unregister = registerSessionSearchIndexConsumer(store)
+  try {
+    const codexHome = join(harness.root, 'codex')
+    const accountHome = join(harness.root, 'codex-accounts', 'a', 'home')
+    const roots = {
+      ...harness.roots,
+      codexSessionsDir: join(codexHome, 'sessions'),
+      defaultCodexHomeDir: codexHome,
+      additionalCodexSessionsDirs: [join(accountHome, 'sessions')]
+    }
+    const rolloutName = (day: string) => NAME.replace('05-01', `05-${day}`)
+    const archivedPath = (home: string, day: string) =>
+      join(home, 'archived_sessions', rolloutName(day))
+    const livePath = (day: string) =>
+      join(accountHome, 'sessions', '2026', '05', day, rolloutName(day))
+    const modifiedOn = (path: string, day: string) => {
+      const at = new Date(`2026-05-${day}T10:00:00Z`)
+      return utimes(path, at, at)
+    }
+    const live = await Promise.all(
+      ['01', '02', '03', '04'].map((day) => writeRollout(livePath(day)))
+    )
+    await mkdir(join(codexHome, 'archived_sessions'), { recursive: true })
+    await link(live[0], archivedPath(codexHome, '01'))
+    // Archived here, then continued in the account home.
+    await writeRollout(archivedPath(codexHome, '02'), 'older question')
+    await Promise.all(live.map((path, index) => modifiedOn(path, `1${index}`)))
+    await modifiedOn(archivedPath(codexHome, '02'), '05')
+
+    const rowsAfter = async (full: boolean) => {
+      await runSessionSearchPass({
+        store,
+        roots,
+        full,
+        recentPerAgent: 2,
+        listings: new SessionSearchDirectoryListings()
+      })
+      return store
+        .files()
+        .map((row) => row.path)
+        .sort()
+    }
+    for (const full of [true, false, true, false]) {
+      expect(await rowsAfter(full)).toEqual(live)
+    }
+
+    await mkdir(join(accountHome, 'archived_sessions'))
+    await rename(live[3], archivedPath(accountHome, '04'))
+    expect(await rowsAfter(false)).toEqual([archivedPath(accountHome, '04'), ...live.slice(0, 3)])
+  } finally {
+    unregister()
+    store.close()
+    await harness.cleanup()
+  }
+})
