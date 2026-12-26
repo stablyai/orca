@@ -112,6 +112,22 @@ it('keeps a chat in a tab of a teammate to the general window', async () => {
   await expect.poll(running).toBeUndefined()
 })
 
+it('keeps a chat that gets a tab while its agent is being stopped', async () => {
+  let answered = false
+  let reads = 0
+  // The sweep reads the tab twice after the agent says it is idle; the tab opens after that.
+  await idleBackgroundChat([], 30 * MINUTE, {
+    teammateListsChat: () => answered && reads++ >= 2
+  })
+  rig.adapter.confirmIdle.mockImplementation(() => {
+    answered = true
+    return undefined
+  })
+  await idleFor(20)
+  expect(running()).toBeDefined()
+  expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+})
+
 it('releases a finished background chat early only when the general window allows it', async () => {
   await idleBackgroundChat([], null)
   await rig.host.releaseIdleSession(SESSION)

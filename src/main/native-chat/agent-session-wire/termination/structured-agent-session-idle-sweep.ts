@@ -291,23 +291,22 @@ export class StructuredAgentSessionIdleSweep {
       return null
     }
     // Never only keeps agents running; a handle with no agent still retires on the default window.
-    // Read again after the owed-work reads: a viewer may have opened the chat meanwhile.
-    const windowMs = releasing ? agentIdleMs : this.idleWindow(sessionId)
-    const idleMs = windowMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
-    if (idleMs === null) {
-      return null
+    // Read after the owed-work reads, and again before the stop: a viewer may open the chat meanwhile.
+    const pastWindow = (): boolean => {
+      const windowMs = releasing ? agentIdleMs : this.idleWindow(sessionId)
+      const idleMs = windowMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
+      const lastActivityAt = this.deps.sessions.lastActivityAt(sessionId) ?? this.deps.now()
+      return idleMs !== null && this.deps.now() - lastActivityAt >= idleMs
     }
-    const lastActivityAt = this.deps.sessions.lastActivityAt(sessionId) ?? this.deps.now()
-    if (this.deps.now() - lastActivityAt < idleMs) {
+    if (!pastWindow()) {
       return null
     }
     if (session.child) {
       if (session.child.phase === 'starting') {
         // A start after the run ended is someone's new send.
-        if (releasing) {
-          return null
+        if (!releasing) {
+          await this.deps.stopStartingAgent(sessionId)
         }
-        await this.deps.stopStartingAgent(sessionId)
         return null
       }
       if (!releasing && this.deps.awaitsSchedule?.(sessionId, this.deps.now())) {
@@ -319,6 +318,7 @@ export class StructuredAgentSessionIdleSweep {
       const evictedBy = releasing ? 'idle-release' : 'idle-sweep'
       const stillIdle = () =>
         unchanged?.() === true &&
+        pastWindow() &&
         !this.deps.deliveryActive(sessionId) &&
         !structuredAgentSessionChildHasOpenWork(this.workReads(sessionId), null)
       await this.deps.stopAgent(sessionId, evictedBy, unchanged ? stillIdle : undefined)
