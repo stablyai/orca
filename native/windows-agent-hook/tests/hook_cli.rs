@@ -260,25 +260,95 @@ fn post_accepts_bom_prefixed_json_on_held_open_pipe_verbatim() {
 fn vetoed_claude_replies_without_opening_endpoint_or_reporting() {
     // Harm: background Claude stalling on an endpoint file hangs 8 s and sends false claude/files telemetry.
     let server = spawn_listener(Some(1), Duration::from_millis(400), no_delay);
-    let mut cmd = hook_cmd(
+    let cmd = hook_cmd(
         &["claude"],
         &[("ORCA_PANE_KEY", "p"), ("ORCA_AGENT_HOOK_PORT", &server.port),
           ("ORCA_AGENT_HOOK_TOKEN", "tok"), ("CLAUDE_JOB_DIR", "job")],
     );
     #[cfg(unix)]
-    let _fifo = {
+    let (cmd, _fifo) = {
+        let mut cmd = cmd;
         let path = std::env::temp_dir().join(format!("orca-veto-fifo-{}", std::process::id()));
         let _ = std::fs::remove_file(&path);
         assert!(Command::new("mkfifo").arg(&path).status().unwrap().success());
         cmd.env("ORCA_AGENT_HOOK_ENDPOINT", &path);
         struct Remove(std::path::PathBuf);
         impl Drop for Remove { fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); } }
-        Remove(path)
+        (cmd, Remove(path))
     };
     let run = run_hook(cmd, b"", false, Duration::from_secs(2));
     run.write.unwrap();
     assert_eq!((run.code, run.stdout.as_slice()), (Some(0), b"{}\r\n".as_slice()));
     assert!(run.elapsed < Duration::from_secs(1) && server.join().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn post_does_not_start_after_limit_during_late_report() {
+    // Harm: starting a new post during the 200 ms late-report window lets an expired event land after the next one.
+    let stalled = TcpListener::bind("127.0.0.1:0").unwrap();
+    let stalled_addr = stalled.local_addr().unwrap();
+    let stalled_port = stalled_addr.port().to_string();
+    let mut held = Vec::new();
+    while held.len() < 256 {
+        match TcpStream::connect_timeout(&stalled_addr, Duration::from_millis(20)) {
+            Ok(s) => held.push(s),
+            Err(_) => break,
+        }
+    }
+
+    fn delay_first(req: &str) -> Duration {
+        if req.contains("payload=%5B1%5D") { Duration::from_millis(250) } else { Duration::ZERO }
+    }
+    let server = spawn_listener(None, Duration::from_secs(3), delay_first);
+    let path = std::env::temp_dir().join(format!("orca-late-post-fifo-{}", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    assert!(Command::new("mkfifo").arg(&path).status().unwrap().success());
+    struct Remove(std::path::PathBuf);
+    impl Drop for Remove { fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); } }
+    let _fifo = Remove(path.clone());
+
+    let mut fifo_rw = std::fs::OpenOptions::new().read(true).write(true).open(&path).unwrap();
+    let endpoint_body = format!("set ORCA_AGENT_HOOK_PORT={}\r\nset ORCA_AGENT_HOOK_TOKEN=tok\r\n", server.port);
+    let releaser = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(780));
+        let _ = fifo_rw.write_all(endpoint_body.as_bytes());
+        let _ = fifo_rw.flush();
+    });
+
+    let args = ["post", "jcode", "700", JCODE_ARGS[0], JCODE_ARGS[1]];
+    let first = run_hook(
+        hook_cmd(
+            &args,
+            &[("ORCA_AGENT_HOOK_PORT", &stalled_port), ("ORCA_AGENT_HOOK_TOKEN", "tok"),
+              ("ORCA_AGENT_HOOK_ENDPOINT", path.to_str().unwrap()), ("ORCA_PANE_KEY", "p"),
+              ("JCODE_HOOK_PAYLOAD", "[1]"), ("JCODE_HOOK_EVENT", "pre_tool")],
+        ),
+        b"",
+        true,
+        Duration::from_secs(2),
+    );
+    first.write.unwrap();
+    assert_eq!(first.code, Some(17));
+
+    let second = run_hook(
+        hook_cmd(
+            &args,
+            &[("ORCA_AGENT_HOOK_PORT", &server.port), ("ORCA_AGENT_HOOK_TOKEN", "tok"),
+              ("ORCA_PANE_KEY", "p"), ("JCODE_HOOK_PAYLOAD", "[2]"), ("JCODE_HOOK_EVENT", "pre_tool")],
+        ),
+        b"",
+        true,
+        Duration::from_secs(2),
+    );
+    second.write.unwrap();
+    assert_eq!(second.code, Some(17));
+
+    let _ = releaser.join();
+    drop((held, stalled));
+    let reqs = server.finish();
+    assert_eq!(reqs.len(), 1, "expired event started a post after the limit: {reqs:?}");
+    assert!(reqs[0].starts_with("POST /hook/jcode HTTP/1.1\r\n") && reqs[0].contains("payload=%5B2%5D"));
 }
 
 #[test]
