@@ -69,6 +69,7 @@ async function launch(): Promise<void> {
     store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one window, which owns everything it reads.
     {
+      parts: { resume: { shutdownReconnectFactsFor: (session: unknown) => session } },
       remoteServerLayouts: { partitions, isRuntimePartitionFrozen: () => false },
       windowOwnership: {
         ownerOf: () => 'main',

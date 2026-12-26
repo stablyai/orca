@@ -8,6 +8,6 @@ export const SIDEBAR_REPO_ICON_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: RepoIconDataUrlsParams,
-    handler: async ({ ids }, { runtime }) => runtime.repoIconDataUrls.read(ids)
+    handler: async ({ ids }, { runtime }) => runtime.parts.sidebar.repoIconDataUrls.read(ids)
   })
 ]

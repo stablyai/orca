@@ -110,7 +110,7 @@ function makeHarness(options: {
     launchedAgentHostProvesAgent: () => options.provesAgent ?? true,
     waitForTerminal,
     launchAgentTerminal,
-    deliverStartupFollowup: vi.fn(async () => true),
+    parts: { startupPrompts: { deliverStartupFollowup: vi.fn(async () => true) } },
     requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
   }
 

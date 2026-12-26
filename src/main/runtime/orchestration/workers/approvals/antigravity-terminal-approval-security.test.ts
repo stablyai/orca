@@ -84,7 +84,7 @@ async function setupRuntimeApprovalWorker(options: {
   })
 
   registerBoundPty(runtime, ptyId, worktreeId, null, { tabId, leafId, terminalHandle: handle })
-  runtime.onPtyData(ptyId, options.promptOutput, seq)
+  runtime.parts.ingestion.onPtyData(ptyId, options.promptOutput, seq)
   await runtime.readTerminal(handle, { screen: true })
 
   const run = database.runs.createRun({
@@ -120,7 +120,7 @@ async function setupRuntimeApprovalWorker(options: {
   })
 
   const pushScreen = async (output: string): Promise<void> => {
-    runtime.onPtyData(ptyId, `\x1b[2J\x1b[H${output}`, ++seq)
+    runtime.parts.ingestion.onPtyData(ptyId, `\x1b[2J\x1b[H${output}`, ++seq)
     await runtime.readTerminal(handle, { screen: true })
   }
 

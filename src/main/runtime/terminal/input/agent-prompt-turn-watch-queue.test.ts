@@ -36,7 +36,7 @@ async function twoWatchedPrompts({
   })
   const { records } = runtime.parts
   runtime.registerPty('pty-1', 'wt-1')
-  runtime.onPtyData('pty-1', COMPOSER, 1)
+  runtime.parts.ingestion.onPtyData('pty-1', COMPOSER, 1)
   const pty = records.ptysById.get('pty-1')!
   pty.foregroundAgent = agent
   records.issuePtyHandle(pty)

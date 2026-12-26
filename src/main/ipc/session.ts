@@ -1,3 +1,4 @@
+import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeEnvIdOf } from '../runtime/workspace-layout/remote-server-overlay-drafts'
@@ -84,10 +85,8 @@ export function registerSessionHandlers(
   const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
   registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
 
-  const reconnectFactsFor =
-    typeof runtime.shutdownReconnectFactsFor === 'function'
-      ? runtime.shutdownReconnectFactsFor.bind(runtime)
-      : undefined
+  const reconnectFactsFor: ReconnectFactsFor = (session, partition) =>
+    runtime.parts.resume.shutdownReconnectFactsFor(session, partition)
   const sessionForMain = (
     args: WorkspaceSessionState,
     hostId: string | null | undefined,

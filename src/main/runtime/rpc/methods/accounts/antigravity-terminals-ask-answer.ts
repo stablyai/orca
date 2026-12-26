@@ -15,7 +15,9 @@ export async function answerAntigravityTerminalsAsk(
   service: Awaited<ReturnType<typeof getAntigravityAccountService>>
 ): Promise<AntigravityAccountSelectResult> {
   const moved =
-    target.runtime === 'host' ? await runtime.answerAntigravityAsk(accountId) : undefined
+    target.runtime === 'host'
+      ? await runtime.parts.usageLimits.answerAntigravityAsk(accountId)
+      : undefined
   return {
     ...(await withAntigravityChatBackend(runtime, target, await service.listAccounts())),
     ...(moved ? { runningSessions: moved } : {})

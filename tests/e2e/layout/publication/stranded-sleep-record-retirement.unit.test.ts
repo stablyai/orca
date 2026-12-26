@@ -85,7 +85,10 @@ async function openWorkspaceWith(records: SleepingAgentSessionRecord[]) {
       pty: { declarePendingPaneSerializer: async () => null },
       worktrees: {
         retireStrandedSleepRecords: (args: { worktreeId: string; paneKeys: string[] }) => {
-          const edit = main.runtime.retireStrandedSleepRecords(args.worktreeId, args.paneKeys)
+          const edit = main.runtime.parts.resume.retireStrandedSleepRecords(
+            args.worktreeId,
+            args.paneKeys
+          )
           edits.push(edit)
           return edit
         }
@@ -301,7 +304,7 @@ it('keeps saved records whose tab main still lists or that name another workspac
   ])
   const saved = [LISTED, LISTED_LEGACY, LIVE, QUIT, LISTED_DRIFTED]
 
-  await main.runtime.retireStrandedSleepRecords(WORKTREE_ID, saved)
+  await main.runtime.parts.resume.retireStrandedSleepRecords(WORKTREE_ID, saved)
 
   expect(main.savedKeys().toSorted()).toEqual(saved.toSorted())
 })

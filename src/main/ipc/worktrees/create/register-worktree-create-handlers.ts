@@ -54,7 +54,7 @@ type WorktreeCreateHost = {
 export async function finalizeCreatedWorktreeOwnership(
   runtime: Pick<
     WorktreeIpcContext['runtime'],
-    'noteWorkspaceCreated' | 'resolveWorkspaceIdentity' | 'windowOwnership'
+    'parts' | 'resolveWorkspaceIdentity' | 'windowOwnership'
   >,
   host: Pick<WorktreeCreateHost, 'resolveSenderWindow' | 'ownerOf' | 'sendToSenderWindow'>,
   sender: Electron.WebContents,
@@ -62,7 +62,7 @@ export async function finalizeCreatedWorktreeOwnership(
   worktree: CreateWorktreeResult['worktree'],
   hostId: ReturnType<typeof getRepoExecutionHostId>
 ): Promise<string> {
-  await runtime.noteWorkspaceCreated?.(
+  await runtime.parts.workspaceCreation.noteWorkspaceCreated(
     worktree.hostId === hostId ? worktree : { ...worktree, hostId }
   )
   runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
@@ -211,9 +211,13 @@ export function registerWorktreeCreateHandlers(
     'worktrees:runApprovedSetup',
     (_event, args: RunApprovedWorktreeSetupArgs): Promise<RunApprovedWorktreeSetupResult> =>
       // A click on the trust prompt is the user's act, so it may start the repo's WSL distro.
-      runApprovedCreatedWorktreeSetup(runtime, `id:${args.worktreeId}`, args.approvedSetupHash, {
-        wslUserAct: true
-      })
+      runApprovedCreatedWorktreeSetup(
+        runtime,
+        runtime.parts.workspaceCreation,
+        `id:${args.worktreeId}`,
+        args.approvedSetupHash,
+        { wslUserAct: true }
+      )
   )
 
   ipc.handle(

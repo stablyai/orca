@@ -31,7 +31,7 @@ async function createPtyRuntime(options: {
     }
   })
   if (options.windowHasTab) {
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [
         {
           tabId: TAB_ID,

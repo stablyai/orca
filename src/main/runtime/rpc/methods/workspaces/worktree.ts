@@ -84,9 +84,13 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeRunApprovedSetup,
     handler: async (params, { runtime }) =>
-      runApprovedCreatedWorktreeSetup(runtime, params.worktree, params.approvedSetupHash, {
-        wslUserAct: true
-      })
+      runApprovedCreatedWorktreeSetup(
+        runtime,
+        runtime.parts.workspaceCreation,
+        params.worktree,
+        params.approvedSetupHash,
+        { wslUserAct: true }
+      )
   }),
   defineMethod({
     name: 'worktree.lineageList',
@@ -95,8 +99,8 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     handler: async (_params, { runtime }) => ({
-      lineage: await runtime.listWorktreeLineage(),
-      workspaceLineage: await runtime.listWorkspaceLineage(),
+      lineage: await runtime.parts.projects.listWorktreeLineage(),
+      workspaceLineage: await runtime.parts.projects.listWorkspaceLineage(),
       // Older desktops ignore it, so these children stay standalone there.
       crossStoreLineage: runtime.listCrossStoreLineage(),
       // Paired clients name this store by it when linking a child on another machine.
@@ -109,7 +113,7 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorktreeResolveCallerParent,
     handler: async (params, { runtime }) =>
-      await runtime.resolveCallerParentForAnotherStore(
+      await runtime.parts.projects.resolveCallerParentForAnotherStore(
         params,
         await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
       )
@@ -127,7 +131,7 @@ export const WORKTREE_METHODS = [
     params: WorktreeCreate,
     handler: async (params, context) =>
       // Mobile and CLI retries share clientMutationId; return the same pending/created worktree. Callers without keys run plainly.
-      context.runtime.dedupeWorktreeCreate(
+      context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
         worktreeCreateDedupeOptions(params, context.pairedDeviceId),
         async () => {
           const { runtime } = context

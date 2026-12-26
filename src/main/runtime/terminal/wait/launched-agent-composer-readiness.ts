@@ -35,15 +35,9 @@ export function getLaunchedAgentReadinessLane(agent: TuiAgent): LaunchedAgentRea
   return TUI_AGENT_CONFIG[agent].composerReadyCaptures?.length ? 'composer-marker' : 'tui-idle'
 }
 
-export type LaunchedAgentReadinessRuntime = Pick<
-  OrcaRuntimeService,
-  'waitForTerminal' | 'waitForFreshWorkerComposer'
-> &
+export type LaunchedAgentReadinessRuntime = Pick<OrcaRuntimeService, 'parts' | 'waitForTerminal'> &
   Partial<
-    Pick<
-      OrcaRuntimeService,
-      'getPtyLivenessVerdict' | 'readExitedLaunchOutput' | 'wakeSleptAgentHandle'
-    > &
+    Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readExitedLaunchOutput'> &
       LaunchedAgentExitRuntime &
       AntigravityAnnouncementDismissRuntime
   >
@@ -150,7 +144,12 @@ export async function waitForWorkerStartComposer(
   signal?: AbortSignal
 ): Promise<RuntimeTerminalWait> {
   if (getLaunchedAgentReadinessLane(agent) === 'composer-marker') {
-    return runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, signal && { signal })
+    return runtime.parts.startupPrompts.waitForFreshWorkerComposer(
+      handle,
+      agent,
+      timeoutMs,
+      signal && { signal }
+    )
   }
   if (!workerStartReadsComposerMarker(agent)) {
     return waitForLaunchTuiIdle(runtime, handle, agent, timeoutMs, signal)
@@ -165,7 +164,7 @@ export async function waitForWorkerStartComposer(
         launchReadiness: true,
         signal: lanes
       }),
-      runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, {
+      runtime.parts.startupPrompts.waitForFreshWorkerComposer(handle, agent, timeoutMs, {
         requireComposerMarker: true,
         signal: lanes
       })
@@ -228,7 +227,7 @@ export async function waitForWorkerAgentReady(
   try {
     if (args.reusesTerminal) {
       // A reused slept agent resumes in place first, so its authority is read from the woken process.
-      await runtime.wakeSleptAgentHandle?.(handle, {
+      await runtime.parts.resume.wakeSleptAgentHandle(handle, {
         timeoutMs: args.timeoutMs,
         ...(args.signal ? { signal: args.signal } : {})
       })
@@ -285,11 +284,16 @@ async function waitForLaunchedAgentComposerImpl(
 ): Promise<RuntimeTerminalWait> {
   const abort = signal ? { signal } : {}
   if (getLaunchedAgentReadinessLane(agent) === 'composer-marker') {
-    return runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, signal ? abort : undefined)
+    return runtime.parts.startupPrompts.waitForFreshWorkerComposer(
+      handle,
+      agent,
+      timeoutMs,
+      signal ? abort : undefined
+    )
   }
   const startedAt = Date.now()
   try {
-    return await runtime.waitForFreshWorkerComposer(
+    return await runtime.parts.startupPrompts.waitForFreshWorkerComposer(
       handle,
       agent,
       Math.min(timeoutMs, resolveDraftPasteReadyTimeoutMs(agent)),

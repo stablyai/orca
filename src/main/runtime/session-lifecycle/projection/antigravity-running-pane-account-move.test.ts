@@ -143,7 +143,7 @@ async function runtimeWithAgyTerminal(
     }
   )
   const restarts = vi.spyOn(runtime.parts.restarts, 'restartAgentPaneInPlace')
-  await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
   registerBoundPty(
     runtime,
     AGY,
@@ -180,7 +180,9 @@ it('never restarts under Keep', async () => {
   })
   selectHostAccount('next')
 
-  expect(await runtime.onAntigravityAccountSwitched({ from: 'prev', to: 'next' })).toEqual({})
+  expect(
+    await runtime.parts.usageLimits.onAntigravityAccountSwitched({ from: 'prev', to: 'next' })
+  ).toEqual({})
   await settled()
   expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
 })
@@ -209,19 +211,21 @@ it.each([
   async (screen, stops) => {
     const { runtime, events, restarts } = await runtimeWithAgyTerminal({}, { cols: 120, rows: 40 })
     runtime.parts.records.ptysById.get(AGY)!.launchAgent = 'antigravity'
-    runtime.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
+    runtime.parts.usageLimits.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
     stopAtUsageLimit(runtime)
-    const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('antigravity')!.terminal!
+    const terminal = runtime.parts.usageLimits
+      .getAutomaticSwitchRuntime()
+      .adapters.get('antigravity')!.terminal!
     const recovery = Promise.withResolvers<void>()
     selectHostAccount('next')
-    await runtime.onAntigravityAccountSwitched({
+    await runtime.parts.usageLimits.onAntigravityAccountSwitched({
       from: 'prev',
       to: 'next',
       runningSessions: 'restart',
       recoverLimited: { terminal, done: recovery.promise }
     })
     const fixture = join(__dirname, `../../__fixtures__/antigravity-1-4-11-${screen}.txt`)
-    runtime.onPtyData(AGY, readFileSync(fixture, 'utf8'), 1)
+    runtime.parts.ingestion.onPtyData(AGY, readFileSync(fixture, 'utf8'), 1)
     recovery.resolve()
 
     await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))

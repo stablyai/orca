@@ -79,7 +79,7 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
       resolveTerminalLaunchResult(spawned, {}),
       'zcode --mode yolo'
     )
-    runtime.onPtyData(PTY_ID, `\x1b]133;C\x07${LAUNCH_SCREEN}`, Date.now())
+    runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]133;C\x07${LAUNCH_SCREEN}`, Date.now())
     return runtime
   }
 
@@ -107,7 +107,11 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
   })
 
   function endTurn(runtime: Awaited<ReturnType<typeof launchZCode>>): void {
-    runtime.onPtyData(PTY_ID, `\x1b]0;ZC | ⠋ thinking…\x07${turnFrame('[ 🕑 1s ]')}`, Date.now())
+    runtime.parts.ingestion.onPtyData(
+      PTY_ID,
+      `\x1b]0;ZC | ⠋ thinking…\x07${turnFrame('[ 🕑 1s ]')}`,
+      Date.now()
+    )
     hookRows.push({
       paneKey: PANE_KEY,
       connectionId: null,
@@ -118,8 +122,8 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
       agentType: 'zcode',
       launchToken: LAUNCH_TOKEN
     })
-    runtime.ingestSyntheticTitleFrame(PTY_ID, '\x1b]0;ZCode ready\x07')
-    runtime.onPtyData(
+    runtime.parts.ingestion.ingestSyntheticTitleFrame(PTY_ID, '\x1b]0;ZCode ready\x07')
+    runtime.parts.ingestion.onPtyData(
       PTY_ID,
       `\x1b]0;ZC | Reply with exactly: PING\x07${turnFrame('[ ✓ 9s ]')}`,
       Date.now()
@@ -137,7 +141,7 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
     const runtime = await launchZCode()
     endTurn(runtime)
     const outcome = waitOutcome(runtime, WAIT_MS, (second) =>
-      runtime.onPtyData(
+      runtime.parts.ingestion.onPtyData(
         PTY_ID,
         `\x1b]0;ZC | ⠋ thinking…\x07${turnFrame(`[ 🕛 ${second}s ]`)}`,
         Date.now()
@@ -148,13 +152,17 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
 
   it('never settles over a draft typed into the composer', async () => {
     const runtime = await launchZCode()
-    runtime.onPtyData(PTY_ID, zcodeFrame('> earlier turn', 'half-typed prompt'), Date.now())
+    runtime.parts.ingestion.onPtyData(
+      PTY_ID,
+      zcodeFrame('> earlier turn', 'half-typed prompt'),
+      Date.now()
+    )
     await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe('timeout')
   })
 
   it('settles on the empty Plan-mode composer once quiet', async () => {
     const runtime = await launchZCode()
-    runtime.onPtyData(
+    runtime.parts.ingestion.onPtyData(
       PTY_ID,
       zcodeFrame(
         '> earlier turn',
@@ -182,7 +190,7 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
     'never settles while the transcript %s view is open above the composer',
     async (_view, header, counter) => {
       const runtime = await launchZCode()
-      runtime.onPtyData(
+      runtime.parts.ingestion.onPtyData(
         PTY_ID,
         zcodeFrame(
           `${header}\r\n\r\n› PING`,

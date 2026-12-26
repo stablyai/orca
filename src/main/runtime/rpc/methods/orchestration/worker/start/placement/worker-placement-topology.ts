@@ -220,7 +220,7 @@ export function monitorWorkerSetup(args: {
     return
   }
   // Why: setup is intentionally non-gating, but command completion remains durable evidence.
-  void args.runtime
+  void args.runtime.parts.workspaceCreation
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'

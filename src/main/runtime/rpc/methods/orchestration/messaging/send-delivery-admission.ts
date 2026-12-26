@@ -118,14 +118,10 @@ export async function admitImmediateDispatchDelivery(
   if (runtime.hasMessageWaiterFor(to, type)) {
     return true
   }
-  let awaited = Boolean(runtime.readSleepingMailHold)
-  let hold: ImmediateDeliveryHold | null = runtime.readSleepingMailHold
-    ? await runtime.readSleepingMailHold(to)
-    : null
+  let hold: ImmediateDeliveryHold | null = await runtime.parts.resume.readSleepingMailHold(to)
   if (!hold) {
     const custody = structuredMailboxCustody(to, db)
     if (typeof custody === 'object') {
-      awaited = true
       const facts = await readStructuredMailAdmitFacts(custody.sessionId)
       hold = !facts
         ? { kind: 'unreadable-chat' }
@@ -136,14 +132,12 @@ export async function admitImmediateDispatchDelivery(
       hold = runtime.readTerminalMailHold(to, { immediate: true })
     }
   }
-  if (awaited) {
-    revalidateLegacyCoordinator?.()
-    if (dispatchId) {
-      assertDispatchMailboxDeliverable(runtime, db, dispatchId)
-    }
-    if (runtime.hasMessageWaiterFor(to, type)) {
-      return true
-    }
+  revalidateLegacyCoordinator?.()
+  if (dispatchId) {
+    assertDispatchMailboxDeliverable(runtime, db, dispatchId)
+  }
+  if (runtime.hasMessageWaiterFor(to, type)) {
+    return true
   }
   if (!hold) {
     return false

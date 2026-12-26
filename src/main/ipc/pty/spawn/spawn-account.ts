@@ -42,7 +42,11 @@ export function publishSpawnAccount(
     AGY_HOST_SELECTION.selectionRevision() === state.antigravityLaunchSelectionRevision
   ) {
     accountId = antigravityLaunchAccountId
-    state.deps.runtime?.noteAntigravityTerminalLaunched?.(result.id, accountId, sessionId ?? null)
+    state.deps.runtime?.parts.usageLimits.noteAntigravityTerminalLaunched(
+      result.id,
+      accountId,
+      sessionId ?? null
+    )
   } else if (provider === 'codex' && codexRoute?.selectionKey === 'host') {
     accountId = codexRoute.accountId
   }

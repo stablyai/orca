@@ -104,6 +104,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const childParent = createMode
     ? await resolveFederatedChildParent({
         runtime,
+        projects: runtime.parts.projects,
         worktree: createMode,
         from: params.from,
         callerSession: args.callerSession,

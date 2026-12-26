@@ -39,7 +39,7 @@ import {
 } from './unstopped-pty-verification'
 
 export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime &
-  Pick<OrcaRuntimeService, 'stopTerminalsForWorktree' | 'getPtyLivenessVerdict'>
+  Pick<OrcaRuntimeService, 'parts' | 'getPtyLivenessVerdict'>
 
 export type WorktreeTeardownDeps = {
   runtime?: WorktreeTeardownRuntime
@@ -132,7 +132,7 @@ export async function killAllProcessesForWorktree(
   const runtimeSweep = deps.runtime
     ? settleBeforeDeadline(
         sweeps.track(() =>
-          deps.runtime!.stopTerminalsForWorktree(worktreeId, {
+          deps.runtime!.parts.stops.stopTerminalsForWorktree(worktreeId, {
             list: 'every',
             deadline,
             stopPty,

@@ -61,7 +61,7 @@ function sendSyntheticTitle(
     return
   }
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
-  state.core.runtime?.ingestSyntheticTitleFrame(ptyId, data)
+  state.core.runtime?.parts.ingestion.ingestSyntheticTitleFrame(ptyId, data)
   const window = resolvePtyHolderWindow(ptyId) ?? mainWindow()
   if (!deliverToWindow || !window || window.isDestroyed() || !windowHearsPty(ptyId)) {
     return

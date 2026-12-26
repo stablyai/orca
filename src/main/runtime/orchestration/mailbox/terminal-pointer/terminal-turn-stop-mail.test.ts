@@ -117,7 +117,7 @@ async function startRuntime(
       return
     }
     const text = state === 'permission' ? `${agent} action required` : TITLES[agent][state]
-    runtime.onPtyData(ptyId, `\x1b]0;${text}\x07`, 1)
+    runtime.parts.ingestion.onPtyData(ptyId, `\x1b]0;${text}\x07`, 1)
     await runtime.serializeMainTerminalBuffer(ptyId)
   }
   const typed = (ptyId = PTY_ID) =>

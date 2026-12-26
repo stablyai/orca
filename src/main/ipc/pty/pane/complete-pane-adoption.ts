@@ -240,7 +240,7 @@ export async function completePaneAdoption(
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
     }
     if (!args.connectionId && !result.wslDistro) {
-      runtime?.reconcileHydratedTerminalLimit?.(paneKey)
+      runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(paneKey)
     }
     const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
     if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {

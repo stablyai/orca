@@ -1,3 +1,4 @@
+import type { SidebarInputs } from '../../sidebar-inputs/sidebar-inputs-contract'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -28,13 +29,13 @@ type ClientSocketEventsHost = {
   remoteClientReady: OrcaRuntimeRpcServerOptions['onRemoteRuntimeClientReady']
   placeUnshownTerminals: () => void
   forgetPeerViewPicks: (device: AuthenticatedMobileSocket['device']) => void
+  sidebar: Pick<SidebarInputs, 'sidebarFacts'>
   runtime: Pick<
     OrcaRuntimeService,
     | 'cleanupSubscriptionsForConnection'
     | 'noteAgentLaunchClientReady'
     | 'onClientDisconnected'
     | 'phoneAccess'
-    | 'sidebarFacts'
     | 'stagedFileSaves'
   >
 }
@@ -64,7 +65,7 @@ export class ClientSocketEvents {
     // teammate's window never changes how this host raises its own unread flags.
     if (socket.device.scope === 'runtime' && !socket.device.botShare) {
       this.noteRemoteClientReady(socket)
-      host.runtime.sidebarFacts?.noteRuntimeClient(socket.connectionId, socket.clientCapabilities)
+      host.sidebar.sidebarFacts?.noteRuntimeClient(socket.connectionId, socket.clientCapabilities)
     }
   }
 

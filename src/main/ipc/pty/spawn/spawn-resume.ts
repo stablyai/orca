@@ -28,6 +28,7 @@ export async function prepareSavedPtyResume(
       : null
   await captureSavedResumeCleanup(
     ctx.deps.runtime,
+    ctx.deps.runtime?.parts.resume,
     ctx.deps.store,
     facts.savedResumePaneKey ?? null,
     captured,
@@ -41,6 +42,7 @@ export async function prepareSavedPtyResume(
         ? null
         : await followMovedClaudeResume(
             ctx.deps.runtime,
+            ctx.deps.runtime?.parts.resume.agentSessionResumeClaims,
             args,
             ctx.expectedWslDistro,
             ctx.spawnOptions,

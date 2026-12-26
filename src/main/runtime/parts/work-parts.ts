@@ -199,6 +199,7 @@ export function createWorkParts(
     tabs,
     restoredPanes,
     resume,
+    stops,
     commands,
     workspaceRemoval,
     projects

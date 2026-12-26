@@ -45,7 +45,7 @@ async function sendBrief(
   const writes: string[] = []
   const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
-    runtime.onPtyData(PTY, chunk, Date.now())
+    runtime.parts.ingestion.onPtyData(PTY, chunk, Date.now())
   }
   runtime.setPtyController({
     write: (_ptyId: string, data: string) => {

@@ -14,7 +14,7 @@ type ReopenedWorkerRuntime = Pick<
   | 'getTerminalHandleForPaneKey'
   | 'getAgentStatusRowsForPane'
   | 'waitForTerminal'
-  | 'waitForFreshWorkerComposer'
+  | 'parts'
   | 'sendTerminalAgentPrompt'
   | 'getExistingOrchestrationDb'
   | 'closeTerminal'

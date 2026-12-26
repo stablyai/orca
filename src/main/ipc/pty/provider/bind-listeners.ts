@@ -51,7 +51,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
   setLocalBackgroundStreamUnsub(
     localProvider.onBackgroundStreamEvent?.((payload) => {
       if (payload.kind === 'backgroundMarker') {
-        session.runtime?.setPtyTransientFactDelegation(
+        session.runtime?.parts.ingestion.setPtyTransientFactDelegation(
           payload.id,
           payload.background,
           payload.scanSeedAnsi,
@@ -65,7 +65,10 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         markPtyEscapeBoundaryUnknown(payload.id)
         discardPendingPtyDataAcrossGap(session, payload.id)
         releaseWithheldHiddenDropMarker(payload.id)
-        session.runtime?.notePtyDataGap(payload.id, payload.sequenceChars ?? payload.droppedChars)
+        session.runtime?.parts.ingestion.notePtyDataGap(
+          payload.id,
+          payload.sequenceChars ?? payload.droppedChars
+        )
         session.sendModelRestoreNeededMarker(
           payload.id,
           'hidden-drop',
@@ -73,7 +76,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         )
         return
       }
-      session.runtime?.emitDaemonPtyTransientFact(payload.id, payload.fact)
+      session.runtime?.parts.ingestion.emitDaemonPtyTransientFact(payload.id, payload.fact)
     }) ?? null
   )
 
@@ -83,7 +86,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       const rawLength = payload.sequenceChars ?? payload.data.length
       const outputSeq = payload.runtimeFed
         ? session.runtime?.getPtyOutputSequence(payload.id)
-        : session.runtime?.onPtyData(
+        : session.runtime?.parts.ingestion.onPtyData(
             payload.id,
             payload.data,
             Date.now(),

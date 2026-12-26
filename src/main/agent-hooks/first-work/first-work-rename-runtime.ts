@@ -45,7 +45,7 @@ export function firstWorkRenameDeps(
     | 'getCommitMessageAgentEnvironmentResolvers'
     | 'notifyFolderWorkspaceChanged'
     | 'notifyBranchRenamed'
-    | 'notifyWorktreeFolderRenamed'
+    | 'parts'
   >
 ): FirstWorkBranchRenameDeps {
   // Renames run on this host only, so read this host's row, not a same-id twin's.
@@ -158,7 +158,7 @@ export function firstWorkRenameDeps(
             migrateWorktreeIdentity: (target, newId) =>
               store.parts!.metadata!.migrateWorktreeIdentity!(target, newId),
             notifyWorktreeRenamed: (repoId, oldId, newId) =>
-              runtime.notifyWorktreeFolderRenamed(repoId, oldId, newId),
+              runtime.parts.tabEdits.notifyWorktreeFolderRenamed(repoId, oldId, newId),
             pathExists: (candidate) =>
               access(candidate).then(
                 () => true,

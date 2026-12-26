@@ -49,10 +49,13 @@ it('verifies a slept workspace although terminals of another one exit during eac
     }
   })
 
-  const first = runtime.sleepTerminalsForWorktree(`id:${FIRST}`).finally(async () => {
+  const first = runtime.parts.stops.sleepTerminalsForWorktree(`id:${FIRST}`).finally(async () => {
     await Promise.all(stopsOfSecond.splice(0).map((stop) => stop()))
   })
-  const slept = await Promise.all([first, runtime.sleepTerminalsForWorktree(`id:${SECOND}`)])
+  const slept = await Promise.all([
+    first,
+    runtime.parts.stops.sleepTerminalsForWorktree(`id:${SECOND}`)
+  ])
 
   expect(slept).toMatchObject([{ postStopVerified: true }, { postStopVerified: true }])
 })

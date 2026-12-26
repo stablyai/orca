@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeProjectsPart } from '../../repositories/runtime-projects-part'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../orchestration-error'
 import { readCallerStoreInstallationId } from '../../hosts/platform-probe/host-descriptor'
@@ -25,11 +26,11 @@ export async function resolveFederatedChildParent(args: {
     | 'showTerminal'
     | 'getOrchestrationDispatchAuthority'
     | 'showManagedWorktree'
-    | 'resolveCallerParentForAnotherStore'
     | 'resolveActorBotOwner'
     | 'getRuntimeId'
     | 'bots'
   >
+  projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>
   worktree: 'new-child' | 'new-top-level'
   from: string
   callerSession: OrchestrationEntryCaller | undefined
@@ -87,7 +88,7 @@ export async function resolveFederatedChildParent(args: {
   if (!supportsCrossStoreLineage(args.serverCapabilities)) {
     return notNested(`${args.serverName} needs an Orca update to nest across machines`)
   }
-  const resolved = await runtime.resolveCallerParentForAnotherStore(
+  const resolved = await args.projects.resolveCallerParentForAnotherStore(
     {
       envParentWorkspace: `id:${callerId}`,
       ...(callerAgentSessionId ? { callerAgentSessionId } : {})

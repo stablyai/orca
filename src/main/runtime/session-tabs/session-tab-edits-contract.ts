@@ -66,18 +66,3 @@ export type SessionTabEditsDeps = {
   resume: Late<AgentResume, 'paneOwnedResume'>
   mobileTerminals: Late<MobileTerminals, 'createMobileSessionTerminal'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const SESSION_TAB_EDITS_API = [
-  'activateMobileSessionTab',
-  'clientTabNavigation',
-  'headlessPaneMoves',
-  'mainLayoutLaunchTabs',
-  'moveMobileSessionTab',
-  'notifyWorktreeFolderRenamed',
-  'reopenClosedMobileSessionTab',
-  'reopenClosedSessionTab',
-  'reportClientView',
-  'setMobileSessionTabProps',
-  'updateMobileSessionPaneLayout'
-] as const

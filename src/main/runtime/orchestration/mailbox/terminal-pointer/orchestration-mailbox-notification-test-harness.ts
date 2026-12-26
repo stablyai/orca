@@ -185,7 +185,7 @@ export async function createRuntime(
     requestRepaint
   })
   if (options.restartOf) {
-    publishHeadlessRuntimeGraph(runtime)
+    publishHeadlessRuntimeGraph(runtime.parts.graph)
     return { runtime, write, requestRepaint }
   }
   bindPaneFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID })
@@ -210,11 +210,11 @@ export async function createRuntime(
   )
   runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
   if (options.headless) {
-    publishHeadlessRuntimeGraph(runtime)
+    publishHeadlessRuntimeGraph(runtime.parts.graph)
     return { runtime, write, requestRepaint }
   }
-  runtime.attachWindow(1)
-  await runtime.syncWindowGraph(1, {
+  runtime.parts.graph.attachWindow(1)
+  await runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       {
         tabId: TAB_ID,
@@ -251,7 +251,7 @@ export async function registerSecondPane(
     agentLaunchAuthority: { launchToken: SECOND_LAUNCH_TOKEN, launchAgent: 'codex' }
   })
   runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
-  await runtime.syncWindowGraph(1, {
+  await runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       ...(includeFirstPane
         ? [
@@ -301,7 +301,7 @@ export async function registerSecondPane(
 
 export async function driveToLiveIdle(runtime: OrcaRuntimeService): Promise<void> {
   await runtime.listTerminals()
-  runtime.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
+  runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
   // Await the model's write chain so the chunk is parsed.
   await runtime.serializeMainTerminalBuffer(PTY_ID)
 }

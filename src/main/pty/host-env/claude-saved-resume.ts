@@ -11,7 +11,10 @@ import {
 import { CLAUDE_CLI_FLAG_PROBE_BUDGET_MS } from '../../claude/cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeCommandAsync } from '../../codex-cli/command'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { AgentSessionResumeClaim } from '../../runtime/session-lifecycle/projection/agent-session-resume-claims'
+import type {
+  AgentSessionResumeClaim,
+  AgentSessionResumeClaims
+} from '../../runtime/session-lifecycle/projection/agent-session-resume-claims'
 import {
   admitResumeSpawn,
   type ResumeSpawnAdmission,
@@ -25,9 +28,10 @@ import {
  */
 export async function followMovedClaudeResume(
   runtime:
-    | (Pick<OrcaRuntimeService, 'agentSessionResumeClaims' | 'getAgentRowsForProviderSession'> &
+    | (Pick<OrcaRuntimeService, 'getAgentRowsForProviderSession'> &
         NonNullable<Parameters<typeof admitResumeSpawn>[0]>)
     | undefined,
+  claims: AgentSessionResumeClaims | undefined,
   args: ResumeSpawnArgs,
   wslDistro: string | null,
   options: Pick<ResumeSpawnArgs, 'command' | 'env'>,
@@ -36,6 +40,7 @@ export async function followMovedClaudeResume(
   const saved = normalizeAgentProviderSession(args.resumeProviderSession)
   if (
     !runtime ||
+    !claims ||
     !paneKey ||
     args.launchAgent !== 'claude' ||
     args.resumeOrigin !== 'saved' ||
@@ -59,7 +64,7 @@ export async function followMovedClaudeResume(
   // A restore still starting has no row yet, so claim before the next await.
   const claim = heldElsewhere
     ? null
-    : runtime.agentSessionResumeClaims.claim({ agent: 'claude', providerSession: moved }, paneKey)
+    : claims.claim({ agent: 'claude', providerSession: moved }, paneKey)
   if (!claim) {
     return null
   }

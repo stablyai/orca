@@ -44,7 +44,7 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
   try {
     await runtime.listTerminals()
     // Live idle agy (e.g. OSC 7501 / shell title already verified idle).
-    runtime.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 1)
+    runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 1)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(4_000)
 
@@ -58,7 +58,7 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     expect(pointerCount(write)).toBe(0)
 
     // Terminal echoes `> h` (unsent draft); hold must persist past the brief typing window.
-    runtime.onPtyData(
+    runtime.parts.ingestion.onPtyData(
       PTY_ID,
       '\x1b[H\x1b[2J\x1b[21;1H────────────\r\n> h\r\n────────────\r\nGemini 3.8 Flash · low\x1b[22;4H',
       2
@@ -70,7 +70,7 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
     // Clearing the draft lets the recheck flush the queued notice cleanly.
-    runtime.onPtyData(PTY_ID, composer(), 3)
+    runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 3)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
@@ -133,7 +133,7 @@ it('does not send Esc to dismiss an announcement banner over a composer draft', 
   vi.useFakeTimers()
   const { db, runtime, write } = await createBannerRuntime('orca-agy-mail-dismiss-draft-')
   try {
-    runtime.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD, '> my draft'), 1)
+    runtime.parts.ingestion.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD, '> my draft'), 1)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(4_000)
     const run = createBoundRun(db, 'Banner over a draft')
@@ -171,7 +171,11 @@ it('delivers queued mail to a statusless agy terminal with running background ta
       'Neon · High | ctx: 120K/512K',
       'quota: 20% left | resets: 1h 9m'
     ].join('\r\n')
-    runtime.onPtyData(PTY_ID, `\x1b[H\x1b[2J\x1b]0;Terminal 2\x07\x1b[12;1H${screen}\x1b[14;2H`, 1)
+    runtime.parts.ingestion.onPtyData(
+      PTY_ID,
+      `\x1b[H\x1b[2J\x1b]0;Terminal 2\x07\x1b[12;1H${screen}\x1b[14;2H`,
+      1
+    )
     await runtime.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(4_000)
 
@@ -208,7 +212,7 @@ it.each([
         'Neon · High | ctx: 120K/512K'
       ]
       const promptRow = 10 + above.length + 1
-      runtime.onPtyData(
+      runtime.parts.ingestion.onPtyData(
         PTY_ID,
         `\x1b[H\x1b[2J\x1b]0;Terminal 2\x07\x1b[10;1H${screen.join('\r\n')}\x1b[${promptRow};2H`,
         1

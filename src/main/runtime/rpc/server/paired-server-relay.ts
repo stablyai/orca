@@ -1,3 +1,4 @@
+import type { SidebarInputsPart } from '../../sidebar-inputs/sidebar-inputs-part'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
@@ -24,6 +25,7 @@ type PairedServerRelayHost = {
   identity: Pick<HostPairingIdentity, 'deviceRegistry'>
   nativeChatDefault: (agent: string) => boolean
   savedSessionOf: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+  sidebar: Pick<SidebarInputsPart, 'ownershipRows' | 'pairedServerRows'>
   runtime: Pick<
     OrcaRuntimeService,
     | 'activeWorkspaceContext'
@@ -33,8 +35,6 @@ type PairedServerRelayHost = {
     | 'notifyRelayHostsChanged'
     | 'notifyWorktreesChangedForRemoteClients'
     | 'onClientEvent'
-    | 'ownershipRows'
-    | 'pairedServerRows'
     | 'peekStore'
     | 'readMachineName'
     | 'requireStore'
@@ -110,11 +110,11 @@ export class PairedServerRelay {
           }
         })
       : null
-    const { ownershipRows, pairedServerRows, windowOwnership } = this.host.runtime
+    const { ownershipRows, pairedServerRows } = this.host.sidebar
     this.detachServerRows?.()
     this.detachServerRows = hosts
       ? (pairedServerRows?.attach(hosts) ??
-        watchProjectWindowRows(windowOwnership, ownershipRows, hosts))
+        watchProjectWindowRows(this.host.runtime.windowOwnership, ownershipRows, hosts))
       : null
     this.catalog = hosts
       ? new MobileRelayHostCatalog({

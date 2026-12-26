@@ -54,7 +54,7 @@ function freshSpawnState() {
   const deps = {
     runtime: {
       windowOwnership,
-      parts: { ptyHost: { ptyExecutionContexts: { prepare: () => undefined } } }
+      parts: { resume: {}, ptyHost: { ptyExecutionContexts: { prepare: () => undefined } } }
     },
     getLocalPtyStartupPromise: () => undefined,
     resolvePtySpawnStartupCwd: () => '/'

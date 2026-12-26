@@ -46,9 +46,9 @@ async function createSeededRuntime(opts?: {
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (opts?.echoPaste !== false && data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
-        runtime.onPtyData('pty-agy', PASTE_ECHO, ++now)
+        runtime.parts.ingestion.onPtyData('pty-agy', PASTE_ECHO, ++now)
       } else if (data === '\r') {
-        runtime.onPtyData('pty-agy', TURN_START_ECHO, ++now)
+        runtime.parts.ingestion.onPtyData('pty-agy', TURN_START_ECHO, ++now)
       }
       return true
     },
@@ -65,7 +65,7 @@ async function createSeededRuntime(opts?: {
   const [handle] = records.handles.keys()
   const chunks = opts?.initialChunks ?? [APPROVAL_PROMPT, `\x1b[2J\x1b[H${READY_COMPOSER}`]
   for (const chunk of chunks) {
-    runtime.onPtyData('pty-agy', chunk, ++now)
+    runtime.parts.ingestion.onPtyData('pty-agy', chunk, ++now)
   }
   await screens.headlessTerminals.get('pty-agy')!.writeChain
   return {
@@ -73,7 +73,7 @@ async function createSeededRuntime(opts?: {
     pty,
     handle,
     writes,
-    feed: (chunk: string) => runtime.onPtyData('pty-agy', chunk, ++now)
+    feed: (chunk: string) => runtime.parts.ingestion.onPtyData('pty-agy', chunk, ++now)
   }
 }
 

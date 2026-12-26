@@ -43,12 +43,3 @@ export type WorkspaceCreationsDeps = {
   workspaces: RuntimeWorkspaces
   sidebar: SidebarInputs
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKSPACE_CREATIONS_API = [
-  'createManagedWorktree',
-  'dedupeWorktreeCreate',
-  'noteWorkspaceCreated',
-  'provisionManagedWorktreeTerminals',
-  'waitForSetupTerminalCompletion'
-] as const

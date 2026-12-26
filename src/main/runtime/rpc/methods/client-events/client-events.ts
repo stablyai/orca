@@ -186,8 +186,7 @@ export const CLIENT_EVENT_METHODS = [
             deliver(event)
           }
         }
-        for (const event of runtime.getNativeChatLaunchDraftResolutionClientEventSnapshot?.() ??
-          []) {
+        for (const event of runtime.parts.startupPrompts.getNativeChatLaunchDraftResolutionClientEventSnapshot()) {
           deliver(event)
         }
         const sshStates = listRegisteredSshTargets().flatMap((target) => {

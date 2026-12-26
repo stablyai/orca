@@ -54,14 +54,3 @@ export type RuntimeProjectsDeps = {
 
   workspaceCreation: Late<WorkspaceCreations, 'finishGroupFolderCreation'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_PROJECTS_API = [
-  'enrichMissingRepoGitRemoteIdentities',
-  'listWorkspaceLineage',
-  'listWorktreeLineage',
-  'repositories',
-  'resolveCallerParentForAnotherStore',
-  'resolveLineageForWorktreeCreate',
-  'searchRepoRefs'
-] as const

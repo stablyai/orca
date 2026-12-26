@@ -31,7 +31,7 @@ async function createRuntime(deps: ConstructorParameters<typeof OrcaRuntimeServi
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (data === '\r') {
-        runtime.onPtyData('pty-1', TURN_START_ECHO, ++now)
+        runtime.parts.ingestion.onPtyData('pty-1', TURN_START_ECHO, ++now)
       }
       return true
     },
@@ -50,7 +50,7 @@ async function createRuntime(deps: ConstructorParameters<typeof OrcaRuntimeServi
     await screens.headlessTerminals.get('pty-1')?.writeChain
   }
   const feed = async (chunk: string, timestamp?: number) => {
-    runtime.onPtyData('pty-1', chunk, timestamp ?? ++now)
+    runtime.parts.ingestion.onPtyData('pty-1', chunk, timestamp ?? ++now)
     await flush()
   }
   return { runtime, pty, handle, size, writes, feed, flush }

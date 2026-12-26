@@ -73,7 +73,7 @@ async function followUp(
   })
   let sequence = 0
   const paint = async (data: string) => {
-    runtime.onPtyData(PTY_ID, data, ++sequence)
+    runtime.parts.ingestion.onPtyData(PTY_ID, data, ++sequence)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
   }
   await paint(WORKING)
@@ -315,13 +315,13 @@ it('never types into or takes a process that replaced the one it was waiting on'
     agentLaunchAuthority: { launchToken: 'replacement', launchAgent: 'omp' }
   })
   worker.runtime.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
-  await worker.runtime.syncWindowGraph(1, {
+  await worker.runtime.parts.graph.syncWindowGraph(1, {
     tabs: [{ tabId, worktreeId: WORKTREE_ID, title: 'omp', activeLeafId: leafId, layout: null }],
     leaves: [{ tabId, worktreeId: WORKTREE_ID, leafId, paneRuntimeId: 1, ptyId }],
     mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
   })
   expect(worker.runtime.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
-  worker.runtime.onPtyData(ptyId, WORKING, 1)
+  worker.runtime.parts.ingestion.onPtyData(ptyId, WORKING, 1)
   await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.custody(worker.dispatchId)).toBeUndefined()

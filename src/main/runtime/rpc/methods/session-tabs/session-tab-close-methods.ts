@@ -189,7 +189,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
     share: 'not-shared',
     params: WorktreeTabSelector,
     handler: async (params, { runtime, pairedDeviceId, clientKind, callerScope }) =>
-      runtime.reopenClosedSessionTab(params.worktree, {
+      runtime.parts.tabEdits.reopenClosedSessionTab(params.worktree, {
         pairedDeviceId,
         clientKind,
         person: callerTabPerson(callerScope)

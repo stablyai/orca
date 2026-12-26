@@ -32,14 +32,18 @@ async function call(params: Record<string, unknown>): Promise<unknown> {
         ...(await request()),
         frameSeq: 0
       }),
-      activateMobileSessionTab: async (
-        _worktree: string,
-        _tabId: string,
-        _leafId: string | undefined,
-        options: { resumeHint?: unknown }
-      ) => {
-        resumeHint = options.resumeHint
-        return { tabs: [] }
+      parts: {
+        tabEdits: {
+          activateMobileSessionTab: async (
+            _worktree: string,
+            _tabId: string,
+            _leafId: string | undefined,
+            options: { resumeHint?: unknown }
+          ) => {
+            resumeHint = options.resumeHint
+            return { tabs: [] }
+          }
+        }
       }
     } as unknown as RpcContext['runtime']
   }

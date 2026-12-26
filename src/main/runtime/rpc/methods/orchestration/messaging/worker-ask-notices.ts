@@ -51,6 +51,7 @@ export function workerAskNotices(
       | 'readTerminalMailHold'
       | 'waitForMailHoldVerdict'
       | 'getTerminalOrchestrationCliTarget'
+      | 'parts'
     >,
   taker: string
 ): QuestionNoticeWriter {

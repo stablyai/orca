@@ -165,7 +165,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityMoveUnheldTerminals',
     ...notShared('accounts-admin'),
     params: paramsSchema.AntigravityUnheldTerminalsParams,
-    handler: (move, ctx) => ctx.runtime.moveUnheldAntigravityTerminals(move)
+    handler: (move, ctx) => ctx.runtime.parts.usageLimits.moveUnheldAntigravityTerminals(move)
   }),
   defineMethod({
     name: 'accounts.antigravityRemove',
