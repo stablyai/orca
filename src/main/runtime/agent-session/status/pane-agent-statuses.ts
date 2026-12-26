@@ -1,4 +1,4 @@
-import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {

@@ -15,7 +15,7 @@ import {
 } from './native-chat-bot-kickoff-view'
 import { nativeChatStructuredStopControls } from './session/structured/writes/native-chat-structured-stop-controls'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import type { BotChatHome } from '../bots/workspaces/bot-workspace'
+import type { BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
 
 type BotHomeController = Parameters<typeof useNativeChatBotKickoffView>[1] &

@@ -51,7 +51,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     run?: Pick<LayoutCommands.LayoutCommandRunOptions, 'admit'>
   ): Promise<LayoutApplyReply>
 
-  protected ownerPlacementVisibilityFor?: (
+  protected abstract ownerPlacementVisibilityFor: (
     command: LayoutCommands.WindowLayoutCommand
   ) => LayoutClientVisibility | undefined
 
@@ -330,7 +330,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     hostIdOf: (id) => this.getWorkspaceSessionHostIdForWorktree(id),
     hostIdsForTab: (id, tabId) => this.getWorkspaceSessionHostIdsForTab(id, tabId),
     tryHostIdForWorktree: (id) => this.tryGetWorkspaceSessionHostIdForWorktree(id),
-    ownerPlacementVisibilityFor: (command) => this.ownerPlacementVisibilityFor?.(command),
+    ownerPlacementVisibilityFor: (command) => this.ownerPlacementVisibilityFor(command),
     apply: (command, run) => this.applyLayoutCommand(command, run),
     answerLayoutWrite: (request) => this.answerLayoutWrite(request)
   })

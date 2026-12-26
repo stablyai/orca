@@ -47,4 +47,67 @@ describe('buildPluginWorkerEnv', () => {
       ELECTRON_RUN_AS_NODE: '1'
     })
   })
+
+  it('passes the inherited proxy route but never a proxy login', () => {
+    const route = {
+      https_proxy: 'http://proxy.example:3128',
+      ALL_PROXY: 'proxy.example:3128',
+      NO_PROXY: 'localhost:8080,.internal:443',
+      NODE_USE_ENV_PROXY: '1'
+    }
+    const env = buildPluginWorkerEnv(
+      {
+        ...route,
+        HTTPS_PROXY: 'http://user:secret@proxy.example:3128',
+        HTTP_PROXY: 'user:secret@proxy.example:3128',
+        http_proxy: 'http://user@proxy.example:3128',
+        all_proxy: 'socks5:/user:secret@proxy.example:1080'
+      },
+      'linux'
+    )
+    expect(env).toEqual({
+      ...route,
+      NO_PROXY: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1',
+      no_proxy: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
+  })
+
+  it('applies the proxy login rule to any Windows key casing', () => {
+    expect(
+      buildPluginWorkerEnv(
+        {
+          Https_Proxy: 'http://user:secret@proxy.example:3128',
+          http_proxy: 'http://proxy.example:3128',
+          no_proxy: '.internal'
+        },
+        'win32'
+      )
+    ).toEqual({
+      HTTP_PROXY: 'http://proxy.example:3128',
+      NO_PROXY: '.internal,localhost,127.0.0.1,::1',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
+  })
+
+  it('passes only proxy values that both worker runtimes can start with', () => {
+    expect(
+      buildPluginWorkerEnv(
+        {
+          https_proxy: 'socks5h://proxy.example:1080',
+          http_proxy: 'proxy.example:80',
+          NO_PROXY: '*'
+        },
+        'linux'
+      )
+    ).toEqual({
+      http_proxy: 'http://proxy.example:80',
+      NO_PROXY: '*',
+      no_proxy: '*',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
+  })
 })
