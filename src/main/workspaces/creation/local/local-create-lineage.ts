@@ -46,6 +46,7 @@ type CreatedWorktreeLineageRecords = {
   lineage: CreateWorktreeResult['lineage']
   workspaceLineage: CreateWorktreeResult['workspaceLineage']
   crossStoreLineage?: CreateWorktreeResult['crossStoreLineage']
+  warnings?: CreateWorktreeResult['warnings']
 }
 
 const NO_CREATED_WORKTREE_LINEAGE: CreatedWorktreeLineageRecords = {
@@ -53,7 +54,13 @@ const NO_CREATED_WORKTREE_LINEAGE: CreatedWorktreeLineageRecords = {
   workspaceLineage: null
 }
 
-/** `noteLineage`: the common create resolver's answer for a task id in the note, absent an explicit parent. */
+function logLineageWarnings(warnings: NonNullable<CreateWorktreeResult['warnings']>): void {
+  for (const warning of warnings) {
+    console.warn(`[worktree-create] ${warning.message}`)
+  }
+}
+
+/** `noteLineage`: admission's captured parent, including explicit parents in restricted mode. */
 export function recordWorkspaceLineageForCreatedWorktree(
   store: Store,
   args: CreateWorktreeArgs,
@@ -61,27 +68,42 @@ export function recordWorkspaceLineageForCreatedWorktree(
   createdAt: number,
   noteLineage?: WorktreeLineageResolution
 ): CreatedWorktreeLineageRecords {
+  const restricted = store.getSettings?.().workspaceLineagePolicy === 'same-project'
+  if (restricted && args.parentWorkspace && !noteLineage) {
+    // Policy may change while checkout creation awaits; no earlier admission proves this parent.
+    noteLineage = {
+      kind: 'none',
+      warnings: [
+        {
+          code: 'LINEAGE_PARENT_CONTEXT_CONFLICT',
+          message:
+            'Workspace kept as a root because parent project admission changed during creation.',
+          details: { parentWorkspaceKey: args.parentWorkspace }
+        }
+      ]
+    }
+  }
   if (args.crossStoreParent) {
     const { crossStoreLineage, warnings } = recordCreatedWorktreeLineage(
       store,
       worktree,
       crossStoreManualLineage(args.crossStoreParent)
     )
-    for (const warning of warnings) {
-      console.warn(`[worktree-create] ${warning.message}`)
+    logLineageWarnings(warnings)
+    return {
+      ...NO_CREATED_WORKTREE_LINEAGE,
+      crossStoreLineage: crossStoreLineage ?? null,
+      ...(warnings.length ? { warnings } : {})
     }
-    return { ...NO_CREATED_WORKTREE_LINEAGE, crossStoreLineage: crossStoreLineage ?? null }
   }
-  if (!args.parentWorkspace && noteLineage) {
+  if (noteLineage && (restricted || !args.parentWorkspace)) {
     const { lineage, workspaceLineage, warnings } = recordCreatedWorktreeLineage(
       store,
       worktree,
       noteLineage
     )
-    for (const warning of warnings) {
-      console.warn(`[worktree-create] ${warning.message}`)
-    }
-    return { lineage, workspaceLineage }
+    logLineageWarnings(warnings)
+    return { lineage, workspaceLineage, ...(warnings.length ? { warnings } : {}) }
   }
   if (!args.parentWorkspace || !worktree.instanceId) {
     return NO_CREATED_WORKTREE_LINEAGE

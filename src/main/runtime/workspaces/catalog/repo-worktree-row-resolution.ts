@@ -1,5 +1,5 @@
 import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
-import { composeWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 // oxfmt-ignore
 import { getRepoExecutionHostId, isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
@@ -16,7 +16,7 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { listStoredWorktreeRowsForRepo } from './stored-worktree-rows'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -63,6 +63,7 @@ export type RepoWorktreeRow = Worktree & {
 }
 
 export type RepoWorktreeRowDeps = {
+  readOnlyAdmission?: boolean
   store: RepoWorktreeRowStore
   /** The cache-aware per-repo scan. Injected so this module never owns scan-cache state. */
   scanRepo: (
@@ -80,45 +81,6 @@ export type RepoWorktreeRowDeps = {
 
 export function worktreeRowMemoRepoKey(repo: Repo): string {
   return `${getRepoExecutionHostId(repo)}\u0000${repo.id}`
-}
-
-/** Publish last-known persisted rows on unreachable/stalled scans, matching disconnected SSH listing behavior. */
-export function listStoredWorktreeRowsForRepo(
-  store: Pick<
-    RepoWorktreeRowStore,
-    'getRepos' | 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'
-  >,
-  repo: Repo,
-  repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
-): GitWorktreeInfo[] {
-  const expectedHostId = getRepoExecutionHostId(repo)
-  const byWorktreeId = new Map<string, GitWorktreeInfo>()
-  for (const [worktreeId, meta] of Object.entries(
-    readAllWorktreeMetaForHost(store, expectedHostId, repo.id)
-  )) {
-    const parsed = splitWorktreeId(worktreeId)
-    // An archived row has no checkout, so it must not come back as a live worktree.
-    if (!parsed || parsed.repoId !== repo.id || meta.archivedCheckout) {
-      continue
-    }
-    // Same repo ids can belong to several hosts; degraded scans must not publish another owner's metadata.
-    if (meta.hostId ? meta.hostId !== expectedHostId : repoOwnerCount > 1) {
-      continue
-    }
-    byWorktreeId.set(worktreeId, {
-      path: parsed.worktreePath,
-      head: '',
-      branch: '',
-      isBare: false,
-      isMainWorktree: areWorktreePathsEqual(parsed.worktreePath, repo.path),
-      ...(meta.sparseDirectories !== undefined ||
-      meta.sparseBaseRef !== undefined ||
-      meta.sparsePresetId !== undefined
-        ? { isSparse: true }
-        : {})
-    })
-  }
-  return [...byWorktreeId.values()]
 }
 
 /** One git repo's checkouts as its scan saw them; carries no metadata, which is joined at read. */
@@ -170,7 +132,9 @@ export async function scanRepoWorktreeRows(
   )
   // Cached reads must not re-prune against a generation captured after their rows were observed.
   const lineage =
-    scan.ok && (deps.claimLineagePrune ? deps.claimLineagePrune(scan) : { scanGeneration })
+    !deps.readOnlyAdmission &&
+    scan.ok &&
+    (deps.claimLineagePrune ? deps.claimLineagePrune(scan) : { scanGeneration })
   if (lineage) {
     pruneLineageForMissingRepoWorktrees(store, repo, gitWorktrees, lineage)
   }
@@ -179,7 +143,10 @@ export async function scanRepoWorktreeRows(
 
 /** The join half: a repo's rows from a scan and the metadata as it is now. Synchronous. */
 export function projectRepoWorktreeRows(
-  deps: Pick<RepoWorktreeRowDeps, 'store' | 'listFolderWorkspaces' | 'rowMemo'>,
+  deps: Pick<
+    RepoWorktreeRowDeps,
+    'store' | 'listFolderWorkspaces' | 'rowMemo' | 'readOnlyAdmission'
+  >,
   repo: Repo,
   scan: RepoWorktreeRowsScan | null,
   metaById: Record<string, WorktreeMeta>,
@@ -208,6 +175,9 @@ export function projectRepoWorktreeRows(
     }))
   }
   const expectedHostId = getRepoExecutionHostId(repo)
+  const snapshot = deps.readOnlyAdmission
+    ? readAllWorktreeMetaForHost(store, expectedHostId, repo.id)
+    : undefined
   const repoKey = worktreeRowMemoRepoKey(repo)
   const rows = (scan?.worktrees ?? []).map((gitWorktree): RepoWorktreeRow => {
     const worktreeId = `${repo.id}::${gitWorktree.path}`
@@ -217,7 +187,9 @@ export function projectRepoWorktreeRows(
     } else {
       const known = stamped?.get(worktreeId) ?? metaById[worktreeId]
       meta =
-        readWorktreeMetaForHost(store, worktreeId, expectedHostId) ??
+        (snapshot
+          ? snapshot[worktreeId]
+          : readWorktreeMetaForHost(store, worktreeId, expectedHostId)) ??
         (isWorktreeMetaOwnedByRepo(repo, known, repoOwnerCount) ? known : undefined)
     }
     const build = (): RepoWorktreeRow => ({
@@ -334,5 +306,8 @@ export async function resolveRepoWorktreeRows(
   const scan = isFolderRepo(repo)
     ? null
     : await scanRepoWorktreeRows(deps, repo, projectRuntimeByRepoId, repoOwnerCount)
+  if (deps.readOnlyAdmission) {
+    return projectRepoWorktreeRows(deps, repo, scan, metaById, repoOwnerCount)
+  }
   return joinRepoWorktreeRows(deps, repo, scan, metaById, repoOwnerCount)
 }

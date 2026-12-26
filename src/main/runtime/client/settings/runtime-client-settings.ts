@@ -130,6 +130,7 @@ export class RuntimeClientSettingsController {
               ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
             )
           }),
+      workspaceLineagePolicy: settings.workspaceLineagePolicy ?? 'any-project',
       worktreeVisibilityDefaults: settings.worktreeVisibilityDefaults ?? { external: 'hide' },
       workspaceCleanupPolicy: settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules(),
       machineName: settings.machineName ?? '',

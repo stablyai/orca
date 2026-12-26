@@ -61,6 +61,12 @@ export function updateSettings(
   updates: Partial<GlobalSettings>,
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
+  if (
+    updates.workspaceLineagePolicy !== undefined &&
+    !['any-project', 'same-project'].includes(updates.workspaceLineagePolicy)
+  ) {
+    throw new Error('Invalid workspace lineage policy.')
+  }
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
   applySidebarIntroUpdate(operations.state.settings, sanitizedUpdates)
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)

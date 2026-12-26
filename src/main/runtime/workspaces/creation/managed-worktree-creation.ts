@@ -1,6 +1,6 @@
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
+import { resolveFolderCreation } from '../lineage/folder-create-lineage'
 import { withLineageProvenance } from '../lineage/runtime-worktree-lineage-resolution'
-import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -18,7 +18,10 @@ import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree
 import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 
-import type { ManagedWorktreeCreationHost } from './managed-worktree-creation-host'
+import {
+  resolveCreationLineage,
+  type ManagedWorktreeCreationHost
+} from './managed-worktree-creation-host'
 import type { WorktreeStartupPlans } from '../startup/worktree-startup-plans'
 import type { CreatedWorktreeTerminals } from '../startup/created-worktree-terminals'
 import type { RuntimeWorkspaceNavigation } from '../startup/runtime-workspace-navigation'
@@ -119,14 +122,19 @@ export class ManagedWorktreeCreation {
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
     if (isFolderRepo(repo)) {
-      const folderLineage =
-        !args.botOwner || (!args.orchestrationProvenance && lineageInput?.orchestrationContext)
-          ? await this.host.lineage.resolve(lineageInput, repo).catch(() => undefined)
-          : undefined
+      const { root, request } = await resolveFolderCreation(
+        this.host.lineage,
+        args,
+        repo,
+        lineageInput,
+        createSettings.workspaceLineagePolicy === 'same-project'
+      )
       events.begin(repo.path, { isFolder: true })
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
-      return (await import('./runtime-folder-worktree-create')).createRuntimeFolderWorktree({
-        request: withLineageProvenance(args, folderLineage),
+      const result = await (
+        await import('./runtime-folder-worktree-create')
+      ).createRuntimeFolderWorktree({
+        request,
         repo,
         startup: startup.effectiveStartup,
         startupFollowup: startup.effectiveStartupFollowup,
@@ -150,20 +158,12 @@ export class ManagedWorktreeCreation {
           }
         }
       })
+      if (root?.kind === 'none' && root.warnings.length) {
+        result.warnings = root.warnings
+      }
+      return result
     }
-    const lineageResolution = await this.host.lineage
-      .resolve(lineageInput, repo)
-      .catch(async (error: unknown) => {
-        if (error instanceof RuntimeLineageError && error.code === LINEAGE_PARENT_AMBIGUOUS) {
-          const { formatAmbiguousCwdParentMessage } =
-            await import('../lineage/runtime-worktree-lineage-resolution')
-          throw new RuntimeLineageError(
-            error.code,
-            formatAmbiguousCwdParentMessage(args.startupAgent ?? args.createdWithAgent)
-          )
-        }
-        throw error
-      })
+    const lineageResolution = await resolveCreationLineage(this.host, repo, lineageInput, args)
     const stampedArgs = withLineageProvenance(args, lineageResolution)
     if (createRoute.kind === 'runtime') {
       throw new ExecutionHostNotDispatchableError(createRoute.hostId)

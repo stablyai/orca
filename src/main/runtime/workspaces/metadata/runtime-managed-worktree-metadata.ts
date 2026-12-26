@@ -1,9 +1,10 @@
+import { validateLineageUpdate } from '../lineage/runtime-project-lineage'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
-  parseWorkspaceKey,
+  folderIdOfSelector,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
@@ -31,7 +32,7 @@ import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-pare
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 
 export type RuntimeManagedWorktreeMetadataPorts = {
-  resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
+  resolveWorktree: (selector: string, readOnlyAdmission?: boolean) => Promise<ResolvedWorktree>
   /** The parent by its real kind; throws `selector_not_found` when absent. */
   resolveParent: (
     selector: string,
@@ -51,9 +52,12 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   store: RuntimeStore
   ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
-  const worktree = await args.ports.resolveWorktree(args.selector)
   const { lineage, handedOverBotOwner, onlyIfNameAutomatic, ...metaUpdates } = args.updates
-  const folderParent = lineage?.parentWorktree ? folderParentKey(lineage.parentWorktree) : undefined
+  const restricted = validateLineageUpdate(args.store, metaUpdates, !!lineage?.crossStoreParent)
+  const worktree = await args.ports.resolveWorktree(args.selector, restricted && !!lineage)
+  const folderParent = lineage?.parentWorktree
+    ? folderIdOfSelector(lineage.parentWorktree)
+    : undefined
   const previousParentRepoId = lineage
     ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
     : undefined
@@ -285,12 +289,6 @@ function omitUndefinedProperties<T extends Record<string, unknown>>(value: T): P
   return Object.fromEntries(
     Object.entries(value).filter(([, entry]) => entry !== undefined)
   ) as Partial<T>
-}
-
-/** `folder:<id>` or `id:folder:<id>` names a multi-repo folder workspace parent. */
-function folderParentKey(selector: string): string | undefined {
-  const raw = selector.startsWith('id:') ? selector.slice(3) : selector
-  return parseWorkspaceKey(raw)?.type === 'folder' ? raw : undefined
 }
 
 /** The workspace key of a worktree's parent in this store, by whichever record holds it. */

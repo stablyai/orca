@@ -221,18 +221,32 @@ export class WorkspaceSelectorLookup {
     selector: string,
     options: WorkspaceSelectorOptions = {}
   ): Promise<WorkspaceSelectorCandidate> {
+    const rows = async () =>
+      options.readOnlyAdmission
+        ? (await this.catalog.compute(undefined, true)).worktrees
+        : this.host.listResolvedWorktrees()
+    const resolveRow = async () =>
+      options.readOnlyAdmission
+        ? this.matchWorktree(
+            selector,
+            filterWorktreesByHost(await rows(), options.requiredHostId),
+            undefined,
+            options.requiredHostId
+          )
+        : this.resolveGitWorktree(selector, options.requiredHostId)
     const folderId = folderIdOfSelector(selector)
     const { requiredHostId } = options
     if (folderId === undefined && !options.matchFolders) {
-      return {
-        kind: 'worktree',
-        worktree: await this.resolveGitWorktree(selector, requiredHostId)
-      }
+      return { kind: 'worktree', worktree: await resolveRow() }
     }
     const catalog = folderCatalogOf(this.store)
     if (folderId !== undefined && options.anyFolderHost) {
-      const row = catalog.folderWorkspaces.find((folder) => folder.id === folderId)
-      return selectWorkspaceCandidate(selector, row ? [folderCandidate(catalog, row)] : [], catalog)
+      const matches = catalog.folderWorkspaces.filter((folder) => folder.id === folderId)
+      return selectWorkspaceCandidate(
+        selector,
+        matches.map((folder) => folderCandidate(catalog, folder)),
+        catalog
+      )
     }
     const keyed = resolveKeyedFolderWorkspace(catalog, selector, requiredHostId)
     if (keyed) {
@@ -246,14 +260,11 @@ export class WorkspaceSelectorLookup {
       .map((folder) => folderCandidate(catalog, folder))
       .filter((candidate) => onHost(candidate.hostId))
     if (folders.length === 0) {
-      return {
-        kind: 'worktree',
-        worktree: await this.resolveGitWorktree(selector, requiredHostId)
-      }
+      return { kind: 'worktree', worktree: await resolveRow() }
     }
     const worktrees = this.matchWorktreeCandidates(
       selector,
-      (await this.host.listResolvedWorktrees()).filter((row) => onHost(row.hostId)),
+      (await rows()).filter((row) => onHost(row.hostId)),
       undefined,
       requiredHostId
     )

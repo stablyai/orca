@@ -1,3 +1,4 @@
+import { confirmedRepoLineageProject } from '#shared/workspace-lineage-policy'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   getRepoExecutionHostId
@@ -92,7 +93,17 @@ export class RuntimeProjectsPart implements RuntimeProjects {
   ): Promise<WorktreeLineageResolution> {
     return this.worktreeLineage.resolveCreate(
       input,
-      childRepo ? getRepoExecutionHostId(childRepo) : undefined
+      childRepo ? getRepoExecutionHostId(childRepo) : undefined,
+      childRepo && this.deps.host.store?.getSettings?.().workspaceLineagePolicy === 'same-project'
+        ? confirmedRepoLineageProject(
+            {
+              projects: this.deps.host.store?.getProjects?.() ?? [],
+              projectHostSetups: this.deps.host.store?.getProjectHostSetups?.() ?? []
+            },
+            childRepo.id,
+            getRepoExecutionHostId(childRepo)
+          )
+        : undefined
     )
   }
 

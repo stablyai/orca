@@ -142,6 +142,7 @@ function projectConnectedStatus(
       ...(response.result.remoteUpdateSupport
         ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
         : {}),
+      workspaceLineagePolicy: response.result.workspaceLineagePolicy,
       ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
       ...(response.result.degradations ? { degradations: response.result.degradations } : {})
     },

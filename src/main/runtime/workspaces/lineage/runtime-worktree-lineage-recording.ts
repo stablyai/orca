@@ -1,3 +1,12 @@
+import {
+  appendLineageDiagnosticComment,
+  getWorkspaceLineagePolicy
+} from '../../../../shared/workspace-lineage-policy'
+import {
+  readAllWorktreeMetaForHost,
+  worktreeRowTarget
+} from '../../../persistence/host-qualified-worktree-meta'
+import { projectConflictAfterCheckout } from './runtime-project-lineage'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -14,7 +23,6 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-meta'
 
 type LineageParent =
   | {
@@ -95,17 +103,35 @@ export function recordCreatedWorktreeLineage(
   const warnings = resolution.kind === 'none' ? [...resolution.warnings] : []
   let lineage: WorktreeLineage | null = null
   let workspaceLineage: WorkspaceLineage | null = null
+  const target = store ? worktreeRowTarget(store, worktree) : undefined
+  const restricted = getWorkspaceLineagePolicy(store?.getSettings?.()) === 'same-project'
+  const rootWithDiagnostic = () => {
+    if (restricted && store && target && warnings.length) {
+      const meta = readAllWorktreeMetaForHost(store, target.hostId)[worktree.id]
+      const comment = appendLineageDiagnosticComment(meta?.comment, { kind: 'none', warnings })
+      if (comment !== meta?.comment) {
+        store.setWorktreeMeta(target, { comment })
+      }
+    }
+    return { lineage: null, workspaceLineage: null, warnings }
+  }
+  if (restricted && resolution.kind !== 'none') {
+    const conflict = projectConflictAfterCheckout(store, target, worktree, resolution)
+    if (conflict) {
+      warnings.push(conflict)
+      return rootWithDiagnostic()
+    }
+  }
   if (resolution.kind === 'crossStore') {
     return { lineage, workspaceLineage, ...recordCrossStoreLineage(store, worktree, resolution) }
   }
   if (resolution.kind !== 'lineage') {
-    return { lineage, workspaceLineage, warnings }
+    return rootWithDiagnostic()
   }
 
   const childInstanceId = worktree.instanceId
   const parentInstanceId = resolution.parent.instanceId
   const createdAt = Date.now()
-  const target = store ? worktreeRowTarget(store, worktree) : undefined
   if (
     resolution.parent.type === 'worktree' &&
     childInstanceId &&
@@ -187,7 +213,7 @@ export function recordCreatedWorktreeLineage(
     // setWorktreeLineage already wrote this row as the link's workspace projection.
     workspaceLineage = row
   } else if (store?.setWorkspaceLineage) {
-    workspaceLineage = store.setWorkspaceLineage(row)
+    workspaceLineage = store.setWorkspaceLineage(row) ?? null
   }
   return { lineage, workspaceLineage, warnings }
 }

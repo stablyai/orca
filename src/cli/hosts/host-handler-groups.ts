@@ -4,6 +4,13 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 // them, and recipe VMs.
 export const HOST_HANDLER_GROUPS: readonly HandlerGroup[] = [
   {
+    name: 'host-lineage-policy',
+    keys: ['host lineage-policy'],
+    load: async () => ({
+      'host lineage-policy': (await import('./host-lineage-policy.js')).hostLineagePolicy
+    })
+  },
+  {
     name: 'environment',
     keys: [
       'host name',

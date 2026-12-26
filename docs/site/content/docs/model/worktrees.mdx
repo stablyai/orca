@@ -161,6 +161,16 @@ Multi-repo folder workspaces can also parent other workspaces, including workspa
 
 When deleting a project group, Orca also offers a checkbox to remove the group's contained projects (the underlying repo registrations) in the same action — so cleanup of a no-longer-used cluster is one confirmation, not several.
 
+## Restrict nesting to one project
+
+Run `orca host lineage-policy` to read the policy on the serving host. The default, `any-project`, allows nesting across projects. Run `orca host lineage-policy --policy same-project` to restrict nesting for all projects on that host. Use `--environment` to select a paired runtime. An older host that lacks this policy cannot confirm or change it through this command.
+
+With `same-project`, both workspaces must have the same confirmed project ID. Different repositories can belong to the same project. A folder without confirmed ownership and a parent in another store cannot establish a match. Existing host restrictions still apply.
+
+If Orca infers an incompatible parent, such as the active folder of another project, it creates a root workspace in the requested project and warns you. An explicit incompatible parent blocks creation or reparenting. Use `--no-parent` to request a root.
+
+Enabling the restriction hides incompatible links from the workspace tree. It leaves the saved relationships, task references, workspaces, files and sessions intact. Run `orca host lineage-policy --policy any-project` to show saved links again.
+
 ## Using plain git
 
 Every Orca worktree is a real git worktree. You can open a terminal in it and use `git status`, `git rebase`, `git cherry-pick`, and anything else — Orca picks up the changes next render.
