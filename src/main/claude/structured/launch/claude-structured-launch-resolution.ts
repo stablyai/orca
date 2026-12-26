@@ -1,7 +1,12 @@
+import {
+  claudeAccountBesideKeptAgent,
+  claudeResumesBesideKeptAgent
+} from './claude-kept-agent-resume'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
+  pinnedLaunchEnvToDelete,
   prepareClaudeTarget,
   claudeTargetEnv,
   claudeAccountProbe,
@@ -10,8 +15,9 @@ import {
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeAccountPinFor } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { keptClaudeAgentAccountHome } from '../../relay/claude-kept-agent-account'
+import { keptAgentHome, keptClaudeAgentAccountRecipe } from '../../relay/claude-kept-agent-account'
 import { claudeStructuredPermissionOptions } from './claude-structured-permission-options'
 import {
   agentSessionProviderHandleKey,
@@ -25,7 +31,7 @@ import {
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
-import { withClaudeArtifactChoice } from './claude-artifact-env'
+import { withClaudeArtifactChoice, withClaudeChatEvents } from './claude-artifact-env'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
@@ -39,16 +45,11 @@ import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-probl
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import {
-  claudeLastLaunchedHome,
-  claudeLaunchResumesTranscript
-} from './claude-structured-launch-home'
+import * as launchHomes from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
-import {
-  pendingAgentSessionRewindFork,
-  type AgentSessionRewindFork
-} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { pendingAgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { claudeRewindForkOptions } from './claude-rewind-fork-options'
 
 import type {
   ClaudeStructuredInvocation,
@@ -60,8 +61,6 @@ export type {
   ClaudeStructuredLaunch,
   ClaudeStructuredSdkOptions
 } from './claude-structured-launch-types'
-
-export const CLAUDE_SESSION_STATE_EVENTS_ENV = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS'
 
 /** Replay acknowledgements require an explicit flag; the SDK supplies the other transport flags. */
 export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
@@ -121,9 +120,11 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (basis, identity) => {
     const { record } = basis
-    const keptAccountHome = keptClaudeAgentAccountHome(record)
+    const kept = keptClaudeAgentAccountRecipe(record)
+    const keptAccountHome = keptAgentHome(kept)
     const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
+    const pin = claudeAccountPinFor(record.location)
     const active = activeProviderContext(record)
     const head = active.head?.handle ?? null
     if (
@@ -165,7 +166,8 @@ export function claudeStructuredLaunchPart(
       router,
       accountHome.path,
       followDesktopSelection,
-      bound
+      bound,
+      pin
     )
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
@@ -192,18 +194,17 @@ export function claudeStructuredLaunchPart(
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
     // Each start appends a resume, so what began the conversation is the link before them.
     const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
-    const { hasTranscript } = deps
-    const launchedHome = claudeLastLaunchedHome(record)
+    const launchedHome = launchHomes.claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
       ...(launchedHome ? { launchedHome } : {}),
       cwd,
-      hasTranscript,
+      hasTranscript: deps.hasTranscript,
       followDesktopSelection
     }
     const resumes = (claudeConfigDir: string): Promise<boolean> =>
-      claudeLaunchResumesTranscript({
+      launchHomes.claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
         adopted: continuesChain && origin === 'adopted',
@@ -226,30 +227,37 @@ export function claudeStructuredLaunchPart(
       envDeps,
       (base) =>
         withNativeChatVisualsEnv(
-          {
-            ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
-            // The turn translator relies on Claude's authoritative idle frame when no result arrives.
-            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1',
-            CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP:
-              base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1'
-          },
+          withClaudeChatEvents(
+            withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false)
+          ),
           visuals?.visuals ?? null
         ),
       sources,
       { runtimeOnPath: false }
     )
     const baseEnv = bound ? claudeTargetEnv(invocationEnv, bound) : invocationEnv
-    const accountRecipe =
-      bound ??
-      (await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection))
+    // A fresh spawn runs on the prepared account even when a kept agent exists: the reattach can
+    // still find it gone. The kept agent's own account is published only if it is reattached.
+    const { accountRecipe, freshSpawnRefusal: unprepared } = await claudeAccountBesideKeptAgent(
+      async () =>
+        bound ??
+        prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection, pin),
+      kept,
+      pin
+    )
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
-    const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
-    if (fork?.throughEntryId && !resumesTranscript) {
+    // A failed pin already refuses a fresh spawn: that spawn's history check must not block a reattach.
+    const resumesKept = unprepared && continuesChain && (leafUuid !== null || origin === 'adopted')
+    const { resumesTranscript, freshSpawnRefusal: historyElsewhere } =
+      resumedWithoutRouter === undefined
+        ? await claudeResumesBesideKeptAgent(resumes, launchHome, kept?.home, resumesKept)
+        : { resumesTranscript: resumedWithoutRouter }
+    if (fork?.throughEntryId && !resumesTranscript && !unprepared) {
       // Fork sources must pass the same account-history check as resumes.
-      await claudeLaunchResumesTranscript({
+      await launchHomes.claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid: fork.throughEntryId,
         providerSessionId: fork.sourceSessionId,
@@ -274,6 +282,8 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
+        ...(kept ? { keptAccountRecipe: kept } : {}),
+        freshSpawnRefusal: unprepared ?? historyElsewhere,
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
@@ -312,18 +322,9 @@ export function claudeStructuredLaunchPart(
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
       configDir: launchHome,
-      inheritedEnvToDelete: refused.envToDelete,
+      inheritedEnvToDelete: [...refused.envToDelete, ...pinnedLaunchEnvToDelete(pin)],
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command
     }
   }
-}
-
-/** Until Claude writes the rewind's session, each launch forks it from the kept conversation. */
-function claudeRewindForkOptions(
-  fork: AgentSessionRewindFork
-): Pick<ClaudeStructuredSdkOptions, 'resume' | 'resumeSessionAt' | 'forkSession'> {
-  return fork.throughEntryId
-    ? { resume: fork.sourceSessionId, resumeSessionAt: fork.throughEntryId, forkSession: true }
-    : {}
 }

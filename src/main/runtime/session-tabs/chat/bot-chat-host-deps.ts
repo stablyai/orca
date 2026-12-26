@@ -1,9 +1,11 @@
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { createBotLookupIndex } from '#shared/bots/core/bot-lookup-index'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
+import { installClaudeAccountPins } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { SessionEnvLaunch } from '../../agent-session/launch/structured-session-env-resolver'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -58,6 +60,9 @@ function wireBotSessions(
   store: () => RuntimeStore,
   wire: BotWiring
 ): ReturnType<BotWiring> {
+  const homes = createBotLookupIndex(() => host.store?.getBots?.() ?? [])
+  // Every chat in a bot's home (Home Chat, other chats, automation runs) runs on its own account.
+  installClaudeAccountPins((workspaceId) => homes.byHome(workspaceId)?.claudeAccountId ?? null)
   return wire({
     store,
     botsAtInstall: host.store?.getBots?.() ?? [],

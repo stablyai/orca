@@ -9,6 +9,7 @@ import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publ
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { botChatForOpen } from './bots-chat-reach'
+import { botClaudeAccountLabel } from '#shared/bots/bot-claude-account'
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
 import { BOT_CHATS_CLOSE_METHOD } from './bots-chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
@@ -28,8 +29,13 @@ const BOT_CHATS_METHOD = defineMethod({
     const asking = botShareScopeOf(context)
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
+    // The owner's account names stay off a teammate's copy.
+    const claudeAccount = botShareScopeOf(context)
+      ? null
+      : botClaudeAccountLabel(bot, runtime.requireStore().getSettings())
     return {
       bot: bot.name,
+      ...(claudeAccount ? { claudeAccount } : {}),
       chats: await readBotChats(
         runtime,
         bot,

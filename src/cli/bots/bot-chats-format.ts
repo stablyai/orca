@@ -9,7 +9,9 @@ import { botAddressArgument } from '../../shared/bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
-export type BotChatsResult = { bot: string; chats: BotChatRow[] }
+/** `claudeAccount`: the bot's Claude account pin. A WSL chat keeps its distro's selection and a
+ *  kept agent can still run on its earlier account; absent follows the host selection. */
+export type BotChatsResult = { bot: string; claudeAccount?: string; chats: BotChatRow[] }
 
 function formatChat(chat: BotChatRow, address: string, now: number): string {
   const active = ago(chat.lastActivityAt, now)
@@ -43,11 +45,16 @@ export function formatBotChats(
   serverFlag?: string,
   now = Date.now()
 ): string {
+  // Quoted, so a label with a newline cannot pass for a chat row of its own.
+  const pin = result.claudeAccount
+    ? [`Bot's Claude account pin: ${JSON.stringify(result.claudeAccount)}`]
+    : []
   if (result.chats.length === 0) {
-    return `${result.bot} has no chat that takes mail.`
+    return [...pin, `${result.bot} has no chat that takes mail.`].join('\n\n')
   }
   const address = botAddressArgument(result.bot)
   return [
+    ...pin,
     ...result.chats.map((chat) => formatChat(chat, address, now)),
     [
       "Titles only help match your owner's words; if more than one chat fits, ask them which.",
