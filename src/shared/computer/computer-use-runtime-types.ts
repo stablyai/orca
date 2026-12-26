@@ -111,7 +111,7 @@ export type ComputerScrollPosition = {
 }
 
 export type ComputerActionMetadata = {
-  path: 'accessibility' | 'synthetic' | 'clipboard'
+  path: 'accessibility' | 'synthetic' | 'clipboard' | 'portal-libei'
   actionName?: string | null
   fallbackReason?: string | null
   targetWindowId?: number | null

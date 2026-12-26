@@ -206,6 +206,7 @@ function formatComputerFollowUpCommand(
 const UNVERIFIED_ACTION_REASONS: Record<ComputerActionMetadata['path'], string> = {
   accessibility: 'accessibility action unasserted',
   clipboard: 'clipboard paste',
+  'portal-libei': 'synthetic input',
   synthetic: 'synthetic input'
 }
 

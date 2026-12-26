@@ -7,12 +7,15 @@ session, and print one JSON response.
 """
 
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import ctypes
+import fcntl
 import json
 import math
+import mmap
 import os
 import re
+import select
 import shutil
 import signal
 import stat
@@ -373,12 +376,21 @@ def wait_window_focused(window):
 def refuse_wayland_input(what):
     # Why: XTest never reaches native Wayland windows (agent-desktop L13-14, L13-17), so it would report a false success.
     if wayland_session():
-        raise RuntimeError(f"unsupported capability: {what} on Wayland: native Wayland windows ignore synthetic input, "
-                           "so nothing was sent. Use click --element-index, set-value or type-text --element-index")
+        raise RuntimeError(
+            f"unsupported capability: {what} on Wayland requires org.freedesktop.portal.RemoteDesktop (v2+) "
+            "and libei (install xdg-desktop-portal and libei1), because native Wayland windows ignore XTest "
+            "synthetic input; nothing was sent. Use click --element-index, set-value or type-text "
+            "--element-index (or X11 where available)"
+        )
 
 
-def require_keyboard_focus(app, window, operation, verb):
-    refuse_wayland_input(verb)
+def wayland_portal_ready_for(required_devices):
+    return wayland_remote_desktop_ready(required_devices)
+
+
+def require_keyboard_focus(app, window, operation, verb, allow_wayland_portal=False):
+    if wayland_session() and not (allow_wayland_portal and wayland_portal_ready_for(REMOTE_DESKTOP_DEVICE_KEYBOARD)):
+        refuse_wayland_input(verb)
     if has_state(window, Atspi.StateType.ACTIVE):
         return
     if operation.get("restoreWindow"):
@@ -391,8 +403,10 @@ def require_keyboard_focus(app, window, operation, verb):
                        f"which work in the background. {RESTORE_HINT}")
 
 
-def require_pointer_route(operation, what, hint):
-    refuse_wayland_input(what)
+def require_pointer_route(operation, what, hint, allow_wayland_portal=False, required_devices=None):
+    devices = REMOTE_DESKTOP_DEVICE_POINTER if required_devices is None else required_devices
+    if wayland_session() and not (allow_wayland_portal and wayland_portal_ready_for(devices)):
+        refuse_wayland_input(what)
     if not operation.get("restoreWindow"):
         advice = " ".join(part for part in (hint, RESTORE_HINT) if part)
         raise RuntimeError(f"background_unavailable: {what} needs the real pointer, which would raise the target "
@@ -871,7 +885,82 @@ KWIN_QUERY_SECONDS = 2
 PORTAL_ANSWER_SECONDS = 10
 MAX_WAYLAND_PNG_BYTES = 64_000_000
 UNSUPPORTED_WAYLAND_SCREENSHOT = ("Wayland screenshots are supported on KDE Plasma, Hyprland and Sway; this desktop "
-                                  "does not tell apps where windows are. Use --no-screenshot or an X11 session")
+                                  "does not tell apps where windows are. Use --no-screenshot (or X11 where available)")
+REMOTE_DESKTOP_PATH = "/org/freedesktop/portal/desktop"
+REMOTE_DESKTOP_INTERFACE = "org.freedesktop.portal.RemoteDesktop"
+REMOTE_DESKTOP_DEVICE_KEYBOARD = 1
+REMOTE_DESKTOP_DEVICE_POINTER = 2
+REMOTE_DESKTOP_PERSIST_UNTIL_REVOKED = 2
+REMOTE_DESKTOP_CALLER_TIMEOUT_SECONDS = 30.0
+REMOTE_DESKTOP_MIN_EXECUTION_RESERVE_SECONDS = 8.0
+REMOTE_DESKTOP_ANSWER_SECONDS = 22
+MAX_REMOTE_DESKTOP_TOKEN_BYTES = 1024
+EI_CONNECT_TIMEOUT_SECONDS = 3.0
+EI_SYNC_TIMEOUT_SECONDS = 2.0
+EI_WHEEL_DISCRETE_STEP = 120
+EI_KEYMAP_TYPE_XKB = 1
+EI_DEVICE_CAP_POINTER = 1 << 0
+EI_DEVICE_CAP_POINTER_ABSOLUTE = 1 << 1
+EI_DEVICE_CAP_KEYBOARD = 1 << 2
+EI_DEVICE_CAP_SCROLL = 1 << 4
+EI_DEVICE_CAP_BUTTON = 1 << 5
+EI_EVENT_CONNECT = 1
+EI_EVENT_DISCONNECT = 2
+EI_EVENT_SEAT_ADDED = 3
+EI_EVENT_SEAT_REMOVED = 4
+EI_EVENT_DEVICE_ADDED = 5
+EI_EVENT_DEVICE_REMOVED = 6
+EI_EVENT_DEVICE_PAUSED = 7
+EI_EVENT_DEVICE_RESUMED = 8
+EI_EVENT_KEYBOARD_MODIFIERS = 9
+EI_EVENT_PONG = 90
+XKB_KEYMAP_FORMAT_TEXT_V1 = 1
+XKB_NAMED_KEYSYMS = {
+    "Escape": 0xFF1B, "BackSpace": 0xFF08, "Tab": 0xFF09, "Return": 0xFF0D, "space": 0x20,
+    "F1": 0xFFBE, "F2": 0xFFBF, "F3": 0xFFC0, "F4": 0xFFC1, "F5": 0xFFC2, "F6": 0xFFC3,
+    "F7": 0xFFC4, "F8": 0xFFC5, "F9": 0xFFC6, "F10": 0xFFC7, "F11": 0xFFC8, "F12": 0xFFC9,
+    "KP_Enter": 0xFF8D, "Home": 0xFF50, "Up": 0xFF52, "Page_Up": 0xFF55,
+    "Left": 0xFF51, "Right": 0xFF53, "End": 0xFF57, "Down": 0xFF54,
+    "Page_Down": 0xFF56, "Insert": 0xFF63, "Delete": 0xFFFF,
+}
+BTN_LEFT = 0x110
+BTN_RIGHT = 0x111
+BTN_MIDDLE = 0x112
+KEY_LEFTSHIFT = 42
+EVDEV_MODIFIERS = {
+    "ctrl": 29,     # KEY_LEFTCTRL
+    "shift": 42,    # KEY_LEFTSHIFT
+    "alt": 56,      # KEY_LEFTALT
+    "super": 125,   # KEY_LEFTMETA
+    "meta": 125,    # KEY_LEFTMETA
+}
+EVDEV_NAMED_KEYS = {
+    "Escape": 1, "BackSpace": 14, "Tab": 15, "Return": 28, "space": 57,
+    "F1": 59, "F2": 60, "F3": 61, "F4": 62, "F5": 63, "F6": 64,
+    "F7": 65, "F8": 66, "F9": 67, "F10": 68, "F11": 87, "F12": 88,
+    "KP_Enter": 96, "Home": 102, "Up": 103, "Page_Up": 104,
+    "Left": 105, "Right": 106, "End": 107, "Down": 108,
+    "Page_Down": 109, "Insert": 110, "Delete": 111,
+}
+EVDEV_UNSHIFTED_CHARS = {
+    "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9, "9": 10, "0": 11,
+    "-": 12, "=": 13, "\t": 15,
+    "q": 16, "w": 17, "e": 18, "r": 19, "t": 20, "y": 21, "u": 22, "i": 23, "o": 24, "p": 25,
+    "[": 26, "]": 27, "\n": 28, "\r": 28,
+    "a": 30, "s": 31, "d": 32, "f": 33, "g": 34, "h": 35, "j": 36, "k": 37, "l": 38,
+    ";": 39, "'": 40, "`": 41, "\\": 43,
+    "z": 44, "x": 45, "c": 46, "v": 47, "b": 48, "n": 49, "m": 50,
+    ",": 51, ".": 52, "/": 53, " ": 57,
+}
+EVDEV_SHIFTED_CHARS = {
+    "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
+    "_": "-", "+": "=", "{": "[", "}": "]", ":": ";", "\"": "'", "~": "`", "|": "\\",
+    "<": ",", ">": ".", "?": "/",
+}
+X11_KEYSYM_TO_CHAR = {value: key for key, value in {
+    "+": "plus", ",": "comma", ".": "period", "/": "slash", ";": "semicolon", "'": "apostrophe",
+    "[": "bracketleft", "]": "bracketright", "\\": "backslash", "-": "minus", "=": "equal", "`": "grave",
+}.items()}
 # One-shot KWin script: KWin is the only process on KDE Wayland that knows where windows are and what covers them.
 KWIN_LAYOUT_SCRIPT = """(function (target) {
     function rect(value) {
@@ -1542,12 +1631,14 @@ def list_windows_response(query):
 
 
 def handshake_response():
-    # Why: pointer-only verbs have no route on native Wayland, where synthetic input never lands.
+    # Why: pointer-only verbs have no route on native Wayland without an explicit RemoteDesktop + libei backend.
     is_wayland = wayland_session()
-    has_hotkey = shutil.which("xdotool") is not None and not is_wayland
+    has_ei_keyboard = is_wayland and attempt(lambda: wayland_remote_desktop_ready(REMOTE_DESKTOP_DEVICE_KEYBOARD), False)
+    has_ei_pointer = is_wayland and attempt(lambda: wayland_remote_desktop_ready(REMOTE_DESKTOP_DEVICE_POINTER), False)
+    has_hotkey = has_ei_keyboard if is_wayland else shutil.which("xdotool") is not None
     has_clipboard = any(shutil.which(command) for command in ("wl-copy", "xclip", "xsel"))
     has_screenshot = GdkPixbuf is not None and (
-        attempt(wayland_screenshot_ready, False) if wayland_session() else Gdk is not None
+        attempt(wayland_screenshot_ready, False) if is_wayland else Gdk is not None
     )
     return {
         "platform": "linux",
@@ -1566,7 +1657,7 @@ def handshake_response():
                 "hotkey": has_hotkey,
                 "pasteText": has_clipboard,
                 "scroll": True,
-                "drag": not is_wayland,
+                "drag": has_ei_pointer if is_wayland else True,
                 "setValue": True,
                 "performAction": True,
             },
@@ -2521,49 +2612,1020 @@ def insert_element_text(node, saved, value):
     return action
 
 
-def paste_text(value):
+def load_libei():
+    try:
+        lib = ctypes.CDLL("libei.so.1")
+    except OSError:
+        return None
+    pointer, size_t, u32, u64, i32, cbool, dbl = (
+        ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_uint64,
+        ctypes.c_int32, ctypes.c_bool, ctypes.c_double,
+    )
+    signatures = (
+        ("ei_new_sender", pointer, [pointer]),
+        ("ei_unref", None, [pointer]),
+        ("ei_configure_name", None, [pointer, ctypes.c_char_p]),
+        ("ei_setup_backend_fd", ctypes.c_int, [pointer, ctypes.c_int]),
+        ("ei_get_fd", ctypes.c_int, [pointer]),
+        ("ei_dispatch", None, [pointer]),
+        ("ei_get_event", pointer, [pointer]),
+        ("ei_event_get_type", ctypes.c_int, [pointer]),
+        ("ei_event_unref", None, [pointer]),
+        ("ei_event_get_seat", pointer, [pointer]),
+        ("ei_event_get_device", pointer, [pointer]),
+        ("ei_seat_has_capability", cbool, [pointer, ctypes.c_int]),
+        ("ei_device_has_capability", cbool, [pointer, ctypes.c_int]),
+        ("ei_device_ref", pointer, [pointer]),
+        ("ei_device_unref", None, [pointer]),
+        ("ei_device_start_emulating", None, [pointer, u32]),
+        ("ei_device_stop_emulating", None, [pointer]),
+        ("ei_device_frame", None, [pointer, u64]),
+        ("ei_device_pointer_motion_absolute", None, [pointer, dbl, dbl]),
+        ("ei_device_button_button", None, [pointer, u32, cbool]),
+        ("ei_device_scroll_discrete", None, [pointer, i32, i32]),
+        ("ei_device_keyboard_key", None, [pointer, u32, cbool]),
+        ("ei_device_get_region_at", pointer, [pointer, dbl, dbl]),
+        ("ei_now", u64, [pointer]),
+    )
+    for name, restype, argtypes in signatures:
+        fn = getattr(lib, name)
+        fn.restype = restype
+        fn.argtypes = argtypes
+    # Variadic sentinel call: callers pass explicit ctypes.c_int caps followed by ctypes.c_void_p(None).
+    lib.ei_seat_bind_capabilities.restype = None
+    lib.ei_seat_bind_capabilities.argtypes = [pointer]
+    ping_signatures = (
+        ("ei_new_ping", pointer, [pointer]),
+        ("ei_ping", None, [pointer]),
+        ("ei_ping_unref", None, [pointer]),
+        ("ei_event_pong_get_ping", pointer, [pointer]),
+    )
+    if all(hasattr(lib, name) for name, _, _ in ping_signatures):
+        for name, restype, argtypes in ping_signatures:
+            fn = getattr(lib, name)
+            fn.restype = restype
+            fn.argtypes = argtypes
+    keymap_signatures = (
+        ("ei_device_keyboard_get_keymap", pointer, [pointer]),
+        ("ei_keymap_get_type", ctypes.c_int, [pointer]),
+        ("ei_keymap_get_fd", ctypes.c_int, [pointer]),
+        ("ei_keymap_get_size", size_t, [pointer]),
+    )
+    if all(hasattr(lib, name) for name, _, _ in keymap_signatures):
+        for name, restype, argtypes in keymap_signatures:
+            fn = getattr(lib, name)
+            fn.restype = restype
+            fn.argtypes = argtypes
+    if hasattr(lib, "ei_event_keyboard_get_xkb_group"):
+        lib.ei_event_keyboard_get_xkb_group.restype = u32
+        lib.ei_event_keyboard_get_xkb_group.argtypes = [pointer]
+    if hasattr(lib, "ei_event_keyboard_get_xkb_mods_locked"):
+        lib.ei_event_keyboard_get_xkb_mods_locked.restype = u32
+        lib.ei_event_keyboard_get_xkb_mods_locked.argtypes = [pointer]
+    return lib
+
+
+def wayland_remote_desktop_info(bus=None):
+    """Read-only availability check; never creates a portal session or prompts the user."""
+    if Gio is None or GLib is None or load_libei() is None:
+        return 0, 0
+    if bus is None:
+        bus = attempt(session_bus)
+    if bus is None:
+        return 0, 0
+    activatable = attempt(lambda: bus_call(bus, *DBUS_DAEMON, "ListActivatableNames", None, "(as)").unpack()[0], [])
+    if bus_name_owner(bus, PORTAL_SERVICE) is None and PORTAL_SERVICE not in activatable:
+        return 0, 0
+    props = attempt(lambda: bus_call(
+        bus, PORTAL_SERVICE, REMOTE_DESKTOP_PATH,
+        "org.freedesktop.DBus.Properties", "GetAll",
+        GLib.Variant("(s)", (REMOTE_DESKTOP_INTERFACE,)), "(a{sv})",
+    ).unpack()[0])
+    if not isinstance(props, dict):
+        return 0, 0
+    available = props.get("AvailableDeviceTypes", 0)
+    version = props.get("version", 0)
+    if isinstance(available, bool) or isinstance(version, bool):
+        return 0, 0
+    return int(available or 0), int(version or 0)
+
+
+def wayland_remote_desktop_ready(required_devices=REMOTE_DESKTOP_DEVICE_KEYBOARD, bus=None):
+    available, version = wayland_remote_desktop_info(bus)
+    return version >= 2 and (available & required_devices) == required_devices
+
+
+def remote_desktop_token_path():
+    state_home = os.environ.get("XDG_STATE_HOME", "")
+    if not state_home or not os.path.isabs(state_home):
+        home = os.environ.get("HOME", "")
+        if not home or not os.path.isabs(home):
+            return None
+        state_home = os.path.join(home, ".local", "state")
+    return os.path.join(state_home, "orca", "computer-use", "remote-desktop.token")
+
+
+def load_remote_desktop_token(path=None):
+    target = remote_desktop_token_path() if path is None else path
+    if not target:
+        return None
+    try:
+        descriptor = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > MAX_REMOTE_DESKTOP_TOKEN_BYTES:
+                return None
+            token = handle.read(MAX_REMOTE_DESKTOP_TOKEN_BYTES + 1).strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not token or len(token) > 512 or any(ord(ch) < 32 or ord(ch) == 127 for ch in token):
+        return None
+    return token
+
+
+@contextmanager
+def remote_desktop_token_lock(parent):
+    lock_path = os.path.join(parent, ".remote-desktop.token.lock")
+    descriptor = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        attempt(lambda: fcntl.flock(descriptor, fcntl.LOCK_UN))
+        os.close(descriptor)
+
+
+def save_remote_desktop_token(token, path=None, expected_token=None):
+    target = remote_desktop_token_path() if path is None else path
+    if not target:
+        return
+    parent = os.path.dirname(target)
+    cleaned = None if token is None else str(token).strip()
+    if not cleaned or len(cleaned) > 512 or any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        if not os.path.isdir(parent):
+            return
+        with remote_desktop_token_lock(parent):
+            if expected_token is not None and load_remote_desktop_token(target) != expected_token:
+                return
+            attempt(lambda: os.unlink(target))
+        return
+    os.makedirs(parent, mode=0o700, exist_ok=True)
+    attempt(lambda: os.chmod(parent, 0o700))
+    with remote_desktop_token_lock(parent):
+        pending = os.path.join(parent, f".remote-desktop-{uuid.uuid4().hex}.tmp")
+        descriptor = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(cleaned)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(pending, target)
+        except Exception:
+            attempt(lambda: os.unlink(pending))
+            raise
+
+
+def close_remote_desktop_session(bus, session_handle):
+    if bus is not None and session_handle:
+        attempt(lambda: bus_call(bus, PORTAL_SERVICE, session_handle, "org.freedesktop.portal.Session", "Close"))
+
+
+def open_remote_desktop_eis_fd(required_devices, bus=None, token_path=None, answer_seconds=REMOTE_DESKTOP_ANSWER_SECONDS, deadline=None):
+    """Open a capture-free RemoteDesktop portal session and return (session_handle, eis_fd, granted_devices)."""
+    if Gio is None or GLib is None:
+        raise RuntimeError("unsupported capability: Wayland input requires PyGObject Gio/GLib")
+    bus = session_bus() if bus is None else bus
+    if bus is None:
+        raise RuntimeError("unsupported capability: cannot reach D-Bus session bus for RemoteDesktop portal")
+    if deadline is None:
+        deadline = time.monotonic() + answer_seconds
+
+    def remaining_seconds(cap=None, label="RemoteDesktop portal request"):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise RuntimeError(
+                f"permission_denied: the RemoteDesktop portal deadline expired before {label}; retry"
+            )
+        return left if cap is None else min(left, cap)
+
+    def call_timeout_ms(label):
+        return max(500, min(5000, int(remaining_seconds(label=label) * 1000)))
+
+    portal = bus_name_owner(bus, PORTAL_SERVICE)
+    if portal is None:
+        # Trigger portal activation through Properties.GetAll before subscribing to responses.
+        _, version = wayland_remote_desktop_info(bus)
+        portal = bus_name_owner(bus, PORTAL_SERVICE)
+    else:
+        _, version = wayland_remote_desktop_info(bus)
+    if portal is None or version < 2:
+        raise RuntimeError(
+            "unsupported capability: org.freedesktop.portal.RemoteDesktop (v2+) is unavailable on this desktop; "
+            "install xdg-desktop-portal and your desktop backend, or use AT-SPI actions"
+        )
+
+    answers = []
+    subscription = bus.signal_subscribe(
+        None, "org.freedesktop.portal.Request", "Response", None, None,
+        Gio.DBusSignalFlags.NONE,
+        lambda _c, sender, path, _i, _s, parameters: answers.append((sender, path, parameters.unpack())),
+    )
+
+    session_handle = None
+    pending_request = None
+    saved_token = load_remote_desktop_token(token_path)
+
+    def wait_request(call_fn, label, timeout_cap=None):
+        nonlocal pending_request
+        timeout_seconds = remaining_seconds(cap=timeout_cap, label=label)
+        handle = call_fn(call_timeout_ms(label))
+        pending_request = handle
+        mine = lambda: next((answer for sender, path, answer in answers if path == handle and sender == portal), None)
+        if not pump_until(mine, timeout_seconds):
+            attempt(lambda: bus_call(bus, PORTAL_SERVICE, handle, "org.freedesktop.portal.Request", "Close"))
+            pending_request = None
+            raise RuntimeError(
+                f"permission_denied: the RemoteDesktop portal did not answer during {label}; "
+                "if a permission prompt is open, approve it and retry"
+            )
+        pending_request = None
+        return mine()
+
+    try:
+        create_opts = {
+            "handle_token": GLib.Variant("s", "orca_" + uuid.uuid4().hex),
+            "session_handle_token": GLib.Variant("s", "orca_rd_" + uuid.uuid4().hex),
+        }
+        response, results = wait_request(
+            lambda timeout_ms: bus_call(
+                bus, PORTAL_SERVICE, REMOTE_DESKTOP_PATH, REMOTE_DESKTOP_INTERFACE,
+                "CreateSession", GLib.Variant("(a{sv})", (create_opts,)), "(o)", timeout_ms,
+            ).unpack()[0],
+            "CreateSession",
+            PORTAL_ANSWER_SECONDS,
+        )
+        if response != 0 or not isinstance(results.get("session_handle"), str):
+            raise RuntimeError("unsupported capability: RemoteDesktop CreateSession was declined or failed")
+        session_handle = results["session_handle"]
+
+        select_opts = {
+            "handle_token": GLib.Variant("s", "orca_" + uuid.uuid4().hex),
+            "types": GLib.Variant("u", required_devices),
+            "persist_mode": GLib.Variant("u", REMOTE_DESKTOP_PERSIST_UNTIL_REVOKED),
+        }
+        if saved_token:
+            select_opts["restore_token"] = GLib.Variant("s", saved_token)
+        response, _ = wait_request(
+            lambda timeout_ms: bus_call(
+                bus, PORTAL_SERVICE, REMOTE_DESKTOP_PATH, REMOTE_DESKTOP_INTERFACE,
+                "SelectDevices", GLib.Variant("(oa{sv})", (session_handle, select_opts)), "(o)", timeout_ms,
+            ).unpack()[0],
+            "SelectDevices",
+            PORTAL_ANSWER_SECONDS,
+        )
+        if response != 0:
+            if saved_token:
+                save_remote_desktop_token(None, token_path, expected_token=saved_token)
+            raise RuntimeError("unsupported capability: RemoteDesktop SelectDevices was declined or failed")
+
+        start_opts = {"handle_token": GLib.Variant("s", "orca_" + uuid.uuid4().hex)}
+        response, start_results = wait_request(
+            lambda timeout_ms: bus_call(
+                bus, PORTAL_SERVICE, REMOTE_DESKTOP_PATH, REMOTE_DESKTOP_INTERFACE,
+                "Start", GLib.Variant("(osa{sv})", (session_handle, "", start_opts)), "(o)", timeout_ms,
+            ).unpack()[0],
+            "Start",
+        )
+        if response != 0:
+            # Why: portals only re-prompt if a cached restore_token was rejected/revoked.
+            if saved_token:
+                save_remote_desktop_token(None, token_path, expected_token=saved_token)
+            raise RuntimeError(
+                "permission_denied: the desktop declined Wayland remote-desktop input access; "
+                "approve the prompt to allow synthetic input"
+            )
+        # Why: XDG portal restore_tokens are single-use; persist the newly issued token or clear the consumed one.
+        new_token = start_results.get("restore_token")
+        if new_token:
+            attempt(lambda: save_remote_desktop_token(new_token, token_path))
+        elif saved_token:
+            attempt(lambda: save_remote_desktop_token(None, token_path, expected_token=saved_token))
+        granted = int(start_results.get("devices", 0) or 0)
+        if (granted & required_devices) != required_devices:
+            raise RuntimeError("permission_denied: the desktop did not grant the requested Wayland input devices")
+
+        timeout_ms = call_timeout_ms("ConnectToEIS")
+        reply, fd_list = bus.call_with_unix_fd_list_sync(
+            PORTAL_SERVICE, REMOTE_DESKTOP_PATH, REMOTE_DESKTOP_INTERFACE,
+            "ConnectToEIS", GLib.Variant("(oa{sv})", (session_handle, {})),
+            GLib.VariantType.new("(h)"), Gio.DBusCallFlags.NONE, timeout_ms, None, None,
+        )
+        fd_index = reply.unpack()[0]
+        stolen = fd_list.steal_fds() if fd_list is not None else []
+        if not 0 <= fd_index < len(stolen):
+            for extra in stolen:
+                attempt(lambda fd=extra: os.close(fd))
+            raise RuntimeError("unsupported capability: RemoteDesktop ConnectToEIS returned no socket descriptor")
+        eis_fd = stolen[fd_index]
+        for idx, extra in enumerate(stolen):
+            if idx != fd_index:
+                attempt(lambda fd=extra: os.close(fd))
+        return session_handle, eis_fd, granted
+    except BaseException:
+        previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+        try:
+            if pending_request is not None:
+                request_to_close = pending_request
+                pending_request = None
+                attempt(lambda: bus_call(bus, PORTAL_SERVICE, request_to_close, "org.freedesktop.portal.Request", "Close"))
+            close_remote_desktop_session(bus, session_handle)
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+        raise
+    finally:
+        bus.signal_unsubscribe(subscription)
+
+
+def evdev_char_key(ch):
+    if ch in EVDEV_UNSHIFTED_CHARS:
+        return EVDEV_UNSHIFTED_CHARS[ch], False
+    if ch in EVDEV_SHIFTED_CHARS:
+        return EVDEV_UNSHIFTED_CHARS[EVDEV_SHIFTED_CHARS[ch]], True
+    if "A" <= ch <= "Z":
+        return EVDEV_UNSHIFTED_CHARS[ch.lower()], True
+    return None
+
+
+def evdev_hotkey_sequence(raw):
+    key_spec, _, key_part = parse_hotkey_spec(raw)
+    parts = key_spec.split("+")
+    modifiers = [EVDEV_MODIFIERS[part] for part in parts[:-1]]
+    formatted = parts[-1]
+    if formatted in EVDEV_NAMED_KEYS:
+        key_code, needs_shift = EVDEV_NAMED_KEYS[formatted], False
+    else:
+        char = X11_KEYSYM_TO_CHAR.get(key_part, formatted if len(formatted) == 1 else key_part)
+        if len(char) != 1:
+            raise RuntimeError(f"unsupported capability: key '{raw}' has no Wayland evdev mapping")
+        mapped = evdev_char_key(char)
+        if mapped is None:
+            raise RuntimeError(f"unsupported capability: key '{raw}' has no Wayland evdev mapping")
+        key_code, needs_shift = mapped
+    if needs_shift and KEY_LEFTSHIFT not in modifiers:
+        modifiers.append(KEY_LEFTSHIFT)
+    return modifiers, key_code
+
+
+def evdev_char_expected_keysym(ch):
+    if ch == "\t":
+        return 0xFF09
+    if ch in ("\n", "\r"):
+        return 0xFF0D
+    return ord(ch)
+
+
+def evdev_hotkey_layout_checks(raw):
+    key_spec, _, key_part = parse_hotkey_spec(raw)
+    formatted = key_spec.split("+")[-1]
+    _, key_code = evdev_hotkey_sequence(raw)
+    if formatted in EVDEV_NAMED_KEYS:
+        keysym = XKB_NAMED_KEYSYMS.get(formatted)
+        return [(formatted, key_code, False, keysym)] if keysym is not None else []
+    char = X11_KEYSYM_TO_CHAR.get(key_part, formatted if len(formatted) == 1 else key_part)
+    _, needs_shift = evdev_char_key(char)
+    return [(char, key_code, needs_shift, evdev_char_expected_keysym(char))]
+
+
+def validate_ei_type_text(value):
+    text = str(value)
+    if len(text) > 600:
+        raise RuntimeError("unsupported capability: synthetic text is limited to 600 characters; split the text or use paste_text")
+    return evdev_ascii_events(text)
+
+
+def evdev_ascii_events(text):
+    events = []
+    for ch in text:
+        mapped = evdev_char_key(ch)
+        if mapped is None:
+            raise RuntimeError(
+                "unsupported capability: Wayland libei typing supports printable ASCII and Enter/Tab; "
+                "use paste_text for Unicode text"
+            )
+        events.append(mapped)
+    return events
+
+
+def load_xkbcommon():
+    try:
+        lib = ctypes.CDLL("libxkbcommon.so.0")
+    except OSError:
+        return None
+    pointer, u32, size_t = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_size_t
+    signatures = (
+        ("xkb_context_new", pointer, [ctypes.c_int]),
+        ("xkb_context_unref", None, [pointer]),
+        ("xkb_keymap_new_from_buffer", pointer, [pointer, ctypes.c_char_p, size_t, ctypes.c_int, ctypes.c_int]),
+        ("xkb_keymap_unref", None, [pointer]),
+        ("xkb_keymap_num_layouts", u32, [pointer]),
+        ("xkb_keymap_key_get_syms_by_level", ctypes.c_int, [pointer, u32, u32, u32, ctypes.POINTER(ctypes.POINTER(u32))]),
+    )
+    try:
+        for name, restype, argtypes in signatures:
+            fn = getattr(lib, name)
+            fn.restype = restype
+            fn.argtypes = argtypes
+    except AttributeError:
+        return None
+    if hasattr(lib, "xkb_keymap_mod_get_index"):
+        lib.xkb_keymap_mod_get_index.restype = u32
+        lib.xkb_keymap_mod_get_index.argtypes = [pointer, ctypes.c_char_p]
+    return lib
+
+
+def verify_us_xkb_keymap(keymap_bytes, group, expected_checks, mods_locked=None, check_caps_lock=False,
+                         redirect_hint="use paste_text instead"):
+    xkb = load_xkbcommon()
+    if xkb is None:
+        raise RuntimeError(
+            f"unsupported capability: libxkbcommon.so.0 is unavailable to verify the active Wayland keyboard layout; {redirect_hint}"
+        )
+    raw = keymap_bytes.rstrip(b"\x00")
+    if not raw:
+        raise RuntimeError(
+            f"unsupported capability: Wayland compositor provided an empty XKB keymap; {redirect_hint}"
+        )
+    ctx = xkb.xkb_context_new(0)
+    if not ctx:
+        raise RuntimeError(
+            f"unsupported capability: failed to initialize libxkbcommon context to verify keyboard layout; {redirect_hint}"
+        )
+    keymap = None
+    try:
+        keymap = xkb.xkb_keymap_new_from_buffer(ctx, raw, len(raw), XKB_KEYMAP_FORMAT_TEXT_V1, 0)
+        if not keymap:
+            raise RuntimeError(
+                f"unsupported capability: failed to parse Wayland compositor XKB keymap; {redirect_hint}"
+            )
+        num_layouts = int(xkb.xkb_keymap_num_layouts(keymap))
+        if num_layouts <= 0:
+            raise RuntimeError(
+                f"unsupported capability: Wayland XKB keymap exposes no layouts; {redirect_hint}"
+            )
+        if num_layouts == 1:
+            active_group = 0
+        elif group is not None and 0 <= int(group) < num_layouts:
+            active_group = int(group)
+        else:
+            raise RuntimeError(
+                f"unsupported capability: cannot determine the active Wayland keyboard layout across {num_layouts} layouts; {redirect_hint}"
+            )
+        if check_caps_lock and mods_locked is not None and hasattr(xkb, "xkb_keymap_mod_get_index"):
+            caps_idx = int(xkb.xkb_keymap_mod_get_index(keymap, b"Lock"))
+            if caps_idx != 0xFFFFFFFF and (int(mods_locked) & (1 << caps_idx)) != 0:
+                raise RuntimeError(
+                    f"unsupported capability: Caps Lock is active on the Wayland keyboard; turn off Caps Lock or {redirect_hint}"
+                )
+        for label, evdev_code, needs_shift, expected_keysym in expected_checks:
+            level = 1 if needs_shift else 0
+            syms_ptr = ctypes.POINTER(ctypes.c_uint32)()
+            # XKB keycodes are Linux evdev keycodes offset by 8.
+            count = xkb.xkb_keymap_key_get_syms_by_level(
+                keymap, int(evdev_code) + 8, active_group, level, ctypes.byref(syms_ptr)
+            )
+            if count != 1 or int(syms_ptr[0]) != int(expected_keysym):
+                raise RuntimeError(
+                    f"unsupported capability: active Wayland keyboard layout does not match US layout for {label!r}; {redirect_hint}"
+                )
+        return active_group, num_layouts
+    finally:
+        if keymap:
+            xkb.xkb_keymap_unref(keymap)
+        xkb.xkb_context_unref(ctx)
+
+
+class LibeiSender:
+    """Short-lived libei sender client over an EIS socket fd."""
+
+    def __init__(self, eis_fd, wanted_caps, lib=None):
+        self._lib = load_libei() if lib is None else lib
+        if self._lib is None:
+            attempt(lambda: os.close(eis_fd))
+            raise RuntimeError("unsupported capability: libei.so.1 is unavailable; install libei1")
+        self._wanted_caps = tuple(wanted_caps)
+        self._ei = self._lib.ei_new_sender(None)
+        if not self._ei:
+            attempt(lambda: os.close(eis_fd))
+            raise RuntimeError("unsupported capability: failed to create libei sender context")
+        self._lib.ei_configure_name(self._ei, b"orca-computer-use")
+        # Why no os.close(eis_fd) on error: ei_setup_backend_fd takes fd ownership and ei_unref closes it.
+        rc = self._lib.ei_setup_backend_fd(self._ei, int(eis_fd))
+        if rc != 0:
+            self._lib.ei_unref(self._ei)
+            self._ei = None
+            raise RuntimeError(f"unsupported capability: libei failed to attach EIS socket (errno={-rc})")
+        self._fd = self._lib.ei_get_fd(self._ei)
+        self._devices = []
+        self._resumed = set()
+        self._started = set()
+        self._seq = 1
+        self._disconnected = False
+        self._pongs = set()
+        self._xkb_group = {}
+        self._xkb_mods_locked = {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _exc_type, _exc, _tb):
+        self.close()
+
+    def _has_ping_api(self):
+        return all(
+            hasattr(self._lib, name)
+            for name in ("ei_new_ping", "ei_ping", "ei_ping_unref", "ei_event_pong_get_ping")
+        )
+
+    def _handle_events(self):
+        while True:
+            event = self._lib.ei_get_event(self._ei)
+            if not event:
+                return
+            try:
+                etype = self._lib.ei_event_get_type(event)
+                if etype == EI_EVENT_DISCONNECT:
+                    self._disconnected = True
+                elif etype == EI_EVENT_SEAT_ADDED:
+                    seat = self._lib.ei_event_get_seat(event)
+                    caps = [cap for cap in self._wanted_caps if self._lib.ei_seat_has_capability(seat, cap)]
+                    if caps:
+                        self._lib.ei_seat_bind_capabilities(
+                            seat, *(ctypes.c_int(cap) for cap in caps), ctypes.c_void_p(None)
+                        )
+                elif etype == EI_EVENT_DEVICE_ADDED:
+                    dev = self._lib.ei_event_get_device(event)
+                    if dev:
+                        self._lib.ei_device_ref(dev)
+                        self._devices.append(dev)
+                elif etype == EI_EVENT_DEVICE_RESUMED:
+                    dev = self._lib.ei_event_get_device(event)
+                    if dev:
+                        self._resumed.add(dev)
+                elif etype == EI_EVENT_DEVICE_PAUSED:
+                    dev = self._lib.ei_event_get_device(event)
+                    self._resumed.discard(dev)
+                elif etype == EI_EVENT_DEVICE_REMOVED:
+                    dev = self._lib.ei_event_get_device(event)
+                    self._resumed.discard(dev)
+                    self._started.discard(dev)
+                    self._xkb_group.pop(dev, None)
+                    self._xkb_mods_locked.pop(dev, None)
+                    if dev in self._devices:
+                        self._devices.remove(dev)
+                        self._lib.ei_device_unref(dev)
+                elif etype == EI_EVENT_KEYBOARD_MODIFIERS:
+                    dev = self._lib.ei_event_get_device(event)
+                    if dev:
+                        if hasattr(self._lib, "ei_event_keyboard_get_xkb_group"):
+                            self._xkb_group[dev] = int(self._lib.ei_event_keyboard_get_xkb_group(event))
+                        if hasattr(self._lib, "ei_event_keyboard_get_xkb_mods_locked"):
+                            self._xkb_mods_locked[dev] = int(self._lib.ei_event_keyboard_get_xkb_mods_locked(event))
+                elif etype == EI_EVENT_PONG:
+                    if hasattr(self._lib, "ei_event_pong_get_ping"):
+                        ping = self._lib.ei_event_pong_get_ping(event)
+                        if ping:
+                            self._pongs.add(ping)
+            finally:
+                self._lib.ei_event_unref(event)
+
+    def _drain_events(self):
+        self._lib.ei_dispatch(self._ei)
+        self._handle_events()
+        if self._disconnected:
+            raise RuntimeError("Wayland input connection closed by the compositor")
+
+    def _pump(self, condition, timeout):
+        deadline = time.monotonic() + timeout
+        while True:
+            self._lib.ei_dispatch(self._ei)
+            self._handle_events()
+            if condition():
+                return True
+            if self._disconnected:
+                raise RuntimeError("Wayland input connection closed by the compositor")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            select.select([self._fd], [], [], min(remaining, 0.05))
+
+    def _find_device(self, cap, point=None, prefer_caps=(), refresh=True):
+        if refresh:
+            self._drain_events()
+        candidates = [
+            dev for dev in self._devices
+            if dev in self._resumed and self._lib.ei_device_has_capability(dev, cap)
+            and (point is None or bool(self._lib.ei_device_get_region_at(dev, float(point[0]), float(point[1]))))
+        ]
+        if not candidates:
+            return None
+        candidates.sort(key=lambda dev: sum(1 for extra in prefer_caps if self._lib.ei_device_has_capability(dev, extra)), reverse=True)
+        return candidates[0]
+
+    def wait_ready(self, require_caps, timeout=EI_CONNECT_TIMEOUT_SECONDS):
+        ready = self._pump(lambda: all(self._find_device(cap, refresh=False) is not None for cap in require_caps), timeout)
+        if not ready:
+            raise RuntimeError("unsupported capability: Wayland compositor did not provide the requested libei input device")
+
+    def active_xkb_group(self, dev):
+        self._drain_events()
+        return self._xkb_group.get(dev)
+
+    def ensure_us_layout(self, expected_checks, check_caps_lock=False, redirect_hint="use paste_text instead"):
+        dev = self._find_device(EI_DEVICE_CAP_KEYBOARD)
+        if dev is None:
+            raise RuntimeError("unsupported capability: no resumed libei keyboard device available")
+        if not all(
+            hasattr(self._lib, name)
+            for name in ("ei_device_keyboard_get_keymap", "ei_keymap_get_type", "ei_keymap_get_fd", "ei_keymap_get_size")
+        ):
+            raise RuntimeError(
+                f"unsupported capability: libei keymap APIs are unavailable to verify the active Wayland keyboard layout; {redirect_hint}"
+            )
+        if (dev not in self._xkb_group or (check_caps_lock and dev not in self._xkb_mods_locked)) and self._has_ping_api():
+            attempt(self.sync)
+            self._drain_events()
+        keymap = self._lib.ei_device_keyboard_get_keymap(dev)
+        if not keymap or int(self._lib.ei_keymap_get_type(keymap)) != EI_KEYMAP_TYPE_XKB:
+            raise RuntimeError(
+                f"unsupported capability: Wayland compositor did not advertise an XKB keymap to verify US layout; {redirect_hint}"
+            )
+        size = int(self._lib.ei_keymap_get_size(keymap))
+        fd = int(self._lib.ei_keymap_get_fd(keymap))
+        if size <= 0 or fd < 0:
+            raise RuntimeError(
+                f"unsupported capability: Wayland compositor advertised an invalid XKB keymap; {redirect_hint}"
+            )
+        with mmap.mmap(fd, size, access=mmap.ACCESS_READ) as mapping:
+            keymap_bytes = mapping[:]
+        active_group, num_layouts = verify_us_xkb_keymap(
+            keymap_bytes,
+            self._xkb_group.get(dev),
+            expected_checks,
+            mods_locked=self._xkb_mods_locked.get(dev),
+            check_caps_lock=check_caps_lock,
+            redirect_hint=redirect_hint,
+        )
+        return dev, active_group, num_layouts
+
+    def _ensure_emulating(self, dev):
+        if dev not in self._started:
+            self._lib.ei_device_start_emulating(dev, self._seq)
+            self._seq += 1
+            self._started.add(dev)
+
+    def _frame(self, dev):
+        self._lib.ei_device_frame(dev, self._lib.ei_now(self._ei))
+        self._lib.ei_dispatch(self._ei)
+
+    def sync(self, timeout=EI_SYNC_TIMEOUT_SECONDS):
+        if not self._ei or self._disconnected or not self._has_ping_api():
+            return
+        ping = self._lib.ei_new_ping(self._ei)
+        if not ping:
+            return
+        try:
+            self._lib.ei_ping(ping)
+            self._lib.ei_dispatch(self._ei)
+            self._pump(lambda: ping in self._pongs, timeout)
+        finally:
+            self._pongs.discard(ping)
+            self._lib.ei_ping_unref(ping)
+
+    def send_key(self, keycode, is_press):
+        dev = self._find_device(EI_DEVICE_CAP_KEYBOARD)
+        if dev is None:
+            raise RuntimeError("unsupported capability: no resumed libei keyboard device available")
+        self._ensure_emulating(dev)
+        self._lib.ei_device_keyboard_key(dev, int(keycode), bool(is_press))
+        self._frame(dev)
+
+    def send_pointer_abs(self, x, y):
+        dev = self._find_device(EI_DEVICE_CAP_POINTER_ABSOLUTE, point=(x, y), prefer_caps=(EI_DEVICE_CAP_BUTTON, EI_DEVICE_CAP_SCROLL))
+        if dev is None:
+            raise RuntimeError(
+                f"unsupported capability: point ({round(x)}, {round(y)}) lies outside all advertised libei pointer regions; nothing was sent"
+            )
+        self._ensure_emulating(dev)
+        self._lib.ei_device_pointer_motion_absolute(dev, float(x), float(y))
+        self._frame(dev)
+        return dev
+
+    def send_button(self, button_code, is_press, preferred=None):
+        self._drain_events()
+        dev = preferred if preferred is not None and preferred in self._resumed and self._lib.ei_device_has_capability(preferred, EI_DEVICE_CAP_BUTTON) else self._find_device(EI_DEVICE_CAP_BUTTON, refresh=False)
+        if dev is None:
+            raise RuntimeError("unsupported capability: no resumed libei pointer button device available")
+        self._ensure_emulating(dev)
+        self._lib.ei_device_button_button(dev, int(button_code), bool(is_press))
+        self._frame(dev)
+
+    def send_scroll_discrete(self, dx, dy, preferred=None):
+        self._drain_events()
+        dev = preferred if preferred is not None and preferred in self._resumed and self._lib.ei_device_has_capability(preferred, EI_DEVICE_CAP_SCROLL) else self._find_device(EI_DEVICE_CAP_SCROLL, refresh=False)
+        if dev is None:
+            raise RuntimeError("unsupported capability: no resumed libei scroll device available")
+        self._ensure_emulating(dev)
+        self._lib.ei_device_scroll_discrete(dev, int(dx), int(dy))
+        self._frame(dev)
+
+    def close(self):
+        if not self._ei:
+            return
+        try:
+            for dev in list(self._started):
+                if dev in self._resumed:
+                    attempt(lambda d=dev: self._lib.ei_device_stop_emulating(d))
+            self._started.clear()
+            attempt(self.sync)
+        finally:
+            for dev in self._devices:
+                self._lib.ei_device_unref(dev)
+            self._devices.clear()
+            self._resumed.clear()
+            self._xkb_group.clear()
+            self._xkb_mods_locked.clear()
+            self._lib.ei_unref(self._ei)
+            self._ei = None
+
+
+@contextmanager
+def wayland_remote_desktop_sender(required_devices, require_caps=None, deadline=None):
+    if require_caps is None:
+        caps = []
+        if required_devices & REMOTE_DESKTOP_DEVICE_KEYBOARD:
+            caps.append(EI_DEVICE_CAP_KEYBOARD)
+        if required_devices & REMOTE_DESKTOP_DEVICE_POINTER:
+            caps.extend((EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_BUTTON))
+    else:
+        caps = list(require_caps)
+    bus = session_bus()
+    session_handle, eis_fd, _ = open_remote_desktop_eis_fd(required_devices, bus=bus, deadline=deadline)
+    try:
+        with LibeiSender(eis_fd, caps) as sender:
+            sender.wait_ready(caps)
+            yield sender
+    finally:
+        close_remote_desktop_session(bus, session_handle)
+
+
+def ei_hotkey(sender, raw, redirect_hint="use paste_text for text entry on non-US layouts", window=None, before_key=None):
+    modifiers, key_code = evdev_hotkey_sequence(raw)
+    sender.ensure_us_layout(evdev_hotkey_layout_checks(raw), redirect_hint=redirect_hint)
+    if before_key is not None:
+        before_key()
+    if window is not None and not has_state(window, Atspi.StateType.ACTIVE):
+        raise RuntimeError("window_not_focused: the target window lost focus before the key was sent; nothing was sent")
+    pressed = []
+    try:
+        for mod in modifiers:
+            sender.send_key(mod, True)
+            pressed.append(mod)
+        sender.send_key(key_code, True)
+        pressed.append(key_code)
+        time.sleep(0.02)
+    finally:
+        for code in reversed(pressed):
+            attempt(lambda c=code: sender.send_key(c, False))
+
+
+def ei_press_key(sender, raw, window=None):
+    ei_hotkey(sender, raw, window=window)
+
+
+def ei_type_text(sender, value, window=None):
+    text = str(value)
+    events = validate_ei_type_text(text)
+    checks = list(dict.fromkeys(
+        (ch, keycode, needs_shift, evdev_char_expected_keysym(ch))
+        for ch, (keycode, needs_shift) in zip(text, events)
+    ))
+    dev, verified_group, num_layouts = sender.ensure_us_layout(checks, check_caps_lock=True)
+    if window is not None and not has_state(window, Atspi.StateType.ACTIVE):
+        raise RuntimeError("text_input_incomplete: the target window lost focus before the first character; nothing was typed")
+    for idx, (keycode, needs_shift) in enumerate(events):
+        if idx and idx % TYPE_CHUNK_CHARACTERS == 0:
+            if window is not None and not has_state(window, Atspi.StateType.ACTIVE):
+                raise RuntimeError(f"text_input_incomplete: the target window lost focus after {idx} of {len(text)} characters; the rest was not typed; inspect state before retrying")
+            if num_layouts > 1 and sender.active_xkb_group(dev) != verified_group:
+                raise RuntimeError(f"text_input_incomplete: the active Wayland keyboard layout changed after {idx} of {len(text)} characters; the rest was not typed; inspect state before retrying")
+        pressed = []
+        try:
+            if needs_shift:
+                sender.send_key(KEY_LEFTSHIFT, True)
+                pressed.append(KEY_LEFTSHIFT)
+            sender.send_key(keycode, True)
+            pressed.append(keycode)
+        finally:
+            for code in reversed(pressed):
+                attempt(lambda c=code: sender.send_key(c, False))
+        time.sleep(0.008)
+
+
+def ei_click_at(sender, x, y, button, count, modifiers=None):
+    button_name = (button or "left").lower()
+    buttons = {"left": BTN_LEFT, "right": BTN_RIGHT, "middle": BTN_MIDDLE}
+    if button_name not in buttons:
+        raise RuntimeError(f"unsupported mouse button: {button_name}")
+    parsed_count = require_positive_integer(1 if count is None else count, "click_count")
+    modifier_codes = [EVDEV_MODIFIERS[name] for name in click_modifier_keys(modifiers)]
+    button_code = buttons[button_name]
+    pressed_mods = []
+    try:
+        dev = sender.send_pointer_abs(x, y)
+        for mod in modifier_codes:
+            sender.send_key(mod, True)
+            pressed_mods.append(mod)
+        for _ in range(parsed_count):
+            sender.send_button(button_code, True, preferred=dev)
+            try:
+                time.sleep(0.03)
+            finally:
+                sender.send_button(button_code, False, preferred=dev)
+    finally:
+        for mod in reversed(pressed_mods):
+            attempt(lambda c=mod: sender.send_key(c, False))
+
+
+def ei_scroll_at(sender, x, y, direction, pages):
+    if direction is None or str(direction).strip() == "":
+        raise RuntimeError("direction is required")
+    direction_name = str(direction).lower()
+    wheel_vectors = {
+        "up": (0, -EI_WHEEL_DISCRETE_STEP),
+        "down": (0, EI_WHEEL_DISCRETE_STEP),
+        "left": (-EI_WHEEL_DISCRETE_STEP, 0),
+        "right": (EI_WHEEL_DISCRETE_STEP, 0),
+    }
+    if direction_name not in wheel_vectors:
+        raise RuntimeError(f"unsupported scroll direction: {direction_name}")
+    dx, dy = wheel_vectors[direction_name]
+    page_count = max(1, math.ceil(require_positive_number(1 if pages is None else pages, "pages")))
+    dev = sender.send_pointer_abs(x, y)
+    for _ in range(page_count):
+        sender.send_scroll_discrete(dx, dy, preferred=dev)
+
+
+def ei_drag_between(sender, start, end):
+    press_dev = sender.send_pointer_abs(start[0], start[1])
+    sender.send_button(BTN_LEFT, True, preferred=press_dev)
+    try:
+        for step in range(1, 13):
+            x = start[0] + (end[0] - start[0]) * step / 12
+            y = start[1] + (end[1] - start[1]) * step / 12
+            sender.send_pointer_abs(x, y)
+            time.sleep(0.02)
+    finally:
+        attempt(lambda: sender.send_button(BTN_LEFT, False, preferred=press_dev))
+
+
+def x11_shell_window_rect(xdotool, window_id):
+    try:
+        result = subprocess.run([xdotool, "getwindowgeometry", "--shell", str(window_id)],
+                                check=False, capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    values = {}
+    for line in result.stdout.splitlines():
+        if "=" in line:
+            key, raw = line.split("=", 1)
+            if re.fullmatch(r"-?\d+", raw.strip()):
+                values[key.strip()] = int(raw.strip())
+    if not all(key in values for key in ("X", "Y", "WIDTH", "HEIGHT")):
+        return None
+    if values["WIDTH"] <= 0 or values["HEIGHT"] <= 0:
+        return None
+    return Rect(float(values["X"]), float(values["Y"]), float(values["WIDTH"]), float(values["HEIGHT"]))
+
+
+def wayland_verified_window_rect(app, window, placed):
+    """Verify the window's desktop rectangle before sending absolute Wayland pointer events."""
+    bounds = placed.screen(window)
+    compositor = wayland_compositor()
+    if compositor is not None:
+        rect, _ = wayland_window_rect(compositor, app, window)
+        if rect is not None and (bounds is None or same_size(rect, bounds)):
+            return rect
+        raise RuntimeError(
+            "unsupported capability: could not verify target window position on Wayland compositor; nothing was sent"
+        )
+    xdotool = shutil.which("xdotool")
+    pid = pid_of(app)
+    if xdotool and pid:
+        try:
+            search = subprocess.run([xdotool, "search", "--onlyvisible", "--pid", str(pid)],
+                                    check=False, capture_output=True, text=True, timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            search = None
+        if search is not None and search.returncode == 0:
+            ids = [value for value in search.stdout.split() if value.isdigit() and int(value) > 0]
+            matches = []
+            for wid in ids:
+                rect = x11_shell_window_rect(xdotool, wid)
+                if rect is not None and (bounds is None or same_size(rect, bounds)):
+                    matches.append((wid, rect))
+            if len(matches) > 1:
+                title = name_of(window)
+                matches = [item for item in matches if x11_window_name(xdotool, item[0]) == title]
+            if len(matches) == 1:
+                return matches[0][1]
+    raise RuntimeError(
+        "unsupported capability: cannot verify where this native Wayland window sits on screen, "
+        "so absolute pointer input would miss; nothing was sent. Use click --element-index, hotkey, or paste-text"
+    )
+
+
+def wayland_pointer_point(app, window, placed, saved_element=None, x=None, y=None, node=None):
+    window_rect = wayland_verified_window_rect(app, window, placed)
+    if node is not None:
+        frame = placed.frame(node)
+        if frame is not None:
+            px, py = window_rect.x + frame.x + frame.width / 2, window_rect.y + frame.y + frame.height / 2
+        else:
+            raise RuntimeError("stale element frame; run get-app-state again and use a fresh element index")
+    elif saved_element is not None:
+        raise RuntimeError("stale element frame; run get-app-state again and use a fresh element index")
+    elif x is not None and y is not None:
+        px, py = window_rect.x + float(x), window_rect.y + float(y)
+    else:
+        raise RuntimeError("coordinate action requires a visible window and coordinates")
+    if (not window_rect.x <= px < window_rect.x + window_rect.width
+            or not window_rect.y <= py < window_rect.y + window_rect.height):
+        raise RuntimeError("coordinate action target lies outside the target window, so the pointer would land on "
+                           "another window; nothing was sent. Run get-app-state again and target a point inside it")
+    return px, py
+
+
+def paste_text(value, send_hotkey=None, abort_on_mismatch=False):
     text = str(value)
     previous = read_clipboard()
+    wrote = False
+    written = None
     try:
         write_clipboard(text)
-        hotkey("ctrl+v")
-        # Why: X11 paste consumers may read the selection after the key event
+        wrote = True
+        observed = read_clipboard()
+        if observed == text:
+            written = observed
+        elif abort_on_mismatch:
+            raise RuntimeError(
+                "clipboard_changed: the clipboard no longer holds the requested text, so paste was aborted; retry"
+            )
+        (hotkey if send_hotkey is None else send_hotkey)("ctrl+v")
+        # Why: X11/Wayland paste consumers may read the selection after the key event
         # returns, so keep the pasted text as the owner briefly before restore.
         time.sleep(CLIPBOARD_PASTE_SETTLE_SECONDS)
     finally:
-        if previous is not None:
-            write_clipboard(previous)
-        else:
-            # Why: if the clipboard had no readable prior value, do not leave
-            # the agent-provided paste text in the user's system clipboard.
-            write_clipboard("")
+        if wrote and written is not None and attempt(read_clipboard) == written:
+            if previous is not None:
+                attempt(lambda: write_clipboard(previous))
+            else:
+                # Why: if the clipboard had no readable prior value, do not leave
+                # the agent-provided paste text in the user's system clipboard.
+                attempt(lambda: write_clipboard(""))
 
 
 def read_clipboard():
-    for command in (["wl-paste"], ["xclip", "-selection", "clipboard", "-o"], ["xsel", "--clipboard", "--output"]):
+    for command in (["wl-paste", "--no-newline"], ["xclip", "-selection", "clipboard", "-o"], ["xsel", "--clipboard", "--output"]):
         if shutil.which(command[0]):
             try:
                 result = subprocess.run(
                     command,
                     check=False,
                     capture_output=True,
-                    text=True,
                     timeout=CLIPBOARD_COMMAND_TIMEOUT_SECONDS,
                 )
             except subprocess.TimeoutExpired:
                 continue
             if result.returncode == 0:
-                return result.stdout
+                try:
+                    return result.stdout.decode("utf-8")
+                except UnicodeDecodeError:
+                    return None
     return None
 
 
 def write_clipboard(value):
+    payload = value.encode("utf-8")
     if shutil.which("wl-copy"):
         subprocess.run(
             ["wl-copy"],
-            input=value,
+            input=payload,
             check=True,
-            text=True,
             timeout=CLIPBOARD_COMMAND_TIMEOUT_SECONDS,
         )
         return
@@ -2575,10 +3637,9 @@ def write_clipboard(value):
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            text=True,
         )
         if process.stdin is not None:
-            process.stdin.write(value)
+            process.stdin.write(payload)
             process.stdin.close()
         time.sleep(CLIPBOARD_OWNER_SETTLE_SECONDS)
         if process.poll() not in (None, 0):
@@ -2597,7 +3658,16 @@ def set_value(node, value):
     return False
 
 
+def require_post_consent_focus(window, verb):
+    if not has_state(window, Atspi.StateType.ACTIVE):
+        raise RuntimeError(
+            f"window_not_focused: the target window lost focus while waiting for Wayland input permission; "
+            f"{verb} was not sent"
+        )
+
+
 def run_operation(operation):
+    operation_started = time.monotonic()
     _x11_windows_by_pid.clear()
     tool = operation.get("tool")
     screenshot_request = None if operation.get("noScreenshot") else screenshot_request_of(operation)
@@ -2627,12 +3697,33 @@ def run_operation(operation):
     node = find_element(app, saved)
     action = None
 
-    def pointer_input(what, hint, points, send):
-        points(Placement(app, window))  # Why first: a stale or off-window target is not a reason to ask for a raise.
-        require_pointer_route(operation, what, hint)
+    use_wayland_portal = wayland_session()
+
+    def portal_deadline(execution_reserve=REMOTE_DESKTOP_MIN_EXECUTION_RESERVE_SECONDS):
+        return operation_started + max(0.0, REMOTE_DESKTOP_CALLER_TIMEOUT_SECONDS - execution_reserve)
+
+    def pointer_input(what, hint, points, send, ei_send=None, need_keyboard=False, ei_caps=None, validate=None):
+        resolver = wayland_pointer_point if use_wayland_portal else (lambda _app, _win, placed, *args: window_point(placed, *args))
+        points(Placement(app, window), resolver)  # Why first: a stale or off-window target is not a reason to ask for a raise or portal prompt.
+        if validate is not None:
+            validate()
+        devices = REMOTE_DESKTOP_DEVICE_POINTER | (REMOTE_DESKTOP_DEVICE_KEYBOARD if need_keyboard else 0)
+        require_pointer_route(operation, what, hint, allow_wayland_portal=True, required_devices=devices)
         restore_pointer_window(app, window)
+        if use_wayland_portal:
+            if ei_caps is None:
+                caps = (EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_BUTTON) + ((EI_DEVICE_CAP_KEYBOARD,) if need_keyboard else ())
+            else:
+                caps = ei_caps
+            with wayland_remote_desktop_sender(devices, require_caps=caps, deadline=portal_deadline()) as sender:
+                require_post_consent_focus(window, what)
+                resolved_after = points(Placement(app, window), resolver)
+                require_post_consent_focus(window, what)
+                ei_send(sender, *resolved_after)
+            return "portal-libei"
         with pointer_put_back():
-            send(*points(Placement(app, window)))
+            send(*points(Placement(app, window), resolver))
+        return "synthetic"
 
     if tool == "click":
         preferred = preferred_action(node)
@@ -2653,12 +3744,22 @@ def run_operation(operation):
         else:
             action = select_in_parent(app, node) if simple else None
         if action is None:
-            pointer_input(
+            path = pointer_input(
                 "this click", "Click an element by --element-index that has an accessibility action, or use set-value.",
-                lambda placed: [window_point(placed, saved, operation.get("x"), operation.get("y"), node)],
+                lambda placed, resolve: [resolve(app, window, placed, saved, operation.get("x"), operation.get("y"), node)],
                 lambda point: click_at(*point, operation.get("mouse_button", "left"), click_count, operation.get("modifiers")),
+                ei_send=lambda sender, point: ei_click_at(sender, *point, operation.get("mouse_button", "left"), click_count, operation.get("modifiers")),
+                need_keyboard=has_modifiers,
+                ei_caps=(EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_BUTTON) + ((EI_DEVICE_CAP_KEYBOARD,) if has_modifiers else ()),
+                validate=lambda: (
+                    click_modifier_keys(operation.get("modifiers")),
+                    None if (operation.get("mouse_button", "left") or "left").lower() in {"left", "right", "middle"}
+                    else (_ for _ in ()).throw(RuntimeError(f"unsupported mouse button: {operation.get('mouse_button')}")),
+                ),
             )
-            action = {"path": "synthetic", "actionName": None, "fallbackReason": "actionUnsupported"}
+            action = {"path": path, "actionName": None, "fallbackReason": "actionUnsupported"}
+            if path == "portal-libei":
+                action["verification"] = {"state": "unverified", "reason": "synthetic_input"}
     elif tool == "perform_secondary_action":
         if node is None:
             raise RuntimeError("stale element: the element is gone; run get-app-state again and use a fresh element index")
@@ -2676,24 +3777,32 @@ def run_operation(operation):
         action = scroll_without_pointer(window, node, Placement(app, window), operation.get("x"), operation.get("y"),
                                         operation.get("direction"), operation.get("pages"))
         if action is None:
-            pointer_input(
+            path = pointer_input(
                 "scrolling", "This view exposes no scroll bar or scrollable document to scroll in the background.",
-                lambda placed: [window_point(placed, saved, operation.get("x"), operation.get("y"), node)],
+                lambda placed, resolve: [resolve(app, window, placed, saved, operation.get("x"), operation.get("y"), node)],
                 lambda point: scroll_at(*point, operation.get("direction"), operation.get("pages")),
+                ei_send=lambda sender, point: ei_scroll_at(sender, *point, operation.get("direction"), operation.get("pages")),
+                ei_caps=(EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_SCROLL),
             )
-            action = {"path": "synthetic", "actionName": "scroll", "fallbackReason": None}
+            action = {"path": path, "actionName": "scroll", "fallbackReason": None}
+            if path == "portal-libei":
+                action["verification"] = {"state": "unverified", "reason": "synthetic_input"}
     elif tool == "drag":
         from_node = find_element(app, operation.get("fromElement"))
         to_node = find_element(app, operation.get("toElement"))
-        pointer_input(
+        path = pointer_input(
             "dragging", "",
-            lambda placed: [
-                window_point(placed, operation.get("fromElement"), operation.get("from_x"), operation.get("from_y"), from_node),
-                window_point(placed, operation.get("toElement"), operation.get("to_x"), operation.get("to_y"), to_node),
+            lambda placed, resolve: [
+                resolve(app, window, placed, operation.get("fromElement"), operation.get("from_x"), operation.get("from_y"), from_node),
+                resolve(app, window, placed, operation.get("toElement"), operation.get("to_x"), operation.get("to_y"), to_node),
             ],
             drag_between,
+            ei_send=lambda sender, start, end: ei_drag_between(sender, start, end),
+            ei_caps=(EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_BUTTON),
         )
-        action = {"path": "synthetic", "actionName": "drag", "fallbackReason": None}
+        action = {"path": path, "actionName": "drag", "fallbackReason": None}
+        if path == "portal-libei":
+            action["verification"] = {"state": "unverified", "reason": "synthetic_input"}
     elif tool == "type_text":
         text = require_non_empty_string(operation.get("text"), "text")
         if saved:
@@ -2701,28 +3810,94 @@ def run_operation(operation):
         else:
             action = insert_focused_text(window, text)
         if action is None:
-            require_keyboard_focus(app, window, operation, "type-text")
-            type_text(text, window)
-            action = {"path": "synthetic", "actionName": "typeText", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
+            require_keyboard_focus(app, window, operation, "type-text", allow_wayland_portal=True)
+            if use_wayland_portal:
+                validate_ei_type_text(text)  # Fail before opening a portal prompt for length or non-ASCII text.
+                reserve = max(REMOTE_DESKTOP_MIN_EXECUTION_RESERVE_SECONDS, len(text) * 0.01 + 4.0)
+                with wayland_remote_desktop_sender(
+                    REMOTE_DESKTOP_DEVICE_KEYBOARD,
+                    require_caps=(EI_DEVICE_CAP_KEYBOARD,),
+                    deadline=portal_deadline(reserve),
+                ) as sender:
+                    require_post_consent_focus(window, "type-text")
+                    ei_type_text(sender, text, window)
+                action = {"path": "portal-libei", "actionName": "typeText", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
+            else:
+                type_text(text, window)
+                action = {"path": "synthetic", "actionName": "typeText", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
     elif tool == "press_key":
         key = require_non_empty_string(operation.get("key"), "key")
-        if is_enter_key(key) and (wayland_session() or not has_state(window, Atspi.StateType.ACTIVE)):
+        if is_enter_key(key) and (use_wayland_portal or not has_state(window, Atspi.StateType.ACTIVE)):
             action = activate_focused_entry(app, window)
         if action is None:
-            require_keyboard_focus(app, window, operation, "press-key")
-            press_key(key, window)
-            action = {"path": "synthetic", "actionName": "pressKey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
+            require_keyboard_focus(app, window, operation, "press-key", allow_wayland_portal=True)
+            if use_wayland_portal:
+                evdev_hotkey_sequence(key)  # Validate key mapping before prompting for portal consent.
+                with wayland_remote_desktop_sender(
+                    REMOTE_DESKTOP_DEVICE_KEYBOARD,
+                    require_caps=(EI_DEVICE_CAP_KEYBOARD,),
+                    deadline=portal_deadline(),
+                ) as sender:
+                    require_post_consent_focus(window, "press-key")
+                    ei_press_key(sender, key, window=window)
+                action = {"path": "portal-libei", "actionName": "pressKey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
+            else:
+                press_key(key, window)
+                action = {"path": "synthetic", "actionName": "pressKey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
     elif tool == "hotkey":
-        require_keyboard_focus(app, window, operation, "hotkey")
-        hotkey(require_non_empty_string(operation.get("key"), "key"), window)
-        action = {"path": "synthetic", "actionName": "hotkey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
+        key = require_non_empty_string(operation.get("key"), "key")
+        require_keyboard_focus(app, window, operation, "hotkey", allow_wayland_portal=True)
+        if use_wayland_portal:
+            evdev_hotkey_sequence(key)  # Validate hotkey before prompting for portal consent.
+            with wayland_remote_desktop_sender(
+                REMOTE_DESKTOP_DEVICE_KEYBOARD,
+                require_caps=(EI_DEVICE_CAP_KEYBOARD,),
+                deadline=portal_deadline(),
+            ) as sender:
+                require_post_consent_focus(window, "hotkey")
+                ei_hotkey(sender, key, window=window)
+            action = {"path": "portal-libei", "actionName": "hotkey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
+        else:
+            hotkey(key, window)
+            action = {"path": "synthetic", "actionName": "hotkey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
     elif tool == "paste_text":
         text = require_non_empty_string(operation.get("text"), "text")
         action = insert_focused_text(window, text)
         if action is None:
-            require_keyboard_focus(app, window, operation, "paste-text")
-            paste_text(text)
-            action = {"path": "clipboard", "actionName": "paste", "fallbackReason": None, "verification": {"state": "unverified", "reason": "clipboard_paste"}}
+            require_keyboard_focus(app, window, operation, "paste-text", allow_wayland_portal=True)
+            if use_wayland_portal:
+                if not any(shutil.which(command) for command in ("wl-copy", "xclip", "xsel")):
+                    raise RuntimeError("paste_text requires wl-copy, xclip, or xsel")
+                if not any(shutil.which(command) for command in ("wl-paste", "xclip", "xsel")):
+                    raise RuntimeError("paste_text on Wayland requires wl-paste, xclip, or xsel to verify clipboard ownership")
+                with wayland_remote_desktop_sender(
+                    REMOTE_DESKTOP_DEVICE_KEYBOARD,
+                    require_caps=(EI_DEVICE_CAP_KEYBOARD,),
+                    deadline=portal_deadline(),
+                ) as sender:
+                    require_post_consent_focus(window, "paste-text")
+
+                    def verify_paste_clipboard():
+                        if read_clipboard() != text:
+                            raise RuntimeError(
+                                "clipboard_changed: the clipboard no longer holds the requested text, so paste was aborted; retry"
+                            )
+
+                    def send_paste_hotkey(spec):
+                        require_post_consent_focus(window, "paste-text")
+                        ei_hotkey(
+                            sender,
+                            spec,
+                            redirect_hint="paste_text cannot send ctrl+v safely on a non-US layout",
+                            window=window,
+                            before_key=verify_paste_clipboard,
+                        )
+
+                    paste_text(text, send_hotkey=send_paste_hotkey, abort_on_mismatch=True)
+                action = {"path": "portal-libei", "actionName": "paste", "fallbackReason": None, "verification": {"state": "unverified", "reason": "clipboard_paste"}}
+            else:
+                paste_text(text)
+                action = {"path": "clipboard", "actionName": "paste", "fallbackReason": None, "verification": {"state": "unverified", "reason": "clipboard_paste"}}
     elif tool == "set_value":
         if not set_value(node, operation.get("value", "")):
             raise RuntimeError("element value is not settable")
@@ -2740,7 +3915,7 @@ def run_operation(operation):
     except Exception:
         if operation.get("windowId") is None and operation.get("windowIndex") is None:
             raise
-        action.setdefault("verification", {"state": "unverified", "reason": "window_changed"})
+        action["verification"] = {"state": "unverified", "reason": "window_changed"}
         snapshot = make_snapshot(operation.get("app", ""), screenshot_request, None, None)
 
     # Why measured: synthetic input needs the window in front, and an app can activate itself after an AT-SPI action.
