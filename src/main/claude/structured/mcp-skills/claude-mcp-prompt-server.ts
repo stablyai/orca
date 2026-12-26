@@ -9,45 +9,45 @@ import { ClaudeDispatchContentError } from '../dispatch/claude-structured-dispat
 import { claudeMcpToolIndex } from '../mcp-apps/claude-mcp-tool-index'
 
 const CONNECT_BUDGET_MS = 10_000
-const PROMPT_INVOCATION = /^\/([^:\s]+):\S+ \(MCP\)(?:\s|$)/u
+const PROMPT_INVOCATION = /^\/(\S+:\S+) \(MCP\)(?:\s|$)/u
 
-export const claudeMcpPromptServer = (text: string): string | undefined =>
+export const claudeMcpPromptName = (text: string): string | undefined =>
   PROMPT_INVOCATION.exec(text)?.[1]
 
-async function settledStatus(mcp: ClaudeMcpControls, server: string) {
+async function settledStatus(mcp: ClaudeMcpControls, prompt: string) {
   const index = claudeMcpToolIndex(mcp)
-  const status = async () => (await index.refresh()).find(({ name }) => name === server)?.status
-  const current = await status()
-  if (current !== 'pending') {
-    return current
+  // Plugin server names contain colons, so only the listing tells where the server name ends.
+  const read = async () => (await index.refresh()).find(({ name }) => prompt.startsWith(`${name}:`))
+  const current = await read()
+  if (current?.status !== 'pending') {
+    return current?.status
   }
   // Claude answers a reconnect once the server is connected or has failed.
-  await mcp.reconnect(server).catch(() => {})
+  await mcp.reconnect(current.name).catch(() => {})
   index.invalidate()
-  return status()
+  return (await read())?.status
 }
 
 /** Claude holds a turn about 2 s for its servers, then sends an unknown prompt's text to the model. */
 export async function connectClaudeMcpPromptServer(
   session: ClaudeSession,
-  server: string,
+  prompt: string,
   signal?: AbortSignal
 ): Promise<void> {
   const mcp = session.connection?.mcp
-  if (!mcp) {
-    return
-  }
   const budget = AbortSignal.timeout(CONNECT_BUDGET_MS)
-  const status = await waitForPromiseWithSignal(
-    settledStatus(mcp, server),
-    signal ? AbortSignal.any([signal, budget]) : budget
-  ).catch(() => {
-    throwIfSignalAborted(signal)
-    return budget.aborted ? 'pending' : undefined
-  })
-  if (status !== undefined && status !== 'connected') {
+  const status =
+    mcp &&
+    (await waitForPromiseWithSignal(
+      settledStatus(mcp, prompt),
+      signal ? AbortSignal.any([signal, budget]) : budget
+    ).catch(() => {
+      throwIfSignalAborted(signal)
+      return undefined
+    }))
+  if (status !== 'connected') {
     throw new ClaudeDispatchContentError(
-      `MCP server ${server} is ${status}`,
+      `The server of MCP prompt ${prompt} is ${status ?? 'not confirmed'}`,
       agentSessionFailureFact('commandUnavailable')
     )
   }

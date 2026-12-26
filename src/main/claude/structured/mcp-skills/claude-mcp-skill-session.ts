@@ -19,7 +19,7 @@ import { manageClaudeMcp } from '../lifecycle/claude-structured-mcp'
 import { claudeMcpToolIndex } from '../mcp-apps/claude-mcp-tool-index'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import * as S from './claude-mcp-skills'
-import { claudeMcpPromptServer, connectClaudeMcpPromptServer } from './claude-mcp-prompt-server'
+import { claudeMcpPromptName, connectClaudeMcpPromptServer } from './claude-mcp-prompt-server'
 
 const SETTINGS_TIMEOUT_MS = 15_000
 const INVOKE_REFRESH_BUDGET_MS = 3_000
@@ -175,9 +175,9 @@ export async function withClaudeMcpSkill(
   const pass = () => ({ content: [...content], clientComposed: false })
   const last = E.record(content.at(-1))
   const text = last?.type === 'text' && typeof last.text === 'string' ? last.text : ''
-  const promptServer = claudeMcpPromptServer(text)
-  if (promptServer) {
-    await connectClaudeMcpPromptServer(session, promptServer, signal)
+  const mcpPrompt = claudeMcpPromptName(text)
+  if (mcpPrompt) {
+    await connectClaudeMcpPromptServer(session, mcpPrompt, signal)
     return pass()
   }
   const inv = S.claudeMcpSkillInvocation(text)
