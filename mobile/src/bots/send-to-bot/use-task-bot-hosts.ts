@@ -8,10 +8,8 @@ import { readListedHostBots, subscribeHostBots } from '../core/host-bot-store'
 import { hostBotsKey } from '../core/host-bots-read'
 import { replaceEqualDeep } from '@tanstack/react-query'
 import { readTaskBotsOnce, type TaskBotHost, type TaskReads } from './task-bot-hosts'
-type Summary = { offered: boolean; showHeadings: boolean } & Record<
-  'firstPopulatedKey' | 'soleReadyKey',
-  string | null
->
+import { createKeyedUpdateListeners } from '../../host-screen/identity/updates/keyed-update-listeners'
+type Summary = { offered: boolean; showHeadings: boolean; soleReadyKey: string | null }
 type Source = Pick<Model, 'desktopClient' | 'hostId' | 'connState' | 'hostCapabilities'>
 export function useTaskBotHosts(
   { desktopClient: client, hostId: pairedHostId, connState, hostCapabilities }: Source,
@@ -21,6 +19,11 @@ export function useTaskBotHosts(
   const connected = connState === 'connected'
   const epoch = client && hostConnectionEpoch(client)
   const { servers } = useReachableServerClients(client, hostCapabilities, active)
+  const firstKey = useRef('')
+  const [heading] = useState(() => ({
+    ...createKeyedUpdateListeners(),
+    isFirst: (key: string) => key === firstKey.current
+  }))
   const [last, keep] = useState(servers)
   const [pickerSummary, publish] = useState<Summary>()
   const reads = useRef<TaskReads>(new Map())
@@ -79,20 +82,25 @@ export function useTaskBotHosts(
     let previous: Summary | undefined
     const update = (key?: string) => {
       void (key ? computers.get(key)?.() : computers.forEach((sync) => sync()))
+      const nextKey = hostSlots[first.get(1) ?? Infinity]?.hostKey ?? ''
+      if (presentHosts && firstKey.current !== nextKey) {
+        const old = firstKey.current
+        firstKey.current = nextKey
+        heading.notify([old, nextKey], true)
+      }
       const next = {
         offered: !!ready.size,
         showHeadings: populated > 1,
-        firstPopulatedKey: hostSlots[first.get(1) ?? Infinity]?.hostKey ?? null,
-        soleReadyKey:
-          presentHosts && ready.size === 1 ? (ready.values().next().value ?? null) : null
+        soleReadyKey: ready.size === 1 ? (ready.values().next().value ?? null) : null
       }
       if (replaceEqualDeep(previous, next) !== previous) {
         previous = next
-        publish(next)
+        publish((old) => (presentHosts || !old ? next : { ...old, offered: next.offered }))
       }
     }
     update()
     return subscribeHostBots(update)
-  }, [active, client, epoch, hostSlots, localBots, servers, presentHosts])
-  return { hostSlots, pickerSummary, offered: active && !!client && !!pickerSummary?.offered }
+  }, [active, client, epoch, hostSlots, localBots, servers, presentHosts, heading])
+  const offered = active && !!client && !!pickerSummary?.offered
+  return { heading, hostSlots, pickerSummary, offered }
 }

@@ -1,5 +1,3 @@
-// Send to bot's one step on the phone, as on the desktop: a new chat with the bot, the task's link and
-// note as its first message.
 import { formatBotTaskHandoff, type BotTask } from '../../../../src/shared/bots/bot-task-handoff'
 import { readAgentSessionErrorRefusal } from '../../../../src/shared/agent-session/failures/agent-session-write-failure'
 import { translate } from '../../i18n/mobile-i18n'
@@ -14,26 +12,17 @@ import type { TaskBotComputer } from './task-bot-hosts'
 
 export type SendTaskOutcome =
   | { ok: true; bot: PhoneBot; sessionId: string }
-  /** Why it wasn't sent, for the picker to show over the kept note. */
   | { ok: false; failure: string }
 
-const REVALIDATE_TIMEOUT_MS = 10_000
-
 /** One picker's Send. Null for a second tap while its send is out. */
-export function createTaskSend(): (
-  ...args: Parameters<typeof sendTaskToBot>
-) => Promise<SendTaskOutcome | null> {
+export function createTaskSend() {
   let sending = false
-  return async (...args) => {
+  return (...args: Parameters<typeof sendTaskToBot>) => {
     if (sending) {
-      return null
+      return Promise.resolve(null)
     }
     sending = true
-    try {
-      return await sendTaskToBot(...args)
-    } finally {
-      sending = false
-    }
+    return sendTaskToBot(...args).finally(() => void (sending = false))
   }
 }
 
@@ -54,12 +43,11 @@ async function sendTaskToBot(
   }
   // The pick can be minutes old: the bot may be deleted, paused or out of reach since.
   const listed = await readHostBots(client, hostKey, {
-    timeoutMs: REVALIDATE_TIMEOUT_MS,
+    timeoutMs: 10_000,
     budgetSpansConnect: true,
     failWhenDisconnected: true
   })
-  const bot =
-    listed.kind === 'bots' ? listed.bots.find((entry) => entry.id === picked.id) : undefined
+  const bot = listed.kind === 'bots' && listed.bots.find((entry) => entry.id === picked.id)
   if (!bot || bot.paused) {
     return {
       ok: false,
@@ -72,11 +60,8 @@ async function sendTaskToBot(
   }
   let sessionId: string
   try {
-    const reply = await botSessionStart.request(
-      client,
-      { botId: bot.id },
-      { failWhenDisconnected: true }
-    )
+    const options = { failWhenDisconnected: true }
+    const reply = await botSessionStart.request(client, { botId: bot.id }, options)
     sessionId = botSessionStart.interpret(reply).sessionId
   } catch (error) {
     const refusal = readAgentSessionErrorRefusal(error)

@@ -1,3 +1,4 @@
+import { triage } from './task-bot.test-fixture'
 import * as query from '@tanstack/react-query'
 import type { SendTaskTarget } from './send-task-target'
 import { createElement, type ReactElement } from 'react'
@@ -12,6 +13,7 @@ import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runti
 import * as counts from '../../../../src/shared/testing/operation-count.test-support'
 import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { PhoneBot } from '../core/host-bots-operations'
+import { readHostBots } from '../core/host-bots-read'
 import { readTaskBotsOnce } from './task-bot-hosts'
 
 vi.mock('react-native', () => ({
@@ -36,17 +38,17 @@ vi.mock('../../components/nav-bar/SheetHeader', () => ({ SheetHeader: 'Header' }
 vi.mock('../../components/sheets/SheetPrimaryButton', () => ({ SheetPrimaryButton: 'Button' }))
 vi.mock('../../theme/themed-styles', () => ({
   themedStyleSheet: vi.fn(),
-  useThemedStyles: () => ({})
+  useThemedStyles: () => (sheets++, {})
 }))
 vi.mock('../../i18n/use-mobile-translation', () => ({ useMobileTranslation: () => String }))
 vi.mock('../avatars/MobileBotAvatar', () => ({ MobileBotAvatar: 'Avatar' }))
+let sheets = 0
 let projections = 0
 vi.mock('../host-bot-row-facts', () => ({ mobileBotAvatarSource: () => projections++ }))
 vi.mock('../../host-catalog/use-host-profile', () => ({ useHostProfile: () => null }))
 vi.mock('../../host-descriptors/use-host-display', () => ({
   useHostDisplay: () => ({ title: 'Desk' })
 }))
-
 it('lists a computer once, then opens N and 10N more tasks without a request', async () => {
   const io = counts.countIo()
   onTestFinished(() => io.restore())
@@ -75,6 +77,7 @@ it('lists a computer once, then opens N and 10N more tasks without a request', a
 
 // #84908: one empty reply used to copy every listing, and queued reads outlived the task.
 const capabilities = [BOTS_MOBILE_RUNTIME_CAPABILITY, MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
+const server = (i: number) => ({ hostId: `runtime:${i}`, label: String(i), relay: 'ready' })
 let servers: { hostId: string; label: string; relay: string }[] = []
 vi.mock('../../worktree/execution-hosts/relay-hosts-feed', async (load) => ({
   ...(await load<typeof import('../../worktree/execution-hosts/relay-hosts-feed')>()),
@@ -82,37 +85,32 @@ vi.mock('../../worktree/execution-hosts/relay-hosts-feed', async (load) => ({
 }))
 
 type Scenario = { holdLists?: boolean; unreadable?: string; botsEnabled?: boolean }
-function detail(size: number, id: string, scenario: Scenario = {}) {
+function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown[] = []) {
   const { holdLists, unreadable, botsEnabled = true } = scenario
   onTestFinished(() => forgetHostBots(id))
   const cache = new query.QueryClient()
-  const rosters: string[] = []
+  const calls = { rosters: [] as string[], probes: [] as string[], lists: [] as string[] }
   let picker: ReturnType<typeof useSendTaskToBot>
   let sheet: ReactElement<{ onClose(): void }> | null
   type Drawer = { sheet: SendTaskTarget | null; children(t: SendTaskTarget): typeof sheet }
   const listGate = Promise.withResolvers<void>()
-  const probes: string[] = []
   let result: ReturnType<typeof useTaskBotHosts>
   const source = { hostId: id, hostCapabilities: capabilities, connState: 'connected' as const }
   const issue = { title: 'Issue', task: { provider: 'github', number: 1, url: 'url' } } as const
   const options = { hostLabel: 'Desktop', active: true, presentHosts: true }
+  let latest: ReactTestRenderer
   let refresh: () => void
-  servers = Array.from({ length: size }, (_, i) => ({
-    hostId: `runtime:${i}`,
-    label: String(i),
-    relay: 'ready'
-  }))
+  servers = Array.from({ length: size }, (_, i) => server(i))
   let generation = 1
   const client = rpc.createFakeRpcClient({ getGeneration: () => generation })
   const gate = Promise.withResolvers<void>()
   let active = 0
   let peak = 0
-  const lists: string[] = []
   client.sendRequest = async (method, _, options) => {
     const server = options?.envelope?.executionHost
     const route = String(server ?? 'local')
     if (method === 'status.get') {
-      probes.push(route)
+      calls.probes.push(route)
       active += Number(!!server)
       peak = Math.max(peak, active)
       await gate.promise
@@ -120,17 +118,17 @@ function detail(size: number, id: string, scenario: Scenario = {}) {
       return rpc.rpcSuccess('status', { capabilities })
     }
     if (method === 'bots.roster') {
-      rosters.push(route)
+      calls.rosters.push(route)
       return rpc.rpcSuccess('roster', { bots: [] })
     }
-    lists.push(route)
+    calls.lists.push(route)
     if (unreadable && server === unreadable) {
       throw new Error('unreadable')
     }
     if (holdLists) {
       await listGate.promise
     }
-    return rpc.rpcSuccess('list', { bots: [], botsEnabled, hideBotCreatedWorkspaces: false })
+    return rpc.rpcSuccess('list', { bots, botsEnabled, hideBotCreatedWorkspaces: false })
   }
   let renders = 0
   function Reader() {
@@ -139,6 +137,8 @@ function detail(size: number, id: string, scenario: Scenario = {}) {
     return null
   }
   function project(itemType: string) {
+    query.notifyManager.setScheduler(queueMicrotask)
+    onTestFinished(() => query.notifyManager.setScheduler(query.defaultScheduler))
     const content = itemType === 'ISSUE' ? { number: 1, url: 'url' } : { number: null, url: null }
     const projectRowItem = { itemType, content }
     const model = { ...source, desktopClient: client, actionItem: null, projectRowItem }
@@ -152,32 +152,31 @@ function detail(size: number, id: string, scenario: Scenario = {}) {
   }
   function open(Component: () => ReactElement | null = Reader) {
     let tree!: ReactTestRenderer
-    act(() => {
-      tree = create(createElement(Component))
-    })
+    act(() => void (tree = create(createElement(Component))))
+    latest = tree
     refresh = () => act(() => tree.update(createElement(Component)))
     return () => void act(() => tree.unmount())
   }
   return {
     client,
+    root: () => latest.root,
     open,
     project,
     cache,
-    rosters,
+    ...calls,
     show: () => act(async () => picker.open(issue)),
     hide: () => act(() => sheet?.props.onClose()),
     publish: (host: string, name?: string) =>
       publishHostBots(id + '\n' + host, {
-        bots: name ? [{ id: 'bot', name, avatarOutfit: 'tie' } as PhoneBot] : [],
+        bots: name ? [{ id: triage.id, name, avatarOutfit: 'tie' } as PhoneBot] : [],
         hideBotCreated: false
       }),
     options,
     offered: () => result.offered,
-    lists,
-    probes,
     reconnect: () => generation++,
     renders: () => renders,
     summary: () => result.pickerSummary,
+    first: () => result.heading.isFirst(id + '\nruntime:0'),
     ids: () => result.hostSlots.map((h) => h.hostId),
     refresh: () => refresh(),
     finish: () => act(async () => listGate.resolve()),
@@ -186,6 +185,12 @@ function detail(size: number, id: string, scenario: Scenario = {}) {
   }
 }
 
+const hostArray = (a: unknown) => Array.isArray(a) && !!a[0]?.hostKey
+function trackMaps() {
+  const map = vi.spyOn(Array.prototype, 'map')
+  onTestFinished(() => map.mockRestore())
+  return map
+}
 function hostVisits(id: string) {
   const iterator = Object.getPrototypeOf(new Map().values())
   const next = iterator.next
@@ -201,6 +206,43 @@ function hostVisits(id: string) {
   return () => visits
 }
 for (const size of [10, 100]) {
+  it(`isolates picked refreshes and first heading changes at ${size}`, async () => {
+    const id = 'picked-' + size
+    const page = detail(size + 1, id, {}, [triage])
+    onTestFinished(page.project('ISSUE'))
+    await page.release()
+    await page.show()
+    const host = `runtime:${size}` as const
+    const client = scopeRpcClientToExecutionHost(page.client, host)
+    act(() => page.root().findAllByProps({ accessibilityRole: 'radio' }).at(-1)!.props.onPress())
+    expect(page.root().findAllByProps({ selected: true })).toHaveLength(1)
+    const map = trackMaps()
+    const options = { failWhenDisconnected: true, timeoutMs: 10000, budgetSpansConnect: true }
+    for (const phase of ['equal', 'rename', 'empty']) {
+      map.mockClear()
+      projections = sheets = 0
+      for (let i = 0; i < size; i++) {
+        await act(async () => {
+          if (phase === 'equal') {
+            const reply = await readHostBots(client, id + '\n' + host, options)
+            expect(reply.kind).toBe('bots')
+          } else if (phase === 'rename') {
+            page.publish(host, String(i))
+          } else {
+            page.publish(i ? 'runtime:' + (i - 1) : 'local')
+          }
+        })
+        if (phase === 'empty') {
+          expect(page.root().findAllByProps({ first: true, title: String(i) })).toHaveLength(1)
+        }
+      }
+      const maps = map.mock.contexts.filter(hostArray)
+      expect
+        .soft([sheets, maps.length, projections], phase)
+        .toEqual([0, 0, phase === 'equal' ? 0 : size])
+    }
+  })
+
   it(`#84908 skips discovery for unsendable project rows at ${size}`, async () => {
     for (const type of ['DRAFT_ISSUE', 'REDACTED']) {
       const page = detail(size, type + size)
@@ -235,12 +277,13 @@ for (const size of [10, 100]) {
         }
         expect.soft([page.renders() - before, visits(), page.offered()]).toEqual([1, 0, true])
       }
-      expect(sort.mock.contexts.some((a) => Array.isArray(a) && a[0]?.hostKey)).toBe(false)
+      expect(sort.mock.contexts.some(hostArray)).toBe(false)
       page.options.presentHosts = true
       page.refresh()
-      expect(page.summary()?.firstPopulatedKey).toBe(id + '\nruntime:0')
+      expect(page.first()).toBe(true)
       page.options.presentHosts = false
       page.refresh()
+      expect.soft(page.summary()?.showHeadings).toBe(true)
       const start = page.renders()
       for (const { hostId } of servers) {
         await act(async () => publish(hostId))
@@ -250,8 +293,13 @@ for (const size of [10, 100]) {
     }
     for (let i = 0; i < size; i++) {
       await act(async () => publish('runtime:0', String(i)))
-      expect(page.summary()?.soleReadyKey).toBe(id + '\nruntime:0\nbot')
+      expect(page.summary()?.soleReadyKey).toBe(id + '\nruntime:0\nb1')
     }
+    page.options.presentHosts = false
+    page.refresh()
+    expect.soft(page.summary()?.soleReadyKey).toBe(id + '\nruntime:0\nb1')
+    page.options.presentHosts = true
+    page.refresh()
     expect.soft(visits()).toBeLessThanOrEqual(size)
     const before = page.renders()
     const start = visits()
@@ -265,7 +313,7 @@ for (const size of [10, 100]) {
     expect(page.renders() - before).toBe(1)
     expect(page.ids()).toEqual(['local', ...servers.map((s) => s.hostId)])
     await act(async () => publish('local'))
-    expect(page.summary()?.firstPopulatedKey).toBe(id + '\nruntime:0')
+    expect(page.first()).toBe(true)
     act(() => forgetHostBots(id))
     expect(page.offered()).toBe(false)
     const bots = [{ id: 'bot', paused: true } as PhoneBot]
@@ -377,7 +425,7 @@ it('keeps surviving reads when a server joins and leaves during a list', async (
   onTestFinished(page.open())
   await page.release()
   const original = servers
-  servers = [...original, { hostId: 'runtime:1', label: '1', relay: 'ready' }]
+  servers = [...original, server(1)]
   await act(async () => page.refresh())
   servers = original
   await act(async () => page.refresh())
@@ -397,7 +445,7 @@ it('retries an unreadable server on reopen but skips unrelated row changes', asy
   servers = servers.map((row) => (row.hostId === 'runtime:1' ? { ...row, label: 'Updated' } : row))
   await act(async () => page.refresh())
   expect.soft(calls()).toEqual([1, 1])
-  servers = [...servers, { hostId: 'runtime:2', label: 'New', relay: 'ready' }]
+  servers = [...servers, server(2)]
   await act(async () => page.refresh())
   expect.soft(calls()).toEqual([1, 1])
   close()
@@ -417,19 +465,13 @@ it.each([1, 10, 100])(
     const visits = hostVisits(id)
     onTestFinished(page.project('ISSUE'))
     await page.release()
-    query.notifyManager.setScheduler(queueMicrotask)
-    onTestFinished(() => query.notifyManager.setScheduler(query.defaultScheduler))
-    const bots = Array.from(
-      { length: size === 1 ? 100 : 1 },
-      (_, i) => ({ id: String(i) }) as PhoneBot
-    )
+    const length = size === 1 ? 100 : 1
+    const bots = Array.from({ length }, (_, i) => ({ id: String(i) }) as PhoneBot)
     act(() => publishHostBots(id + '\nlocal', { bots, hideBotCreated: false }))
     await page.show()
     const spies = (['sort', 'flatMap', 'slice'] as const).map((k) => vi.spyOn(Array.prototype, k))
     onTestFinished(() => spies.forEach((spy) => spy.mockRestore()))
-    const map = vi.spyOn(Array.prototype, 'map')
-    onTestFinished(() => map.mockRestore())
-    const hostArray = (a: unknown) => Array.isArray(a) && !!a[0]?.hostKey
+    const map = trackMaps()
     for (const name of ['Bot', 'Edited']) {
       map.mockClear()
       const renders = page.renders()
