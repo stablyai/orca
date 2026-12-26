@@ -1699,7 +1699,7 @@
         "editFor": "{{account}} bearbeiten",
         "moreActions": "Weitere Aktionen für {{account}}",
         "accountCount": "{{count}} Konten",
-        "deleteConfirmDescription": "Orca füllt es nicht mehr aus. Dies kann nicht rückgängig gemacht werden.",
+        "deleteConfirmDescription": "Orca füllt dieses Passwort nicht mehr aus. Dies kann nicht rückgängig gemacht werden.",
         "deleteConfirm": "Löschen",
         "profileDescription": "Orca füllt Anmeldedaten aus {{profile}} nur aus, wenn du sie unter einem Anmeldefeld auswählst.",
         "unavailableTitle": "Gespeicherte Passwörter sind auf diesem Computer deaktiviert",
@@ -2993,7 +2993,7 @@
       "loading": "MCP-Server werden gelesen…",
       "remove": {
         "title": "{{name}} entfernen?",
-        "line": "Neue Sitzungen auf {{host}} haben ihn nicht mehr. Seine gespeicherten Werte und die Anmeldung werden gelöscht.",
+        "line": "Neue Sitzungen auf {{host}} können diesen Server nicht mehr nutzen. Seine gespeicherten Werte und die Anmeldung werden gelöscht.",
         "confirm": "Entfernen",
         "button": "Server entfernen",
         "removing": "Wird entfernt…"
@@ -4494,7 +4494,7 @@
       "activateAiVaultStructuredSession": {
         "gone": "Dieser Chat befindet sich nicht mehr auf diesem Host und kann hier daher nicht erneut geöffnet werden.",
         "hostCannotOpen": "Dieser Chat kann erst nach einer Aktualisierung von Orca erneut geöffnet werden.",
-        "notLocatedNamed": "Orca findet nicht, wo {{agent}} läuft, und kann es daher nicht öffnen.",
+        "notLocatedNamed": "Orca findet nicht, wo {{agent}} läuft, und kann den Agenten daher nicht öffnen.",
         "notLocated": "Orca findet nicht, wo dieser Agent läuft, und kann ihn daher nicht öffnen.",
         "pairedServerUnpaired": "{{agent}} läuft auf einem Computer, mit dem dieses Orca nicht mehr gekoppelt ist, und kann daher nicht geöffnet werden.",
         "pairedServerUnreachable": "Orca konnte {{server}} nicht erreichen, um {{agent}} zu öffnen.",
@@ -11101,7 +11101,7 @@
           "statusGranted": "Erteilt",
           "statusUnsupported": "Nur macOS",
           "statusNotEnabled": "Nicht aktiviert",
-          "794807aa21": "macOS Datenschutz & Sicherheit eingereiht; eine neuere Anfrage oder ein Zurücksetzen kann sie ersetzen"
+          "794807aa21": "Anfrage zum Öffnen des macOS-Bereichs „Datenschutz & Sicherheit“ eingereiht; eine neuere Anfrage oder ein Zurücksetzen kann sie ersetzen"
         },
         "DeveloperPermissionsPane": {
           "4c17304beb": "Aktualisieren",
@@ -11177,7 +11177,7 @@
             "title": "Inaktive Agenten in den Ruhezustand versetzen",
             "toggleLabel": "Agenten-Ruhezustand umschalten"
           },
-          "ca2219fe5e": "Ein Haustier unten rechts anzeigen. Im Haustiermenü der Statusleiste ändern, ein Bild hochladen oder es ausblenden.",
+          "ca2219fe5e": "Ein Haustier unten rechts anzeigen. Im Haustiermenü der Statusleiste kannst du das Haustier wechseln oder ausblenden. Dort lässt sich auch ein Bild hochladen.",
           "dd6f0a1d45": "Haustier",
           "0e89a574ae": "Schwebendes animiertes Haustier unten rechts.",
           "nativeChat": {
@@ -25836,12 +25836,12 @@
           "noChanges": "Keine Änderungen",
           "projectOnHost": "{{project}} · {{host}}",
           "notGit": "Kein Git-Arbeitsbereich. Entferne stattdessen das Projekt aus Orca.",
-          "unreachable": "{{host}} ist nicht erreichbar. Verbinde dich erneut, um zu löschen, oder entferne ihn aus Orca.",
+          "unreachable": "{{host}} ist nicht erreichbar. Verbinde dich erneut, um den Arbeitsbereich zu löschen, oder entferne ihn aus Orca.",
           "mainCheckout": "Der Haupt-Checkout des Projekts kann nicht gelöscht werden.",
           "uncommittedFiles_one": "{{count}} nicht committete Datei",
           "uncommittedFiles_other": "{{count}} nicht committete Dateien",
           "couldntCheck": "Änderungen konnten nicht geprüft werden",
-          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden.",
+          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Verbinde dich erneut, um den Arbeitsbereich zu löschen.",
           "wslNotRunning": "{{distro}} läuft nicht, daher wurde der Git-Status nicht geprüft.",
           "wslStopped": "Der Git-Status kann nicht geprüft werden, solange die WSL-Distribution nicht verfügbar ist."
         },
