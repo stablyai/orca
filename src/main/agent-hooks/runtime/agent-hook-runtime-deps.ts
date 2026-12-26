@@ -98,6 +98,7 @@ export function agentHookRuntimeDeps(
         : exitedSince === undefined
           ? server.checkAgentPresence(paneKey)
           : server.checkAgentPresenceSince(paneKey, exitedSince),
+    readHookAgentProcess: (paneKey) => server.readPaneAgentProcess(paneKey),
     reconcileAgentStatusForEndedProcess: (paneKeys, sleep) => {
       const keys = [...paneKeys]
       if (sleep) {

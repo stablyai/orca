@@ -25,7 +25,12 @@ import type { MobileNativeChatPendingItem } from './transcript/projection/mobile
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 
 // unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
-export type MobileNativeChatInputLockReason = 'disconnected' | 'unreachable' | 'waiting'
+/** `agent-exited`: the pane's agent is gone, so Send would type into a bare shell. */
+export type MobileNativeChatInputLockReason =
+  | 'disconnected'
+  | 'unreachable'
+  | 'waiting'
+  | 'agent-exited'
 
 export type MobileNativeChatViewProps = MobileNativeChatSendProps &
   Omit<ComponentProps<typeof MobileNativeChatPromptCard>, 'answering' | 'requiresTerminal'> & {
@@ -85,6 +90,10 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     inputLockReason?: MobileNativeChatInputLockReason | null
     /** Why a `disconnected` lock holds: which host is out, and Reconnect when it can help. */
     hostOutage?: ComponentProps<typeof MobileNativeChatInputLockStatus>['hostOutage']
+    /** The terminal chat's agent has exited, whatever else holds the input. */
+    agentExited?: boolean
+    /** What became of a terminal chat's agent: exited, or back after an exit. */
+    agentNotice?: ComponentProps<typeof MobileNativeChatInputLockStatus>['agentNotice']
     // Report send failures here only while mounted; the route uses a toast otherwise.
     sendErrorMessage?: string | null
     onClearSendError?: () => void

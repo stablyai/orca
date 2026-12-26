@@ -6,6 +6,8 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
 import type { PaneRestartSession } from './restart-agent-pane-types'
+import { paneRestartLaunchConfig } from '#shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 
 type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>>
 
@@ -19,7 +21,8 @@ export type PaneRestartCommandsHost = {
   ): ReturnType<TerminalLaunches['resolveMobileSessionResumeCommand']>
   resolveFreshCommand(
     workspace: LaunchScope,
-    agent: PaneRestartSession['agent']
+    agent: PaneRestartSession['agent'],
+    recordedLaunch?: SleepingAgentLaunchConfig
   ): ReturnType<TerminalLaunches['resolveMobileSessionTerminalCommand']>
   resolveLaunchRuntime(
     workspace: LaunchScope,
@@ -51,11 +54,12 @@ export class PaneRestartCommands {
         if (exact && workspace.connectionId) {
           return null
         }
+        const launchConfig = paneRestartLaunchConfig(session, pty)
         return providerSession
           ? this.host.resolveResumeCommand(workspace, {
               ...session,
               providerSession,
-              launchConfig: pty.launchConfig ?? undefined
+              launchConfig
             })
           : ((store &&
               resolveRecordedFreshAntigravityRestartCommand(
@@ -64,7 +68,12 @@ export class PaneRestartCommands {
                 store.getSettings().disabledTuiAgents,
                 () => this.host.resolveLaunchRuntime(workspace, session.agent)
               )) ??
-              this.host.resolveFreshCommand(workspace, session.agent))
+              this.host.resolveFreshCommand(
+                workspace,
+                session.agent,
+                // A chat's own Start new keeps its recorded command, arguments and env, as the window's does.
+                session.keepLaunchModel ? launchConfig : undefined
+              ))
       })
       .then((resume) => {
         if (exact && resume) {

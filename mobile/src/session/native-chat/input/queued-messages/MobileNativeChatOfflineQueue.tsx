@@ -29,6 +29,7 @@ export function MobileNativeChatOfflineQueue({
   const member = isBotGroupMemberSession(sessionId)
   const { ready } = queue
   const { offline } = queue.composerLock
+  const agentGone = queue.lockReason === 'agent-exited'
   const cards = useMemo(() => {
     let prior = agent ?? undefined
     let pausedAhead = false
@@ -57,19 +58,29 @@ export function MobileNativeChatOfflineQueue({
           ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
           : send.paused === 'closed'
             ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
-            : behindPaused
-              ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
-              : switchesTo
-                ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-                    agent: mobileTuiAgentLabel(switchesTo)
-                  })
-                : offline
-                  ? hostName
-                    ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                        host: hostName
-                      })
-                    : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                  : null
+            : send.paused === 'agent-gone'
+              ? t(
+                  'chat.offlineQueue.agentGone',
+                  'Not sent: the agent had stopped. Tap Send to send it now'
+                )
+              : behindPaused
+                ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
+                : switchesTo
+                  ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+                      agent: mobileTuiAgentLabel(switchesTo)
+                    })
+                  : agentGone
+                    ? t(
+                        'chat.offlineQueue.waitingForAgent',
+                        'Sends when the agent is running again'
+                      )
+                    : offline
+                      ? hostName
+                        ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                            host: hostName
+                          })
+                        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                      : null
       built.push({
         messageId: send.id,
         position: built.length,
@@ -90,7 +101,7 @@ export function MobileNativeChatOfflineQueue({
       })
     }
     return built
-  }, [agent, hostName, member, offline, queue.sends, ready, t])
+  }, [agent, agentGone, hostName, member, offline, queue.sends, ready, t])
   if (cards.length === 0) {
     return null
   }

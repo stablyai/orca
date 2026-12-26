@@ -84,7 +84,8 @@ export function createTerminalParts(
     tabs: later.tabs,
     resume: later.resume,
     workers: later.workers,
-    ingestion: later.ingestion
+    ingestion: later.ingestion,
+    restarts: later.restarts
   })
   const views = new TerminalViewsPart({
     window,

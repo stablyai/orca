@@ -1,0 +1,93 @@
+import { readFile, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+const STORE_FILE = 'chat-agent-history.json'
+const MAX_CHATS = 64
+
+type SavedHistory = { sessionId: string; text: string; savedAt: number }
+
+/** Orca's own copy of each chat's history excerpt, so a restart can carry it after the agent's session file is gone. */
+export class ChatAgentHistoryStore {
+  private entries: Promise<Map<string, SavedHistory>> | null = null
+  private saving: Promise<void> = Promise.resolve()
+
+  constructor(private readonly userDataPath: string) {}
+
+  async get(paneKey: string): Promise<SavedHistory | null> {
+    return (await this.load()).get(paneKey) ?? null
+  }
+
+  async put(paneKey: string, history: SavedHistory): Promise<void> {
+    const entries = await this.load()
+    entries.delete(paneKey)
+    entries.set(paneKey, history)
+    for (const key of entries.keys()) {
+      if (entries.size <= MAX_CHATS) {
+        break
+      }
+      entries.delete(key)
+    }
+    await this.write(entries)
+  }
+
+  /** Keeps only the open chats' entries saved since `savedSince`; writes only when one goes. */
+  async retain(open: ReadonlySet<string>, savedSince: number): Promise<void> {
+    const entries = await this.load()
+    let removed = false
+    for (const [paneKey, history] of entries) {
+      if (!open.has(paneKey) || history.savedAt < savedSince) {
+        entries.delete(paneKey)
+        removed = true
+      }
+    }
+    if (removed) {
+      await this.write(entries)
+    }
+  }
+
+  private async write(entries: ReadonlyMap<string, SavedHistory>): Promise<void> {
+    const contents = JSON.stringify(Object.fromEntries(entries))
+    const target = join(this.userDataPath, STORE_FILE)
+    const temp = `${target}.${process.pid}.tmp`
+    this.saving = this.saving
+      .then(async () => {
+        await writeFile(temp, contents, { mode: 0o600 })
+        await rename(temp, target)
+      })
+      .catch(() => {
+        // A full or read-only disk loses only the excerpt; the agent's own file may still be there.
+      })
+    await this.saving
+  }
+
+  private load(): Promise<Map<string, SavedHistory>> {
+    this.entries ??= readFile(join(this.userDataPath, STORE_FILE), 'utf8')
+      .then((raw) => {
+        const parsed: unknown = JSON.parse(raw)
+        const entries = new Map<string, SavedHistory>()
+        if (parsed && typeof parsed === 'object') {
+          for (const [paneKey, value] of Object.entries(parsed)) {
+            if (isSavedHistory(value)) {
+              entries.set(paneKey, value)
+            }
+          }
+        }
+        return entries
+      })
+      .catch(() => new Map<string, SavedHistory>())
+    return this.entries
+  }
+}
+
+function isSavedHistory(value: unknown): value is SavedHistory {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'sessionId' in value &&
+    'text' in value &&
+    'savedAt' in value &&
+    typeof value.sessionId === 'string' &&
+    typeof value.text === 'string' &&
+    typeof value.savedAt === 'number'
+  )
+}

@@ -103,6 +103,18 @@ export const sleepingAgentLaunchConfigBaseSchema = lazyZodSchema(() =>
       .max(32 * 1024)
       .refine((value) => !hasUnsafeLaunchEnvChars(value))
       .optional(),
+    // A pane restart's model (sleeping-agent-launch-config.ts); without them it resumes without the model.
+    launchModelArgs: z.string().min(1).max(4096).optional(),
+    launchModelCommand: z
+      .string()
+      .min(1)
+      .max(32 * 1024)
+      .optional(),
+    launchModelAgentArgs: z
+      .string()
+      .min(1)
+      .max(32 * 1024)
+      .optional(),
     forkParentSessionId: forkParentSessionIdSchema.optional()
   })
 )

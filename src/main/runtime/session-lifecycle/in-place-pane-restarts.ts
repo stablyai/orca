@@ -14,6 +14,8 @@ import type {
   PaneRestartSession
 } from './projection/restart-agent-pane-types'
 import type { RestartedPaneRows } from './projection/restarted-pane-rows'
+import { paneTerminalView } from './projection/restart-pane-parts'
+import { chatResumeAllowed } from './projection/restart-structured-ownership'
 
 /** Replaces a pane's terminal with one that continues its conversation. */
 export class InPlacePaneRestarts {
@@ -29,6 +31,8 @@ export class InPlacePaneRestarts {
       | 'resume'
       | 'mobileTerminals'
       | 'recovery'
+      | 'tabs'
+      | 'chatHost'
     >,
     private readonly admission: PaneRestartAdmission,
     private readonly paneRows: RestartedPaneRows
@@ -44,7 +48,7 @@ export class InPlacePaneRestarts {
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
-    const { host, restoredPanes, launches, resume, mobileTerminals } = this.deps
+    const { host, restoredPanes, launches, resume, mobileTerminals, tabs, chatHost } = this.deps
     const manual = session.manualMove
     const inspected = this.admission.inspect(ptyId, !!manual)
     if (!inspected.ok) {
@@ -56,7 +60,8 @@ export class InPlacePaneRestarts {
       this.admission,
       inspected,
       session,
-      beforeStop
+      beforeStop,
+      stillCurrent
     )
     this.admission.restarting.add(key)
     try {
@@ -74,13 +79,21 @@ export class InPlacePaneRestarts {
       if (!command) {
         return { ok: false, reason: 'no_resume_command' }
       }
+      if (!(await chatResumeAllowed(session, command.command, chatHost))) {
+        return { ok: false, reason: 'busy' }
+      }
       if (!attempt.claimConversation()) {
         return { ok: false, reason: manual ? 'resume_in_progress' : 'busy' }
       }
       if (await attempt.isLiveElsewhere()) {
         return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
-      const wasActive = this.paneRows.wasActive(pty.worktreeId, paneRef.tabId, paneRef.leafId)
+      const view = paneTerminalView(
+        tabs.mobileSessionTabsByWorktree,
+        pty.worktreeId,
+        paneRef.tabId,
+        paneRef.leafId
+      )
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
       const resumeRecord = await resume.sleepResumeRecords
@@ -93,15 +106,9 @@ export class InPlacePaneRestarts {
       if (history.busy) {
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
-      const isCurrent = await Promise.resolve()
-        .then(stillCurrent)
-        .catch(() => false)
-      if (!isCurrent) {
-        return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
-      }
-      // A conversation started outside Orca holds no claim; it may have appeared during that await.
-      if (await attempt.isLiveElsewhere()) {
-        return attempt.refuse(manual ? 'shared_session' : 'busy')
+      const unwanted = await attempt.stillWantedRefusal()
+      if (unwanted) {
+        return attempt.refuse(unwanted)
       }
       const finishSave =
         manual && resumeRecord
@@ -138,12 +145,17 @@ export class InPlacePaneRestarts {
           return attempt.refuse('create_failed')
         }
         attempt.assertMayCreate()
+        // A chat stays a chat: the new terminal keeps the pane's view, as changed during the stop if its tab is left.
+        const viewMode = view.viewModeNow()
         const followup = attempt.followup(stop.keptOldAccount)
         const created = await mobileTerminals.createRuntimeOwnedMobileSessionTerminal(
           pty.worktreeId,
-          wasActive,
+          view.wasActive,
           undefined,
-          attempt.createOptions(command, history.historySeed, followup)
+          {
+            ...attempt.createOptions(command, history.historySeed, followup),
+            ...(viewMode ? { viewMode } : {})
+          }
         )
         const { status, ptyId: newPtyId } = created.tab
         if (newPtyId && attempt.isRunning(newPtyId) && status === 'ready') {

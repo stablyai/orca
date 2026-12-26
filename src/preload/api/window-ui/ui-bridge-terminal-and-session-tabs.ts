@@ -1,5 +1,6 @@
 import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts/usage-limited-switch'
 import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
+import { paneAgentRestartUiApi } from './ui-pane-agent-restart-api'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -134,6 +135,7 @@ export const uiTerminalAndSessionTabsApi = {
   replyTerminalPaneReveal: (reply: TerminalPaneRevealReply): void => {
     ipcRenderer.send('ui:terminalPaneRevealReply', reply)
   },
+  ...paneAgentRestartUiApi,
   onAgentLaunchPaneVerdict: (
     callback: (data: AgentLaunchPaneVerdictEvent) => void
   ): (() => void) => {

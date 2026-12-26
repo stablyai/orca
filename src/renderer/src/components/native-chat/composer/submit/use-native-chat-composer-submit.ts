@@ -1,3 +1,4 @@
+import { useDeliverNativeChatHeldSends } from '../../session/status/native-chat-held-sends'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -59,11 +60,13 @@ export function useNativeChatComposerSubmit(args: {
   disabled: boolean
   /** The draft names a bot chat that can't take it (or isn't checked yet): Enter keeps it. */
   held?: boolean
+  /** The PTY can't take a send now (its agent is gone, or an option command is in flight): the draft stays. */
+  sendPaused?: boolean
   /** Reason shown on Enter when a picked bot chat holds Send. */
   heldReason?: string
   /** An optional-prompt action still passes the shared paste and attachment admission. */
   submitEmpty?: () => void
-  sendPty: () => void
+  sendPty: (retry?: { text: string; imagePaths?: string[] }) => boolean
   sendStructured: NativeChatStructuredComposerSend
   /** Commands Orca owns, like `/resume`; `consume` true means the draft never reaches the agent. */
   orcaCommands?: Pick<NativeChatResumeCommand, 'consume' | 'matchesDraft'>
@@ -75,11 +78,12 @@ export function useNativeChatComposerSubmit(args: {
   messageDelivery: boolean
   orcaCommand: boolean
 } {
-  const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
+  const { caret, disabled, draft, draftScopeKey, imageAttachments, heldReason } = args
+  const { sendPaused = false, sendPty, sendStructured, agent, orcaCommands, setCaret } = args
+  const { setDraft, structuredTransport, submitEmpty, textareaRef } = args
   const held = args.held === true
-  const heldReason = args.heldReason
-  const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
-    args
+  // A restart's history prompt goes once nothing pauses the PTY send; each end of a pause is its retry.
+  useDeliverNativeChatHeldSends(draftScopeKey, sendPaused || disabled, sendPty)
   const reportedMentionHold = useRef(false)
   useEffect(() => {
     if (!held && reportedMentionHold.current) {
@@ -251,7 +255,10 @@ export function useNativeChatComposerSubmit(args: {
           setGoal(intent)
         }
       } else if (!structuredTransport) {
-        sendPty()
+        // While the send is paused the draft stays in the composer, images and pasted files with it.
+        if (!sendPaused) {
+          sendPty()
+        }
       } else if (!disabled && draft.trim() === '' && imageAttachments.length === 0) {
         submitEmpty?.()
       } else if (!disabled) {
@@ -264,6 +271,7 @@ export function useNativeChatComposerSubmit(args: {
     },
     [
       active,
+      sendPaused,
       submitEmpty,
       orcaCommands,
       disabled,

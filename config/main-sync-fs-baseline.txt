@@ -396,6 +396,7 @@
 2 src/main/runtime/rpc/server/runtime-rpc-socket-metadata.ts
 5 src/main/runtime/rpc/transports/unix-socket-transport.ts
 3 src/main/runtime/rpc/transports/websocket/ws-fallback-port-store.ts
+1 src/main/runtime/session-lifecycle/chat-agent-watchdog/agent-process-start-order.ts # one ~100-byte /proc/uptime read per agent Ctrl+Z, synchronous so no process started after the stop can date before it
 2 src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
 2 src/main/runtime/workspace-layout/per-server-file-copies.ts # one-shot at quit, only after a failed read: reads the file a last time, and again after the rename
 1 src/main/server/serve-pairing-output.ts

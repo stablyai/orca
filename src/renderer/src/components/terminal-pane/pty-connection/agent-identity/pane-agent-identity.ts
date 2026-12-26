@@ -26,6 +26,7 @@ import {
 } from './pane-launch-agent-candidate'
 import type { PaneAgentIdentitySession } from './pane-agent-identity-session'
 import { clearStaleAgentTabTitleOnConfirmedShell } from './confirmed-shell-agent-title'
+import { createPaneAgentExitCode } from './pane-agent-exit-code'
 import {
   agentUsesWindowsConptyCsiURouting,
   createVisibleForegroundSampler
@@ -144,6 +145,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
       executionHostId: hasLiveLocalSession ? LOCAL_EXECUTION_HOST_ID : session.executionHostId
     })
   }
+  const agentExitCode = createPaneAgentExitCode()
   const currentBindingKey = (): string | null => {
     const ptyId = session.transport.getPtyId()
     return ptyId ? `${ptyId}\0${session.remotePtyIncarnationId ?? ''}` : null
@@ -170,7 +172,11 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
         : window.api.pty.confirmForegroundProcess(id),
     isRemotePtyId: isRemoteExecutionHostPtyId,
     getExpectedIncarnationId: () => session.remotePtyIncarnationId ?? null,
-    publish: (entry) => useAppStore.getState().setPaneForegroundAgent(session.cacheKey, entry),
+    publish: (entry) => {
+      const exitCode = agentExitCode.forPublish(entry)
+      const published = exitCode === null ? entry : { ...entry, exitCode }
+      useAppStore.getState().setPaneForegroundAgent(session.cacheKey, published)
+    },
     getPublishedEntry: () => useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey],
     // Why lazy: the completion coordinator is installed after this tracker.
     onAgentProcessRead: (process) =>
@@ -214,6 +220,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
   })
   // Bytes and main facts share command-finished policy to preserve drop/interrupt semantics across authority modes.
   session.handleCommandFinished = (bestEffortExitCode: number | null): void => {
+    agentExitCode.commandFinished(bestEffortExitCode)
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false
     const shouldDeferStatusDrop = session.paneForegroundAgentTracker.onCommandFinished()
@@ -256,6 +263,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
     visibleForegroundSampler.sample(forceRoutingConfirmation)
   }
   session.startAcceptedInferredCommand = (agent) => {
+    agentExitCode.agentLaunched()
     visibleForegroundSampler.noteCommandBinding()
     session.paneForegroundAgentTracker.onCommandStarted(agent)
   }
@@ -307,6 +315,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
       session.visibleForegroundSamplePending = false
       session.visibleForegroundSampleSettled = false
       visibleForegroundSampler.noteCommandBinding()
+      agentExitCode.commandStarted(session.commandInferredPaneAgent !== null)
       // Typed aliases may widen confirmation timing but cannot supply routing evidence.
       session.paneForegroundAgentTracker.onCommandStarted(session.commandInferredPaneAgent)
     },

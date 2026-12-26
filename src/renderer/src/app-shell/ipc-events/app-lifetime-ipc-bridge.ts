@@ -69,14 +69,8 @@ import { registerQuitAndStopAllSessionsIpcBridge } from '@/app-shell/ipc-events/
 import { registerBackgroundWorkerPausedIpcBridge } from '@/app-shell/ipc-events/native-app/background-worker-paused-ipc-bridge'
 import { registerAppRestartRequestIpcBridge } from '@/app-shell/ipc-events/native-app/app-restart-request-ipc-bridge'
 import { registerTabLifecycleIpcBridge } from '@/app-shell/ipc-events/session-tabs/tab-lifecycle-ipc-bridge'
-import { registerTerminalPresentationIpcBridge } from '@/app-shell/ipc-events/terminal/terminal-presentation-ipc-bridge'
-import { registerTerminalTabMountIpcBridge } from '@/app-shell/ipc-events/terminal/terminal-tab-mount-ipc-bridge'
-import { registerPtySourceDisownedIpcBridge } from '@/app-shell/ipc-events/terminal/pty-source-disowned-ipc-bridge'
-import { registerTerminalRequestIpcBridge } from '@/app-shell/ipc-events/terminal/terminal-request-ipc-bridge'
-import { registerAgentLaunchTabIpcBridge } from '@/lib/agent-session/launch/pane/agent-launch-tab-ipc-bridge'
-import { registerTerminalPaneRevealIpcBridge } from '@/app-shell/ipc-events/terminal/terminal-pane-reveal-ipc-bridge'
+import { registerTerminalIpcBridges } from '@/app-shell/ipc-events/terminal/terminal-ipc-bridges'
 import { registerAgentPaneActivityIpcBridge } from '@/components/activity/paired-clients/agent-pane-activity-ipc-bridge'
-import { registerTerminalUiRoutingIpcBridge } from '@/app-shell/ipc-events/terminal/terminal-ui-routing-ipc-bridge'
 import { registerUpdaterStatusIpcBridge } from '@/app-shell/ipc-events/native-app/updater-status-ipc-bridge'
 import { createWorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-catalog/worktree-event-runtime'
 import { registerWorkspaceShortcutIpcBridge } from '@/app-shell/app-commands/workspace-shortcut-ipc-bridge'
@@ -221,13 +215,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   installWindowOwnershipAgentLaunchListener(unsubs)
   registerWorktreeActivationIpcBridge(unsubs, worktreeRuntime)
 
-  registerTerminalPresentationIpcBridge(unsubs)
-  registerTerminalTabMountIpcBridge(unsubs)
-  registerTerminalRequestIpcBridge(unsubs)
-  registerAgentLaunchTabIpcBridge(unsubs)
-  registerPtySourceDisownedIpcBridge(unsubs)
-  registerTerminalUiRoutingIpcBridge(unsubs)
-  registerTerminalPaneRevealIpcBridge(unsubs)
+  registerTerminalIpcBridges(unsubs)
   registerAgentPaneActivityIpcBridge(unsubs)
   registerSessionTabIpcBridge(unsubs)
   registerMobileAndTerminalCloseIpcBridge(unsubs, backgroundWakeDispatcher.request)

@@ -23,6 +23,13 @@ import type {
 } from './projection/restart-agent-pane-types'
 import type { AgentPaneRestarts, RunningAgentPanes } from './projection/running-agent-panes'
 import type { RestoredPanes } from './restored-panes-contract'
+import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
+import type { StructuredChatHost } from '../session-tabs/chat/structured-chat-host-contract'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
+import type { ChatAgentWatchdogHost } from './chat-agent-watchdog/chat-agent-watchdog-runtime'
+import type { RuntimeTerminalAgentStatus } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { StopMoment } from './chat-agent-watchdog/agent-process-start-order'
+import type { PaneAgentClientRestarts } from './projection/pane-agent-restart-for-client'
 
 /** Restarts an agent in the pane it already has. */
 export type PaneRestarts = {
@@ -52,9 +59,35 @@ export type PaneRestarts = {
   ): Promise<string | null> | undefined
   markReplacedPaneStop(command: WindowLayoutCommand, ptyId: string): (stopped: boolean) => void
   movePaneLaunchFacts(from: string, to: string, ptyId: string | null): void
+
+  restartPaneAgentOnHost: PaneAgentClientRestarts['restartOnHost']
+  /** A pane registered: the chat watchdog's heartbeat runs while any chat exists. */
+  startChatAgentWatchdog(): void
+  notePtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void
+  /** A confirmed exit is about to retire the pane's launch, which names its agent. */
+  noteAgentLaunchRetiring(ptyId: string): void
+  shellFinishMarkMoment(exitCode: number | null): StopMoment
+  noteShellCommandStarted(ptyId: string): void
+  noteShellCommandFinished(ptyId: string, exitCode: number | null, markedAt: StopMoment): void
+  /** Read before the exit clears the pane's rows; the returned call runs after it. */
+  beginAgentExit(paneKey: string, endedProcess?: AgentProcessIdentity): () => void
+  forgetPtyAgentSuspension(ptyId: string): void
+  /** A terminal's agent status with whether its agent is stopped (Ctrl+Z) and its chat agent's state. */
+  withChatAgentFacts(
+    handle: string,
+    status: RuntimeTerminalAgentStatus
+  ): Promise<RuntimeTerminalAgentStatus>
+  chatAgentStateForPaneKey: ChatAgentWatchdogHost['chatAgentStateForPaneKey']
+  chatAgentStateForHandle: ChatAgentWatchdogHost['chatAgentStateForHandle']
+  chatAgentSavedHistory: ChatAgentWatchdogHost['chatAgentSavedHistory']
+  chatAgentResumeRecord: ChatAgentWatchdogHost['chatAgentResumeRecord']
+  chatSendRefusal: ChatAgentWatchdogHost['chatSendRefusal']
+  cancelChatAgentAutoRestart: ChatAgentWatchdogHost['cancelChatAgentAutoRestart']
+  cancelChatAgentAutoRestartForPaneKey: ChatAgentWatchdogHost['cancelChatAgentAutoRestartForPaneKey']
 }
 
 export type PaneRestartsDeps = {
+  window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords
@@ -69,6 +102,7 @@ export type PaneRestartsDeps = {
   launches: TerminalLaunches
   resume: AgentResume
   mobileTerminals: MobileTerminals
+  chatHost: StructuredChatHost
 
   recovery: Late<
     WorkerRecovery,

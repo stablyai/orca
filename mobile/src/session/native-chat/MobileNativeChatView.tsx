@@ -14,7 +14,8 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
-import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
+import { View } from 'react-native'
+import { useMobileNativeChatLoadEarlierOnScroll } from './transcript/viewport/use-mobile-native-chat-load-earlier-on-scroll'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -114,6 +115,8 @@ export function MobileNativeChatView({
   onMicPressOut,
   inputLockReason,
   hostOutage = null,
+  agentNotice = null,
+  agentExited = false,
   sendErrorMessage,
   onClearSendError,
   onDismissSendError,
@@ -155,7 +158,7 @@ export function MobileNativeChatView({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const bottomPad = keyboardInset > 0 ? keyboardInset + insets.bottom : insets.bottom
+  const bottomPad = insets.bottom + Math.max(0, keyboardInset)
   const rootStyle = [styles.root, liveKeyboardBottomPadStyle(bottomPad, insets.bottom)]
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const { font, lineSpacing } = useNativeChatTextSettings()
@@ -169,7 +172,7 @@ export function MobileNativeChatView({
     scopeKey: sendSurfaceId,
     turnLive: agentWorking === true
   })
-  const { jumpToTail, sendWithPin, recordScrollMetrics, scrollMayLoadEarlier } = tail
+  const { jumpToTail, sendWithPin } = tail
 
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
   const {
@@ -195,6 +198,7 @@ export function MobileNativeChatView({
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
+    agentExited,
     held: member || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     send: onSend,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
@@ -217,17 +221,9 @@ export function MobileNativeChatView({
     !promptOwnsInput && !offlineQueue.composerHidden
   )
 
-  const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
-  const loadEarlierNearTop = hasMore && olderPages === 'idle' ? loadEarlier : undefined
-  const onScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset } = e.nativeEvent
-      recordScrollMetrics(e.nativeEvent)
-      if (contentOffset.y < 60 && scrollMayLoadEarlier()) {
-        loadEarlierNearTop?.()
-      }
-    },
-    [loadEarlierNearTop, scrollMayLoadEarlier, recordScrollMetrics]
+  const { loadEarlier, loadEarlierNearTop, onScroll } = useMobileNativeChatLoadEarlierOnScroll(
+    { hasMore, olderPages, onLoadEarlier },
+    tail
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
@@ -319,7 +315,7 @@ export function MobileNativeChatView({
       <MobileNativeChatInputLockStatus
         lockReason={offlineQueue.lockReason}
         waitingText={composerPlaceholder}
-        hostOutage={hostOutage}
+        {...{ hostOutage, agentNotice }}
       />
       <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
@@ -345,10 +341,9 @@ export function MobileNativeChatView({
           {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
-          {...{ agent, sessionOptions, contextUsage }}
+          {...{ agent, sessionOptions, contextUsage, dictationMode, onMicPressIn, onMicPressOut }}
           {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
-          {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
           sendDisabled={!structuredActivityUi && hasPrompt}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}

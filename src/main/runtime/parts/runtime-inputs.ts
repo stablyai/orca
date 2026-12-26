@@ -78,6 +78,7 @@ export function runtimeInputs(
     prepareClaudeAuth: given.prepareClaudeAuth ?? null,
     prepareCodexCatalogProbeHome: given.prepareCodexCatalogProbeHome ?? null,
     prepareCodexStructuredLaunch: given.prepareCodexStructuredLaunch ?? null,
+    readHookAgentProcess: given.readHookAgentProcess ?? null,
     readHookCliWriterObservation: given.readHookCliWriterObservation ?? null,
     readObservedAgentStatusPaneIdentity:
       given.readObservedAgentStatusPaneIdentity ?? (() => ({ kind: 'unobserved' })),

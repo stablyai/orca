@@ -105,7 +105,8 @@ export function createWorkParts(
     queries,
     recovery: later.recovery,
     usageLimits: later.usageLimits,
-    ingestion: later.ingestion
+    ingestion: later.ingestion,
+    restarts
   })
   const recovery = new WorkerRecoveryPart({
     window,

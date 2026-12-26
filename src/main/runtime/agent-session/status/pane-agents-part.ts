@@ -232,7 +232,8 @@ export class PaneAgentsPart implements PaneAgents {
   ): Promise<RuntimeTerminalAgentStatus> {
     // A restored permission wait reads its screen first, so a dialog answered after the restart lifts it (#35962).
     await this.restoredAgentDialogs.refreshWait(handle, this.getTerminalAgentStatusPtyId(handle))
-    return this.terminalAgentStatus.getStatus(handle, options)
+    const status = await this.terminalAgentStatus.getStatus(handle, options)
+    return this.deps.restarts().withChatAgentFacts(handle, status)
   }
 
   getTerminalAgentStatusPtyId(handle: string): string {

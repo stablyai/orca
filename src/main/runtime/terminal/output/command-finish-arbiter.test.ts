@@ -42,7 +42,7 @@ function devinPane() {
       arbiter.noteCommandStarted('pty-1', 'authority')
     }
     if (data.includes(FINISH)) {
-      arbiter.note('pty-1', { authority: { exitCode: 0 } })
+      arbiter.note('pty-1', { authority: { exitCode: 0, markedAt: {} } })
     }
     const marks = observeTerminalCommandPaint(record, data, data, at)
     if (marks.heldFinishStarted) {
@@ -126,7 +126,7 @@ describe('a finish the tracker reads late, from an earlier turn', () => {
     )
     arbiter.note('pty-1', { paint: true })
     // The tracker now reads turn 1's end and turn 2's start.
-    arbiter.note('pty-1', { authority: { exitCode: 0 } })
+    arbiter.note('pty-1', { authority: { exitCode: 0, markedAt: {} } })
     arbiter.noteCommandStarted('pty-1', 'authority')
     await settle('agent')
     expect(isShellInFront(record)).toBe(false)

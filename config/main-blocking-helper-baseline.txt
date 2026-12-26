@@ -1476,6 +1476,7 @@
 1 src/main/runtime/rpc/transports/websocket/static-web-client-handler.ts
 1 src/main/runtime/rpc/transports/websocket/ws-transport.ts
 2 src/main/runtime/session-construction/agent-session/runtime-agent-session-resumption.ts
+1 src/main/runtime/session-lifecycle/chat-agent-watchdog/agent-suspension-runtime.ts # stopMomentNow: one /proc/uptime read per agent Ctrl+Z, synchronous so the stop moment is exact
 1 src/main/runtime/session-tabs/chat/start-structured-chat-host.ts
 1 src/main/runtime/session-tabs/chat/structured-session-startup.ts
 1 src/main/runtime/speech/runtime-mobile-dictation-controller.ts

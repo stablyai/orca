@@ -4,7 +4,17 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
+import type {
+  PaneAgentRestartMode,
+  PaneAgentRestartResult
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 import type { PaneProcessExit } from './pane-process-exit'
+
+const TerminalAgentEndedOverlay = lazy(() =>
+  import('../agent-exit/TerminalAgentEndedOverlay').then((module) => ({
+    default: module.TerminalAgentEndedOverlay
+  }))
+)
 
 const TerminalProcessExitOverlay = lazy(() =>
   import('./TerminalProcessExitOverlay').then((module) => ({
@@ -17,12 +27,17 @@ function PaneProcessExitPortalItem({
   tabId,
   localProcessExit,
   onRestart,
+  onRestartAgent,
   onClose
 }: {
   pane: TerminalPaneGroups['activeView']['managedPanes'][number]
   tabId: string
   localProcessExit: PaneProcessExit | undefined
   onRestart: (processExit: PaneProcessExit) => void
+  onRestartAgent: (
+    processExit: PaneProcessExit,
+    mode: PaneAgentRestartMode
+  ) => Promise<PaneAgentRestartResult>
   onClose: (processExit: PaneProcessExit) => void
 }): React.JSX.Element | null {
   const paneStart = useAppStoreEntry(
@@ -47,16 +62,25 @@ function PaneProcessExitPortalItem({
   }
   return createPortal(
     <Suspense fallback={null}>
-      <TerminalProcessExitOverlay
-        processExit={processExit}
-        onRestart={() => {
-          if (paneStart?.status === 'exited') {
-            setDismissedExitedStart(paneStart)
-          }
-          onRestart(processExit)
-        }}
-        onClose={() => onClose(processExit)}
-      />
+      {processExit.endedAgent ? (
+        <TerminalAgentEndedOverlay
+          endedAgent={processExit.endedAgent}
+          exitCode={processExit.exitCode}
+          onRestartAgent={(mode) => onRestartAgent(processExit, mode)}
+          onClose={() => onClose(processExit)}
+        />
+      ) : (
+        <TerminalProcessExitOverlay
+          processExit={processExit}
+          onRestart={() => {
+            if (paneStart?.status === 'exited') {
+              setDismissedExitedStart(paneStart)
+            }
+            onRestart(processExit)
+          }}
+          onClose={() => onClose(processExit)}
+        />
+      )}
     </Suspense>,
     pane.container,
     `process-exit-${pane.id}`
@@ -74,7 +98,8 @@ export function TerminalPaneProcessExitPortals({
 >): React.JSX.Element | null {
   const { isActive, tabId } = tabSurface
   const { paneProcessExitsByPaneId } = paneProcess
-  const { handleCloseExitedPane, handleRestartExitedPane } = processExitActions
+  const { handleCloseExitedPane, handleRestartExitedPane, handleRestartExitedPaneAgent } =
+    processExitActions
   const { managedPanes } = activeView
   if (!isActive) {
     return null
@@ -88,6 +113,7 @@ export function TerminalPaneProcessExitPortals({
           tabId={tabId}
           localProcessExit={paneProcessExitsByPaneId[pane.id]}
           onRestart={handleRestartExitedPane}
+          onRestartAgent={handleRestartExitedPaneAgent}
           onClose={handleCloseExitedPane}
         />
       ))}

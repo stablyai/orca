@@ -343,6 +343,8 @@ export class AgentHookServer {
     this.parts.commandMarks.retireProcessAuthority(...args)
   }
 
+  readonly readPaneAgentProcess = this.parts.commandMarks.readPaneAgentProcess
+
   /** Shells without command marks need the owning host's process-tree proof. */
   reconcilePaneProcessExit(paneKey: string): Promise<void> {
     return this.parts.commandMarks.reconcileQuietShell(paneKey)

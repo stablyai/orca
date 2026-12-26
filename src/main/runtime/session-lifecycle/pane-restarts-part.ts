@@ -11,6 +11,13 @@ import type { AgentPaneRestartResult } from './projection/restart-agent-pane-typ
 import { RestartedPaneRows } from './projection/restarted-pane-rows'
 import type { AgentPaneRestarts, RunningAgentPanes } from './projection/running-agent-panes'
 import { ReplacedPaneStops } from './replaced-pane-stops'
+import { AgentSuspensions } from './chat-agent-watchdog/agent-suspension-runtime'
+import type { StopMoment } from './chat-agent-watchdog/agent-process-start-order'
+import { ChatAgentWatchdogHost } from './chat-agent-watchdog/chat-agent-watchdog-runtime'
+import { PaneAgentClientRestarts } from './projection/pane-agent-restart-for-client'
+import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
+import type { RuntimeTerminalAgentStatus } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 export class PaneRestartsPart implements PaneRestarts {
   readonly paneRestartAdmission: PaneRestartAdmission
@@ -18,7 +25,12 @@ export class PaneRestartsPart implements PaneRestarts {
   readonly agentPaneRestarts: AgentPaneRestarts
 
   private readonly inPlaceRestarts: InPlacePaneRestarts
+  /** Which local agent terminals hold a stopped (Ctrl+Z) agent. */
+  readonly agentSuspensions: AgentSuspensions
+
   private readonly replacedPaneStops: ReplacedPaneStops
+  private readonly clientRestarts: PaneAgentClientRestarts
+  private readonly chatAgents: ChatAgentWatchdogHost
 
   constructor(private readonly deps: PaneRestartsDeps) {
     this.paneRestartAdmission = createRestartAdmission(deps)
@@ -35,6 +47,120 @@ export class PaneRestartsPart implements PaneRestarts {
       createRestartedPaneRows(deps)
     )
     this.replacedPaneStops = new ReplacedPaneStops(deps)
+    const { records, agents, sessions } = deps
+    const restart: PaneRestarts['restartAgentPaneInPlace'] = (...args) =>
+      this.restartAgentPaneInPlace(...args)
+    this.agentSuspensions = new AgentSuspensions({
+      ...deps,
+      onResumed: (ptyId) => this.chatAgents.onSuspendedAgentResumed(ptyId),
+      onExited: (ptyId) => this.chatAgents.onSuspendedAgentExited(ptyId)
+    })
+    this.clientRestarts = new PaneAgentClientRestarts({
+      getLivePty: (handle) => records.getLivePtyForHandle(handle)?.pty,
+      paneKeyOf: (pty) => records.paneOfPty(pty).paneKey,
+      statusRowsOf: (paneKey) => agents.getAgentStatusRowsForPane(paneKey),
+      savedSessionOf: (worktreeId, paneKey) =>
+        sessions.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
+          paneKey
+        ],
+      restart,
+      isSuspended: (ptyId) => this.agentSuspensions.isSuspended(ptyId)
+    })
+    this.chatAgents = new ChatAgentWatchdogHost({
+      ...deps,
+      suspensions: this.agentSuspensions,
+      restart,
+      restartSession: (...args) => this.clientRestarts.restartSession(...args)
+    })
+  }
+
+  restartPaneAgentOnHost(
+    ...args: Parameters<PaneRestarts['restartPaneAgentOnHost']>
+  ): ReturnType<PaneRestarts['restartPaneAgentOnHost']> {
+    return this.clientRestarts.restartOnHost(...args)
+  }
+
+  startChatAgentWatchdog(): void {
+    this.chatAgents.start()
+  }
+
+  notePtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
+    this.chatAgents.notePtyWorkspaceAssigned(pty)
+  }
+
+  noteAgentLaunchRetiring(ptyId: string): void {
+    this.agentSuspensions.noteLaunchRetiring(ptyId)
+  }
+
+  shellFinishMarkMoment(exitCode: number | null): StopMoment {
+    return this.agentSuspensions.finishMarkMoment(exitCode)
+  }
+
+  noteShellCommandStarted(ptyId: string): void {
+    this.agentSuspensions.noteShellCommandStarted(ptyId)
+  }
+
+  noteShellCommandFinished(ptyId: string, exitCode: number | null, markedAt: StopMoment): void {
+    this.agentSuspensions.noteShellCommandFinished(ptyId, exitCode, markedAt)
+    this.chatAgents.noteShellCommandFinished(ptyId, exitCode)
+  }
+
+  beginAgentExit(paneKey: string, endedProcess?: AgentProcessIdentity): () => void {
+    const endedSession = this.agentSuspensions.paneConversation(paneKey)
+    return () => this.agentSuspensions.observeAgentExit(paneKey, endedSession, endedProcess)
+  }
+
+  forgetPtyAgentSuspension(ptyId: string): void {
+    this.agentSuspensions.forgetPty(ptyId)
+  }
+
+  async withChatAgentFacts(
+    handle: string,
+    status: RuntimeTerminalAgentStatus
+  ): Promise<RuntimeTerminalAgentStatus> {
+    const suspended = await this.agentSuspensions.isHandleSuspended(handle)
+    const chatAgent = await this.chatAgents.chatAgentStateForHandle(handle)
+    return {
+      ...status,
+      ...(suspended ? { suspended: true } : {}),
+      ...(chatAgent ? { chatAgent } : {})
+    }
+  }
+
+  chatAgentStateForPaneKey(paneKey: string): ReturnType<PaneRestarts['chatAgentStateForPaneKey']> {
+    return this.chatAgents.chatAgentStateForPaneKey(paneKey)
+  }
+
+  chatAgentStateForHandle(handle: string): ReturnType<PaneRestarts['chatAgentStateForHandle']> {
+    return this.chatAgents.chatAgentStateForHandle(handle)
+  }
+
+  chatAgentSavedHistory(
+    ...args: Parameters<PaneRestarts['chatAgentSavedHistory']>
+  ): ReturnType<PaneRestarts['chatAgentSavedHistory']> {
+    return this.chatAgents.chatAgentSavedHistory(...args)
+  }
+
+  chatAgentResumeRecord(handle: string): ReturnType<PaneRestarts['chatAgentResumeRecord']> {
+    return this.chatAgents.chatAgentResumeRecord(handle)
+  }
+
+  chatSendRefusal(
+    ...args: Parameters<PaneRestarts['chatSendRefusal']>
+  ): ReturnType<PaneRestarts['chatSendRefusal']> {
+    return this.chatAgents.chatSendRefusal(...args)
+  }
+
+  cancelChatAgentAutoRestart(
+    ...args: Parameters<PaneRestarts['cancelChatAgentAutoRestart']>
+  ): ReturnType<PaneRestarts['cancelChatAgentAutoRestart']> {
+    return this.chatAgents.cancelChatAgentAutoRestart(...args)
+  }
+
+  cancelChatAgentAutoRestartForPaneKey(
+    ...args: Parameters<PaneRestarts['cancelChatAgentAutoRestartForPaneKey']>
+  ): ReturnType<PaneRestarts['cancelChatAgentAutoRestartForPaneKey']> {
+    return this.chatAgents.cancelChatAgentAutoRestartForPaneKey(...args)
   }
 
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf. */

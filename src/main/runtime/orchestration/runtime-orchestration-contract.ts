@@ -6,6 +6,7 @@ import type { RuntimeBots } from '../agent-session/runtime-bots-contract'
 import type { PaneAgents } from '../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
 import type { Late } from '../parts/late'
+import type { PaneRestarts } from '../session-lifecycle/pane-restarts-contract'
 import type { RuntimeInputs } from '../parts/runtime-inputs'
 import type { SessionTabLists } from '../session-tabs/publication/session-tab-lists-contract'
 import type { ClaudeAgentTeamsService } from '../terminal/agent-teams/claude-agent-teams-service'
@@ -151,6 +152,7 @@ export type RuntimeOrchestrationDeps = {
   workers: Late<AgentWorkers, 'disposeChatWorkerModelWaits' | 'releaseUsageLimitStalls'>
   usageLimits: Late<AgentUsageLimits, 'antigravityPaneMoves' | 'noteAutomaticSwitchPtyExited'>
   crew: Late<CrewActivity, 'bindOrchestrationReaders' | 'continueRestoredWorkerMail'>
+  restarts: Late<PaneRestarts, 'noteAgentLaunchRetiring'>
 }
 
 /** What the runtime service offers its callers from here. */

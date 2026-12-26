@@ -13,6 +13,7 @@ import type { AgentMail } from '../../orchestration/mailbox/agent-mail-contract'
 import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
 import type { AgentWorkers } from '../../orchestration/workers/agent-workers-contract'
 import type { Late } from '../../parts/late'
+import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
@@ -177,6 +178,7 @@ export type PaneAgentsDeps = {
   resume: Late<AgentResume, 'sleptAgents'>
   workers: Late<AgentWorkers, 'recheckHookAgentPresenceForPty'>
   ingestion: Late<PtyOutputIngestion, 'applyTrackedPtyTitle'>
+  restarts: Late<PaneRestarts, 'withChatAgentFacts'>
 }
 
 /** What the runtime service offers its callers from here. */

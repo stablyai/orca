@@ -1,7 +1,8 @@
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
+import { useNativeChatComposerNoticesFlag } from './controls/use-native-chat-composer-notices-flag'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
-import { forwardRef, useCallback, useContext, useLayoutEffect, useRef } from 'react'
+import { forwardRef, useCallback, useContext, useRef } from 'react'
 import { NativeChatMarkdownImageOwnerContext } from '../media/images/native-chat-markdown-image-owner'
 import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-caret'
 import { useNativeChatComposerInterrupt } from './submit/use-native-chat-composer-interrupt'
@@ -64,6 +65,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       recallSource,
       inputOwnedByCard = false,
       notices: chatNotices,
+      sendBlocked = false,
       workspacePending: pending = false,
       launchPrompt
     },
@@ -102,7 +104,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       terminalTabId,
       targetPtyId,
       onOptimisticSendCanceled,
-      { inputOwnedByCard, onPendingSendRetired: optimisticSendOutcome?.reject }
+      { inputOwnedByCard, sendBlocked, onPendingSendRetired: optimisticSendOutcome?.reject }
     )
 
     // Why inputOwnedByCard: the hidden field can still hold keyboard focus for a frame.
@@ -177,7 +179,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
-      resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
+      resend: (text, imagePaths) =>
+        !structuredTransport && !sendBlocked && sendPty({ text, imagePaths }),
       attachmentScopeKey: draftScopeKey,
       acceptsImages: structuredTransport?.acceptsImages !== false,
       textareaRef,
@@ -209,21 +212,22 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
 
     // What option commands and PTY sends share to reach, and read, the agent's input line.
+    // An exited agent's pause holds option and slash command writes too: they would reach the shell.
     const ptyCommandTarget = {
       agent,
-      disabled,
+      disabled: disabled || sendBlocked,
       resolveTarget,
       onSlashCommand,
       onSubmitted,
       readTerminalDraft: launchSeed?.readTerminalDraft
     }
+    const workspace = { terminalTabId, structuredTransport, isWorking }
     const sessionOptions = useNativeChatComposerSessionOptions({
       ...ptyCommandTarget,
-      terminalTabId,
+      ...workspace,
       targetPtyId,
       onSwitchToTerminal,
-      paneKey,
-      structuredTransport
+      paneKey
     })
 
     // What every send does to the box once it takes the draft.
@@ -269,12 +273,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       disabled,
       ...mentions.submitHold,
+      sendPaused: sendBlocked || sessionOptions.ptyCommandRouting.isDispatchingSessionOption,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
       orcaCommands: pending || launchPrompt ? undefined : orcaCommands,
-      setDraft,
-      setCaret
+      ...draftEdits
     })
 
     const { sendHeld, ...sendButton } = nativeChatComposerSendState({
@@ -284,9 +288,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       pastedTextSaving: attachments.pastedTextSaving,
       disabled,
-      structuredTransport,
+      ...workspace,
       editSession,
-      isWorking,
       canStop: hasPty && onStop !== undefined,
       orcaCommand: submission.orcaCommand,
       goalMode: goalMode.active,
@@ -362,18 +365,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
+    const workspaceProps = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
     const workspaceFooter =
-      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
+      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspaceProps} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
     const hasNotices = up.notices.length > 0
-    useLayoutEffect(() => {
-      const sibling = root.current?.parentElement
-      if (sibling?.hasAttribute('data-native-chat-composer-dock-sibling')) {
-        sibling.toggleAttribute('data-composer-has-notices', hasNotices)
-      }
-    }, [hasNotices])
+    useNativeChatComposerNoticesFlag(root, hasNotices)
     return (
       <div
         ref={root}

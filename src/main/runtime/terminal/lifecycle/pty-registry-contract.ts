@@ -16,6 +16,7 @@ import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { PtyHost } from './pty-host-contract'
 import type { PtyPruning } from './pty-pruning-contract'
+import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
 import type { PtyRegistrationBinding } from './registered-launches'
 import type {
   PtyControllerInventory,
@@ -95,6 +96,7 @@ export type PtyRegistryDeps = {
   recovery: WorkerRecovery
   sidebar: SidebarInputs
   pruning: PtyPruning
+  restarts: PaneRestarts
 }
 
 /** What the runtime service offers its callers from here. */

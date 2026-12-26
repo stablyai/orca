@@ -5,6 +5,8 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
+type PickedSettingKey = 'nativeChatAgentAutoRestart' | 'terminalAgentExitResumePrompt' | 'theme'
+
 type StorePart<Name extends keyof StoreParts> = Partial<
   Pick<StoreParts[Name], keyof StoreParts[Name]>
 >
@@ -130,7 +132,7 @@ export type RuntimeStore = {
   saveBot?: Store['saveBot']
   removeBot?: Store['removeBot']
   saveBotOfferDraft?: Store['saveBotOfferDraft']
-  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+  getSettings(): Partial<Pick<GlobalSettings, PickedSettingKey | 'uiLanguage'>> & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -182,7 +184,6 @@ export type RuntimeStore = {
     agentHookAdmission?: GlobalSettings['agentHookAdmission']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
-    theme?: GlobalSettings['theme']
     agentDefaultSurfaceChosen?: GlobalSettings['agentDefaultSurfaceChosen']
     nativeChatProviders?: GlobalSettings['nativeChatProviders']
     antigravityChatAuth?: GlobalSettings['antigravityChatAuth']

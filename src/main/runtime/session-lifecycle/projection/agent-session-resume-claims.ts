@@ -2,6 +2,7 @@ import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 
 export type ResumedAgentSession = {
   agent: TuiAgent
@@ -12,6 +13,28 @@ export type ResumedAgentSession = {
 export type AgentSessionResumeHold = ResumedAgentSession & {
   paneKey: string
   claimedAt: number
+}
+
+/** A row since `since` names this conversation in `paneKey`. */
+export function paneRowNamesSessionSince(
+  hooks: {
+    getAgentRowsForProviderSession(
+      agent: string,
+      session: AgentProviderSessionMetadata
+    ): AgentStatusIpcPayload[]
+  },
+  session: ResumedAgentSession,
+  paneKey: string,
+  since: number
+): boolean {
+  return hooks
+    .getAgentRowsForProviderSession(session.agent, session.providerSession)
+    .some(
+      (row) =>
+        isEquivalentPaneKey(row.paneKey, paneKey) &&
+        agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession) &&
+        (row.evidenceObservedAt ?? row.receivedAt) >= since
+    )
 }
 
 /** Unsettled creates have no PTY/release; ptys watch exits; ambiguous requests may have spawned and need retry reconciliation. */

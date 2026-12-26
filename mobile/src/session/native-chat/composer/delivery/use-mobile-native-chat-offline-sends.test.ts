@@ -5,6 +5,7 @@ import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { closeMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-store'
 import {
+  holdMobileNativeChatSendFirst,
   readMobileNativeChatOfflineSends,
   restoreMobileNativeChatOfflineSends
 } from './mobile-native-chat-offline-sends'
@@ -73,6 +74,23 @@ describe('useMobileNativeChatOfflineQueue', () => {
     releasePending = null
     pendingSend = null
     await loadMobileNativeChatDrafts('host', 'worktree')
+  })
+
+  it('pauses a message queued before the agent exit was known, so a new session gets it only on Resume', async () => {
+    const send = vi.fn<Send>().mockResolvedValue(true)
+    await mount('disconnected', send)
+    await act(async () => {
+      await queue?.send('before exit')
+    })
+    // A chat opened after Restart with history pauses the queue again; the prompt the person chose still goes.
+    holdMobileNativeChatSendFirst(SCOPE, 'history')
+    await act(async () => renderer?.update(createElement(Harness, { lock: 'agent-exited', send })))
+    await reconnect(send)
+
+    expect(send.mock.calls.map(([text]) => text)).toEqual(['history'])
+    expect(
+      readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => ({ text, paused }))
+    ).toEqual([{ text: 'before exit', paused: 'agent-gone' }])
   })
 
   it('pauses a queued message whose send fails and holds later sends behind it until Resume', async () => {

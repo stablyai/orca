@@ -4,19 +4,23 @@ import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-stat
 import { titleAfterConfirmedShell } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
 import type { PtyOutputIngestionDeps } from './pty-output-ingestion-contract'
 import { ShellCommandMarks } from './shell-command-marks'
+import type { StopMoment } from '../../session-lifecycle/chat-agent-watchdog/agent-process-start-order'
 
 /** The shell is back in front: whatever ran before it, an agent included, has ended. */
 export class ShellCommandFinishes {
   readonly marks: ShellCommandMarks
 
   constructor(private readonly deps: PtyOutputIngestionDeps) {
-    const { records, agents } = deps
+    const { records, agents, restarts } = deps
     this.marks = new ShellCommandMarks({
       getPty: (ptyId) => records.ptysById.get(ptyId),
       hostProvesAgent: (ptyId) => agents.launchedAgentHostProvesAgent(ptyId),
       readForeground: (ptyId, agent) => agents.readCommandMarkForeground(ptyId, agent),
+      markedAt: (exitCode) => restarts.shellFinishMarkMoment(exitCode),
+      onStarted: (ptyId) => restarts.noteShellCommandStarted(ptyId),
       onFinishMark: (ptyId) => deps.output.terminalSideEffects.noteFinishMark(ptyId),
-      onFinished: (ptyId, exitCode, startedAt) => this.finish(ptyId, exitCode, startedAt)
+      onFinished: (ptyId, exitCode, startedAt, markedAt) =>
+        this.finish(ptyId, exitCode, startedAt, markedAt)
     })
   }
 
@@ -56,8 +60,13 @@ export class ShellCommandFinishes {
     tabs.touchMobileSessionSnapshotsForPty(ptyId)
   }
 
-  private finish(ptyId: string, exitCode: number | null, startedAt: number | undefined): void {
-    const { orchestration, records, output, agents, input, workers } = this.deps
+  private finish(
+    ptyId: string,
+    exitCode: number | null,
+    startedAt: number | undefined,
+    markedAt: StopMoment
+  ): void {
+    const { orchestration, records, output, agents, input, workers, restarts } = this.deps
     if (isUserQuitExitStatus(exitCode)) {
       for (const paneKey of records.collectAgentStatusPaneKeysForPty(ptyId)) {
         orchestration.retireHookAuthority(paneKey, { userEnded: startedAt ?? 0 })
@@ -73,5 +82,7 @@ export class ShellCommandFinishes {
     input.releaseScreenIdle(ptyId, null)
     output.terminalSideEffects.record(ptyId, { kind: 'command-finished', exitCode })
     agents.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
+    // A chat's watchdog reads it as its agent's exit, and a Ctrl+Z as its agent's stop.
+    restarts.noteShellCommandFinished(ptyId, exitCode, markedAt)
   }
 }

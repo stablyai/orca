@@ -32,10 +32,7 @@ import {
 } from './terminal-send-input-sequence'
 
 // Every refused send reports the same zero-byte result, with the guard's reason when it has one.
-function refusedSend(
-  handle: string,
-  refusedReason?: NonNullable<ReturnType<typeof getTerminalSendGuardRefusedReason>>
-) {
+function refusedSend(handle: string, refusedReason?: RuntimeTerminalSend['refusedReason']) {
   return {
     send: { handle, accepted: false, bytesWritten: 0, ...(refusedReason ? { refusedReason } : {}) }
   }
@@ -100,8 +97,16 @@ export const TERMINAL_SEND_METHODS = [
         ) {
           return refusedSend(params.terminal)
         }
-        if (leaf?.ptyId && isTerminalInputPaused(runtime, leaf.ptyId, inputSource)) {
-          return refusedSend(params.terminal)
+        // A chat never types into the shell its agent left behind; the client holds the message.
+        const chatRefusal = await runtime.parts.restarts.chatSendRefusal(
+          params.terminal,
+          params.chatInput
+        )
+        if (
+          (leaf?.ptyId && isTerminalInputPaused(runtime, leaf.ptyId, inputSource)) ||
+          chatRefusal
+        ) {
+          return refusedSend(params.terminal, chatRefusal)
         }
         if (
           leaf?.ptyId &&

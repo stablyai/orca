@@ -37,6 +37,7 @@ export function createSequenceParts(
     startupPrompts,
     launches,
     mobileTerminals,
+    restarts,
     stops,
     workers,
     recovery,
@@ -61,6 +62,7 @@ export function createSequenceParts(
     layout,
     tabs,
     workers,
+    restarts,
     pruning: later.pruning,
     registry: later.registry
   })
@@ -115,13 +117,15 @@ export function createSequenceParts(
     mobileTerminals,
     recovery,
     sidebar,
-    pruning
+    pruning,
+    restarts
   })
   const exits = new PtyExitsPart({
     records,
     hostMoves,
     sidebar,
-    ending
+    ending,
+    restarts
   })
   const graph = new WindowGraphPart({
     mainSurfaces,

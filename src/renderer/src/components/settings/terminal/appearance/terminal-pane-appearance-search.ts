@@ -58,6 +58,27 @@ export const getTerminalScrollOnUserInputSearchEntry = createLocalizedCatalog(()
   }
 ])
 
+export const getTerminalAgentExitResumeSearchEntry = createLocalizedCatalog(() => [
+  {
+    title: translate(
+      'components.settings.TerminalInteraction.agentExitResumeTitle',
+      'Offer to resume an agent that stopped'
+    ),
+    description: translate(
+      'components.settings.TerminalInteraction.agentExitResumeDescription',
+      'When an agent in a terminal crashes, is killed or loses its terminal, ask to resume its conversation. A normal exit only offers it in one line.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal'],
+      ['auto.components.settings.terminal.search.agent', 'agent'],
+      ['components.settings.terminal.search.resume', 'resume'],
+      ['components.settings.terminal.search.crash', 'crash'],
+      ['components.settings.terminal.search.exit', 'exit'],
+      ['components.settings.terminal.search.session', 'session']
+    ])
+  }
+])
+
 export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -80,6 +101,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
     ])
   },
   ...getTerminalScrollOnUserInputSearchEntry(),
+  ...getTerminalAgentExitResumeSearchEntry(),
   {
     title: translate(
       'auto.components.settings.terminal.search.1b00063795',

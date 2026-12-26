@@ -37,6 +37,8 @@ export type MobileTerminalCommandOptions = {
   agentPrompt?: string
   launchConfig?: SleepingAgentLaunchConfig
   launchAgent?: TuiAgent
+  /** A fresh `agent` launch keeping this recorded command, arguments and env instead of today's settings. */
+  recordedLaunch?: SleepingAgentLaunchConfig
 }
 
 /** What a resume reads from a recorded session; a SleepingAgentSessionRecord is one. */
@@ -171,23 +173,49 @@ export class RuntimeMobileTerminalCommands {
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const settings = store.getSettings()
+    const stored = store.getSettings()
+    const recorded = opts.recordedLaunch
+    // A recorded launch replays its own command and model; the recipe keeps no effort, so today's options stay.
+    const settings = recorded
+      ? {
+          ...stored,
+          agentLaunchChoices: {
+            ...stored.agentLaunchChoices,
+            [opts.agent]: { ...stored.agentLaunchChoices?.[opts.agent], model: undefined }
+          },
+          ...(recorded.agentCommand
+            ? {
+                agentCmdOverrides: {
+                  ...stored.agentCmdOverrides,
+                  [opts.agent]: recorded.agentCommand
+                }
+              }
+            : {})
+        }
+      : stored
     if (!isTuiAgentEnabled(opts.agent, settings.disabledTuiAgents)) {
       throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
     }
     const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, opts.agent)
+    const inputs = resolveWslHostAgentLaunchInputs(
+      resolveAgentStartupPlanInputs({
+        agent: opts.agent,
+        settings,
+        // Quote for the execution host, even when the mobile client runs another OS.
+        platform: launchRuntime.platform,
+        shell: agentLaunchQuotingShell(launchRuntime),
+        // SSH uses relay-shim orca, never the local Linux orca-ide rename.
+        isRemote: Boolean(workspace.connectionId),
+        // A recorded command already carries its arguments; pass them through one field only.
+        ...(recorded
+          ? { agentArgs: recorded.agentCommand ? null : recorded.agentArgs || null }
+          : {})
+      })
+    )
     const startupPlan = buildAgentStartupPlan({
-      ...resolveWslHostAgentLaunchInputs(
-        resolveAgentStartupPlanInputs({
-          agent: opts.agent,
-          settings,
-          // Quote for the execution host, even when the mobile client runs another OS.
-          platform: launchRuntime.platform,
-          shell: agentLaunchQuotingShell(launchRuntime),
-          // SSH uses relay-shim orca, never the local Linux orca-ide rename.
-          isRemote: Boolean(workspace.connectionId)
-        })
-      ),
+      ...inputs,
+      // The recorded env goes into the plan, so the launch and the recipe it saves agree.
+      ...(recorded ? { agentEnv: { ...inputs.agentEnv, ...recorded.agentEnv } } : {}),
       prompt: opts.agentPrompt ?? '',
       allowEmptyPromptLaunch: true
     })
@@ -202,7 +230,11 @@ export class RuntimeMobileTerminalCommands {
       env: startupPlan.env,
       // Codex real-home resumes need envToDelete to strip inherited CODEX_HOME.
       envToDelete: opts.envToDelete,
-      launchConfig: startupPlan.launchConfig,
+      // The recorded command already carries its args; the recipe still names them, as a resume records them.
+      launchConfig:
+        recorded?.agentCommand && !startupPlan.launchConfig.agentArgs
+          ? { ...startupPlan.launchConfig, agentArgs: recorded.agentArgs ?? '' }
+          : startupPlan.launchConfig,
       launchAgent: opts.agent,
       ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       startupCommandDelivery: startupPlan.startupCommandDelivery,

@@ -10,6 +10,7 @@ import type { AgentSessionResumeClaim } from './projection/agent-session-resume-
 import { trackSuccessor } from './projection/manual-pane-recovery'
 import type { PaneRestartAdmission } from './projection/pane-restart-admission'
 import type { PaneRestartCommands } from './projection/pane-restart-commands'
+import { stillCurrentLater, stillCurrentNow } from './projection/restart-still-current'
 import type {
   AgentPaneRestartRefusal,
   AgentPaneRestartResult,
@@ -40,6 +41,7 @@ export class PaneRestartAttempt {
   private incarnation: string | null | undefined
   private claim: AgentSessionResumeClaim | null = null
   private finishReplacement: ((id?: string) => void) | undefined
+  private holderAppeared: () => boolean = () => false
 
   constructor(
     private readonly deps: Pick<
@@ -49,7 +51,8 @@ export class PaneRestartAttempt {
     private readonly admission: PaneRestartAdmission,
     private readonly pane: Extract<ReturnType<PaneRestartAdmission['inspect']>, { ok: true }>,
     private readonly session: PaneRestartSession,
-    private readonly beforeStop: (current: RuntimePtyWorktreeRecord) => boolean
+    private readonly beforeStop: (current: RuntimePtyWorktreeRecord) => boolean,
+    private readonly stillCurrent: () => boolean | Promise<boolean>
   ) {
     this.paneKey = makePaneKey(pane.paneRef.tabId, pane.paneRef.leafId)
   }
@@ -112,6 +115,20 @@ export class PaneRestartAttempt {
       : Promise.resolve(false)
   }
 
+  /** Asked together, so neither answer waits out the other's await; a conversation started outside Orca holds no
+   *  claim and may appear from here to the stop, which refuses it too. */
+  async stillWantedRefusal(): Promise<AgentPaneRestartRefusal | null> {
+    this.holderAppeared = this.deps.resume.providerSessionHolders.watch(this.resumed, this.paneKey)
+    const [wanted, elsewhere] = await Promise.all([
+      stillCurrentLater(this.stillCurrent),
+      this.isLiveElsewhere()
+    ])
+    if (wanted && !elsewhere) {
+      return null
+    }
+    return this.session.manualMove ? (wanted ? 'shared_session' : 'foreground_unverified') : 'busy'
+  }
+
   followSuccessor(): void {
     const { records } = this.deps
     this.successor = trackSuccessor(
@@ -165,13 +182,19 @@ export class PaneRestartAttempt {
     ) {
       return 'not_local'
     }
+    // Asked again at the stop, where only a synchronous refusal counts: a cancel may land during the awaits since.
+    if (stillCurrentNow(this.stillCurrent) === false) {
+      return manualMove ? 'foreground_unverified' : 'busy'
+    }
     if (manualMove && agent === 'codex' && !ptyController.prepareCodexAccountRestart) {
       return 'restart_unavailable'
     }
     if (manualMove && !restoredPanes.isRestoredPaneBoundTo(paneRef, pty.ptyId)) {
       return 'saved_layout_differs'
     }
+    // A holder that appeared during the concurrent checks was not in their sample.
     return (
+      (this.holderAppeared() ? (manualMove ? 'shared_session' : 'busy') : null) ??
       this.admission.refusalBeforeStop(current) ??
       manualMove?.beforeStop() ??
       (this.beforeStop(current) ? null : 'busy')
