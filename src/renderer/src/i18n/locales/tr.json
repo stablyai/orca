@@ -15127,7 +15127,6 @@
           "enable": "Eklentiyi etkinleştir",
           "capability": {
             "workspaceReadLifecycle": "Projeleri, çalışma alanı yollarını, dalları, terminalleri ve ajan durumlarını okuyabilir. Buna çalışma alanlarının uyku durumu, botların duraklatılma durumu ve botların ana sohbet kimlikleri dahildir. Değişiklik olduğunda bildirim alabilir",
-            "workspaceRead": "Odaklanılan worktree'nizin adını, branch'ini ve terminal listesini okur",
             "notificationsShow": "Eklenti adıyla etiketlenmiş masaüstü bildirimleri gösterir",
             "storage": "Eklentinin kendi depolama klasöründe veri saklar",
             "secrets": "Eklentinin kendi şifreli kasasında gizli bilgileri saklar ve okur",
@@ -30373,7 +30372,9 @@
       "openSome": "{{n}} tanesini aç",
       "open": "Aç",
       "later": "Daha sonra",
-      "hide": "Bir daha gösterme"
+      "hide": "Bir daha gösterme",
+      "handedOver_one": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın.",
+      "handedOver_other": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın."
     }
   },
   "automations": {

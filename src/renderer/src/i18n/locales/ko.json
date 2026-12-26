@@ -14088,7 +14088,6 @@
           "enable": "플러그인 활성화",
           "capability": {
             "workspaceReadLifecycle": "프로젝트, 워크스페이스 경로, 브랜치, 터미널, 에이전트 상태를 읽습니다. 워크스페이스 절전 상태, 봇 일시 정지 상태, 봇 홈 대화 ID가 포함되며 변경 시 알림을 받습니다",
-            "workspaceRead": "워크스페이스 이름, 브랜치, 터미널 읽기",
             "notificationsShow": "데스크톱 알림 표시",
             "storage": "자체 데이터 저장",
             "secrets": "자체 암호화된 비밀 저장",
@@ -30755,7 +30754,8 @@
       "openSome": "{{n}}개 열기",
       "open": "열기",
       "later": "나중에",
-      "hide": "다시 표시하지 않기"
+      "hide": "다시 표시하지 않기",
+      "handedOver_other": "편집 {{count}}개가 이제 WSL 호스트의 원래 워크스페이스에 있습니다. 거기에 보이지 않으면 Orca를 다시 시작하세요."
     },
     "leftOut": {
       "remove": "이 컴퓨터에서 제거",

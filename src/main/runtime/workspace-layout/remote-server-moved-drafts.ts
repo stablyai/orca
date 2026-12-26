@@ -217,7 +217,7 @@ function savedDraftOf(
     )
 }
 
-const textsOf = (file: PersistedOpenFile | undefined): (string | undefined)[] =>
+export const textsOf = (file: PersistedOpenFile | undefined): (string | undefined)[] =>
   file ? unsavedDraftFiles([file]).map((text) => text.dirtyDraftContent) : []
 
 export const followsSavedSession = (entry: PersistedServerOverlay): boolean =>

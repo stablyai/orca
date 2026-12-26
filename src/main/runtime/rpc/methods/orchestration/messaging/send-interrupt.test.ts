@@ -58,10 +58,10 @@ function wireStructuredDelivery(
     senderSnapshot: () => ({ name: null, agent: null }),
     host: createStructuredMailboxPointerHost()
   })
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation((handle) => {
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation((handle) => {
     delivery.deliverForHandle(handle)
   })
-  // Mirror terminal-pane-mail-routing's idle-edge wake on status transition.
+  // Mirror StructuredSessionMail's idle-edge wake on status transition.
   const unsub = rig.host.subscribeStatus({
     id: 'test-mail-wake',
     emit: (event) => {
@@ -213,7 +213,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
 
     const task = db.tasks.createTask({ spec: 'burst interrupt task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
@@ -276,7 +276,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
-    const nudges = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const nudges = vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
 
     const task = db.tasks.createTask({ spec: 'unpublished turn task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)

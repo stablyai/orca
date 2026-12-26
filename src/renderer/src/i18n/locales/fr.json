@@ -14952,7 +14952,6 @@
           "enable": "Activer le plugin",
           "capability": {
             "workspaceReadLifecycle": "Lire les projets, les chemins des espaces de travail, les branches, les terminaux et l’état des agents, y compris la mise en veille des espaces de travail, la mise en pause des bots et les identifiants de leurs conversations d’accueil ; recevoir des notifications en cas de changement",
-            "workspaceRead": "Lire les noms, branches et terminaux des espaces de travail",
             "notificationsShow": "Afficher des notifications sur le bureau",
             "storage": "Stocker ses propres données",
             "secrets": "Stocker ses propres secrets chiffrés",
@@ -31297,7 +31296,10 @@
       "openSome": "Ouvrir {{n}}",
       "open": "Ouvrir",
       "later": "Plus tard",
-      "hide": "Ne plus afficher"
+      "hide": "Ne plus afficher",
+      "handedOver_one": "{{count}} modification se trouve désormais dans son propre espace de travail sur l’hôte WSL. Si vous ne l’y voyez pas, redémarrez Orca.",
+      "handedOver_many": "{{count}} de modifications se trouvent désormais dans leur propre espace de travail sur l’hôte WSL. Si vous ne les y voyez pas, redémarrez Orca.",
+      "handedOver_other": "{{count}} modifications se trouvent désormais dans leur propre espace de travail sur l’hôte WSL. Si vous ne les y voyez pas, redémarrez Orca."
     },
     "leftOut": {
       "remove": "Retirer de cet ordinateur",

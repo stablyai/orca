@@ -15211,7 +15211,6 @@
           "enable": "啟用外掛",
           "capability": {
             "workspaceReadLifecycle": "讀取專案、工作區路徑、分支、終端機與代理程式狀態，包括工作區休眠狀態、Bot 暫停狀態及 Bot 主對話 ID，並在這些資訊變更時接收通知",
-            "workspaceRead": "讀取工作區名稱、分支和終端機清單",
             "notificationsShow": "顯示桌面通知",
             "storage": "儲存自己的資料",
             "secrets": "儲存自己的加密機密資料",
@@ -30679,7 +30678,8 @@
       "openSome": "開啟 {{n}} 處",
       "open": "開啟",
       "later": "稍後",
-      "hide": "不再顯示"
+      "hide": "不再顯示",
+      "handedOver_other": "{{count}} 處編輯現已位於 WSL 主機上其所屬的工作區中。如果在那裡看不到，請重新啟動 Orca。"
     },
     "leftOut": {
       "remove": "從這台電腦移除",
