@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Animated, Easing, StyleSheet, Text, View } from 'react-native'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { readItemOnly } from '../../session/mobile-session-route'
@@ -51,12 +51,12 @@ export function ShellPageCover({ visible, label }: { visible: boolean; label: st
   const styles = useThemedStyles(stylesSheet)
   const opacity = useRef(new Animated.Value(1)).current
   // The page clears its open target before first paint. Keep the initial label through the fade.
-  const [coverLabel, setCoverLabel] = useState(visible ? label : null)
-  if (visible && coverLabel === null) {
-    setCoverLabel(label)
+  const [cover, setCover] = useState({ visible, label: visible ? label : null })
+  if (visible !== cover.visible) {
+    setCover({ visible, label: visible ? label : cover.label })
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (visible) {
       opacity.setValue(1)
       return
@@ -70,7 +70,7 @@ export function ShellPageCover({ visible, label }: { visible: boolean; label: st
     // Unmount on animation completion; a platform-shortened fade must not strand an opaque cover, and a missing callback leaves an inert transparent one.
     fade.start(({ finished }) => {
       if (finished) {
-        setCoverLabel(null)
+        setCover({ visible: false, label: null })
       }
     })
     return () => {
@@ -78,7 +78,7 @@ export function ShellPageCover({ visible, label }: { visible: boolean; label: st
     }
   }, [opacity, visible])
 
-  if (coverLabel === null) {
+  if (cover.label === null) {
     return null
   }
   return (
@@ -87,7 +87,7 @@ export function ShellPageCover({ visible, label }: { visible: boolean; label: st
       testID="mobile-web-shell-cover"
       pointerEvents="none"
     >
-      <ShellWaitingFrame label={coverLabel} />
+      <ShellWaitingFrame label={cover.label} />
     </Animated.View>
   )
 }
