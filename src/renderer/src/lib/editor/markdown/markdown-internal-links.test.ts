@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { resolveImageAbsolutePath } from '@/components/editor/markdown/link-routing/markdown-preview-links'
 import { repositoryRootHref, resolveMarkdownLinkTarget } from './markdown-internal-links'
 
 describe('strips a trailing :line when the fragment carries a line', () => {
@@ -135,6 +136,17 @@ describe('resolves local links in folders with a # in the name', () => {
         relativePath: 'docs/C#/guide.md',
         anchor: 'C#-heading'
       }
+    ],
+    [
+      'C:/repo/docs/C#/guide.md#L4',
+      String.raw`C:\repo\README.md`,
+      String.raw`C:\repo`,
+      {
+        kind: 'markdown',
+        absolutePath: 'C:/repo/docs/C#/guide.md',
+        relativePath: 'docs/C#/guide.md',
+        line: 4
+      }
     ]
   ])('%s', (href, source, root, expected) => {
     expect(resolveMarkdownLinkTarget(href, source, root)).toEqual(expected)
@@ -148,5 +160,12 @@ describe('resolves local links in folders with a # in the name', () => {
       absolutePath: '/repo/docs/C#/guide.md',
       relativePath: 'docs/C#/guide.md'
     })
+  })
+
+  it.each([
+    ['images/C#/pic.png', '/repo/README.md', '/repo/images/C#/pic.png'],
+    ['C:/repo/images/C#/pic.png', String.raw`C:\repo\README.md`, 'C:/repo/images/C#/pic.png']
+  ])('finds the local image %s', (src, source, expected) => {
+    expect(resolveImageAbsolutePath(src, source)).toBe(expected)
   })
 })
