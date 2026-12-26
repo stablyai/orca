@@ -95,13 +95,6 @@ export function isValidDateKey(value: string): boolean {
   return parseDateKey(value) !== null
 }
 
-export function isValidReminderTime(value: string | null | undefined): boolean {
-  if (!value) {
-    return false
-  }
-  return TIME_HM_PATTERN.test(value.trim())
-}
-
 export function normalizeReminderTime(value: string | null | undefined): string | null {
   if (!value) {
     return null

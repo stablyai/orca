@@ -1,6 +1,6 @@
 import type { Automation } from '#shared/automations/automation-definition'
 import type { Bot } from '#shared/bot-types'
-import { isOpenBotItemStatus, type BotItem, type BotItemStatus } from '#shared/bots/bot-items'
+import { isOpenBotItemStatus, type BotItem, type BotItemStatus } from '#shared/bots/items/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,

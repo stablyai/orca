@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { openBotAutomation } from '@/components/bots/bot-automation-open'
+import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
 import { openBotHomeTab, subscribeToBotChanges, useBots } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -12,7 +12,7 @@ import {
   type AutomationHostTarget
 } from '@/components/automations/hosts/automation-host-client'
 import { subscribeAutomationHostInvalidation } from '@/components/automations/hosts/automation-host-invalidation-window-events'
-import type { BotItemsListRead } from '#shared/bots/bot-item-schema'
+import type { BotItemsListRead } from '#shared/bots/items/bot-item-schema'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   mapAutomationsToCalendarEntries,

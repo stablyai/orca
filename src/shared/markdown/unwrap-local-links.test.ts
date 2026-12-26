@@ -13,6 +13,7 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('Path [/Users/x/report.pdf](/Users/x/report.pdf).')).toBe(
       'Path report.pdf.'
     )
+    expect(unwrapLocalLinks('Folder [/Users/x/C#/a.cs](/Users/x/C#/a.cs).')).toBe('Folder a.cs.')
     expect(unwrapLocalLinks('Uri [file:///Users/x/report.pdf](file:///Users/x/report.pdf).')).toBe(
       'Uri report.pdf.'
     )
@@ -27,6 +28,26 @@ describe('unwrapLocalLinks', () => {
     )
     expect(unwrapLocalLinks('Code path [`/Users/x/report.pdf`](/Users/x/report.pdf).')).toBe(
       'Code path report.pdf.'
+    )
+  })
+
+  it('unwraps Windows file:// URIs whose label repeats the drive path without leaking host paths', () => {
+    expect(
+      unwrapLocalLinks('Win [C:\\Users\\ada\\notes.txt](file:///C:/Users/ada/notes.txt).')
+    ).toBe('Win notes.txt.')
+    expect(
+      unwrapLocalLinks('Case [C:\\Users\\ada\\notes.txt](file:///c%3A/Users/ada/notes.txt#L12).')
+    ).toBe('Case notes.txt.')
+    expect(
+      unwrapLocalLinks(
+        'Host [C:/Users/ada/My Docs/notes.txt](file://localhost/C:/Users/ada/My%20Docs/notes.txt).'
+      )
+    ).toBe('Host notes.txt.')
+    expect(
+      unwrapLocalLinks('Code [`C:\\Users\\ada\\notes.txt`](file:///C:/Users/ada/notes.txt).')
+    ).toBe('Code notes.txt.')
+    expect(unwrapLocalLinks('Label [Quarterly Notes](file:///C:/Users/ada/notes.txt).')).toBe(
+      'Label Quarterly Notes.'
     )
   })
 
