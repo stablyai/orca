@@ -11,8 +11,8 @@ import {
   type BotAllocationCheckpoint,
   type BotOfferStore,
   type BotStore
-} from '../bot-controller-store'
-import type { BotOrigin } from '../bot-controller'
+} from '../core/bot-controller-store'
+import type { BotOrigin } from '../core/bot-controller'
 import { botRemoteOfferCreation } from './bot-remote-offer-creation'
 
 type FromOffer = NonNullable<BotCreateParams['fromOffer']>

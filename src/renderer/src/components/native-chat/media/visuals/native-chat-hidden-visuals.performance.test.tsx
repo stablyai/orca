@@ -5,7 +5,7 @@
 import { Activity } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
-import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/components/editor/autosave/editor-autosave'
+import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatPaneLifetime } from '../../pane/ownership/native-chat-pane-lifetime'
 import { NativeChatInlineVisual } from './NativeChatInlineVisual'

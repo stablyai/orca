@@ -4,19 +4,19 @@ import { refusedBeforeWrite } from '../../../shared/agent-session/lifecycle/stop
 import {
   indexBotGroupTurnStretches,
   indexedSubmissionOf
-} from '../../../shared/bots/bot-group-journal'
+} from '../../../shared/bots/groups/bot-group-journal'
 import type {
   BotGroupTakesOver,
   BotGroupTurnStretch
-} from '../../../shared/bots/bot-group-turn-takeovers'
+} from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { requireStructuredHost } from '../bot-chat-session'
+import { requireStructuredHost } from './bot-chat-session'
 import type { JournalOperationWindowAnchors } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from '../turns/bot-turn-rows'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import type { JournalSqlReaderPool } from '../../native-chat/agent-session-journal/journal-sql-reader-pool'
-import { gatherBotMemorySources } from '../../../shared/bots/bot-memory-source'
+import { gatherBotMemorySources } from '../../../shared/bots/turns/bot-memory-source'
 
 export type BotChatReads = {
   /** At least every user and assistant message observed at or after `since`, with the rows and

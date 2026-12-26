@@ -24,7 +24,11 @@ workflow step or `package.json` script.
 
 Locally, `react-compiler-compat` caches per-file results in the clone's Git directory under
 `orca-cache/react-compiler-ratchet-v1/`, shared by its worktrees. CI never uses it; set
-`ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off.
+`ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off. `lint:ast-grep-gates` does the same under
+`orca-cache/ast-grep-v1/`; `ORCA_AST_GREP_CACHE=0` turns that off.
+
+`run-ratchets.mjs` and `check:changed` read the tree once into a temporary file. Read sources through
+`readTrackedSources*` in `ratchet-baseline.mjs` to use it; the file is deleted when the run ends.
 
 ## Strict checks
 
@@ -94,9 +98,14 @@ Also part of the changed-code check, with no list. A change fails when it
 
 - makes an `extends` chain of more than 3 classes longer ([script](../preflight/changed-checks/class-chain-growth.mjs)),
   in `src/main` and `src/shared`;
-- makes a layer import more modules of the layer above ([script](../preflight/changed-checks/upward-import-growth.mjs)):
-  renderer `lib/`, `store/`, `hooks/` or `runtime/` importing `components/` (except `components/ui/`), or
-  `src/main/runtime` importing `src/main/ipc`.
+- touches a file in a finished folder of renderer `lib/`, `store/`, `hooks/` or `runtime/` that imports the layer
+  above: `components/` (except `components/ui/`) or `app-shell/app-commands`, `ipc-events` or `window-ownership`.
+  An import that was already there, or that replaced another, fails too;
+- makes the unfinished folders of those layers, or `src/main/runtime` importing `src/main/ipc`, import more modules
+  of the layer above than before.
+
+Upward imports in tests are not checked. The `unfinished` list in the [script](../preflight/changed-checks/upward-import-growth.mjs)
+names the folders that still import up. It may only shrink: delete a folder once nothing in it does.
 
 If there is no better way, put `// class-chain-ok: <reason>` above the class or `// upward-import-ok: <reason>`
 above the import.

@@ -8,7 +8,11 @@
 // owner in host-relay/.
 import { DurableObject } from 'cloudflare:workers'
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
-import { RELAY_CLIENT_KEEPALIVE_ACK_FRAME, RELAY_CLIENT_KEEPALIVE_FRAME, parseRelayHostCapabilities } from '../../../packages/relay-contract/src/control-messages'
+import {
+  RELAY_CLIENT_KEEPALIVE_ACK_FRAME,
+  RELAY_CLIENT_KEEPALIVE_FRAME,
+  parseRelayHostCapabilities
+} from '../../../packages/relay-contract/src/control-messages'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
 import type { AssignBody, InspectBody, InspectResult, VerifyBody, VerifyResult } from './admin'
 import type { AdminReplayGuard, ReplayRefusal } from './admin-jti'
@@ -21,15 +25,28 @@ import { ControlHandshake } from './host-relay/control-handshake'
 import { ControlLiveness } from './host-relay/control-liveness'
 import { ControlSockets } from './host-relay/control-sockets'
 import { CredentialCommands } from './host-relay/credential-commands'
-import { DirectorPlacement, type DirectorAssignAnswer, type DirectorVerifyAnswer } from './host-relay/director-placement'
+import {
+  DirectorPlacement,
+  type DirectorAssignAnswer,
+  type DirectorVerifyAnswer
+} from './host-relay/director-placement'
 import { FrontDoorHold } from './host-relay/front-door-hold'
-import { HostAdmin, type DrainAnswer, type EraseAnswer, type ExportAnswer } from './host-relay/host-admin'
+import {
+  HostAdmin,
+  type DrainAnswer,
+  type EraseAnswer,
+  type ExportAnswer
+} from './host-relay/host-admin'
 import { HostConnections } from './host-relay/host-connections'
 import { HostDatabase } from './host-relay/host-database'
 import { HostErasure } from './host-relay/host-erasure'
 import { HostSession } from './host-relay/host-session'
 import { ObjectAlarm } from './host-relay/object-alarm'
-import { PhoneAdmission, type AuthorizeResult, type ConfirmResult } from './host-relay/phone-admission'
+import {
+  PhoneAdmission,
+  type AuthorizeResult,
+  type ConfirmResult
+} from './host-relay/phone-admission'
 import { PhoneSlots } from './host-relay/phone-slots'
 import { SweepSchedule } from './host-relay/sweep-schedule'
 import { UserIndexQueue } from './host-relay/user-index-queue'
@@ -55,7 +72,12 @@ export class HostRelay extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     // Answered by the runtime while the object sleeps: no wake, no alarm, no duration.
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(RELAY_CLIENT_KEEPALIVE_FRAME, RELAY_CLIENT_KEEPALIVE_ACK_FRAME))
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair(
+        RELAY_CLIENT_KEEPALIVE_FRAME,
+        RELAY_CLIENT_KEEPALIVE_ACK_FRAME
+      )
+    )
     const { storage } = ctx
     const sockets = (this.sockets = new ControlSockets(ctx, env))
     const database = (this.database = new HostDatabase(storage, env))
@@ -63,18 +85,65 @@ export class HostRelay extends DurableObject<Env> {
     const connections = (this.connections = new HostConnections(storage, env, database))
     const sweepSchedule = (this.sweepSchedule = new SweepSchedule(storage))
     const userIndex = (this.userIndex = new UserIndexQueue(storage, env))
-    const alarm = (this.objectAlarm = new ObjectAlarm(storage, env, { sockets, connections, session, sweepSchedule, userIndex }))
-    const departures = (this.departures = new ControlDepartures(env, { sockets, session, connections, alarm }))
+    const alarm = (this.objectAlarm = new ObjectAlarm(storage, env, {
+      sockets,
+      connections,
+      session,
+      sweepSchedule,
+      userIndex
+    }))
+    const departures = (this.departures = new ControlDepartures(env, {
+      sockets,
+      session,
+      connections,
+      alarm
+    }))
     const liveness = (this.liveness = new ControlLiveness(env, { sockets, departures, alarm }))
-    const handshake = (this.handshake = new ControlHandshake(env, { sockets, database, session, connections, alarm }))
+    const handshake = (this.handshake = new ControlHandshake(env, {
+      sockets,
+      database,
+      session,
+      connections,
+      alarm
+    }))
     const commands = new CredentialCommands(sockets, database)
     this.frames = new ControlFrames(env, { sockets, handshake, commands, alarm })
     const slots = (this.slots = new PhoneSlots(env, connections))
-    this.phones = new PhoneAdmission(env, { sockets, liveness, database, session, connections, slots, alarm })
-    const erasure = (this.erasure = new HostErasure(storage, env, { sockets, database, sweepSchedule, memory: [database, connections, session, sweepSchedule] }))
+    this.phones = new PhoneAdmission(env, {
+      sockets,
+      liveness,
+      database,
+      session,
+      connections,
+      slots,
+      alarm
+    })
+    const erasure = (this.erasure = new HostErasure(storage, env, {
+      sockets,
+      database,
+      sweepSchedule,
+      memory: [database, connections, session, sweepSchedule]
+    }))
     const frontDoor = new FrontDoorHold(storage, env, database)
-    const placement = (this.placement = new DirectorPlacement(storage, env, { database, userIndex, frontDoor, erasure, alarm }))
-    this.admin = new HostAdmin(storage, env, { sockets, departures, liveness, database, connections, placement, frontDoor, erasure, alarm })
+    const placement = (this.placement = new DirectorPlacement(storage, env, {
+      sockets,
+      database,
+      userIndex,
+      frontDoor,
+      erasure,
+      alarm
+    }))
+    this.admin = new HostAdmin(storage, env, {
+      sockets,
+      departures,
+      liveness,
+      database,
+      connections,
+      placement,
+      frontDoor,
+      erasure,
+      alarm
+    })
   }
 
   // ---------------- RPC: the legacy director's admin calls (the Worker verified the signed request) ----------------
@@ -95,11 +164,17 @@ export class HostRelay extends DurableObject<Env> {
     return this.admin.drain(replay)
   }
 
-  adminVerify(body: VerifyBody, replay?: AdminReplayGuard | null): Promise<VerifyResult | ReplayRefusal> {
+  adminVerify(
+    body: VerifyBody,
+    replay?: AdminReplayGuard | null
+  ): Promise<VerifyResult | ReplayRefusal> {
     return this.admin.verify(body, replay)
   }
 
-  adminInspect(body: InspectBody, replay?: AdminReplayGuard | null): Promise<InspectResult | ReplayRefusal> {
+  adminInspect(
+    body: InspectBody,
+    replay?: AdminReplayGuard | null
+  ): Promise<InspectResult | ReplayRefusal> {
     return this.admin.inspect(body, replay)
   }
 
@@ -140,17 +215,27 @@ export class HostRelay extends DurableObject<Env> {
   // Object backend: null for a host the director has not pushed (never, or wiped since), so the
   // Worker answers the phone without this object or a splice object writing any storage.
   async allocateConnId(relayHostId: string): Promise<string | null> {
-    if (edgeConfig(this.env).backend === 'object' && !this.database.pushed()) { return null }
+    if (edgeConfig(this.env).backend === 'object' && !this.database.pushed()) {
+      return null
+    }
     return this.slots.pick(relayHostId)
   }
 
   // From SpliceRelay: the phone presented relay-auth to its splice object.
-  authorizePhone(connId: string, credentialToken: string, e2eeHello?: string): Promise<AuthorizeResult> {
+  authorizePhone(
+    connId: string,
+    credentialToken: string,
+    e2eeHello?: string
+  ): Promise<AuthorizeResult> {
     return this.phones.authorize(connId, credentialToken, e2eeHello)
   }
 
   // From SpliceRelay: the host's data socket presented a valid ticket to the splice object.
-  confirmSplice(connId: string, generation: number, e2eeHelloForwarded = false): Promise<ConfirmResult> {
+  confirmSplice(
+    connId: string,
+    generation: number,
+    e2eeHelloForwarded = false
+  ): Promise<ConfirmResult> {
     return this.phones.confirm(connId, generation, e2eeHelloForwarded)
   }
 
@@ -174,7 +259,9 @@ export class HostRelay extends DurableObject<Env> {
         conns: Object.keys(await this.connections.read()).length
       })
     }
-    if (kind !== 'control') { return new Response(null, { status: 404 }) }
+    if (kind !== 'control') {
+      return new Response(null, { status: 404 })
+    }
     // A new control's hello decides rebind against the controls still listed.
     await this.liveness.closeSilent()
     const origin = request.headers.get('x-edge-origin') ?? ''
@@ -198,7 +285,9 @@ export class HostRelay extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const a = this.sockets.attachment(ws)
-    if (!a) { return }
+    if (!a) {
+      return
+    }
     return this.frames.receive(ws, a, message)
   }
 
@@ -216,25 +305,37 @@ export class HostRelay extends DurableObject<Env> {
     const now = Date.now()
     for (const ws of this.sockets.all()) {
       const a = this.sockets.attachment(ws)
-      if (!a) { continue }
+      if (!a) {
+        continue
+      }
       if (a.k === 'control' && a.phase === 'active') {
         const closed = this.liveness.check(ws, a, now)
-        if (closed) { await this.departures.record(ws, closed.code, '', closed.goneAt) }
+        if (closed) {
+          await this.departures.record(ws, closed.code, '', closed.goneAt)
+        }
       } else if (now >= a.deadline) {
         this.handshake.closeOverdue(ws, a)
         await this.departures.record(ws, 1006, '')
       }
     }
     const session = await this.session.read()
-    if (session?.orphanedAt != null && !this.sockets.active() && now - session.orphanedAt >= edgeConfig(this.env).orphanGraceMs) {
+    if (
+      session?.orphanedAt != null &&
+      !this.sockets.active() &&
+      now - session.orphanedAt >= edgeConfig(this.env).orphanGraceMs
+    ) {
       await this.connections.closeAllSplices(RELAY_CLOSE_CODE.PEER_DROPPED, 'host control lost')
       // Re-read: a control seated during the calls, or an erasure, has its own session (or none) now.
       const current = await this.session.read()
-      if (current?.generation === session.generation && !this.sockets.active()) { await this.session.save({ ...current, orphanedAt: null }) }
+      if (current?.generation === session.generation && !this.sockets.active()) {
+        await this.session.save({ ...current, orphanedAt: null })
+      }
     }
     if (edgeConfig(this.env).backend === 'object') {
       const sweepAt = await this.sweepSchedule.read()
-      if (sweepAt !== undefined && sweepAt <= now && (await this.erasure.sweep(now)) === 'wiped') { return }
+      if (sweepAt !== undefined && sweepAt <= now && (await this.erasure.sweep(now)) === 'wiped') {
+        return
+      }
     }
     await this.userIndex.flush(now)
     await this.objectAlarm.reschedule()

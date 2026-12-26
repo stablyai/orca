@@ -193,6 +193,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       cancel: () => Promise.resolve(false),
       listUnfinished: () => Promise.resolve([]),
       listKeptEdits: () => Promise.resolve([]),
+      listStayedWorkspaces: () => Promise.resolve([]),
+      onStayedWorkspaces: () => () => {},
       distroRegistrations: () => Promise.resolve(null),
       isRunning: () => Promise.resolve(false),
       repairWindowsGitWorktrees: () =>
