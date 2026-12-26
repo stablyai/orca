@@ -21,6 +21,7 @@ import {
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { tookOverLabel } from '../../../../../../src/shared/native-chat/took-over-notice'
 import { ORCA_SENDER } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 // The shared projection decides each card's hold; this layer words it for the phone.
 
@@ -99,13 +100,15 @@ function queuedMessageCardWords(
   const words =
     card.orca?.origin === 'bot-created'
       ? nativeChatNoticeCopy(t).botCreated
-      : queuedMessageCardLine({
-          ...card,
-          displayText: stripSentImagePromptMarkers(
-            card.displayText ?? card.text,
-            card.images?.length ?? 0
-          )
-        })
+      : card.orca?.workspace
+        ? tookOverLabel(card.orca.workspace)
+        : queuedMessageCardLine({
+            ...card,
+            displayText: stripSentImagePromptMarkers(
+              card.displayText ?? card.text,
+              card.images?.length ?? 0
+            )
+          })
   return sender ? { line: words || sender, ...(words ? { sender } : {}) } : { line: words }
 }
 
