@@ -1,6 +1,6 @@
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
-import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
+import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
 import {
   useCallback,
@@ -18,7 +18,7 @@ import { translate } from '@/i18n/i18n'
 import { registerDictationComposerTarget } from '../../../dictation/dictation-insertion-target'
 import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-send'
 import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
-import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { sendUnshownChatDraft } from '../../composer/submit/send-unshown-chat-draft'
 import { registerNativeChatComposerDestination } from '../../composer/focus/native-chat-composer-destination'
 import {

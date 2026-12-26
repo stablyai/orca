@@ -3306,7 +3306,9 @@
           "discarded_one": "Unsaved edits in {{count}} file will be discarded:",
           "discarded_other": "Unsaved edits in {{count}} files will be discarded:",
           "line_one": "Unsaved edits in {{count}} file will be discarded: {{files}}",
-          "line_other": "Unsaved edits in {{count}} files will be discarded: {{files}}"
+          "line_other": "Unsaved edits in {{count}} files will be discarded: {{files}}",
+          "tooLargeToKeep_one": "{{count}} file is too large to keep once this message closes. Reopen it now.",
+          "tooLargeToKeep_other": "{{count}} files are too large to keep once this message closes. Reopen them now."
         }
       }
     }
@@ -4383,6 +4385,8 @@
       "hostRowOffer_other": "{{count}} projects open this distro's files from Windows."
     },
     "keptEdits": {
+      "handedOver_one": "{{count}} edit is now in its own workspace on the WSL host. If you don’t see it there, restart Orca.",
+      "handedOver_other": "{{count}} edits are now in their own workspace on the WSL host. If you don’t see them there, restart Orca.",
       "title_one": "Found {{count}} unsaved edit",
       "title_other": "Found {{count}} unsaved edits"
     },

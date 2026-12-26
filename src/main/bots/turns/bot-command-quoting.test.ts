@@ -6,7 +6,7 @@ import { formatMessageBanner } from '../../runtime/orchestration/mailbox/formatt
 import { formatOrchestrationCheckText } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import type { ReportFollowUpAction } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { BOT_ROSTER_COMMANDS } from '../../../shared/bot-roster'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { generatedBotHomeFiles } from '../workspaces/bot-home'
 import { WAKING_PLACE_REFUSAL } from '../access/bot-owner-writes'
 import { botRulesBlock } from './bot-preamble'

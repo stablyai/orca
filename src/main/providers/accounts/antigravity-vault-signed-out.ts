@@ -1,4 +1,4 @@
-import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
+import type { AntigravityAccountVault } from '../../antigravity/accounts/native-account-store'
 
 export function markAntigravityVaultAccountSignedOut(
   service: {
