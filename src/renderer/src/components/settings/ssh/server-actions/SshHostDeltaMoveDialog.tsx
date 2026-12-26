@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import { conversionBlockerLabel } from '../../runtime-environments/managed-servers/managed-server-copy'
+import { conversionBlockerLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import { deltaMoveRefusalLabel, deltaMoveRowLabel } from './ssh-host-delta-move-copy'
 
 type SshHostDeltaMoveDialogProps = {
