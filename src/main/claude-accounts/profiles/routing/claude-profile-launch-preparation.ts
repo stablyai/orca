@@ -161,6 +161,7 @@ export class ClaudeProfileSetup {
     return this.removalLock.remove(
       this.args.dataRoot,
       accountId,
+      Boolean(this.router.savedAccount(accountId)),
       Promise.allSettled([pending, check && withTimeout(check, 60_000, undefined)]),
       this.homesCache,
       onDeleted

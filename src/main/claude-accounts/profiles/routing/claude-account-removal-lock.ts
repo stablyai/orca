@@ -22,6 +22,7 @@ export function createAccountRemovalLock(isSaved: (accountId: string) => boolean
     async remove(
       dataRoot: string,
       accountId: string,
+      keepHistory: boolean,
       pendingSetup: Promise<unknown> | undefined,
       homesCache: { invalidateAccountHomes: () => void },
       onDeleted?: () => void
@@ -38,7 +39,7 @@ export function createAccountRemovalLock(isSaved: (accountId: string) => boolean
             current === null ? null : CLAUDE_BOUND_POINTER_REFUSED
           )
           try {
-            await removeClaudeAccountFolder(dataRoot, accountId)
+            await removeClaudeAccountFolder(dataRoot, accountId, keepHistory)
           } catch (error) {
             if (pointed) {
               await updateClaudeBoundPointer(pointer, () => pointed).catch(() => null)

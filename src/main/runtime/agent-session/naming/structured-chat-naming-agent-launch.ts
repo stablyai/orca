@@ -10,7 +10,7 @@ import {
 } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { resolveClaudeStructuredLaunchHome } from '../../../claude/structured/launch/claude-structured-launch-home'
 import { sessionClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-session-account'
-import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
+import type { LocalGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
 
 /** Default naming follows the native account binding; explicit recipes retain CLI routing. */
 export async function chatNamingAgentTarget(
@@ -18,7 +18,7 @@ export async function chatNamingAgentTarget(
   cwd: string,
   resolveEnvironment: (agent: string) => Promise<Record<string, string>>,
   settings: Parameters<typeof resolveTuiAgentLaunchEnv>[1]
-): Promise<CommitMessageGenerationTarget> {
+): Promise<LocalGenerationTarget> {
   let env = await resolveEnvironment(record.provider)
   const spec = acpLaunchSpecFor(record.provider)
   if (spec) {

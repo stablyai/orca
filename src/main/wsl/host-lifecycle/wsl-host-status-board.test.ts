@@ -5,7 +5,7 @@ import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-co
 import { WslHostStatusBoard } from './wsl-host-status-board'
 import { connectWslHostForUser } from './wsl-host-user-connect'
 
-vi.mock('../../ipc/runtime-environments/status/runtime-environment-contact-loss', () => ({
+vi.mock('../../runtime/environments/status/runtime-environment-contact-loss', () => ({
   clearRuntimeEnvironmentContactLoss: () => {}
 }))
 

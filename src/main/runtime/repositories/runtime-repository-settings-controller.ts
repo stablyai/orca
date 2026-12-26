@@ -136,6 +136,9 @@ export class RuntimeRepositorySettingsController {
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {
       sanitizedUpdates.worktreeBasePath = undefined
     }
+    if ('worktreeBaseRef' in updates && updates.worktreeBaseRef === undefined) {
+      sanitizedUpdates.worktreeBaseRef = undefined
+    }
     if (
       'externalWorktreeDiscoverySuppressedAt' in updates &&
       updates.externalWorktreeDiscoverySuppressedAt === null
@@ -155,7 +158,7 @@ export class RuntimeRepositorySettingsController {
     const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
       assertWslMoveRepoWritable(store, repo)
       // Why read here: the caller's copy of the row may predate a script another device just saved.
-      const saved = store.getRepoForHost?.(repo.id, getRepoExecutionHostId(repo)) ?? repo
+      const saved = store.getRepoForHost(repo.id, getRepoExecutionHostId(repo)) ?? repo
       const hookSettings =
         setupAgentStartupPolicy && buildSetupHookSettings
           ? {
@@ -199,7 +202,7 @@ export class RuntimeRepositorySettingsController {
     confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
   ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
-    if (!store?.removeProjectForHost) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     const repo = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
@@ -248,7 +251,7 @@ export class RuntimeRepositorySettingsController {
 
   reorder(orderedIds: string[]): { status: 'applied' | 'rejected' } {
     const store = this.deps.getStore()
-    if (!store?.reorderRepos) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     if (!store.reorderRepos(orderedIds)) {
