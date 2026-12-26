@@ -266,7 +266,7 @@ export async function resolveCrossEnvironmentParentWithOwner(
   }
 }
 
-/** `worktree set`'s parent elsewhere; a bot's home also hands that bot the workspace. */
+/** `worktree set`'s parent elsewhere; a bot's home also names that bot as the new owner. */
 export async function resolveCrossEnvironmentSetParent(
   client: RuntimeClient,
   args: { flags: Map<string, string | boolean>; cwd: string; environment: ParentEnvironment }
