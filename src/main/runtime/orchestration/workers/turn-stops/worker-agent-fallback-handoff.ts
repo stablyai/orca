@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   decideWorkerAgentFallback,
   readWorkerFallbackEntries,
   workerFallbackTrigger,
   type WorkerFallbackEntry,
   type WorkerFallbackTrigger
-} from '../../../../../shared/orchestration/workers/worker-agent-fallback'
+} from '#shared/orchestration/workers/worker-agent-fallback'
 import { parseRecordedWorkerLaunchOptions } from '../../../rpc/methods/orchestration/worker/start/launch/recorded-worker-launch-options'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'

@@ -17,7 +17,7 @@ import {
 import {
   parseWorkerFallbackAgents,
   workerFallbackFields
-} from '../../../shared/orchestration/workers/worker-agent-fallback'
+} from '#shared/orchestration/workers/worker-agent-fallback'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
