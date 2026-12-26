@@ -1,5 +1,6 @@
 import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { TerminalRpcResults } from '../../shared/rpc-contract/terminal/terminal-rpc-results'
 import type { RuntimeClient } from './client'
 import { isPaneRemintUnavailableError } from './connection/client-error-code'
 
@@ -59,7 +60,7 @@ async function isCallersOwnPane(
   }
   try {
     const client = await loadLocalClient()
-    const { result } = await client.call(
+    const { result } = await client.call<TerminalRpcResults['terminal.resolvePane']>(
       'terminal.resolvePane',
       { paneKey, conversationId },
       { timeoutMs: 10_000 }
