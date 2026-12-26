@@ -13,14 +13,14 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import { Switch } from '../../ui/switch'
+import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { OpenAiCompatibleSpeechProviderSummary } from '../../../../../shared/speech/speech-types'
 import {
   isLoopbackTranscriptionEndpoint,
   isSameOpenAiCompatibleEndpoint
-} from '../../../../../shared/speech/openai-compatible-endpoint'
+} from '#shared/speech/openai-compatible-endpoint'
 
 type OpenAiCompatibleProviderDialogProps = {
   open: boolean

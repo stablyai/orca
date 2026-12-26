@@ -3,9 +3,10 @@ import {
   CLOUD_TRANSCRIPTION_SAMPLE_RATE as RATE,
   MAX_CLOUD_TRANSCRIPTION_SECONDS,
   cloudTranscriptionTimeoutMs
-} from '../../shared/speech/dictation/dictation-finish-deadlines'
-import { appendDictationText } from '../../shared/speech/dictation/dictation-transcript-spacing'
-import { isLoopbackTranscriptionEndpoint } from '../../shared/speech/openai-compatible-endpoint'
+} from '#shared/speech/dictation/dictation-finish-deadlines'
+import { appendDictationText } from '#shared/speech/dictation/dictation-transcript-spacing'
+import { CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR } from '#shared/speech/dictation/host-dictation-error-messages'
+import { isLoopbackTranscriptionEndpoint } from '#shared/speech/openai-compatible-endpoint'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
 import { resampleToRate } from './stt-audio-resample'
@@ -46,12 +47,20 @@ export async function createCompatibleTranscriptionSession(
   language: string | undefined,
   onPartial: (text: string) => void
 ): Promise<OpenAiTranscriptionSession | LocalSegmentTranscriptionSession> {
-  const target = await readTarget()
-  return target.streamLocalSegments === true &&
-    isLoopbackTranscriptionEndpoint(target.url) &&
-    !process.versions.bun
-    ? new LocalSegmentTranscriptionSession(target, language, onPartial)
-    : new OpenAiTranscriptionSession(readTarget, language)
+  if (process.versions.bun) {
+    return new OpenAiTranscriptionSession(readTarget, language)
+  }
+  try {
+    const target = await readTarget()
+    if (target.streamLocalSegments === true && isLoopbackTranscriptionEndpoint(target.url)) {
+      return new LocalSegmentTranscriptionSession(target, language, onPartial)
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR) {
+      throw error
+    }
+  }
+  return new OpenAiTranscriptionSession(readTarget, language)
 }
 
 /** Independently decodes pause-delimited WAVs on a local compatible server while capture continues. */

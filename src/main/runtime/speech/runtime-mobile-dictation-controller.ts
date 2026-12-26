@@ -32,6 +32,7 @@ type MobileDictationSession = {
   /** The dictionary it was transcribed with, which cleanup spells by too. */
   terms: DictationTerm[]
   state: 'starting' | 'active' | 'closing'
+  canceled: boolean
   transcript: DictationTranscript
   errors: string[]
   // Chunks arrive far more often than text changes, so replies carry text only after a new revision or a second.
@@ -111,6 +112,7 @@ export class RuntimeMobileDictationController {
       modelId,
       terms,
       state: 'starting',
+      canceled: false,
       transcript: new DictationTranscript(),
       errors: [],
       reportedRevision: 0,
@@ -187,10 +189,16 @@ export class RuntimeMobileDictationController {
     agentEnv?: CommitMessageAgentEnvironmentResolvers
   ): Promise<{ dictationId: string; text: string }> {
     const session = this.requireOwnedSession(params)
+    if (session.canceled) {
+      throw new Error('dictation_canceled')
+    }
     for (const chunk of session.chunkOrder.drain()) {
       this.feedChunk(session, chunk)
     }
     await this.stopSession(session, { discard: false })
+    if (session.canceled) {
+      throw new Error('dictation_canceled')
+    }
     if (session.errors.length > 0) {
       throw new Error(session.errors[0])
     }
@@ -258,6 +266,9 @@ export class RuntimeMobileDictationController {
   ): Promise<void> {
     clearTimeout(session.abandonTimer)
     session.state = 'closing'
+    if (options.discard) {
+      session.canceled = true
+    }
     try {
       await getSpeechSttService(this.requireStore()).stopDictation(session.owner, options)
     } finally {

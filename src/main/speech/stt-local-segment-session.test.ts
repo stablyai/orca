@@ -1,8 +1,8 @@
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
 import { expect, it, vi } from 'vitest'
-import { cloudTranscriptionTimeoutMs } from '../../shared/speech/dictation/dictation-finish-deadlines'
-import { CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR } from '../../shared/speech/dictation/host-dictation-error-messages'
+import { cloudTranscriptionTimeoutMs } from '#shared/speech/dictation/dictation-finish-deadlines'
+import { CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR } from '#shared/speech/dictation/host-dictation-error-messages'
 import * as teamCapabilities from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
@@ -247,6 +247,25 @@ it('refuses HTTP redirects in both segment and fallback requests and leaves remo
         () => {}
       )
       expect(batch).toBeInstanceOf(OpenAiTranscriptionSession)
+
+      const fallbackBatch = await createCompatibleTranscriptionSession(
+        async () => {
+          throw new Error('The OpenAI-compatible speech provider is not set up')
+        },
+        undefined,
+        () => {}
+      )
+      expect(fallbackBatch).toBeInstanceOf(OpenAiTranscriptionSession)
+
+      await expect(
+        createCompatibleTranscriptionSession(
+          async () => {
+            throw new Error(CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR)
+          },
+          undefined,
+          () => {}
+        )
+      ).rejects.toThrow(CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR)
     }
   )
 })
