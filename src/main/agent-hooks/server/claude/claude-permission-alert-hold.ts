@@ -104,7 +104,12 @@ export class ClaudePermissionAlertHold {
     ) {
       return
     }
-    if (call.openedAt !== undefined && this.host.closedDialogSince(paneKey, call.openedAt)) {
+    // Only a lead call opens its dialog as it asks; a background agent's opens after its hooks gave no decision.
+    if (
+      call.toolAgentId === undefined &&
+      call.openedAt !== undefined &&
+      this.host.closedDialogSince(paneKey, call.openedAt)
+    ) {
       this.host.approve(row)
       delete call.awaitingUser
       return

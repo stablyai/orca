@@ -316,6 +316,45 @@ it.each([[['slow']], [['slow', 'quick']]])(
   }
 )
 
+// A background agent's dialog opens only after its own PermissionRequest hooks, here 2.5 s later.
+it.each([
+  ['before', ['first']],
+  ['after', ['first', 'second']]
+])(
+  'keeps waiting on a background agent that asked %s another dialog was answered',
+  async (when, expected) => {
+    const alerts = recordAlerts()
+    const call = (event: string, command: string) =>
+      hook({
+        hook_event_name: event,
+        ...bash(command),
+        agent_id: `agent-${command}`,
+        agent_type: 'Explore',
+        ...(event === 'PermissionRequest' ? {} : { tool_use_id: `toolu_${command}` })
+      })
+    await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+    activity('working')
+    await call('PreToolUse', 'first')
+    await call('PermissionRequest', 'first')
+    activity('permission')
+    await vi.advanceTimersByTimeAsync(3_000)
+    await call('PreToolUse', 'second')
+    if (when === 'before') {
+      await call('PermissionRequest', 'second')
+    }
+    activity('working')
+    await call('PostToolUse', 'first')
+    if (when === 'after') {
+      await call('PermissionRequest', 'second')
+    }
+    await vi.advanceTimersByTimeAsync(2_500)
+    activity('permission')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(row()?.state).toBe('waiting')
+    expect(alerts).toEqual(expected)
+  }
+)
+
 it('alerts for a request whose dialog Claude reports only after it asked', async () => {
   const alerts = recordAlerts()
   await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
