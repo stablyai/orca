@@ -1,6 +1,8 @@
 // A start takes the spawn lease of the list its workspace names, on the Home it runs in: a teammate's
 // own start is never refused by, nor wakes, the owner's sleep of the Home (worktree-terminal-sleep-key.ts).
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import * as telemetry from '../../../telemetry/client'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { clearHostQuitPending, markHostQuitPending } from '../../../host/host-shutdown-state'
 import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
@@ -84,4 +86,51 @@ it('leaves no minted binding after a pending quit cancels dispatch and is vetoed
     clearHostQuitPending()
   }
   expect(windowOwnership.hasPtyBinding('canceled')).toBe(false)
+})
+
+it('reports a refused resume before a terminal can publish a launch token', async () => {
+  const { state } = freshSpawnState()
+  state.args.launchAgent = 'claude'
+  state.args.resumeProviderSession = {
+    key: 'session_id',
+    id: 'saved',
+    transcriptPath: '/a/projects/x/saved.jsonl'
+  }
+  const settings = getDefaultSettings('/test')
+  settings.claudeManagedAccounts = ['a', 'b'].map((id) => ({
+    id,
+    email: `${id}@example.test`,
+    managedAuthPath: `/${id}`,
+    createdAt: 1,
+    updatedAt: 1,
+    lastAuthenticatedAt: 1,
+    authMethod: 'subscription-oauth'
+  }))
+  const store = vi
+    .spyOn(telemetry, 'sessionStartStore')
+    .mockReturnValue({ getSettings: () => settings, updateSettings: () => settings })
+  const consent = vi.spyOn(telemetry, 'isTelemetryEnabled').mockReturnValue(true)
+  const capture = vi.spyOn(telemetry, 'track').mockReturnValue(true)
+  try {
+    const failure = Object.assign(new Error('signed out'), { reason: 'signed_out' })
+    await expect(
+      runPtySpawn({
+        state,
+        prepare: async () => {
+          throw failure
+        },
+        facts: () => ({ sessionId: 'saved', paneKey: null }),
+        commit: async () => {
+          throw new Error('unreachable')
+        }
+      })
+    ).rejects.toBe(failure)
+    expect(
+      capture.mock.calls.find(([name]) => name === 'existing_session_started')?.[1]
+    ).toMatchObject({ surface: 'terminal', ran_on: 'not_started', reason: 'signed_out' })
+  } finally {
+    capture.mockRestore()
+    consent.mockRestore()
+    store.mockRestore()
+  }
 })

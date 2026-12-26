@@ -298,6 +298,13 @@ it.each([false, true])(
           expect(await rig.drafts()).toEqual([])
         }
         const waiting = await refused('signed_out')
+        expect(
+          capture.mock.calls.findLast(([name]) => name === 'existing_session_started')?.[1]
+        ).toMatchObject({
+          ran_on: 'not_started',
+          first_turn: 'refused',
+          reason: 'signed_out'
+        })
         delete saved.signedOutAt
         await retry(waiting, 4)
         expect(accounts.launches.at(-1)).toBe(accounts.homeA.path)

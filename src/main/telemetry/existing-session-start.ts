@@ -1,6 +1,6 @@
 import type { Measurement } from './session-account-measurement'
 import { claimMismatch, pending, type Observation } from './pending-session-starts'
-import { agentCliInstallationProblemOf } from '../native-chat/agent-launch/agent-cli-installation-error'
+import { measuredKeepMismatch } from './event-sampling'
 import { hostSelectionId } from '../providers/accounts/host-account-mutation-queue'
 import { normalizeHostAccountPick } from '../../shared/agent-accounts/managed-account-types'
 import {
@@ -95,8 +95,7 @@ function observe(
                 : 'other'
     try {
       if (
-        wanted === 'own' &&
-        ran_on === 'other' &&
+        measuredKeepMismatch(wanted, ran_on) &&
         !claimMismatch(sessionStartStore(), [provider, surface, conversation].join(':'))
       ) {
         return
@@ -110,7 +109,7 @@ function observe(
         reason:
           failure === 'cannot_check' && reason && reason !== 'unknown_owner'
             ? reason
-            : (failure ?? (observation.oldCli ? 'old_cli' : reason)),
+            : (failure ?? observation.measurementReason ?? reason),
         first_turn
       })
     } catch {
@@ -141,10 +140,6 @@ export function startRefused(observation: Observation | undefined, error: unknow
   if (!observation) {
     return
   }
-  if (agentCliInstallationProblemOf(error)) {
-    observation.finish('refused', 'old_cli')
-    return
-  }
   const reason = error instanceof Error && 'reason' in error ? error.reason : undefined
   if (reason === 'removed' || reason === 'signed_out' || reason === 'cannot_check') {
     observation.finish('refused', reason)
@@ -167,7 +162,7 @@ export function runningAccount(id: string, fence: number, reply: () => Promise<M
     .then(reply)
     .then((result) => {
       observation.actual = result.actual
-      observation.oldCli = result.oldCli
+      observation.measurementReason = result.reason
     })
     .catch(() => {})
     .finally(() => {

@@ -19,11 +19,10 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   params: CreateTerminalTab,
   handler: async (params, context) => {
     const { runtime, signal, clientKind, clientCapabilities } = context
-    // Older phones created a shell first, without identifying the conversation they would paste.
+    // Older phones paste the resume after creating the shell, even when they name the conversation.
     if (
       clientKind === 'mobile' &&
       !params.command &&
-      !params.resumeProviderSession &&
       (params.launchAgent === 'claude' ||
         (!params.launchAgent && params.clientMutationId?.startsWith('ai-vault-resume:'))) &&
       manualAccountMovesEnabled('claude') &&
