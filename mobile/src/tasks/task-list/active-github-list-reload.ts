@@ -17,8 +17,7 @@ export function resolveActiveGitHubListReload(args: {
   recorded: string | undefined
   inFlight?: string | undefined
   repos: readonly RepoSummary[]
-  previousServerRepos: readonly RepoSummary[]
-  nextServerRepos: readonly RepoSummary[]
+  previousRepos: readonly RepoSummary[]
   selectedRepoIds: ReadonlySet<string>
   lastSync: {
     resetListHashes: ReadonlySet<string>
@@ -58,18 +57,21 @@ export function resolveActiveGitHubListReload(args: {
     }
     return { kind: 'keep' }
   }
+  // The first read may already include the desktop list that just finished loading.
+  if (inFlight !== undefined && classify(inFlight) === 'keep') {
+    return { kind: 'keep' }
+  }
   const diff = lastSync
     ? lastSync.diffSelection(selectedRepoIds)
     : diffServerRepoListChange({
         repos,
-        previousServerRepos: args.previousServerRepos,
-        nextServerRepos: args.nextServerRepos,
+        previousRepos: args.previousRepos,
         selectedRepoIds
       })
   if (diff.reposChanged && !diff.widenedFromSelection) {
     return { kind: 'reload', droppedRepos: diff.droppedRepos }
   }
-  if (inFlight !== undefined && classify(inFlight) !== 'keep') {
+  if (inFlight !== undefined) {
     return { kind: 'reload', droppedRepos: false }
   }
   return { kind: 'keep' }

@@ -172,7 +172,8 @@ export type HeldTaskStreams = {
 }
 
 export function combineHeldTaskStreams(
-  results: readonly { data: unknown; dataUpdatedAt: number }[]
+  results: readonly { data: unknown; dataUpdatedAt: number }[],
+  base?: Record<string, GitHubRepoSources>
 ): HeldTaskStreams {
   const rows: (TaskItem[] | undefined)[] = []
   const hasMoreByStream: boolean[] = []
@@ -190,7 +191,7 @@ export function combineHeldTaskStreams(
     }
   }
   if (!sourcesByTime) {
-    return { rows, githubRepoSources: EMPTY_GITHUB_REPO_SOURCES, hasMoreByStream }
+    return { rows, githubRepoSources: base ?? EMPTY_GITHUB_REPO_SOURCES, hasMoreByStream }
   }
   if (sourcesByTime.length > 1) {
     sourcesByTime.sort((a, b) => a.updatedAt - b.updatedAt)
@@ -199,20 +200,8 @@ export function combineHeldTaskStreams(
   for (const entry of sourcesByTime) {
     Object.assign(githubRepoSources, entry.sources)
   }
+  Object.assign(githubRepoSources, base)
   return { rows, githubRepoSources, hasMoreByStream }
-}
-
-export function mergeGitHubRepoSources(
-  base: Record<string, GitHubRepoSources> | undefined,
-  fromStreams: Record<string, GitHubRepoSources>
-): Record<string, GitHubRepoSources> {
-  if (Object.keys(fromStreams).length === 0) {
-    return base ?? EMPTY_GITHUB_REPO_SOURCES
-  }
-  if (!base || Object.keys(base).length === 0) {
-    return fromStreams
-  }
-  return { ...fromStreams, ...base }
 }
 
 export function persistedTaskStreamKeys(
