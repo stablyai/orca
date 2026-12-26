@@ -3427,7 +3427,7 @@
       "microphoneInterrupted": "Das Diktat wurde beendet, weil die Mikrofonaufnahme unterbrochen wurde. Erneut versuchen.",
       "microphonePermissionDenied": "Mikrofonzugriff verweigert",
       "noSpeech": "Keine Sprache erkannt.",
-      "phoneUnavailable": "Diktieren auf diesem Telefon ist nicht bereit. Prüfe unter „Spracheingabe“ → „Transkribieren auf“, ob ein Sprachdownload verfügbar ist, oder wähle „Automatisch“.",
+      "phoneUnavailable": "Diktieren auf diesem Telefon ist nicht bereit. Lade es in den Einstellungen für die Spracheingabe herunter oder wähle „Automatisch“.",
       "phoneFailed": "Diktieren auf diesem Telefon funktioniert nicht mehr. Versuche es erneut.",
       "phoneBusy": "Diktieren auf diesem Telefon startet noch. Versuche es gleich noch einmal."
     }
