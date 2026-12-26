@@ -14,6 +14,7 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 import {
   forEachRenderedWorkspaceRow,
   getRenderedWorkspaceRowsInSidebarOrder as getCyclableWorktreeRows,
+  projectBotRowToRenderedWorkspaceRow,
   type RenderedWorkspaceRow
 } from './worktree-sidebar-row-preference'
 
@@ -181,6 +182,12 @@ export function getCyclableSidebarTargets(
         kind: 'project-window',
         windowKey: row.windowKey,
         key: row.key
+      })
+    },
+    (row) => {
+      targets.push({
+        kind: 'workspace',
+        row: projectBotRowToRenderedWorkspaceRow(row)
       })
     }
   )

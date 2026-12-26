@@ -40,6 +40,7 @@ export type FileExplorerRowProps = {
   deleteShortcutLabel: string
   connectionId?: string | null
   sourceWorkspaceId?: string | null
+  placementWorkspaceId?: string
   /** Resolved at dragstart so the virtualized list pays nothing per render. */
   resolveDragSourceOwner?: (
     paths: readonly string[]
@@ -89,6 +90,7 @@ export function FileExplorerRow({
   deleteShortcutLabel,
   connectionId,
   sourceWorkspaceId,
+  placementWorkspaceId,
   resolveDragSourceOwner,
   runtimeDownloadContext,
   canCollapseFolderSubtree,
@@ -309,6 +311,8 @@ export function FileExplorerRow({
           isExpanded={isExpanded}
           deleteShortcutLabel={deleteShortcutLabel}
           connectionId={connectionId}
+          sourceWorkspaceId={sourceWorkspaceId}
+          placementWorkspaceId={placementWorkspaceId}
           runtimeDownloadContext={runtimeDownloadContext}
           canCollapseFolderSubtree={canCollapseFolderSubtree}
           targetDir={targetDir}

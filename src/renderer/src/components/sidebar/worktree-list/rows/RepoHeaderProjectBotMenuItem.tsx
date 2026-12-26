@@ -17,9 +17,42 @@ import {
   pickProjectBotName,
   resolveProjectBotHostId
 } from '#shared/bots/workspaces/project-bot'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 
 const NOOP = (): void => {}
+
+async function enableProjectBot(args: {
+  targetHostId: ExecutionHostId
+  projectId: string
+  projectDisplayName: string
+  repoId: string
+  onFinished: () => void
+}): Promise<void> {
+  try {
+    const name = pickProjectBotName(args.projectDisplayName, readHostBots(args.targetHostId))
+    const created = await createBot(args.targetHostId, {
+      name,
+      projectId: args.projectId,
+      projectOwned: true
+    })
+    // Expand the project header if collapsed so the new Project Bot row is immediately visible.
+    const state = useAppStore.getState()
+    const projectKey = `project:${args.projectId}`
+    const repoKey = `repo:${args.repoId}`
+    if (state.collapsedGroups.has(projectKey)) {
+      state.toggleCollapsedGroup(projectKey)
+    }
+    if (state.collapsedGroups.has(repoKey)) {
+      state.toggleCollapsedGroup(repoKey)
+    }
+    await openCreatedBot(created)
+  } catch (error) {
+    toast.error(botErrorText(error))
+  } finally {
+    args.onFinished()
+  }
+}
 
 /** Project header menu action to open an existing Project Bot or enable one in a single click. */
 export function RepoHeaderProjectBotMenuItem({ repo }: { repo: Repo }): React.JSX.Element | null {
@@ -52,38 +85,22 @@ export function RepoHeaderProjectBotMenuItem({ repo }: { repo: Repo }): React.JS
     )
   }
 
-  const handleEnableProjectBot = async (): Promise<void> => {
+  const handleEnableProjectBot = (): void => {
     if (creating) {
       return
     }
     setCreating(true)
-    try {
-      const name = pickProjectBotName(project.displayName, readHostBots(targetHostId))
-      const created = await createBot(targetHostId, {
-        name,
-        projectId: project.id,
-        projectOwned: true
-      })
-      // Expand the project header if collapsed so the new Project Bot row is immediately visible.
-      const state = useAppStore.getState()
-      const projectKey = `project:${project.id}`
-      const repoKey = `repo:${repo.id}`
-      if (state.collapsedGroups.has(projectKey)) {
-        state.toggleCollapsedGroup(projectKey)
-      }
-      if (state.collapsedGroups.has(repoKey)) {
-        state.toggleCollapsedGroup(repoKey)
-      }
-      await openCreatedBot(created)
-    } catch (error) {
-      toast.error(botErrorText(error))
-    } finally {
-      setCreating(false)
-    }
+    void enableProjectBot({
+      targetHostId,
+      projectId: project.id,
+      projectDisplayName: project.displayName,
+      repoId: repo.id,
+      onFinished: () => setCreating(false)
+    })
   }
 
   return (
-    <DropdownMenuItem disabled={creating} onSelect={() => void handleEnableProjectBot()}>
+    <DropdownMenuItem disabled={creating} onSelect={handleEnableProjectBot}>
       <BotIcon className="size-3.5" />
       {t('sidebar.projectBot.enable', 'Enable Project Bot')}
     </DropdownMenuItem>

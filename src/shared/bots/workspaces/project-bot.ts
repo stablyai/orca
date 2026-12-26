@@ -5,6 +5,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../execution-host/execution-host'
+import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { Project, ProjectHostSetup } from '../../project/project-types'
 import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
@@ -14,6 +15,11 @@ export function isProjectOwnedBot(
   bot: Pick<Bot, 'projectId' | 'projectOwned'> | null | undefined
 ): boolean {
   return Boolean(bot?.projectOwned && bot.projectId?.trim())
+}
+
+/** Host-qualified key for coordinating a Project Bot across upper Bots and lower Projects. */
+export function projectBotHostKey(bot: Pick<Bot, 'id'> & { hostId: ExecutionHostId }): string {
+  return `${bot.hostId}|${bot.id}`
 }
 
 /** Resolves the Project id that owns `repo` via host setups, project members, or sourceRepoIds. */
@@ -59,16 +65,91 @@ export function findProjectBot<
   return matches.find((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID) ?? matches[0] ?? null
 }
 
-/** Bots shown in the upper Bots sidebar: excludes Project Bots whose Project is currently listed under Projects. */
-export function filterUpperSidebarBots<B extends Pick<Bot, 'projectId' | 'projectOwned'>>(
-  bots: readonly B[],
-  availableProjectIds: ReadonlySet<string>,
+/** Bot execution host represented by a sidebar Project header. */
+export function resolveHeaderProjectBotHostId(
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'>,
+  headerHostId?: ExecutionHostId | null
+): ExecutionHostId {
+  if (headerHostId === LOCAL_EXECUTION_HOST_ID || headerHostId?.startsWith('runtime:')) {
+    return headerHostId
+  }
+  return resolveProjectBotHostId(repo)
+}
+
+/** Picks the Project Bot represented under one Project header; host-scoped headers match only their host. */
+export function findProjectBotForHeader<
+  B extends Pick<Bot, 'id' | 'projectId' | 'projectOwned'> & { hostId: ExecutionHostId }
+>(args: {
+  bots: readonly B[]
+  projectId: string | null | undefined
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'>
+  headerHostId?: ExecutionHostId | null
+  excludeKeys?: ReadonlySet<string>
+}): B | null {
+  const id = args.projectId?.trim()
+  if (!id) {
+    return null
+  }
+  const eligible = args.bots.filter(
+    (bot) =>
+      isProjectOwnedBot(bot) &&
+      bot.projectId === id &&
+      !(args.excludeKeys?.has(projectBotHostKey(bot)) ?? false)
+  )
+  if (eligible.length === 0) {
+    return null
+  }
+  const targetHostId = resolveHeaderProjectBotHostId(args.repo, args.headerHostId)
+  if (args.headerHostId) {
+    return eligible.find((bot) => bot.hostId === targetHostId) ?? null
+  }
+  return findProjectBot(eligible, id, targetHostId)
+}
+
+/** Fallback representation estimate when WorktreeList is unmounted: only one preferred bot per visible project. */
+export function computeRepresentedProjectBotKeys<
+  B extends Pick<Bot, 'id' | 'projectId' | 'projectOwned'> & { hostId: ExecutionHostId }
+>(args: {
+  bots: readonly B[]
+  projects: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[]
+  projectHostSetups: readonly Pick<ProjectHostSetup, 'projectId' | 'repoId'>[]
+  repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
   projectsGroupedByRepo: boolean
-): B[] {
-  if (!projectsGroupedByRepo || availableProjectIds.size === 0) {
+}): Set<string> {
+  const represented = new Set<string>()
+  if (!args.projectsGroupedByRepo || args.bots.length === 0 || args.repos.length === 0) {
+    return represented
+  }
+  const seenProjects = new Set<string>()
+  for (const repo of args.repos) {
+    const projectId = findProjectIdForRepo(repo, args.projects, args.projectHostSetups)
+    if (!projectId || seenProjects.has(projectId)) {
+      continue
+    }
+    seenProjects.add(projectId)
+    const bot = findProjectBotForHeader({
+      bots: args.bots,
+      projectId,
+      repo,
+      excludeKeys: represented
+    })
+    if (bot) {
+      represented.add(projectBotHostKey(bot))
+    }
+  }
+  return represented
+}
+
+/** Bots shown in the upper Bots sidebar: excludes only Project Bots represented under Projects. */
+export function filterUpperSidebarBots<
+  B extends Pick<Bot, 'id' | 'projectId' | 'projectOwned'> & { hostId: ExecutionHostId }
+>(bots: readonly B[], representedProjectBotKeys: ReadonlySet<string>): B[] {
+  if (representedProjectBotKeys.size === 0) {
     return [...bots]
   }
-  return bots.filter((bot) => !isProjectOwnedBot(bot) || !availableProjectIds.has(bot.projectId!))
+  return bots.filter(
+    (bot) => !isProjectOwnedBot(bot) || !representedProjectBotKeys.has(projectBotHostKey(bot))
+  )
 }
 
 /** Host that can run a Project Bot for `repo` (paired runtime for runtime-owned repos, else this computer). */
@@ -233,4 +314,36 @@ export function findProjectBotForWorktree<
   }
   const preferredHostId = repo ? resolveProjectBotHostId(repo) : undefined
   return findProjectBot(bots, projectId, preferredHostId)
+}
+
+/** Resolves the Project Bot that owns a non-bot folder workspace (TaskFolder project binding or stamped botOwner). */
+export function findProjectBotForFolderWorkspace<
+  B extends Pick<Bot, 'id' | 'projectId' | 'projectOwned'> & { hostId: ExecutionHostId }
+>(args: {
+  folderWorkspace:
+    | Pick<FolderWorkspace, 'projectId' | 'botOwner' | 'executionHostId'>
+    | null
+    | undefined
+  bots: readonly B[]
+}): B | null {
+  const { folderWorkspace, bots } = args
+  if (!folderWorkspace) {
+    return null
+  }
+  const owner = folderWorkspace.botOwner
+  if (owner && !owner.released) {
+    const stamped = bots.find((bot) => isProjectOwnedBot(bot) && bot.id === owner.botId)
+    if (stamped) {
+      return stamped
+    }
+  }
+  if (!folderWorkspace.projectId) {
+    return null
+  }
+  const preferredHostId =
+    folderWorkspace.executionHostId?.startsWith('runtime:') ||
+    folderWorkspace.executionHostId === LOCAL_EXECUTION_HOST_ID
+      ? folderWorkspace.executionHostId
+      : undefined
+  return findProjectBot(bots, folderWorkspace.projectId, preferredHostId)
 }

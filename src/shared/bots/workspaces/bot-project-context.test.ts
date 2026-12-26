@@ -4,9 +4,13 @@ import { applyBotUpdates } from '../../rpc-contract/bots-params'
 import { BotSchema } from '../core/bot-record-schemas'
 import { normalizeBotProjectUpdate, resolveBotProjectContext } from './bot-project-context'
 import {
+  computeRepresentedProjectBotKeys,
   filterUpperSidebarBots,
+  findProjectBotForFolderWorkspace,
+  findProjectBotForHeader,
   findProjectBotForWorktree,
   pickProjectBotName,
+  projectBotHostKey,
   resolveProjectBotPrimaryWorktree
 } from './project-bot'
 
@@ -131,23 +135,78 @@ describe('Bot optional Project binding', () => {
     expect(switched.projectOwned).toBeUndefined()
   })
 
-  it('deduplicates Project Bots from the upper Bots list without hiding standalone or orphaned bots', () => {
+  it('hides only host-qualified Project Bots represented under Projects without losing paired-host bots', () => {
+    const localBot = {
+      id: 'b-project-local',
+      hostId: 'local' as const,
+      projectId: 'proj_acme',
+      projectOwned: true
+    }
+    const remoteBot = {
+      id: 'b-project-remote',
+      hostId: 'runtime:env-1' as const,
+      projectId: 'proj_acme',
+      projectOwned: true
+    }
     const bots = [
-      { id: 'b-standalone', projectId: 'proj_acme' },
-      { id: 'b-project', projectId: 'proj_acme', projectOwned: true },
-      { id: 'b-orphan', projectId: 'proj_deleted', projectOwned: true }
+      { id: 'b-standalone', hostId: 'local' as const, projectId: 'proj_acme' },
+      localBot,
+      remoteBot,
+      { id: 'b-orphan', hostId: 'local' as const, projectId: 'proj_deleted', projectOwned: true }
     ]
-    const visibleProjects = new Set(['proj_acme'])
+    const localRepo = { id: 'repo-api', connectionId: null, executionHostId: null }
 
-    expect(filterUpperSidebarBots(bots, visibleProjects, true).map((b) => b.id)).toEqual([
+    // Merged header represents only the preferred local Project Bot; the paired-host bot remains visible in upper Bots.
+    const mergedRepresented = computeRepresentedProjectBotKeys({
+      bots,
+      projects: [sampleProject],
+      projectHostSetups: [{ projectId: 'proj_acme', repoId: 'repo-api' }],
+      repos: [localRepo],
+      projectsGroupedByRepo: true
+    })
+    expect(filterUpperSidebarBots(bots, mergedRepresented).map((b) => b.id)).toEqual([
+      'b-standalone',
+      'b-project-remote',
+      'b-orphan'
+    ])
+
+    // Host-scoped headers represent each host's own bot; when both are represented, neither duplicates in upper Bots.
+    const hostLocalMatch = findProjectBotForHeader({
+      bots,
+      projectId: 'proj_acme',
+      repo: localRepo,
+      headerHostId: 'local'
+    })
+    const hostRemoteMatch = findProjectBotForHeader({
+      bots,
+      projectId: 'proj_acme',
+      repo: { connectionId: null, executionHostId: 'runtime:env-1' },
+      headerHostId: 'runtime:env-1'
+    })
+    expect(hostLocalMatch?.id).toBe('b-project-local')
+    expect(hostRemoteMatch?.id).toBe('b-project-remote')
+    const bothRepresented = new Set([
+      projectBotHostKey(hostLocalMatch!),
+      projectBotHostKey(hostRemoteMatch!)
+    ])
+    expect(filterUpperSidebarBots(bots, bothRepresented).map((b) => b.id)).toEqual([
       'b-standalone',
       'b-orphan'
     ])
-    expect(filterUpperSidebarBots(bots, visibleProjects, false).map((b) => b.id)).toEqual([
-      'b-standalone',
-      'b-project',
-      'b-orphan'
-    ])
+
+    expect(
+      filterUpperSidebarBots(
+        bots,
+        computeRepresentedProjectBotKeys({
+          bots,
+          projects: [sampleProject],
+          projectHostSetups: [],
+          repos: [localRepo],
+          projectsGroupedByRepo: false
+        })
+      ).map((b) => b.id)
+    ).toEqual(['b-standalone', 'b-project-local', 'b-project-remote', 'b-orphan'])
+
     expect(
       pickProjectBotName('Acme Platform', [
         { name: 'Acme Platform' },
@@ -234,6 +293,13 @@ describe('Bot optional Project binding', () => {
         bots: [projectBot],
         projects: [sampleProject],
         projectHostSetups: setups
+      })?.id
+    ).toBe('bot_proj')
+
+    expect(
+      findProjectBotForFolderWorkspace({
+        folderWorkspace: { projectId: 'proj_acme', executionHostId: 'local' },
+        bots: [projectBot]
       })?.id
     ).toBe('bot_proj')
   })

@@ -11,8 +11,12 @@ import {
 import { ActivitySection, workersHeading } from './ActivitySection'
 import { WorkerActivityRow } from './WorkerActivityRow'
 
-/** The focused chat's workers: open ones (counted only while working), then those that ended; all under "Workers" once none is open. */
-export function ChatWorkersActivity(): React.JSX.Element | null {
+/** The focused chat's worker sections, optionally wrapped in their own scroll container. */
+export function ChatWorkersActivitySections({
+  wrapped = false
+}: {
+  wrapped?: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { tab, target, workers } = useFocusedChatWorkers(true)
   if (!tab || workers.length === 0) {
@@ -42,26 +46,39 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       }
     />
   )
-  return (
-    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
-      {running.length > 0 ? (
-        <>
-          <ActivitySection
-            title={workersHeading(
-              running.filter((worker) => sessionWorkerLook(worker).group === 'working').length
-            )}
-          >
-            {running.map(row)}
+  const sections =
+    running.length > 0 ? (
+      <>
+        <ActivitySection
+          title={workersHeading(
+            running.filter((worker) => sessionWorkerLook(worker).group === 'working').length
+          )}
+        >
+          {running.map(row)}
+        </ActivitySection>
+        {ended.length > 0 ? (
+          <ActivitySection title={t('bots.activity.completed', 'Completed')}>
+            {ended.map(row)}
           </ActivitySection>
-          {ended.length > 0 ? (
-            <ActivitySection title={t('bots.activity.completed', 'Completed')}>
-              {ended.map(row)}
-            </ActivitySection>
-          ) : null}
-        </>
-      ) : (
-        <ActivitySection title={workersHeading(0)}>{ended.map(row)}</ActivitySection>
-      )}
+        ) : null}
+      </>
+    ) : (
+      <ActivitySection title={workersHeading(0)}>{ended.map(row)}</ActivitySection>
+    )
+  return (
+    <div
+      className={
+        wrapped
+          ? 'scrollbar-sleek flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3'
+          : 'flex flex-col gap-4'
+      }
+    >
+      {sections}
     </div>
   )
+}
+
+/** The focused chat's workers: open ones (counted only while working), then those that ended; all under "Workers" once none is open. */
+export function ChatWorkersActivity(): React.JSX.Element {
+  return <ChatWorkersActivitySections wrapped />
 }

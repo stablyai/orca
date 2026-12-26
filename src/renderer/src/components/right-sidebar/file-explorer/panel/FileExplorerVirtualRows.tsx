@@ -56,6 +56,7 @@ type FileExplorerVirtualRowsProps = NodeActions & {
   deleteShortcutLabel: string
   connectionId?: string | null
   sourceWorkspaceId?: string | null
+  placementWorkspaceId?: string
   /** Cached ownership for selected paths hidden by collapse or filtering. */
   dirCache?: Record<string, DirCache>
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
@@ -192,6 +193,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     deleteShortcutLabel,
     connectionId,
     sourceWorkspaceId,
+    placementWorkspaceId,
     dirCache,
     runtimeDownloadContext,
     onClick,
@@ -312,6 +314,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               deleteShortcutLabel={deleteShortcutLabel}
               connectionId={connectionId}
               sourceWorkspaceId={sourceWorkspaceId}
+              placementWorkspaceId={placementWorkspaceId}
               resolveDragSourceOwner={resolveSourceOwner}
               runtimeDownloadContext={runtimeDownloadContext}
               canCollapseFolderSubtree={canCollapseFolderSubtree}

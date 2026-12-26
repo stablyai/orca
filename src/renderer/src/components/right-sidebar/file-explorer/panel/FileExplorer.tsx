@@ -211,6 +211,7 @@ function FileExplorerFiles({
   const scrollRef = useRef<HTMLDivElement>(null)
   const inlineInputState = useFileExplorerInlineInput({
     activeWorktreeId,
+    placementWorkspaceId: effectivePlacementWorkspaceId,
     displayRootPath,
     worktreePath: visibleFilesWorktreePath,
     expanded,
@@ -298,6 +299,7 @@ function FileExplorerFiles({
 
   const nameRowActions = useNameMatchRowActions({
     activeWorktreeId,
+    placementWorkspaceId: effectivePlacementWorkspaceId,
     searchActive,
     clearSearch,
     pathOwner: openInOwner,
@@ -394,6 +396,7 @@ function FileExplorerFiles({
             // Kept mounted under results so clearing the query restores its scroll and caches.
             <FileExplorerFilesTreePane
               displayRootPath={displayRootPath}
+              placementWorkspaceId={effectivePlacementWorkspaceId}
               activeRepo={activeRepo}
               worktreePath={worktreePath}
               explorerView={treeView}

@@ -1,7 +1,6 @@
 // `bots.create`: the owner's New bot, in Orca (desktop or phone). A bot only proposes one
 // (`bots.createOffer`); creating from its card records the new bot against that card.
 import type { Bot } from '../../../../../../shared/bot-types'
-import { isProjectOwnedBot } from '../../../../../../shared/bots/workspaces/project-bot'
 import { BotCreate } from '../../../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../../../shared/bots/create/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../../../shared/bots/workspaces/bot-made-for-workspaces'
@@ -32,19 +31,22 @@ export const BOT_CREATE_METHOD = defineMethod({
       context,
       'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
     )
+    let bot: Bot
     if (params.projectOwned) {
       if (!params.projectId?.trim()) {
         throw new InvalidArgumentError('A project bot must be bound to a project.')
       }
-      const existingProjectBot = runtime.bots
-        .list()
-        .find((entry) => isProjectOwnedBot(entry) && entry.projectId === params.projectId)
-      if (existingProjectBot) {
-        return { bot: existingProjectBot }
+      if (fromShare || fromTemplate || fromOffer) {
+        throw new InvalidArgumentError(
+          'A project bot cannot be created from a share, template, or offer.'
+        )
       }
-    }
-    let bot: Bot
-    if (fromShare) {
+      const made = await runtime.bots.createOrReuseProjectBot(params)
+      if (made.existing) {
+        return { bot: made.bot }
+      }
+      bot = made.bot
+    } else if (fromShare) {
       bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
     } else if (fromOffer) {
       if (!runtime.bots.list().some((entry) => entry.id === fromOffer.botId)) {

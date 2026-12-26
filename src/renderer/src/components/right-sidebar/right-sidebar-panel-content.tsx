@@ -160,6 +160,11 @@ export function RightSidebarPanelContent({
           {...loading}
           isVisible={rightSidebarOpen && effectiveTab === 'ports'}
           workspaceIdOverride={projectBotHomeWorktree?.id ?? null}
+          workspaceExecutionHostIdOverride={
+            projectBotHomeWorktree
+              ? getWorktreeExecutionHostId(projectBotHomeWorktree, projectBotHomeRepo ?? undefined)
+              : null
+          }
         />
       )}
       {effectiveTab === 'vault' && (

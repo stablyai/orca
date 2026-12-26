@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -149,9 +150,16 @@ export function useRightSidebarActivityItems({
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
   const portsOwnerWorktreeId =
     (isProjectBotHome ? projectBotContext?.targetWorktree?.id : null) ?? activeWorktreeId
+  const portsOwnerHostId =
+    isProjectBotHome && projectBotContext?.targetWorktree
+      ? getWorktreeExecutionHostId(
+          projectBotContext.targetWorktree,
+          projectBotContext.targetRepo ?? undefined
+        )
+      : null
   const hasRemoteHost = useAppStore((s) =>
     portsPanelReachesRemoteHost(
-      portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, portsOwnerWorktreeId))
+      portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, portsOwnerWorktreeId, portsOwnerHostId))
     )
   )
   const pluginSystemEnabled = useAppStoreKey(

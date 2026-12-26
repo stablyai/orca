@@ -8,7 +8,8 @@ import {
 } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   isRuntimeOwnedSshTargetId,
-  parseExecutionHostId
+  parseExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
   authorityKey,
@@ -30,13 +31,14 @@ export type PortsPanelHost =
 /** The active workspace's owner as a stable string for store selectors; null when unknown. */
 export function getPortsPanelOwnerKey(
   state: WorktreeOperationRouteState,
-  workspaceId: string | null | undefined
+  workspaceId: string | null | undefined,
+  hostId?: ExecutionHostId | null
 ): HostAuthorityKey | null {
   if (!workspaceId) {
     return null
   }
   // Focus cannot resolve workspace ownership because Active Server may name another host (#24067).
-  const owner = resolveOwner(state, { workspaceId })
+  const owner = resolveOwner(state, hostId ? { workspaceId, hostId } : { workspaceId })
   return owner.kind === 'resolved' ? authorityKey(owner.owner) : null
 }
 

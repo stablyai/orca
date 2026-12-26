@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useTranslate } from '@/i18n/use-translate'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { LocalWorkspacePortsPanel } from './local-workspace-ports-panel'
 import { SshPortsPanel } from './ssh-ports-panel'
 import { HostScopedPortsPanel } from './host-scoped-ports-panel'
@@ -16,16 +17,21 @@ import {
 
 export default function PortsPanel({
   isVisible,
-  workspaceIdOverride
+  workspaceIdOverride,
+  workspaceExecutionHostIdOverride
 }: {
   isVisible: boolean
   /** Optional workspace id override (e.g., a Project Bot's bound project checkout). */
   workspaceIdOverride?: string | null
+  /** Optional host override matching `workspaceIdOverride` when multiple hosts share an id. */
+  workspaceExecutionHostIdOverride?: ExecutionHostId | null
 }): React.JSX.Element {
   const t = useTranslate()
   const activeWorktree = useActiveWorktree()
   const workspaceId = workspaceIdOverride ?? activeWorktree?.id ?? null
-  const ownerKey = useAppStore((state) => getPortsPanelOwnerKey(state, workspaceId))
+  const ownerKey = useAppStore((state) =>
+    getPortsPanelOwnerKey(state, workspaceId, workspaceExecutionHostIdOverride)
+  )
   const host = useMemo(() => portsPanelHostForOwnerKey(ownerKey), [ownerKey])
   const sshForwardTargetId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
     portsPanelForwardTargetId(host, runtimeEnvironments)

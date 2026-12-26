@@ -12,7 +12,11 @@ import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import { filterUpperSidebarBots } from '#shared/bots/workspaces/project-bot'
+import { useRepresentedProjectBotKeys } from '@/components/sidebar/worktree-list/listing/project-bot-representation'
+import {
+  computeRepresentedProjectBotKeys,
+  filterUpperSidebarBots
+} from '#shared/bots/workspaces/project-bot'
 import { walkVisibleBotLines } from '../../../../../shared/bots/work/bot-line-lanes'
 import type { BotSidebarEntry } from '../../../../../shared/bots/sidebar/bot-sidebar-entries'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -122,17 +126,25 @@ export function useBotWindowScopedLists(
   const windowClaims = scopedClaimsOverride ?? currentBotClaims
   const allBots = useBots(true, 'roster')
   const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
   const groupBy = useAppStoreKey('groupBy')
-  const availableProjectIds = useMemo(
-    () => new Set(projects.map((project) => project.id)),
-    [projects]
+  const publishedRepresentedProjectBotKeys = useRepresentedProjectBotKeys()
+  const representedProjectBotKeys = useMemo(
+    () =>
+      publishedRepresentedProjectBotKeys ??
+      computeRepresentedProjectBotKeys({
+        bots: allBots,
+        projects,
+        projectHostSetups,
+        repos,
+        projectsGroupedByRepo: groupBy === 'repo'
+      }),
+    [publishedRepresentedProjectBotKeys, allBots, projects, projectHostSetups, repos, groupBy]
   )
   const listedBots = useMemo(
-    () =>
-      windowScoped
-        ? allBots
-        : filterUpperSidebarBots(allBots, availableProjectIds, groupBy === 'repo'),
-    [windowScoped, allBots, availableProjectIds, groupBy]
+    () => (windowScoped ? allBots : filterUpperSidebarBots(allBots, representedProjectBotKeys)),
+    [windowScoped, allBots, representedProjectBotKeys]
   )
   const needGroups = useMemo(
     // Orders are saved among all entries, so the groups in other windows count too.

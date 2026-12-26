@@ -1,23 +1,27 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import type { Bot } from '#shared/bot-types'
 import {
-  findProjectBot,
+  findProjectBotForHeader,
   findProjectIdForRepo,
   isProjectOwnedBot,
-  resolveProjectBotHostId
+  projectBotHostKey
 } from '#shared/bots/workspaces/project-bot'
 import { isBotHome, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import type { WorktreeGroupBy } from '#shared/sidebar-list/row-types'
+import {
+  clearRepresentedProjectBotKeys,
+  publishRepresentedProjectBotKeys
+} from './project-bot-representation'
 import type { RenderRow } from './render-row'
 
 const EMPTY_GROUPS: readonly BotHomeOwner[] = []
 
-/** Inserts each uncollapsed Project section's built-in Project Bot directly beneath its header. */
-export function insertProjectBotRows(args: {
+/** Plans Project Bot rows beneath Project headers and reports every host-qualified bot represented under Projects. */
+function planProjectBotRows(args: {
   rows: readonly HostSectionRow[]
   groupBy: WorktreeGroupBy
   collapsedGroups: ReadonlySet<string>
@@ -25,11 +29,12 @@ export function insertProjectBotRows(args: {
   projectHostSetups: readonly Pick<ProjectHostSetup, 'projectId' | 'repoId'>[]
   projectBots: readonly Bot[]
   botHomes: readonly FolderWorkspace[]
-}): RenderRow[] {
+}): { rows: RenderRow[]; representedBotKeys: ReadonlySet<string> } {
   const { rows, groupBy, collapsedGroups, projects, projectHostSetups, projectBots, botHomes } =
     args
+  const representedBotKeys = new Set<string>()
   if (groupBy !== 'repo' || projectBots.length === 0 || botHomes.length === 0) {
-    return [...rows]
+    return { rows: [...rows], representedBotKeys }
   }
   const result: RenderRow[] = []
   for (let index = 0; index < rows.length; index += 1) {
@@ -38,21 +43,28 @@ export function insertProjectBotRows(args: {
     if (row.type !== 'header' || !row.repo || row.repeated) {
       continue
     }
-    const collapseKey = row.collapseKey ?? row.key
-    if (collapsedGroups.has(collapseKey)) {
-      continue
-    }
     const projectId = findProjectIdForRepo(row.repo, projects, projectHostSetups)
     if (!projectId) {
       continue
     }
-    const preferredHostId = row.hostId ?? resolveProjectBotHostId(row.repo)
-    const bot = findProjectBot(projectBots, projectId, preferredHostId)
+    const bot = findProjectBotForHeader({
+      bots: projectBots,
+      projectId,
+      repo: row.repo,
+      headerHostId: row.hostId,
+      excludeKeys: representedBotKeys
+    })
     if (!bot) {
       continue
     }
     const home = botHomes.find((workspace) => isBotHome(workspace, bot))
     if (!home) {
+      continue
+    }
+    // Count representation even while the Project header is collapsed so collapsing doesn't move the bot to upper Bots.
+    representedBotKeys.add(projectBotHostKey(bot))
+    const collapseKey = row.collapseKey ?? row.key
+    if (collapsedGroups.has(collapseKey)) {
       continue
     }
     result.push({
@@ -65,7 +77,7 @@ export function insertProjectBotRows(args: {
       groupDepth: row.projectGroupDepth ?? 0
     })
   }
-  return result
+  return { rows: result, representedBotKeys }
 }
 
 export function useProjectBotSidebarRows(args: {
@@ -75,6 +87,7 @@ export function useProjectBotSidebarRows(args: {
   projects: readonly Project[]
   projectHostSetups: readonly ProjectHostSetup[]
 }): RenderRow[] {
+  const [owner] = useState(() => Symbol('project-bot-representation'))
   const botsEnabled = useBotsEnabled()
   const enabled = botsEnabled && args.groupBy === 'repo'
   const allBots = useBots(enabled, 'roster')
@@ -83,9 +96,9 @@ export function useProjectBotSidebarRows(args: {
     [enabled, allBots]
   )
   const botHomes = useBotHomeWorkspaces(projectBots, EMPTY_GROUPS)
-  return useMemo(
+  const planned = useMemo(
     () =>
-      insertProjectBotRows({
+      planProjectBotRows({
         rows: args.rows,
         groupBy: args.groupBy,
         collapsedGroups: args.collapsedGroups,
@@ -104,4 +117,9 @@ export function useProjectBotSidebarRows(args: {
       botHomes
     ]
   )
+  useEffect(() => {
+    publishRepresentedProjectBotKeys(owner, planned.representedBotKeys)
+  }, [owner, planned.representedBotKeys])
+  useEffect(() => () => clearRepresentedProjectBotKeys(owner), [owner])
+  return planned.rows
 }
