@@ -1,7 +1,12 @@
 import type Database from '../../../sqlite/sync-database'
 import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
-import { isSqliteDriverError } from '../../../sqlite/sqlite-read-failure'
+import {
+  isSqliteDriverError,
+  isTransientSqliteContention
+} from '../../../sqlite/sqlite-read-failure'
 import { settleJournalLazyOutputs } from '../output/journal-stored-output'
+
+const JOURNAL_CONTENTION_ATTEMPTS = 3
 
 export type JournalSqlBatchOutcome<Value> =
   | { committed: true; value: Value }
@@ -31,6 +36,19 @@ function batchFailureMessage(cause: unknown): string {
   return cause instanceof Error
     ? `journal SQL batch failed: ${cause.message}`
     : 'journal SQL batch failed'
+}
+
+async function beginJournalTransaction(db: Database.Database): Promise<void> {
+  for (let attempt = 1; attempt <= JOURNAL_CONTENTION_ATTEMPTS; attempt += 1) {
+    try {
+      db.exec('BEGIN IMMEDIATE')
+      return
+    } catch (error) {
+      if (attempt === JOURNAL_CONTENTION_ATTEMPTS || !isTransientSqliteContention(error)) {
+        throw error
+      }
+    }
+  }
 }
 
 /** The worker passes a fixed drain boundary; callbacks and decoded state end with each SAVEPOINT. */
@@ -80,7 +98,7 @@ export class JournalSqlBatch {
           this.db.pragma('checkpoint_fullfsync=ON')
         }
       }
-      this.db.exec('BEGIN IMMEDIATE')
+      await beginJournalTransaction(this.db)
       began = true
       for (const command of drain) {
         this.db.exec('SAVEPOINT journal_command')

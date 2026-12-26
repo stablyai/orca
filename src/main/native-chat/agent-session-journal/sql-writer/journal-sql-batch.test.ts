@@ -42,6 +42,29 @@ it('rolls back a failed command while later commands see preceding successful wr
   expect(db.isTransaction).toBe(false)
 })
 
+it('retries a transient lock before dispatching the batch failure', async () => {
+  const { db, batch } = fixture()
+  const exec = db.exec.bind(db)
+  let beginAttempts = 0
+  vi.spyOn(db, 'exec').mockImplementation((sql) => {
+    if (sql === 'BEGIN IMMEDIATE' && beginAttempts++ < 2) {
+      throw Object.assign(new Error('database is locked'), {
+        code: 'ERR_SQLITE_ERROR',
+        errcode: 5
+      })
+    }
+    exec(sql)
+  })
+
+  const result = await batch.run([1], (id) => {
+    db.prepare('INSERT INTO writes VALUES (?, ?)').run(id, 'written')
+    return id
+  })
+
+  expect(beginAttempts).toBe(3)
+  expect(result.outcomes).toEqual([{ committed: true, value: 1 }])
+})
+
 it('leaves newly admitted work for a new drain', async () => {
   const { db, batch } = fixture()
   const admitted = [1]
