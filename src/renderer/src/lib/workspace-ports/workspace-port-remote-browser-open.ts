@@ -1,10 +1,11 @@
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { getRuntimeBrowserUnavailableMessage } from '../workspace/creation/surface-policy/client-creation-action-policy'
-import { markSettledRemoteBrowserInitialOpen } from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import { markSettledRemoteBrowserInitialOpen } from '@/lib/browser/navigation/remote-browser-initial-open'
 import type { useAppStore } from '@/store/index'
 
 type AppActions = ReturnType<typeof useAppStore.getState>
@@ -23,7 +24,7 @@ export async function openWorkspacePortInStreamedBrowser(args: {
     BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
     getRuntimeBrowserUnavailableMessage()
   )
-  const remotePage = await callRuntimeRpc<{ browserPageId: string }>(
+  const remotePage = await callRuntimeRpc(
     target,
     'browser.tabCreate',
     { worktree: toRuntimeWorktreeSelector(args.worktreeId), url: args.url },
@@ -32,6 +33,7 @@ export async function openWorkspacePortInStreamedBrowser(args: {
   const browserPageId = createBrowserUuid()
   args.createBrowserTab(args.worktreeId, args.url, {
     activate: true,
+    executionHostId: toRuntimeExecutionHostId(args.environmentId),
     browserRuntimeEnvironmentId: args.environmentId,
     browserPageId
   })

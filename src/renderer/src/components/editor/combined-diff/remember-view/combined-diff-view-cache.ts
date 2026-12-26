@@ -1,8 +1,15 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
+import {
+  inheritClosedDiffView,
+  type CombinedDiffViewSuccession,
+  type CombinedDiffViewSuccessionTag
+} from './combined-diff-view-succession'
 
-export type CachedCombinedDiffViewState = {
+export type { CombinedDiffViewSuccession }
+
+type CachedCombinedDiffViewState = {
   entrySignature: string
   gitStatusSignature: string
   sections: DiffSection[]
@@ -12,23 +19,12 @@ export type CachedCombinedDiffViewState = {
   requiresReload?: true
 }
 
-type CombinedDiffViewMemory = {
+export type CombinedDiffViewMemory = {
   worktreeId: string
   succession?: CombinedDiffViewSuccessionTag
   view?: CachedCombinedDiffViewState
   scrollTop?: number
   scrollAnchor?: NonNullable<VirtualizedScrollAnchor>
-}
-
-/** The diff a tab-scoped key shows and the tab it belongs to. */
-export type CombinedDiffViewSuccessionTag = {
-  contentKey: string
-  scopeId: string
-}
-
-/** Lets a fresh tab inherit the view its closed predecessor left for the same diff. */
-export type CombinedDiffViewSuccession = CombinedDiffViewSuccessionTag & {
-  isScopeOpen: (scopeId: string) => boolean
 }
 
 /** A mounted viewer's write access to its key; revoked only when its workspace is forgotten. */
@@ -46,6 +42,13 @@ const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 6_000_000
 const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
 const mountedLeases = new Set<CombinedDiffViewLease>()
+
+/** Sections holding text no session save carries, closed tabs' included. */
+export function unsavedCombinedDiffSections(): { worktreeId: string; section: DiffSection }[] {
+  return [...memoryByViewKey.values()].flatMap(({ worktreeId, view }) =>
+    (view?.sections ?? []).filter(hasUnsavedEdit).map((section) => ({ worktreeId, section }))
+  )
+}
 
 function isMountedViewKey(viewKey: string): boolean {
   for (const lease of mountedLeases) {
@@ -81,28 +84,6 @@ function writeViewMemory(viewKey: string, memory: CombinedDiffViewMemory): void 
   evictOldestReloadableViews()
 }
 
-// Fresh tab IDs inherit only closed predecessors; inactive open tabs are unmounted too and must retain their own views.
-function findInheritableViewKeys(
-  viewKey: string,
-  worktreeId: string,
-  succession: CombinedDiffViewSuccession
-): string[] {
-  const keys: string[] = []
-  for (const [candidateKey, memory] of memoryByViewKey) {
-    if (
-      candidateKey !== viewKey &&
-      memory.worktreeId === worktreeId &&
-      memory.succession?.contentKey === succession.contentKey &&
-      !succession.isScopeOpen(memory.succession.scopeId) &&
-      !isMountedViewKey(candidateKey)
-    ) {
-      keys.push(candidateKey)
-    }
-  }
-  // Map order is LRU order, so the last key is the most recently written view.
-  return keys
-}
-
 /** Without `inherit` this reads only `viewKey`; with it, a key that has no view yet previews what it would inherit. */
 export function readCombinedDiffViewMemory(
   viewKey: string,
@@ -112,10 +93,13 @@ export function readCombinedDiffViewMemory(
   if (own || !inherit) {
     return own
   }
-  const inheritedKey = findInheritableViewKeys(viewKey, inherit.worktreeId, inherit.succession).at(
-    -1
+  return inheritClosedDiffView(
+    memoryByViewKey,
+    inherit.worktreeId,
+    inherit.succession,
+    isMountedViewKey,
+    'preview'
   )
-  return inheritedKey === undefined ? undefined : memoryByViewKey.get(inheritedKey)
 }
 
 export function claimCombinedDiffView(
@@ -135,14 +119,15 @@ export function claimCombinedDiffView(
   }
   mountedLeases.add(lease)
   if (succession && tag && !memoryByViewKey.has(viewKey)) {
-    const inheritableKeys = findInheritableViewKeys(viewKey, worktreeId, succession)
-    const inherited = memoryByViewKey.get(inheritableKeys.at(-1) ?? '')
-    // Move the newest closed view and release older snapshots whose file bodies are unreachable.
-    for (const key of inheritableKeys) {
-      memoryByViewKey.delete(key)
-    }
-    if (inherited) {
-      writeViewMemory(viewKey, { ...inherited, succession: tag })
+    const source = inheritClosedDiffView(
+      memoryByViewKey,
+      worktreeId,
+      succession,
+      isMountedViewKey,
+      'claim'
+    )
+    if (source) {
+      writeViewMemory(viewKey, { ...source, succession: tag })
     }
   }
   return lease

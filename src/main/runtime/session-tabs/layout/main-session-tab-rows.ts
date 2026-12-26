@@ -12,7 +12,11 @@ import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/m
 /** Main's projection of the rows (projectSessionTabs): the snapshot minus the runtime's stamps. */
 export type MainSessionTabRows = Omit<
   RuntimeMobileSessionTabsSnapshot,
-  'publicationEpoch' | 'snapshotVersion' | 'worktreeInstanceId' | 'retiredTerminalSurfaces'
+  | 'publicationEpoch'
+  | 'snapshotVersion'
+  | 'worktreeInstanceId'
+  | 'retiredTerminalSurfaces'
+  | 'closedTerminalSurfaces'
 >
 
 type TerminalRow = Extract<RuntimeMobileSessionSnapshotTab, { type: 'terminal' }>

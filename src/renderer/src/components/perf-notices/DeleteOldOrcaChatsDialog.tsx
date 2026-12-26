@@ -43,7 +43,7 @@ function openCleanupSetting(): void {
 export async function requestOldOrcaChatDeletion(previewId: string): Promise<OldOrcaChatsDeletion> {
   const timeoutMs = DELETE_OLD_ORCA_CHATS_REPLY_MS
   return withTimeout(
-    callRuntimeRpc<OldOrcaChatsDeletion>(
+    callRuntimeRpc(
       runtimeTargetForOwnerEnvironment(null),
       'workspaceCleanup.deleteOldOrcaChats',
       { previewId, replyBy: Date.now() + timeoutMs },

@@ -1,15 +1,10 @@
 import { createContext, useLayoutEffect, useRef, type RefObject } from 'react'
-import { createNativeChatReplyTarget, setNativeChatReplyTarget } from './native-chat-reply-target'
-import { nativeChatPrimaryComposer } from '../focus/native-chat-composer-destination'
-
-export type NativeChatReplySource = {
-  messageId: string
-  author: 'agent' | 'user'
-  text: string
-  /** A group member's answer: the reply addresses that bot and quotes it by name. */
-  botId?: string
-  botName?: string
-}
+import {
+  createNativeChatReplyTarget,
+  setNativeChatReplyTarget,
+  type NativeChatReplySource
+} from '@/store/native-chat/replies/native-chat-reply-target'
+import { nativeChatPrimaryComposer } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 
 export type NativeChatReplyBot = Required<Pick<NativeChatReplySource, 'botId' | 'botName'>>
 

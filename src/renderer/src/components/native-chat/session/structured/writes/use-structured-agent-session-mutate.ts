@@ -1,6 +1,7 @@
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 // Give each press its own operation ID; join pending targeted Stops only for older hosts. Command settlement survives provider changes; late pane presentation does not.
 
+import type { RpcMethodName } from '../../../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { AGENT_SESSION_GOAL_CONTROL_COPY as GOAL_COPY } from '../../../../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import { agentSessionGoalControlWords } from '../../goals/agent-session-goal-control-words'
 import { useCallback, useRef } from 'react'
@@ -20,7 +21,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { supportsStructuredAgentSessionQuietRepeatedStop } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { agentSessionWriteFailureText } from '../../../messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   joinStructuredAgentSessionStop,
   structuredAgentSessionStopIsJoinable
@@ -41,7 +42,7 @@ type ExecutionResult<T> = StructuredAgentSessionWriteOutcome<T> & {
 }
 
 type WriteArgs = [
-  method: string,
+  method: RpcMethodName,
   fingerprintMethod: string,
   fields: Record<string, unknown>,
   operationId?: string
@@ -118,7 +119,7 @@ export function useStructuredAgentSessionMutate(args: {
 
   const send = useCallback(
     async <T>(
-      method: string,
+      method: RpcMethodName,
       fingerprintMethod: string,
       fields: Record<string, unknown>,
       /** The fence when the press happened, read before any await, so a write never retargets. */
@@ -160,7 +161,8 @@ export function useStructuredAgentSessionMutate(args: {
         )
         const message = result.refusal.message
         const batchNotice =
-          fingerprintMethod === QUEUE_BATCH_METHOD &&
+          (fingerprintMethod === QUEUE_BATCH_METHOD ||
+            fingerprintMethod === 'agentSession.queuedMessageSend') &&
           result.refusal.code === 'agent_session_operation_invalid'
             ? queueBatchBlockText(message, translate)
             : undefined
@@ -188,7 +190,7 @@ export function useStructuredAgentSessionMutate(args: {
     }
     const isCurrent = capturePresentation()
     const execute = async <T>(
-      method: string,
+      method: RpcMethodName,
       fingerprintMethod: string,
       fields: Record<string, unknown>,
       operationId?: string

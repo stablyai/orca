@@ -9,25 +9,7 @@ import type {
   SshManagedServerUpdateNote,
   SshTarget
 } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { managedServerUpdateDeps } from '../../../ssh/host-server/managed-server-update-deps'
-import {
-  ensureOrcadManagedTunnel,
-  rebuildOrcadManagedTunnel
-} from '../../../managed-server/lifecycle/orcad-managed-tunnel'
-import { verifyOrcadManagedServing } from '../../../managed-server/lifecycle/orcad-managed-serving-verify'
-import {
-  getManagedOrcadCrashLoopBrake,
-  OrcadCrashLoopError
-} from '../../../managed-server/lifecycle/orcad-managed-crash-loop'
-import {
-  MANAGED_ORCAD_NOT_ACTIVATED_DETAIL,
-  setManagedOrcadStartListener,
-  type OrcadManagedServing
-} from '../../../managed-server/lifecycle/orcad-managed-serving'
-import {
-  redeployStoppedManagedOrcad,
-  updateManagedOrcadOnRestore
-} from '../../../managed-server/lifecycle/orcad-managed-update-on-restore'
+import { setManagedOrcadStartListener } from '../../../managed-server/lifecycle/orcad-managed-start-listener'
 import {
   getSshHostServerStatus,
   setSshHostServerStatus
@@ -48,6 +30,8 @@ import {
 import type { RelayedClientAudience } from '../../../../shared/remote-runtime/relay/relayed-client-audience'
 import { broadcastSshState } from '../../ssh/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../ssh/ssh-managed-port-forward-restore'
+import { rememberManagedServerNotes, takeMoveNotes } from './managed-server-notes-over-setup'
+import { restoreManagedHostLegacyMigrationState } from './managed-orcad-migration-recovery'
 import { recipeVmWakeIntentFor } from '../../../../shared/remote-runtime/recipe-vm-wake'
 import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
 
@@ -62,6 +46,8 @@ export type ManagedRuntimeCallPreparation = {
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
+  /** An explicit act (a relayed client's own word for it): it may reconnect a host that is down. */
+  personAsked?: boolean
 }
 
 export async function resolveManagedRuntimeEnvironment(
@@ -157,7 +143,12 @@ async function prepareWslHostForCall(
         environment.orcadDeployment?.kind === 'wsl' ? environment.orcadDeployment.distro : null
       throw wslHostPhoneRefusal('unavailable', distro ?? environment.id, preparation.audience)
     }
-    await gate.requireRunningWithoutStart(environment.id, phoneWake, preparation.audience)
+    await gate.requireRunningWithoutStart(
+      environment.id,
+      phoneWake,
+      preparation.audience,
+      preparation.personAsked === true
+    )
     return
   }
   // Reached over the wsl.exe bridge; connects only when an open project or terminal needs it.
@@ -165,18 +156,40 @@ async function prepareWslHostForCall(
     environment.id,
     undefined,
     preparation?.wake === true,
-    preparation?.background === true
+    preparation?.background === true,
+    preparation?.personAsked === true
   )
+}
+
+// Lazy: the managed tunnel/serving/update stack stays cold until a network or SSH server is called.
+function loadManagedServerStack() {
+  return Promise.all([
+    import('../../../managed-server/lifecycle/orcad-managed-tunnel'),
+    import('../../../managed-server/lifecycle/orcad-managed-serving-verify'),
+    import('../../../managed-server/lifecycle/orcad-managed-crash-loop'),
+    import('../../../managed-server/lifecycle/orcad-managed-serving'),
+    import('../../../managed-server/lifecycle/orcad-managed-update-on-restore'),
+    import('../../../ssh/host-server/managed-server-update-deps')
+  ])
 }
 
 async function prepareNetworkServerForCall(
   userDataPath: string,
   environment: KnownRuntimeEnvironment
 ): Promise<void> {
-  await ensureOrcadManagedTunnel(userDataPath, environment.id)
-  restoreForwardsOverTunnel(environment)
+  const [
+    { ensureOrcadManagedTunnel, rebuildOrcadManagedTunnel },
+    { verifyOrcadManagedServing },
+    { getManagedOrcadCrashLoopBrake, OrcadCrashLoopError },
+    { MANAGED_ORCAD_NOT_ACTIVATED_DETAIL },
+    { redeployStoppedManagedOrcad, updateManagedOrcadOnRestore },
+    { managedServerUpdateDeps }
+  ] = await loadManagedServerStack()
+  const resolvedEnvironment = await ensureOrcadManagedTunnel(userDataPath, environment.id)
+  restoreForwardsOverTunnel(resolvedEnvironment)
   // Calls must restart managed servers stopped by idle timeout, kill or host reboot.
-  const serving = await verifyOrcadManagedServing(userDataPath, environment.id)
+  const serving = await verifyOrcadManagedServing(userDataPath, resolvedEnvironment.id)
+  restoreManagedHostLegacyMigrationState(userDataPath, resolvedEnvironment, serving)
   const crashLoop =
     serving.state === 'unverifiable' ? getManagedOrcadCrashLoopBrake().detail(environment.id) : null
   if (crashLoop) {
@@ -189,9 +202,12 @@ async function prepareNetworkServerForCall(
       const targetId = getOrcadSshDeployment(environment)?.sshTargetId
       return targetId ? (getSshTargetRegistryStore()?.getTarget(targetId) ?? null) : null
     },
-    publish: publishRestoreUpdate
+    publish: (target, environmentId, phase, note) =>
+      publishRestoreUpdate(target, environmentId, phase, note, serving.state !== 'unverifiable')
   })
-  if (isStoppedElsewhere(serving)) {
+  const stoppedElsewhere =
+    serving.state === 'unverifiable' && serving.detail === MANAGED_ORCAD_NOT_ACTIVATED_DETAIL
+  if (stoppedElsewhere) {
     // Await redeployment: another desktop can stop the server mid-session.
     if (await redeployStoppedManagedOrcad(environment.id, createDeps)) {
       const targetId = getOrcadSshDeployment(environment)?.sshTargetId
@@ -231,28 +247,39 @@ async function forgetLaunchSessionVerdictLazily(targetId: string): Promise<void>
   forgetLaunchSessionVerdict(targetId)
 }
 
-function isStoppedElsewhere(serving: OrcadManagedServing): boolean {
-  return serving.state === 'unverifiable' && serving.detail === MANAGED_ORCAD_NOT_ACTIVATED_DETAIL
-}
-
-function publishRestoreUpdate(
+export function publishRestoreUpdate(
   target: SshTarget,
   environmentId: string,
   phase: 'updating' | 'settled',
-  note?: SshManagedServerUpdateNote
+  note: SshManagedServerUpdateNote | undefined,
+  /** Whether the server answered just before this check. */
+  answered: boolean
 ): void {
-  publishHostServerStatus(
-    target.id,
-    phase === 'updating'
-      ? { kind: 'setting-up', phase: 'updating' }
-      : { kind: 'managed', environmentId, ...(note ? { update: note } : {}) }
-  )
+  if (phase === 'updating') {
+    rememberManagedServerNotes(target.id)
+    publishHostServerStatus(target.id, { kind: 'setting-up', phase: 'updating' })
+    return
+  }
+  const current = getSshHostServerStatus(target.id)
+  // Neither note outlives an update, which leaves the status "setting up".
+  const { serving, launchSessionEnded } =
+    current?.kind === 'managed' && current.environmentId === environmentId ? current : {}
+  publishHostServerStatus(target.id, {
+    kind: 'managed',
+    environmentId,
+    ...takeMoveNotes(target.id, environmentId),
+    ...(note ? { update: note } : {}),
+    ...(serving && !answered ? { serving } : {}),
+    ...(launchSessionEnded ? { launchSessionEnded } : {})
+  })
 }
 
 export function installManagedOrcadStartStatus(): void {
   setManagedOrcadStartListener({
-    starting: (target) =>
-      publishHostServerStatus(target.id, { kind: 'setting-up', phase: 'starting' }),
+    starting: (target) => {
+      rememberManagedServerNotes(target.id)
+      publishHostServerStatus(target.id, { kind: 'setting-up', phase: 'starting' })
+    },
     settled: (target, environmentId, serving) => {
       if (serving.state === 'started') {
         void forgetLaunchSessionVerdictLazily(target.id).catch(() => {})
@@ -260,6 +287,7 @@ export function installManagedOrcadStartStatus(): void {
       publishHostServerStatus(target.id, {
         kind: 'managed',
         environmentId,
+        ...takeMoveNotes(target.id, environmentId),
         ...(serving.state === 'unverifiable' ? { serving } : {})
       })
     }
@@ -269,12 +297,12 @@ export function installManagedOrcadStartStatus(): void {
 export function publishResolvedChangedHostStatus(
   target: SshTarget,
   environmentId: string,
-  automationsLeftDisabled = 0
+  automationsLeftDisabled: string[] = []
 ): void {
   setSshHostServerStatus(target.id, {
     kind: 'managed',
     environmentId,
-    ...(automationsLeftDisabled > 0 ? { automationsLeftDisabled } : {})
+    ...(automationsLeftDisabled.length > 0 ? { automationsLeftDisabled } : {})
   })
   // Moves release the relay session; publish even when its stale status line is disconnected.
   broadcastSshState(
@@ -303,13 +331,9 @@ export function clearManagedServerNotes(targetId: string, environmentId: string)
   if (current?.kind !== 'managed' || current.environmentId !== environmentId) {
     return
   }
-  if (current.update || current.serving) {
-    // Updates can preserve the daemon; clearing its warning requires a verified restart.
-    publishHostServerStatus(targetId, {
-      kind: 'managed',
-      environmentId,
-      ...(current.launchSessionEnded ? { launchSessionEnded: true as const } : {})
-    })
+  const { update, serving, ...others } = current
+  if (update || serving) {
+    publishHostServerStatus(targetId, others)
   }
 }
 

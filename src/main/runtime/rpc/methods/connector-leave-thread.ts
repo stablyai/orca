@@ -2,15 +2,15 @@
 // answers, until someone @mentions it. Orca decides which bot, which thread and whether this turn
 // may, from its own records; the agent names nothing. The thread is then owed Orca's own
 // confirmation, saved with the mute, which the turn's end posts.
-import type { ConnectorConversation } from '../../../../shared/connectors/connector-cloud-contract'
+import type { SlackPlace } from '../../../../shared/connectors/external-conversation-link'
 import { ConnectorLeaveThread } from '../../../../shared/rpc-contract/connectors/connector-params'
-import { botOfSession } from '../../../bots/bot-session-tabs'
-import { sameSession } from '../../../bots/bot-turn-for'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { sameSession } from '../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
-import { requireStructuredHost } from '../../../bots/bot-chat-session'
-import { leaveThreadRefusal } from '../../../bots/bot-leave-thread-authority'
+import { requireStructuredHost } from '../../../bots/chats/bot-chat-session'
+import { leaveThreadRefusal } from '../../../bots/connectors/bot-leave-thread-authority'
 import { REPLY_ONLY_REFUSAL, LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { slackThreadBotUser } from '../../../connector-cloud/connector-thread-mute'
+import { isBotSlackChannelThread } from '../../../connector-cloud/connector-thread-mute'
 import {
   reserveThreadMuteSave,
   ThreadMuteUnconfirmedError,
@@ -18,10 +18,16 @@ import {
   threadMuteSaves
 } from '../../../connector-cloud/connector-thread-mute-saves'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
+import {
+  isKnownLarkGroupThread,
+  isTelegramGroupThread,
+  parseDiscordGuildThread
+} from '../../../external-conversations/external-conversation-leave-eligibility'
 import { readThreadMute } from '../../../external-conversations/external-conversation-link-writes'
+import type { ConversationKey } from '../../../external-conversations/external-conversation-types'
 import { defineMethod } from '../core'
 import { ConnectorActError } from './connector-act'
-import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../../../shared/connector-cloud-features'
+import { leaveThreadCloudFeature } from '../../../../shared/connector-cloud-features'
 import {
   LEAVE_THREAD_REFUSALS,
   LEAVE_THREAD_UNCONFIRMED
@@ -47,7 +53,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
     if (!bot || caller === undefined || !sameSession(caller, sessionId)) {
       throw new ConnectorActError(
         'not_a_bot_session',
-        "This isn't a bot's chat: only a bot can leave a Slack thread it follows."
+        "This isn't a bot's chat: only a bot can leave a thread it follows."
       )
     }
     if (runtime.lookAround.botOfTidyUp(sessionId)) {
@@ -59,18 +65,32 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
     const seam = runtime.getExternalConversationSeam()
     const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
     const key = target?.key
-    if (!seam || !key || key.source !== 'slack' || !slackThreadBotUser(key.externalId)) {
+    if (!seam || !key) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)
-    }
-    const slackKey: ConnectorConversation = { source: 'slack', externalId: key.externalId }
-    // Only an @mention brings it back: never leave where the cloud can't say there was one.
-    if (!runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE)) {
-      throw new ConnectorActError('leave_unavailable', LEAVE_THREAD_REFUSALS.leave_unavailable)
     }
     const store = runtime.requireStore()
-    const thread = readThreadMute(store, slackKey)
-    if (!thread || thread === 'not_bot' || thread.botId !== bot.id) {
+    const thread = readThreadMute(store, key)
+    const slackPlace =
+      key.source === 'slack'
+        ? (target.slackPlace ??
+          (typeof thread === 'object' && thread !== null ? thread.slackPlace : undefined))
+        : undefined
+    const allowedThread =
+      key.source === 'slack'
+        ? isBotSlackChannelThread({ ...key, ...(slackPlace ? { slackPlace } : {}) }, true)
+        : key.source === 'discord'
+          ? parseDiscordGuildThread(key) !== null
+          : key.source === 'lark'
+            ? isKnownLarkGroupThread(key, runtime.larkHost?.stateStore)
+            : key.source === 'telegram' && isTelegramGroupThread(key)
+    if (!allowedThread || !thread || thread === 'not_bot' || thread.botId !== bot.id) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)
+    }
+    if (
+      (key.source === 'slack' || key.source === 'discord') &&
+      !runtime.getConnectorCloud()?.cloudFeatures()?.has(leaveThreadCloudFeature(key.source))
+    ) {
+      throw new ConnectorActError('leave_unavailable', LEAVE_THREAD_REFUSALS.leave_unavailable)
     }
     const turnId = target.turnId
     if (turnId === null) {
@@ -80,14 +100,14 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
     // Answered only once it is on disk: a leave still saving, or one whose save's outcome was
     // unknown, is saved again first.
     if (thread.muted && thread.leaveLine === turnId) {
-      await alreadyLeft(store, slackKey, turnId)
+      await alreadyLeft(store, key, turnId)
       return { ok: true as const, already: true as const }
     }
     // Replies arriving from now on wait for this leave to save or be refused, so none slips past it
     // while its turn is read or it waits in the thread's queue.
-    const release = reserveThreadMuteSave(slackKey)
+    const release = reserveThreadMuteSave(key)
     try {
-      await leaveFrom(runtime, sessionId, slackKey, turnId, seam, store)
+      await leaveFrom(runtime, sessionId, key, slackPlace, turnId, seam, store)
     } finally {
       release()
     }
@@ -98,7 +118,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
 
 async function alreadyLeft(
   store: Parameters<typeof threadMuteSaves>[0],
-  key: ConnectorConversation,
+  key: ConversationKey,
   turnId: number
 ): Promise<void> {
   await threadMuteSaving(key)?.catch(() => undefined)
@@ -117,11 +137,12 @@ async function alreadyLeft(
 function leaveFrom(
   runtime: Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]['runtime'],
   sessionId: string,
-  key: ConnectorConversation,
+  key: ConversationKey,
+  slackPlace: SlackPlace | undefined,
   turnId: number,
   seam: {
     queued: (
-      key: ConnectorConversation,
+      key: ConversationKey,
       work: (signal: AbortSignal) => Promise<unknown>
     ) => Promise<{ outcome: string } | undefined>
   },
@@ -133,7 +154,10 @@ function leaveFrom(
     const { snapshot } = await (
       await host.journalReads(sessionId)
     ).operationWindow({ latestTurns: 2, turnShape: true })
-    return leaveThreadRefusal(snapshot.items, snapshot.submissions, key)
+    return leaveThreadRefusal(snapshot.items, snapshot.submissions, {
+      ...key,
+      ...(slackPlace ? { slackPlace } : {})
+    })
   })()
   // Read below once its place comes; a read that fails first is never an unhandled rejection.
   checking.catch(() => undefined)
@@ -165,6 +189,9 @@ function leaveFrom(
         throw new Error('thread queue stopped before the save')
       }
       await save.saving
+      if (key.source === 'slack') {
+        void runtime.botItems?.slackDrain?.onUnlinked(key)
+      }
     } catch (error) {
       console.warn('[connectors] could not save that a bot left its thread', error)
       if (error instanceof ThreadMuteUnconfirmedError) {

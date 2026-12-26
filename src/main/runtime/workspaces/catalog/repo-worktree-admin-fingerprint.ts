@@ -11,51 +11,24 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
   WorktreeAdminProbeResult,
+  WorktreeCatalogObservation,
   WorktreeCatalogVerifier
 } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
 import {
-  isWorktreeAdminWatchLive,
+  staggeredReconcileCeilingMs,
   WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS,
-  WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS,
-  WORKTREE_SCAN_ADMIN_WATCHED_RECONCILE_INTERVAL_MS
+  WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
 } from './worktree-scan-admin-budget'
+import {
+  decodeTrimmedUtf8Buffer,
+  joinLeafPath
+} from '../../../git/refs/resolution/packed-refs-parser'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.
 const FIELD_SEPARATOR = '\u0000'
 const MISSING = '-'
-const PATH_SEP = path.sep
 
-function joinLeaf(dir: string, leaf: string): string {
-  const len = dir.length
-  if (len === 0) {
-    return leaf
-  }
-  const last = dir.charCodeAt(len - 1)
-  if (last === 0x2f || (PATH_SEP === '\\' && last === 0x5c)) {
-    return `${dir}${leaf}`
-  }
-  return `${dir}${PATH_SEP}${leaf}`
-}
-
-function isAsciiWhitespace(b: number): boolean {
-  return b === 0x20 || (b >= 0x09 && b <= 0x0d)
-}
-
-function decodeTrimmedUtf8(buf: Buffer): string {
-  let start = 0
-  let end = buf.length
-  while (start < end && isAsciiWhitespace(buf[start])) {
-    start += 1
-  }
-  while (end > start && isAsciiWhitespace(buf[end - 1])) {
-    end -= 1
-  }
-  if (start === end) {
-    return ''
-  }
-  const text = buf.toString('utf8', start, end)
-  return buf[start] >= 0x80 || buf[end - 1] >= 0x80 ? text.trim() : text
-}
 // Bound per-repo filesystem probes through the shared background semaphore so large repos cannot saturate libuv.
 const LINKED_WORKTREE_PROBE_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 // Above this threshold, per-worktree stat/readFile probing (5+ ops/worktree) costs more than Git itself and
@@ -65,33 +38,35 @@ const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
 const inFlightAdminFingerprintProbes = new Map<string, Promise<WorktreeAdminProbeResult>>()
 const lastFingerprintUnknownWarnAt = new Map<string, number>()
 
+// Allow one primary row in addition to the linked worktrees.
+export function skipsOversizedAdminProbe(previous?: WorktreeCatalogObservation): boolean {
+  return (
+    previous?.adminFingerprint === null &&
+    previous.outcome.kind === 'rows' &&
+    previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
+  )
+}
+
 /** Local-admin verifier shared by desktop and runtime catalog readers of one repo. */
 export function createLocalAdminFingerprintVerifier(
-  repo: Pick<Repo, 'id' | 'path'>
+  repo: Pick<Repo, 'id' | 'path'>,
+  previous?: WorktreeCatalogObservation
 ): WorktreeCatalogVerifier {
+  const skipProbe = skipsOversizedAdminProbe(previous)
   return {
     get ceilingMs(): number {
       return staggeredReconcileCeilingMs(repo.id)
     },
-    probe: (options) =>
-      options?.fresh
+    probe(options) {
+      if (skipProbe) {
+        return Promise.resolve({ fingerprint: null })
+      }
+      return options?.fresh
         ? startFreshRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
-        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path),
+        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
+    },
     onUnknown: (reason) => warnWorktreeAdminFingerprintUnknownOnce(repo.id, reason)
   }
-}
-
-/** Repos first scanned together would otherwise all hit the forced rescan on the same poll; only ever shortens it. */
-function staggeredReconcileCeilingMs(repoId: string): number {
-  const intervalMs = isWorktreeAdminWatchLive(repoId)
-    ? WORKTREE_SCAN_ADMIN_WATCHED_RECONCILE_INTERVAL_MS
-    : WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
-  let hash = 0x811c9dc5
-  for (let i = 0; i < repoId.length; i += 1) {
-    hash = Math.imul(hash ^ repoId.charCodeAt(i), 0x01000193)
-  }
-  const fraction = (hash >>> 0) / 0x1_0000_0000
-  return Math.round(intervalMs * (1 - 0.25 * fraction))
 }
 
 /** A probe whose reads all start after this call: an older in-flight probe is awaited, never joined.
@@ -202,12 +177,12 @@ async function readLinkedWorktreeStamp(
   name: string,
   reftable: boolean
 ): Promise<string> {
-  const entryDir = joinLeaf(adminDir, name)
+  const entryDir = joinLeafPath(adminDir, name)
   // Run leaf probes sequentially inside one semaphore slot so each slot consumes at most 1 libuv thread.
   // `gitdir` holds "<worktree>/.git"; its contents follow `git worktree move` and `git worktree repair`.
-  const gitdirTarget = await readTrimmedFile(joinLeaf(entryDir, 'gitdir'))
+  const gitdirTarget = await readTrimmedFile(joinLeafPath(entryDir, 'gitdir'))
   const head = await readHeadStamp(commonDir, entryDir)
-  const locked = await readFileStamp(joinLeaf(entryDir, 'locked'))
+  const locked = await readFileStamp(joinLeafPath(entryDir, 'locked'))
   // Deleting a worktree directory outside Orca flips its `prunable` row without touching the admin dir.
   const worktreeExists = gitdirTarget
     ? await readExistenceStamp(path.dirname(gitdirTarget))
@@ -221,7 +196,7 @@ async function readLinkedWorktreeStamp(
 
 /** Include symbolic HEAD's referenced tip; commits can move that ref without changing HEAD itself. */
 async function readHeadStamp(commonDir: string, headDir: string): Promise<string> {
-  const head = await readTrimmedFile(joinLeaf(headDir, 'HEAD'))
+  const head = await readTrimmedFile(joinLeafPath(headDir, 'HEAD'))
   if (!head) {
     return MISSING
   }
@@ -296,7 +271,7 @@ async function readLinkedWorktreeNames(adminDir: string): Promise<string[]> {
     return names.sort()
   } catch (err) {
     // A repo with no linked worktrees has no admin dir at all; anything else is a real read failure.
-    if (isMissingEntryError(err)) {
+    if (isDefinitiveAbsence(err)) {
       return []
     }
     throw err
@@ -305,10 +280,10 @@ async function readLinkedWorktreeNames(adminDir: string): Promise<string[]> {
 
 async function readTrimmedFile(filePath: string): Promise<string | null> {
   try {
-    const trimmed = decodeTrimmedUtf8(await readFile(filePath))
+    const trimmed = decodeTrimmedUtf8Buffer(await readFile(filePath))
     return trimmed.length > 0 ? trimmed : null
   } catch (err) {
-    if (isMissingEntryError(err)) {
+    if (isDefinitiveAbsence(err)) {
       return null
     }
     throw err
@@ -320,7 +295,7 @@ async function readFileStamp(filePath: string): Promise<string> {
     const stats = await stat(filePath)
     return `${stats.mtimeMs}:${stats.size}`
   } catch (err) {
-    if (isMissingEntryError(err)) {
+    if (isDefinitiveAbsence(err)) {
       return MISSING
     }
     throw err
@@ -332,14 +307,9 @@ async function readExistenceStamp(targetPath: string): Promise<string> {
     await stat(targetPath)
     return 'y'
   } catch (err) {
-    if (isMissingEntryError(err)) {
+    if (isDefinitiveAbsence(err)) {
       return 'n'
     }
     throw err
   }
-}
-
-function isMissingEntryError(err: unknown): boolean {
-  const code = (err as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }

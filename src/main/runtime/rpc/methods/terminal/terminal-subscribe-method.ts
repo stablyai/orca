@@ -11,6 +11,7 @@ import {
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { registerTerminalSubscription } from './terminal-subscription-registration'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
+import { desktopBrowserBridgeRequesterPeerKey } from '../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 export const TERMINAL_SUBSCRIBE_METHODS = [
   defineStreamingMethod({
@@ -18,9 +19,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalSubscribe,
-    handler: async (
-      params,
-      {
+    handler: async (params, context, emit) => {
+      const {
         runtime,
         connectionId,
         requestId,
@@ -31,9 +31,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         pairedDeviceId,
         clientId: viewerDeviceId,
         clientCapabilities
-      },
-      emit
-    ) => {
+      } = context
       const isMobile = params.client?.type === 'mobile'
       const useBinaryStream = params.capabilities?.terminalBinaryStream === 1 && Boolean(sendBinary)
       // Validate before registration so impossible requests cannot evict a live stream.
@@ -45,7 +43,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       }
       let leaf = runtime.resolveLeafForHandle(params.terminal)
       const serializerGenerationBeforeAnyMount = isMobile
-        ? (runtime.getRendererTerminalSerializerGenerationForHandle?.(params.terminal) ?? 0)
+        ? (runtime.rendererTerminalSerializer?.getGenerationForHandle(params.terminal) ?? 0)
         : 0
       let rendererMountRequestedBeforePty = false
       const rawClientId = params.client?.id
@@ -64,9 +62,11 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       })
       try {
         if (!leaf?.ptyId && params.client) {
-          rendererMountRequestedBeforePty = runtime.requestRendererTerminalTabMount(params.terminal)
-          const ptyId = await runtime
-            .waitForLeafPtyId(params.terminal, 10_000, registration.signal)
+          rendererMountRequestedBeforePty = runtime.rendererTerminalSerializer.requestTabMount(
+            params.terminal
+          )
+          const ptyId = await runtime.paneWaits
+            .waitForPtyId(params.terminal, 10_000, registration.signal)
             .catch(() => null)
           if (registration.released) {
             return
@@ -110,6 +110,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           clientId,
           viewer: remoteTerminalViewer(viewerDeviceId, clientCapabilities),
           pairedDeviceId,
+          getDesktopBridgeRequesterPeerKey: () =>
+            desktopBrowserBridgeRequesterPeerKey(context, params.clientInstanceId),
           isMobile,
           supportsDesktopViewportClaims: params.capabilities?.desktopViewportClaims === 1,
           supportsWriteUnavailable: params.capabilities?.writeUnavailable === 1,
@@ -128,7 +130,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           serializerGenerationBeforeMobileFit: missingHeadlessStateBeforeMobileFit
             ? rendererMountRequestedBeforePty
               ? serializerGenerationBeforeAnyMount
-              : runtime.getRendererTerminalSerializerGeneration(ptyId)
+              : runtime.rendererTerminalSerializer.getGeneration(ptyId)
             : 0
         }
         if (isMobile && params.capabilities?.mobileInputLeaseOnly === 1 && Boolean(clientId)) {

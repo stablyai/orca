@@ -62,10 +62,14 @@ export function decodeTerminalInputAck(payload: Uint8Array): TerminalInputAckKin
       : 'applied'
 }
 
+// Input frame header flag (byte 3) marking synthetic terminal query replies; older hosts ignore byte 3.
+export const TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY = 1
+
 export type TerminalStreamFrame = {
   opcode: TerminalStreamOpcode
   streamId: number
   seq: number
+  flags?: number
   payload: Uint8Array
 }
 
@@ -75,7 +79,7 @@ export function encodeTerminalStreamFrame(frame: TerminalStreamFrame): Uint8Arra
   view.setUint8(0, TERMINAL_STREAM_KIND)
   view.setUint8(1, TERMINAL_STREAM_VERSION)
   view.setUint8(2, frame.opcode)
-  view.setUint8(3, 0)
+  view.setUint8(3, (frame.flags ?? 0) & 0xff)
   view.setUint32(4, frame.streamId, true)
   const seq = Math.max(0, Math.floor(frame.seq))
   view.setUint32(8, Math.floor(seq / 0x100000000), true)
@@ -96,12 +100,14 @@ export function decodeTerminalStreamFrame(bytes: Uint8Array): TerminalStreamFram
   if (!isTerminalStreamOpcode(opcode)) {
     return null
   }
+  const flags = view.getUint8(3)
   const high = view.getUint32(8, true)
   const low = view.getUint32(12, true)
   return {
     opcode,
     streamId: view.getUint32(4, true),
     seq: high * 0x100000000 + low,
+    ...(flags !== 0 ? { flags } : {}),
     // Why a view: each message is a fresh buffer, and only the header is ever rewritten in place.
     payload: bytes.subarray(HEADER_BYTES)
   }
