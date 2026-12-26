@@ -1,8 +1,21 @@
 import { branchRefLabels } from '../../shared/git/refs/branch-ref-label'
+import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import type {
   RuntimeRepoList,
   RuntimeRepoSearchRefs
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+
+export function formatProjectGroupList(result: { groups: ProjectGroup[] }): string {
+  if (result.groups.length === 0) {
+    return 'No project groups found.'
+  }
+  return result.groups
+    .map(
+      (group) =>
+        `${group.id}  ${group.name}${group.parentGroupId ? `  parent:${group.parentGroupId}` : ''}`
+    )
+    .join('\n')
+}
 
 export function formatRepoList(result: RuntimeRepoList): string {
   if (result.repos.length === 0) {

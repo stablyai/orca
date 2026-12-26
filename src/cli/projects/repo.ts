@@ -1,13 +1,27 @@
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeRepoList,
   RuntimeRepoSearchRefs
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { formatRepoList, formatRepoRefs, formatRepoShow } from './repo-format'
+import {
+  formatProjectGroupList,
+  formatRepoList,
+  formatRepoRefs,
+  formatRepoShow
+} from './repo-format'
+import {
+  moveRepoToProjectGroup,
+  repoMoveSelectorFromRow,
+  resolveOptionalTargetProjectGroup,
+  type ProjectGroupListResult
+} from './repo-project-group'
 import { printResult } from '../output/command-result-output'
 import type { BrowserProfileListResult } from '../../shared/browser/runtime/runtime-browser-contracts'
 import {
   getOptionalPositiveIntegerFlag,
+  getPresentNonBlankStringFlag,
   getOptionalRepoKind,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
@@ -56,12 +70,20 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<RuntimeRepoList>('repo.list')
     printResult(result, json, formatRepoList)
   },
+  'repo group list': async ({ client, json }) => {
+    const result = await client.call<ProjectGroupListResult>('projectGroup.list')
+    printResult(result, json, formatProjectGroupList)
+  },
   'repo add': async ({ flags, client, cwd, json }) => {
     const repoPath = getRequiredStringFlag(flags, 'path')
     const kind = getOptionalRepoKind(flags)
+    const groupSelector = getPresentNonBlankStringFlag(flags, 'group')
+    const resolvedPath = resolveRepoPathArgument(repoPath, cwd, client.isRemote, 'Remote repo add')
+    const serverFlag = followUpServerFlag(flags)
+    const targetGroup = await resolveOptionalTargetProjectGroup(client, groupSelector, serverFlag)
     const result = await client
       .call<{ repo: Record<string, unknown> }>('repo.add', {
-        path: resolveRepoPathArgument(repoPath, cwd, client.isRemote, 'Remote repo add'),
+        path: resolvedPath,
         ...(kind === undefined ? {} : { kind })
       })
       .catch((error: unknown) => {
@@ -79,6 +101,18 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         }
         throw error
       })
+    if (targetGroup !== undefined) {
+      const connectionId = getRepoRoutingConnectionId(result.result.repo)
+      const moved = await moveRepoToProjectGroup(
+        client,
+        repoMoveSelectorFromRow(result.result.repo, resolvedPath),
+        targetGroup,
+        serverFlag,
+        { connectionId, priorWrite: 'added' }
+      )
+      printResult(moved, json, formatRepoShow)
+      return
+    }
     printResult(result, json, formatRepoShow)
   },
   'repo show': async ({ flags, client, json }) => {
@@ -92,10 +126,24 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
     const upstream = getOptionalStringFlagAllowingEmpty(flags, 'upstream')
-    if (visibility === undefined && browserProfile === undefined && upstream === undefined) {
+    const groupSelector = getPresentNonBlankStringFlag(flags, 'group')
+    const noGroup = flags.get('no-group') === true
+    if (groupSelector !== undefined && noGroup) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --upstream, --external-worktree-visibility, or --browser-profile.'
+        'Pass either --group or --no-group, not both.'
+      )
+    }
+    const hasGroupChange = groupSelector !== undefined || noGroup
+    if (
+      visibility === undefined &&
+      browserProfile === undefined &&
+      upstream === undefined &&
+      !hasGroupChange
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass --upstream, --external-worktree-visibility, --browser-profile, --group, or --no-group.'
       )
     }
     if (
@@ -112,33 +160,54 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     if (upstream !== undefined && upstream.trim() !== 'none') {
       throw new RuntimeClientError('invalid_argument', '--upstream must be none.')
     }
+    const serverFlag = followUpServerFlag(flags)
     const browserProfileId =
       browserProfile === undefined
         ? undefined
-        : await resolveBrowserProfileFlag(client, browserProfile, followUpServerFlag(flags))
-    const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
-      repo,
-      updates: {
-        ...(upstream === undefined ? {} : { upstream: null }),
-        ...(visibility === undefined
-          ? {}
-          : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
-        ...(browserProfileId === undefined ? {} : { browserProfileId })
+        : await resolveBrowserProfileFlag(client, browserProfile, serverFlag)
+    const targetGroup = await resolveOptionalTargetProjectGroup(client, groupSelector, serverFlag)
+    const hasRepoUpdate =
+      upstream !== undefined || visibility !== undefined || browserProfile !== undefined
+    let finalResult: RuntimeRpcSuccess<{ repo: Record<string, unknown> }>
+    if (hasRepoUpdate) {
+      finalResult = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
+        repo,
+        updates: {
+          ...(upstream === undefined ? {} : { upstream: null }),
+          ...(visibility === undefined
+            ? {}
+            : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
+          ...(browserProfileId === undefined ? {} : { browserProfileId })
+        }
+      })
+      // A host from before per-repo browser profiles drops the field and still answers with its row.
+      if (
+        browserProfileId !== undefined &&
+        (finalResult.result.repo.browserProfileId ?? null) !== browserProfileId
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          visibility === undefined
+            ? 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
+            : 'This Orca host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Orca on that host.'
+        )
       }
-    })
-    // A host from before per-repo browser profiles drops the field and still answers with its row.
-    if (
-      browserProfileId !== undefined &&
-      (result.result.repo.browserProfileId ?? null) !== browserProfileId
-    ) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        visibility === undefined
-          ? 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
-          : 'This Orca host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Orca on that host.'
+    } else {
+      finalResult = await moveRepoToProjectGroup(client, repo, targetGroup ?? null, serverFlag)
+      printResult(finalResult, json, formatRepoShow)
+      return
+    }
+    if (hasGroupChange) {
+      const connectionId = getRepoRoutingConnectionId(finalResult.result.repo)
+      finalResult = await moveRepoToProjectGroup(
+        client,
+        repoMoveSelectorFromRow(finalResult.result.repo, repo),
+        targetGroup ?? null,
+        serverFlag,
+        { connectionId, priorWrite: 'updated' }
       )
     }
-    printResult(result, json, formatRepoShow)
+    printResult(finalResult, json, formatRepoShow)
   },
   'repo hide': (context) => setRepoHidden(context, true),
   'repo unhide': (context) => setRepoHidden(context, false),

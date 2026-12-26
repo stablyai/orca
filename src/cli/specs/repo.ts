@@ -10,16 +10,27 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS]
   },
   {
+    path: ['repo', 'group', 'list'],
+    summary: 'List sidebar project groups registered in Orca',
+    rootHelp: { section: 'Repos' },
+    usage: 'orca repo group list [--json]',
+    allowedFlags: [...GLOBAL_FLAGS]
+  },
+  {
     path: ['repo', 'add'],
     summary: 'Add a project to Orca by filesystem path',
     rootHelp: { section: 'Repos' },
-    usage: 'orca repo add --path <path> [--kind git|folder] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'path', 'kind'],
+    usage: 'orca repo add --path <path> [--kind git|folder] [--group <id-or-name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'kind', 'group'],
     notes: [
       'Defaults to git. Use --kind folder for an ordinary directory, including a parent of separate Git repositories; worktrees attached to a folder workspace appear in its Source Control panel, one section each.',
-      'With --environment, --path must be an absolute path on that Orca server.'
+      'With --environment, --path must be an absolute path on that Orca server.',
+      'With --group, assigns the added project to an existing sidebar project group (matched by id or unambiguous name from `orca repo group list`).'
     ],
-    examples: ['orca repo add --path /abs/path/to/folder --kind folder --json']
+    examples: [
+      'orca repo add --path /abs/path/to/folder --kind folder --json',
+      'orca repo add --path /abs/path/to/repo --group "Backend" --json'
+    ]
   },
   {
     path: ['repo', 'show'],
@@ -31,29 +42,35 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'set'],
     summary:
-      "Clear a repo's GitHub project link, or set its non-Orca worktree visibility or browser profile",
+      "Clear a repo's GitHub project link, or set its non-Orca worktree visibility, browser profile, or sidebar project group",
     rootHelp: {
       section: 'Repos',
-      summary: "Clear a repo's GitHub link, or set worktree visibility or browser profile"
+      summary:
+        "Clear a repo's GitHub link, or set worktree visibility, browser profile, or project group"
     },
     usage:
-      'orca repo set --repo <selector> [--upstream none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
+      'orca repo set --repo <selector> [--upstream none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--group <id-or-name> | --no-group] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'repo',
       'upstream',
       'external-worktree-visibility',
-      'browser-profile'
+      'browser-profile',
+      'group',
+      'no-group'
     ],
+    booleanFlags: ['no-group'],
     notes: [
       '--upstream none clears the GitHub project link, so a folder filed under the wrong project goes back to its own remote or folder. Its workspaces stay.',
       'show and hide override the global non-Orca worktree visibility default for this repo; inherit clears the override.',
       'Per-worktree visibility rules still apply.',
-      "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca browser tab profile list`; `default` is the Default profile."
+      "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca browser tab profile list`; `default` is the Default profile.",
+      '--group moves the project into an existing sidebar project group (matched by id or unambiguous name from `orca repo group list`); --no-group removes it from its group.'
     ],
     examples: [
       'orca repo set --repo path:/path/to/repo --external-worktree-visibility show --json',
       'orca repo set --repo name:acme-web --browser-profile <profileId> --json',
+      'orca repo set --repo name:acme-web --group <groupId> --json',
       'orca repo set --repo id:<repoId> --upstream none --json'
     ]
   },

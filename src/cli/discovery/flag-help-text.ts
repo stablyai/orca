@@ -6,6 +6,9 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   upstream: "--upstream none       Clear this repo's GitHub project link",
   'browser-profile':
     '--browser-profile <id>|inherit  Browser profile for new tabs in this repo, or inherit the Browser setting',
+  group:
+    '--group <id-or-name>  Sidebar project group id or unambiguous name (see `orca repo group list`)',
+  'no-group': '--no-group            Remove the project from its sidebar project group',
   agent: '--agent <id>          Launch a known TUI agent in the first terminal',
   'agent-wait': "--agent-wait           Add each agent row's terminal wait verdict to JSON output",
   'base-branch': '--base-branch <ref>    Base branch/ref to create the worktree from',
