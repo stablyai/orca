@@ -14,9 +14,9 @@ const CASE_OR_ESAC_RE =
 const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
 const CASE_PATTERN_RE = /^(?!esac\b)\(?[^()]*\)$/
-// zsh runs `function f` and a `(` below it as two commands.
+// zsh runs `function f` and a `(` below it as two commands. PowerShell's `[Console]::Clear()` is a call, not a header.
 const FUNCTION_BODY_ON_NEXT_LINE_RE =
-  /^(?:function\s+[^\s()]+\n\{|(?:function\s+)?[^\s()'"$=]+\s*\(\)\n[{(])/
+  /^(?:function\s+[^\s()]+\n\{|(?:function\s+)?[^\s()'"$=[{]+\s*\(\)\n[{(])/
 // As an argument, `x=(` is text and a command substitution in fish, PowerShell or cmd.
 const BEFORE_ARRAY_RE =
   /(?:^|[;&|(){])\s*(?:(?:then|do|else)\s+)?(?:(?:declare|typeset|local|readonly)\s(?:[^;&|()]*\s)?)?[A-Za-z_]\w*\+?=(?=\()/g

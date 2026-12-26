@@ -116,6 +116,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'a=(); (b); c+=(); { d; }'
   ],
   [
+    'PowerShell method call before an expression',
+    'win32',
+    ['[Console]::Clear()', '(Get-Date).Year', '{ls}.Invoke()', '(a)'],
+    '[Console]::Clear(); (Get-Date).Year; {ls}.Invoke(); (a)'
+  ],
+  [
     'call that looks like a function header in an open string',
     'linux',
     ['python3 -c "a=1', 'print()', '(b, c) = (1, 2)"', 'ls'],
