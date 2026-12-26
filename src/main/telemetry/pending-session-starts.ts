@@ -1,3 +1,4 @@
+import type { Measurement } from './session-account-measurement'
 import { createHash } from 'node:crypto'
 import type { sessionStartStore } from './client'
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
@@ -7,7 +8,7 @@ export type Observation = {
   fence?: number
   provider: Event['provider']
   actual?: string | null
-  oldCli?: boolean
+  measurementReason?: Measurement['reason']
   running?: boolean
   measuring?: boolean
   settled?: Turn

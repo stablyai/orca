@@ -1,6 +1,9 @@
 import { isPlainRecord } from '../../shared/validation/plain-record'
 import { claudeConfigFolderKey } from '../../shared/agent-accounts/claude/claude-pane-account-folder'
-import { claudeVersionReaches } from '../claude/cli-capabilities/claude-hook-event-versions'
+import {
+  parseClaudeCliVersion,
+  claudeVersionReaches
+} from '../claude/cli-capabilities/claude-hook-event-versions'
 import type { ClaudeSession } from '../claude/structured/claude-structured-session-state'
 import { claudeUsesExternalAuth } from '../claude/structured/startup/claude-external-auth'
 import type { ClaudeInitializeFacts } from '../claude/structured/startup/claude-structured-session-startup'
@@ -11,7 +14,7 @@ import {
 } from '../claude-accounts/sign-in/claude-account-folder'
 import { sessionStartStore } from './client'
 
-export type Measurement = { actual?: string | null; oldCli?: boolean }
+export type Measurement = { actual?: string | null; reason?: 'old_cli' | 'account_unreported' }
 export async function measureClaudeAccount(
   launch: Pick<
     ClaudeSession['initialization'],
@@ -20,9 +23,12 @@ export async function measureClaudeAccount(
   facts: Pick<ClaudeInitializeFacts, 'initialization' | 'init' | 'settingsAuthSnapshot'>
 ): Promise<Measurement> {
   const { initialization, init, settingsAuthSnapshot } = facts
-  const version = init?.message.claude_code_version
-  if (typeof version === 'string' && !claudeVersionReaches(version, '2.1.69')) {
-    return { oldCli: true }
+  const version =
+    isPlainRecord(initialization) && typeof initialization.claude_code_version === 'string'
+      ? parseClaudeCliVersion(initialization.claude_code_version)
+      : null
+  if (version && !claudeVersionReaches(version, '2.1.69')) {
+    return { reason: 'old_cli' }
   }
   if (
     launch.customProgram ||
@@ -36,27 +42,37 @@ export async function measureClaudeAccount(
     return {}
   }
   if (!isPlainRecord(initialization) || !isPlainRecord(initialization.account)) {
-    return { oldCli: true }
+    return { reason: 'account_unreported' }
   }
   const { email, accountUuid, organizationUuid } = initialization.account
-  if (!email && !accountUuid) {
-    return { oldCli: !version }
+  let user =
+    typeof accountUuid === 'string' &&
+    accountUuid &&
+    typeof organizationUuid === 'string' &&
+    organizationUuid
+      ? { id: accountUuid, organizationUuid }
+      : undefined
+  if (!user && (typeof email !== 'string' || !email)) {
+    return { reason: 'account_unreported' }
   }
   const router = getClaudeProfileRouter()
   const home = launch.claudeConfigDir
-  if (router && claudeConfigFolderKey(home) === claudeConfigFolderKey(router.systemDefaultHome())) {
-    return typeof email === 'string' && email ? { actual: null } : {}
-  }
-  let user: { id: string; organizationUuid: string } | undefined
-  if (typeof accountUuid === 'string' && typeof organizationUuid === 'string') {
-    user = { id: accountUuid, organizationUuid }
-  } else if (typeof email === 'string' && email && router) {
-    // The SDK can omit the UUID. Require the child's reply to agree with its live login.
+  const system =
+    router && claudeConfigFolderKey(home) === claudeConfigFolderKey(router.systemDefaultHome())
+  if (router && (system || !user)) {
     const login = await readClaudeFolderLoginAsync(
       await claudeStateFileAsync(home, router.userHome)
     )
-    if (login?.email.toLowerCase() === email.toLowerCase()) {
-      user = login.claudeUser
+    // A reported ID outranks email, which can be shared across workspaces.
+    const matches = user
+      ? login?.claudeUser?.id === user.id &&
+        login.claudeUser.organizationUuid === user.organizationUuid
+      : typeof email === 'string' && login?.email.toLowerCase() === email.toLowerCase()
+    if (matches) {
+      if (system) {
+        return { actual: null }
+      }
+      user = login?.claudeUser
     }
   }
   if (!user) {

@@ -94,6 +94,12 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
   return typeof value === 'string' ? value : undefined
 }
 
+export function measuredKeepMismatch(wanted: unknown, ranOn: unknown): boolean {
+  return (
+    wanted === 'own' && (ranOn === 'current' || ranOn === 'other' || ranOn === 'system_default')
+  )
+}
+
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
@@ -102,7 +108,7 @@ export function telemetryEventSampleRate(
   savedTelemetry: () => TelemetrySettings | undefined
 ): 0.05 | 0.1 | 0.01 | 0.001 | 0 | 1 {
   if (name === 'existing_session_started') {
-    return props.wanted === 'own' && props.ran_on === 'other' ? 1 : 0.05
+    return measuredKeepMismatch(props.wanted, props.ran_on) ? 1 : 0.05
   }
   if (name === 'native_chat_message_sent') {
     const client = chatClient(props)
