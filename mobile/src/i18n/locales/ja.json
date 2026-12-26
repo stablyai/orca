@@ -6058,6 +6058,7 @@
       "moreFields_other": "+{{count}} フィールド",
       "loading": "プロジェクトを読み込み中…",
       "noMatches": "一致するプロジェクトのアイテムはありません。",
+      "noField": "{{field}} なし",
       "noItems": "プロジェクトのアイテムがありません。",
       "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "他{{count}}件"
