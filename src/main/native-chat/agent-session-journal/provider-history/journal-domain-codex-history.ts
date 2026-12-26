@@ -325,7 +325,9 @@ export function readJournalDomainCodexHistory(
     hasRows,
     importedAt,
     // Only the newest turn: a reply saved behind later turns would read as the newest answer.
-    ...(importedAt !== null && unfinishedImport === latest ? { unfinishedImport } : {}),
+    // Always set, so a refreshed view merged over an older one clears it.
+    unfinishedImport:
+      importedAt !== null && unfinishedImport === latest ? unfinishedImport : undefined,
     endedOutside:
       outsidePos !== null &&
       (nativePos === null || compareAgentJournalPositions(outsidePos, nativePos) > 0),
