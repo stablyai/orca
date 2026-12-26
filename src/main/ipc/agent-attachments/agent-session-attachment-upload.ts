@@ -30,6 +30,7 @@ import {
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_WINDOW_FRAMES
 } from '#shared/agent-session/agent-session-attachment-upload-stream'
+import { errorMessage } from '#shared/errors/error-message'
 import { uploadOverLimitMessage } from './agent-session-attachment-upload-copy'
 import {
   streamAgentSessionAttachmentUpload,
@@ -43,10 +44,7 @@ import {
   type AgentSessionAttachmentCall
 } from './agent-session-attachment-environment-call'
 
-export type {
-  AgentSessionAttachmentCall,
-  AgentSessionAttachmentCallOptions
-} from './agent-session-attachment-environment-call'
+export type { AgentSessionAttachmentCall } from './agent-session-attachment-environment-call'
 export { resolveAttachmentEnvironmentId } from './agent-session-attachment-environment-call'
 
 const STREAM_FRAMES = {
@@ -179,7 +177,7 @@ export function uploadBufferWith(
   )
 }
 
-export const uploadBufferToAgentSessionAttachments = (
+const uploadBufferToAgentSessionAttachments = (
   context: UploadContext,
   name: string,
   buffer: Buffer
@@ -272,7 +270,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
         if (context.signal?.aborted) {
           throw error
         }
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
     }

@@ -1,4 +1,4 @@
-import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import {
   useCallback,
   useContext,
@@ -18,9 +18,9 @@ import {
   NativeChatViewTabContext,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
-import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
+import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
@@ -152,6 +152,8 @@ export function useNativeChatFind(
   const open = useCallback(
     (returnFocusTo = rootRef.current?.ownerDocument.activeElement) => {
       if (onFind) {
+        // This bar may have opened before the owner could take over, and it hides the owner's search.
+        setIsOpen(false)
         onFind()
         return
       }

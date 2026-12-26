@@ -2,60 +2,32 @@
 // never admits a pass per mailbox at once however many mailboxes are owed.
 
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../../host/host-shutdown-state'
 import {
   canResumeEvictedIdleChat,
   canWakeRestartHeldBotChat
 } from '../structured-pointer/restored-mail-admission'
+import { RestoredMailStageQueue, type RestoredMailEntry } from './restored-mail-stage-queue'
 
 /** When a mailbox is asked: once the chat host is up, then while its chat's lease reconciles. */
 export const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
-/** Mailboxes offered per tick, max unfinished deliveries, and the gap between ticks while more are due. */
+/** Chat mailboxes offered per tick, max unfinished deliveries, and the gap between ticks while more are due. */
 export const RESTORED_MAIL_BATCH = 8
 export const RESTORED_MAIL_MAX_IN_FLIGHT = RESTORED_MAIL_BATCH
 export const RESTORED_MAIL_TICK_MS = 500
+/** Mailboxes checked per tick: ones no chat owns take no offer, but each check reads the database. */
+export const RESTORED_MAIL_MAX_CHECKS = 256
 const RESTORED_MAIL_MAX_CONSECUTIVE_PROBE_ERRORS = 3
 
-export type RestoredChatAgent = 'running' | 'unknown' | 'none'
-
-type Entry = { handle: string; dueAt: number }
-
-/** Mailboxes waiting for one recheck stage, oldest first: one stage adds a fixed delay, so each stays in
- *  due order and a tick reads only its heads. */
-class StageQueue {
-  private entries: Entry[] = []
-  private head = 0
-
-  push(entry: Entry): void {
-    this.entries.push(entry)
-  }
-
-  peek(): Entry | undefined {
-    return this.entries[this.head]
-  }
-
-  shift(): Entry | undefined {
-    const entry = this.entries[this.head++]
-    if (this.head === this.entries.length) {
-      this.entries = []
-      this.head = 0
-    }
-    return entry
-  }
-
-  clear(): void {
-    this.entries = []
-    this.head = 0
-  }
-
-  get size(): number {
-    return this.entries.length - this.head
-  }
-}
+/** `resumable`: idle-evicted, so recovery may start it. `cold`: a chat owns the mailbox, but recovery may
+ *  not start its agent. `none`: no chat owns it. `no-host`: no chat host yet; paced like a
+ *  chat's, so a host that comes up still finds the waiting ones' `settles` and `taken`. */
+export type RestoredChatAgent = 'running' | 'resumable' | 'unknown' | 'cold' | 'none' | 'no-host'
 
 export class RestoredMailRedrive {
-  private readonly stages = RESTORED_MAIL_RECHECK_MS.map(() => new StageQueue())
-  private readonly queued = new Set<string>()
+  private readonly stages = RESTORED_MAIL_RECHECK_MS.map(() => new RestoredMailStageQueue())
+  /** Each mailbox's current entry: a replaced one left in a stage is passed over. */
+  private readonly queued = new Map<string, RestoredMailEntry>()
   private readonly inFlight = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private ticking = false
@@ -66,25 +38,46 @@ export class RestoredMailRedrive {
   constructor(
     private readonly deps: {
       agent: (handle: string) => RestoredChatAgent
-      deliver: (handle: string) => void | Promise<void>
+      /** `ordinary`: the mailbox may hold new mail, which must not be held as restored mail is. */
+      deliver: (handle: string, ordinary: boolean) => void | Promise<void>
       stopped: () => boolean
       now?: () => number
     }
   ) {}
 
-  start(handles: Iterable<string>): void {
+  /** Offers these mailboxes from now; one already waiting starts over, now that more may be known. */
+  start(handles: Iterable<string>, settling?: ReadonlySet<string>): void {
     if (this.isStopped()) {
       this.clearPending()
       return
     }
     const dueAt = this.now() + RESTORED_MAIL_RECHECK_MS[0]
     for (const handle of handles) {
-      if (!this.queued.has(handle) && !this.inFlight.has(handle)) {
-        this.queued.add(handle)
-        this.stages[0].push({ handle, dueAt })
+      if (!this.inFlight.has(handle)) {
+        const waiting = this.queued.get(handle)
+        const settles = settling?.has(handle) || waiting?.settles === true
+        this.push(0, { handle, dueAt, settles, taken: waiting?.taken === true })
       }
     }
     this.arm()
+  }
+
+  /** An ordinary delivery took the whole mailbox. Its offer stays: only that lifts an idle-evicted
+   *  chat's restart hold. Any other chat must not have the new mail held as restored. */
+  taken(handle: string): void {
+    const entry = this.queued.get(handle)
+    if (entry) {
+      entry.taken = true
+    }
+  }
+
+  delivering(handle: string): boolean {
+    return this.inFlight.has(handle)
+  }
+
+  private push(stage: number, entry: RestoredMailEntry): void {
+    this.queued.set(entry.handle, entry)
+    this.stages[stage].push(entry)
   }
 
   stop(): void {
@@ -156,10 +149,14 @@ export class RestoredMailRedrive {
   }
 
   /** The stage whose oldest mailbox is due first, and that mailbox. */
-  private next(): { stage: number; entry: Entry } | null {
-    let next: { stage: number; entry: Entry } | null = null
+  private next(): { stage: number; entry: RestoredMailEntry } | null {
+    let next: { stage: number; entry: RestoredMailEntry } | null = null
     for (const [stage, queue] of this.stages.entries()) {
-      const entry = queue.peek()
+      let entry = queue.peek()
+      while (entry && this.queued.get(entry.handle) !== entry) {
+        queue.shift()
+        entry = queue.peek()
+      }
       if (entry && (!next || entry.dueAt < next.entry.dueAt)) {
         next = { stage, entry }
       }
@@ -188,11 +185,11 @@ export class RestoredMailRedrive {
     this.timer.unref?.()
   }
 
-  private launch(handle: string): void {
+  private launch(handle: string, ordinary: boolean): void {
     this.inFlight.add(handle)
     let pending: Promise<void> | undefined
     try {
-      const result = this.deps.deliver(handle)
+      const result = this.deps.deliver(handle, ordinary)
       if (result && typeof result.then === 'function') {
         pending = Promise.resolve(result)
       }
@@ -225,10 +222,13 @@ export class RestoredMailRedrive {
     this.ticking = true
     try {
       const now = this.now()
+      let offered = 0
       for (
-        let offered = 0;
-        offered < RESTORED_MAIL_BATCH && this.inFlight.size < RESTORED_MAIL_MAX_IN_FLIGHT;
-        offered++
+        let checked = 0;
+        checked < RESTORED_MAIL_MAX_CHECKS &&
+        offered < RESTORED_MAIL_BATCH &&
+        this.inFlight.size < RESTORED_MAIL_MAX_IN_FLIGHT;
+        checked++
       ) {
         if (this.isStopped()) {
           this.clearPending()
@@ -258,16 +258,22 @@ export class RestoredMailRedrive {
           // Yield after a synchronous probe fault so a locked DB cannot block a full batch on main.
           break
         }
+        if (agent === 'none') {
+          this.queued.delete(entry.handle)
+          continue
+        }
+        offered++
         if (agent === 'unknown' && stage + 1 < this.stages.length) {
-          this.stages[stage + 1].push({
-            handle: entry.handle,
-            dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1]
-          })
+          this.push(stage + 1, { ...entry, dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1] })
           continue
         }
         this.queued.delete(entry.handle)
-        if (agent === 'running') {
-          this.launch(entry.handle)
+        if (
+          agent === 'running' ||
+          agent === 'resumable' ||
+          (agent !== 'no-host' && entry.settles && !entry.taken)
+        ) {
+          this.launch(entry.handle, entry.taken && agent !== 'resumable')
         }
       }
     } finally {
@@ -284,7 +290,7 @@ export function createRuntimeRestoredMailRedrive(deps: {
   hasDb: () => boolean
   closedForQuit: () => boolean
   resolveTarget: (handle: string) => { sessionId: string } | null
-  deliver: (handle: string) => void | Promise<void>
+  deliver: (handle: string, ordinary: boolean) => void | Promise<void>
   now?: () => number
 }): RestoredMailRedrive {
   return new RestoredMailRedrive({
@@ -294,22 +300,24 @@ export function createRuntimeRestoredMailRedrive(deps: {
       }
       const host = getStructuredAgentSessionHost()
       if (!host) {
-        return 'none'
+        return 'no-host'
       }
       const sessionId = deps.resolveTarget(handle)?.sessionId
       if (sessionId === undefined) {
         return 'none'
       }
-      if (
-        host.agentRunning(sessionId) ||
-        canResumeEvictedIdleChat(host, sessionId, handle) ||
-        canWakeRestartHeldBotChat(host, sessionId)
-      ) {
+      if (host.reads.agentRunning(sessionId)) {
+        return 'running'
+      }
+      if (canResumeEvictedIdleChat(host, sessionId, handle)) {
+        return 'resumable'
+      }
+      if (canWakeRestartHeldBotChat(host, sessionId)) {
         return 'running'
       }
       const lease = host.deps.store.getRecord(sessionId)?.lease
       if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
-        return 'none'
+        return 'cold'
       }
       // A saved process identity proves nothing until reconciliation has checked it.
       return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'

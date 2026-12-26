@@ -202,7 +202,11 @@ export async function importNestedAsMultiRepoProject(args: {
     }
     for (const entry of validatedMembers) {
       const normalizedMember = normalizeRuntimePathForComparison(entry.repoPath)
-      if (existingPaths.has(normalizedMember)) {
+      if (
+        existingPaths.has(normalizedMember) ||
+        (entry.existingRepoId &&
+          nextMembers.some((member) => member.repoId === entry.existingRepoId))
+      ) {
         continue
       }
       existingPaths.add(normalizedMember)

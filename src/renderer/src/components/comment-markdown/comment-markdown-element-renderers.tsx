@@ -23,6 +23,14 @@ import {
   markdownNodeDirection
 } from './markdown-text-direction'
 
+// Set by surfaces whose Markdown lets an alert name its own title, such as GitLab.
+function calloutTitle(
+  node: { properties: Record<string, unknown> } | undefined
+): string | undefined {
+  const title = node?.properties.dataCalloutTitle
+  return typeof title === 'string' ? title : undefined
+}
+
 function compactHeading(level: 1 | 2 | 3 | 4 | 5 | 6, className: string): Components['h1'] {
   return ({ node, children }) => (
     <span dir={markdownNodeDirection(node)} className={className} role="heading" aria-level={level}>
@@ -175,7 +183,12 @@ export function createCompactCommentMarkdownComponents(
       const calloutKind = readGitHubCalloutKind(node?.properties.dataCallout)
       const dir = markdownNodeDirection(node)
       return calloutKind ? (
-        <MarkdownGitHubCallout dir={dir} kind={calloutKind} className="my-0.5 border-s-2 ps-2">
+        <MarkdownGitHubCallout
+          dir={dir}
+          kind={calloutKind}
+          title={calloutTitle(node)}
+          className="my-0.5 border-s-2 ps-2"
+        >
           {children}
         </MarkdownGitHubCallout>
       ) : (
@@ -323,7 +336,12 @@ export function createDocumentCommentMarkdownComponents(
       const calloutKind = readGitHubCalloutKind(node?.properties.dataCallout)
       const dir = markdownNodeDirection(node)
       return calloutKind ? (
-        <MarkdownGitHubCallout dir={dir} kind={calloutKind} className="my-3 border-s-2 ps-3">
+        <MarkdownGitHubCallout
+          dir={dir}
+          kind={calloutKind}
+          title={calloutTitle(node)}
+          className="my-3 border-s-2 ps-3"
+        >
           {children}
         </MarkdownGitHubCallout>
       ) : (

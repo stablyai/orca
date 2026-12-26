@@ -102,9 +102,9 @@ export class AcpStructuredTurns {
     }
   }
 
-  /** A kept agent confirms steering only once its output flows, after its turns began here. */
-  adoptSteering(steering: NonNullable<AcpStructuredTurnsDeps['steering']>): void {
-    this.deps.steering = steering
+  /** An agent that must be asked answers after its turns began here; undefined when it cannot steer. */
+  settleSteering(steering: AcpStructuredTurnsDeps['steering']): void {
+    this.steers.settleSteering(steering)
   }
 
   capturePendingSend(clientMessageId: string): () => boolean {

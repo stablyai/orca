@@ -1,7 +1,7 @@
 // Where each safety-check flag of a share candidate is, in the Share dialog's words and pages.
 import { translate } from '@/i18n/i18n'
-import type { BotShareFlag } from '../../../../../shared/bots/bot-package'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
+import type { BotShareFlag } from '../../../../../shared/bots/sharing/bot-package'
+import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import type { BotSharePage } from './bot-share-pages'
 
 export function botShareFlagLabel(kind: BotShareFlag['kind']): string {

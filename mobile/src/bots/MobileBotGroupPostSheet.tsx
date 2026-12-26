@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Link, MessageSquare, Pencil } from 'lucide-react-native'
-import { formatBotGroupPostLink } from '../../../src/shared/bots/bot-group-post-link'
+import { formatBotGroupPostLink } from '../../../src/shared/bots/groups/bot-group-post-link'
 import {
   BOT_GROUP_QUICK_REACTIONS,
   BOT_GROUP_ROOM_LIMITS
-} from '../../../src/shared/bots/bot-group-room-marks'
+} from '../../../src/shared/bots/groups/bot-group-room-marks'
 import { KeyedBottomDrawer } from '../components/bottom-drawer/keyed-bottom-drawer'
 import { TextField } from '../components/composer-input/TextField'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'

@@ -7,6 +7,7 @@ import {
   type ClaudeControlQuery
 } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type ControlAnswer = { subtype?: unknown; response?: unknown; error?: unknown }
 type ControlRequest = Record<string, unknown> & { subtype: string }
@@ -22,7 +23,7 @@ class ClaudeControlTransportError extends Error {
   readonly errorClass = 'ClaudeControlTransport'
 
   constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
     this.name = 'ClaudeControlTransportError'
   }
 }

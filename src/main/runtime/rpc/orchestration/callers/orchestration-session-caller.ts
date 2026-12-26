@@ -35,8 +35,8 @@ import { structuredWorkerHostScope } from '../../../orchestration/terminal-autho
 import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
-} from '../../../../../shared/bots/bot-items'
-import { BOT_GROUP_ROOM_CALLER_METHOD_NAMES } from '../../../../../shared/bots/bot-group-room-marks'
+} from '../../../../../shared/bots/items/bot-items'
+import { BOT_GROUP_ROOM_CALLER_METHOD_NAMES } from '../../../../../shared/bots/groups/bot-group-room-marks'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
 import type { RpcRequest } from '../../core'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'

@@ -36,7 +36,11 @@ import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestr
 import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
 import type { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import { resolveRuntimeMethodTimeoutMs } from './connection/runtime-request-timeout'
+import {
+  resolveLocalReplyTimeoutMs,
+  resolveRemoteReplyTimeoutMs,
+  resolveRuntimeMethodTimeoutMs
+} from './connection/runtime-request-timeout'
 import {
   buildOrchestrationRecoveryCommand,
   resolveOrchestrationCliExecutable
@@ -183,6 +187,7 @@ export class RuntimeClient {
           method,
           params,
           timeoutMs: effectiveTimeoutMs,
+          responseTimeoutMs: resolveRemoteReplyTimeoutMs(method, effectiveTimeoutMs, options),
           signal: options?.signal,
           envelope,
           requestSelection: options?.requestSelection,
@@ -202,7 +207,7 @@ export class RuntimeClient {
       restartWait: this.restartWait,
       method,
       params,
-      timeoutMs: effectiveTimeoutMs,
+      timeoutMs: resolveLocalReplyTimeoutMs(method, effectiveTimeoutMs, options),
       envelope,
       requestSelection: options?.requestSelection,
       pinnedRuntimeId: options?.preflightRuntimeId ?? options?.terminalPromptPreflight?.runtimeId,
@@ -304,7 +309,8 @@ export class RuntimeClient {
     }
     reenterPackagedElectron()
     return (await loadOpenLocalOrca())(
-      () => this.getCliStatus(),
+      // openLocalOrca polls, so a hung app must not hold each read for the full status limit.
+      () => getCliStatus(this.userDataPath, 1_000),
       (options) => this.call<{ requested: boolean }>('desktop.openWindowInBackground', {}, options),
       timeoutMs
     )

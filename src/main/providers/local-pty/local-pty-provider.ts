@@ -55,7 +55,7 @@ import {
   writeLocalPty
 } from './local-pty-session-operations'
 import { spawnLocalPty } from './local-pty-spawn'
-import { killAllLocalPtys, killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
+import { killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
 
 export class LocalPtyProvider implements IPtyProvider {
   private readonly foregroundAuthority = randomUUID()
@@ -283,9 +283,5 @@ export class LocalPtyProvider implements IPtyProvider {
 
   getPtyProcess(id: string): pty.IPty | undefined {
     return getLocalPtyProcess(id)
-  }
-
-  killAll(): void {
-    killAllLocalPtys()
   }
 }

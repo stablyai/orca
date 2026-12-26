@@ -101,7 +101,7 @@ export function useGitHubRateLimitSnapshot(
         const params = force ? { force: true } : undefined
         const res =
           target.kind === 'environment'
-            ? await callRuntimeRpc<GetRateLimitResult>(target, 'github.rateLimit', params ?? {}, {
+            ? await callRuntimeRpc(target, 'github.rateLimit', params ?? {}, {
                 timeoutMs: 30_000
               })
             : ((await window.api.gh.rateLimit(params)) as GetRateLimitResult | undefined)

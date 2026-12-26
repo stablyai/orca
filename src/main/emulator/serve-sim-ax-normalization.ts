@@ -5,6 +5,8 @@ export type NormalizedAxFrame = { x: number; y: number; width: number; height: n
 // Matches serve-sim's own snapshot cap; an unbounded tree can flood agent output.
 const MAX_AX_NODES = 500
 
+export type AxOrientation = 'portrait' | 'landscape'
+
 export type NormalizedAxNode = {
   role: string
   type: string
@@ -14,6 +16,8 @@ export type NormalizedAxNode = {
   id?: string
   frame: NormalizedAxFrame
   children: NormalizedAxNode[]
+  /** On the first root: which way up the app is drawn, which can differ from the device's rotation. */
+  orientation?: AxOrientation
   // Present when children were dropped by the node cap.
   truncated?: true
 }
@@ -42,8 +46,27 @@ function readFrame(value: unknown): NormalizedAxFrame {
 
 // Fall back to a unit screen so a malformed/empty root never divides by zero.
 function screenFrame(roots: unknown[]): NormalizedAxFrame {
-  const first = readFrame(asRecord(roots[0]).frame)
-  return first.width > 0 && first.height > 0 ? first : { x: 0, y: 0, width: 1, height: 1 }
+  const root = asRecord(roots[0])
+  const first = readFrame(root.frame)
+  if (first.width <= 0 || first.height <= 0) {
+    return { x: 0, y: 0, width: 1, height: 1 }
+  }
+  // On an unfolded Duo the application can keep portrait bounds while its full-screen
+  // container and every control inside it use landscape coordinates.
+  if (first.width < first.height && Array.isArray(root.children)) {
+    for (const child of root.children) {
+      const frame = readFrame(asRecord(child).frame)
+      if (
+        frame.x === first.x &&
+        frame.y === first.y &&
+        frame.width === first.height &&
+        frame.height === first.width
+      ) {
+        return frame
+      }
+    }
+  }
+  return first
 }
 
 function round4(value: number): number {
@@ -105,6 +128,12 @@ export function normalizeServeSimAxTree(roots: unknown[]): NormalizedAxNode[] {
       break
     }
     normalized.push(normalizeNode(root, screen, budget))
+  }
+  if (normalized[0]) {
+    if (normalized[0].frame.height > 1) {
+      normalized[0].frame = normalizeFrame(screen, screen)
+    }
+    normalized[0].orientation = screen.width > screen.height ? 'landscape' : 'portrait'
   }
   return normalized
 }

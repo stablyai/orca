@@ -1,5 +1,7 @@
+import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { reportAgentHookFailure } from '../../../agent-hooks/installation/agent-hook-failure-sink'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
@@ -177,6 +179,9 @@ async function runUntilSettled(): Promise<HookResult> {
     } catch (error) {
       console.warn('[codex-hook-reconcile] Codex hook reconcile failed:', error)
       result = errorStatus('codex', error)
+      if (config?.isEnabled()) {
+        reportAgentHookFailure('setup', 'codex', result)
+      }
     }
     // Clear running without yielding so new requests cannot join a finished run.
     if (!rerun) {
@@ -209,11 +214,15 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
   }
   const convertOlderForms = convertRequested
   convertRequested = false
-  return await reconcileRealHomeCodexHookEntries({
+  const status = await reconcileRealHomeCodexHookEntries({
     hashes: answer?.kind === 'hashes' ? answer.hashes : null,
     isEnabled: () => current.isEnabled(),
     convertOlderForms
   })
+  if (status && isAgentHookInstallFailure(status) && current.isEnabled()) {
+    reportAgentHookFailure('setup', 'codex', status)
+  }
+  return status
 }
 
 async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer | null> {

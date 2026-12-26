@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../execution-host/execution-host'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
+import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 
 export const BOT_OPEN_SETTINGS_PLACES = [
   'agent',
@@ -35,7 +36,8 @@ export type BotOpenTarget =
       readonly draft?: string
       readonly itemId?: string
     }
-  | { readonly kind: 'groupRoom'; readonly roomId: string }
+  /** No room: the one the owning window last showed. `postId`: the post in that room to scroll to. */
+  | { readonly kind: 'groupRoom'; readonly roomId?: string; readonly postId?: string }
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
@@ -76,10 +78,6 @@ function isOpenableAbsolutePath(value: unknown): value is string {
     !/\p{Cc}/u.test(value) &&
     /^(?:\/(?!\/*$)|[a-zA-Z]:[\\/](?![\\/]*$)|\\\\[^\\/]+[\\/][^\\/]+)/.test(value)
   )
-}
-
-function isPositiveSafeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
 function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {
@@ -126,7 +124,20 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       }
     }
     case 'groupRoom':
-      return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
+      if (raw.roomId === undefined) {
+        return { kind: 'groupRoom' }
+      }
+      if (!isNonEmptyString(raw.roomId)) {
+        return null
+      }
+      if (raw.postId !== undefined && !isNonEmptyString(raw.postId)) {
+        return null
+      }
+      return {
+        kind: 'groupRoom',
+        roomId: raw.roomId,
+        ...(raw.postId !== undefined ? { postId: raw.postId } : {})
+      }
     case 'needsYou':
       return { kind: 'needsYou' }
     case 'newChat':

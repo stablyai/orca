@@ -5,13 +5,13 @@ import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { parseAntigravityNativeCredential } from '../../../antigravity/native-credential-codec'
+import { parseAntigravityNativeCredential } from '../../../antigravity/credentials/native-credential-codec'
 import {
   antigravityCredentialSlotOf,
   antigravityTokenFileForSlot,
   antigravityUnifiedSessionFlagPath,
   writeUnifiedSessionFlag
-} from '../../../antigravity/native-credential-slot'
+} from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
   ANTIGRAVITY_PROBE_ENV,

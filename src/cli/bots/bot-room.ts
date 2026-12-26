@@ -4,13 +4,13 @@ import { randomUUID } from 'node:crypto'
 import {
   parseBotGroupPostLink,
   formatBotGroupPostLink
-} from '../../shared/bots/bot-group-post-link'
+} from '../../shared/bots/groups/bot-group-post-link'
 import type {
   BotGroupActor,
   BotGroupCanvas,
   BotGroupScheduledPost,
   BotGroupSearchHit
-} from '../../shared/bots/bot-group-room-marks'
+} from '../../shared/bots/groups/bot-group-room-marks'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import {
   getOptionalPositiveIntegerFlag,

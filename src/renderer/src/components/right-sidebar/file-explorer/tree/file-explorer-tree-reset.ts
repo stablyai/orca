@@ -3,13 +3,13 @@ import type {
   DirCache,
   FileExplorerTreeRefreshOutcome,
   UseFileExplorerTreeResult
-} from './file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import {
   fileExplorerTreeOwner,
   switchFileExplorerTree,
   type FileExplorerTreeOwner
-} from './file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 import type { FileExplorerListedWorkspace } from './use-file-explorer-shown-listings'
 import {
   EMPTY_FILE_EXPLORER_LOADING_DIRS,

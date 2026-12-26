@@ -26,6 +26,8 @@ import type {
   WindowTabCreateRefusal,
   WindowTabCreateReply
 } from '../../../../shared/rpc-contract/terminal/window-tab-start-params'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { toError } from '#shared/errors/to-error'
 
 export type WindowTabStartInputs = {
   /** The pane's own `agent.launch` request, as its pty:spawn carries it. */
@@ -82,7 +84,7 @@ export async function windowTabCreateReply(
     if (error instanceof WindowTabCreateRefusedError) {
       return { refused: error.code }
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (message === 'host_not_owned') {
       throw error
     }
@@ -312,8 +314,4 @@ function refusedUntracked(
   })
   const thrown = new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
   return { thrown, shown: thrown }
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

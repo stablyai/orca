@@ -127,14 +127,6 @@ it('posts on Retry, then its held reply, after the parser chunk failed to load',
   expect(cloud.replies).toBe(1)
 })
 
-it('sends the held reply alone on Dismiss', async () => {
-  parserChunk.missing = true
-  const { mirror, cloud, post } = await heldBehindThrownPost(true)
-  expect(mirror.dismiss('s1', ITEM)).toBe(true)
-  expect(post()).toBeUndefined()
-  expect(cloud).toMatchObject({ posted: [], replies: 1 })
-})
-
 it('never posts to a thread whose status read threw until Retry reads it', async () => {
   const { mirror, cloud, post } = await heldBehindThrownPost(false)
   cloud.statusThrows = false

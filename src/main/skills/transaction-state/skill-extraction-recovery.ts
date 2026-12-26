@@ -100,7 +100,13 @@ export async function beginSkillExtractionRecovery(
     ...(wslDistro ? { wslDistro } : {})
   }
   liveOwnerTokens.add(ownerToken)
-  await writeSkillStateFile(journalPath(stateDirectory, ownerToken), journal)
+  try {
+    await writeSkillStateFile(journalPath(stateDirectory, ownerToken), journal)
+  } catch (error) {
+    // The caller gets no journal to finish.
+    liveOwnerTokens.delete(ownerToken)
+    throw error
+  }
   return journal
 }
 
@@ -154,7 +160,7 @@ export async function recoverPendingSkillExtractions(
       if (!isJournal(parsed, journalKey)) {
         throw new Error('skill-extraction-journal-invalid')
       }
-      // Startup is no user act (E9): a stopped distro keeps its journal until it runs.
+      // Startup is no user act: a stopped distro keeps its journal until it runs.
       if (parsed.wslDistro && !(await isWslDistroRunningForBackgroundWork(parsed.wslDistro))) {
         report.deferred.push({ distro: parsed.wslDistro, journalKey })
         continue

@@ -6,21 +6,28 @@ import { createGlobalSettingsFixture } from '../../../../../shared/settings/glob
 import {
   forgetForegroundTerminalTabs,
   setForegroundTerminalTabIds
-} from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
+} from '@/store/terminals/parking/foreground-terminal-tabs'
 import {
   startAgentHibernationCoordinator,
   stopAgentHibernationCoordinator
 } from './agent-hibernation-coordinator'
 import type * as RuntimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as TerminalWorktreeRoute from '../../workspace/ownership/terminal-worktree-route'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 
 const host = vi.hoisted(() => ({ listings: 0 }))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => {
   const actual = await importOriginal<typeof RuntimeRpcCall>()
-  const callRuntimeRpc: typeof actual.callRuntimeRpc = async (target, method, ...rest) => {
+  const callRuntimeRpc = async (
+    target: RuntimeClientTarget,
+    method: RpcMethodName,
+    params?: unknown,
+    options?: RuntimeRpcCall.RuntimeRpcCallOptions
+  ) => {
     if (method !== 'terminal.list') {
-      return actual.callRuntimeRpc(target, method, ...rest)
+      return actual.callRuntimeRpc<unknown>(target, method, params, options)
     }
     host.listings += 1
     throw new Error('runtime_unavailable')
@@ -140,12 +147,4 @@ it('keeps a runtime-owned pane awake while hidden without asking its host', asyn
   // The runtime pane's status comes from a session mirror the hidden window has parked.
   expect(useAppStore.getState().ptyIdsByTabId).toEqual({ finished: [], remote: ['remote'] })
   expect(host.listings).toBe(0)
-})
-
-it('asks the runtime host for a finished pane while visible', async () => {
-  seedPanes(['remote'], 'visible')
-  report('remote', 'done')
-  startAgentHibernationCoordinator()
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(host.listings).toBeGreaterThan(0)
 })

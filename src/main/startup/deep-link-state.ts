@@ -16,7 +16,7 @@ import {
   formatBotGroupPostLink,
   parseBotGroupPostLink,
   type BotGroupPostLink
-} from '../../shared/bots/bot-group-post-link'
+} from '../../shared/bots/groups/bot-group-post-link'
 import { formatConnectorLinkDeepLink, parseConnectorLinkDeepLink } from './connector-link-deep-link'
 import { PendingDeepLinkState } from './open-routing/skill-share-deep-link-state'
 

@@ -1,6 +1,6 @@
 import { useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import type { BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { Ellipsis, MessageSquare } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'

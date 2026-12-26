@@ -51,7 +51,7 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
 
 function formatSectionWindowLabel(window: RateLimitWindow, t: Translate, now: number): string {
   const resetsAt = validResetAt(window.resetsAt)
-  return resetsAt == null
+  return resetsAt == null || resetsAt <= now
     ? formatWindowLabel(window.windowMinutes)
     : formatCompactResetDuration(resetsAt - now, t)
 }

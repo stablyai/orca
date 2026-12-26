@@ -5,15 +5,15 @@ import {
   readHandledSwitchRoot
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
-import { readAgySwitchBackups } from '../../antigravity/agy-quota-group'
-import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
-import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
-import { findAntigravitySessionTranscript } from '../../antigravity/antigravity-transcript-import'
-import { getAntigravityAccountService } from '../../antigravity/native-account-host'
+import { readAgySwitchBackups } from '../../antigravity/accounts/agy-quota-group'
+import { antigravityChatSignIn } from '../../antigravity/chat/antigravity-chat-account'
+import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
+import { findAntigravitySessionTranscript } from '../../antigravity/transcripts/antigravity-transcript-import'
+import { getAntigravityAccountService } from '../../antigravity/accounts/native-account-host'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { resolveAntigravityHostHome } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
-import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
+import { antigravityHostAccountHome } from '../../antigravity/acp/antigravity-host-acp'
 import type { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import { hostShellEnvironmentRevision } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
@@ -43,7 +43,7 @@ import {
   type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 
-export type { AutomaticAccountSwitchResult, HostAutomaticAccountSwitchRequest }
+export type { HostAutomaticAccountSwitchRequest }
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
 export async function switchAntigravityAfterLimit(
@@ -60,7 +60,7 @@ export async function switchAntigravityAfterLimit(
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   const { cuts } = quotaCuts.readAgySwitchCuts(input, deps.settings(), deps.now())
   if (!cuts.length) {
-    return undefined
+    return input.stop?.('source_unknown')
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
   const request = { cuts, isCurrent: input.isCurrent }
@@ -72,7 +72,7 @@ export async function switchAntigravityAfterLimit(
       .readAgySwitchCuts(input, settings, now)
       .cuts.filter((e) => !e.trigger.cut.switchOnly || !agyStopped(service, e.cutId))
     if (!eligibleCuts.length) {
-      return undefined
+      return input.stop?.('person_or_newer_work')
     }
     const sameSettings = (latest = deps.settings()) =>
       !antigravitySignInHoldsNativeLogin() &&
@@ -82,7 +82,7 @@ export async function switchAntigravityAfterLimit(
       latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
     const run = await openAgyAttempt(service, input.isCurrent, eligibleCuts, deps.now, sameSettings)
     if ('result' in run) {
-      return run.result
+      return run.result ?? input.stop?.(sameSettings() ? 'could-not-check' : 'person_or_newer_work')
     }
     const signIn = antigravityChatSignIn.get().revision
     const envRev = hostShellEnvironmentRevision()
@@ -96,7 +96,7 @@ export async function switchAntigravityAfterLimit(
     const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
     const bound = <T>(p: Promise<T>) =>
       boundedSwitchAwait(p, deadlineAt, deps.now).catch((e: unknown) =>
-        e === SWITCH_BOUNDED_TIMEOUT ? undefined : Promise.reject(e)
+        e === SWITCH_BOUNDED_TIMEOUT ? input.stop?.('timeout') : Promise.reject(e)
       )
     const snapshot = await bound(
       service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
@@ -110,7 +110,9 @@ export async function switchAntigravityAfterLimit(
     )
     const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
     if (!snapshot || !env || !stillValid()) {
-      return run.settle()
+      return run.settle(
+        input.stop?.(!snapshot || !env ? 'could-not-check' : 'person_or_newer_work')
+      )
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
     const hostHome = antigravityHostAccountHome(homePath)
@@ -163,7 +165,7 @@ export async function switchAntigravityAfterLimit(
         reasons
       )
       if (!stillValid()) {
-        return run.settle()
+        return run.settle(input.stop?.('person_or_newer_work'))
       }
       if (onwardState.skip) {
         continue
@@ -175,7 +177,7 @@ export async function switchAntigravityAfterLimit(
           ? pickCandidate(group, visited)
           : { reason: snapshot.noBackupReason }
       if (!resolution || !stillValid()) {
-        return run.settle()
+        return run.settle(input.stop?.('person_or_newer_work'))
       }
       if ('reason' in resolution) {
         if (!onward && cut.switchOnly) {
@@ -196,7 +198,7 @@ export async function switchAntigravityAfterLimit(
           })
         )
         if (transcript === undefined || !stillValid()) {
-          return run.settle()
+          return run.settle(input.stop?.('person_or_newer_work'))
         }
         if (!input.isCurrent(trigger)) {
           continue
@@ -211,7 +213,7 @@ export async function switchAntigravityAfterLimit(
       }
       await saveStops()
       if (!current()) {
-        return run.settle()
+        return run.settle(input.stop?.('person_or_newer_work'))
       }
       const triggerResetAt = onward
         ? onward.cause === 'quota'
@@ -256,6 +258,7 @@ export async function switchAntigravityAfterLimit(
         current,
         swallows: run.swallows,
         service,
+        stop: input.stop && ((reason) => input.stop?.(run.blocked() ? 'could-not-check' : reason)),
         commitAtCut: input.commitAtCut,
         onSettingsUpdated: (next) => (settings = next),
         deps
@@ -269,6 +272,10 @@ export async function switchAntigravityAfterLimit(
       return run.end(outcome, entry, reasons)
     }
     await saveStops()
-    return run.settle(reasons.length && stillValid() ? { reasons } : undefined)
+    if (reasons.length && !stillValid()) {
+      return run.settle(input.stop?.('person_or_newer_work'))
+    }
+    input.stop?.('source_unknown')
+    return run.settle(reasons.length ? { reasons } : undefined)
   })
 }

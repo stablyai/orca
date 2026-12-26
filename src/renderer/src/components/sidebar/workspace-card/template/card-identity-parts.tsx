@@ -44,6 +44,10 @@ import {
   useWorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
 import { WorktreeCardLineAgent } from '../surface/WorktreeCardLineAgent'
+import {
+  WorktreeCardLineProject,
+  WorktreeCardLineProjectName
+} from '../surface/WorktreeCardLineProject'
 import { WorktreeCardLineEnd, worktreeLineMark } from '../surface/WorktreeCardLineEnd'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import { ReviewIcon } from '@/components/github/review-status-icon'
@@ -265,6 +269,12 @@ export const CARD_IDENTITY_PARTS = {
     </>
   )),
   LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
+  LineProject: part([], (_props, _children, card) => (
+    <WorktreeCardLineProject worktree={card.worktree} />
+  )),
+  LineProjectName: part([], (_props, _children, card) => (
+    <WorktreeCardLineProjectName worktree={card.worktree} />
+  )),
   TitleStatus: part([], (_props, _children, card) =>
     card.compactLine ? (
       <CardLineEnd card={card} />
@@ -341,7 +351,11 @@ export const CARD_IDENTITY_PARTS = {
     <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
   )),
   WslBridgeOffline: part([], (_props, _children, card) => (
-    <WorktreeCardWslBridgeOfflineBadge repo={card.repo} path={card.worktree.path} />
+    <WorktreeCardWslBridgeOfflineBadge
+      repo={card.repo}
+      worktree={card.worktree}
+      markInHeader={card.offlineMarkInHeader === true}
+    />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction

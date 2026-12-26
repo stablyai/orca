@@ -4,6 +4,7 @@ import { selectOpenCodePluginSources } from '../installation/opencode-plugin-set
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type GuestPluginInstallDeps = {
   pluginSources: () => PluginSources
@@ -70,9 +71,7 @@ export async function requestGuestOpenCodeOverlayDir(
     if (code === -32601 || code === 'CONNECTION_LOST' || code === 'DISPOSED' || mux.isDisposed()) {
       return { kind: 'unavailable' }
     }
-    deps.warn(
-      `[agent-hooks] WSL installPlugins for '${distro}' failed: ${err instanceof Error ? err.message : String(err)}`
-    )
+    deps.warn(`[agent-hooks] WSL installPlugins for '${distro}' failed: ${errorMessage(err)}`)
     return { kind: 'unavailable' }
   }
 }

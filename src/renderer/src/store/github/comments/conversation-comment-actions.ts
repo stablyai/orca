@@ -49,7 +49,7 @@ export const createConversationCommentActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubCommentResult>(
+          ? await callRuntimeRpc(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addIssueComment',
               {

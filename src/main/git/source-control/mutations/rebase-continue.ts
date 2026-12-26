@@ -23,6 +23,7 @@ import { readRebaseDirIdentity } from './operation-run-identity'
 import { AUTOSTASH_REAPPLY_CONFLICT, detectConflictOperation } from './git-conflict-operation'
 import { takeOrcaRebaseProvenance } from './orca-rebase-provenance'
 import { joinGitOutput, readGitErrorOutput } from './git-command-output'
+import { keepRebaseCommentLines, readKeepMessageConfig } from './prepared-commit-message'
 
 // Git's own words for a pick the resolution left empty (apply backend; merge backend in older Git).
 const EMPTY_PICK_OUTPUT = /No changes - did you forget to use 'git add'|nothing to commit/i
@@ -101,11 +102,15 @@ async function continueRebaseUnlocked(
   if (!expected || !sameStop(expected, before)) {
     return { outcome: 'stale', stop: before, branch }
   }
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const execution = gitOptionsForWorktree(worktreePath, options)
+  const restore = await keepRebaseCommentLines(gitDir)
+  const config = restore ? await readKeepMessageConfig(execution) : []
   let output: string
   let exitedCleanly: boolean
   try {
-    const { stdout, stderr } = await gitExecFileAsync(['rebase', '--continue'], {
-      ...gitOptionsForWorktree(worktreePath, options),
+    const { stdout, stderr } = await gitExecFileAsync([...config, 'rebase', '--continue'], {
+      ...execution,
       // A cancelled Continue must not release the worktree lock while Git still writes rebase state.
       terminationBarrier: 'wait-for-posix-group',
       env
@@ -137,6 +142,9 @@ async function continueRebaseUnlocked(
   // Interactive edit/break stops exit 0 mid-rebase; report them, never as done.
   if (exitedCleanly) {
     return { outcome: 'stopped', ...stopped }
+  }
+  if (restore && sameStop(before, stop)) {
+    await restore()
   }
   // Dropped empty picks advance the step without moving HEAD; exec failures leave no unmerged paths.
   const advanced = stop.head !== before.head || stop.step !== before.step

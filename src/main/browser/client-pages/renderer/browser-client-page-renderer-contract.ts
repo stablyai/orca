@@ -5,7 +5,6 @@ import type {
 } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 
 export type BrowserClientPageMountOptions = {
-  metadataRevision?: number
   restoresHistory?: boolean
 }
 

@@ -12,7 +12,7 @@ import { automationRunOperationId } from '../../../automations/launch/automation
 import type {
   AutomationQueuedCard,
   AutomationQueuedPrompts
-} from '../../../native-chat/agent-session-journal/journal-message-chats'
+} from '../../../native-chat/agent-session-journal/chat-reads/journal-message-chats'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   getStructuredAgentSessionHost,
@@ -54,7 +54,7 @@ export async function removeRuntimeAutomation(
     throw new Error('runtime_unavailable')
   }
   store.deleteAutomation(automation.id, expectedOwner ? { expectedOwner } : undefined)
-  await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+  await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   return { removed: true, id: automation.id }
 }
 

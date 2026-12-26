@@ -1,6 +1,6 @@
 /**
  * The local projects a WSL host now owns, as the desktop lists them: read-only entries whose
- * existing chats stay on this computer (owner decision, option C). Separate from the repo and
+ * existing chats stay on this computer. Separate from the repo and
  * folder lists so no caller can mistake one for a normal, editable project.
  */
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'

@@ -1,330 +1,164 @@
-// A teammate's own workspace in a shared agent's Home, read by their devices as the Home itself.
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type {
+  RuntimeMobileSessionTabsSnapshot,
+  RuntimeMobileSessionTabsResult
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import {
   isPersonWorkspaceKey,
   parsePersonWorkspaceKey
-} from '../../../../shared/workspace/identity/person-workspace-key'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
 import {
   WORKSPACE_SESSION_FIELD_OWNERSHIP,
   type WorkspaceSessionFieldOwnership
-} from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { isTeammatePty, ptyWorkspaceOf } from '../../terminal/records/pty-audience'
-import { botShareUsable } from '../../../../shared/bots/bot-team-shares'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../publication/session-tabs-change-publication'
-import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
-import {
-  teammateTabListKey,
-  type TabPerson,
-  type TeammateTabListKey
-} from '../../../bots/team-share/teammate-rules'
-import {
-  holderOfTabList,
-  personTabListOf,
-  resolveTabListTarget,
-  toWireTabList,
-  windowOwns
-} from './person-workspace-target'
-import { findAddressedSessionTab } from '../layout/addressed-session-tab'
-import { openEditorFileThroughLayoutOwner } from '../../files/editor-open-through-layout-owner'
-import { isSafeMobileRelativePath } from '../../files/mobile-file-kind'
-import { joinWorktreeRelativePath } from '../../files/paths/runtime-relative-paths'
+} from '#shared/workspace-session/workspace-session-host-field-ownership'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
+import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
+import { toWireTabList } from './person-workspace-target'
 
-export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
-  /** The workspace a terminal's hook row is filed under: its terminal's, which is a teammate's own
-   *  for theirs. A row from a terminal not known here, in an agent's Home (any host) or naming no
-   *  workspace while agents exist, is dropped: it may be a teammate's, and the owner's is never told
-   *  on a guess. A chat's row is the chat's own. */
-  hookRowWorkspace(row: {
-    paneKey: string
-    worktreeId?: string
-    connectionId?: string | null
-  }): string | undefined | null {
-    const pty = this.getPtyRecordForPaneKey(row.paneKey)
-    if (pty) {
-      return isTeammatePty(pty.ptyId, pty) ? pty.worktreeId : row.worktreeId
-    }
-    if (structuredAgentSessionIdOfTab(parsePaneKey(row.paneKey)?.tabId ?? '') !== null) {
-      return row.worktreeId
-    }
-    const agents = this.bots.list()
-    if (!row.worktreeId) {
-      return agents.length > 0 ? null : row.worktreeId
-    }
-    const home = parseWorkspaceKey(row.worktreeId)
-    const agentsHome =
-      home?.type === 'folder' &&
-      agents.some((bot) => bot.folderWorkspaceId === home.folderWorkspaceId)
-    return agentsHome ? null : row.worktreeId
-  }
+export type TeammateWorkspaceFramesHost = {
+  getStore(): RuntimeStore | null
+  hydrate(list: string): void
+  getRows(list: string): RuntimeMobileSessionTabsSnapshot | undefined
+  storeRows(list: string, rows: RuntimeMobileSessionTabsSnapshot): RuntimeMobileSessionTabsSnapshot
+  emptyResult(
+    list: string,
+    publishedEpoch: number | null,
+    includeAgentSenders: boolean
+  ): RuntimeMobileSessionTabsResult
+  toResult(rows: RuntimeMobileSessionTabsSnapshot): RuntimeMobileSessionTabsResult
+  withSenders(frame: RuntimeMobileSessionTabsResult): RuntimeMobileSessionTabsResult
+  projectForClient(
+    frame: RuntimeMobileSessionTabsResult,
+    clientNavigationId: string | undefined
+  ): RuntimeMobileSessionTabsResult
+}
+
+/** Reads a teammate's own workspace, which their devices see as the agent's Home itself. */
+export class TeammateWorkspaceFrames {
+  constructor(private readonly host: TeammateWorkspaceFramesHost) {}
 
   /** A teammate's own workspace as their devices read it: their Home (`toWireTabList`). */
-  protected override teammateWorkspaceFrame(
+  frame(
     list: string,
     includeAgentSenders = true,
     projectFor?: { clientNavigationId: string | undefined }
   ): RuntimeMobileSessionTabsResult {
-    const framed = this.teammateWorkspaceSnapshot(list, includeAgentSenders)
+    const framed = this.snapshot(list, includeAgentSenders)
     // Its devices' picks are kept by their own workspace, so they apply before it goes out as the Home.
     return toWireTabList(
-      projectFor
-        ? this.projectMobileSessionTabsForClient(framed, projectFor.clientNavigationId)
-        : framed
+      projectFor ? this.host.projectForClient(framed, projectFor.clientNavigationId) : framed
     ).frame
   }
 
-  protected override teammateWorkspaceSnapshot(
-    list: string,
-    includeAgentSenders = true
-  ): RuntimeMobileSessionTabsResult {
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list)
-    const existing = this.mobileSessionTabsByWorktree.get(list)
-    if (!existing && !this.teammateListHeldTabs(list) && this.teammateStillShared(list)) {
+  /** A teammate's own workspace as the host keeps it, under its own key. */
+  snapshot(list: string, includeAgentSenders = true): RuntimeMobileSessionTabsResult {
+    this.host.hydrate(list)
+    const existing = this.host.getRows(list)
+    if (!existing && !this.hasHeldTabs(list) && teammateStillShared(this.host.getStore(), list)) {
       // Home has not opened yet (still opening or failed to open): answer unpublished so the
       // teammate's desktop never seeds an unwanted first terminal into an empty frame.
-      return this.emptyMobileSessionTabsResult(list, null, includeAgentSenders)
+      return this.host.emptyResult(list, null, includeAgentSenders)
     }
     // Read empty, it is published empty, so its first tab moves it to a new version, not a new list.
     const snapshot =
       existing ??
-      this.storeMobileSessionSnapshot(list, {
-        ...this.emptyMobileSessionTabsResult(list, 0, false),
+      this.host.storeRows(list, {
+        ...this.host.emptyResult(list, 0, false),
         publicationEpoch: `headless:${Date.now().toString(36)}`
       })
-    const frame = this.toMobileSessionTabsResult(snapshot)
-    return includeAgentSenders ? this.withMobileSessionTabSenders(frame) : frame
+    const frame = this.host.toResult(snapshot)
+    return includeAgentSenders ? this.host.withSenders(frame) : frame
   }
 
   /** Whether a teammate's own list has held a tab: this run (any tab write moves it past the version a
    *  read mints it empty at), or saved by an earlier one. Until it has, `teammateHomeFirst` opens their
    *  Home into it before any tab-list call of theirs. */
-  teammateListHeldTabs(list: string): boolean {
-    const live = this.mobileSessionTabsByWorktree.get(list)
+  hasHeldTabs(list: string): boolean {
+    const live = this.host.getRows(list)
     if (live && (live.tabs.length > 0 || live.snapshotVersion > 0)) {
       return true
     }
-    const saved = this.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = this.host.getStore()?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     return saved?.unifiedTabs?.[list] !== undefined || saved?.tabsByWorktree?.[list] !== undefined
   }
+}
 
-  /** The stamp a caller's terminal in `worktreeSelector` takes: theirs in their agent's Home. */
-  async tabListHolderOf(
-    worktreeSelector: string | undefined,
-    scope: RpcCallerScope | undefined
-  ): Promise<TeammateTabListKey | undefined> {
-    if (worktreeSelector === undefined || scope?.kind !== 'bot-share') {
-      return undefined
-    }
-    const selector = await this.tabListSelectorOf(worktreeSelector, scope)
-    return selector === worktreeSelector
-      ? undefined
-      : holderOfTabList(selector.slice('id:'.length)).holder
-  }
+export type TeammateWorkspaceEndingHost = {
+  getStore(): RuntimeStore | null
+  getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
+  getPtyController(): RuntimePtyController | null
+  getListedWorkspaces(): Iterable<string>
+  removeWorkspace(store: RuntimeStore, key: string): Promise<unknown>
+}
 
-  /** The selector a caller's tab write on `worktreeSelector` lands in: their own workspace in their
-   *  agent's Home (`resolveTabListTarget`), else the one it names. Physical work (files, git, the
-   *  terminal's folder) keeps the selector the caller sent. */
-  async tabListSelectorOf(
-    worktreeSelector: string,
-    scope: RpcCallerScope | undefined
-  ): Promise<string> {
-    if (scope?.kind !== 'bot-share') {
-      return worktreeSelector
-    }
-    const worktreeId =
-      this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
-      (await this.resolveWorkspaceSelector(worktreeSelector)).id
-    const { list } = resolveTabListTarget(this.store?.getBots?.() ?? [], worktreeId, scope)
-    return list === worktreeId ? worktreeSelector : `id:${list}`
-  }
-
-  /** The teammate's own list a browser call lands in (`tabListSelectorOf`): in the workspace it
-   *  names, else their agent's Home. Undefined when there is none (another workspace, no agent), which
-   *  `TEAMMATE_BROWSER_METHODS` answers as an empty list, never the host's. */
-  async browserTabListOf(
-    params: { worktree?: string },
-    scope: RpcCallerScope | undefined
-  ): Promise<string | undefined> {
-    if (scope?.kind !== 'bot-share') {
-      return undefined
-    }
-    const agent = this.store?.getBots?.().find((bot) => bot.id === scope.botId)
-    const worktree =
-      params.worktree ?? (agent ? `id:${folderWorkspaceKey(agent.folderWorkspaceId)}` : undefined)
-    if (worktree === undefined) {
-      return undefined
-    }
-    const selector = await this.tabListSelectorOf(worktree, scope)
-    return selector === worktree ? undefined : selector.slice('id:'.length)
-  }
-
-  /** The teammate whose own workspace a terminal's PTY is filed under, by its handle
-   *  (`teammateOfTerminalHandle`): no window graph is read, so a reload never hides one. */
-  terminalHolderOfHandle(handle: string): TeammateTabListKey | undefined {
-    const teammate = this.teammateOfTerminalHandle(handle)
-    return teammate ? teammateTabListKey(teammate) : undefined
-  }
+/** Ends a teammate's own workspace once their share of the agent is gone. */
+export class TeammateWorkspaceEnding {
+  constructor(private readonly host: TeammateWorkspaceEndingHost) {}
 
   /** A teammate's own workspace lives as long as their usable share of the agent: once the share or
    *  the agent is gone, each of theirs ends as a removed workspace does. Its terminals are found by
    *  their K-minted ids and stopped here in main, with no window's say; then the workspace removal
    *  drops its pages, list and saved row. `inventory` also asks the hosts for terminals this run
    *  never registered: at startup, a teammate's left running by an earlier one. */
-  async endUnsharedTeammateWorkspaces(opts: { inventory?: boolean } = {}): Promise<void> {
-    const listed = opts.inventory ? await this.ptyController?.listProcesses?.() : undefined
-    const ptyIds = new Set([...this.ptysById.keys(), ...(listed ?? []).map((info) => info.id)])
-    const filed = (ptyId: string) => ptyWorkspaceOf(ptyId, this.ptysById.get(ptyId))
-    const saved = this.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+  async endUnshared(opts: { inventory?: boolean } = {}): Promise<void> {
+    const listed = opts.inventory
+      ? await this.host.getPtyController()?.listProcesses?.()
+      : undefined
+    const ptyIds = new Set([
+      ...this.host.getPtys().keys(),
+      ...(listed ?? []).map((info) => info.id)
+    ])
+    const filed = (ptyId: string) => ptyWorkspaceOf(ptyId, this.host.getPtys().get(ptyId))
+    const saved = this.host.getStore()?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     const keys = new Set(
       [
-        ...this.mobileSessionTabsByWorktree.keys(),
+        ...this.host.getListedWorkspaces(),
         ...[...ptyIds].map(filed),
         ...savedWorkspaceIds(saved)
       ].filter((key): key is string => isPersonWorkspaceKey(key))
     )
     for (const key of keys) {
       // Read as each one ends, never from before an await: a share made meanwhile keeps its workspace.
-      if (this.teammateStillShared(key)) {
+      if (teammateStillShared(this.host.getStore(), key)) {
         continue
       }
       for (const ptyId of ptyIds) {
         if (filed(ptyId) === key) {
-          await this.stopTeammatePty(ptyId)
+          await this.stopPty(ptyId)
         }
       }
-      if (this.store && !this.teammateStillShared(key)) {
-        await this.removeWorktreeMetadataAndHistory(this.store, key)
+      const store = this.host.getStore()
+      if (store && !teammateStillShared(store, key)) {
+        await this.host.removeWorkspace(store, key)
       }
     }
   }
 
-  /** Whether a teammate's own workspace's person still has a usable share of its agent, now. */
-  private teammateStillShared(key: string): boolean {
-    const ref = parsePersonWorkspaceKey(key)
-    return (this.store?.getBots?.() ?? []).some(
-      (bot) =>
-        bot.id === ref?.botId &&
-        bot.shares?.some(
-          (share) =>
-            share.kind === 'account' && share.accountId === ref.accountId && botShareUsable(share)
-        )
-    )
-  }
-
-  private async stopTeammatePty(ptyId: string): Promise<void> {
+  private async stopPty(ptyId: string): Promise<void> {
     try {
-      await (this.ptyController?.stopAndWait?.(ptyId) ?? this.ptyController?.kill(ptyId))
+      await (this.host.getPtyController()?.stopAndWait?.(ptyId) ??
+        this.host.getPtyController()?.kill(ptyId))
     } catch (error) {
       console.warn(`[team-share] could not stop a removed teammate's terminal ${ptyId}`, error)
     }
   }
+}
 
-  /** A teammate opens a file in their agent's Home: an editor tab of their own workspace, opened the
-   *  way a paired server opens one (main's layout), read from disk in the Home. A diff opens as on a
-   *  windowless host: not at all. In a list the host's window holds, it opens there. */
-  async openTabListFile(
-    worktreeSelector: string,
-    file: { relativePath: string; mode: 'edit' | 'diff'; oldPath?: string },
-    caller: { person: TabPerson; clientNavigationId?: string; activate?: boolean }
-  ): Promise<RuntimeMobileSessionTabsResult> {
-    const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
-    const list = personTabListOf(this.store?.getBots?.() ?? [], worktree.id, caller.person)
-    if (windowOwns(list)) {
-      // A list the host's window holds (a worker workspace's, the owner's) opens it there, as
-      // `files.open` does: beside its tabs, moving no screen but the caller's.
-      await (file.mode === 'diff'
-        ? this.openMobileDiff(worktreeSelector, file.relativePath, false, 'caller', file.oldPath)
-        : this.openMobileFile(worktreeSelector, file.relativePath, 'caller'))
-      return this.listMobileSessionTabs(worktreeSelector, caller.clientNavigationId)
-    }
-    for (const path of [file.relativePath, file.oldPath]) {
-      if (path !== undefined && !isSafeMobileRelativePath(path)) {
-        throw new Error('invalid_relative_path')
-      }
-    }
-    if (file.mode === 'diff') {
-      // As `openDiff` answers on a host with no window (runtime-file-command-state.ts).
-      throw new Error('renderer_unavailable')
-    }
-    const filePath = joinWorktreeRelativePath(worktree.path, file.relativePath)
-    await openEditorFileThroughLayoutOwner(
-      {
-        applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-        groupFor: (id) => this.editorOpenGroupFor(id),
-        openInWindow: () => {
-          throw new Error('renderer_unavailable')
-        }
-      },
-      {
-        worktreeId: list,
-        filePath,
-        relativePath: file.relativePath,
-        runtimeEnvironmentId: undefined,
-        navigation: 'caller'
-      }
-    )
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list, { force: true })
-    this.notifyMobileSessionTabsChanged(list)
-    const row = this.mobileSessionTabsByWorktree
-      .get(list)
-      ?.tabs.find(
-        (tab) => (tab.type === 'file' || tab.type === 'markdown') && tab.filePath === filePath
+/** Whether a teammate's own workspace's person still has a usable share of its agent, now. */
+function teammateStillShared(store: RuntimeStore | null, key: string): boolean {
+  const ref = parsePersonWorkspaceKey(key)
+  return (store?.getBots?.() ?? []).some(
+    (bot) =>
+      bot.id === ref?.botId &&
+      bot.shares?.some(
+        (share) =>
+          share.kind === 'account' && share.accountId === ref.accountId && botShareUsable(share)
       )
-    if (row && caller.activate !== false && caller.clientNavigationId) {
-      return this.activateMobileSessionTab(`id:${worktree.id}`, row.id, undefined, {
-        person: caller.person,
-        navigation: 'caller',
-        clientNavigationId: caller.clientNavigationId
-      })
-    }
-    return this.teammateWorkspaceFrame(list, true, {
-      clientNavigationId: caller.clientNavigationId
-    })
-  }
-
-  /** A teammate's activate in their agent's Home picks the tab in their own workspace, answered as
-   *  their Home (`toWireTabList`). */
-  override async activateMobileSessionTab(
-    ...[worktreeSelector, tabId, leafId, opts]: Parameters<
-      OrcaRuntimeWithScheduleMobileSessionTabsChanged['activateMobileSessionTab']
-    >
-  ): ReturnType<OrcaRuntimeWithScheduleMobileSessionTabsChanged['activateMobileSessionTab']> {
-    const worktreeId =
-      this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
-      (await this.resolveWorkspaceSelector(worktreeSelector)).id
-    const list = personTabListOf(this.store?.getBots?.() ?? [], worktreeId, opts.person)
-    const selector = list === worktreeId ? worktreeSelector : `id:${list}`
-    return toWireTabList(await super.activateMobileSessionTab(selector, tabId, leafId, opts)).frame
-  }
-
-  /** A teammate's own workspace closes its terminals, pages and files as a paired server does; a
-   *  chat there, or a tab closed already, goes to its one owner. */
-  override async closeMobileSessionTab(
-    ...[worktreeSelector, tabId, options]: Parameters<
-      OrcaRuntimeWithScheduleMobileSessionTabsChanged['closeMobileSessionTab']
-    >
-  ): ReturnType<OrcaRuntimeWithScheduleMobileSessionTabsChanged['closeMobileSessionTab']> {
-    const named =
-      this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
-      (await this.resolveWorkspaceSelector(worktreeSelector)).id
-    const list = personTabListOf(this.store?.getBots?.() ?? [], named, options.person)
-    const { holder } = holderOfTabList(list)
-    if (!holder) {
-      return super.closeMobileSessionTab(worktreeSelector, tabId, options)
-    }
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list)
-    const tab = findAddressedSessionTab(this.mobileSessionTabsByWorktree.get(list)?.tabs, tabId)
-    return !tab || tab.type === 'agent-session'
-      ? this.personChatTabs.closeTeammateTab(holder, named, tabId, options)
-      : super.closeMobileSessionTab(`id:${list}`, tabId, options)
-  }
+  )
 }
 
 /** Every workspace a saved session holds anything for, in any field kept by workspace. */

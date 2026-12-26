@@ -81,7 +81,7 @@ export function useAutomationDraftEffects({
     if (!createOpen || draft.workspaceMode !== 'new_per_run' || !draft.projectId) {
       return
     }
-    // Opening the create dialog is no act on the repo's WSL distro (E9); save re-checks in the foreground.
+    // Opening the create dialog is no act on the repo's WSL distro; save re-checks in the foreground.
     void loadAutomationYamlHooksForRepo(draft.projectId, createDestinationHostId, {
       background: true
     })

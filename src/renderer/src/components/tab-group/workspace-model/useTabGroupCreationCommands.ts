@@ -42,12 +42,13 @@ export function useTabGroupCreationCommands({
       })
     },
     newSimulatorTab: worktreeState.mobileEmulatorEnabled
-      ? () => {
+      ? (options?: { chooseDevice?: boolean }) => {
           if (getSimulatorTabForWorktree(worktreeId)) {
             void ensureSimulatorTab(worktreeId, { surfacePane: true })
             return
           }
           void openMobileEmulatorTab(worktreeId, {
+            ...options,
             placement: 'rightSplit',
             targetGroupId: groupId
           }).catch((error) => {

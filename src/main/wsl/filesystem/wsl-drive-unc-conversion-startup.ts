@@ -1,5 +1,5 @@
 /**
- * Runs a journaled UNC Windows-drive conversion (D1c) at startup, before the profile loads, so the
+ * Runs a journaled UNC Windows-drive conversion at startup, before the profile loads, so the
  * window's first read already sees the drive paths. The profile is rewritten in one transaction,
  * which is the commit point: a failure before it drops the journal and changes nothing, and after
  * it each other store only goes forward, retried at the next startup.
@@ -33,6 +33,7 @@ import { orchestrationDbFile } from '../../runtime/orchestration/db/orchestratio
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { rewriteWslDriveUncState } from './wsl-drive-unc-state-rewrite'
 import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { applyWslDriveUncWorktreeLinks, type WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
 
 export type WslDriveUncConversionStartupDeps = {
@@ -81,14 +82,14 @@ async function runOne(
       record = rewriteProfile(deps, record)
     } catch (error) {
       removeWslDriveUncConversion(deps.userDataPath, migrationId)
-      return { migrationId, outcome: 'rolled-back', detail: describe(error) }
+      return { migrationId, outcome: 'rolled-back', detail: errorMessage(error) }
     }
     // Past the commit, so never a rollback: if this write fails the journal stays 'prepared', and
     // the next startup's rewrite is idempotent.
     try {
       record = update(deps, record, { phase: 'profile-rewritten' })
     } catch (error) {
-      return { migrationId, outcome: 'resuming', store: 'journal', detail: describe(error) }
+      return { migrationId, outcome: 'resuming', store: 'journal', detail: errorMessage(error) }
     }
   }
   // Past the commit Orca's Git for Windows owns the project, so it must follow its worktrees. A
@@ -133,7 +134,7 @@ async function runOne(
     try {
       await store.run(worktreeIds)
     } catch (error) {
-      return { migrationId, outcome: 'resuming', store: store.id, detail: describe(error) }
+      return { migrationId, outcome: 'resuming', store: store.id, detail: errorMessage(error) }
     }
     record = update(deps, record, { rewrittenStores: [...record.rewrittenStores, store.id] })
   }
@@ -211,10 +212,6 @@ function update(
   return next
 }
 
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /**
  * Startup, before the profile store opens: with nothing journaled it only lists one directory.
  * Never throws; a conversion it can't finish stays journaled for the next startup. Only Windows
@@ -244,7 +241,7 @@ export async function runPendingWslDriveUncConversions(paths: {
       })
     })
   } catch (error) {
-    console.warn('[wsl-drive-unc] Could not run a pending conversion:', describe(error))
+    console.warn('[wsl-drive-unc] Could not run a pending conversion:', errorMessage(error))
   }
   for (const outcome of outcomes) {
     if (outcome.outcome !== 'converted') {

@@ -14,7 +14,7 @@ import type { AgentMessageSource } from '../../../../../../src/shared/agent-sess
 import {
   resolveBotItemOwnerName,
   type BotItemOwner
-} from '../../../../../../src/shared/bots/bot-item-owner'
+} from '../../../../../../src/shared/bots/items/bot-item-owner'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
 import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'

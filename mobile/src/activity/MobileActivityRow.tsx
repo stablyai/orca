@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { Text, View } from 'react-native'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
 import {
   agentRowSwipeActions,
   clearSwipeAction,

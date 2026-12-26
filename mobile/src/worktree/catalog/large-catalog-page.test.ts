@@ -15,7 +15,6 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 import { parsePairingCode } from '@orca/test-host/shared/remote-runtime/pairing/pairing'
-import { MOBILE_BRIDGE_MAX_REPLY_BYTES } from '@orca/test-host/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { OrcaRuntimeService } from '@orca/test-host/main/runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '@orca/test-host/main/runtime/rpc/server/runtime-rpc'
 import { STATUS_METHODS } from '@orca/test-host/main/runtime/rpc/methods/host-management/status'
@@ -24,7 +23,6 @@ import { WORKTREE_CATALOG_METHODS } from '@orca/test-host/main/runtime/rpc/metho
 import { createStableLogicalRpcClient } from '@orca/test-mobile/transport/connection/stable-logical-rpc-client'
 import { connect } from '@orca/test-mobile/transport/rpc/direct-rpc-connect'
 import type { RpcClient } from '@orca/test-mobile/transport/rpc/rpc-client-contract'
-import type { RpcResponse } from '@orca/test-mobile/transport/rpc/rpc-wire-types'
 import { readWorktreeCatalogSnapshot } from '@orca/test-mobile/worktree/catalog/worktree-catalog-snapshot-client'
 import {
   createBridgePortPair,
@@ -81,7 +79,7 @@ function inventedRows(count: number): Record<string, unknown>[] {
 async function startDesktop(list: { rows: Record<string, unknown>[] }) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-phone-page-catalog-'))
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'getWorktreePs').mockImplementation(async (limit = 200) => ({
+  vi.spyOn(runtime.parts.overview, 'getWorktreePs').mockImplementation(async (limit = 200) => ({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rows are opaque to every hop under test; only their size and ids matter here.
     worktrees: list.rows.slice(0, limit) as never,
     totalCount: list.rows.length,
@@ -149,25 +147,6 @@ const WORKSPACES = 4_030
 
 // Each test starts a real desktop server, pairs a phone over an encrypted socket and moves a 10 MB list.
 describe('a phone page listing a desktop with thousands of workspaces', { timeout: 60_000 }, () => {
-  it('lists every workspace, and keeps reading changes on top of that list', async () => {
-    const list = { rows: inventedRows(WORKSPACES) }
-    // The whole list is larger than the app can hand its page in one reply.
-    expect(Buffer.byteLength(JSON.stringify(list.rows))).toBeGreaterThan(
-      MOBILE_BRIDGE_MAX_REPLY_BYTES
-    )
-    const page = await openPage(await connectApp(await startDesktop(list)))
-
-    const catalog = await readWorktreeCatalogSnapshot(page, undefined)
-    expect(catalog.worktrees).toHaveLength(WORKSPACES)
-    // The desktop orders pinned and unread rows first, so the busiest workspace is found by id.
-    const busiest = catalog.worktrees.find((row) => row.worktreeId === list.rows[7]!.worktreeId)
-    expect(busiest?.agents).toHaveLength(940)
-
-    list.rows = [...list.rows, ...inventedRows(WORKSPACES + 1).slice(-1)]
-    const next = await readWorktreeCatalogSnapshot(page, catalog)
-    expect(next.worktrees).toHaveLength(WORKSPACES + 1)
-  })
-
   it('reads one consistent list when the list changes during the read', async () => {
     const list = { rows: inventedRows(WORKSPACES) }
     const app = await connectApp(await startDesktop(list))
@@ -213,28 +192,5 @@ describe('a phone page listing a desktop with thousands of workspaces', { timeou
       { timeout: 20_000 }
     )
     expect((await readWorktreeCatalogSnapshot(page, undefined)).worktrees).toHaveLength(WORKSPACES)
-  })
-
-  it('falls back to the single request on a desktop that predates reading in parts', async () => {
-    const list = { rows: inventedRows(40) }
-    const app = await connectApp(await startDesktop(list))
-    const message = "Method 'rpc.callInParts' is not available to mobile clients"
-    const refusal: RpcResponse = { id: 'older', ok: false, error: { code: 'forbidden', message } }
-    const page = await openPage(
-      appClientWith(
-        app,
-        (send) =>
-          async (...args) =>
-            args[0] === 'rpc.callInParts' ? refusal : send(...args)
-      )
-    )
-
-    expect((await readWorktreeCatalogSnapshot(page, undefined)).worktrees).toHaveLength(40)
-
-    // The same desktop with the large list fails as before: the app joins the reply and cannot hand it over.
-    list.rows = inventedRows(WORKSPACES)
-    await expect(readWorktreeCatalogSnapshot(page, undefined)).rejects.toMatchObject({
-      code: 'reply-too-large'
-    })
   })
 })

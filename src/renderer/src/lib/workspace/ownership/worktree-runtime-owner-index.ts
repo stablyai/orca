@@ -11,7 +11,10 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 
-type WorktreeOwnerRecord = Pick<Worktree, 'id' | 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+type WorktreeOwnerRecord = Pick<
+  Worktree,
+  'id' | 'instanceId' | 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'
+>
 type DetectedWorktreeListing = { worktrees: readonly WorktreeOwnerRecord[] }
 type FolderWorkspaceOwnerRecord = Pick<
   FolderWorkspace,

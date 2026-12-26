@@ -50,3 +50,11 @@ it('rejects invalid file paths and options', () => {
     expect(parseBotOpenTarget({ ...file, ...invalid })).toBeNull()
   }
 })
+it('takes a group with no room named, but no malformed room', () => {
+  const named = { kind: 'groupRoom', roomId: 'thread-1' }
+  expect(parseBotOpenTarget(named)).toEqual(named)
+  const post = { ...named, postId: 'post-1' }
+  expect(parseBotOpenTarget(post)).toEqual(post)
+  expect(parseBotOpenTarget({ kind: 'groupRoom' })).toEqual({ kind: 'groupRoom' })
+  expect(parseBotOpenTarget({ kind: 'groupRoom', roomId: '' })).toBeNull()
+})

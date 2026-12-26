@@ -5,6 +5,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
+import { useUsageAfterReset } from '../status-bar/usage/useResetCountdownClock'
 import { formatUpdatedAt } from './usage-formatters'
 import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { appStoreActions } from '@/store/actions'
@@ -13,6 +14,7 @@ export function GrokUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const grok = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
+  const { limits: drawnUsage } = useUsageAfterReset(grok)
   const grokAuthConfigured = useAppStoreKey(
     'rateLimits',
     (rateLimits) => rateLimits.grokAuthConfigured
@@ -72,8 +74,8 @@ export function GrokUsagePane(): React.JSX.Element {
   }
 
   const weeklyPercent =
-    grok?.weekly && typeof grok.weekly.usedPercent === 'number'
-      ? Math.round(grok.weekly.usedPercent)
+    drawnUsage?.weekly && typeof drawnUsage.weekly.usedPercent === 'number'
+      ? Math.round(drawnUsage.weekly.usedPercent)
       : null
   const isFetching = isRefreshing || grok?.status === 'fetching'
 

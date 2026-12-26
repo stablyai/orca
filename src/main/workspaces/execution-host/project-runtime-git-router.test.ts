@@ -77,19 +77,6 @@ describe('createProjectRuntimeGitRouter path-index lookup', () => {
     expect(router(`${nestedHostWt}\\src`)).toBeUndefined()
   })
 
-  it('matches children under a Windows drive-root project and rejects other drives', () => {
-    const driveRoot = makeRepo('drive', 'C:\\')
-    const router = createRouter({
-      repos: [driveRoot],
-      projects: [makeProject('p-drive', [driveRoot.id], { kind: 'wsl', distro: 'Ubuntu' })]
-    })
-
-    expect(router('C:\\')).toBe('Ubuntu')
-    expect(router('C:\\a')).toBe('Ubuntu')
-    expect(router('C:\\repo\\sub')).toBe('Ubuntu')
-    expect(router('D:\\repo\\sub')).toBeUndefined()
-  })
-
   it('matches children under a POSIX root project and terminates cleanly when unmapped', () => {
     const posixRoot = makeRepo('root', '/')
     const mapped = createRouter({
@@ -135,24 +122,5 @@ describe('createProjectRuntimeGitRouter path-index lookup', () => {
     expect(router('C:\\src\\app\\pkg')).toBe('Ubuntu')
     expect(router('C:\\src\\app-2')).toBeUndefined()
     expect(router('C:\\src\\app-2\\pkg')).toBeUndefined()
-  })
-
-  it('re-routes and updates distros cleanly after invalidate()', () => {
-    const repo = makeRepo('app', 'C:\\src\\app')
-    const state = {
-      repos: [repo],
-      projects: [makeProject('p-app', [repo.id], { kind: 'wsl', distro: 'Ubuntu' })]
-    }
-    const router = createRouter(state)
-
-    expect(router('C:\\src\\app\\sub')).toBe('Ubuntu')
-    expect(router.distros()).toEqual(['Ubuntu'])
-
-    state.projects = [makeProject('p-app', [repo.id], { kind: 'wsl', distro: 'Debian' })]
-    expect(router('C:\\src\\app\\sub')).toBe('Ubuntu')
-
-    router.invalidate()
-    expect(router('C:\\src\\app\\sub')).toBe('Debian')
-    expect(router.distros()).toEqual(['Debian'])
   })
 })

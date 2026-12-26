@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { clearTrustIfPrimaryCheckoutGone } from '../removal/worktree-removal-agent-trust-cleanup'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -41,6 +42,7 @@ import {
 export { assertCompanionMembersCleanForRemoval }
 
 type WorktreeMetaStore = {
+  getWorktreeMeta?: (worktreeId: string) => WorktreeMeta | undefined
   getWorktreeMetaForHost?: (
     worktreeId: string,
     executionHostId: ExecutionHostId
@@ -110,6 +112,14 @@ export async function cleanupStoredWorktreeCompanions(
         taskFolderMembers: remaining
       })
     }
+  }).catch(async (error: unknown) => {
+    // Companion cleanup can fail after the primary checkout is gone, before the metadata purge.
+    const sameOwner = () => {
+      const owner = store.getWorktreeMeta?.(worktreeId)?.hostId
+      return !owner || owner === hostId
+    }
+    await clearTrustIfPrimaryCheckoutGone(worktreeId, anchorCheckoutPath, sameOwner)
+    throw error
   })
 }
 

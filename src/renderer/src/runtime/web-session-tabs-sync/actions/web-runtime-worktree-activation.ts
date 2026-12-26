@@ -27,7 +27,11 @@ export async function activateWebRuntimeSessionWorktree(args: {
   const intentOwner = captureWebSessionIntentOwner(environmentId)
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
 
+  const noteOpened = (): void =>
+    useAppStore.getState().noteWorkspaceOpenedOnRuntime(args.worktreeId, environmentId)
+
   try {
+    noteOpened()
     const response = await callEnvironment({
       method: 'worktree.activate',
       params: {
@@ -39,6 +43,7 @@ export async function activateWebRuntimeSessionWorktree(args: {
       timeoutMs: 15_000
     })
     unwrapRuntimeRpcResult(response as RuntimeRpcResponse<unknown>)
+    noteOpened()
     // Why: a restarted HUB can recover its SSH pane after this client's subscription replayed an empty startup snapshot.
     await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
       expectedEnvironmentPairingRevision: intentOwner.pairingRevision,

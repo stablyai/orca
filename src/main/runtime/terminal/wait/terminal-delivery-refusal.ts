@@ -41,7 +41,7 @@ export function rankTerminalDeliveryRefusal(
 ): MailboxDeliveryHold | null {
   const evidence = ptyTuiIdleEvidence(source, pty, () => readTerminalWaitText(pty))
   // Why no blocked reader or cursor-draft veto: a lingering tail prompt would spin rechecks, and
-  // delivery runs `ptyDeliveryHold` first so its capped draft hold owns ready-lane draft checks.
+  // delivery runs `ptyDeliveryHold` first so its draft hold owns ready-lane draft checks.
   const ranked = evaluateTuiIdle({
     ...evidence,
     readTailBlockedReason: () => null,

@@ -30,6 +30,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'fresh',
   'full',
   'full-tree',
+  'gone',
   'help',
   'if-changed',
   'inject',
@@ -92,6 +93,25 @@ export function isCliSwitchValueOn(value: string): boolean {
 
 function flagCanTakeNextToken(token: string): boolean {
   return !token.includes('=') && !CLI_BOOLEAN_FLAGS.has(token.slice(2))
+}
+
+/** The words the CLI reads as the command path, as its parser does: a flag that isn't boolean takes
+ *  the next word as its value, so `--bot open` names a bot while `--json open` is still `open`. */
+export function cliPositionalWords(args: readonly string[]): string[] {
+  const positional: string[] = []
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index]
+    if (!word.startsWith('--')) {
+      positional.push(word)
+    } else if (
+      flagCanTakeNextToken(word) &&
+      index + 1 < args.length &&
+      !args[index + 1].startsWith('--')
+    ) {
+      index++
+    }
+  }
+  return positional
 }
 
 /** For each index, where the first word after any run of flags sits; one pass keeps long flag runs linear. */

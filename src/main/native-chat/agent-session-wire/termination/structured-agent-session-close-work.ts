@@ -4,8 +4,8 @@ import {
   personSentAfter,
   type JournalSqlReads
 } from '../../agent-session-journal/journal-sql-reads'
-import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
-import { journalSqlWorkAnswerIsCurrent } from '../../agent-session-journal/journal-sql-work-answer'
+import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
+import { journalSqlWorkAnswerIsCurrent } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionOwnerUnverifiable } from '../observations/structured-agent-session-work-policy'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'

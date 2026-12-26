@@ -7,7 +7,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { withNativeChatCutTurnNotices } from '../../../../../../shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
 import { useNativeChatContextClearFloor } from '../../conversation/projection/use-native-chat-context-clear-floor'
 import { useStructuredAgentSessionMessages } from '../../conversation/projection/use-structured-agent-session-messages'
-import type { StructuredAgentSessionLoadOlder } from './read/structured-agent-session-read-owner-contract'
+import type { StructuredAgentSessionLoadOlder } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 import { useStructuredAgentSessionTranscriptPending } from './delivery/use-structured-agent-session-transcript-pending'
 import { useStructuredAgentSessionHistoryWindow } from './read/use-structured-agent-session-history-window'
 

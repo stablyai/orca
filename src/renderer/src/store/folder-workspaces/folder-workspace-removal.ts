@@ -1,15 +1,24 @@
+import { showLazyDeleteWorktreeFailureToast } from '@/components/sidebar/workspace-actions/deletion/load-delete-worktree-failure-toast'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 import { removeWorkspaceUnreadState } from '../slices/workspace-attention/workspace-unread-removal'
 import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
 import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { FolderWorkspaceDeleteOptions } from '../repos/repo-state'
 import type { FolderWorkspaceMutationBodies } from './folder-workspace-mutations'
-import { launchDraftSource } from '@/components/native-chat/drafts/native-chat-launch-draft-source'
+import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
+import {
+  flushPurgedWorkspaceEdits,
+  holdConfirmedDiscards,
+  noticeRemovedUnsavedFiles
+} from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
+import { launchDraftSource } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -37,6 +46,7 @@ import {
 } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { folderWorkspaceOwnerTarget } from './folder-workspace-routing'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { wslMovedFolderChatSession } from '../repos/wsl-moved-folder-chats'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
 
@@ -64,6 +74,7 @@ export function createFolderWorkspaceDeleteAction(
     const chatDraftKeys = chatDrafts.captureWorkspaceChatDraftKeys(state, [
       { workspaceId: workspaceKey, executionHostId: ownerHostId }
     ])
+    const releaseDiscards = holdConfirmedDiscards(options?.confirmedDiscards)
     try {
       // Why no Archive prompt for a bot: its host RPC owns the removal and runs no Archive script.
       const removalOutcome = options?.remove
@@ -89,6 +100,9 @@ export function createFolderWorkspaceDeleteAction(
         ),
         folderWorkspacePathStatuses: {}
       }))
+      forgetRemovedWorkspaceContent(target.kind === 'environment' ? target.environmentId : null, [
+        workspaceKey
+      ])
       const origin = target.kind === 'local' ? 'local' : `runtime:${target.environmentId}`
       chatDrafts.deleteWorkspaceChatDraftOwners(
         chatDraftKeys,
@@ -100,7 +114,27 @@ export function createFolderWorkspaceDeleteAction(
         await Promise.resolve(get().shutdownWorktreeBrowsers(workspaceKey))
         // Why here too: a server-hosted folder's local pages use this desktop's profile, which the server can't reach.
         void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: workspaceKey })
+        const keptChats =
+          ownerHostId === LOCAL_EXECUTION_HOST_ID
+            ? null
+            : wslMovedFolderChatSession(get(), workspaceKey)
+        if (options?.confirmedDiscards) {
+          const purged = [{ id: workspaceKey, hostId: ownerHostId }]
+          flushPurgedWorkspaceEdits(get(), purged)
+          noticeRemovedUnsavedFiles(
+            get(),
+            worktreePurgeClosedFileIds(get(), purged),
+            options.confirmedDiscards
+          )
+        }
         get().purgeWorktreeTerminalState([workspaceKey])
+        if (keptChats) {
+          const keys = [workspaceKey]
+          get().hydrateTabsSession(keptChats, {
+            replaceWorkspaceKeys: keys,
+            wslMovedChatWorkspaceKeys: keys
+          })
+        }
         forgetNativeChatCliForkOriginsForWorktree(workspaceKey)
         chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys)
       }
@@ -125,9 +159,7 @@ export function createFolderWorkspaceDeleteAction(
       console.error('Failed to delete folder workspace:', err)
       const error = readIpcErrorDetail(err) ?? errorMessage(err)
       if (!options?.remove && isArchiveHookRemovalError(error)) {
-        const { showDeleteWorktreeFailureToast } =
-          await import('@/components/sidebar/workspace-actions/deletion/delete-worktree-failure-toast')
-        showDeleteWorktreeFailureToast({
+        await showLazyDeleteWorktreeFailureToast({
           error,
           canForceDelete: false,
           forceDeleteReason: null,
@@ -154,6 +186,8 @@ export function createFolderWorkspaceDeleteAction(
         })
       }
       return false
+    } finally {
+      releaseDiscards()
     }
   }
 }

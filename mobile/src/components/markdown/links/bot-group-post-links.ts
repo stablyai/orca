@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo } from 'react'
 import {
   parseBotGroupPostLink,
   type BotGroupPostLink
-} from '../../../../../src/shared/bots/bot-group-post-link'
+} from '../../../../../src/shared/bots/groups/bot-group-post-link'
 import { MarkdownLinkHandlerContext } from './markdown-link-handler'
 
 /** Opens a group room on a post; null where no computer's screen is up to open it on. */

@@ -5,7 +5,7 @@ import { createNestedProjectGroupResolver } from '../../../project-groups/nested
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 
-type LoadedStateAdaptationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave' | 'state'>
+type LoadedStateAdaptationOperationsRuntime = Pick<StoreRuntimeState, 'load' | 'state'>
 
 export class LoadedStateAdaptationOperations {
   constructor(private readonly runtime: LoadedStateAdaptationOperationsRuntime) {}
@@ -26,7 +26,7 @@ export class LoadedStateAdaptationOperations {
       }
     }
     if (relocatedInline) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
     // This map is output-only; retaining it would create a stale second source of truth.
     delete this.runtime.state.folderWorkspaceDiffComments

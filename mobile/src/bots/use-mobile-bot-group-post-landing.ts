@@ -7,7 +7,7 @@ import {
   useRef,
   useState
 } from 'react'
-import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-order'
+import type { BotGroupRoomRow } from '../../../src/shared/bots/groups/bot-group-room-order'
 
 export type MobileBotGroupPostTarget = { postId: string }
 

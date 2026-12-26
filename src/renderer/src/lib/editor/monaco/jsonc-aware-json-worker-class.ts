@@ -17,8 +17,11 @@ function diffTabKeyPathPieces(key: string): string[] {
   if (diffMarker === -1) {
     return fileId.split(':')
   }
-  // `<worktree>::diff::<source>::<path>`
-  return fileId.slice(diffMarker).split(':')
+  // `<worktree>::diff::<source>::<path>`; a branch diff's source also names its base ref, which can end like a file name.
+  return fileId
+    .slice(diffMarker)
+    .replace(/^::diff::branch::.*?::/, '')
+    .split(':')
 }
 
 function isJsoncModel(uri: string): boolean {

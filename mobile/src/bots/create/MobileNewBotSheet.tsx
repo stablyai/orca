@@ -17,9 +17,9 @@ import {
   BOT_PURPOSE_MAX_LENGTH,
   proposalCreateParams,
   type BotProposal
-} from '../../../../src/shared/bots/bot-proposal'
-import { botTemplate } from '../../../../src/shared/bots/bot-templates'
-import { botTemplateWord } from '../../../../src/shared/bots/bot-template-text'
+} from '../../../../src/shared/bots/create/bot-proposal'
+import { botTemplate } from '../../../../src/shared/bots/create/bot-templates'
+import { botTemplateWord } from '../../../../src/shared/bots/create/bot-template-text'
 import { MobileBotTemplatesSheet } from './MobileBotTemplatesSheet'
 import { MobileNewBotSources } from './MobileNewBotSources'
 import { MobileBotImportSheet, type BotImportFrom } from './MobileBotImportSheet'

@@ -72,7 +72,7 @@ export function refreshStaleLocalAgentInventory(
   const requestGeneration = lifecycle.localDetectionGeneration
   const requestSeq = ++lifecycle.probeSequence
   const refreshArgs = includeDisabled ? context : { ...context, enabledOnly: true }
-  // Background revalidation: never wakes stopped WSL distros (E9) and never flips isRefreshing* UI flags.
+  // Background revalidation: never wakes stopped WSL distros and never flips isRefreshing* UI flags.
   const pending: Promise<void> = window.api.preflight
     .refreshAgents({ ...refreshArgs, backgroundPreviousAgents: existing })
     .then((result) => {

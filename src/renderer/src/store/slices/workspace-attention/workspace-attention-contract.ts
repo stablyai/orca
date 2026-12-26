@@ -24,6 +24,13 @@ export type TerminalPaneAttentionTarget = {
   workspaceOwner?: NotificationWorkspaceOwner
 }
 
+/**
+ * Whether a raised flag seen down later was read elsewhere. Saved by the host: yes, on a row at least
+ * as new as the save. `pending`, maybe never saved: no. `opened`: no, a paired host also lowers the
+ * flag when this window opens the workspace.
+ */
+export type MarkerRaiseState = 'pending' | 'opened' | { savedActivityAt: number }
+
 /** The unread records and every transition on them; in-`set()` ones live in `subject-attention-transitions.ts`. */
 export type WorkspaceAttentionSlice = {
   /** Tab marker, keyed by terminal tab id or a structured chat's unified tab id. Renderer-local. */
@@ -45,7 +52,11 @@ export type WorkspaceAttentionSlice = {
    * previous session raised waits for a visit or Mark as read. Renderer-local, so a restart
    * starts empty and never lowers a flag it cannot explain.
    */
-  workspaceUnreadRaisedByMarkers: Partial<Record<HostScopedWorktreeKey, true>>
+  workspaceUnreadRaisedByMarkers: Partial<Record<HostScopedWorktreeKey, MarkerRaiseState>>
+  /** A paired host reads a workspace this window opens; call around the request, as the lowered row can beat the reply. */
+  noteWorkspaceOpenedOnRuntime: (worktreeId: string, environmentId: string) => void
+  /** Per marker (tab id or pane key), the host workspaces another client read it in: it keeps its dot but no longer holds their flag. Renderer-local. */
+  unreadMarkersReadElsewhere: Partial<Record<string, ReadonlySet<HostScopedWorktreeKey>>>
   /** Host-qualified workspaces the user marked unread this session. Renderer-local. */
   workspacesMarkedUnreadByUser: Partial<Record<HostScopedWorktreeKey, true>>
   /** Sidebar "Mark as read" (also removes every marker and reads every agent in the workspace) / "Mark as unread". */

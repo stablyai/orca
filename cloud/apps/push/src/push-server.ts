@@ -1,3 +1,4 @@
+import { lookUpAdmittedSession } from './http/admitted-session-lookup.js'
 import { PushAuthAdmission } from './http/push-auth-admission.js'
 import { createAdaptorServer } from '@hono/node-server'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
@@ -23,7 +24,7 @@ import {
   ClientIpRateLimiter,
   readClientIp
 } from './http/client-ip-rate-limit.js'
-import { DurablePushStore } from './delivery/durable-push-store.js'
+import { HostPacedPushStore } from './delivery/host-paced-push-store.js'
 import { DurablePushWorker } from './delivery/durable-push-worker.js'
 import type { PushConfig } from './config.js'
 import { PushDeviceRegistryStore } from './devices/device-registry-store.js'
@@ -74,7 +75,7 @@ export function createPushServer(
   const challenges = new PushHostChallengeStore(database, config.publicUrl, now)
   const sessions = new PushHostSessionStore(database, now)
   const devices = new PushDeviceRegistryStore(database, now)
-  const deliveryStore = new DurablePushStore(
+  const deliveryStore = new HostPacedPushStore(
     database,
     now,
     reserveRequestConnection(database, config.databasePoolMax)
@@ -165,12 +166,11 @@ export function createPushServer(
       invalidBearerIps.allow(ip)
       return context.json({ error: 'invalid_token' }, 401)
     }
-    const session = await authAdmission.run(async () => {
-      if (!invalidBearerIps.available(ip)) return null
-      const result = await sessions.resolve(bearer)
-      if (!result.ok) invalidBearerIps.allow(ip)
-      return result
-    })
+    const session = await lookUpAdmittedSession(
+      { sessions, admission: authAdmission, invalidBearerIps },
+      bearer,
+      ip
+    )
     if (!session) {
       context.header('Retry-After', '1')
       return context.json({ error: 'busy' }, 503)
@@ -185,7 +185,6 @@ export function createPushServer(
       return context.json({ error: 'rate_limited' }, 429)
     context.set('hostFingerprint', session.hostFingerprint)
     await next()
-    return
   }
   // `/v1/devices/*` matches `/v1/devices` itself; a second registration for the
   // bare path would run both middlewares twice on it.

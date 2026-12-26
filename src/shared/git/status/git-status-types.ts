@@ -127,6 +127,8 @@ export type GitStatusResult = {
   operationRunIdentity?: string | null
   head?: string
   branch?: string
+  // True when Git's effective core.ignorecase is enabled; omitted when false, unreadable, or on older hosts.
+  ignoreCase?: boolean
   // Reuse porcelain v2 upstream/ahead/behind metadata to avoid two extra refresh subprocesses.
   upstreamStatus?: GitUpstreamStatus
   ignoredPaths?: string[]
@@ -164,6 +166,8 @@ export type GitUpstreamStatus = {
   // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
   headOid?: string
   upstreamOid?: string
+  // Upstream tip; set only when the branch was renamed after its push, so its upstream still has the old name.
+  formerBranchTip?: string
 }
 
 export type GitBranchChangeStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied'

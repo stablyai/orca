@@ -10,6 +10,7 @@ import {
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
 } from '../../../../shared/worktree/removal/removal'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { removeHostEmptyDirectory } from '../../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import {
@@ -96,7 +97,7 @@ export async function hasLinkedWorktreeSubmoduleStore(
 
 export async function tryRemoveEmptyHostDirectory(
   worktreePath: string,
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions & { onRemains?: (cause: unknown) => void } = {}
 ): Promise<EmptyHostDirectoryRemovalResult> {
   throwIfSignalAborted(options.signal)
   if (options.wslDistro || parseWslPath(worktreePath)) {
@@ -137,6 +138,7 @@ export async function tryRemoveEmptyHostDirectory(
     }
     // Leave any non-empty, replaced, or inaccessible folder untouched on disk; never recursively delete unverified files.
     if (code && RMDIR_REMAINS_CODES.has(code)) {
+      options.onRemains?.(error)
       return 'remains'
     }
     throw error
@@ -226,7 +228,7 @@ function shouldRethrowFallbackError(error: unknown, signal?: AbortSignal): boole
   if (signal?.aborted || error instanceof CheckoutIdentityRefusal) {
     return true
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return isLockedWorktreeRemovalError(message) || isSubmoduleWorktreeRemovalRefusal(message)
 }
 

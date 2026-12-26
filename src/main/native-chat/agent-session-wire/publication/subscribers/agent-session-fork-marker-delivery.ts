@@ -1,6 +1,6 @@
 import { sessionCrewChanges } from '../../../../runtime/orchestration/crew/crew-changes'
 import { FORK_MARKER_ITEM_ID } from '../history/agent-session-fork-marker'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { Subscriber } from './agent-session-subscribe-input'
 import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up'
 import { subscriberHistoryReader } from '../history/agent-session-bounded-frames'

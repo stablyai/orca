@@ -22,11 +22,11 @@ import { collectLeafIds } from '../../../../../../shared/workspace-layout/termin
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
-} from './terminal-layout-active-leaf'
-import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
 type ReconciledLayoutRecord = {
-  manager: NonNullable<TerminalPaneMountedController['terminalManager']>
+  manager: NonNullable<TerminalPaneGroups['mount']['terminalManager']>
   layout: TerminalLayoutSnapshot
   persistedLayout: TerminalLayoutSnapshot | undefined
   zoomed: boolean
@@ -37,8 +37,8 @@ type ReconciledLayoutRecord = {
 
 function syncReconciledActiveLeafId(
   tabId: string,
-  manager: NonNullable<TerminalPaneMountedController['terminalManager']>,
-  setTabLayout: TerminalPaneMountedController['setTabLayout']
+  manager: NonNullable<TerminalPaneGroups['mount']['terminalManager']>,
+  setTabLayout: TerminalPaneGroups['storeActions']['setTabLayout']
 ): void {
   const activeLeafId = manager.getActivePane()?.leafId ?? null
   const state = useAppStore.getState()
@@ -59,20 +59,34 @@ function syncReconciledActiveLeafId(
 }
 
 /** Local tabs follow main’s framed tree; paired tabs take its shape and ratios while host reconciliation adds and closes their panes. Pending local commands hold their tab until answered. */
-export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController): void {
-  const {
-    closePaneLocally,
-    expandedPaneIdRef,
-    isolatedPaneKey,
-    managerRef,
-    paneTransportsRef,
-    setTabLayout,
-    suppressLayoutPersistRef,
-    terminalManager,
-    restoredLayout,
-    tabId,
-    worktreeId
-  } = controller
+export function useLayoutOwnerPaneTree({
+  tabSurface,
+  paneHost,
+  expansion,
+  savedTab,
+  storeActions,
+  persistence,
+  closeActions,
+  mount
+}: Pick<
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'expansion'
+  | 'savedTab'
+  | 'storeActions'
+  | 'persistence'
+  | 'closeActions'
+  | 'mount'
+>): void {
+  const { isolatedPaneKey, tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { expandedPaneIdRef } = expansion
+  const { restoredLayout } = savedTab
+  const { setTabLayout } = storeActions
+  const { suppressLayoutPersistRef } = persistence
+  const { closePaneLocally } = closeActions
+  const { terminalManager } = mount
   const [redraws, setRedraws] = useState(0)
   useEffect(
     () =>

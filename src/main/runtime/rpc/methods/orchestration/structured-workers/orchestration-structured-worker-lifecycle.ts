@@ -22,6 +22,7 @@ import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat
 } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
   requireRunningStructuredWorker,
   resolveStructuredWorkerIdentity,
@@ -48,8 +49,8 @@ export function resolveStructuredWorkerForDispatch(
   dispatchId: string
 ): StructuredWorkerIdentity | null {
   const handle =
-    db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
-    db.getDispatchContextById(dispatchId)?.assignee_handle
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
+    db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle
   return handle ? resolveStructuredWorkerIdentity(handle, db) : null
 }
 
@@ -84,7 +85,7 @@ export async function stopStructuredWorker(
       sessionId = requireRunningStructuredWorker(identity).sessionId
     } catch (error) {
       // Return uncertainty so worker-stop can settle its already-stopping dispatch instead of stranding it.
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       return { stopped: false, closeAttempted, reason }
     }
     if (closed.has(sessionId)) {

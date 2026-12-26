@@ -9,6 +9,7 @@ import { BROWSER_SIDECAR_OWNER_ENV } from '../../../../shared/browser/runtime/br
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { sliceTailAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { readRuntimeMetadataAsync } from '../../../runtime/rpc/server/runtime-metadata'
 import { electronServeEnvironment } from './electron-serve-browser-environment'
 import { reserveLoopbackPort } from './loopback-port-reservation'
@@ -92,7 +93,7 @@ function formatLaunchFailure(
   stderr: string
 ): string {
   if (spawnError) {
-    const detail = spawnError instanceof Error ? spawnError.message : String(spawnError)
+    const detail = errorMessage(spawnError)
     return `Installed Electron browser provider did not become ready: ${detail}`
   }
   const exitDetail = child.signalCode

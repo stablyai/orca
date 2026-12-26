@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react-native'
 import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
@@ -63,6 +64,10 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
   const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
+  const shownWorking = working.slice(0, FEED_WORKING_SHOWN)
+  const shownWorkspaces = shownWorking.map(agentRowWorkspaceKey)
+  const sharesWorkspace = (key: string) =>
+    shownWorkspaces.indexOf(key) !== shownWorkspaces.lastIndexOf(key)
   const row = (agent: AgentListRow) => (
     <MobileAgentListRow
       key={agent.key}
@@ -75,7 +80,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       staleStateEmpty
       visibilityKey={agent.key}
       simple
-      feedPlace
+      feedLead={sharesWorkspace(agentRowWorkspaceKey(agent)) ? 'chat' : 'workspace'}
     />
   )
   const { openAsk, openBotLine } = useOpenFeedAsk(props.handlers.onOpen)
@@ -117,8 +122,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
         age={age}
         agent={botChat}
         handlers={props.handlers}
-        // Several asks: the bot's Items list, where all of them are; one: straight to it.
-        onPress={() => openBotLine(line)}
+        onPress={() => (line.first.kind === 'item' ? openAsk(line.first) : openBotLine(line))}
       />
     )
   }
@@ -167,7 +171,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             title={t('agents.sections.working', 'Working')}
             first={props.first && !showNeedsYou}
           />
-          {working.slice(0, FEED_WORKING_SHOWN).map((agent) => row(agent))}
+          {shownWorking.map((agent) => row(agent))}
           {moreWorking > 0 ? (
             <MoreRow
               label={t('home.feed.moreInSessions', '{{count}} more in Sessions', {

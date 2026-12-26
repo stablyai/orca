@@ -1,11 +1,11 @@
 // A room's scheduled messages: the waiting ones, writing one, then the day and time it sends.
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react-native'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import {
   BOT_GROUP_ROOM_LIMITS,
   type BotGroupScheduledPost
-} from '../../../src/shared/bots/bot-group-room-marks'
+} from '../../../src/shared/bots/groups/bot-group-room-marks'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
@@ -74,7 +74,8 @@ export function MobileBotGroupScheduleSheets({
     return () => {
       closed = true
     }
-  }, [client, groupId, visible, reads])
+    // `now`: a post that goes out meanwhile leaves the list.
+  }, [client, groupId, visible, reads, now])
   const run = async (change: () => Promise<unknown>): Promise<boolean> => {
     try {
       await change()
@@ -101,7 +102,8 @@ export function MobileBotGroupScheduleSheets({
     )
     if (sent) {
       draft?.clearForSend(draft.text)
-      setText('')
+      // Words written while this was on its way are the next message.
+      setText((current) => (current === text ? '' : current))
     }
   }
   const close = () => {

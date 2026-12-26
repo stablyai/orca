@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
   loadAntigravityAccountSwitchSessions,
+  warnRunningAntigravityTerminalsUnchecked,
   readAntigravityRunningSessionsPolicy
 } from '@/lib/provider-accounts/antigravity-account-switch-prompt'
 import {
@@ -15,7 +16,7 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'
-import { useOnLaterChange } from '../../settings/accounts/providers/use-on-later-change'
+import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
@@ -240,6 +241,9 @@ function AntigravitySwitcherForOwner({
             }) !== 'handled'
           ) {
             announceAntigravityAccountSwitch(next, accountId, runtimeTarget.runtime === 'host')
+          }
+          if (!sessions) {
+            warnRunningAntigravityTerminalsUnchecked(next)
           }
         } catch (cause) {
           console.error('Failed to switch Antigravity account from status bar:', cause)

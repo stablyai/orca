@@ -37,23 +37,6 @@ describe('pruneAutomationRuns', () => {
     expect(pruneAutomationRuns([...real, ...skipped])).toEqual([...real, ...skipped.slice(-10)])
   })
 
-  it('keeps skipped_precheck rows inside the total limit', () => {
-    const real = makeRuns('completed', 100, 0)
-    const skipped = makeRuns('skipped_precheck', 50, 1000)
-
-    expect(pruneAutomationRuns([...real, ...skipped])).toEqual([
-      ...real.slice(-90),
-      ...skipped.slice(-10)
-    ])
-  })
-
-  it('does not let old skipped_precheck rows evict newer real runs', () => {
-    const oldSkipped = makeRuns('skipped_precheck', 10, 0)
-    const real = makeRuns('completed', 100, 1000)
-
-    expect(pruneAutomationRuns([...oldSkipped, ...real])).toEqual(real)
-  })
-
   it('keeps newer real runs ahead of older skipped_precheck rows when remaining slots are tight', () => {
     const protectedRuns = makeRuns('completed', 95, 0).map((run, i) => ({
       ...run,

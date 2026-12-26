@@ -35,7 +35,6 @@ import {
   type AgentSessionProviderContextBoundary
 } from '../conversation-context/agent-session-provider-context'
 import { isStructuredAgentId } from './provider-handles/agent-session-provider-handle-encoding'
-import { isNonNegativeSafeInteger } from '../../remote-runtime/ssh/ssh-retained-payload-limits'
 import {
   isAgentSessionAccountHome,
   isOptionalAgentSessionLaunchedAccount,
@@ -50,6 +49,8 @@ import {
   isAgentSessionOptions,
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
+import { isRecord } from '../../validation/record'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 export { isAgentSessionOptions }
 export type { AgentSessionForkedFrom, AgentSessionProviderConversationTitle }
 
@@ -122,7 +123,7 @@ export type AgentSessionLease = {
 }
 
 export type AgentSessionBotContextKeys = Partial<
-  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
+  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns' | 'readThrough', string>
 >
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
@@ -131,6 +132,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** The agent this session names, whether this build can run it or not. */
   provider: string
   providerHandleChain: AgentSessionProviderHandleLink[]
+  pastConversations?: { provider: string; nativeId: string }[]
   providerContextBoundary?: AgentSessionProviderContextBoundary
   accountHome: AgentSessionAccountHome
   /** Where the latest proven runtime actually launched; absent before any or from older hosts. */
@@ -175,7 +177,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   instructionsKey?: string
   /** Key of the instructions the context's own prompt holds, which a compaction keeps; absent: unknown. */
   openedInstructionsKey?: string
-  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider
+   *  context holds, and the journal position whose senders MEMORY.md already names. */
   botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number
@@ -264,7 +267,7 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
     return false
   }
   const evidence = value as Partial<AgentSessionDeathEvidence>
-  const { observedAt, lastProvenAliveAt, ownerFence, runtimeEnd } = evidence
+  const { evictedIdle, hostDiskFull, lastProvenAliveAt, observedAt, resumeByMail } = evidence
   return (
     (evidence.kind === 'exit-observed' ||
       evidence.kind === 'kill-delivered' ||
@@ -272,23 +275,19 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
       evidence.kind === 'identity-mismatch') &&
     isBoundedString(evidence.detail, MAX_AGENT_SESSION_DEATH_DETAIL_CHARS) &&
     isNonNegativeSafeInteger(observedAt) &&
-    (ownerFence === undefined || isNonNegativeSafeInteger(ownerFence)) &&
-    [evidence.resumeByMail, evidence.evictedIdle].every((v) => v === undefined || v === true) &&
+    (evidence.ownerFence === undefined || isNonNegativeSafeInteger(evidence.ownerFence)) &&
+    [resumeByMail, evictedIdle, hostDiskFull].every((v) => v === undefined || v === true) &&
     (lastProvenAliveAt === undefined ||
       (isNonNegativeSafeInteger(lastProvenAliveAt) && lastProvenAliveAt <= observedAt)) &&
-    (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH))
+    (evidence.runtimeEnd === undefined || isBoundedString(evidence.runtimeEnd, MAX_ID_LENGTH))
   )
-}
-
-function isStoredRecordObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function isPersistedAgentSessionObservationLease(
   lease: unknown
 ): lease is PersistedAgentSessionObservationLease {
   return (
-    isStoredRecordObject(lease) &&
+    isRecord(lease) &&
     isAgentSessionId(lease.sessionId) &&
     isPersistedAgentSessionRuntimeKind(lease.runtimeKind) &&
     typeof lease.runtimeFence === 'number' &&
@@ -317,7 +316,7 @@ function isPersistedAgentSessionObservationLease(
 export function isPersistedAgentSessionObservationRecord(
   value: unknown
 ): value is PersistedAgentSessionObservationRecord {
-  if (!isStoredRecordObject(value)) {
+  if (!isRecord(value)) {
     return false
   }
   const record = value

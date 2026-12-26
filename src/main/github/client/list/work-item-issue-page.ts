@@ -60,6 +60,7 @@ export async function listIssueWorkItemPage(args: {
       })
       const nodes = await searchWorkItemPage<IssueNode>({
         search,
+        repository: args.ownerRepo,
         searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
         nodeSelection: ISSUE_NODE_SELECTION,
         limit: args.limit,
@@ -117,7 +118,11 @@ export async function listIssueWorkItemPage(args: {
       }
       return items
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (
+        error instanceof Error &&
+        // REST search reports a hidden repository only as a bare 422, so keep this clearer error.
+        (error.name === 'AbortError' || error.message.includes('Could not resolve to a Repository'))
+      ) {
         throw error
       }
       // REST retains exact search semantics when GraphQL is unavailable for this credential.

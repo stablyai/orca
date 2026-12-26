@@ -44,10 +44,19 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
+import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
+  // Toggles made while the remote sync code loads keep click order, so the last one wins.
+  const syncRemoteAntigravityToggle = createLazyActionGroup(
+    () => import('./remote-antigravity-usage-toggle-sync'),
+    'remote-antigravity-usage-toggle-sync'
+  )(
+    (sync) => sync.scheduleRemoteAntigravityUsageToggleSync,
+    (error) => console.error('Failed to sync the Antigravity usage toggle:', error)
+  )
   return {
     gitGraphFiltersByWorktree: {},
     sidebarBody: 'workspaces',
@@ -256,18 +265,16 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       set({ statusBarItems: updated })
       const persisted = window.api.ui.set({ statusBarItems: updated }).catch(console.error)
       if (item === 'antigravity') {
-        // Target the hosts focused at click time; the remote sync code loads on first toggle.
-        const clicked = get()
-        void import('./remote-antigravity-usage-toggle-sync')
-          .then(({ scheduleRemoteAntigravityUsageToggleSync }) =>
-            scheduleRemoteAntigravityUsageToggleSync(get, persisted, enabled, clicked)
-          )
-          .catch(console.error)
+        // Pass the state at click time, which names the focused host.
+        void syncRemoteAntigravityToggle(get, persisted, enabled, get()).catch(console.error)
       }
     },
 
     agentDashboardDrawerOpen: false,
     setAgentDashboardDrawerOpen: (open) => set({ agentDashboardDrawerOpen: open }),
+    agentDashboardDialogWorktreeId: null,
+    setAgentDashboardDialogWorktreeId: (worktreeId) =>
+      set({ agentDashboardDialogWorktreeId: worktreeId }),
     statusBarVisible: true,
     setStatusBarVisible: (v) => {
       window.api.ui.set({ statusBarVisible: v }).catch(console.error)

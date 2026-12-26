@@ -11,9 +11,9 @@ import {
   BOT_CONNECTOR_NAMES,
   type BotTemplate,
   type BotTemplateSkill
-} from '../../../../../shared/bots/bot-templates'
-import type { BotPackageConnector } from '../../../../../shared/bots/bot-package'
-import { botTemplatePartWords } from '../../../../../shared/bots/bot-template-text'
+} from '../../../../../shared/bots/create/bot-templates'
+import type { BotPackageConnector } from '../../../../../shared/bots/sharing/bot-package'
+import { botTemplatePartWords } from '../../../../../shared/bots/create/bot-template-text'
 
 const appIcon = (kind: BotPackageConnector) =>
   hasBotAppBrand(kind) ? (

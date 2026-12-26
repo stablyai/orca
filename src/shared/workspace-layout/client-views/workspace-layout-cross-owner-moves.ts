@@ -11,8 +11,8 @@ export function groupOfTab(
   return workspace?.groups.find((group) => group.tabOrder.includes(tabId))?.id
 }
 
-/** S6: whether a command moves a tab between groups drawn by different windows (a split moves its tab
- * into a new group beside the anchor, which S7 gives the anchor's window). Such a move runs
+/** Whether a command moves a tab between groups drawn by different windows (a split moves its tab
+ * into a new group beside the anchor, which goes to the anchor's window). Such a move runs
  * inside an ownership transfer, so terminal holders move with it; an unknown source or target is left to
  * the command's own refusal. */
 export function movesAcrossGroupOwners(

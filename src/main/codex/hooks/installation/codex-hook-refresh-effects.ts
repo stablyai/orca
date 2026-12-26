@@ -20,6 +20,7 @@ import {
   promoteCodexRuntimeHookApprovalsToSystem,
   snapshotCodexRuntimeHookTrustProvenance
 } from '../../trust/hooks/hook-trust-promotion'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** A user-hook refresh pass's file effects, up to legacy cleanup; runs on the Codex trust worker. */
 export function writeCodexRuntimeUserHookRefreshEffects(
@@ -59,7 +60,7 @@ export function writeCodexRuntimeUserHookRefreshEffects(
   }
   config.hooks = hookPlan.hooks
   invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
-  writeCodexHooksJson(configPath, hookPlan.hooks)
+  writeCodexHooksJson(configPath, hookPlan.hooks, { managedHome: true })
 
   try {
     const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
@@ -81,7 +82,7 @@ export function writeCodexRuntimeUserHookRefreshEffects(
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        detail: `User hooks refreshed but trust entries could not be written: ${error instanceof Error ? error.message : String(error)}. Run /hooks in Codex to approve.`
+        detail: `User hooks refreshed but trust entries could not be written: ${errorMessage(error)}. Run /hooks in Codex to approve.`
       }
     }
   }

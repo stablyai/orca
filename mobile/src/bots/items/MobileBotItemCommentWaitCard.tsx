@@ -5,13 +5,13 @@ import { Text, View } from 'react-native'
 import {
   botItemCommentMailOf,
   botItemCommentWaitText
-} from '../../../../src/shared/bots/bot-item-comment-wait'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-item-comment-wait'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import {
   SENDING_CUE_DELAY_MS,
   createBotItemCommentWaitHoldHook,
   createBotItemSendingCueHook
-} from '../../../../src/shared/bots/bot-item-pending-comment-row'
+} from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useAppActive, useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -24,11 +24,10 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { BOT_ITEM_COMMENT_FACE, botItemCommentCardStyles } from './MobileBotItemCommentCard'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
 const useBotItemCommentWaitHold = createBotItemCommentWaitHoldHook({ useEffect, useState })
-const noSubscription = (): (() => void) => () => {}
-
 function useCommentWait(
   client: RpcClient | null,
   item: BotItem,
@@ -45,7 +44,7 @@ function useCommentWait(
   const mail = botItemCommentMailOf(item, comment)
   const feed = client && statusFeed && mail ? mobileStructuredSessionStatusFeed(client) : null
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const read = (): string | null =>

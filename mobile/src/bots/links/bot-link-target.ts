@@ -6,7 +6,7 @@ import {
 import {
   parseBotGroupPostLink,
   type BotGroupPostLink
-} from '../../../../src/shared/bots/bot-group-post-link'
+} from '../../../../src/shared/bots/groups/bot-group-post-link'
 
 /** A bot link the phone opens: a bot's chat, or the owner's "Review in Orca" on a request for access. */
 // Without `sessionId` (a plain thread link) it opens the conversation's own chat, or else the bot.

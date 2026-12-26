@@ -38,9 +38,10 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
     if (state.closed) {
       return false
     }
-    // Seq-less Output uses sentinel zero; a control cursor would corrupt client drop tracking.
-    const resolvedSeq =
-      typeof seq === 'number' ? seq : opcode === TerminalStreamOpcode.Output ? 0 : state.cursor++
+    // Seq-less output uses sentinel zero; a control cursor would corrupt client drop tracking.
+    const isOutput =
+      opcode === TerminalStreamOpcode.Output || opcode === TerminalStreamOpcode.OutputSpan
+    const resolvedSeq = seq ?? (isOutput ? 0 : state.cursor++)
     let sent: RpcBinarySendResult
     try {
       sent = sendBinary(

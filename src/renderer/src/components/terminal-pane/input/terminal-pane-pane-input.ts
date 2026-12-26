@@ -99,7 +99,9 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
           terminalElement: pane.terminal.element,
           isComposing: () => imeCompositionTracker.isActive(),
           sendInput: (data) => pane.terminal.input(data),
-          getKittyKeyboardFlags
+          getKittyKeyboardFlags,
+          // macOS only: Linux IBus commits every composed syllable as insertText, and none of it is rebuilt.
+          subscribeToTerminalData: isMac ? (listener) => pane.terminal.onData(listener) : undefined
         })
       : { claimKeyEvent: () => false, dispose: () => undefined }
   imeNativeTextForwarderDisposablesRef.current.set(pane.id, imeNativeTextForwarder)
@@ -176,6 +178,10 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       return false
     }
     if (shouldSuppressTerminalModifierKeyboardEvent(event)) {
+      // xterm skips updateCursorStyle when customKeyEventHandler suppresses a modifier-only keyup.
+      if (event.type === 'keyup' && !event.altKey) {
+        pane.terminal.element?.classList.remove('column-select')
+      }
       return false
     }
     const jisYenInput = resolveTerminalJisYenInput(event, {
@@ -255,5 +261,3 @@ function isOpenHarmonyDesktopUserAgent(userAgent: string): boolean {
   // Scoped to ArkWeb PC UAs, the only HarmonyOS device type whose IME commit trace (#36015) was recorded.
   return /\(PC;[^)]*\bOpenHarmony\b/i.test(userAgent)
 }
-
-export type { PaneInputContext }

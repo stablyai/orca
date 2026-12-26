@@ -3,6 +3,7 @@ import {
   type BrowserHostReconnectDelay,
   nextBrowserHostReconnectDelay
 } from './browser-host-lease-reconnect-delay'
+import { toError } from '#shared/errors/to-error'
 
 export async function reconnectBrowserHostLeaseUntil(options: {
   deadline: number
@@ -41,7 +42,7 @@ export async function reconnectBrowserHostLeaseUntil(options: {
       await options.attach(Math.min(options.timeoutMs, remaining))
       return
     } catch (error) {
-      lastError = asError(error)
+      lastError = toError(error)
       if (!options.canReconnect(lastError)) {
         throw lastError
       }
@@ -53,8 +54,4 @@ export async function reconnectBrowserHostLeaseUntil(options: {
       ? `Browser host lease reconnect grace expired: ${lastError.message}`
       : 'Browser host lease reconnect grace expired.'
   )
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

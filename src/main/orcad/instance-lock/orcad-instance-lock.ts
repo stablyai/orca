@@ -24,6 +24,7 @@ import { orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
 import type { OrcadReclaimHintRuntime } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { reclaimedUnexpectedExit } from '../host-lifecycle/orcad-unexpected-exit'
 import type { OrcadUnexpectedExit } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   orcadLockHolderLocality,
   orcadLockHolderUnverifiableError
@@ -116,7 +117,7 @@ export function acquireOrcadInstanceLock(
   } catch (error) {
     throw new OrcadInstanceLockError(
       'orcad_data_root_unusable',
-      `Cannot create the orcad data root ${dataRoot}: ${error instanceof Error ? error.message : String(error)}`
+      `Cannot create the orcad data root ${dataRoot}: ${errorMessage(error)}`
     )
   }
   // Desktop profiles retain existing permissions; orcad tightens its own roots.
@@ -155,7 +156,7 @@ export function acquireOrcadInstanceLock(
       }
       throw new OrcadInstanceLockError(
         'orcad_data_root_unusable',
-        `Cannot write the orcad instance lock ${lockPath}: ${error instanceof Error ? error.message : String(error)}`
+        `Cannot write the orcad instance lock ${lockPath}: ${errorMessage(error)}`
       )
     } finally {
       unlinkQuietly(staged)

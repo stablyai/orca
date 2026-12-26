@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 
 import type { GitPushTarget } from '../../../../shared/worktree/types'
@@ -9,17 +8,15 @@ import { gitSyncForkDefaultBranch } from '../../../git/remotes/fork-sync'
 import { fetchGitHubForkParent } from '../../../github/client/fetch/repo-slug-upstream'
 import { getUpstreamStatus } from '../../../git/source-control/upstream/upstream'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import {
   type GitForkSyncExpectedUpstream,
   type GitForkSyncResult,
   validateGitForkSyncExpectedUpstream
 } from '../../../../shared/git/remotes/git-fork-sync'
-import {
-  ipcGitWorktreeTarget,
-  materializeWorktreePushTargetRemote
-} from '../../worktrees/worktree-remote'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
+import { ipcGitWorktreeTarget } from './ipc-git-worktree-target'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -27,7 +24,7 @@ import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-
 
 export function registerGitRemoteSyncHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
 
@@ -43,7 +40,7 @@ export function registerGitRemoteSyncHandlers(
       }
     ): Promise<GitUpstreamStatus> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
+      // Background poll: its Git or UNC read would boot a stopped WSL distro.
       await assertWslUncPathRunning(args.worktreePath)
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -123,7 +120,7 @@ export function registerGitRemoteSyncHandlers(
         required: true
       })
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro (E9).
+      // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro.
       if (args.background === true) {
         await assertWslUncPathRunning(args.worktreePath)
       }

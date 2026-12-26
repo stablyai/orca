@@ -1,10 +1,12 @@
 import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { isBlankBrowserUrl } from '../../../../shared/browser/browser-blank-page'
-import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
+import {
+  browserGuestShowsFormPost,
+  captureFreeableBrowserGuest
+} from '../../guest-lifecycle/browser-guest-freeing'
 import { captureBrowserGuestHistory } from '../../guest-lifecycle/browser-guest-history-snapshot'
 import type { History } from '../../guest-lifecycle/browser-page-memory-state'
-import { refreshBrowserGuestDiscardProtection } from '../../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import { attemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { noteBrowserPageGuestEvicted } from '../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import type { BrowserClientPageMemorySaverHost } from './browser-client-page-freed-operations'
@@ -75,8 +77,10 @@ export async function probeAndFreeBrowserClientPage(input: {
         ) {
           return false
         }
-        history = isBlankBrowserUrl(currentUrl) ? null : captureBrowserGuestHistory(guest)
-        return refreshBrowserGuestDiscardProtection(guest, signal)
+        return captureFreeableBrowserGuest(guest, signal, () => {
+          history = isBlankBrowserUrl(currentUrl) ? null : captureBrowserGuestHistory(guest)
+          return true
+        })
       },
       canClose: () =>
         host.pages.get(browserPageId) === page &&

@@ -10,10 +10,11 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../shared/file-access/cross-platform-path'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isAntigravityConversationOwnedOrUnknown,
   withAntigravitySlotTurn
-} from '../../antigravity/antigravity-session-slot-lookup'
+} from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import * as agyPaths from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
@@ -133,7 +134,7 @@ async function executeAiVaultSessionDelete(
     return {
       outcome: 'failed',
       agent,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }

@@ -3,6 +3,7 @@ import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeade
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
+import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
@@ -84,10 +85,12 @@ export function renderWorktreeSectionHeaderRow(
   )
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
+  // The glyph and its tint come from the same checkout.
+  const iconRepo = row.iconRepo ?? row.repo
   const repoHeaderColor = resolveProjectGroupHeaderColor({
     groupBy: ctx.groupBy,
     headerKey: row.key,
-    badgeColor: row.repo?.badgeColor
+    badgeColor: iconRepo?.badgeColor
   })
   const folderBackedProjectGroup = folderBackedProjectGroupOf(row, isProjectGroupHeader)
   const projectGroupPathStatus = folderBackedProjectGroupPathStatus(ctx, folderBackedProjectGroup)
@@ -132,6 +135,7 @@ export function renderWorktreeSectionHeaderRow(
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope
           repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
+          iconRepo={row.iconRepo}
           hostRepos={row.hostRepos}
           label={label}
           projectGroups={ctx.projectGroups}
@@ -219,7 +223,7 @@ export function renderWorktreeSectionHeaderRow(
             >
               {isPinnedHeader ? null : (
                 <SectionHeaderIcon
-                  repo={row.repo}
+                  repo={iconRepo}
                   showsRepoColor={Boolean(repoHeaderColor)}
                   visual={headerVisual}
                 />
@@ -232,7 +236,7 @@ export function renderWorktreeSectionHeaderRow(
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
-                  <RepoForkIndicator upstream={row.repo?.upstream} />
+                  <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
                   <FolderGroupWslBridgeOfflineIndicator
                     group={folderBackedProjectGroup}

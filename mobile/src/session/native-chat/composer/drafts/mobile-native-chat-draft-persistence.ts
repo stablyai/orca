@@ -8,7 +8,12 @@ import {
   onPageAppInactive
 } from '../../../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
+import {
+  isStructuredAgentSessionHostTabId,
+  structuredAgentSessionHostTabId
+} from '../../../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
+import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import {
   fitSavedDrafts,
   parseSavedDrafts,
@@ -33,7 +38,12 @@ export type MobileNativeChatDraftSource = {
   saved: () => Map<string, MobileNativeChatSavedDraft>
   // Puts back a saved draft unless the tab already holds user input.
   restore: (scope: string, draft: MobileNativeChatSavedDraft) => void
+  // Takes everything unsent from one tab scope to another.
+  move: (from: string, to: string) => void
 }
+
+/** A chat in the host's tab list; reopened, it can come back under another tab id. */
+export type MobileNativeChatListedChat = { id: string; sessionId: string }
 
 type Workspace = {
   hostId: string
@@ -42,6 +52,9 @@ type Workspace = {
   // Retirements seen before the load lands; the load must not bring those tabs back.
   retainedTabs: ReadonlySet<string> | null
   closedTabs: Set<string>
+  listedChats: readonly MobileNativeChatListedChat[]
+  // By tab id, tabs no longer listed included.
+  sessions: Map<string, string>
   // Only unsaved composer text changes hold a staged page update.
   editedTabs: Set<string>
   omittedText: Set<string>
@@ -130,6 +143,8 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       worktreeId,
       retainedTabs: null,
       closedTabs: new Set(),
+      listedChats: [],
+      sessions: new Map(),
       editedTabs: new Set(),
       omittedText: new Set(),
       row: durableDraftRow(durableDraftRowKey('chat', worktreeId, ''), {
@@ -168,9 +183,46 @@ function markTextPending(workspace: Workspace, tabId: string): void {
   }
 }
 
+/** Unlisted tabs whose chat is listed under another id, with that id. */
+function reopenedTabs({ listedChats, sessions }: Workspace): Map<string, string> {
+  const listed = new Set(listedChats.map((chat) => chat.id))
+  const tabOfSession = new Map(listedChats.map((chat) => [chat.sessionId, chat.id]))
+  const reopened = new Map<string, string>()
+  for (const [tabId, sessionId] of sessions) {
+    const current = tabOfSession.get(sessionId)
+    if (current !== undefined && !listed.has(tabId)) {
+      reopened.set(tabId, current)
+    }
+  }
+  return reopened
+}
+
+function moveReopened(workspace: Workspace): void {
+  if (workspace.row.state() === 'pending') {
+    return
+  }
+  const prefix = `${workspace.hostId}\0${workspace.worktreeId}\0`
+  for (const [from, to] of reopenedTabs(workspace)) {
+    source?.move(`${prefix}${from}`, `${prefix}${to}`)
+  }
+}
+
 function restore(workspace: Workspace, value: unknown): void {
-  for (const [tabId, draft] of parseSavedDrafts(value)) {
-    const live = workspace.retainedTabs?.has(tabId) ?? true
+  const saved = parseSavedDrafts(value)
+  for (const [tabId, { sessionId }] of saved) {
+    // Drafts saved before sessions were kept still name theirs in the host's first tab id.
+    const session =
+      sessionId ??
+      (isStructuredAgentSessionHostTabId(tabId)
+        ? tabId.slice(structuredAgentSessionHostTabId('').length)
+        : undefined)
+    if (session && !workspace.sessions.has(tabId)) {
+      workspace.sessions.set(tabId, session)
+    }
+  }
+  const reopened = reopenedTabs(workspace)
+  for (const [tabId, draft] of saved) {
+    const live = (workspace.retainedTabs?.has(tabId) ?? true) || reopened.has(tabId)
     if (live && !workspace.closedTabs.has(tabId)) {
       source?.restore(`${workspace.hostId}\0${workspace.worktreeId}\0${tabId}`, draft)
     } else if (draft.text) {
@@ -180,6 +232,7 @@ function restore(workspace: Workspace, value: unknown): void {
   }
   workspace.retainedTabs = null
   workspace.closedTabs.clear()
+  moveReopened(workspace)
 }
 
 function snapshot(workspace: Workspace): unknown {
@@ -187,7 +240,8 @@ function snapshot(workspace: Workspace): unknown {
   for (const [scope, draft] of source?.saved() ?? []) {
     const tab = tabOf(scope)
     if (tab?.workspace === workspace) {
-      drafts.set(tab.tabId, draft)
+      const sessionId = workspace.sessions.get(tab.tabId)
+      drafts.set(tab.tabId, sessionId ? { sessionId, ...draft } : draft)
     }
   }
   return savedDraftsValue(drafts)
@@ -227,6 +281,37 @@ export async function flushMobileNativeChatDraftSave(scope: string): Promise<voi
   }
   tab.workspace.row.save('immediate')
   await tab.workspace.row.load()
+}
+
+/** Remembers each shown chat's session, so its unsent text is found once the chat returns under another tab id. */
+export function recordMobileNativeChatTabSessions(
+  hostId: string,
+  worktreeId: string,
+  tabs: readonly MobileSessionTab[]
+): void {
+  const { sessions } = workspaceFor(hostId, worktreeId)
+  for (const tab of tabs) {
+    if (tab.type === 'agent-session') {
+      sessions.set(tab.id, tab.sessionId)
+    }
+  }
+}
+
+/** Gives reopened chats what was unsent under their old tab ids; returns those still waiting for their saved drafts. */
+export function moveReopenedMobileNativeChatDrafts(
+  hostId: string,
+  worktreeId: string,
+  chats: readonly MobileNativeChatListedChat[]
+): string[] {
+  const workspace = workspaceFor(hostId, worktreeId)
+  workspace.listedChats = chats
+  if (workspace.row.state() === 'pending') {
+    // A row that was empty restores nothing, so its load moves what was typed meanwhile.
+    void workspace.row.load().then(() => moveReopened(workspace))
+    return [...reopenedTabs(workspace).keys()]
+  }
+  moveReopened(workspace)
+  return []
 }
 
 // Both retirements also hold for a load still in flight, so a retired tab's saved draft never returns.

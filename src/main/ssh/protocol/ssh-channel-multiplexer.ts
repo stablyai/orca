@@ -11,6 +11,7 @@ import {
   type NotificationHandler,
   type RequestHandler
 } from './ssh-channel-multiplexer-core'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type SshMultiplexerRequestOptions = {
   signal?: AbortSignal
@@ -261,7 +262,7 @@ export class SshChannelMultiplexer extends SshChannelMultiplexerCore {
         id: msg.id,
         error: {
           code: (err as { code?: number }).code ?? -32000,
-          message: err instanceof Error ? err.message : String(err)
+          message: errorMessage(err)
         }
       })
     }
@@ -301,9 +302,7 @@ export class SshChannelMultiplexer extends SshChannelMultiplexerCore {
       } catch (err) {
         // Contain subscriber exceptions inside the SSH stream callback so they cannot crash main.
         console.warn(
-          `[ssh-mux] Notification handler failed for ${msg.method}: ${
-            err instanceof Error ? err.message : String(err)
-          }`
+          `[ssh-mux] Notification handler failed for ${msg.method}: ${errorMessage(err)}`
         )
       }
     }
@@ -316,9 +315,7 @@ export class SshChannelMultiplexer extends SshChannelMultiplexerCore {
         } catch (err) {
           // A malformed file/PTY notification must not kill the mux when its consumer throws.
           console.warn(
-            `[ssh-mux] Method notification handler failed for ${msg.method}: ${
-              err instanceof Error ? err.message : String(err)
-            }`
+            `[ssh-mux] Method notification handler failed for ${msg.method}: ${errorMessage(err)}`
           )
         }
       }

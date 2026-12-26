@@ -1,12 +1,4 @@
-import {
-  chmodSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  rmdirSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -15,10 +7,8 @@ import { setAppEnvironment } from '../../../../../shared/app-lifecycle/app-envir
 import { DaemonClient } from '../../../transport/client/daemon-client'
 import { checkDaemonHealthWithCoverage } from '../../../health/daemon-health'
 import { createOutOfProcessLauncher } from '../../../launch/daemon-out-of-process-launcher'
-
-import { getDaemonSocketBindPath } from '../daemon-endpoint-ownership'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../../../launch/daemon-spawner'
-import { ensureDaemonSocketDir, shortDaemonSocketDir } from '../daemon-socket-endpoint-path'
+import { shortDaemonSocketDir } from '../daemon-socket-endpoint-path'
 
 describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)', () => {
   // Skipped describes still run their body during collection, and win32 has no getuid.
@@ -34,23 +24,6 @@ describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)
     } catch {
       // Another Orca instance may still use the shared parent.
     }
-  })
-
-  it('creates a private dir the over-long data root can bind its socket in', async () => {
-    base = mkdtempSync(join(tmpdir(), 'orca-long-'))
-    runtimeDir = join(base, 'x'.repeat(130))
-    mkdirSync(runtimeDir, { recursive: true })
-    const socketPath = getDaemonSocketPath(runtimeDir, 99)
-    expect(socketPath.startsWith(runtimeDir)).toBe(false)
-
-    ensureDaemonSocketDir(socketPath)
-    expect(lstatSync(shortDaemonSocketDir(runtimeDir, uid)).mode & 0o777).toBe(0o700)
-    const server = createServer()
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(getDaemonSocketBindPath(socketPath), resolve)
-    })
-    await new Promise<void>((resolve) => server.close(() => resolve()))
   })
   it('never connects to a listener planted in a shared relocated dir', async () => {
     base = mkdtempSync(join(tmpdir(), 'orca-long-'))

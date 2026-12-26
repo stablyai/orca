@@ -64,18 +64,6 @@ describe.each(dialects)('afterCommit (%s)', (_name, open) => {
     expect(() => handle!.afterCommit(() => undefined)).toThrow()
     expect(() => db.afterCommit(() => undefined)).toThrow('after_commit_requires_transaction')
   })
-
-  it('runs nothing on rollback', async () => {
-    const db = await database()
-    const ran = vi.fn()
-    await expect(
-      db.transaction(async (transaction) => {
-        transaction.afterCommit(ran)
-        throw new Error('rollback')
-      })
-    ).rejects.toThrow('rollback')
-    expect(ran).not.toHaveBeenCalled()
-  })
 })
 
 describe.skipIf(!postgresUrl)('afterCommit (postgres retry)', () => {

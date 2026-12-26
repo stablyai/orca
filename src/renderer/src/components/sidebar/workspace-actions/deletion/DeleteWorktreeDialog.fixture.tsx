@@ -6,8 +6,6 @@ import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import DeleteWorktreeDialog from './DeleteWorktreeDialog'
 
 const repo: Repo = {
@@ -132,7 +130,6 @@ function dialogFixture(
     localFiles?: WorktreeAtRiskLocalFiles | 'pending' | 'unsupported'
     heightClassName?: string
     deleteState?: WorktreeDeleteState
-    settings?: Partial<GlobalSettings>
   } = {},
   interact?: (frame: HTMLElement) => void
 ) {
@@ -143,7 +140,6 @@ function dialogFixture(
   return defineFixture({
     width: 640,
     store: {
-      settings: { ...getDefaultSettings('/Users/me'), ...options.settings },
       repos: [options.folder ? { ...repo, kind: 'folder' } : repo],
       worktreesByRepo: { [repo.id]: all },
       gitStatusByWorktree: unchecked
@@ -208,26 +204,6 @@ function dialogFixture(
 export const dirty = dialogFixture({ target: shortWorktree })
 
 export const clean = dialogFixture({ target: shortWorktree, entries: [] })
-
-export const deletesOrcaChats = dialogFixture({
-  target: shortWorktree,
-  entries: [],
-  settings: { deleteOrcaChatsWithWorkspace: true }
-})
-
-export const batchDeletesAllChats = dialogFixture({
-  target: shortWorktree,
-  batch: true,
-  entries: [],
-  settings: { deleteOrcaChatsWithWorkspace: true, deleteAgentTranscriptsWithWorkspace: true }
-})
-
-export const folderKeepsChats = dialogFixture({
-  target: shortWorktree,
-  folder: true,
-  entries: [],
-  settings: { deleteOrcaChatsWithWorkspace: true }
-})
 
 export const statusReadFailed = dialogFixture({ target: shortWorktree, statusReadFailed: true })
 

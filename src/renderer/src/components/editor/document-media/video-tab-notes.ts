@@ -1,5 +1,5 @@
 import type { NativeChatMediaNote } from '@/components/native-chat/media/notes/native-chat-media-notes'
-import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 
 type Notes = readonly NativeChatMediaNote[]
 const EMPTY: Notes = []

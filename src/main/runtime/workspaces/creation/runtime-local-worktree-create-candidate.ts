@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { withStoredBranchPrefixCase } from '../../../workspaces/creation/stored-branch-prefix'
 import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
 import {
@@ -8,8 +9,8 @@ import {
   sanitizeWorktreeName,
   sanitizeWorktreeBranchName,
   type getWorktreePathSettings
-} from '../../../ipc/worktrees/paths/worktree-logic'
-import { resolveWorktreeCreateDisplayNameRequest } from '../../../ipc/worktrees/creation/worktree-display-name'
+} from '../../../workspaces/paths/worktree-logic'
+import { resolveWorktreeCreateDisplayNameRequest } from '../../../workspaces/creation/worktree-display-name'
 import { exactNameTakenError } from '../../../workspaces/creation/worktree-create-exact-name'
 import {
   getBranchNameOverrideCandidate,
@@ -55,6 +56,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   worktreePathSettings: ReturnType<typeof getWorktreePathSettings>
   workspaceRoot: string
   username: string
+  hasGitCompanion?: boolean
   store?: RuntimeStore
   baseBranch: string
   remoteTrackingBase?: RemoteTrackingBase | null
@@ -65,6 +67,24 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   const gitPlatform = getWorktreeNameGitPlatform(args.repo.path, args.localWorktreeGitOptions)
   const sanitizedName = sanitizeWorktreeName(args.request.name, gitPlatform)
   const branchSafeName = sanitizeWorktreeBranchName(args.request.name, gitPlatform)
+  const branchSettings =
+    args.request.branchNameOverride || args.hasGitCompanion
+      ? args.settings
+      : await withStoredBranchPrefixCase(
+          args.repo.path,
+          args.localWorktreeGitOptions,
+          args.settings,
+          args.username
+        )
+  const nameBranch = (override: string | undefined, leaf: string, prefix: typeof args.settings) =>
+    resolveCreateBranchName(
+      args.repo.path,
+      override,
+      leaf,
+      prefix,
+      args.username,
+      args.localWorktreeGitOptions
+    )
   let effectiveRequestedName = args.request.name
   let effectiveSanitizedName = sanitizedName
   let branchName = ''
@@ -79,7 +99,6 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   const retiredNameRegistry =
     shouldRetireGeneratedName &&
     args.store?.getRetiredWorktreeNameRegistry &&
-    args.store.addRetiredWorktreeName &&
     args.store.mergeRetiredWorktreeNames
       ? await getRetiredNameRegistryForRepo(
           args.store as Parameters<typeof getRetiredNameRegistryForRepo>[0],
@@ -100,14 +119,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
             ),
       branch:
         args.request.branchNameOverride ||
-        (await resolveCreateBranchName(
-          args.repo.path,
-          undefined,
-          branchSafeName,
-          args.settings,
-          args.username,
-          args.localWorktreeGitOptions
-        ))
+        (await nameBranch(undefined, branchSafeName, branchSettings))
     })
   }
   let selectedReuseBranchName = await resolveLegacyRemoteBranch({ ...args, sanitizedName })
@@ -171,20 +183,20 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       }
       continue
     }
-    branchName = await resolveCreateBranchName(
-      args.repo.path,
+    const branchOverride =
       selectedExistingLocalBranchName ??
-        getBranchNameOverrideCandidate(args.request.branchNameOverride, suffix),
-      shouldRetireGeneratedName
-        ? effectiveSanitizedName
-        : getWorktreeCreateCandidate(branchSafeName, suffix),
-      args.settings,
-      args.username,
-      args.localWorktreeGitOptions
-    )
+      getBranchNameOverrideCandidate(args.request.branchNameOverride, suffix)
+    const branchLeaf = shouldRetireGeneratedName
+      ? effectiveSanitizedName
+      : getWorktreeCreateCandidate(branchSafeName, suffix)
+    branchName = await nameBranch(branchOverride, branchLeaf, branchSettings)
     const resolvedBranch = await resolveCandidateBranchConflict({
       repoPath: args.repo.path,
       branchName,
+      configuredBranchName:
+        branchSettings === args.settings
+          ? branchName
+          : await nameBranch(branchOverride, branchLeaf, args.settings),
       baseBranch: args.baseBranch,
       exactName,
       preferExistingBranch: Boolean(

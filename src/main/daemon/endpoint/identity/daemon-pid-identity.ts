@@ -14,10 +14,12 @@ import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
-} from '../../../startup/diagnostics/startup-diagnostics'
+} from '../../../diagnostics/startup-diagnostics'
 
 // Windows OS creation precedes Node self-report; allow bootstrap delays from antivirus or disk pressure.
 const WIN32_START_TIME_TOLERANCE_MS = 10_000
+// macOS ps drops fractions of a second, so a healthy host's own report can trail it by about 2 s.
+const PS_START_TIME_TOLERANCE_MS = 3_000
 
 // Packaged macOS staged the Rust daemon under `Application Support`; its own argv names that path again,
 // which tells one spaced executable path apart from a wrapper followed by a relative argument.
@@ -183,13 +185,15 @@ type ExpectedDaemonProcess = {
   launchTokenPath?: string | null
   requiredLaunchNonce?: string
   expectedLaunchNonce?: string
+  /** How far the report may trail `ps`. Only for callers that never signal the pid. */
+  psToleranceMs?: number
 }
 
 export async function inspectDaemonProcessIdentity(
   pid: number,
   expected: ExpectedDaemonProcess
 ): Promise<DaemonProcessIdentity> {
-  const { recorded, requiredLaunchNonce } = expected
+  const { recorded, requiredLaunchNonce, psToleranceMs = START_TIME_TOLERANCE_MS } = expected
   const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
     try {
       process.kill(pid, 0)
@@ -257,7 +261,9 @@ export async function inspectDaemonProcessIdentity(
     if (!identity) {
       return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
-    return verdict(matches(identity.commandLine), identity.startedAtMs, START_TIME_TOLERANCE_MS)
+    const trailsPs = Number(recorded.startedAtMs) > Number(identity.startedAtMs)
+    const toleranceMs = trailsPs ? psToleranceMs : START_TIME_TOLERANCE_MS
+    return verdict(matches(identity.commandLine), identity.startedAtMs, toleranceMs)
   }
 }
 
@@ -321,7 +327,8 @@ export async function readVerifiedDaemonPid(
       tokenPath,
       recorded: parsedPid,
       launchSocketPath: parsedPid.launchSocketPath,
-      launchTokenPath: parsedPid.launchTokenPath
+      launchTokenPath: parsedPid.launchTokenPath,
+      psToleranceMs: PS_START_TIME_TOLERANCE_MS
     })) !== 'match'
   ) {
     return null

@@ -15,11 +15,11 @@ export function getMarkdownPreviewAnchorScrollTop(
   return Math.max(0, bounds.top - viewport.top + container.scrollTop - offset)
 }
 
-// Heading slugs beat sanitizer-prefixed ids; the raw spelling finds percent-encoded footnote ids.
+// Decoded ids beat raw ones, which only percent-encoded footnote ids need; heading slugs beat prefixed ids.
 function getMarkdownPreviewAnchorCandidates(rawAnchor: string): string[] {
   const spellings = [...new Set([decodeURIComponentOrOriginal(rawAnchor), rawAnchor])]
   // The sanitizer always adds one prefix, including when the authored id already has it.
-  return [...spellings, ...spellings.map((id) => `${MARKDOWN_PREVIEW_HTML_ID_PREFIX}${id}`)]
+  return spellings.flatMap((id) => [id, `${MARKDOWN_PREVIEW_HTML_ID_PREFIX}${id}`])
 }
 
 export function resolveMarkdownPreviewAnchorId(

@@ -10,13 +10,10 @@ import {
   routeExecutionHostOf,
   type LastVisitedWorktreeOnHost
 } from '../row-presentation/host-list-highlight'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 // Bound history below the page-store frame cap; forgotten hosts never write again.
 const MAX_REMEMBERED_HOSTS = 16
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function visitOf(worktreeId: string, executionHost: string | undefined): LastVisitedWorktreeOnHost {
   const server = routeExecutionHostOf(executionHost)

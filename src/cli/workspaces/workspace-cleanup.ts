@@ -7,6 +7,7 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printResult } from '../output/command-result-output'
+import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   formatWorkspaceCleanupPreview,
@@ -39,17 +40,15 @@ async function callWorkspaceCleanup<TResult>(
         'This Orca host does not support workspace cleanup commands yet. Update Orca on that host.'
       )
     }
-    if (
-      error instanceof RuntimeClientError &&
-      error.code === 'runtime_timeout' &&
-      method === 'workspaceCleanup.runNow'
-    ) {
+    if (isReplyLost(error) && method === 'workspaceCleanup.runNow') {
+      const reason =
+        error.code === 'runtime_timeout' ? 'Timed out waiting for the cleanup run.' : error.message
       const pairingHint = client.environmentSelector
         ? ' The report looks up server names in your current pairings.'
         : ''
       throw new RuntimeClientError(
-        'runtime_timeout',
-        `Timed out waiting for the cleanup run. It may still be running on the host. Check \`orca workspace cleanup report${serverFlag ? ` ${serverFlag}` : ''}\`.${pairingHint}`
+        error.code,
+        `${reason} It may still be running on the host. Check \`orca workspace cleanup report${serverFlag ? ` ${serverFlag}` : ''}\`.${pairingHint}`
       )
     }
     throw error

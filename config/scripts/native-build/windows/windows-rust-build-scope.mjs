@@ -5,8 +5,13 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+const root = resolve(import.meta.dirname, '../../../..')
+// rustup finds native/rust-toolchain.toml from the working directory.
+const nativeRoot = join(root, 'native')
+
 function run(command, args) {
   const result = spawnSync(command, args, {
+    cwd: nativeRoot,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit']
   })
@@ -18,8 +23,7 @@ function run(command, args) {
   return result.stdout
 }
 
-const root = resolve(import.meta.dirname, '../../../..')
-if (spawnSync('cargo', ['--version'], { stdio: 'ignore' }).status !== 0) {
+if (spawnSync('cargo', ['--version'], { cwd: nativeRoot, stdio: 'ignore' }).status !== 0) {
   run('rustup', ['toolchain', 'install', 'stable', '--profile', 'minimal'])
   run('rustup', ['default', 'stable'])
 }

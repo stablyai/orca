@@ -1,13 +1,14 @@
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
+import { excludeSharedDirectoryLinks } from '../../git/worktrees/content-paths/shared-link-excludes'
 import { resolveWorktreeIncludePaths } from '../../git/worktrees/content-paths/worktree-include-file'
 import { resolveWorktreeSharedDirectories } from '../../git/worktrees/content-paths/worktree-shared-directories'
-import { formatWorktreeIncludeCopyWarning } from '../../ipc/worktrees/linked-paths/worktree-include-copy-budget'
+import { formatWorktreeIncludeCopyWarning } from '../linked-paths/worktree-include-copy-budget'
 import {
   createWorktreeCopiedPaths,
   createWorktreeLinkedPaths,
   createWorktreeSharedPaths
-} from '../../ipc/worktrees/linked-paths/worktree-symlinks'
+} from '../linked-paths/worktree-symlinks'
 import type { WorktreeCreateTimingRecorder } from './worktree-create-timing'
 
 /** Repo-configured files a fresh checkout lacks: symlinks, shared directories and .worktreeinclude copies. */
@@ -17,9 +18,12 @@ export async function materializeWorktreeContentPaths(
   localWorktreeGitOptions: LocalGitExecOptions,
   timing: Pick<WorktreeCreateTimingRecorder, 'time'>
 ): Promise<{ includeCopyWarning?: string }> {
+  const linkedDirectories: string[] = []
   if ((repo.symlinkPaths ?? []).length > 0) {
-    await timing.time('create_symlinks', () =>
-      createWorktreeLinkedPaths(repo.path, worktreePath, repo.symlinkPaths ?? [])
+    linkedDirectories.push(
+      ...(await timing.time('create_symlinks', () =>
+        createWorktreeLinkedPaths(repo.path, worktreePath, repo.symlinkPaths ?? [])
+      ))
     )
   }
   // These discoveries are read-only; overlap them, but keep the shared-path
@@ -33,10 +37,18 @@ export async function materializeWorktreeContentPaths(
     )
   ])
   if (sharedDirectories.length > 0) {
-    await timing.time('create_shared_directories', () =>
-      createWorktreeSharedPaths(repo.path, worktreePath, sharedDirectories)
+    linkedDirectories.push(
+      ...(await timing.time('create_shared_directories', () =>
+        createWorktreeSharedPaths(repo.path, worktreePath, sharedDirectories)
+      ))
     )
   }
+  await excludeSharedDirectoryLinks(
+    repo.path,
+    worktreePath,
+    linkedDirectories,
+    localWorktreeGitOptions
+  )
   if (worktreeIncludePaths.length === 0) {
     return {}
   }

@@ -3,6 +3,7 @@ import type { WebContents } from 'electron'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
 import type { CdpDebuggerChannel } from '../debugger/cdp-debugger-channel'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const LIFECYCLE_PRIMING_TIMEOUT_MS = 1_000
 
@@ -64,7 +65,7 @@ export class CdpPageNavigationCommands {
       }
       this.responder.sendResult(clientId, {}, client)
     } catch (err) {
-      this.responder.sendError(clientId, err instanceof Error ? err.message : String(err), client)
+      this.responder.sendError(clientId, errorMessage(err), client)
     }
   }
 

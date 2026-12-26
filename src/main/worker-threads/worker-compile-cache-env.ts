@@ -1,7 +1,7 @@
 import { getCompileCacheDir } from 'node:module'
 import { dirname } from 'node:path'
+import { INTERNAL_COMPILE_CACHE_SENTINEL } from '../../shared/runtime/internal-compile-cache-env'
 
-const INTERNAL_COMPILE_CACHE_SENTINEL = 'ORCA_INTERNAL_COMPILE_CACHE'
 const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
 
 type CompileCacheApi = {
@@ -46,17 +46,4 @@ export function withInheritedWorkerCompileCacheEnv(
 ): { env: NodeJS.ProcessEnv } | Record<string, never> {
   const extra = inheritedWorkerCompileCacheEnv(env)
   return Object.keys(extra).length > 0 ? { env: { ...env, ...extra } } : {}
-}
-
-/**
- * Clears Orca-injected compile-cache env vars after Node's C++ bootstrap has already
- * activated the cache for this process, preventing grandchildren (shells, git, CLIs) from inheriting it.
- */
-export function stripInternalCompileCacheEnv(env: NodeJS.ProcessEnv = process.env): void {
-  if (env[INTERNAL_COMPILE_CACHE_SENTINEL] !== '1') {
-    return
-  }
-  delete env[INTERNAL_COMPILE_CACHE_SENTINEL]
-  delete env.NODE_COMPILE_CACHE
-  delete env.NODE_COMPILE_CACHE_PORTABLE
 }

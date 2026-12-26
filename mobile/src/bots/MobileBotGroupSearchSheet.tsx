@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import type { BotGroupSearchHit } from '../../../src/shared/bots/bot-group-room-marks'
+import type { BotGroupSearchHit } from '../../../src/shared/bots/groups/bot-group-room-marks'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
@@ -38,8 +38,8 @@ function SearchContent({ client, groupId, onOpen, onClose }: SearchProps) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<BotGroupSearchHit[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [found, setFound] = useState<{ query: string; hits: BotGroupSearchHit[] } | null>(null)
+  const [failed, setFailed] = useState<{ query: string; error: string } | null>(null)
   const words = query.trim()
   useEffect(() => {
     if (!words) {
@@ -52,12 +52,14 @@ function SearchContent({ client, groupId, onOpen, onClose }: SearchProps) {
         .then((reply) => {
           const { hits } = groupSearch.interpret(reply)
           if (!closed) {
-            setFound(hits)
-            setError(null)
+            setFound({ query: words, hits })
+            setFailed(null)
           }
         })
         .catch(
-          (failure: unknown) => !closed && setError(botFailureMessage(failure) ?? String(failure))
+          (failure: unknown) =>
+            !closed &&
+            setFailed({ query: words, error: botFailureMessage(failure) ?? String(failure) })
         )
     }, TYPING_PAUSE_MS)
     return () => {
@@ -78,15 +80,15 @@ function SearchContent({ client, groupId, onOpen, onClose }: SearchProps) {
         accessibilityLabel={label}
         autoFocus
       />
-      {error ? (
-        <SettingsNote error>{error}</SettingsNote>
-      ) : words && found ? (
-        found.length === 0 ? (
+      {words && failed?.query === words ? (
+        <SettingsNote error>{failed.error}</SettingsNote>
+      ) : words && found?.query === words ? (
+        found.hits.length === 0 ? (
           <SettingsNote>{t('bots.groups.search.none', 'No messages found')}</SettingsNote>
         ) : (
           <View style={{ paddingTop: spacing.md }}>
             <ListGroup>
-              {found.map((hit) => (
+              {found.hits.map((hit) => (
                 <ListRow
                   key={hit.postId}
                   title={[

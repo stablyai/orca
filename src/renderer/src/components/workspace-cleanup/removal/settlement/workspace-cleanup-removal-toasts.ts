@@ -16,14 +16,11 @@ import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/
 import { showPreservedBranchBatchToast } from '../../../sidebar/workspace-actions/deletion/preserved-branch-batch-toast'
 import { getWorkspaceCleanupFailureIdentity } from '../run/workspace-cleanup-run-reporter'
 import {
-  MAX_FAILURE_ROWS,
   WorkspaceCleanupFailureToastBody,
   WorkspaceCleanupKeptToastBody,
   WorkspaceCleanupToastTitle,
   type WorkspaceCleanupFailureToastRow
 } from './WorkspaceCleanupRemovalToastBody'
-
-export { MAX_FAILURE_ROWS }
 
 const BIDI_FSI = '\u2068'
 const BIDI_PDI = '\u2069'

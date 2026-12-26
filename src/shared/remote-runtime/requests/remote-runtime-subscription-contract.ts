@@ -11,10 +11,14 @@ export type RemoteRuntimeTransportSubscription = {
   requestId: string
   close: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
+  /** Bytes the socket has received, counting messages still arriving. */
+  bytesReceived?: () => number | undefined
   sendRequest?: (
     method: string,
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    /** Background traffic: a host whose socket is passive doesn't count it as use. */
+    idlePassive?: boolean
   ) => Promise<RuntimeRpcResponse<unknown>>
 }
 

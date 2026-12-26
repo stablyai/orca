@@ -1,5 +1,7 @@
 import type { BrowserExtensionContextMenuPayload } from '../extensions/browser-extension-context-menu-types'
 
+export const BROWSER_GUEST_COPY_CHANNEL = 'orca:guest-copy'
+
 export type BrowserPermissionDeniedEvent = {
   browserPageId: string
   /** Electron permission string (e.g. "media", "notifications"). */

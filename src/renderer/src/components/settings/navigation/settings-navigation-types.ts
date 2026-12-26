@@ -141,9 +141,3 @@ export type SettingsNavSection = {
   badge?: string
   installStatus?: SettingsNavInstallStatus
 }
-
-export type SettingsNavGroup = {
-  id: string
-  title: string
-  sections: SettingsNavSection[]
-}

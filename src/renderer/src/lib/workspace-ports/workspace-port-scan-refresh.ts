@@ -21,7 +21,8 @@ export function makeUnavailableScan(reason: string): WorkspacePortScanResult {
     platform: 'unknown',
     scannedAt: Date.now(),
     ports: [],
-    unavailableReason: reason
+    unavailableReason: reason,
+    requestFailed: true
   }
 }
 

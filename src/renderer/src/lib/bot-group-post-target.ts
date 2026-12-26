@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import {
   parseBotGroupPostLink,
   type BotGroupPostLink
-} from '../../../shared/bots/bot-group-post-link'
+} from '../../../shared/bots/groups/bot-group-post-link'
 import { readBotGroups } from './bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from './bot-group-list'
 import { listBotHosts, type BotOnHost } from './bot-hosts'
@@ -24,16 +24,20 @@ export function consumeBotGroupPostTarget(target: BotGroupPostTarget): void {
 
 /** Opens the room a link names, on `host` when given, and scrolls to its post. */
 export async function openBotGroupPost(link: BotGroupPostLink, host?: BotOnHost): Promise<void> {
+  const { threadId, postId } = link
+  // A saved list can hold the group without a thread made since, so the thread is looked for too.
   const find = () =>
     readBotGroups().find(
-      (group) => group.id === link.groupId && (!host || group.hostId === host.hostId)
+      (group) =>
+        group.id === link.groupId &&
+        (!host || group.hostId === host.hostId) &&
+        (!threadId || group.threads?.some((thread) => thread.id === threadId))
     )
   if (!find()) {
     await Promise.allSettled(listBotHosts().map(({ hostId }) => refreshBotHostGroups(hostId)))
   }
   const group = find()
-  const { threadId, postId } = link
-  if (!group || (threadId && !group.threads?.some((thread) => thread.id === threadId))) {
+  if (!group) {
     toast.info(translate('bots.groups.post.roomGone', 'That group chat isn’t on this computer.'))
     return
   }

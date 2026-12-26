@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import type { BotGroupTranscript } from '../../../src/shared/bots/bot-group-transcript'
-import type { BotGroupPostMark } from '../../../src/shared/bots/bot-group-room-marks'
+import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
+import type { BotGroupPostMark } from '../../../src/shared/bots/groups/bot-group-room-marks'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { BOTS_GROUP_ROOM_MARKS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'

@@ -1,6 +1,5 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { AutomationHostFilterResolution } from '../hosts/automation-host-filter-resolution'
 import {
   automationHostRecoveryActions,
@@ -9,7 +8,7 @@ import {
 
 /** Describe disconnected, unreachable or unhydrated hosts as unknown, never empty; no storage read established that claim. */
 
-export type AutomationListEmptyStateKind =
+type AutomationListEmptyStateKind =
   /** Rows exist; render the list, not a state. */
   | 'rows'
   | 'search-no-match'
@@ -20,7 +19,7 @@ export type AutomationListEmptyStateKind =
   | 'host-not-connected'
   | 'host-unavailable'
 
-export type AutomationListEmptyState = {
+type AutomationListEmptyState = {
   kind: AutomationListEmptyStateKind
   title: string
   detail: string | null
@@ -138,11 +137,6 @@ function resolveSelectedHostState(
     input
   )
 }
-
-export type AutomationListHostGroupEmptyStateInput = Omit<
-  AutomationListEmptyStateInput,
-  'resolution'
-> & { entry: AutomationHostCatalogEntry }
 
 export function resolveAutomationListEmptyState(
   input: AutomationListEmptyStateInput,

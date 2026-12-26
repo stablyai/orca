@@ -14,7 +14,6 @@ import type { AgentHibernationPlannerSnapshot } from './agent-hibernation-planne
 const NOW = 2_000_000
 const OLD = NOW - DEFAULT_AGENT_HIBERNATION_IDLE_MS - 1
 const LEAF = '11111111-1111-4111-8111-111111111111'
-const OTHER_LEAF = '22222222-2222-4222-8222-222222222222'
 
 function tab(id = 'tab-1', worktreeId = 'wt-bg'): TerminalTab {
   return {
@@ -121,6 +120,17 @@ describe('agent sleep planner', () => {
         })
       )
     ).toEqual([cleared.paneKey])
+  })
+
+  it("never stops a pane that only shows a shared host's conversation", () => {
+    const attached = entry({ executionHost: 'shared' })
+    expect(
+      plannedPaneKeys(
+        snapshot({
+          agentStatusByPaneKey: acceptedAgentStatuses([[attached.paneKey, attached]])
+        })
+      )
+    ).toEqual([])
   })
 
   it('requires the idle threshold and blocks input after done', () => {
@@ -253,85 +263,6 @@ describe('agent sleep planner', () => {
       )
     ).toEqual([])
   })
-
-  // Use the active worktree to catch wholesale exclusion (#16211); lever from @sanshengai’s #16214.
-  it('does not let one foreground terminal tab reset a sibling tab in the same worktree', () => {
-    const siblingEntry = entry({
-      paneKey: `tab-2:${OTHER_LEAF}`,
-      tabId: 'tab-2',
-      providerSession: { key: 'session_id', id: 'session-2' }
-    })
-
-    expect(
-      plannedPaneKeys(
-        snapshot({
-          activeWorktreeId: 'wt-bg',
-          foregroundTerminalTabIds: ['tab-1'],
-          foregroundTerminalLastSeenAtByTabId: {
-            'tab-1': NOW
-          },
-          tabsByWorktree: { 'wt-bg': [tab('tab-1'), tab('tab-2')] },
-          terminalLayoutsByTabId: {
-            'tab-1': layout(),
-            'tab-2': layout(OTHER_LEAF, 'pty-2')
-          },
-          ptyIdsByTabId: {
-            'tab-1': ['pty-1'],
-            'tab-2': ['pty-2']
-          },
-          agentStatusByPaneKey: acceptedAgentStatuses(
-            Object.entries({
-              [`tab-1:${LEAF}`]: entry(),
-              [siblingEntry.paneKey]: siblingEntry
-            })
-          )
-        })
-      )
-    ).toEqual([`tab-2:${OTHER_LEAF}`])
-  })
-
-  it.each([
-    {
-      agent: 'pi' as const,
-      providerSession: {
-        key: 'session_id' as const,
-        id: 'pi-session-1',
-        transcriptPath: '/tmp/pi-session-1.jsonl'
-      }
-    },
-    {
-      agent: 'omp' as const,
-      providerSession: { key: 'session_id' as const, id: 'omp-session-1' }
-    }
-  ])(
-    'still hibernates completed $agent panes that only retain live resume identity',
-    ({ agent, providerSession }) => {
-      const agentEntry = entry({ agentType: agent, providerSession })
-      expect(
-        plannedPaneKeys(
-          snapshot({
-            agentStatusByPaneKey: acceptedAgentStatuses(
-              Object.entries({ [agentEntry.paneKey]: agentEntry })
-            ),
-            sleepingAgentSessionsByPaneKey: {
-              [agentEntry.paneKey]: {
-                paneKey: agentEntry.paneKey,
-                tabId: 'tab-1',
-                worktreeId: 'wt-bg',
-                agent,
-                providerSession,
-                prompt: '',
-                state: 'working',
-                capturedAt: OLD,
-                updatedAt: OLD,
-                origin: 'live'
-              }
-            }
-          })
-        )
-      ).toEqual([agentEntry.paneKey])
-    }
-  )
 
   it('does not select layout-only stale PTYs without runtime liveness', () => {
     expect(

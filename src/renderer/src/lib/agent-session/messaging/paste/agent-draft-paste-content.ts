@@ -12,7 +12,7 @@ import {
   iterateAgentDraftPasteContentChunks,
   measureSanitizedUtf8ByteLength
 } from '../../../../../../shared/terminal/input/agent-draft-paste-chunks'
-import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import {
   sendRuntimePtyInputBatchVerified,

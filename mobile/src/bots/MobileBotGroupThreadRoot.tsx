@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import type { BotGroupTranscript } from '../../../src/shared/bots/bot-group-transcript'
+import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'

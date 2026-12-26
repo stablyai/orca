@@ -1,4 +1,4 @@
-// The window resolves a restored editor tab’s sibling workspace owner; main moves it within the same partition (F42).
+// The window resolves a restored editor tab’s sibling workspace owner; main moves it within the same partition.
 
 import {
   applied,

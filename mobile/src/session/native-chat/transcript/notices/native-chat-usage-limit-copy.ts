@@ -28,25 +28,6 @@ export function nativeChatUsageLimitText(
     : t('chat.usageLimit.reached', '{{agent}} hit its usage limit.', { agent })
 }
 
-/** The card's title: the limit alone, since the chat already names its agent. */
-export function nativeChatUsageLimitTitle(
-  limit: AgentSessionUsageLimit | undefined,
-  t: Translate
-): string {
-  switch (limit?.window) {
-    case 'session':
-      return t('chat.usageLimit.titleSession', 'Session limit')
-    case 'weekly':
-      return t('chat.usageLimit.titleWeekly', 'Weekly limit')
-    case 'weeklyModel':
-      return t('chat.usageLimit.titleWeeklyModel', 'Weekly model limit')
-    case 'credits':
-      return t('chat.usageLimit.titleCredits', 'Extra usage limit')
-    case undefined:
-      return t('chat.usageLimit.title', 'Usage limit')
-  }
-}
-
 /** The limit as something that happened, for its line or card. */
 export function nativeChatUsageLimitReached(
   limit: AgentSessionUsageLimit | undefined,

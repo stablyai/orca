@@ -196,7 +196,11 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         dispatchId === null ? [...this.armed.keys(), ...this.exhausted.keys()] : [dispatchId]
       for (const id of ids) {
         try {
-          if (!db || !isOpen(db.getDispatchContextById(id)) || db.isWorkerStopRequested(id)) {
+          if (
+            !db ||
+            !isOpen(db.dispatches.getDispatchContextById(id)) ||
+            db.workerStops.isWorkerStopRequested(id)
+          ) {
             this.release(id)
           }
         } catch (error) {

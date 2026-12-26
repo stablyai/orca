@@ -1,5 +1,5 @@
-import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
-import { parseBotGroupPostLink } from '../../../../../src/shared/bots/bot-group-post-link'
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
+import { parseBotGroupPostLink } from '../../../../../src/shared/bots/groups/bot-group-post-link'
 import { formatFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import { parseTerminalFileUriDestination } from '../../../../../src/shared/terminal/links/terminal-file-uri-link'

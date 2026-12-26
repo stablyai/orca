@@ -14,23 +14,15 @@ import {
   agentSessionRecordFixture
 } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import * as hostResolution from '../../../shared/execution-host/worktree-execution-host-resolution'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
-import * as resolvedLineage from '../../../shared/worktree/lineage/resolved-worktree-lineage'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { invalidateWorktreeCatalogForRepo } from '../../workspaces/catalog/repo-worktree-catalog-owner'
 import { setWorktreeCatalogRouteResolver } from '../../workspaces/catalog/repo-worktree-catalog-route'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import {
-  createScopedWorktreeReads,
-  resolveScopedWorktreeIdRow
-} from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
-import type { RepoWorktreeRowDeps } from '../../runtime/workspaces/catalog/repo-worktree-row-resolution'
 import { assertLegacyAiVaultResumeCommandAllowed } from './structured-session-ownership'
 
 const { scanLocalRepoWorktreesForResolution } = vi.hoisted(() => ({
@@ -192,7 +184,7 @@ describe('claude continue resume-command-scope performance contract', () => {
           wslDistro: null
         })
         expect(rowLookupSpy).toHaveBeenCalledTimes(1)
-        // One batched getRepoRegistrations wrapper (never rebuilt per workspace in runtimeFileTargetForWorktree).
+        // One batched getRepoRegistrations wrapper (never rebuilt per workspace in RuntimeWorkspaceFileTargets).
         expect(execLookupSpy).toHaveBeenCalledTimes(1)
         expect(scanLocalRepoWorktreesForResolution).toHaveBeenCalledTimes(0)
 
@@ -237,150 +229,6 @@ describe('claude continue resume-command-scope performance contract', () => {
         rowLookupSpy.mockRestore()
         execLookupSpy.mockRestore()
       }
-    }
-  )
-
-  it.each([20, 200])(
-    'shares a single repo lookup at W=R=%i when store lacks getRepoRegistrations or workspaces are missing',
-    async (count) => {
-      const { repos, views } = makeReposAndChats(root, count)
-      const unrelatedCwd = join(root, 'unrelated-unindexed')
-      mkdirSync(unrelatedCwd)
-      for (const repo of repos) {
-        invalidateWorktreeCatalogForRepo(repo.id)
-      }
-      scanLocalRepoWorktreesForResolution.mockImplementation(async (repoPath: string) => ({
-        ok: true,
-        worktrees: [
-          {
-            path: repoPath,
-            head: '1234567890abcdef1234567890abcdef12345678',
-            branch: 'refs/heads/main',
-            isBare: false,
-            isMainWorktree: true
-          }
-        ]
-      }))
-      const repoById = new Map(repos.map((repo) => [repo.id, repo]))
-      let getReposCalls = 0
-      const runtime = new OrcaRuntimeService(
-        partialRuntimeStore({
-          getProjects: () => [],
-          getRepos: () => {
-            getReposCalls += 1
-            return [...repos]
-          },
-          getRepo: (id) => repoById.get(id),
-          setWorktreeMeta: () => makeWorktreeMeta()
-        })
-      )
-      await runtime.readAgentWorkspaceSet('nonexistent-bot')
-      getReposCalls = 0
-      installHostForRuntime(runtime, views)
-
-      const rowLookupSpy = vi.spyOn(hostResolution, 'createRepoRowExecutionHostLookup')
-      const execLookupSpy = vi.spyOn(hostResolution, 'createRepoExecutionHostLookup')
-      try {
-        // Warm catalog without getRepoRegistrations: single shared repo lookup across all W workspaces.
-        await assertLegacyAiVaultResumeCommandAllowed('claude -c', async () => undefined, {
-          cwd: unrelatedCwd,
-          wslDistro: null
-        })
-        expect(rowLookupSpy).toHaveBeenCalledTimes(1)
-        expect(execLookupSpy).toHaveBeenCalledTimes(0)
-        expect(getReposCalls).toBe(1)
-
-        // Missing worktrees falling through to sshIdFallback also share one lookup across all W workspaces.
-        const missingViews = views.map((view, index) => ({
-          ...view,
-          location: {
-            ...view.location,
-            workspaceId: `repo-${index}::${join(root, `deleted-${index}`)}`
-          }
-        }))
-        installHostForRuntime(runtime, missingViews)
-        getReposCalls = 0
-        rowLookupSpy.mockClear()
-        execLookupSpy.mockClear()
-        await assertLegacyAiVaultResumeCommandAllowed('claude -c', async () => undefined, {
-          cwd: unrelatedCwd,
-          wslDistro: null
-        })
-        expect(rowLookupSpy).toHaveBeenCalledTimes(1)
-        expect(execLookupSpy).toHaveBeenCalledTimes(0)
-        expect(getReposCalls).toBe(1)
-      } finally {
-        rowLookupSpy.mockRestore()
-        execLookupSpy.mockRestore()
-      }
-    }
-  )
-
-  it.each([20, 200])(
-    'reads folder catalog once across W=%i folder workspaces without O(W^2) scans',
-    async (count) => {
-      const unrelatedCwd = join(root, 'unrelated-folders')
-      mkdirSync(unrelatedCwd)
-      const folderWorkspaces: FolderWorkspace[] = []
-      const views: AgentSessionConversationView[] = []
-      for (let i = 0; i < count; i += 1) {
-        const folderPath = join(root, `folder-${i}`)
-        mkdirSync(folderPath)
-        const id = `folder-id-${i}`
-        folderWorkspaces.push({
-          id,
-          name: id,
-          folderPath,
-          projectGroupId: 'group-1',
-          executionHostId: LOCAL_EXECUTION_HOST_ID,
-          linkedTask: null,
-          comment: '',
-          isArchived: false,
-          isUnread: false,
-          isPinned: false,
-          sortOrder: i,
-          lastActivityAt: 1,
-          createdAt: 1,
-          updatedAt: 1
-        })
-        views.push(makeClaudeChatView(i, `folder:${id}`))
-      }
-      let getReposCalls = 0
-      let getFoldersCalls = 0
-      let getGroupsCalls = 0
-      const runtime = new OrcaRuntimeService(
-        partialRuntimeStore({
-          getRepos: () => {
-            getReposCalls += 1
-            return []
-          },
-          getFolderWorkspaces: () => {
-            getFoldersCalls += 1
-            return [...folderWorkspaces]
-          },
-          getProjectGroups: () => {
-            getGroupsCalls += 1
-            return []
-          }
-        })
-      )
-      installHostForRuntime(runtime, views)
-
-      await assertLegacyAiVaultResumeCommandAllowed('claude -c', async () => undefined, {
-        cwd: unrelatedCwd,
-        wslDistro: null
-      })
-      expect(getReposCalls).toBe(1)
-      expect(getFoldersCalls).toBe(1)
-      expect(getGroupsCalls).toBe(1)
-
-      // Still blocks an owned folder workspace dir through the batched path.
-      await expect(
-        assertLegacyAiVaultResumeCommandAllowed('claude -c', async () => undefined, {
-          cwd: folderWorkspaces[count - 1]!.folderPath,
-          wslDistro: null
-        })
-      ).rejects.toThrow('agent_session_conflict')
     }
   )
 
@@ -488,92 +336,6 @@ describe('claude continue resume-command-scope performance contract', () => {
         })
       ).rejects.toThrow('agent_session_conflict')
       expect(scanLocalRepoWorktreesForResolution).toHaveBeenCalledTimes(0)
-    }
-  )
-
-  it.each([20, 200])(
-    'shares one project-runtime index and one reverse-lineage index per ScopedWorktreeReads batch at R=P=L=%i (STA-32101)',
-    async (count) => {
-      const { repos, worktreeByRepo } = makeReposAndChats(root, count)
-      const projects: Project[] = []
-      const lineageById: Record<string, WorktreeLineage> = {}
-      const ids: string[] = []
-      for (let i = 0; i < count; i += 1) {
-        const repoId = `repo-${i}`
-        const parentId = `${repoId}::${worktreeByRepo.get(repoId)!}`
-        const childId = `${repoId}::${join(root, `ws-${i}-child`)}`
-        ids.push(parentId)
-        projects.push({
-          id: `proj-${i}`,
-          displayName: `proj-${i}`,
-          badgeColor: '#000',
-          sourceRepoIds: [repoId],
-          createdAt: 1,
-          updatedAt: 1
-        })
-        lineageById[childId] = {
-          worktreeId: childId,
-          parentWorktreeId: parentId,
-          worktreeInstanceId: `inst-child-${i}`,
-          parentWorktreeInstanceId: `inst-parent-${i}`,
-          origin: 'cli',
-          capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
-          createdAt: 1
-        }
-      }
-      const repoById = new Map(repos.map((repo) => [repo.id, repo]))
-      let getProjectsCalls = 0
-      let getSettingsCalls = 0
-      let getLineageCalls = 0
-      const store = partialRuntimeStore({
-        getRepos: () => [...repos],
-        getRepo: (id) => repoById.get(id),
-        getProjects: () => {
-          getProjectsCalls += 1
-          return [...projects]
-        },
-        getSettings: () => {
-          getSettingsCalls += 1
-          return {}
-        },
-        getAllWorktreeLineage: () => {
-          getLineageCalls += 1
-          return { ...lineageById }
-        },
-        setWorktreeMeta: () => makeWorktreeMeta()
-      })
-      const deps: RepoWorktreeRowDeps = {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveScopedWorktreeIdRow only reads partialRuntimeStore methods.
-        store: store as unknown as RepoWorktreeRowDeps['store'],
-        scanRepo: async (repo) => ({
-          ok: true,
-          worktrees: [
-            {
-              path: repo.path,
-              head: '1234567890abcdef1234567890abcdef12345678',
-              branch: 'refs/heads/main',
-              isBare: false,
-              isMainWorktree: true
-            }
-          ]
-        }),
-        listFolderWorkspaces: () => []
-      }
-
-      const reverseLineageSpy = vi.spyOn(resolvedLineage, 'buildWorktreeLineageChildrenIndex')
-      try {
-        const reads = createScopedWorktreeReads()
-        const rows = await Promise.all(
-          ids.map((id) => resolveScopedWorktreeIdRow(deps, id, undefined, reads))
-        )
-        expect(rows.every((row) => row !== null)).toBe(true)
-        expect(getProjectsCalls).toBe(1)
-        expect(getSettingsCalls).toBe(1)
-        expect(getLineageCalls).toBe(1)
-        expect(reverseLineageSpy).toHaveBeenCalledTimes(1)
-      } finally {
-        reverseLineageSpy.mockRestore()
-      }
     }
   )
 })

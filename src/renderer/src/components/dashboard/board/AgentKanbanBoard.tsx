@@ -11,6 +11,8 @@ import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
+import { Badge } from '@/components/ui/badge'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
@@ -102,6 +104,8 @@ type AgentKanbanBoardProps = {
   onAckAgent?: (paneKey: string, intent: AgentSubjectReadIntent) => void
   /** Default to the pop-out IPC relay; in-window hosts activate locally and close their overlay. */
   onRevealAgent?: (args: AgentRevealArgs) => void
+  /** Workspace of the agent open in the dialog; null once it closes or the board unmounts. */
+  onDialogWorktreeChange?: (worktreeId: string | null) => void
   /** In-window hosts provide a close control; pop-outs use native window controls. */
   onClose?: () => void
   onBrowserForeground?: () => void
@@ -115,6 +119,7 @@ export function AgentKanbanBoard({
   containerClassName = 'h-screen w-screen',
   onAckAgent = ackAgentViaPopoutRelay,
   onRevealAgent = revealAgentViaPopoutRelay,
+  onDialogWorktreeChange,
   onClose,
   onBrowserForeground,
   headerActions
@@ -180,6 +185,14 @@ export function AgentKanbanBoard({
       }
     )
   }, [snapshot.cards, openedCard])
+  const dialogWorktreeId = openedCard?.worktreeId ?? null
+  useEffect(() => {
+    if (dialogWorktreeId === null) {
+      return
+    }
+    onDialogWorktreeChange?.(dialogWorktreeId)
+    return () => onDialogWorktreeChange?.(null)
+  }, [dialogWorktreeId, onDialogWorktreeChange])
   const handleDialogOpenChange = useCallback((open: boolean) => {
     if (!open) {
       setOpenedCard(null)
@@ -217,15 +230,28 @@ export function AgentKanbanBoard({
       <div
         className={cn('relative flex flex-col bg-background text-foreground', containerClassName)}
       >
-        <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
+        <div className="@container flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
           <h1 className="text-[13px] font-semibold">{t('dashboardPopout.title', 'Agents')}</h1>
           <span className="text-[11px] text-muted-foreground">
             {t('dashboardPopout.total', '{{count}} total', {
               count: visibleCards.length
             })}
           </span>
+          {onClose ? (
+            <Badge variant="compactMuted" className="min-w-0 shrink @max-sm:hidden">
+              <span className="truncate">
+                {t('dashboardPopout.overWorkspace', 'Over your workspace')}
+              </span>
+            </Badge>
+          ) : null}
           {headerActions || onClose ? (
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {onClose ? (
+                <span className="mr-1 flex items-center gap-1 text-2xs text-muted-foreground @max-sm:hidden">
+                  <ShortcutKeyCombo keys={['Esc']} size="compact" />
+                  {t('dashboardPopout.escClose', 'Close')}
+                </span>
+              ) : null}
               {headerActions}
               {onClose ? (
                 <button
