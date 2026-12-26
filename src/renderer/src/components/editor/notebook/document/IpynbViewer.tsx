@@ -211,7 +211,8 @@ export default function IpynbViewer({
     <div
       data-ipynb-viewport
       ref={setRootRef}
-      className="h-full min-h-0 overflow-auto bg-editor-surface scrollbar-editor"
+      tabIndex={-1}
+      className="h-full min-h-0 overflow-auto outline-none bg-editor-surface scrollbar-editor"
       style={{ fontSize }}
       onKeyDownCapture={handleNotebookKeyDownCapture}
       onBlur={(event) => {
