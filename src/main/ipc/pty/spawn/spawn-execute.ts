@@ -34,6 +34,7 @@ import {
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { assertNoMoveMetPtyStart } from '../host-env/spawn-cwd'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(
@@ -111,6 +112,7 @@ export async function executePtySpawn(
         throw new LocalPtyProviderChangedError()
       }
       if (!facts.attachOnlyView && ctx.spawnOptions.attachOnly !== true) {
+        assertNoMoveMetPtyStart(ctx.deps.store, args, ctx.startAdmission)
         ctx.validateCodexResumeDispatch?.()
       }
       facts.beforeProviderSpawn?.()

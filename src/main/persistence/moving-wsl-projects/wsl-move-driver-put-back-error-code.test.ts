@@ -42,7 +42,7 @@ vi.mock('./execution/wsl-move-driver-finish', () => ({ finishWslMove: async () =
 const { moveProjectsToWslHost } = await import('./wsl-move-driver')
 
 describe('a run put back after it reached the host', () => {
-  const run = async (): Promise<WslMoveResult> => {
+  const run = async (extra: Partial<WslMoveDriverDeps> = {}): Promise<WslMoveResult> => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only these on this path.
     const deps = {
       newMigrationId: () => 'move-1',
@@ -59,7 +59,8 @@ describe('a run put back after it reached the host', () => {
         throw Object.assign(new Error('export failed'), { code: 'EBUSY' })
       },
       quiesce: {},
-      gateInputs: () => ({})
+      gateInputs: () => ({}),
+      ...extra
     } as unknown as WslMoveDriverDeps
     return moveProjectsToWslHost(deps, { distro: 'Ubuntu' })
   }
@@ -75,5 +76,15 @@ describe('a run put back after it reached the host', () => {
   it('keeps it when the host does not answer the reset', async () => {
     resetWslMoveToZero.mockRejectedValueOnce(new Error('host unreachable'))
     expect(await run()).toMatchObject({ outcome: 'waiting-for-host', errorCode: 'EBUSY' })
+  })
+
+  it('pauses nothing while a terminal of its projects is still starting', async () => {
+    const steps: string[] = []
+    const result = await run({
+      settleTerminalStarts: async () => ['repo-1::/r'],
+      progress: ({ step }) => steps.push(step)
+    })
+    expect(result).toMatchObject({ outcome: 'refused', code: 'wsl_move_terminals_blocked' })
+    expect(steps).not.toContain('pausing-terminals')
   })
 })
