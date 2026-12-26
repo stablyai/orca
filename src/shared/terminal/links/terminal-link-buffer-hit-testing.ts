@@ -16,6 +16,11 @@ import {
 } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer, TerminalLinkBufferRange } from './terminal-link-buffer'
 
+// Claude Code splits a command's output lines this many columns before the right edge.
+const HARD_WRAP_RIGHT_MARGIN = 5
+// A table count (`2  src/a.ts`) or a code frame's line number (`6|`) starts a row of its own.
+const NUMBERED_ROW_PATTERN = /^\s*\d+(?:\s{2,}\S|\s*[|│])/
+
 /** 1-based buffer cell, matching xterm link ranges. */
 export type TerminalLinkBufferPosition = { x: number; y: number }
 
@@ -78,11 +83,37 @@ function findHttpLinkInLogicalLines(
   return null
 }
 
+// Why: a wrongly joined path is dropped as missing, but nothing checks a joined line number.
+function withoutNextRowNumber(candidate: WrappedLogicalLine): WrappedLogicalLine {
+  const { text, rows, fingerprint } = candidate
+  const cut = rows.findIndex((row, index) => {
+    if (index === 0 || !/^\d/.test(row.text)) {
+      return false
+    }
+    const previous = rows[index - 1]
+    const freeColumns = previous.lineLength - previous.columns[previous.text.length]
+    return (
+      (freeColumns > HARD_WRAP_RIGHT_MARGIN || NUMBERED_ROW_PATTERN.test(row.sourceText)) &&
+      /:\d+$/.test(text.slice(0, row.startIndex))
+    )
+  })
+  return cut === -1
+    ? candidate
+    : {
+        text: text.slice(0, rows[cut].startIndex),
+        rows: rows.slice(0, cut),
+        fingerprint: fingerprint.split('\n', cut).join('\n')
+      }
+}
+
 export function buildCandidateLogicalLinesForBufferPosition(
   buffer: TerminalLinkBuffer,
   bufferLineNumber: number
 ): WrappedLogicalLine[] {
-  const hardWrappedCandidates = buildHardWrappedPathLogicalLineCandidates(buffer, bufferLineNumber)
+  const hardWrappedCandidates = buildHardWrappedPathLogicalLineCandidates(
+    buffer,
+    bufferLineNumber
+  ).map(withoutNextRowNumber)
   const softWrappedLogicalLine = buildWrappedLogicalLine(buffer, bufferLineNumber)
   const candidates = softWrappedLogicalLine
     ? [...hardWrappedCandidates, softWrappedLogicalLine]
