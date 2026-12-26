@@ -245,7 +245,9 @@ export class DelegatedPhoneGrantCache {
     return syncDelegatedPhoneGrants(this.hosts, host, phones, async () => {
       // Recorded durably first: a phone minted there must stay revocable after a restart.
       if (sent.size > 0) {
-        await this.servers.set(host.environmentId, true)
+        await this.servers.set(host.environmentId, true).catch(() => {
+          throw new UnreadableRelayedDevicesError(unreadableRelayedDevicesMessage('phone'))
+        })
       }
     })
   }
