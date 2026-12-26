@@ -29118,6 +29118,22 @@
     },
     "switchSessions": {
       "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
+    },
+    "moveSessions": {
+      "title_one": "Déplacer {{count}} session vers {{account}} ?",
+      "title_other": "Déplacer {{count}} sessions vers {{account}} ?",
+      "title_many": "Déplacer {{count}} sessions vers {{account}} ?",
+      "keep": "Laisser en place",
+      "move_one": "Déplacer {{count}} session",
+      "move_other": "Déplacer les {{count}}",
+      "move_many": "Déplacer les {{count}}",
+      "unsentLost": "Le texte non envoyé dans les terminaux sera perdu.",
+      "interruptedUnsentLost_one": "La session en cours sera interrompue et le texte non envoyé dans les terminaux sera perdu.",
+      "interruptedUnsentLost_other": "Les sessions en cours seront interrompues et le texte non envoyé dans les terminaux sera perdu.",
+      "interruptedUnsentLost_many": "Les sessions en cours seront interrompues et le texte non envoyé dans les terminaux sera perdu.",
+      "interrupted_one": "La session en cours sera interrompue.",
+      "interrupted_other": "Les sessions en cours seront interrompues.",
+      "interrupted_many": "Les sessions en cours seront interrompues."
     }
   },
   "osDocumentOpen": {

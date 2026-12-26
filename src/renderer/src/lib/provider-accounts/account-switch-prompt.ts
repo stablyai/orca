@@ -37,7 +37,7 @@ export type AccountSwitchPromptAnswer = (
 ) => void
 
 /** One open question at a time, which a dialog subscribes to. */
-export function createAccountSwitchPromptStore<P extends AccountSwitchPrompt>() {
+export function createAccountSwitchPromptStore<P>() {
   let prompt: P | null = null
   const listeners = new Set<() => void>()
   return {

@@ -28641,6 +28641,18 @@
     },
     "switchSessions": {
       "notChecked": "无法检查正在运行的 {{agent}} 会话。仍在运行的会话会继续使用之前的账户，直到你重启它们"
+    },
+    "moveSessions": {
+      "title_one": "将 {{count}} 个会话移至 {{account}}？",
+      "title_other": "将 {{count}} 个会话移至 {{account}}？",
+      "keep": "保持不变",
+      "move_one": "移动 {{count}} 个会话",
+      "move_other": "全部移动（{{count}}）",
+      "unsentLost": "终端中未发送的文本将丢失。",
+      "interruptedUnsentLost_one": "正在运行的会话将被中断，终端中未发送的文本将丢失。",
+      "interruptedUnsentLost_other": "正在运行的会话将被中断，终端中未发送的文本将丢失。",
+      "interrupted_one": "正在运行的会话将被中断。",
+      "interrupted_other": "正在运行的会话将被中断。"
     }
   },
   "osDocumentOpen": {

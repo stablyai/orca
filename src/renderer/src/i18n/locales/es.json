@@ -28181,6 +28181,22 @@
     },
     "switchSessions": {
       "notChecked": "No se pudo comprobar si hay sesiones de {{agent}} en ejecución. Las que sigan ejecutándose permanecerán en la cuenta anterior hasta que las reinicies."
+    },
+    "moveSessions": {
+      "title_one": "¿Mover {{count}} sesión a {{account}}?",
+      "title_other": "¿Mover {{count}} sesiones a {{account}}?",
+      "title_many": "¿Mover {{count}} sesiones a {{account}}?",
+      "keep": "Dejar donde están",
+      "move_one": "Mover {{count}} sesión",
+      "move_other": "Mover las {{count}}",
+      "move_many": "Mover las {{count}}",
+      "unsentLost": "Se perderá el texto sin enviar en los terminales.",
+      "interruptedUnsentLost_one": "La sesión en curso se interrumpirá y se perderá el texto sin enviar en los terminales.",
+      "interruptedUnsentLost_other": "Las sesiones en curso se interrumpirán y se perderá el texto sin enviar en los terminales.",
+      "interruptedUnsentLost_many": "Las sesiones en curso se interrumpirán y se perderá el texto sin enviar en los terminales.",
+      "interrupted_one": "La sesión en curso se interrumpirá.",
+      "interrupted_other": "Las sesiones en curso se interrumpirán.",
+      "interrupted_many": "Las sesiones en curso se interrumpirán."
     }
   },
   "osDocumentOpen": {

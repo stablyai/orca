@@ -28601,6 +28601,18 @@
     },
     "switchSessions": {
       "notChecked": "실행 중인 {{agent}} 세션을 확인하지 못했습니다. 계속 실행 중인 세션은 다시 시작할 때까지 이전 계정에 남아 있습니다."
+    },
+    "moveSessions": {
+      "title_one": "세션 {{count}}개를 {{account}}(으)로 이동할까요?",
+      "title_other": "세션 {{count}}개를 {{account}}(으)로 이동할까요?",
+      "keep": "그대로 두기",
+      "move_one": "세션 {{count}}개 이동",
+      "move_other": "{{count}}개 모두 이동",
+      "unsentLost": "터미널에서 보내지 않은 텍스트는 사라집니다.",
+      "interruptedUnsentLost_one": "실행 중인 세션이 중단되고 터미널에서 보내지 않은 텍스트는 사라집니다.",
+      "interruptedUnsentLost_other": "실행 중인 세션이 중단되고 터미널에서 보내지 않은 텍스트는 사라집니다.",
+      "interrupted_one": "실행 중인 세션이 중단됩니다.",
+      "interrupted_other": "실행 중인 세션이 중단됩니다."
     }
   },
   "osDocumentOpen": {

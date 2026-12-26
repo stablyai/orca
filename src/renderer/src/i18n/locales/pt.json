@@ -29226,6 +29226,22 @@
         "keyring": "Chave de API salva pelo Vibe no chaveiro do sistema",
         "oidc": "Login no Vibe pelo navegador"
       }
+    },
+    "moveSessions": {
+      "title_one": "Mover {{count}} sessão para {{account}}?",
+      "title_other": "Mover {{count}} sessões para {{account}}?",
+      "title_many": "Mover {{count}} sessões para {{account}}?",
+      "keep": "Manter onde estão",
+      "move_one": "Mover {{count}} sessão",
+      "move_other": "Mover todas as {{count}}",
+      "move_many": "Mover todas as {{count}}",
+      "unsentLost": "O texto não enviado nos terminais será perdido.",
+      "interruptedUnsentLost_one": "A sessão em execução será interrompida, e o texto não enviado nos terminais será perdido.",
+      "interruptedUnsentLost_other": "As sessões em execução serão interrompidas, e o texto não enviado nos terminais será perdido.",
+      "interruptedUnsentLost_many": "As sessões em execução serão interrompidas, e o texto não enviado nos terminais será perdido.",
+      "interrupted_one": "A sessão em execução será interrompida.",
+      "interrupted_other": "As sessões em execução serão interrompidas.",
+      "interrupted_many": "As sessões em execução serão interrompidas."
     }
   },
   "fileSearch": {

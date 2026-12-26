@@ -28676,6 +28676,18 @@
         "keyring": "Vibe tarafından sistem anahtarlığına kaydedilen API anahtarı",
         "oidc": "Tarayıcıdan Vibe oturumu açma"
       }
+    },
+    "moveSessions": {
+      "title_one": "{{count}} oturum {{account}} hesabına taşınsın mı?",
+      "title_other": "{{count}} oturum {{account}} hesabına taşınsın mı?",
+      "keep": "Oldukları yerde bırak",
+      "move_one": "{{count}} oturumu taşı",
+      "move_other": "{{count}} oturumun tümünü taşı",
+      "unsentLost": "Terminallerdeki gönderilmemiş metin kaybolacak.",
+      "interruptedUnsentLost_one": "Çalışan oturum kesintiye uğrayacak ve terminallerdeki gönderilmemiş metin kaybolacak.",
+      "interruptedUnsentLost_other": "Çalışan oturumlar kesintiye uğrayacak ve terminallerdeki gönderilmemiş metin kaybolacak.",
+      "interrupted_one": "Çalışan oturum kesintiye uğrayacak.",
+      "interrupted_other": "Çalışan oturumlar kesintiye uğrayacak."
     }
   },
   "fileSearch": {

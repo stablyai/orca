@@ -28922,6 +28922,18 @@
     },
     "switchSessions": {
       "notChecked": "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them."
+    },
+    "moveSessions": {
+      "title_one": "Move {{count}} session to {{account}}?",
+      "title_other": "Move {{count}} sessions to {{account}}?",
+      "keep": "Keep where they are",
+      "move_one": "Move {{count}} session",
+      "move_other": "Move all {{count}}",
+      "unsentLost": "Unsent text in terminals will be lost.",
+      "interruptedUnsentLost_one": "The running session will be interrupted, and unsent text in terminals will be lost.",
+      "interruptedUnsentLost_other": "Running sessions will be interrupted, and unsent text in terminals will be lost.",
+      "interrupted_one": "The running session will be interrupted.",
+      "interrupted_other": "Running sessions will be interrupted."
     }
   },
   "fileSearch": {
