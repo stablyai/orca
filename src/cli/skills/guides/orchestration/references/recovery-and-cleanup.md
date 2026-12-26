@@ -70,11 +70,11 @@ A same-runtime in-flight stop must finish first. Reopen only after the Dispatch
 is settled; never reuse an unproven or still-busy predecessor.
 
 The agent may keep changing files. If the user later asks to stop it, run
-`ORCA orchestration worker-stop --dispatch <dispatch_id>` with the same ID.
-Orca checks that the Dispatch still owns the original terminal and respects
-Keep open. For chats, Hermes and legacy paired-server attachments, check the
-abandon receipt's `warning` instead. The worker stays `abandoned` even after a
-successful close. Check `worker-show` for exit before reassigning work.
+`ORCA orchestration worker-stop --dispatch <dispatch_id>` directly on the host
+running the worker. Orca checks ownership and Keep open before closing the
+original agent terminal. The worker stays `abandoned`. Check `worker-show`
+on that host for exit before reassigning work. For chats, Hermes and legacy
+paired-server attachments, follow the abandon receipt's `warning` instead.
 
 An already-failed start can still own a live terminal; stop/abandon does not close
 it. For reclaimable failed-start terminals you are replacing, use

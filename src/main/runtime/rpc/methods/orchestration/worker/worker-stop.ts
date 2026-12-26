@@ -17,8 +17,8 @@ import { settleRestartCutStart } from '../../../../orchestration/workers/turn-st
 import { closeStoppedWorkerTerminals } from './release/worker-bound-terminal-close'
 import { completeWorkerTerminalRelease } from './release/worker-release-completion'
 import { keptOpenStopRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import type { WorkerDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import { parseRecordedWorkerLaunchOptions } from './start/launch/recorded-worker-launch-options'
 
@@ -29,10 +29,13 @@ export const ORCHESTRATION_WORKER_STOP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorkerDispatchParams,
-    handler: async ({ dispatch }, { runtime, orchestrationMutation }) => {
+    handler: async ({ dispatch }, { runtime, orchestrationMutation, orchestrationCaller }) => {
       const db = runtime.getOrchestrationDb()
-      const worker = db.workerDispatches.getWorkerDispatch(dispatch)
-      // Only an explicit stop can reclaim a terminal handed back by abandon.
+      // A peer may be retrying a stop issued before abandon handed the terminal back.
+      const worker =
+        orchestrationCaller?.kind === 'peer'
+          ? undefined
+          : db.workerDispatches.getWorkerDispatch(dispatch)
       if (worker && abandonedStopTarget(db, worker) === 'terminal') {
         const receipt = await stopAbandonedTerminal(runtime, db, dispatch)
         return withStoppedHelpers(runtime, dispatch, orchestrationMutation, receipt)

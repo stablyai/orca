@@ -29,7 +29,8 @@ export function workerAbandonWarning(args: {
     return `${warning}Stop the turn in Hermes. Closing the terminal alone may leave it running.`
   }
   if (release?.action === 'proceed' && target === 'terminal') {
-    return `${warning}To stop it, run \`orca orchestration worker-stop --dispatch ${dispatchId}\`.`
+    const where = peer ? ' on the computer running this worker' : ''
+    return `${warning}To stop it, run \`orca orchestration worker-stop --dispatch ${dispatchId}\`${where}.`
   }
   const environment = peer
     ? '<its server>'

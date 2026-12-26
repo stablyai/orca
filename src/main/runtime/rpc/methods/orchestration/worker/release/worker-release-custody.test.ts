@@ -51,25 +51,25 @@ describe('worker release stays within its own custody', () => {
     setup()
     const { dispatchId } = await fixture.startWorker()
     await call('orchestration.workerAbandon', { dispatch: dispatchId })
-    const task = db.tasks.createTask({ spec: 'reuse the terminal', runId: activeRunId })
-    let successor: unknown
-    vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementationOnce(async (handle) => {
-      successor = await call('orchestration.workerStart', {
-        task: task.id,
-        from: 'term_coord',
-        terminal: handle
+    const terminal = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
+    const transferable = () =>
+      db.terminalTransfers.findTransferableWorkerTerminalResource({
+        terminalHandle: terminal.terminal_handle,
+        paneKey: terminal.pane_key,
+        processIncarnation: terminal.process_incarnation,
+        hostScope: terminal.host_scope
       })
+    expect(transferable()?.owner_dispatch_id).toBe(dispatchId)
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementationOnce(async (handle) => {
+      expect(transferable).toThrow(
+        expect.objectContaining({ code: 'terminal_release_in_progress' })
+      )
       return { handle, tabId: 'tab-worker', ptyKilled: true }
     })
 
-    await expect(call('orchestration.workerStop', { dispatch: dispatchId })).resolves.toMatchObject(
-      {
-        state: 'abandoned',
-        processAction: 'closed_agent_terminal'
-      }
-    )
-    expect(successor).toMatchObject({ state: 'failed' })
-    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+    const stopped = await call('orchestration.workerStop', { dispatch: dispatchId })
+    expect(stopped).toMatchObject({ state: 'abandoned', processAction: 'closed_agent_terminal' })
+    expect(db.workerTerminals.getWorkerTerminalResource(terminal.id)?.release_state).toBe(
       'released'
     )
   })
