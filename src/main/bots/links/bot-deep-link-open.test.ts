@@ -31,8 +31,7 @@ describe("an agent's link to its tracked work", () => {
       botItem: 737
     })
     // No store read: the renderer finds the bot and its item on whichever computer lists it.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an item link returns before any store read.
-    expect(await openBotDeepLink(null as never, link!)).toEqual({
+    expect(await openBotDeepLink(untouchedStore, link!)).toEqual({
       kind: 'bot-item',
       botId: 'bot-1',
       botItem: 737
