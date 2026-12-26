@@ -1,5 +1,11 @@
 // Guards the class of #69639 for phone Tasks: opening one task after another must not list each
 // computer's bots again.
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { forgetHostBots, publishHostBots } from '../core/host-bot-store'
+import { useTaskBotHosts } from './use-task-bot-hosts'
 import { describe, expect, it, vi } from 'vitest'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import {
@@ -58,4 +64,162 @@ describe('phone Tasks bot reads per connection', () => {
       io.restore()
     }
   })
+})
+
+// #84908: one empty reply used to copy every listing, and queued reads outlived the task.
+const capabilities = [BOTS_MOBILE_RUNTIME_CAPABILITY, MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
+let servers: { hostId: string; label: string; relay: string }[] = []
+vi.mock('../../worktree/execution-hosts/relay-hosts-feed', async (load) => ({
+  ...(await load<typeof import('../../worktree/execution-hosts/relay-hosts-feed')>()),
+  useRelayHosts: () => servers
+}))
+
+function detail(size: number, pairedHostId: string) {
+  servers = Array.from({ length: size }, (_, i) => ({
+    hostId: `runtime:${i}`,
+    label: String(i),
+    relay: 'ready'
+  }))
+  const client = createFakeRpcClient()
+  const gate = Promise.withResolvers<void>()
+  let active = 0
+  let peak = 0
+  const lists: string[] = []
+  client.sendRequest = async (method, _, options) => {
+    const server = options?.envelope?.executionHost
+    if (method === 'status.get') {
+      if (server) {
+        peak = Math.max(peak, ++active)
+      }
+      await gate.promise
+      if (server) {
+        active--
+      }
+      return rpcSuccess('status', { capabilities })
+    }
+    lists.push(typeof server === 'string' ? server : 'local')
+    return rpcSuccess('list', { bots: [], botsEnabled: true, hideBotCreatedWorkspaces: false })
+  }
+  function Reader() {
+    useTaskBotHosts({
+      client,
+      pairedHostId,
+      hostCapabilities: capabilities,
+      hostLabel: 'Desktop',
+      connState: 'connected',
+      active: true
+    })
+    return null
+  }
+  function open() {
+    let tree!: ReactTestRenderer
+    act(() => {
+      tree = create(createElement(Reader))
+    })
+    return () => act(() => tree.unmount())
+  }
+  return { open, lists, peak: () => peak, release: () => act(async () => gate.resolve()) }
+}
+
+for (const size of [10, 100]) {
+  it(`bounds cold catalog copies and probes with a surviving reader at ${size}`, async () => {
+    const id = 'survive-' + size
+    const page = detail(size, id)
+    const close = page.open()
+    const leave = page.open()
+    close()
+    const set = Map.prototype.set
+    let copies = 0
+    Map.prototype.set = function (key, value) {
+      if (typeof key === 'string' && key.startsWith(id + '\nruntime:') && Array.isArray(value)) {
+        copies++
+      }
+      return set.call(this, key, value)
+    }
+    try {
+      await page.release()
+      expect.soft(page.peak()).toBeLessThanOrEqual(4)
+      expect(page.lists).toHaveLength(size + 1)
+      expect(new Set(page.lists).size).toBe(size + 1)
+      expect.soft(copies).toBeLessThanOrEqual(size)
+      copies = 0
+      act(() => publishHostBots('other\nlocal', { bots: [], hideBotCreated: false }))
+      expect.soft(copies).toBe(0)
+    } finally {
+      Map.prototype.set = set
+      leave()
+      forgetHostBots(id)
+      forgetHostBots('other')
+    }
+  })
+
+  it(`admits no lists after close and completes on reopen at ${size}`, async () => {
+    const id = 'close-' + size
+    const page = detail(size, id)
+    page.open()()
+    await page.release()
+    expect.soft(page.lists).toHaveLength(0)
+    page.lists.length = 0
+    const close = page.open()
+    await page.release()
+    close()
+    expect(page.lists).toHaveLength(size + 1)
+    forgetHostBots(id)
+  })
+
+  it(`forgets unsupported epochs even when re-pairing the same ${size} routes`, async () => {
+    let stale = 0
+    for (let i = 0; i < size; i++) {
+      const id = 'forget-' + i
+      const client = createFakeRpcClient()
+      let probes = 0
+      client.sendRequest = async () => {
+        probes++
+        return rpcSuccess('status', { capabilities: [] })
+      }
+      const host = {
+        hostId: 'runtime:one' as const,
+        hostKey: id + '\nruntime:one',
+        client: scopeRpcClientToExecutionHost(client, 'runtime:one')
+      }
+      await readTaskBotsOnce(host, client)
+      await readTaskBotsOnce(host, client)
+      expect(probes).toBe(1)
+      forgetHostBots(id)
+      await readTaskBotsOnce(host, client)
+      if (probes === 1) {
+        stale++
+      }
+      forgetHostBots(id)
+    }
+    expect(stale).toBe(0)
+  })
+}
+
+it('retries an unreadable listing on the next open', async () => {
+  const { client, hostKey, methods } = computerWithoutBots('retry\nlocal', true)
+  const send = client.sendRequest
+  client.sendRequest = async () => {
+    throw new Error('disconnected')
+  }
+  const host = { hostId: 'local' as const, hostKey, client }
+  await readTaskBotsOnce(host, client)
+  client.sendRequest = send
+  await readTaskBotsOnce(host, client)
+  expect(methods).toContain('bots.list')
+})
+
+it('fences late replies and queued probes when the pairing is replaced', async () => {
+  const old = detail(10, 'replace')
+  const closeOld = old.open()
+  forgetHostBots('replace')
+  const current = detail(10, 'replace')
+  const closeCurrent = current.open()
+  await old.release()
+  await current.release()
+  closeOld()
+  closeCurrent()
+  expect(old.lists).toEqual([])
+  expect(current.lists).toHaveLength(11)
+  forgetHostBots('replace')
 })

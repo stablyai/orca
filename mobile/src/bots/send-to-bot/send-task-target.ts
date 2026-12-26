@@ -5,28 +5,19 @@ import type { GitHubProjectRow } from '../../tasks/mobile-tasks-view-state-types
 /** `title` is shown in the picker only; the bot reads the task itself from its link. */
 export type SendTaskTarget = { task: BotTask; title: string }
 
-export function taskItemSendTarget(item: ActionableTaskItem): SendTaskTarget {
-  const { title } = item.source
-  switch (item.provider) {
+export function taskItemSendTarget({ provider, source }: ActionableTaskItem): SendTaskTarget {
+  const { title, url } = source
+  switch (provider) {
     case 'github':
-      return {
-        title,
-        task: { provider: 'github', url: item.source.url, number: item.source.number }
-      }
+      return { title, task: { provider, url, number: source.number } }
     case 'gitlab': {
-      const { url, number, type: kind } = item.source
-      return { title, task: { provider: 'gitlab', kind, url, number } }
+      const { number, type: kind } = source
+      return { title, task: { provider, kind, url, number } }
     }
     case 'linear':
-      return {
-        title,
-        task: { provider: 'linear', url: item.source.url, identifier: item.source.identifier }
-      }
+      return { title, task: { provider, url, identifier: source.identifier } }
     case 'jira':
-      return {
-        title,
-        task: { provider: 'jira', url: item.source.url, identifier: item.source.key }
-      }
+      return { title, task: { provider, url, identifier: source.key } }
   }
 }
 
