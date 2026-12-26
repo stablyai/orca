@@ -2083,7 +2083,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
-      "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天會在下一則訊息時更新。",
+      "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天和群組會在下一則訊息時更新。",
       "permissions": "權限",
       "permissionsDescription": "適用於新聊天與現有的主聊天。",
       "active": "使用中",
@@ -35489,7 +35489,7 @@
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "titleWithModel": "要將 {{name}} 切換到 {{agent}} · {{model}} 嗎？",
       "action": "切換到 {{agent}}",
-      "body": "主聊天、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
+      "body": "主聊天、新聊天和自動化將使用 {{agent}}。群組也會切換。其他聊天和 Slack 討論串不會變更。"
     },
     "followUpsChangeNotice": {
       "title": "新變化：bots 會更早讀取訊息",
