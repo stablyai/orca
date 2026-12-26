@@ -96,6 +96,7 @@ export type NativeChatHostSetup = {
   update?: AgentCliUpdateView | null
   /** The chat's host, so setup links open Settings on it. */
   host?: RuntimeClientTarget
+  keptRow?: { sessionId: string; itemId: string }
   /** Rows whose failure no later successful turn resolved; absent when the transcript is unknown. */
   unresolvedFailureRows?: ReadonlySet<string>
   /** The composer's notice shows Sign in, so transcript rows only say what wasn't sent. */
@@ -280,7 +281,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   // Why local only: the hidden sign-in runs on this device, and local chats run on its host.
   // Codex only when the failure names its managed account, as mobile's notice does.
   const t = useTranslate()
-  const { kept, saved } = useKeptSignIn(input)
+  const { kept, saved, itemId } = useKeptSignIn(input)
   const accountId = useAppStoreKey('settings', (settings) =>
     kept
       ? launchedManagedSignInAccountId(settings, 'claude', saved ?? null)
@@ -315,6 +316,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       install,
       update,
       host: input.target,
+      ...(itemId ? { keptRow: { sessionId: input.sessionId, itemId } } : {}),
       unresolvedFailureRows,
       ...(signInAccountLabel ? { signInAccountLabel } : {}),
       ...(savedAccountChat ? { savedAccountChat } : {}),
@@ -326,6 +328,8 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       install,
       update,
       input.target,
+      input.sessionId,
+      itemId,
       unresolvedFailureRows,
       signInAccountLabel,
       savedAccountChat,

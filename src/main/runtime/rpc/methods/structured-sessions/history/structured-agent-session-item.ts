@@ -11,6 +11,28 @@ import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { projectReceiptDeviceItem } from '../subscriptions/structured-agent-session-receipt-devices'
 
+type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
+
+export async function keptSignInAccount(
+  host: Host,
+  { sessionId, itemId }: { sessionId: string; itemId: string },
+  item: Awaited<ReturnType<Host['historyItem']>>
+) {
+  if (item?.body.kind !== 'status' || item.body.failure?.keptAccount !== 'signed_out') {
+    return
+  }
+  const journal = await host.journalReads(sessionId)
+  const fence = await journal.itemFence(itemId)
+  const record = host.deps.store.getRecord(sessionId)
+  if (!record?.launchedAccount || !fence || record.launchedAccount.fence > fence) {
+    return
+  }
+  const chat = claudeChatAccount(record)
+  return chat?.accountId && chat.reason !== 'removed' && chat.accountId === provenAccountId(record)
+    ? chat.accountId
+    : undefined
+}
+
 export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
   defineMethod({
     name: 'agentSession.item',
@@ -25,20 +47,11 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
       }
       // Only this computer's own window: teammates and paired clients read chats, not its accounts.
       let launchedAccountId: string | undefined
-      if (
-        ctx.caller?.kind === 'desktop' &&
-        item.body.kind === 'status' &&
-        item.body.failure?.kind === 'notSignedIn'
-      ) {
-        const journal = await host.journalReads(params.sessionId)
+      if (ctx.caller?.kind === 'desktop' && item.body.kind === 'status' && item.body.failure) {
         if (item.body.failure.keptAccount === 'signed_out') {
-          const fence = await journal.itemFence(params.itemId)
-          const record = host.deps.store.getRecord(params.sessionId)
-          if (record?.launchedAccount && fence && record.launchedAccount.fence <= fence) {
-            const kept = claudeChatAccount(record)?.accountId
-            launchedAccountId = kept && kept === provenAccountId(record) ? kept : undefined
-          }
-        } else {
+          launchedAccountId = await keptSignInAccount(host, params, item)
+        } else if (item.body.failure.kind === 'notSignedIn') {
+          const journal = await host.journalReads(params.sessionId)
           const account = await journal.itemLaunchAccount(params.itemId)
           launchedAccountId = account?.route === 'managed' ? account.accountId : undefined
         }

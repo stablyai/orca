@@ -1,3 +1,4 @@
+import { ACCOUNT_METHODS } from '../../accounts/accounts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -83,7 +84,10 @@ function signedOutTurn(turnId: string, fence: number, keptAccount?: 'signed_out'
         kind: 'status',
         tone: 'error',
         ...agentSessionFailureWords(
-          agentSessionFailureFact('notSignedIn', { account: 'managed', keptAccount }),
+          agentSessionFailureFact(keptAccount ? 'launchPreparationFailed' : 'notSignedIn', {
+            account: 'managed',
+            keptAccount
+          }),
           {
             surface: 'row'
           }
@@ -186,7 +190,54 @@ it('returns the kept sign-in account only to the local window and never substitu
     expect(await read(line, { kind: 'paired-device', deviceId: 'paired' })).not.toHaveProperty(
       'result.launchedAccountId'
     )
+    const targets: unknown[] = []
+    const signIn = async (clientKind: 'runtime' | 'mobile', itemId = line) => {
+      const client = {
+        ...STRUCTURED_CLIENT,
+        clientKind,
+        caller: { kind: 'paired-device', deviceId: 'paired' }
+      }
+      return call(
+        'accounts.hostSignInStart',
+        { provider: 'claude-kept', sessionId: SESSION, itemId },
+        client,
+        {
+          runHostAccountSignIn: async (provider: string, _channel: unknown, id: string) => {
+            targets.push([provider, id])
+            return {}
+          }
+        },
+        ACCOUNT_METHODS
+      )
+    }
+    if (process.platform !== 'win32') {
+      expect(await signIn('runtime')).toMatchObject({ ok: true })
+      expect(await signIn('mobile')).toMatchObject({ ok: true })
+      expect(targets).toEqual([
+        ['claude', 'a'],
+        ['claude', 'a']
+      ])
+    }
+    targets.length = 0
+    const selection = accounts.settings.activeClaudeManagedAccountIdsByRuntime
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+      host: 'a',
+      wsl: {},
+      hostPick: { id: 'a', by: 'person', keep: true }
+    }
+    expect(await read(line, { kind: 'desktop' })).toMatchObject({
+      result: { launchedAccountId: 'a' }
+    })
+    if (process.platform !== 'win32') {
+      expect(await signIn('mobile')).toMatchObject({ ok: true })
+      expect(targets).toEqual([['claude', 'a']])
+    }
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = selection
+    targets.length = 0
+    expect(await signIn('mobile', 'missing')).toMatchObject({ ok: false })
     saved = { ...saved, pendingAccountMove: { accountId: 'b', launchFence: 1 } }
+    expect(await signIn('runtime')).toMatchObject({ ok: false })
+    expect(targets).toEqual([])
     expect(await read(line, { kind: 'desktop' })).not.toHaveProperty('result.launchedAccountId')
   } finally {
     accounts.uninstall()

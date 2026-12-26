@@ -210,6 +210,7 @@ export function MobileNativeChatOverlayContent({
   const noticeView = useMemo(
     () => ({
       hostName,
+      sessionId,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
@@ -233,6 +234,7 @@ export function MobileNativeChatOverlayContent({
     }),
     [
       hostName,
+      sessionId,
       agent,
       continuation,
       onClearSendError,

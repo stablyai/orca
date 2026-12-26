@@ -5,6 +5,8 @@ import type {
 
 export type HostAccountSignInProvider = 'claude' | 'codex'
 
+export type KeptChatSignIn = { provider: 'claude-kept'; sessionId: string; itemId: string }
+
 export type HostAccountSignInPhase =
   | 'starting'
   | 'waiting'

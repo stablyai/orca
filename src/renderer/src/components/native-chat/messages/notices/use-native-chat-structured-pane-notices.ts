@@ -132,7 +132,9 @@ export function useNativeChatStructuredPaneNotices({
     account !== undefined ||
     unavailable?.reason === 'notSignedIn' ||
     details?.reason === 'notSignedIn' ||
-    startFailures.some((fact) => fact.kind === 'notSignedIn') ||
+    startFailures.some(
+      (fact) => fact.kind === 'notSignedIn' || fact.keptAccount === 'signed_out'
+    ) ||
     (latestSubmission?.dispatchState === 'rejected' &&
       readAgentSessionFailureFact(latestSubmission.rejection)?.kind === 'notSignedIn')
   const setup = useNativeChatHostSetup({
