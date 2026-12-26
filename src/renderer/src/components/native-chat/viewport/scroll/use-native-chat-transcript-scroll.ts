@@ -269,10 +269,13 @@ export function useNativeChatTranscriptScroll({
     transcriptKey
   ])
 
-  // If the chat still fits after a turn toggles, no scroll event can return the reader to the end.
+  // Toggling a turn can leave the reader at the end without a scroll event to resume following.
   useLayoutEffect(() => {
     const element = scrollRef.current
-    if (hasMeasurableViewport(element) && element.scrollHeight <= element.clientHeight) {
+    if (
+      hasMeasurableViewport(element) &&
+      isNearBottom(geometryOf(element), NATIVE_CHAT_FOLLOW_REARM_PX)
+    ) {
       followingRef.current = true
     }
   }, [expandedTurnIds, scrollRef])
