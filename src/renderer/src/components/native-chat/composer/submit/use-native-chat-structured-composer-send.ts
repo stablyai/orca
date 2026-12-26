@@ -276,11 +276,9 @@ export function useNativeChatStructuredComposerSend({
             return false
           }
           transferred = true
-          completeNativeChatStructuredUserAction(
-            agent,
-            structuredTransport,
+          const reveal =
             revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
-          )
+          completeNativeChatStructuredUserAction(agent, structuredTransport, reveal, !hostCommand)
           consume()
           return true
         })
