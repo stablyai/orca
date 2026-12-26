@@ -30,7 +30,12 @@ import { antigravityChatBillingSource } from '@/components/provider-accounts/ant
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountUsageGauge } from './AccountUsageGauge'
-import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
+import {
+  AntigravityLiveSignedOut,
+  AntigravityUnreadUsage,
+  antigravityUnreadStatusResolver,
+  isAntigravitySignedOut
+} from './AntigravityUnreadUsage'
 import { formatResetCreditsAvailableLabel, formatResetCreditsDetail } from './CodexResetCredits'
 import { accountRowNotes } from './account-row-note'
 import { getAccountOwnerKey } from './owner-account-rows'
@@ -316,6 +321,7 @@ function AntigravitySwitcherForOwner({
   })
 
   const liveRow = rows.find((row) => row.id === liveRowId)
+  const liveSignedOut = liveRow !== undefined && isAntigravitySignedOut(antigravity)
   const unlistedLabel =
     chatBilling?.name ??
     antigravity.usageMetadata?.account?.email ??
@@ -324,7 +330,11 @@ function AntigravitySwitcherForOwner({
 
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {
     if (row === liveRow) {
-      return <LiveAccountUsage limits={antigravity} />
+      return liveSignedOut ? (
+        <AntigravityLiveSignedOut limits={antigravity} />
+      ) : (
+        <LiveAccountUsage limits={antigravity} />
+      )
     }
     if (row.cachedUsage) {
       return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
@@ -364,6 +374,7 @@ function AntigravitySwitcherForOwner({
         'accounts.antigravity.openSwitcherAria',
         'Open Antigravity details and account switcher'
       )}
+      signedOut={liveSignedOut}
       open={open}
       onOpenChange={handleOpenChange}
     >
