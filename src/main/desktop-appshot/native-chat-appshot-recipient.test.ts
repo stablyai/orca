@@ -16,9 +16,9 @@ function setup() {
 describe('NativeChatAppshotRecipient', () => {
   it('keeps the window of the last used chat when another window was focused later', () => {
     const { recipient } = setup()
-    expect(recipient.current()).toBe(terminal)
+    expect(recipient.startPick()).toBe(terminal)
     recipient.chatUsed(1)
-    expect(recipient.current()).toBe(chat)
+    expect(recipient.startPick()).toBe(chat)
   })
 
   it('has no recipient once that window closed, instead of another window', () => {
@@ -28,10 +28,20 @@ describe('NativeChatAppshotRecipient', () => {
     expect(recipient.current()).toBeNull()
   })
 
+  it('keeps the window a pick started with before any chat was used', () => {
+    const { open, recipient } = setup()
+    recipient.startPick()
+    open.pop()
+    expect(recipient.current()).toBeNull()
+    open.push(terminal)
+    recipient.reloaded(2)
+    expect(recipient.current()).toBeNull()
+  })
+
   it('ignores reports from windows that are not full app windows', () => {
     const { recipient } = setup()
     recipient.chatUsed(99)
-    expect(recipient.current()).toBe(terminal)
+    expect(recipient.startPick()).toBe(terminal)
   })
 
   it('has no recipient after that window reloaded, until a chat is used again', () => {

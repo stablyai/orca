@@ -66,13 +66,16 @@ export function startNativeChatAppshot(
     }
   )
   const watched = new WeakSet<WebContents>()
-  const onChatUsed = ({ sender }: IpcMainEvent): void => {
-    const { id } = sender
-    recipient.chatUsed(id)
-    if (!watched.has(sender)) {
-      watched.add(sender)
-      sender.on('did-navigate', () => recipient.reloaded(id))
+  const watchReload = (contents: WebContents): void => {
+    if (!watched.has(contents)) {
+      const { id } = contents
+      watched.add(contents)
+      contents.on('did-navigate', () => recipient.reloaded(id))
     }
+  }
+  const onChatUsed = ({ sender }: IpcMainEvent): void => {
+    recipient.chatUsed(sender.id)
+    watchReload(sender)
   }
   ipcMain.on(NATIVE_CHAT_COMPOSER_USED_CHANNEL, onChatUsed)
   const controller = new NativeChatAppshotController({
@@ -86,7 +89,13 @@ export function startNativeChatAppshot(
     },
     unregister: (accelerator) => globalShortcut.unregister(accelerator),
     pick: pickWindow,
-    hasRecipient: () => recipient.current() !== null,
+    hasRecipient: () => {
+      const window = recipient.startPick()
+      if (window) {
+        watchReload(window.contents)
+      }
+      return window !== null
+    },
     send: (payload) => {
       const window = recipient.current()
       window?.contents.send(NATIVE_CHAT_APPSHOT_CHANNEL, payload)
