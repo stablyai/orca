@@ -247,10 +247,10 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     }
   )
 
-  it("keeps the Task of a terminal that was already open across main's restartPane", async () => {
+  it.each(['done', 'working'] as const)('keeps the worker assigned while %s', async (state) => {
     const db = new OrchestrationDb(':memory:')
     try {
-      let row = claudeRow('done')
+      let row = claudeRow(state)
       const mutations: Parameters<AgentStatusStoreView['subscribeStatusRowMutations']>[0][] = []
       const { runtime } = await createRuntime(db, {
         launchAgent: 'claude',
@@ -267,14 +267,21 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       })
       const dispatchId = seedReadyWorker(db, { alreadyOpen: true })
       const before = row
-      row = claudeRow('working')
+      row = claudeRow(state === 'working' ? 'done' : 'working')
       mutations.forEach((mutated) => mutated({ before, after: row }))
 
       const sendPrompt = stopForMainRestart(runtime)
       await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
       await replacePaneWithNewProcess(runtime, 'pty-restarted', 'incarnation-restarted')
       reportResumedAgent(runtime)
-      await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+      if (row.state === 'working') {
+        await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+      }
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+        ownership_state: 'external',
+        process_incarnation: 'pty-restarted:incarnation-restarted'
+      })
     } finally {
       db.close()
     }

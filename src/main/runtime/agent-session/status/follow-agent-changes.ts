@@ -42,9 +42,9 @@ export function followAgentChanges(parts: RuntimeParts): void {
     }
   }
   inputs.subscribeAgentProviderSessionChanges?.(saveWorkerSessions)
-  // An agent that was open before its Task reports no conversation change, so its turn saves it.
+  // A terminal assigned mid-turn may finish the brief without starting another turn.
   agentTransitions.subscribe((change) => {
-    if (change.kind === 'moved' && change.to === 'working') {
+    if (change.kind === 'moved' && (change.to === 'working' || change.from === 'working')) {
       saveWorkerSessions([change])
     }
   })
