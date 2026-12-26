@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import { onWatcherChildCapacityAvailable } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
+import { onWatcherChildCapacityAvailable } from '../../../filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry'
 
 import {
   type LocalWatcherCapacityRetry,
@@ -11,7 +11,7 @@ import {
 } from './filesystem-watcher-listener-lifecycle'
 import { isWatcherRemovalInProgressError } from '../../../workspaces/removal/watcher-removal-gate'
 import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
-import { CRASH_FUSE_COOLDOWN_INITIAL_MS } from '../watcher-process/supervision/parcel-watcher-crash-fuse'
+import { CRASH_FUSE_COOLDOWN_INITIAL_MS } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
 import { getLocalWatcherRoot } from './filesystem-watcher-paths'
 import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'

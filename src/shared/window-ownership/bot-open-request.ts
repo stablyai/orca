@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
-import { isNonEmptyString, isPlainObject, parseExactHostId } from './window-claim-codec'
+import { isPlainRecord } from '../validation/plain-record'
+import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 
 export const BOT_OPEN_SETTINGS_PLACES = [
   'agent',
@@ -34,9 +35,11 @@ export type BotOpenTarget =
       readonly draft?: string
       readonly itemId?: string
     }
-  | { readonly kind: 'groupRoom'; readonly roomId: string }
+  /** No room: the one the owning window last showed. */
+  | { readonly kind: 'groupRoom'; readonly roomId?: string }
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
+  | { readonly kind: 'home' }
   | { readonly kind: 'item'; readonly uid: string }
   | { readonly kind: 'itemNumber'; readonly number: number }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
@@ -54,8 +57,6 @@ export type BotOpenFileTarget = {
   readonly confined: boolean
   readonly destination?: 'editor' | 'orca-browser'
 }
-
-export type BotOpenTargetKind = BotOpenTarget['kind']
 
 /** Cross-window request to open a surface of a bot in the window owning its home. */
 export type BotOpenRequest = {
@@ -104,7 +105,7 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
 }
 
 export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   switch (raw.kind) {
@@ -126,11 +127,16 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       }
     }
     case 'groupRoom':
+      if (raw.roomId === undefined) {
+        return { kind: 'groupRoom' }
+      }
       return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
     case 'needsYou':
       return { kind: 'needsYou' }
     case 'newChat':
       return { kind: 'newChat' }
+    case 'home':
+      return { kind: 'home' }
     case 'item':
       return isNonEmptyString(raw.uid) ? { kind: 'item', uid: raw.uid } : null
     case 'itemNumber':
@@ -179,7 +185,7 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
 }
 
 export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)

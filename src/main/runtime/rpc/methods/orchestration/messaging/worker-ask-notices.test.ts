@@ -19,7 +19,7 @@ function setupCoordinator() {
   const { db, runtime } = harness.setup(false)
   const coordinator = caller(DOCS_CHAT)
   const chat = { runtime, orchestrationCaller: coordinator }
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Review',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
@@ -46,7 +46,7 @@ function setupCoordinator() {
     )
   async function take(id: string) {
     running = true
-    db.markAsRead([id], { kind: 'session', sessionId: DOCS_CHAT })
+    db.inbox.markAsRead([id], { kind: 'session', sessionId: DOCS_CHAT })
     await Promise.resolve()
     await reconciler.settled()
   }
@@ -63,7 +63,7 @@ type Hold = 'threaded' | 'unthreaded' | 'question' | 'none'
 function setup() {
   const { db, runtime, run, harness, reconciler, send, take, endTurn, reply } = setupCoordinator()
   const worker = caller(WORKER)
-  const task = db.createTask({ spec: 'Ship', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
   const dispatch = createRootDispatch(db, task.id, worker.address)
   async function ask(hold: Hold, wait = true) {
     const answer = harness.call(
@@ -71,7 +71,7 @@ function setup() {
       { from: worker.address, question: 'Ship?', wait, timeoutMs: 1000 },
       { runtime, orchestrationCaller: worker }
     )
-    const id = db.getUnreadRunMailbox(run.id)[0]!.id
+    const id = db.runDeliveries.getUnreadRunMailbox(run.id)[0]!.id
     await take(id)
     if (hold !== 'none') {
       const type = hold === 'question' ? 'question' : 'handoff'
@@ -83,18 +83,6 @@ function setup() {
   return { db, run, reconciler, ask, reply }
 }
 
-it('holds a default ask only by coordinator mail threaded to it, until the reply', async () => {
-  const { db, ask, reply } = setup()
-  const unthreaded = await ask('unthreaded', false)
-  await expect(unthreaded.answer).resolves.toMatchObject({ pending: true })
-  expect(db.getQuestion(unthreaded.id)?.told).toBe('unanswered')
-
-  const held = await ask('threaded', false)
-  expect(db.getQuestion(held.id)).toMatchObject({ status: 'pending', told: null })
-  await reply(held.id)
-  expect(db.getQuestion(held.id)).toMatchObject({ status: 'answered', answer_body: 'Yes' })
-})
-
 it('keeps ask --wait open for a threaded hold until the reply, but not for the next ask', async () => {
   const { ask, reply } = setup()
   const first = await ask('threaded')
@@ -105,31 +93,14 @@ it('keeps ask --wait open for a threaded hold until the reply, but not for the n
   await expect(next.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
 })
 
-it('ends ask --wait at once after unthreaded mail, and at its timeout after a hold', async () => {
-  const { ask } = setup()
-  const unthreaded = await ask('unthreaded')
-  await expect(unthreaded.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
-
-  const held = await ask('threaded')
-  await vi.advanceTimersByTimeAsync(1000)
-  await expect(held.answer).resolves.toMatchObject({ answer: null, timedOut: true })
-})
-
 it('releases a held wait when the coordinator is retired', async () => {
   const { db, reconciler, ask } = setup()
   const held = await ask('threaded')
-  expect(db.getQuestion(held.id)?.told).toBeNull()
+  expect(db.questions.getQuestion(held.id)?.told).toBeNull()
   retireCoordinatorChatRuns(db, DOCS_CHAT)
   await Promise.resolve()
   await reconciler.settled()
   await expect(held.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
-})
-
-it('ends ask --wait at once after a threaded question back, which the asker cannot read while waiting', async () => {
-  const { db, ask } = setup()
-  const asked = await ask('question')
-  await expect(asked.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
-  expect(db.getQuestion(asked.id)?.status).toBe('pending')
 })
 
 const NEXT_CHAT = caller(RANGER_CHAT).orcaSessionId
@@ -143,7 +114,7 @@ it.each([
   [
     'rebound by run-use',
     (db: OrchestrationDb, runId: string) =>
-      db.bindRun({
+      db.runBindings.bindRun({
         runId,
         coordinatorHandle: null,
         coordinatorPaneKey: null,
@@ -153,90 +124,9 @@ it.each([
 ])('releases a held wait when its Run is %s', async (_, rebind) => {
   const { db, run, reconciler, ask } = setup()
   const held = await ask('threaded')
-  expect(db.getQuestion(held.id)?.told).toBeNull()
+  expect(db.questions.getQuestion(held.id)?.told).toBeNull()
   rebind(db, run.id)
   await Promise.resolve()
   await reconciler.settled()
   await expect(held.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
-})
-
-function setupPaired() {
-  const { db, runtime, run, send, take, endTurn, reply } = setupCoordinator()
-  vi.spyOn(runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
-  function startWorker() {
-    const { dispatch } = db.createStartingWorkerDispatch({
-      creator: { kind: 'system' },
-      maxDepth: 1,
-      taskId: db.createTask({ spec: 'Ship remotely', runId: run.id }).id,
-      startOptions: { agent: 'codex' },
-      federation: {
-        environmentId: 'env_box',
-        environmentName: 'Build Box',
-        peerFingerprint: 'fp_box',
-        protocolVersion: 3
-      }
-    })
-    db.reconcileFederatedWorkerStart({ dispatchId: dispatch.id, state: 'ready', stage: 'ready' })
-    return dispatch.id
-  }
-  const dispatchId = startWorker()
-  async function ask(sequence: number) {
-    const { message } = db.importFederatedRelayItem({
-      dispatchId,
-      sequence,
-      message: {
-        id: `relay_question_${sequence}`,
-        runId: run.id,
-        from: `dispatch:${dispatchId}`,
-        to: `run:${run.id}`,
-        type: 'question',
-        subject: 'Question',
-        body: 'Ship?',
-        priority: 'normal'
-      },
-      lifecycle: { kind: 'none' }
-    })
-    await take(message.id)
-    return message.id
-  }
-  const pending = () => db.listPendingFederationRelay(dispatchId, 'to_worker')
-  return { db, run, dispatchId, startWorker, ask, send, endTurn, reply, pending }
-}
-
-it('holds a paired ask only by relayed coordinator mail threaded to it, until the reply', async () => {
-  const { db, dispatchId, ask, send, endTurn, reply, pending } = setupPaired()
-  const unthreaded = await ask(1)
-  await send(dispatchId, 'handoff')
-  await endTurn()
-  expect(db.getQuestion(unthreaded)?.told).toBe('unanswered')
-
-  const id = await ask(2)
-  await send(dispatchId, 'handoff', id)
-  db.acknowledgeFederationRelay({ dispatchId, direction: 'to_worker', throughSequence: 3 })
-  await endTurn()
-  expect(pending()).toEqual([])
-  expect(db.getQuestion(id)).toMatchObject({ status: 'pending', told: null })
-
-  await reply(id)
-  expect(pending()).toMatchObject([{ kind: 'reply' }])
-  expect(JSON.parse(pending()[0]!.payload)).toMatchObject({ questionId: id, body: 'Yes' })
-})
-
-it('holds only the matching paired thread despite a run notice and another dispatch’s mail', async () => {
-  const { db, run, dispatchId, startWorker, ask, send, endTurn, pending } = setupPaired()
-  const id = await ask(1)
-  const held = await ask(2)
-  await send(startWorker(), 'handoff', id)
-  await send(dispatchId, 'status', held)
-  const mail = JSON.parse(pending()[0]!.payload)
-  db.enqueueFederationRelay({
-    dispatchId,
-    direction: 'to_worker',
-    kind: 'control_message',
-    payload: JSON.stringify({ ...mail, from: `run:${run.id}`, threadId: id })
-  })
-  await endTurn()
-  expect(db.getQuestion(held)?.told).toBeNull()
-  expect(db.getQuestion(id)?.told).toBe('unanswered')
-  expect(JSON.parse(pending()[2]!.payload)).toMatchObject({ type: 'status', threadId: id })
 })

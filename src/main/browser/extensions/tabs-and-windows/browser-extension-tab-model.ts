@@ -1,18 +1,17 @@
 /// <reference types="chrome" />
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import { webContents } from 'electron'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { activateBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-activate'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
+import { syncBrowserExtensionActiveTabs } from '../api-runtime/browser-extension-contexts'
 import {
   BrowserExtensionApiError,
   type BrowserExtensionCaller
 } from '../api-runtime/browser-extension-namespace-registry'
 import { closeBrowserExtensionPopup } from '../actions/browser-extension-popup-host'
 import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { findDiscardedBrowserTabForPage } from './browser-extension-discarded-tabs'
 import { isBrowserExtensionSidePanelGuest } from '../side-panel/browser-extension-side-panel-guests'
 import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
@@ -56,13 +55,18 @@ function liveContents(id: number | null | undefined): Electron.WebContents | nul
 export function recordActiveBrowserPage(browserPageId: string): void {
   const pageChanged = browserPageId !== activeBrowserPageId
   activeBrowserPageId = browserPageId
-  if (pageChanged && isBrowserExtensionSupportEnabled()) {
+  if (!isBrowserExtensionSupportEnabled()) {
+    return
+  }
+  if (pageChanged) {
     // Why: Chrome's action popup belongs to the tab it opened on.
     closeBrowserExtensionPopup()
   }
+  // Push active-tab changes to every session before tabs.onActivated (including cleared/other-profile sessions).
+  syncBrowserExtensionActiveTabs()
   const tabId = getActiveBrowserTabId()
   const windowId = getBrowserExtensionMainWindow()?.id
-  if (!isBrowserExtensionSupportEnabled() || tabId === null || tabId === lastActivatedTabId) {
+  if (tabId === null || tabId === lastActivatedTabId) {
     return
   }
   lastActivatedTabId = tabId
@@ -78,6 +82,29 @@ export function replaceActivatedBrowserTabId(removedTabId: number, addedTabId: n
   if (lastActivatedTabId === removedTabId) {
     lastActivatedTabId = addedTabId
   }
+}
+
+/**
+ * Live tab ids currently `active: true` in `sess`: the main window's live active tab when it
+ * belongs to `sess`, plus every open popout window in `sess` (each popout holds one active tab).
+ * Reads only the live guest map (never discarded saved-session scans).
+ */
+export function getActiveBrowserExtensionTabIds(sess: Electron.Session): number[] {
+  const ids = new Set<number>()
+  if (getBrowserExtensionMainWindow() && activeBrowserPageId) {
+    const mainTabId = browserManager.getGuestWebContentsId(activeBrowserPageId)
+    const mainContents = liveContents(mainTabId)
+    if (mainContents && mainContents.session === sess) {
+      ids.add(mainContents.id)
+    }
+  }
+  for (const popout of listPopoutWindowsInSession(sess)) {
+    if (popout.webContents.isDestroyed()) {
+      continue
+    }
+    ids.add(popout.webContents.id)
+  }
+  return [...ids]
 }
 
 /** The active page's tab: its guest, else (shown but not yet loaded) its discarded tab. */

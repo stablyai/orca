@@ -20,6 +20,7 @@ import {
   type SearchCursor
 } from './markdown-inline-scanners'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
+import { spelledAngleHtml } from './markdown-spelled-angles'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
 
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
@@ -40,8 +41,11 @@ export const SOURCE_BREAK_ATTRIBUTE = 'data-source-break'
 /** Marks a list item whose source held a fence or a block after a blank line, so it saves block by block rather than as one line. */
 export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
 
-/** Marks a nested list item with a blank line above it in the source, so its list stays loose when saved. */
+/** Marks a nested item, or an item's code block or the paragraph after one, below a blank line. */
 export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
+
+/** Ties the lists the reader split from one source list by item kind, so they save as that one list. */
+export const LIST_RUN_ATTRIBUTE = 'data-list-run'
 
 export { UNDERSCORE_DELIMITER_ATTRIBUTE }
 
@@ -70,6 +74,9 @@ export function bareUrlHtml(url: string, tail: string): string {
   return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}>${link}</a>${text}`
 }
 
+// Preserve an existing path's spelling unless the reader would take adjacent text into it.
+export const OPEN_PATH_ATTRIBUTE = 'data-open-path'
+
 function linkTarget(target: string): [string, string] {
   const titled = target.match(/^(\S+)\s+"([^"]*)"$/)
   return titled ? [titled[1]!, ` title="${escapeAttr(titled[2]!)}"`] : [target, '']
@@ -94,7 +101,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     if (text.length > LARGE_INPUT_THRESHOLD) {
       CLEAR_REGEXP_INPUT.test('')
     }
-    return escapeHtml(text)
+    return spelledAngleHtml(text)
   }
 
   let codeSpans: MarkdownCodeSpanScanner | undefined
@@ -118,14 +125,14 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     if (index <= lastIndex) {
       return
     }
-    appendChunk(escapeHtml(text.slice(lastIndex, index)))
+    appendChunk(spelledAngleHtml(text.slice(lastIndex, index)))
     lastWasBreak = false
   }
 
   const emitBracket = (start: number, res: [number, number, boolean], build: () => string) => {
     flushPlainUpTo(start)
     const nextPos = res[1] + 1
-    appendChunk(res[2] ? build() : escapeHtml(text.slice(start, nextPos)))
+    appendChunk(res[2] ? build() : spelledAngleHtml(text.slice(start, nextPos)))
     lastWasBreak = false
     pattern.lastIndex = lastIndex = nextPos
   }
@@ -182,7 +189,11 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       }
       emitBracket(start, link, () => {
         const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
-        return `<a href="${escapeAttr(href)}"${title}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
+        const original =
+          href.includes('(') && !href.includes(')')
+            ? ` ${OPEN_PATH_ATTRIBUTE}="${escapeAttr(href)}"`
+            : ''
+        return `<a href="${escapeAttr(href)}"${title}${original}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)
@@ -231,7 +242,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
               isSpaceAt(text, pattern.lastIndex, false, false)))
         ) {
           const tag = token.length === 2 ? 'strong' : 'em'
-          output += `<${tag}>${escapeHtml(inner)}</${tag}>`
+          output += `<${tag}>${spelledAngleHtml(inner)}</${tag}>`
           lastWasBreak = false
           lastIndex = pattern.lastIndex
           continue

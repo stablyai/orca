@@ -10,7 +10,6 @@ import type {
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { sanitizeWebRuntimeWorkspaceSession } from './web-workspace-session'
-import { readLocalWebUIState } from '../preferences/web-ui-state'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { SESSION_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
@@ -51,12 +50,11 @@ export function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSess
   if (!requireActiveEnvironmentOrNull()) {
     return localSession
   }
-  const ui = readLocalWebUIState()
   // Why: replaying browser-local terminal handles first creates stale remote PTYs; mirror host session-tabs instead.
   return sanitizeWebRuntimeWorkspaceSession({
     ...getDefaultWorkspaceSession(),
-    activeRepoId: ui.lastActiveRepoId,
-    activeWorktreeId: ui.lastActiveWorktreeId,
+    activeRepoId: localSession.activeRepoId,
+    activeWorktreeId: localSession.activeWorktreeId,
     lastVisitedAtByWorktreeId: localSession.lastVisitedAtByWorktreeId
   })
 }
@@ -86,7 +84,9 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
       setPureClientFrozen: undefined,
       onPureClientFrozenChanged: undefined,
       listPureClientFrozen: undefined,
+      listUnsavedServerFiles: undefined,
       savePureClientDesktopOverlay: undefined,
+      forgetRecoveredTexts: undefined,
       // Why a no-op: web closes reach the host through its session-tab and terminal close RPCs.
       closeTerminalSurface: async () => {},
       // localStorage writes synchronously, so there is no deferred web flush.

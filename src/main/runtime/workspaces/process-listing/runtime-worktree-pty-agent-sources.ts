@@ -1,4 +1,4 @@
-import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   pickParsedAgentStatusPayload,
   type ParsedAgentStatusPayload
@@ -28,7 +28,7 @@ export type ConnectedPtyEvidence = {
 }
 
 /** Join only the host-owned summary of this exact chat, never a remote pane with a similar id. */
-function publishedStructuredChildren(
+function publishedStructuredSummary(
   entry: AgentStatusIpcPayload,
   read: ((sessionId: string) => AgentSessionStatusSummary | undefined) | undefined
 ) {
@@ -41,12 +41,13 @@ function publishedStructuredChildren(
     return undefined
   }
   const summary = read(sessionId)
-  return summary?.workspaceId === entry.worktreeId ? (summary?.children ?? []) : undefined
+  return summary?.workspaceId === entry.worktreeId ? summary : undefined
 }
 
 /** Admit hook-server rows using their execution-host evidence. */
 export function collectRuntimeWorktreePtyAgentSources(args: {
   hookSnapshots: readonly AgentStatusIpcPayload[]
+  savedSleepPaneKeys?: ReadonlySet<string>
   readStructuredSummary?: (sessionId: string) => AgentSessionStatusSummary | undefined
   mirroredWorktreeIdByTabId: ReadonlyMap<string, string>
   connectedPtyEvidence: ConnectedPtyEvidence
@@ -86,7 +87,8 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       continue
     }
     const hookPayload = pickParsedAgentStatusPayload(entry)
-    const children = publishedStructuredChildren(entry, args.readStructuredSummary)
+    const published = publishedStructuredSummary(entry, args.readStructuredSummary)
+    const children = published ? (published.children ?? []) : undefined
     const chatSessionId =
       entry.structuredHost && entry.connectionId === null && entry.tabId
         ? structuredAgentSessionIdFromTabId(entry.tabId)
@@ -120,9 +122,15 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         ? { attentionTurnAt: agentAttentionTurnAt(entry) }
         : {}),
       ...(entry.restoredUnconfirmed === true ? { restoredUnconfirmed: true as const } : {}),
+      ...(entry.paneSleep || args.savedSleepPaneKeys?.has(entry.paneKey)
+        ? { isSleeping: true as const }
+        : {}),
       // A replay advances delivery order, not the age of the evidence shown by worktree.ps.
       updatedAt: entry.evidenceObservedAt ?? entry.receivedAt,
       ...(children !== undefined ? { children } : {}),
+      ...(published?.botLatestRequest !== undefined
+        ? { botLatestRequest: published.botLatestRequest }
+        : {}),
       ...(entry.subagents !== undefined ? { subagents: entry.subagents } : {}),
       ...(entry.structuredHost ? { structuredHost: entry.structuredHost } : {}),
       ...(entry.programStatus ? { programStatus: entry.programStatus } : {})

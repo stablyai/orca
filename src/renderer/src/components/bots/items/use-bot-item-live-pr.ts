@@ -10,7 +10,7 @@ import type { AppState } from '@/store/types'
 import type {
   BotItemGitHubRow,
   BotItemLinkRow
-} from '../../../../../shared/bots/bot-item-link-rows'
+} from '../../../../../shared/bots/items/bot-item-link-rows'
 import { appStoreActions } from '@/store/actions'
 
 type PrRead = {

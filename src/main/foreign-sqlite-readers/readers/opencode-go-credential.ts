@@ -1,10 +1,10 @@
 import { readOpenCodeDatabase } from '../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
 import { tableExists } from '../../opencode-usage/schema-helpers'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   parseOpenCodeGoStoredCredential,
   type OpenCodeGoStoredCredential
 } from '../opencode-go-credential-result'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const GO_INTEGRATION_ID = 'opencode-go'
 const CONSOLE_INTEGRATION_ID = 'opencode'
@@ -19,12 +19,12 @@ function trimmed(value: unknown): string | null {
 
 // Parse failures stay here: V8 JSON errors quote the input, and the reader lane logs worker errors.
 function credentialValue(row: unknown): Record<string, unknown> | null {
-  if (!isRecord(row) || typeof row.value !== 'string') {
+  if (!isPlainRecord(row) || typeof row.value !== 'string') {
     return null
   }
   try {
     const value: unknown = JSON.parse(row.value)
-    return isRecord(value) ? value : null
+    return isPlainRecord(value) ? value : null
   } catch {
     return null
   }
@@ -58,7 +58,7 @@ function consoleCredential(value: Record<string, unknown>): OpenCodeGoStoredCred
     return null
   }
   const token = value.type === 'oauth' ? value.access : value.type === 'key' ? value.key : null
-  const metadata = isRecord(value.metadata) ? value.metadata : {}
+  const metadata = isPlainRecord(value.metadata) ? value.metadata : {}
   if (!isOpenCodeConsoleServer(metadata.server)) {
     return null
   }

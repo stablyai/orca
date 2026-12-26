@@ -5,6 +5,7 @@ import { isRenewableTerminalFileGrantRefusal } from '../../shared/file-access/te
 import type { RuntimeFileReadChunkResult } from '../../shared/file-content/runtime-file-read'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { isRecord } from '#shared/validation/record'
 
 const STAT_TIMEOUT_MS = 15_000
 // Why: previews share a two-call lane; a stalled chunk must free it well before a download's minute.
@@ -25,10 +26,6 @@ export type RemotePreviewFileSnapshot = { size: number; mtime: number; ctime?: n
 
 /** Whether a read may wake an idle host; untagged reads keep the routing's default. */
 export type RemotePreviewCallIntent = { wake?: true; background?: true }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 async function callRemote(
   address: RemoteFilePreviewAddress,
@@ -170,24 +167,38 @@ export async function readRemotePreviewRange(
   intent?: RemotePreviewCallIntent
 ): Promise<Uint8Array> {
   const end = Math.min(offset + length, size)
-  const range = new Uint8Array(Math.max(0, end - offset))
+  let range =
+    Number.isSafeInteger(offset) &&
+    offset >= 0 &&
+    Number.isSafeInteger(length) &&
+    Number.isSafeInteger(size) &&
+    end > offset &&
+    end - offset <= MAX_FILE_RANGE_READ_BYTES
+      ? null
+      : new Uint8Array(Math.max(0, end - offset))
   let read = 0
   while (offset + read < end) {
     beforeChunk?.()
-    const chunk = await readRemotePreviewChunk(
+    let chunk: Uint8Array | undefined = await readRemotePreviewChunk(
       address,
       offset + read,
       Math.min(MAX_FILE_RANGE_READ_BYTES, end - offset - read),
       signal,
       intent
     )
+    if (!range && chunk.byteLength === end - offset) {
+      return chunk
+    }
+    range ??= new Uint8Array(end - offset)
     if (chunk.byteLength === 0) {
       break
     }
     range.set(chunk, read)
     read += chunk.byteLength
+    // Drop the previous reply before awaiting a potentially stalled read.
+    chunk = undefined
   }
-  return range.subarray(0, read)
+  return range?.subarray(0, read) ?? new Uint8Array()
 }
 
 /** A fresh grant for a previewed host file, as the editor renews one; refused when the host binds the path elsewhere. */

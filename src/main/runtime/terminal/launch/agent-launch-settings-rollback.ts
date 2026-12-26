@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchSettingsSource } from '../../../../shared/agent-launch/choices/agent-launch-settings'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 
 export function agentLaunchSettingsRollbackUpdates(
   before: AgentLaunchSettingsSource,
@@ -65,7 +66,9 @@ export function agentLaunchSettingsRollbackUpdates(
       continue
     }
     for (const field of touched) {
-      const restored = { ...(rollback[field] ?? current[field]) }
+      const restored: Partial<Record<TuiAgent, unknown>> = {
+        ...(rollback[field] ?? current[field])
+      }
       if (before[field] && Object.hasOwn(before[field], agent)) {
         Object.assign(restored, { [agent]: before[field]?.[agent] })
       } else {

@@ -3,14 +3,22 @@ import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runti
 import type { RuntimeClient } from '../../runtime/client'
 import { isRequestUnsent } from '../../runtime/connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
+import {
+  isLocalEnvironmentSelector,
+  LOCAL_ENVIRONMENT
+} from '../../hosts/local-environment-selector'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
-import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
+import {
+  forwardedWorkerStartServer,
+  resolveOrchestrationCliExecutable
+} from '../recovery/orchestration-recovery-command'
 import type { WorkerStartAgentReceipt } from './worker-start-agent-view'
 
 const RECEIPT_READ_TIMEOUT_MS = 5_000
 
 export async function reconcileWorkerStartTimeout(
   client: Pick<RuntimeClient, 'call' | 'environmentSelector' | 'isRemote'>,
+  flags: ReadonlyMap<string, string | boolean>,
   error: unknown
 ): Promise<RuntimeRpcSuccess<WorkerStartAgentReceipt> | undefined> {
   if (
@@ -31,33 +39,50 @@ export async function reconcileWorkerStartTimeout(
     return undefined
   }
   const request = data.orchestrationRequestId
-  const on = 'server' in data && typeof data.server === 'string' ? data.server : undefined
-  const response = await client
-    .call<OrchestrationMutationRequestShowResult>(
-      'orchestration.requestShow',
-      { request, ...(on ? { on } : {}) },
-      { timeoutMs: RECEIPT_READ_TIMEOUT_MS }
-    )
-    .catch(() => undefined)
+  const showRequest = (server: string | undefined) =>
+    client
+      .call<OrchestrationMutationRequestShowResult>(
+        'orchestration.requestShow',
+        { request, ...(server ? { on: server } : {}) },
+        { timeoutMs: RECEIPT_READ_TIMEOUT_MS }
+      )
+      .catch(() => undefined)
+  let on = 'server' in data && typeof data.server === 'string' ? data.server : undefined
+  let response = await showRequest(on)
+  const forwardedTo =
+    !on && response?.result.state === 'absent' ? forwardedWorkerStartServer(flags) : undefined
+  if (forwardedTo) {
+    on = forwardedTo
+    response = await showRequest(on)
+  }
   const record = response?.result
   if (!response || record?.requestId !== request || record.method !== 'orchestration.workerStart') {
     return undefined
   }
   const receipt = record.receipt
-  if (record.state === 'completed' && isWorkerStartReceipt(receipt)) {
+  // This Orca has not recorded a start only the server reports, so it cannot be kept open or listed here yet.
+  if (record.state === 'completed' && !on && isWorkerStartReceipt(receipt)) {
     return { ...response, result: receipt }
   }
   const dispatchId = record.state === 'pending' ? acceptedDispatchId(receipt) : undefined
   if (!dispatchId) {
     return undefined
   }
+  // An --on start ran on the caller's Orca; an ambient ORCA_ENVIRONMENT must not reroute its query.
+  const target = flags.has('on')
+    ? ['--environment', 'local']
+    : client.environmentSelector
+      ? ['--environment', client.environmentSelector]
+      : !on && isLocalEnvironmentSelector(flags.get('environment'))
+        ? ['--environment', LOCAL_ENVIRONMENT]
+        : []
   const queryCommand = [
     resolveOrchestrationCliExecutable(),
     'orchestration',
     ...(on
       ? ['request-show', '--request', request, '--on', on]
       : ['worker-show', '--dispatch', dispatchId]),
-    ...(client.environmentSelector ? ['--environment', client.environmentSelector] : []),
+    ...target,
     '--json'
   ]
   const connection = client.isRemote && !client.environmentSelector ? ' using the same pairing' : ''

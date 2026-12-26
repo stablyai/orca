@@ -1,3 +1,4 @@
+import type { GitHubPreviewRefused } from '../../../shared/github/work-items/work-item-preview-refusal'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import type {
   GetProjectViewTableResult,
@@ -68,6 +69,8 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     type?: 'issue' | 'pr'
+    /** A submit, pasted link or Refresh may start a stopped WSL distro. */
+    wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemByOwnerRepo: (args: {
     repoPath: string
@@ -78,7 +81,11 @@ export type GithubWorkItemApi = {
     host?: string
     number: number
     type: 'issue' | 'pr'
-  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
+    preview?: boolean
+    speculative?: boolean
+    omitMergeSettings?: boolean
+    wakeWslDistro?: boolean
+  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | GitHubPreviewRefused | null>
   workItemDetails: (
     args: GitHubRepoSelectorArgs & {
       expectedGhAccount?: GhAccountBinding | null
@@ -86,6 +93,8 @@ export type GithubWorkItemApi = {
       type?: 'issue' | 'pr'
       ownerRepo?: GitHubOwnerRepo
       canonical?: boolean
+      /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro. */
+      wakeWslDistro?: boolean
     }
   ) => Promise<GitHubWorkItemDetails | null>
   notifyWorkItemMutated: (args: {
@@ -142,6 +151,8 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
     includeColors?: boolean
+    /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro. */
+    wakeWslDistro?: boolean
   }) => Promise<GitHubLabelListItem[]>
   listAssignableUsers: (args: {
     expectedGhAccount?: GhAccountBinding | null
@@ -149,6 +160,7 @@ export type GithubWorkItemApi = {
     repoId?: string
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
+    wakeWslDistro?: boolean
   }) => Promise<GitHubAssignableUser[]>
   /** Invalidate work-item caches across windows after local mutations. */
   onWorkItemMutated: (

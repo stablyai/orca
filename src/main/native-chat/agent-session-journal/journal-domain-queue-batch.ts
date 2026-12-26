@@ -1,37 +1,37 @@
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
 import type Database from '../../sqlite/sync-database'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard as showsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
-import { combinedQueueBody, refuseBatch } from './journal-domain-queue-batch-body'
-import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
+import { combinedQueueBody, refuseBatch } from './queued-messages/journal-domain-queue-batch-body'
+import { journalDomainHeldMessageIds } from './queued-messages/journal-domain-edit-leases'
 import type { JournalAutomaticSelection } from './journal-automatic-submission'
-import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
+import { journalDomainInputEligibility } from './input-order/journal-domain-input-eligibility'
 import {
   readJournalDomainLiveQueueRows,
   readJournalDomainQueuePauses
-} from './journal-domain-queue-reads'
-import { JournalSqlScope } from './journal-sql-scope'
+} from './queued-messages/journal-domain-queue-reads'
+import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { activeUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import {
   insertJournalDomainQueueRow,
   journalDomainAdmittedPersonal as isPersonalCard,
   replaceJournalDomainQueueRow
 } from './journal-domain-queue-rows'
-import { appendJournalSqlEvent } from './journal-sql-event-tail'
-import type { JournalDomainSubmissionTarget } from './journal-domain-submission-records'
+import { appendJournalSqlEvent } from './maintenance/journal-sql-event-tail'
+import type { JournalDomainSubmissionTarget } from './submissions/journal-domain-submission-records'
 import type { JournalSubmissionInput } from './journal-store-contracts'
-import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
-import type { JournalWriterHostFacts } from './journal-writer-host-facts'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import type { JournalWriterOperation, JournalWriterTarget } from './writing/journal-writer-command'
+import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
+import { writeJournalDomainQueueReopenMark } from './queued-messages/journal-domain-queue-reopen-mark'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
-import {
-  queueBatchRevision,
-  queuePauseHolding,
-  visibleResumableQueuePause
-} from './queued-messages/queued-message-pause'
+import { pausesAtUsageLimit, queuePauseHolding } from './queued-messages/queued-message-pause'
+import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
+import { queueBatchRevision } from './queued-messages/queue-batch-revision'
 import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal
@@ -113,7 +113,13 @@ export function admitJournalQueueBatch(
   }
   const live = readJournalDomainLiveQueueRows(db, target)
   const liveCards = live.map(({ card, revision }) => ({ ...card, rowRevision: revision }))
-  const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
+  const pauses = readJournalDomainQueuePauses(
+    db,
+    target,
+    facts.reopenFloor ?? null,
+    live,
+    facts.releasedMailTurn
+  )
   if (batch.revision !== queueBatchRevision(target.epoch, liveCards, pauses)) {
     refuseBatch('changed')
   }
@@ -125,8 +131,18 @@ export function admitJournalQueueBatch(
     refuseBatch('working')
   }
 
-  // Match the cards covered by the published pause.
-  const paused = visibleResumableQueuePause(pauses, liveCards) !== null
+  // The published pause leaves out a standing limit's own; read only for a card it alone would show.
+  let paused: boolean | undefined
+  const queuePaused = (): boolean => {
+    if (paused === undefined) {
+      const limited =
+        pausesAtUsageLimit(pauses) &&
+        activeUsageLimitCut(work.record, readJournalSqlUsageLimitCut(work.context)) !== null
+      const shown = limited ? pauses.filter((pause) => !pause.usageLimit) : pauses
+      paused = visibleResumableQueuePause(shown, liveCards) !== null
+    }
+    return paused
+  }
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
     const message = {
@@ -139,8 +155,9 @@ export function admitJournalQueueBatch(
     // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
     // keep that member in the compatibility check so the entire request is refused.
     return (
-      showsCard(message, paused && (isPersonalCard(card) || !!queuePauseHolding(pauses, card))) &&
-      (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
+      (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId)) &&
+      (showsCard(message, false) ||
+        ((isPersonalCard(card) || !!queuePauseHolding(pauses, card)) && queuePaused()))
     )
   })
   if (
