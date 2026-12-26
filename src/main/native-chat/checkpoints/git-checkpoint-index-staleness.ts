@@ -115,6 +115,7 @@ export async function isCaptureIndexUnchanged(input: {
   prefix: string
   head: string
   tree: string
+  onDiffersFromHead?: () => void
 }): Promise<boolean> {
   try {
     const meta = parseCaptureIndexMeta(
@@ -155,6 +156,14 @@ export async function isCaptureIndexUnchanged(input: {
         maxBuffer: LIST_MAX_BUFFER
       }
     )
+    // A file as last captured, but not as in HEAD. Only the clean-tree check updates a changed submodule.
+    if (
+      lfsFilters.length === 0 &&
+      /(?:^|\0)1 M\. N/.test(status.stdout) &&
+      !/(?:^|\0)1 .. S/.test(status.stdout)
+    ) {
+      input.onDiffersFromHead?.()
+    }
     let head: string | undefined
     const added: string[] = []
     const worktreeDirty: string[] = []
