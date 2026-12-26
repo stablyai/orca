@@ -21,10 +21,21 @@ const SEPARATOR = '\u0000'
 export function useRemovedTwinEntityIds(
   targets: readonly WorktreePurgeTarget[]
 ): RemovedTwinEntityIds {
-  // As one string, so writes that move no tab between hosts render nothing.
-  // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- The removal's own rule reads the whole state; closed dialogs pass no targets.
-  const json = useAppStore((s) => JSON.stringify(removedTwinEntityIds(s, targets)))
-  return useMemo(() => JSON.parse(json), [json])
+  // Only these workspaces' tabs: the attribution itself reads far more than a dialog may watch.
+  const tabs = useAppStoreFields(
+    ['tabsByWorktree', 'unifiedTabsByWorktree', 'ptyIdsByTabId'],
+    (s) =>
+      JSON.stringify(
+        targets.map(({ id }) => [
+          s.tabsByWorktree[id]?.map((tab) => [tab.id, s.ptyIdsByTabId[tab.id]]),
+          s.unifiedTabsByWorktree[id]?.map((tab) => tab.entityId)
+        ])
+      )
+  )
+  return useMemo(
+    () => (tabs ? removedTwinEntityIds(useAppStore.getState(), targets) : {}),
+    [tabs, targets]
+  )
 }
 
 /** What a removal dialog says goes besides unsaved open files; no lines when there is none. */
