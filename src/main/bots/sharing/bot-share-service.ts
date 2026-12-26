@@ -28,12 +28,17 @@ import {
   type BotShareReview
 } from '../../../shared/bots/sharing/bot-share-received'
 import {
+  botShareFailureLogDetail,
+  classifyBotSharePublishFailure,
   classifyBotShareReviewFailure,
+  type BotShareFetchStep,
+  type BotSharePublishStep
+} from './bot-share-failure'
+import { publishBotShareCandidate } from './bot-share-publish'
+import {
   fetchSharedBot,
-  reviewFailureLogDetail,
   unpackFetchedSharedBot,
   type BotShareDownloadPolicy,
-  type BotShareFetchStep,
   type FetchedSharedBot
 } from './bot-share-receive'
 import { reviewOf, type BotRecipientContent } from './bot-share-recipient'
@@ -132,7 +137,7 @@ export class BotShareService {
       const recipient = await unpackFetchedSharedBot(shareId, fetched)
       return reviewOf(recipient, this.reviews.put(recipient))
     } catch (error) {
-      console.warn(`[bot-share] review failed (${reviewFailureLogDetail(step, error)})`)
+      console.warn(`[bot-share] review failed (${botShareFailureLogDetail(step, error)})`)
       throw classifyBotShareReviewFailure(error)
     }
   }
@@ -229,61 +234,76 @@ export class BotShareService {
 
   /** Publishes the reviewed candidate with the note on screen and points the bot's one link at it,
    *  making the link if the bot has none live. */
-  async publish(
+  publish(
     bot: Bot,
     reviewedId: string,
     note: string
   ): Promise<SkillCloudOperation<BotSharePublished>> {
-    const candidate = await this.noted(bot, reviewedId, note)
-    const { candidateId } = candidate.summary
-    const version = await this.publishCandidate(bot, candidate)
-    if (version.status !== 'ok') {
-      return version
-    }
-    const share = await this.deps.client.canonicalShare(
-      version.value.packageId,
-      version.value.versionId,
-      `${candidateId}_share`
+    return this.runPublishFlow('publish', bot, reviewedId, note, (version, candidateId) =>
+      this.deps.client.canonicalShare(version.packageId, version.versionId, `${candidateId}_share`)
     )
-    if (share.status !== 'ok') {
-      return share
-    }
-    await this.remember(bot, candidate)
-    await this.deps.candidates.release(reviewedId)
-    return { status: 'ok', value: { share: share.value, version: version.value } }
   }
 
   /** *Update link*: moves the link the owner sees from the version it showed them. A stopped or
    *  moved link is an error, never a new link. */
-  async update(
+  update(
     bot: Bot,
     reviewedId: string,
     note: string,
     link: { shareId: string; expectedVersionId: string }
   ): Promise<SkillCloudOperation<BotSharePublished>> {
-    const candidate = await this.noted(bot, reviewedId, note)
-    const { candidateId } = candidate.summary
-    const version = await this.publishCandidate(bot, candidate)
-    if (version.status !== 'ok') {
-      return version
+    return this.runPublishFlow('update', bot, reviewedId, note, async (version, candidateId) => {
+      const share = await this.deps.client.repointShare(
+        link.shareId,
+        { pinnedVersionId: version.versionId, expectedVersionId: link.expectedVersionId },
+        `${candidateId}_update`
+      )
+      if (share.status !== 'ok') {
+        return share
+      }
+      if (share.value === null) {
+        throw new Error(BOT_SHARE_ERRORS.stopped)
+      }
+      if ('moved' in share.value) {
+        throw new Error(BOT_SHARE_ERRORS.moved)
+      }
+      return { status: 'ok', value: share.value }
+    })
+  }
+
+  private async runPublishFlow(
+    kind: 'publish' | 'update',
+    bot: Bot,
+    reviewedId: string,
+    note: string,
+    commit: (
+      version: BotCloudVersion,
+      candidateId: string
+    ) => Promise<SkillCloudOperation<BotCloudShare>>
+  ): Promise<SkillCloudOperation<BotSharePublished>> {
+    let step: BotSharePublishStep = 'note'
+    const onStep = (next: BotSharePublishStep): void => {
+      step = next
     }
-    const share = await this.deps.client.repointShare(
-      link.shareId,
-      { pinnedVersionId: version.value.versionId, expectedVersionId: link.expectedVersionId },
-      `${candidateId}_update`
-    )
-    if (share.status !== 'ok') {
-      return share
+    try {
+      const candidate = await this.noted(bot, reviewedId, note)
+      const version = await publishBotShareCandidate(this.deps.client, bot, candidate, onStep)
+      if (version.status !== 'ok') {
+        return version
+      }
+      step = kind === 'publish' ? 'share' : 'update'
+      const share = await commit(version.value, candidate.summary.candidateId)
+      if (share.status !== 'ok') {
+        return share
+      }
+      await this.remember(bot, candidate)
+      step = 'release'
+      await this.deps.candidates.release(reviewedId)
+      return { status: 'ok', value: { share: share.value, version: version.value } }
+    } catch (error) {
+      console.warn(`[bot-share] ${kind} failed (${botShareFailureLogDetail(step, error)})`)
+      throw classifyBotSharePublishFailure(error)
     }
-    if (share.value === null) {
-      throw new Error(BOT_SHARE_ERRORS.stopped)
-    }
-    if ('moved' in share.value) {
-      throw new Error(BOT_SHARE_ERRORS.moved)
-    }
-    await this.remember(bot, candidate)
-    await this.deps.candidates.release(reviewedId)
-    return { status: 'ok', value: { share: share.value, version: version.value } }
   }
 
   /** Stops the link; false when it was already stopped. When the live listing shows the link is
@@ -318,34 +338,5 @@ export class BotShareService {
       throw new Error(BOT_SHARE_ERRORS.expired)
     }
     return candidate
-  }
-
-  private async publishCandidate(
-    bot: Bot,
-    candidate: NotedCandidate
-  ): Promise<SkillCloudOperation<BotCloudVersion>> {
-    const secrets = candidate.content.flags.filter((flag) => flag.kind === 'secret')
-    if (secrets.length > 0) {
-      const inNote = secrets.every((flag) => flag.where === 'bot.json#setupNote')
-      throw new Error(inNote ? BOT_SHARE_ERRORS.noteSecret : BOT_SHARE_ERRORS.blocked)
-    }
-    const found = await this.deps.client.findPackageId(botPackageName(bot.id))
-    if (found.status !== 'ok') {
-      return found
-    }
-    // The package id is in the archive: a package made since this preview means building it again.
-    if (found.value !== null && found.value !== candidate.summary.packageId) {
-      throw new Error(BOT_SHARE_ERRORS.prepareAgain)
-    }
-    const version = await this.deps.client.publishVersion({
-      packageId: candidate.summary.packageId,
-      archivePath: candidate.archivePath,
-      archiveSha256: candidate.summary.archiveSha256,
-      compressedBytes: candidate.summary.compressedBytes
-    })
-    if (version.status === 'ok' && version.value.packageDigest !== candidate.summary.botDigest) {
-      throw new Error('bot-cloud-published-version-mismatch')
-    }
-    return version
   }
 }

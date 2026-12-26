@@ -10,12 +10,11 @@ import { resolveArtifactCloudApiUrl } from '../../artifacts/artifact-cloud-confi
 import { runSkillCloudOperation } from '../../skills/cloud/skill-cloud-auth'
 import { uploadSkillPackageToSignedPolicy } from '../../skills/cloud/skill-cloud-direct-upload'
 import { skillCloudRequest } from '../../skills/cloud/skill-cloud-request'
-import {
-  SKILL_CLOUD_UNCODED_ERROR,
-  SkillCloudRequestError
-} from '../../skills/cloud/skill-cloud-request-error'
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
+import { SkillCloudRequestError } from '../../skills/cloud/skill-cloud-request-error'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { botShareCloudRefusal, type BotShareUploadStep } from './bot-share-failure'
+
+export { botShareCloudRefusal }
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const Id = lazyZodSchema(() => z.string().regex(ID_PATTERN))
@@ -77,31 +76,6 @@ function id(value: string): string {
 const isStatus = (error: unknown, status: number): boolean =>
   error instanceof SkillCloudRequestError && error.statusCode === status
 
-const SIZE_REFUSALS = new Set([
-  'skill_package_compressed_size_limit',
-  'skill_package_expanded_size_limit',
-  'skill_package_total_size_limit',
-  'skill_package_storage_quota_exceeded'
-])
-
-/** The refusals the owner can act on, as share codes; anything else stays as the cloud sent it. */
-export function botShareCloudRefusal(error: unknown): unknown {
-  if (!(error instanceof SkillCloudRequestError)) {
-    return error
-  }
-  // Every bot route names its 404s, so an unnamed one is a cloud without bot routes registered.
-  if (
-    error.code === 'skill_package_bot_sharing_disabled' ||
-    (error.statusCode === 404 && error.code === SKILL_CLOUD_UNCODED_ERROR)
-  ) {
-    return new Error(BOT_SHARE_ERRORS.unavailable)
-  }
-  if (error.code === 'skill_package_bot_avatar_invalid') {
-    return new Error(BOT_SHARE_ERRORS.avatarRefused)
-  }
-  return SIZE_REFUSALS.has(error.code) ? new Error(BOT_SHARE_ERRORS.tooLarge) : error
-}
-
 export class BotShareClient {
   constructor(
     private readonly options: { auth: BotCloudAuth; apiUrl?: string; fetcher?: typeof fetch }
@@ -148,8 +122,10 @@ export class BotShareClient {
     archiveSha256: string
     compressedBytes: number
     signal?: AbortSignal
+    onStep?: (step: BotShareUploadStep) => void
   }): Promise<SkillCloudOperation<BotCloudVersion>> {
     return this.options.auth(async (token, apiUrl) => {
+      input.onStep?.('upload-init')
       let upload: {
         upload: {
           id: string
@@ -187,6 +163,7 @@ export class BotShareClient {
         }
         throw error
       }
+      input.onStep?.('upload')
       await uploadSkillPackageToSignedPolicy({
         policy: upload.upload.policy,
         archivePath: input.archivePath,
@@ -194,6 +171,7 @@ export class BotShareClient {
         signal: input.signal,
         fetcher: this.options.fetcher
       })
+      input.onStep?.('finalize')
       const finalized = await this.request<{ version: unknown }>({
         apiUrl,
         authToken: token,
