@@ -214,7 +214,7 @@ describe('MCP tools/list message helpers', () => {
     retireSampledRpcIds(
       [
         '[{"jsonrpc":"2.0","id":0,"result":{}},{"jsonrpc":"2.0","result":{"text":"}","id":2,"body":"ab',
-        'cd","id":"3","text":"{"},"id":"li\\u0073t"}]'
+        'cd","id":"3","label":"{"},"\\u0069d":"li\\u0073t"}]'
       ],
       pending
     )
@@ -224,7 +224,10 @@ describe('MCP tools/list message helpers', () => {
   it('keeps a request pending when the server uses the same ID before a large params value', () => {
     const pending = new Set([2])
     retireSampledRpcIds(
-      ['{"jsonrpc":"2.0","id":2,"params":{"message":"ab', 'cd"},"method":"elicitation/create"}'],
+      [
+        '{"jsonrpc":"2.0","id":2,"params":{"message":"ab',
+        'cd"},"m\\u0065thod":"elicitation/create"}'
+      ],
       pending
     )
     expect([...pending]).toEqual([2])

@@ -1,6 +1,7 @@
 // Host-wide 16 MiB byte budget and clearable bounded I/O helpers for BotToolRelay `tools/list`.
 import { once } from 'node:events'
 import type { ServerResponse } from 'node:http'
+import { OversizedMcpFrameSample } from '#shared/mcp-servers/node-mcp-frame-sample'
 
 export const MAX_NORMALIZED_BODY_BYTES = 2 * 1024 * 1024
 export const MAX_HOST_NORMALIZE_BYTES = 16 * 1024 * 1024
@@ -152,6 +153,60 @@ export async function writeChunk(
   await (bounded
     ? withIoDeadline(signal, (stepSignal) => once(res, 'drain', { signal: stepSignal }))
     : once(res, 'drain', { signal }))
+}
+
+function sampledSseData(text: string): string {
+  return text
+    .replace(/^\uFEFF/, '')
+    .split(/\r\n|\r|\n/)
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(5))
+    .join('\n')
+}
+
+export class OversizedSseSample extends OversizedMcpFrameSample {
+  // Save the line's "data:" prefix plus room for a UTF-8 BOM as it leaves the tail.
+  private readonly field = Buffer.alloc(8)
+  private used = 0
+
+  constructor(chunks: readonly Buffer[], bytes: number) {
+    super(chunks)
+    let beforeTail = bytes - this.tail.length
+    for (const chunk of chunks) {
+      if (beforeTail <= 0) {
+        break
+      }
+      this.advance(chunk.subarray(0, beforeTail))
+      beforeTail -= chunk.length
+    }
+  }
+
+  private advance(bytes: Buffer): void {
+    const start = Math.max(bytes.lastIndexOf(10), bytes.lastIndexOf(13)) + 1
+    if (start > 0) {
+      this.used = 0
+    }
+    this.used += bytes.copy(this.field, this.used, start)
+  }
+
+  override append(chunk: Buffer): void {
+    this.advance(this.tail.subarray(0, chunk.length))
+    if (chunk.length > this.tail.length) {
+      this.advance(chunk.subarray(0, -this.tail.length))
+    }
+    super.append(chunk)
+  }
+
+  data(): [string, string] {
+    const prefix = this.field
+      .toString('utf8', 0, this.used)
+      .replace(/^\uFEFF/, '')
+      .slice(0, 5)
+    return [
+      sampledSseData(this.head.toString('utf8')),
+      sampledSseData(prefix + this.tail.toString('utf8'))
+    ]
+  }
 }
 
 export type SseScanState = {

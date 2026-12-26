@@ -5,8 +5,9 @@ import {
   normalizeMcpToolsListResultAsync
 } from './mcp-antigravity-schema'
 
-// Keep escapes and complete ID fields atomic so the same tokens work in either direction.
-const SAMPLE_TOKEN_RE = /\\.|"id"\s*:\s*("(?:\\.|[^"\\])*"|-?\d+)(?=\s*[,}])|"method"\s*:|[{}"]/g
+// Keep escapes, field names and complete scalar IDs atomic in either direction.
+const SAMPLE_TOKEN_RE =
+  /\\.|("(?:\\.|[^"\\])*")\s*:\s*(?:("(?:\\.|[^"\\])*"|-?\d+)(?=\s*[,}]))?|[{}"]/g
 
 function matchesResponseEntry(
   entry: unknown,
@@ -127,7 +128,7 @@ function scanSample(text: string, fromEnd: boolean, pendingIds: Set<string | num
   let quoted = false
   let id: string | number | undefined
   let request = false
-  for (const [token, rawId] of tokens) {
+  for (const [token, rawKey, rawValue] of tokens) {
     if (token === '"') {
       quoted = !quoted
       continue
@@ -146,13 +147,16 @@ function scanSample(text: string, fromEnd: boolean, pendingIds: Set<string | num
         id = undefined
         request = false
       }
-    } else if (depth === 1 && token.startsWith('"method"')) {
-      request = true
-    } else if (depth === 1 && rawId !== undefined) {
+    } else if (depth === 1 && rawKey !== undefined) {
       try {
-        id = JSON.parse(rawId)
+        const key: unknown = JSON.parse(rawKey)
+        if (key === 'method') {
+          request = true
+        } else if (key === 'id' && rawValue !== undefined) {
+          id = JSON.parse(rawValue)
+        }
       } catch {
-        // Leave malformed IDs pending.
+        // Ignore malformed fields in the sample.
       }
     }
   }
@@ -168,12 +172,15 @@ export function retireSampledRpcIds(
   }
   const first = scanSample(head, false, pendingIds)
   const last = scanSample(tail, true, pendingIds)
-  // The two incomplete objects may be the same server request with a large params value.
-  if (!first.request && !last.request) {
-    for (const { id } of [first, last]) {
-      if (id !== undefined) {
-        pendingIds.delete(id)
-      }
+  // Two visible IDs identify separate batch entries. Otherwise a method can span the gap.
+  const separate = first.id !== undefined && last.id !== undefined
+  for (const entry of [first, last]) {
+    if (
+      entry.id !== undefined &&
+      !entry.request &&
+      (separate || (!first.request && !last.request))
+    ) {
+      pendingIds.delete(entry.id)
     }
   }
 }

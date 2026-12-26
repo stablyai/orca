@@ -2,7 +2,6 @@
 // BotToolRelay for Antigravity with O(n) incremental framing, cooperative main-thread yields, and
 // a strict 16 MiB host-wide byte budget held through client drain with clearable I/O deadlines.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { OversizedMcpFrameSample } from '#shared/mcp-servers/node-mcp-frame-sample'
 import {
   normalizeMcpToolsListMessageAsync,
   retireSampledRpcIds,
@@ -16,6 +15,7 @@ import {
   MAX_NORMALIZED_BODY_BYTES,
   mayNeedSchemaNormalization,
   OUTPUT_EXPANSION_FACTOR,
+  OversizedSseSample,
   readNextChunk,
   withIoDeadline,
   writeChunk,
@@ -146,17 +146,6 @@ async function streamNormalizedJsonResponse(
   res.end()
 }
 
-function sampledSseData(sample: Buffer, tail: boolean): string {
-  const lines = sample
-    .toString('utf8')
-    .replace(/^\uFEFF/, '')
-    .split(/\r\n|\r|\n/)
-  return lines
-    .filter((line, i) => (tail && i === 0) || line.startsWith('data:'))
-    .map((line) => line.replace(/^data: ?/, ''))
-    .join('\n')
-}
-
 async function streamNormalizedSseResponse(
   res: ServerResponse,
   upstream: Response,
@@ -168,7 +157,7 @@ async function streamNormalizedSseResponse(
   const remainingIds = new Set(ids)
   const eventChunks: Buffer[] = []
   let eventSize = 0
-  let oversized: OversizedMcpFrameSample | undefined
+  let oversized: OversizedSseSample | undefined
   let isFirstEvent = true
   const scanState: SseScanState = { afterCr: false, lineEnded: false, pendingTrailingLf: false }
 
@@ -178,9 +167,9 @@ async function streamNormalizedSseResponse(
     await writeChunk(res, budget.settleToOutput(normalized.length) ? normalized : raw, signal, true)
     budget.release()
   }
-  const flushOversizedStart = async (tail: Buffer): Promise<OversizedMcpFrameSample> => {
+  const flushOversizedStart = async (tail: Buffer): Promise<OversizedSseSample> => {
     eventChunks.push(tail)
-    const sample = new OversizedMcpFrameSample(eventChunks)
+    const sample = new OversizedSseSample(eventChunks, eventSize + tail.length)
     eventChunks.pop()
     eventSize = 0
     for (const part of eventChunks) {
@@ -190,9 +179,6 @@ async function streamNormalizedSseResponse(
     budget.release()
     await writeChunk(res, tail, signal)
     return sample
-  }
-  const finishOversized = ({ head, tail }: OversizedMcpFrameSample): void => {
-    retireSampledRpcIds([sampledSseData(head, false), sampledSseData(tail, true)], remainingIds)
   }
 
   try {
@@ -238,12 +224,13 @@ async function streamNormalizedSseResponse(
         cursor = boundaryEnd
         if (oversized) {
           oversized.append(segment)
-          finishOversized(oversized)
+          retireSampledRpcIds(oversized.data(), remainingIds)
           oversized = undefined
           await writeChunk(res, segment, signal)
         } else if (!budget.tryGrowForInput(eventSize + segment.length)) {
           isFirstEvent = false
-          finishOversized(await flushOversizedStart(segment))
+          const sample = await flushOversizedStart(segment)
+          retireSampledRpcIds(sample.data(), remainingIds)
         } else {
           const assembled =
             eventChunks.length === 0
