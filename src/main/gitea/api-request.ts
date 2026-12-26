@@ -3,6 +3,8 @@ import { getGiteaAuthConfig, giteaAuthHeadersForBaseUrl, type GiteaAuthConfig } 
 import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REQUEST_TIMEOUT_MS = 5000
+// Gateways may rewrite `rel="next"` as the equally valid unquoted `rel=next`.
+const NEXT_LINK_PATTERN = /;\s*rel\s*=\s*(?:"(?:[^"]*\s)?next(?:\s[^"]*)?"|next\s*(?:[;,]|$))/i
 
 export type GiteaRequestOptions = {
   searchParams?: Record<string, string | number>
@@ -96,10 +98,12 @@ export async function requestJsonPageAtBase<T>(
   throwOnFailure = false
 ): Promise<{ list: T[]; hasMore?: boolean } | null> {
   const response = await requestJsonResponseAtBase<T[]>(baseUrl, path, options, throwOnFailure)
-  return (
-    response && {
-      list: response.data,
-      hasMore: response.headers.get('link')?.includes('rel="next"')
-    }
-  )
+  if (!response) {
+    return null
+  }
+  const link = response.headers.get('link')
+  return {
+    list: response.data,
+    hasMore: link === null ? undefined : NEXT_LINK_PATTERN.test(link)
+  }
 }
