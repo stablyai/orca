@@ -1,5 +1,5 @@
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
 import {

@@ -7,7 +7,7 @@ import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { getManagedAccountDisplayName } from '../../../../shared/agent-accounts/managed-account-display-names'
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import { manualAccountMovesEnabled } from '../launch/structured-agent-account-route'
 
