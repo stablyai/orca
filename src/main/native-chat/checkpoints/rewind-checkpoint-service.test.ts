@@ -284,6 +284,40 @@ describe('RewindCheckpointService', () => {
     }
   )
 
+  it('rewinds past a file in a renamed ignored folder that changes after the rewind starts', async () => {
+    isolateProcessGitConfig()
+    const repo = await createRepo()
+    await mkdir(path.join(repo, 'logs'))
+    await writeFile(path.join(repo, 'logs', 'old.log'), 'old\n', 'utf8')
+    await writeFile(path.join(repo, 'logs', 'app.log'), 'log\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), 'logs/\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'ignore logs'])
+    const { storage } = createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+    await service.captureTurnBaseline({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      cwd: repo,
+      wslDistro: null
+    })
+
+    await rename(path.join(repo, 'logs'), path.join(repo, 'old-logs'))
+    await writeFile(path.join(repo, 'tracked.txt'), 'agent\n', 'utf8')
+    const afterRewindStart = new Date(Date.UTC(2100, 0, 1))
+    await utimes(path.join(repo, 'old-logs', 'app.log'), afterRewindStart, afterRewindStart)
+
+    const restored = await service.restoreForRewind({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      operationId: 'op-1',
+      isWorkspaceBusy: notBusy
+    })
+    expect(restored.ok).toBe(true)
+    expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('v1\n')
+    expect((await readdir(path.join(repo, 'old-logs'))).toSorted()).toEqual(['app.log', 'old.log'])
+  })
+
   it('refuses to rewind over a renamed ignored folder that took the place of a tracked file', async () => {
     isolateProcessGitConfig()
     const repo = await createRepo()

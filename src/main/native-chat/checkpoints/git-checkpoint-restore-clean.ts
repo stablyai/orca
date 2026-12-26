@@ -86,7 +86,7 @@ export async function cleanByAtomicMove(input: {
   assertFolderHolds?: () => Promise<void>
   findOlderFiles?: FindOlderFiles
 }): Promise<boolean> {
-  const { targets, attrPaths } = await discoverCleanTargetsPreservingLfs({
+  const { targets, keptFolderTargets, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
     liveAttrsEnv: input.getLiveAttrsEnv?.(),
     liveAttrsGitArgs: input.getLiveAttrsGitArgs?.(),
@@ -102,6 +102,10 @@ export async function cleanByAtomicMove(input: {
     const outcome = await input.backup.moveOutPath(input.target.cwd, candidate, input.wslDistro)
     if (outcome === 'invalid') {
       throw new Error(`Could not move untracked path during restore: ${candidate}`)
+    }
+    // A program may still write to it, as in a renamed log folder, which must not fail the rewind.
+    if (outcome === 'changed' && !keptFolderTargets.has(candidate)) {
+      throw new Error(`Untracked file was modified after rewind started: ${candidate}`)
     }
     if (outcome === 'moved') {
       movedAny = true

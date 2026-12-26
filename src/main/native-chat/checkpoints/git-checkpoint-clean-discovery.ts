@@ -157,7 +157,13 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   validateHostPaths?: boolean
   findOlderFiles?: FindOlderFiles
-}): Promise<{ targets: string[]; keptFiles: boolean; attrPaths: string[] }> {
+}): Promise<{
+  targets: string[]
+  /** Those of `targets` in a folder that stays because of an older or LFS file in it. */
+  keptFolderTargets: ReadonlySet<string>
+  keptFiles: boolean
+  attrPaths: string[]
+}> {
   let candidates = await listCleanDryRunCandidates(
     input.target,
     input.longPaths,
@@ -188,7 +194,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     input.lfsFilters.length === 0 &&
     (!protectedLfs || protectedLfs.size === 0)
   ) {
-    return { targets: candidates, keptFiles: false, attrPaths: [] }
+    return { targets: candidates, keptFolderTargets: new Set(), keptFiles: false, attrPaths: [] }
   }
   const fileCandidates: string[] = []
   const dirCandidates: string[] = []
@@ -200,6 +206,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     }
   }
   const targets: string[] = []
+  const keptFolderTargets = new Set<string>()
   const attrPaths: string[] = []
   let keptFiles = false
   const fileAttrs = await collectEffectiveAttrPaths(
@@ -294,7 +301,10 @@ export async function discoverCleanTargetsPreservingLfs(input: {
         throw new Error(`Could not move untracked path during restore: ${file}`)
       }
       targets.push(file)
+      if (input.findOlderFiles) {
+        keptFolderTargets.add(file)
+      }
     }
   }
-  return { targets, keptFiles, attrPaths }
+  return { targets, keptFolderTargets, keptFiles, attrPaths }
 }
