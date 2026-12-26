@@ -10,7 +10,7 @@ const LAYERS = [
     lower: /^src\/renderer\/src\/(?:lib|store|hooks|runtime)\//,
     // Folders not finished yet; delete one once it no longer imports up. Every other folder may not start.
     unfinished:
-      /^src\/renderer\/src\/(?:hooks\/(?:composer-state|ipc-events|useEditorExternalWatch\.ts)|lib\/(?:agent-session|app-commands|bot-access-requests\.ts|bot-link-open(?:-feedback)?\.ts|editor|keyboard|notifications|pane-manager|plugins|work-items|workspace)|runtime\/(?:hosted-terminals|hosts|native-chat|sync-runtime-graph|web-session-tabs-sync|window-ownership|workspace-layout)|store\/(?:folder-workspaces|index\.ts|plugins|projects|repos|slices|terminals))(?:\/|$)/,
+      /^src\/renderer\/src\/(?:hooks\/(?:ipc-events\/agent-status|useEditorExternalWatch\.ts)|lib\/(?:agent-session\/(?:launch|messaging\/paste|open|resume)|notifications|workspace\/(?:activation|tabs\/close))|runtime\/(?:hosted-terminals\/creation|hosts\/connections|sync-runtime-graph|web-session-tabs-sync)|store\/(?:folder-workspaces|index\.ts|plugins\/updates|projects|slices\/(?:editor|ui|worktrees)|terminals))(?:\/|$)/,
     // components/ui holds the primitives every layer may use.
     upper:
       /^src\/renderer\/src\/(?:components\/(?!ui\/)|app-shell\/(?:app-commands|ipc-events|window-ownership)\/)/,
