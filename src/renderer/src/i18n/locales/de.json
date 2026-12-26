@@ -425,6 +425,10 @@
       "madeWithCli": "Mit der Orca-CLI erstellt",
       "stopPort": "Stoppen",
       "stopNamedPort": "{{name}} stoppen"
+    },
+    "workspaceDelete": {
+      "startFailed": "Löschen konnte nicht gestartet werden",
+      "startFailedDetail": "Es wurde nichts gelöscht. Erneut versuchen."
     }
   },
   "app": {
@@ -7092,12 +7096,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Angehefteten Tab schließen?",
-            "0d1963f4a6": "Dieser Tab ist angeheftet. Wirklich schließen?",
-            "dont_ask_again": "Bei angehefteten Tabs nicht erneut fragen",
             "0b38ee2f86": "Abbrechen",
             "c337c9d75c": "Schließen",
             "unsent_notes_title": "Nicht gesendete Notizen verwerfen?",
-            "unsent_notes_description": "Dieser Tab enthält Notizen, die du noch nicht gesendet hast. Beim Schließen werden sie verworfen."
+            "unsent_notes_discard": "Verwerfen"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Authentifizierung für {{value0}} fehlgeschlagen. Erneut verbinden, um diese Terminal-Sitzung fortzusetzen.",
@@ -8852,7 +8854,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "Geteilte Links werden geladen…",
-          "noMatches": "Keine Links entsprechen dieser Suche."
+          "noMatches": "Keine Links entsprechen dieser Suche.",
+          "refreshFailed": "Links konnten nicht aktualisiert werden"
         },
         "managedInstall": {
           "versionLabel": "Version",
@@ -23917,6 +23920,8 @@
         "showTerminal": "Terminal anzeigen"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Verschiebt die Unterhaltung in einen neuen Chat.",
+        "tooltipClose": "Wenn der Agent noch läuft, wird dieses Terminal geschlossen.",
         "hostUpdateRequired": "Orca auf diesem Host aktualisieren, um in der Chat-Oberfläche fortzufahren.",
         "exitUnconfirmedFromTerminal": "{{agent}} führt diese Unterhaltung noch in diesem Terminal aus. {{agent}} hier beenden und die Unterhaltung dann über den Sitzungsverlauf öffnen.",
         "notSavedYet": "{{agent}} hat diese Unterhaltung noch nicht gespeichert. Nach der Antwort erneut versuchen.",
@@ -24366,6 +24371,10 @@
         "imageCount_other": "{{count}} Bilder",
         "queued": "In der Warteschlange",
         "clearAll": "Warteschlange leeren",
+        "autoResumes": "wird automatisch fortgesetzt",
+        "waitsForLimit": "wartet auf Zurücksetzen des Limits",
+        "pausedStopped": "gestoppt",
+        "pausedFailed": "fehlgeschlagen",
         "editReturned": "Die bearbeitete Nachricht ist im Chat-Eingabefeld.",
         "commandsUnsupported": "Befehle können nicht in einer Nachricht in der Warteschlange gespeichert werden.",
         "imageCount": "{{count}} Bilder",
@@ -24718,6 +24727,8 @@
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
         "unconfirmed": "{{agent}} konnte das Abzweigen nicht bestätigen",
         "unconfirmedDetail": "Der Chat wurde möglicherweise dennoch geöffnet. Prüfe den Sitzungsverlauf, bevor du erneut abzweigst.",
+        "sourceRuns": "Worker berichten weiterhin an den ursprünglichen Chat",
+        "sourceRunsDetail": "Worker-Fragen und -Berichte für {{runs}} bleiben dort. Um stattdessen vom Zweig aus zu koordinieren, bitte ihn, {{command}} auszuführen. Der Zweig gibt dann jeden anderen Run frei, den er koordiniert.",
         "failed": "{{agent}} konnte diesen Chat nicht abzweigen",
         "hostUnsupported": "Auf diesem Host läuft eine ältere Orca-Version. Aktualisiere Orca auf dem Host und versuche es erneut.",
         "failedDetail": "Dein Chat ist unverändert. Versuche es erneut.",
@@ -24820,7 +24831,9 @@
       "cardKindHidden": {
         "description": "Das kannst du jederzeit hier ändern:",
         "settingsLink": "Einstellungen > Chat-Oberfläche > Durchgangsaktivität",
-        "failed": "Das konnte nicht gespeichert werden. Du kannst es unter Einstellungen > Chat-Oberfläche > Durchgangsaktivität ausschalten."
+        "failed": "Das konnte nicht gespeichert werden. Du kannst es unter Einstellungen > Chat-Oberfläche > Durchgangsaktivität ausschalten.",
+        "behaviorSettingsLink": "Einstellungen > Chat-Oberfläche > Verhalten",
+        "behaviorFailed": "Das konnte nicht gespeichert werden. Du kannst es unter Einstellungen > Chat-Oberfläche > Verhalten ausschalten."
       },
       "ciResultLine": {
         "failingLead": "CI fehlgeschlagen für",
@@ -25061,9 +25074,11 @@
       },
       "signInNotice": {
         "signedIn": "Angemeldet. Erneut senden.",
+        "signedInNextAccount": "Angemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
         "notSent": "Nicht gesendet: {{agent}} ist nicht angemeldet.",
         "notSignedIn": "{{agent}} ist nicht angemeldet.",
         "notSignedInOnAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet.",
+        "notSignedInNextAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
         "notSignedInOnHost": "{{agent}} ist auf {{host}} nicht angemeldet.",
         "switchedAccountNotSignedIn": "Orca hat diesen Chat auf das Konto „{{account}}“ umgestellt. Das Konto ist nicht angemeldet.",
         "opensAntigravitySettings": "Öffnet Einstellungen → Konten → Antigravity",
@@ -25832,6 +25847,8 @@
         "unsavedEdits": {
           "discarded_one": "Nicht gespeicherte Änderungen in {{count}} Datei werden verworfen:",
           "discarded_other": "Nicht gespeicherte Änderungen in {{count}} Dateien werden verworfen:",
+          "discardedWithServer_one": "Nicht gespeicherte Änderungen in {{count}} Datei auf diesem Host werden verworfen.",
+          "discardedWithServer_other": "Nicht gespeicherte Änderungen in {{count}} Dateien auf diesem Host werden verworfen.",
           "moreFiles": "und {{value}} weitere",
           "blocked_one": "Zuerst {{count}} nicht gespeicherte Datei in {{name}} speichern oder schließen",
           "blocked_other": "Zuerst {{count}} nicht gespeicherte Dateien in {{name}} speichern oder schließen",
@@ -25844,6 +25861,7 @@
           "line_one": "Nicht gespeicherte Änderungen in {{count}} Datei werden verworfen: {{files}}",
           "line_other": "Nicht gespeicherte Änderungen in {{count}} Dateien werden verworfen: {{files}}"
         },
+        "archiveHookOnlyInCheckout": "Das Archivierungsskript wird nicht ausgeführt: Es steht in der orca.yaml des Checkouts, aber das Projektstammverzeichnis hat keine orca.yaml. Um es auszuführen, zuerst denselben Befehl unter Projekteinstellungen › Hooks speichern.",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ rein lokale Dateien",
           "count_one": "{{count}} rein lokale Datei",
@@ -25912,6 +25930,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "ID kopieren",
         "copySessionId": "Sitzungs-ID kopieren",
         "copySessionIdSuccess": "Sitzungs-ID kopiert",
         "copySessionIdError": "Sitzungs-ID konnte nicht kopiert werden",
@@ -28135,7 +28154,11 @@
       "turnOffAndStop": "Ausschalten und Server stoppen"
     },
     "paneMove": {
-      "failed": "Der Bereich konnte nicht in einen neuen Tab verschoben werden."
+      "failed": "Der Bereich konnte nicht in einen neuen Tab verschoben werden.",
+      "pending": "Bereich wird verschoben… Die Eingabe ist pausiert.",
+      "toTabFailed": "Der Bereich konnte nicht in diesen Tab verschoben werden.",
+      "unconfirmed": "Orca konnte das Verschieben des Bereichs nicht bestätigen. Vor einem erneuten Versuch die Tabs prüfen.",
+      "draftsUnavailable": "Dieser Bereich kann erst verschoben werden, wenn Orca die gespeicherten Chat-Entwürfe geladen hat."
     },
     "claudeOldTerminalBanner": {
       "title": "Dieses Terminal wurde vor Orcas Update für Claude-Konten geöffnet. Daher verwendet claude hier die Anmeldung von „Systemstandard“.",
@@ -28911,6 +28934,8 @@
       "failedHowToRun": "Der Löschvorgang wurde trotzdem fortgesetzt. Führe das Archivierungsskript manuell im Repository aus oder prüfe Projekteinstellungen › Hooks.",
       "failedToStart": "Archivierungsskript wurde nicht ausgeführt: Es konnte vor dem Löschen nicht starten oder abschließen.",
       "manualHowToRun": "Führe das Archivierungsskript manuell im Repository aus oder prüfe Projekteinstellungen › Hooks.",
+      "checkoutOnly": "Archivierungsskript wurde nicht ausgeführt: Nur die orca.yaml des gelöschten Checkouts enthielt es.",
+      "checkoutOnlyHowToRun": "Speichere denselben Befehl unter Projekteinstellungen › Hooks, damit er vor dem nächsten Löschen ausgeführt wird.",
       "checkoutMissing": "Archivierungsskript wurde nicht ausgeführt: Der Worktree-Checkout fehlte bereits.",
       "checkoutMissingHowToRun": "Führe das Archivierungsskript manuell im Repository aus, falls noch eine Bereinigung nötig ist.",
       "hostUnsupported": "Archivierungsskript wurde nicht ausgeführt: Der Arbeitsbereichs-Host benötigt ein Update, um Archivierungsskripte auszuführen.",
@@ -29457,6 +29482,7 @@
       "hostRow": "Projekte aus dieser Distribution verschieben…",
       "projectMenu": "Auf den {{distro}}-Host verschieben…",
       "hostRowOfferMove": "Projekte verschieben…",
+      "seeWhyNot": "Anzeigen, warum es nicht verschoben werden kann…",
       "hostRowOffer_one": "{{count}} Projekt öffnet die Dateien dieser Distribution von Windows aus.",
       "hostRowOffer_other": "{{count}} Projekte öffnen die Dateien dieser Distribution von Windows aus."
     },
@@ -29638,7 +29664,12 @@
       "gitUnreadable": "Orca konnte seine Git-Details nicht rechtzeitig lesen, um sie zu prüfen, daher bleibt es auf diesem Computer. Prüfe es gleich noch einmal.",
       "mappedDriveUnverifiable": "Orca konnte gerade nicht prüfen, auf welchen Speicherort der Laufwerksbuchstabe verweist. Öffne das Laufwerk im File Explorer, damit Windows es erneut verbindet. Wähle dann „Erneut prüfen“.",
       "hostPathConflict": "Sein Ordner gehört bereits zu einem anderen Projekt auf dem WSL-Host, daher bleibt es auf diesem Computer. Entferne eines davon und wähle dann „Erneut prüfen“.",
-      "movePathDuplicate": "Ein anderes Projekt in diesem Verschiebevorgang verwendet denselben Ordner, daher bleibt es auf diesem Computer. Entferne eines davon und wähle dann „Erneut prüfen“."
+      "movePathDuplicate": "Ein anderes Projekt in diesem Verschiebevorgang verwendet denselben Ordner, daher bleibt es auf diesem Computer. Entferne eines davon und wähle dann „Erneut prüfen“.",
+      "savedStateBlocked": "Orca kann einige seiner gespeicherten Daten noch nicht verschieben, daher bleibt es auf diesem Computer.",
+      "sharedAutomationBlocked": "Es teilt eine Automatisierung mit einem anderen Projekt, und Orca kann einige ihrer gespeicherten Daten noch nicht verschieben, daher bleiben beide auf diesem Computer.",
+      "savedStateClash": "Seine gespeicherten Daten kollidieren mit einem anderen Projekt in diesem Verschiebevorgang, daher bleibt es auf diesem Computer.",
+      "outsideWorkspaceTabsMore": "Es hat offene Tabs in Ordnern, die diese Distribution nicht erreichen kann ({{paths}} und {{more}} weitere). Binde ihre Laufwerke in WSL ein oder schließe die Terminals, Dateien und Browser-Tabs in diesen Arbeitsbereichen und wähle dann „Erneut prüfen“. Chats können geöffnet bleiben.",
+      "outsideWorkspaceTabs": "Es hat offene Tabs in einem Ordner, den diese Distribution nicht erreichen kann ({{paths}}). Binde sein Laufwerk in WSL ein oder schließe dort die Terminals, Dateien und Browser-Tabs und wähle dann „Erneut prüfen“. Chats können geöffnet bleiben."
     },
     "reloadToast": {
       "title": "Neu laden, um das Verschieben abzuschließen"
@@ -29693,6 +29724,12 @@
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca verschiebt deine {{distro}}-Projekte nicht mehr von selbst.",
       "autoStoppedNoticeDetail": "Prüfe den {{distro}}-Host in den Einstellungen und wähle dann „Erneut prüfen“.",
+      "pausedStep": {
+        "exportIncomplete": "Um zu sehen, was sie hier hält, wähle in den Einstellungen im Menü des {{distro}}-Hosts „Projekte aus dieser Distribution verschieben“.",
+        "manifestTooLarge": "Schließe Tabs, die du nicht brauchst, oder verschiebe weniger Projekte auf einmal: Wähle in den Einstellungen im Menü des {{distro}}-Hosts „Projekte aus dieser Distribution verschieben“."
+      },
+      "earlierMoveWaitsForText": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wartet auf nicht gespeicherte Änderungen. Speichere deine nicht gespeicherten Änderungen oder mache sie rückgängig. Wenn eine Datei nicht geöffnet ist, öffne die Änderungsansicht, in der sie bearbeitet wurde (zum Beispiel „Alle Änderungen“), erneut.",
+      "unsavedTextNotKept": "Es wurde nichts verschoben, weil einige nicht gespeicherte Änderungen beim Verschieben verloren gegangen wären. Speichere deine nicht gespeicherten Änderungen oder mache sie rückgängig. Wenn eine Datei nicht geöffnet ist, öffne die Änderungsansicht, in der sie bearbeitet wurde (zum Beispiel „Alle Änderungen“), erneut.",
       "autoLeftBehindNotice": "Einige {{distro}}-Projekte bleiben auf diesem Computer.",
       "autoMovedNoticeSkipped_one": "{{count}} Projekt blieb auf diesem Computer, weil sein Ordner bereits ein Projekt auf dem WSL-Host ist. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
       "autoMovedNoticeSkipped_other": "{{count}} Projekte blieben auf diesem Computer, weil ihr Ordner bereits ein Projekt auf dem WSL-Host ist. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
@@ -29756,7 +29793,10 @@
       "restart": "Orca neu starten",
       "openSettings": "WSL-Host-Einstellungen öffnen",
       "driveNoPathWhy": "Orca öffnet Projekte auf Windows-Laufwerken nicht mehr über WSL, und dieses hat keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
-      "folderDriveNoPathWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und diese haben keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst diese Ordner-Workspaces aus Orca entfernen. Deine Dateien bleiben, wo sie sind."
+      "folderDriveNoPathWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und diese haben keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst diese Ordner-Workspaces aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
+      "wsl1CannotMove": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und öffne dieses Menü dann erneut, um zu sehen, wie du dieses Projekt auf seinem Host nutzen kannst, oder entferne es aus Orca.",
+      "cannotMoveWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und dieses Projekt kann in seinem jetzigen Zustand nicht auf den Host {{distro}} verschoben werden. Sieh dir an, warum und was du tun kannst, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "triesFailed": "Die letzten Versuche, Projekte auf den Host {{distro}} zu verschieben, sind fehlgeschlagen."
     },
     "typingLock": {
       "title": "Projektverschiebung wird abgeschlossen…",
@@ -29789,7 +29829,15 @@
       "addFolderConfirm": "Dadurch wird derselbe Ordner als neues Ordnerprojekt auf dem {{distro}}-Host geöffnet, außerhalb seiner Gruppe hier, und {{distro}} gestartet, falls es gestoppt ist. Chats, Verlauf und Automatisierungen bleiben auf diesem Computer und werden nicht übernommen. Die Kopie hier bleibt, bis du sie entfernst.",
       "removeFailed": "{{name}} konnte nicht aus Orca entfernt werden",
       "removeLeavesHistory": "Auf dem {{distro}}-Host ändert sich nichts. Die Tabs und der Terminalverlauf dieser Kopie werden aus Orca entfernt, und ihre Chats erscheinen nicht mehr unter einem Projekt. Ihre Automatisierungen bleiben aufgeführt, laufen aber nicht mehr. Nichts davon wird auf den Host übertragen.",
-      "nowInHostProject": "Auf dem {{distro}}-Host öffnet sich der Ordner im Projekt unter {{path}}."
+      "nowInHostProject": "Auf dem {{distro}}-Host öffnet sich der Ordner im Projekt unter {{path}}.",
+      "outsideFoldersStay": "Seine Ordner außerhalb von {{distro}} werden ebenfalls nicht übernommen. Orca lässt sie auf dem Datenträger unverändert."
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}} (seine Einstellung „Worktree-Speicherort“)",
+      "more": "und {{count}} weitere",
+      "changeSettingToo": "Den Worktree-Speicherort zu ändern, reicht allein nicht: Seine anderen Ordner oben liegen ebenfalls außerhalb von {{distro}}.",
+      "changeSetting": "Ändere „Worktree-Speicherort“ in den Projekteinstellungen auf einen Ordner innerhalb von {{distro}} oder leere das Feld. Prüfe dann erneut.",
+      "openSettings": "Projekteinstellungen öffnen"
     }
   },
   "onboarding": {
@@ -36497,7 +36545,13 @@
       "runsOnTargetHost": "Das Klonen läuft nicht interaktiv (BatchMode=yes) auf dem Rechner, auf dem das Repository gespeichert wird. Dabei werden die SSH-Schlüssel und der SSH-Agent des Zielrechners verwendet, nicht die dieses Computers.",
       "sshPassphrase": "Ein durch eine Passphrase geschützter Schlüssel kann dort keine Eingabe anfordern. Lade ihn daher auf dem Zielrechner in einen SSH-Agenten (ssh-add) und versuche es erneut.",
       "untrustedHostKey": "Diesem Hostschlüssel wird dort noch nicht vertraut — stelle einmal über eine Shell auf dem Zielrechner eine Verbindung her, um ihn in dessen known_hosts zu speichern.",
+      "destinationNotEmpty": "Der Zielordner existiert bereits und ist nicht leer. Unter einem anderen Ordnernamen klonen, den vorhandenen Ordner löschen oder stattdessen das vorhandene Repository hinzufügen.",
+      "destinationNotEmptyAtPath": "Der Zielordner existiert bereits und ist nicht leer: {{path}}. Unter einem anderen Ordnernamen klonen, den vorhandenen Ordner löschen oder stattdessen das vorhandene Repository hinzufügen.",
       "httpsSignIn": "Dieser Klonvorgang kann dich nicht zur Anmeldung auffordern. Git benötigt daher gespeicherte Zugangsdaten für diesen Host auf dem Rechner, der das Klonen ausführt (melde dich für GitHub mit gh auth login an und führe dann gh auth setup-git aus). Wenn mehrere Konten gespeichert sind, gib das gewünschte Konto in der URL an: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}} auf Standardwert zurückgesetzt",
+    "undo": "Rückgängig"
   }
 }

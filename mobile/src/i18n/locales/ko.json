@@ -1,4 +1,9 @@
 {
+  "account": {
+    "delete": {
+      "unsureMessage": "인터넷 연결을 확인하고 다시 시도하거나 help@stably.ai로 이메일을 보내세요."
+    }
+  },
   "accounts": {
     "screen": {
       "agentLogin": "에이전트 자체 로그인 사용",
@@ -403,7 +408,8 @@
     "card": {
       "savedForLater": "{{what}} · 나중에 볼 수 있도록 저장됨",
       "moreOptions": "추가 옵션",
-      "notNow": "나중에"
+      "notNow": "나중에",
+      "copyLink": "링크 복사"
     },
     "botContext": {
       "soulUpdated": "소울 업데이트됨",
@@ -442,7 +448,9 @@
         "pairedComputer": "페어링된 컴퓨터",
         "notConnected": "연결되지 않았음",
         "declined": "거절됨",
-        "waitingOn": "{{computer}}에서 승인 대기 중"
+        "waitingOn": "{{computer}}에서 승인 대기 중",
+        "couldNotReach": "{{name}}에 연결하지 못했습니다",
+        "waiting": "답변 대기 중"
       },
       "offer": {
         "unknownAgent": "{{bot}}의 에이전트를 인식할 수 없습니다. “편집”에서 선택하세요.",
@@ -485,7 +493,9 @@
         "agentOff": "{{computer}}의 에이전트 설정에서 꺼져 있음",
         "cantRunOn": "{{computer}}에서 실행할 수 없음",
         "respondOnDesktop": "응답하려면 데스크톱에서 이 채팅을 여세요.",
-        "updateAndRespondOnDesktop": "제안한 서버를 업데이트하고 데스크톱에서 이 채팅을 여세요."
+        "updateAndRespondOnDesktop": "제안한 서버를 업데이트하고 데스크톱에서 이 채팅을 여세요.",
+        "fallbackTitle": "새 봇 제안",
+        "createdCapsule": "{{name}}을(를) 생성했습니다"
       },
       "toolAdded": {
         "added": "추가됨",
@@ -505,7 +515,15 @@
         "noCalls": "아직 호출 없음",
         "lastCall": "마지막 호출 {{ago}}",
         "copied": "복사됨",
-        "copyFailed": "복사 다시 시도"
+        "copyFailed": "복사 다시 시도",
+        "named": "웹훅 “{{name}}”",
+        "urlInSettings": "{{bot}} 설정의 웹훅 항목에 있습니다",
+        "urlOnComputer": "컴퓨터의 Orca에서 URL을 복사하세요",
+        "ready": "{{name}} 준비 완료",
+        "gettingLink": "링크를 가져오는 중…",
+        "pasteLink": "이 웹훅을 호출할 서비스에 링크를 붙여넣으세요.",
+        "linkTitle": "웹훅 링크",
+        "keyHidden": "키는 여기에서 숨겨집니다. “링크 복사”로 복사한 링크에는 포함됩니다."
       },
       "memory": {
         "added": "추가됨",
@@ -685,14 +703,55 @@
         "readyAs": "{{label}}(으)로 연결되었습니다. 앱 로그인 정보는 Composio가 보관합니다.",
         "custody": "앱 로그인 정보는 Composio가 보관합니다.",
         "browseOnComputer": "더 많은 앱은 컴퓨터의 Orca에서 봇의 도구를 열어 찾아보세요.",
-        "browse": "더 많은 앱 찾아보기"
+        "browse": "더 많은 앱 찾아보기",
+        "setUpFirst": "Composio에서 {{app}} 설정",
+        "notSetUpYet": "아직 설정되지 않음",
+        "setUpOnce": "한 번만 하면 됩니다",
+        "setUpMakeApp": "{{app}}용 개발자 앱을 만드세요. 방법은 Composio의 <b>{{app}} 페이지</b>에 나와 있습니다",
+        "setUpAddConfig": "Composio의 <b>Auth Configs</b>에서 그 앱의 키로 {{app}}용 항목을 추가하세요",
+        "appGuideDoes": "개발자 앱 만드는 방법",
+        "finishInBrowser": "브라우저에서 완료하세요",
+        "capsule": {
+          "connected": "{{app}} 연결됨",
+          "eventsDone": "{{trigger}} 발생 시 Composio가 {{bot}}을(를) 호출합니다",
+          "keyAdded": "Composio 키 추가됨",
+          "keyAddedChange": "Composio 키 추가됨, 변경"
+        },
+        "eventsStart": "“{{trigger}}” 발생 시 {{bot}} 시작",
+        "eventsWhy": "그때마다 Composio가 {{bot}}에게 알립니다.",
+        "eventsTakesOver": "Composio가 지금 다른 주소로 이벤트를 보내고 있습니다. 그 주소로는 더 이상 이벤트가 가지 않습니다.",
+        "replaceShort": "교체",
+        "setUpShort": "설정",
+        "byHandCopyLink": "<b>링크 복사</b>를 탭하세요",
+        "byHandPasteUrl": "Composio 설정의 <b>Webhooks</b>에 붙여넣으세요",
+        "byHandFinish": "돌아와서 <b>완료</b>를 탭하세요",
+        "eventsUseButtons": "Orca가 설정하도록 하기",
+        "setUpByHand": "직접 설정",
+        "yourComputer": "내 컴퓨터",
+        "keyStopped": "이전 키가 더 이상 작동하지 않습니다",
+        "fallbackTitle": "Composio 설정",
+        "connectKept": "로그인 정보는 Orca가 아니라 Composio가 보관합니다.",
+        "keyForAll": "모든 봇에 사용됩니다. {{host}}에 보관됩니다.",
+        "stopWaiting": "기다리지 않기"
       },
       "webhookSetup": {
         "headerKey": "헤더 키",
         "copy": "복사",
         "signingSecret": "서명 시크릿",
         "sampleCall": "샘플 호출",
-        "send": "보내기"
+        "send": "보내기",
+        "keysShort": "키와 시크릿",
+        "notSet": "없음",
+        "startsRealRun": "실제 실행이 시작됩니다"
+      },
+      "tool": {
+        "needsSignIn": "{{tool}} 로그인 필요",
+        "signInAgain": "{{tool}}에 다시 로그인",
+        "finishInBrowser": "{{tool}} 로그인을 마무리하세요",
+        "finishing": "{{tool}} 로그인을 마무리하는 중…",
+        "cantReach": "{{tool}}에 연결할 수 없음",
+        "unsupported": "{{tool}}은(는) 아직 지원되지 않습니다",
+        "updateNeeded": "{{tool}}을(를) 사용하려면 최신 Orca가 필요합니다"
       },
       "finishOnComputer": "컴퓨터의 Orca에서 완료하세요",
       "importPlan": {

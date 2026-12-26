@@ -72,6 +72,7 @@ export async function listRemoteNamesViaExec(
 export async function inspectBranchRefs(
   exec: ExactRefProbeExec,
   branchName: string,
+  remoteBranchNames: readonly string[],
   remoteNames: readonly string[],
   remoteConflictRefs: readonly string[],
   options: ExactRefProbeExecOptions
@@ -98,7 +99,9 @@ export async function inspectBranchRefs(
     if (existingRef.startsWith('refs/remotes/')) {
       // Overlapping remote names can list another remote's branch; resolve before matching.
       const remoteBranch = resolveConfiguredRemoteBranchName(existingRef, remoteNames)
-      remoteDescendantConflict ||= remoteBranch?.startsWith(`${branchName}/`) === true
+      remoteDescendantConflict ||= remoteBranchNames.some((name) =>
+        remoteBranch?.startsWith(`${name}/`)
+      )
       continue
     }
     if (!existingRef.startsWith('refs/heads/') || !isSafeGitRefName(existingRef)) {
