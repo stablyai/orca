@@ -3113,7 +3113,30 @@
         "howToUpdate": "How to update",
         "updatingCount": "{{value0}} updating",
         "failedCount": "{{value0}} failed",
-        "failed": "Failed"
+        "failed": "Failed",
+        "recheck": "Recheck",
+        "updateCount": "Update {{count}}",
+        "retryCount": "Retry {{count}}",
+        "headlineChecking": "Checking paired servers…",
+        "headlineCheckFailed": "Server check failed",
+        "headlineUpdating_one": "Updating {{count}} server",
+        "headlineUpdating_other": "Updating {{count}} servers",
+        "headlineFailed_one": "{{count}} server update failed",
+        "headlineFailed_other": "{{count}} server updates failed",
+        "headlineReady_one": "{{count}} server ready to update",
+        "headlineReady_other": "{{count}} servers ready to update",
+        "headlineDeferred_one": "{{count}} server update deferred",
+        "headlineDeferred_other": "{{count}} server updates deferred",
+        "headlineOlder_one": "{{count}} server behind this app",
+        "headlineOlder_other": "{{count}} servers behind this app",
+        "headlineManual_one": "{{count}} server needs a manual update",
+        "headlineManual_other": "{{count}} servers need a manual update",
+        "headlineOffline_one": "{{count}} server offline",
+        "headlineOffline_other": "{{count}} servers offline",
+        "headlineUpToDate_one": "{{count}} server up to date",
+        "headlineUpToDate_other": "{{count}} servers up to date",
+        "deferredNarrow": "{{count}} deferred",
+        "behindNarrow": "{{count}} behind"
       },
       "action": {
         "update": "Update",
@@ -3122,7 +3145,8 @@
         "skipDelay": "Skip delay",
         "checkHeldNow": "Check for {{version}} now. Your delay setting stays the same.",
         "restart": "Restart",
-        "checkForUpdates": "Check for updates"
+        "checkForUpdates": "Check for updates",
+        "checkNow": "Check Now"
       },
       "channel": {
         "unknownVersion": "Orca {{version}} isn't a release build, so its channel can't be changed here.",
@@ -3155,7 +3179,13 @@
         "copyFailed": "Could not copy details.",
         "downloadingPercent": "Downloading {{percent}}",
         "browserBlockGuidance": "End the browser process (PID {{pids}}), then retry. Its server keeps running.",
-        "browserBlockGuidanceMany": "End the browser processes (PIDs {{pids}}), then retry. Their servers keep running."
+        "browserBlockGuidanceMany": "End the browser processes (PIDs {{pids}}), then retry. Their servers keep running.",
+        "checkingHeadline": "Checking for updates…",
+        "orcaUpToDate": "Orca is up to date",
+        "availableHeadline": "Orca {{version}} is available",
+        "downloadingHeadline": "Downloading Orca {{version}} · {{percent}}",
+        "readyHeadline": "Orca {{version}} is ready to install",
+        "loadingVersion": "Loading version"
       }
     },
     "orcaAccount": {
@@ -15166,13 +15196,14 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} paired servers",
           "currentCount": "{{value0}} up to date",
-          "manualCount": "{{value0}} manual",
           "offlineCount": "{{value0}} offline",
           "description": "Check and update paired Orca servers from this client.",
           "serverCountOne": "1 paired server",
           "fdd271abf0": "Remote Orca servers",
           "newerCount": "{{value0}} newer than this app",
-          "olderCount": "{{value0}} older than this app"
+          "olderCount": "{{value0}} older than this app",
+          "manualNeedsUpdate_one": "{{count}} needs a manual update",
+          "manualNeedsUpdate_other": "{{count}} need a manual update"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",

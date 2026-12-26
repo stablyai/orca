@@ -1,8 +1,7 @@
 import type React from 'react'
 import { useState } from 'react'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { Button } from '../../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import {
@@ -11,11 +10,20 @@ import {
 } from '@/app-shell/updates/update-check-click-options'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import { formatUpdateDelayDate } from './update-delay-copy'
 import type { UpdateStatusLine, UpdateStatusRowModel } from './update-status-row-model'
 import { UpdateStatusDetails } from './UpdateStatusDetails'
+import {
+  AppDownloadProgressBar,
+  AppStatusBadge,
+  ResponsiveLabel,
+  SecondaryCheckIconButton,
+  VersionText,
+  getRowVersionMeta,
+  releaseNotesUrl,
+  splitVersion
+} from './UpdateStatusIconBadge'
 import { detailsText } from './update-status-details-text'
 import { runUpdateCheck } from './run-update-check'
 import { hasTranslatedUpdaterMessage } from '@/app-shell/updates/updater-message-copy'
@@ -42,9 +50,15 @@ function lineCopy(line: UpdateStatusLine, t: Translate, intlLocale: string): Lin
     case 'none':
       return null
     case 'checking':
-      return { full: t('settings.about.status.checking', 'Checking…') }
+      return {
+        full: t('settings.about.status.checkingHeadline', 'Checking for updates…'),
+        narrow: t('settings.about.status.checking', 'Checking…')
+      }
     case 'up-to-date':
-      return { full: t('settings.about.status.upToDate', 'Up to date') }
+      return {
+        full: t('settings.about.status.orcaUpToDate', 'Orca is up to date'),
+        narrow: t('settings.about.status.upToDate', 'Up to date')
+      }
     case 'release-not-ready':
       return { full: t('updates.releaseNotReady.title', 'No update yet') }
     case 'held':
@@ -63,7 +77,10 @@ function lineCopy(line: UpdateStatusLine, t: Translate, intlLocale: string): Lin
     case 'held-ready':
     case 'available':
       return {
-        full: t('settings.about.status.available', '{{version}} available', {
+        full: t('settings.about.status.availableHeadline', 'Orca {{version}} is available', {
+          version: line.version
+        }),
+        narrow: t('settings.about.status.available', '{{version}} available', {
           version: line.version
         })
       }
@@ -71,13 +88,21 @@ function lineCopy(line: UpdateStatusLine, t: Translate, intlLocale: string): Lin
       return { full: t('settings.about.status.latestForMac', 'Latest for this Mac') }
     case 'downloading':
       return {
-        full: t('settings.about.status.downloadingPercent', 'Downloading {{percent}}', {
+        full: t(
+          'settings.about.status.downloadingHeadline',
+          'Downloading Orca {{version}} · {{percent}}',
+          { version: line.version, percent: percent(line.percent) }
+        ),
+        narrow: t('settings.about.status.downloadingPercent', 'Downloading {{percent}}', {
           percent: percent(line.percent)
         })
       }
     case 'ready':
       return {
-        full: t('settings.about.status.ready', '{{version}} ready', { version: line.version })
+        full: t('settings.about.status.readyHeadline', 'Orca {{version}} is ready to install', {
+          version: line.version
+        }),
+        narrow: t('settings.about.status.ready', '{{version}} ready', { version: line.version })
       }
     case 'installing':
       return {
@@ -106,22 +131,6 @@ function lineCopy(line: UpdateStatusLine, t: Translate, intlLocale: string): Lin
   }
 }
 
-function releaseNotesUrl(status: UpdateStatus, version: string): string {
-  const url = 'releaseUrl' in status ? status.releaseUrl : undefined
-  return url ?? getReleaseNotesUrlForVersion(version)
-}
-
-/** Dev builds carry a long build suffix; the semver must stay whole, so only the suffix truncates. */
-function splitVersion(version: string | null): { semver: string; suffix: string } {
-  if (!version) {
-    return { semver: '…', suffix: '' }
-  }
-  const dash = version.indexOf('-')
-  return dash === -1
-    ? { semver: version, suffix: '' }
-    : { semver: version.slice(0, dash), suffix: version.slice(dash) }
-}
-
 export function UpdateStatusRow({
   model,
   status,
@@ -137,33 +146,54 @@ export function UpdateStatusRow({
   const details = detailsText(model, status, t)
   const showDetails = detailsOpen && details !== null
   const version = splitVersion(appVersion)
+  const { versionDetail, downloadPercent } = getRowVersionMeta(model.line, version.semver)
   const hasAction =
     model.secondaryCheck || (model.action.kind !== 'none' && model.action.kind !== 'progress')
   // A Notes or Details link makes the status line too long beside the action on the 256px card,
   // so the line takes the full width under the action there.
-  const wideStatus = Boolean(model.notesVersion) || details !== null
+  const wideStatus = Boolean(model.notesVersion) || details !== null || copy !== null
+  const isDestructive = copy?.tone === 'destructive'
 
   return (
-    <div className="@container/about-status">
-      {/* A tighter gap on the 256px card keeps the version clear of the widest action, Skip delay. */}
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 @max-xs/about-status:gap-x-2">
-        <img
-          src={iconUrl}
-          alt=""
-          aria-hidden
-          className="col-start-1 row-start-1 row-end-3 size-7 rounded-md"
-        />
+    <div className="@container/about-status relative">
+      {/* 36px icon + 10px gap matches the 46px text rail of Workspaces below. */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 py-1 @max-xs/about-status:gap-x-2">
+        <div className="relative col-start-1 row-start-1 row-end-3 size-9 shrink-0">
+          <img src={iconUrl} alt="" aria-hidden className="size-9 rounded-lg" />
+          <AppStatusBadge line={model.line} />
+        </div>
         <div
-          title={version.suffix ? (appVersion ?? undefined) : undefined}
+          title={copy ? copy.full : version.suffix ? (appVersion ?? undefined) : undefined}
           className={cn(
-            'col-start-2 row-start-1 flex min-w-0 text-sm font-medium',
+            'col-start-2 row-start-1 flex min-w-0 text-sm font-semibold',
+            isDestructive && 'text-destructive',
             !hasAction && 'col-end-4'
           )}
         >
-          <span className="shrink-0">
-            {t('settings.general.about.version', 'Orca {{version}}', { version: version.semver })}
+          <span role="status" className={copy ? 'min-w-0 truncate' : 'sr-only'}>
+            {copy ? (
+              <>
+                <span className={cn(copy.narrow && '@max-xs/about-status:sr-only')}>
+                  {copy.full}
+                </span>
+                {copy.narrow ? (
+                  <span aria-hidden className="hidden @max-xs/about-status:inline">
+                    {copy.narrow}
+                  </span>
+                ) : null}
+              </>
+            ) : null}
           </span>
-          {version.suffix ? <span className="min-w-0 truncate">{version.suffix}</span> : null}
+          {copy ? null : (
+            <VersionText
+              lead={t('settings.general.about.version', 'Orca {{version}}', {
+                version: version.semver
+              })}
+              suffix={version.suffix}
+              loading={appVersion === null}
+              loadingLabel={t('settings.about.status.loadingVersion', 'Loading version')}
+            />
+          )}
         </div>
         <div
           className={cn(
@@ -172,26 +202,24 @@ export function UpdateStatusRow({
             wideStatus && '@max-xs/about-status:col-end-4'
           )}
         >
-          {/* The live region stays mounted, empty when idle, so state changes are announced. */}
-          <div className="flex min-w-0 items-center whitespace-nowrap text-settings-detail text-muted-foreground">
-            <span
-              role="status"
-              className={cn('min-w-0 truncate', copy?.tone === 'destructive' && 'text-destructive')}
-            >
-              {copy ? (
-                <>
-                  {/* When narrow, the full copy stays in the accessibility tree; the short form is visual only. */}
-                  <span className={cn(copy.narrow && '@max-xs/about-status:sr-only')}>
-                    {copy.full}
-                  </span>
-                  {copy.narrow ? (
-                    <span aria-hidden className="hidden @max-xs/about-status:inline">
-                      {copy.narrow}
-                    </span>
-                  ) : null}
-                </>
-              ) : null}
-            </span>
+          <div
+            className={cn(
+              'flex min-w-0 items-center whitespace-nowrap text-settings-detail text-muted-foreground',
+              isDestructive && 'text-destructive'
+            )}
+          >
+            {copy ? (
+              versionDetail ? (
+                <span className="min-w-0 truncate">{versionDetail}</span>
+              ) : (
+                <VersionText
+                  lead={version.semver}
+                  suffix={version.suffix}
+                  loading={appVersion === null}
+                  placeholderClassName="h-3 w-14"
+                />
+              )
+            ) : null}
             {copy || details ? (
               <>
                 {model.notesVersion ? (
@@ -219,21 +247,24 @@ export function UpdateStatusRow({
                     ) : null}
                     <Button
                       type="button"
-                      variant="link-muted"
+                      variant={isDestructive ? 'destructive-link' : 'link-muted'}
                       size="inlineInherit"
                       aria-expanded={showDetails}
                       onClick={() => setDetailsOpen((open) => !open)}
                     >
-                      <span className="@max-xs/about-status:hidden">
-                        {showDetails
-                          ? t('settings.about.status.hideDetails', 'Hide details')
-                          : t('settings.about.status.showDetails', 'Show details')}
-                      </span>
-                      <span className="hidden @max-xs/about-status:inline">
-                        {showDetails
-                          ? t('settings.about.status.hide', 'Hide')
-                          : t('settings.about.status.details', 'Details')}
-                      </span>
+                      <ResponsiveLabel
+                        full={
+                          showDetails
+                            ? t('settings.about.status.hideDetails', 'Hide details')
+                            : t('settings.about.status.showDetails', 'Show details')
+                        }
+                        narrow={
+                          showDetails
+                            ? t('settings.about.status.hide', 'Hide')
+                            : t('settings.about.status.details', 'Details')
+                        }
+                        scope="about-status"
+                      />
                     </Button>
                   </>
                 ) : null}
@@ -244,38 +275,23 @@ export function UpdateStatusRow({
         {hasAction ? (
           <div
             className={cn(
-              'col-start-3 row-start-1 row-end-3 flex items-center gap-3',
+              'col-start-3 row-start-1 row-end-3 flex items-center gap-1.5',
               wideStatus && '@max-xs/about-status:row-end-2'
             )}
           >
             {model.secondaryCheck ? (
-              <span className="@max-xs/about-status:hidden">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost-muted"
-                      size="icon-sm"
-                      className="size-7"
-                      aria-label={t('settings.about.action.checkForUpdates', 'Check for updates')}
-                      disabled={model.secondaryCheck.disabled}
-                      // Modifier clicks pick a one-off release track, not a saved setting.
-                      onClick={(event) => runUpdateCheck(getUpdateCheckClickOptions(event))}
-                    >
-                      <RefreshCw />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={4} className="max-w-xs">
-                    {t('settings.about.action.checkForUpdates', 'Check for updates')}
-                    <span className="block text-muted-foreground">{getUpdateCheckHint()}</span>
-                  </TooltipContent>
-                </Tooltip>
-              </span>
+              <SecondaryCheckIconButton
+                label={t('settings.about.action.checkForUpdates', 'Check for updates')}
+                hint={getUpdateCheckHint()}
+                disabled={model.secondaryCheck.disabled}
+                onClick={(event) => runUpdateCheck(getUpdateCheckClickOptions(event))}
+              />
             ) : null}
             <UpdateStatusAction model={model} onDownload={onDownload} onRestart={onRestart} />
           </div>
         ) : null}
       </div>
+      <AppDownloadProgressBar percent={downloadPercent} label={copy?.full} />
       {showDetails ? (
         <UpdateStatusDetails
           text={details}
@@ -302,35 +318,45 @@ function UpdateStatusAction({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { kind, busy, disabled } = model.action
-  const spinner = busy ? <Loader2 className="animate-spin" /> : null
+  const actionButton = (
+    variant: 'outline' | 'theme-accent',
+    label: React.ReactNode,
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => void,
+    extra?: React.ComponentProps<typeof Button>
+  ) => (
+    <Button type="button" variant={variant} size="sm" className="h-7" {...extra} onClick={onClick}>
+      {label}
+    </Button>
+  )
   switch (kind) {
     case 'none':
     case 'progress':
-      // Download progress lives in the state line; the app-wide update card owns the bar.
       return null
     case 'check':
     case 'retry-check':
-      return (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-7"
-          disabled={disabled}
-          // A disabled Check (a stuck macOS staging) can't take modifier clicks, so it drops the hint.
-          title={disabled ? undefined : getUpdateCheckHint()}
-          // Modifier clicks pick a one-off release track, not a saved setting.
-          onClick={(event) => runUpdateCheck(getUpdateCheckClickOptions(event))}
-        >
-          <span className="relative inline-grid place-items-center">
-            <span className={busy ? 'opacity-0' : undefined}>
-              {kind === 'check'
-                ? t('settings.about.action.check', 'Check')
-                : t('settings.about.action.retry', 'Retry')}
-            </span>
-            {busy ? <Loader2 aria-hidden className="absolute animate-spin" /> : null}
+      return actionButton(
+        'outline',
+        <span className="relative inline-grid place-items-center">
+          <span className={busy ? 'opacity-0' : undefined}>
+            {kind === 'check' ? (
+              <ResponsiveLabel
+                full={t('settings.about.action.checkNow', 'Check Now')}
+                narrow={t('settings.about.action.check', 'Check')}
+                scope="about-status"
+              />
+            ) : (
+              t('settings.about.action.retry', 'Retry')
+            )}
           </span>
-        </Button>
+          {busy ? <Loader2 aria-hidden className="absolute animate-spin" /> : null}
+        </span>,
+        (event) => runUpdateCheck(getUpdateCheckClickOptions(event)),
+        {
+          disabled,
+          title: disabled ? undefined : getUpdateCheckHint(),
+          'aria-label':
+            kind === 'check' ? t('settings.about.action.checkNow', 'Check Now') : undefined
+        }
       )
     case 'skip-delay': {
       const skipHint =
@@ -344,58 +370,40 @@ function UpdateStatusAction({
               'settings.updateDelay.skipDelayOnceHint',
               'Check for this release now. Your delay setting stays the same.'
             )
-      return (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-7"
-          // The narrow label is just "Check", so the description says what it checks; a disabled
-          // one can't check, so it drops the hint like a disabled Check does.
-          title={disabled ? undefined : skipHint}
-          aria-description={disabled ? undefined : skipHint}
-          disabled={disabled}
-          onClick={() => runUpdateCheck({ ignoreUpdateDelay: true })}
-        >
-          {/* "Skip delay" crowds the version on the 256px card; it only checks, so it says Check there. */}
-          <span className="@max-xs/about-status:hidden">
-            {t('settings.about.action.skipDelay', 'Skip delay')}
-          </span>
-          <span className="hidden @max-xs/about-status:inline">
-            {t('settings.about.action.check', 'Check')}
-          </span>
-        </Button>
+      return actionButton(
+        'outline',
+        <ResponsiveLabel
+          full={t('settings.about.action.skipDelay', 'Skip delay')}
+          narrow={t('settings.about.action.check', 'Check')}
+          scope="about-status"
+        />,
+        () => runUpdateCheck({ ignoreUpdateDelay: true }),
+        {
+          disabled,
+          title: disabled ? undefined : skipHint,
+          'aria-description': disabled ? undefined : skipHint
+        }
       )
     }
     case 'download':
-      return (
-        <Button type="button" size="sm" className="h-7" onClick={onDownload}>
-          {t('settings.about.action.update', 'Update')}
-        </Button>
-      )
+      return actionButton('theme-accent', t('settings.about.action.update', 'Update'), onDownload)
     case 'restart':
-      return (
-        <Button type="button" size="sm" className="h-7" disabled={disabled} onClick={onRestart}>
-          {spinner}
+      return actionButton(
+        'theme-accent',
+        <>
+          {busy ? <Loader2 className="animate-spin" /> : null}
           {t('settings.about.action.restart', 'Restart')}
-        </Button>
+        </>,
+        onRestart,
+        { disabled }
       )
     case 'retry-install':
-      return (
-        <Button type="button" variant="outline" size="sm" className="h-7" onClick={onRestart}>
-          {t('settings.about.action.retry', 'Retry')}
-        </Button>
-      )
+      return actionButton('outline', t('settings.about.action.retry', 'Retry'), onRestart)
     case 'quit':
-      return (
-        <Button
-          type="button"
-          size="sm"
-          className="h-7"
-          onClick={() => void window.api.app.quit().catch(console.error)}
-        >
-          {t('updates.installOnQuit.quit', 'Quit Orca')}
-        </Button>
+      return actionButton(
+        'theme-accent',
+        t('updates.installOnQuit.quit', 'Quit Orca'),
+        () => void window.api.app.quit().catch(console.error)
       )
   }
 }

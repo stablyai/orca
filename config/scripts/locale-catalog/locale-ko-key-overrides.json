@@ -4247,9 +4247,6 @@
   "auto.components.settings.GeneralRemoteServerUpdates.currentCount": {
     "ko": "{{value0}}개 최신 상태"
   },
-  "auto.components.settings.GeneralRemoteServerUpdates.manualCount": {
-    "ko": "{{value0}}개 수동 업데이트"
-  },
   "auto.components.settings.GeneralRemoteServerUpdates.offlineCount": {
     "ko": "{{value0}}개 오프라인"
   },

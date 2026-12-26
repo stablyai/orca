@@ -2003,7 +2003,8 @@
         "retry": "다시 시도",
         "skipDelay": "지연 건너뛰기",
         "restart": "다시 시작",
-        "checkForUpdates": "업데이트 확인"
+        "checkForUpdates": "업데이트 확인",
+        "checkNow": "지금 확인"
       },
       "channel": {
         "unknownVersion": "Orca {{version}}은(는) 릴리스 빌드가 아니어서 여기서 채널을 변경할 수 없습니다.",
@@ -14009,13 +14010,13 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "페어링된 서버 {{value0}}개",
           "currentCount": "{{value0}}개 최신 상태",
-          "manualCount": "{{value0}}개 수동 업데이트",
           "offlineCount": "{{value0}}개 오프라인",
           "description": "이 클라이언트에서 페어링된 Orca 서버를 확인하고 업데이트합니다.",
           "serverCountOne": "페어링된 서버 1개",
           "fdd271abf0": "원격 Orca 서버",
           "newerCount": "이 앱보다 최신인 서버 {{value0}}대",
-          "olderCount": "이 앱보다 오래된 서버 {{value0}}대"
+          "olderCount": "이 앱보다 오래된 서버 {{value0}}대",
+          "manualNeedsUpdate_other": "{{count}}대는 수동 업데이트 필요"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "버전 확인 불가",

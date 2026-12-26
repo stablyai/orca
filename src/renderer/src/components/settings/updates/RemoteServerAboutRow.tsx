@@ -29,7 +29,7 @@ function statusDotClass(entry: RemoteServerUpdateEntry): string {
       return 'bg-theme-accent'
     case 'current':
       return isRemoteServerCurrentButOlderThanClient(entry)
-        ? 'bg-muted-foreground'
+        ? 'bg-status-warning'
         : 'bg-status-success'
     case 'manual':
       return 'bg-status-warning'
@@ -191,7 +191,7 @@ export function RemoteServerAboutRow({
         className={cn(
           'col-start-3 row-start-1 row-end-3 flex justify-end',
           entry.updateAnyway
-            ? '@max-xs/about-servers:col-start-2 @max-xs/about-servers:col-end-4 @max-xs/about-servers:row-start-4 @max-xs/about-servers:row-end-5 @max-xs/about-servers:mt-2'
+            ? '@max-xs/about-servers:col-start-2 @max-xs/about-servers:col-end-4 @max-xs/about-servers:row-start-4 @max-xs/about-servers:row-end-5 @max-xs/about-servers:mt-2 @max-xs/about-servers:justify-start'
             : '@max-xs/about-servers:row-end-2'
         )}
       >

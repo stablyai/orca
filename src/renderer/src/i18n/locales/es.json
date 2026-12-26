@@ -2071,7 +2071,8 @@
         "retry": "Reintentar",
         "skipDelay": "Omitir retraso",
         "restart": "Reiniciar",
-        "checkForUpdates": "Buscar actualizaciones"
+        "checkForUpdates": "Buscar actualizaciones",
+        "checkNow": "Buscar ahora"
       },
       "channel": {
         "unknownVersion": "Orca {{version}} no es una versión publicada, así que aquí no se puede cambiar su canal.",
@@ -14232,13 +14233,15 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} servidores emparejados",
           "currentCount": "{{value0}} actualizado",
-          "manualCount": "{{value0}} requieren actualización manual",
           "offlineCount": "{{value0}} sin conexión",
           "description": "Verifique y actualice los servidores Orca emparejados desde este cliente.",
           "serverCountOne": "1 servidor emparejado",
           "fdd271abf0": "Servidores Orca remotos",
           "newerCount": "{{value0}} con una versión más reciente que esta aplicación",
-          "olderCount": "{{value0}} con una versión más antigua que esta aplicación"
+          "olderCount": "{{value0}} con una versión más antigua que esta aplicación",
+          "manualNeedsUpdate_one": "{{count}} requiere actualización manual",
+          "manualNeedsUpdate_many": "{{count}} requieren actualización manual",
+          "manualNeedsUpdate_other": "{{count}} requieren actualización manual"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Versión no disponible",
