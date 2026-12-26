@@ -29,6 +29,10 @@ It comes only from the OSC 7501 channel, lives in `server/program-status/facet-s
 attached to rows at publish time, and never decides state. What each surface shows is decided by
 one resolver, `src/shared/program-status/presentation.ts`.
 
+**tmux:** tmux drops OSC 7501 by default, so only hooks reach Orca. Copilot wraps its reports for tmux;
+with `set -g allow-passthrough on` in the user's tmux config they arrive (live, 1.0.129, tmux 3.8). Other
+agents weren't checked. Orca doesn't set it, because it lets any program in that tmux pass sequences through.
+
 ## OSC 7501 support matrix
 
 _Last updated: 2026-12-24._ Each "✅ live" row was checked by running the real CLI in a PTY whose
