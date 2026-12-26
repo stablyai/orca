@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -40,13 +40,22 @@ export function ClientHostedBrowserUnavailableNotice({
   const onOtherDesktop = Boolean(
     placementHostClientId && ownHostClientId && placementHostClientId !== ownHostClientId
   )
-  // Reclaim hosting on mount too; a failed lease reconnect after contact returns has no later contact edge.
+  // Reclaim hosting on mount and when the first status arrives after a mount that missed it;
+  // a mounted notice saw no contact edge (a first publication isn't one), so observe the entry here (#84573).
+  const hadStatus = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) =>
+    Boolean(entry?.status)
+  )
+  const reclaimedOnStatus = useRef(false)
   useEffect(() => {
     const state = useAppStore.getState()
     if (!onOtherDesktop && readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status) {
+      if (hadStatus && reclaimedOnStatus.current) {
+        return
+      }
+      reclaimedOnStatus.current = hadStatus
       void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
     }
-  }, [onOtherDesktop, runtimeEnvironmentId])
+  }, [hadStatus, onOtherDesktop, runtimeEnvironmentId])
   const teammateName = useViewedTeammateName(worktreeId)
   // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
   if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
