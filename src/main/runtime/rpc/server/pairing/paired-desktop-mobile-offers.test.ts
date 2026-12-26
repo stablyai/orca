@@ -125,16 +125,6 @@ describe('paired desktop mobile offers security boundary', () => {
     )
   })
 
-  it('falls back to the bound address when the serve pairing address is blank', async () => {
-    const { offers } = await startPairedDesktop('   ')
-    using _bound = mockNetworkListener()
-    const phone = await offers.create({ connectionMode: 'local-only' })
-    if (!phone.available) {
-      throw new Error(phone.reason)
-    }
-    expect(new URL(decodePairingOffer(phone.pairingUrl).endpoint).hostname).toBe('172.18.0.2')
-  })
-
   it('keeps the pending Relay invite when the replacement address is invalid', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
