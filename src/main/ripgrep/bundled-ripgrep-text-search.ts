@@ -18,7 +18,10 @@ import {
   SEARCH_TIMEOUT_MS,
   type SearchOptionsLike
 } from '../../shared/file-search/text-search'
-import { singleIncludeFolderSegments } from '../../shared/file-search/text-search-glob-patterns'
+import {
+  fileExtensionIncludes,
+  singleIncludeFolderSegments
+} from '../../shared/file-search/text-search-glob-patterns'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
@@ -109,6 +112,18 @@ async function searchWithInclude(search: TimedTextSearch): Promise<SearchResult>
     })
     // Find in Folder writes `/**`; a typed path still finds git-ignored files when nothing else matches.
     if (isFinal(result, search) || includePattern.trim().endsWith('/**')) {
+      return result
+    }
+  }
+  const byExtension = options.includeSkipsIgnored ? fileExtensionIncludes(includePattern) : null
+  if (byExtension) {
+    const { nameGlobs, negations } = byExtension
+    const result = await runRipgrepProcess(search, '.', {
+      ...options,
+      includePattern: negations,
+      includeNameGlobs: nameGlobs
+    })
+    if (isFinal(result, search)) {
       return result
     }
   }
