@@ -7081,6 +7081,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. En tu equipo, muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo allí primero: {{command}}",
+      "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. En tu equipo, ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "allAutomations": "Todas las automatizaciones",
       "schedule": "Cronograma",
       "agent": "Agente",
@@ -7278,8 +7280,6 @@
         "unsupported": "El host seleccionado para la automatización no admite este proyecto."
       },
       "wslDistroStopped": "La distribución WSL {{distro}} está detenida, así que esta ejecución programada no la inició. Inicia la distribución o usa Ejecutar ahora; las ejecuciones posteriores continúan mientras esté en marcha.",
-      "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo primero: {{command}}",
-      "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "botsOff": "Los bots están desactivados en Ajustes, así que Orca omitió esta ejecución.",
       "botsOffByTeam": "Tu equipo desactivó los bots, así que Orca omitió esta ejecución.",
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",
