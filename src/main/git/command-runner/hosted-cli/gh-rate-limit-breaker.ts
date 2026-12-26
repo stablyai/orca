@@ -169,7 +169,10 @@ export function ghRateLimitRoute(args: readonly string[]): string {
   if (!kind || kind === 'contents') {
     return kind ?? 'repos'
   }
-  return [kind, kind === 'actions' ? item : item && '*', sub].filter(Boolean).join('/')
+  // Run and job ids follow the actions family, so they must not split its cooldown.
+  return kind === 'actions'
+    ? [kind, item].filter(Boolean).join('/')
+    : [kind, item && '*', sub].filter(Boolean).join('/')
 }
 
 /** Never block rate_limit: it refines the breaker's reset time. */
