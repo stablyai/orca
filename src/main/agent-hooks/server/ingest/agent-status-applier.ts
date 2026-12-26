@@ -37,6 +37,7 @@ import type { StatusRowTiming } from '../rows/status-row-timing'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import type { StatusRowWriter } from '../rows/status-row-writer'
 import { keepCancelledTurn } from '../turns/cancelled-turn'
+import type { ClaudeHelperKills } from '../turns/claude-helper-kills'
 import type { InterruptInference } from '../turns/interrupt-inference'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
 import { isForeignTurnHook } from './foreign-turn-hook'
@@ -71,6 +72,7 @@ export class AgentStatusApplier {
       endings: Pick<AgentEndings, 'noteQuitHook'>
       reconciliation: Pick<EndedAgentReconciliation, 'reconcile'>
       pendingReads: Pick<PendingHookReads, 'cancelReply'>
+      helperKills: Pick<ClaudeHelperKills, 'withShellEndWatch'>
       interrupts: Pick<InterruptInference, 'settleClaudePromptBlocked'>
     }
   ) {}
@@ -302,7 +304,11 @@ export class AgentStatusApplier {
     if (!identity.inheritedFromActivePane) {
       this.parts.promptSent.trackAccepted(effectivePayload, previous)
     }
-    const pairedPayload = withPairedClaudeWork(previous, effectivePayload)
+    // Acceptance settles which shells run, and pairing compares the watch.
+    const pairedPayload = withPairedClaudeWork(
+      previous,
+      this.parts.helperKills.withShellEndWatch(effectivePayload)
+    )
     const enriched = this.parts.cliWriters.derive(
       {
         ...this.parts.rowTiming.attach(pairedPayload, now, observedAt, replacesEndedAgent),
