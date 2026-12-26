@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { HostStatusGates } from '../../transport/connection/host-status-gates'
@@ -119,7 +120,7 @@ export function useHostProjectRemoval(args: {
         }
         failed = true
         triggerError()
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         setActionError(
           `${t('hostScreen.removeProject.failed', 'Failed to remove project')}: ${reason}`
         )
