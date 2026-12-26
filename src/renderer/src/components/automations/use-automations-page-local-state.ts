@@ -93,6 +93,10 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null)
   const [selectedExternalKey, setSelectedExternalKey] = useState<string | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const selectedRowKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    selectedRowKeyRef.current = selectedRowKey
+  }, [selectedRowKey])
   const selectedExternalKeyRef = useRef<string | null>(null)
   useEffect(() => {
     selectedExternalKeyRef.current = selectedExternalKey
@@ -113,6 +117,8 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   const [targetEdited, setTargetEdited] = useState(false)
   const [draftAtOpen, setDraftAtOpen] = useState<AutomationDraft | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AutomationListRow | null>(null)
+  const [bulkDeleteTargets, setBulkDeleteTargets] = useState<AutomationListRow[] | null>(null)
+  const [isBulkActionPending, setIsBulkActionPending] = useState(false)
   const [externalDeleteTarget, setExternalDeleteTarget] = useState<{
     manager: ExternalAutomationManager
     job: ExternalAutomationJob
@@ -120,7 +126,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   } | null>(null)
   useContextualTour(
     'automations',
-    !isLoading && !createOpen && !deleteTarget && !externalDeleteTarget,
+    !isLoading && !createOpen && !deleteTarget && !bulkDeleteTargets && !externalDeleteTarget,
     'automations_open'
   )
   const [dontAskDeleteAgain, setDontAskDeleteAgain] = useState(false)
@@ -128,6 +134,8 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   // Counts editors opened on screen; headless Migrate sessions do not count.
   const editorOpensRef = useRef(0)
   const deleteConfirmButtonRef = useRef<HTMLButtonElement>(null)
+  const bulkDeleteConfirmButtonRef = useRef<HTMLButtonElement>(null)
+  const bulkActionInFlightRef = useRef(false)
   const externalDeleteConfirmButtonRef = useRef<HTMLButtonElement>(null)
   const rerunRunIdsInFlightRef = useRef<Set<string>>(new Set())
   const workspaceNameCacheRef = useRef<Map<string, string>>(new Map())
@@ -230,6 +238,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setSelectedAutomationRunPageId,
     selectedRowKey,
     setSelectedRowKey,
+    selectedRowKeyRef,
     selectedExternalKey,
     setSelectedExternalKey,
     isDetailOpen,
@@ -243,6 +252,10 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setDraftAtOpen,
     deleteTarget,
     setDeleteTarget,
+    bulkDeleteTargets,
+    setBulkDeleteTargets,
+    isBulkActionPending,
+    setIsBulkActionPending,
     externalDeleteTarget,
     setExternalDeleteTarget,
     dontAskDeleteAgain,
@@ -250,6 +263,8 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     editRequestRef,
     editorOpensRef,
     deleteConfirmButtonRef,
+    bulkDeleteConfirmButtonRef,
+    bulkActionInFlightRef,
     externalDeleteConfirmButtonRef,
     rerunRunIdsInFlightRef,
     workspaceNameCacheRef,

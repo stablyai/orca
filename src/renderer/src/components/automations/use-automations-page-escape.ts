@@ -25,6 +25,7 @@ export function useAutomationsPageEscape({
   const {
     createOpen,
     deleteTarget,
+    bulkDeleteTargets,
     externalDeleteTarget,
     isDetailOpen,
     activePaneTab,
@@ -60,7 +61,13 @@ export function useAutomationsPageEscape({
     runPageOrigin
   ])
   useEffect(() => {
-    if (createOpen || deleteTarget || externalDeleteTarget || activeModal !== 'none') {
+    if (
+      createOpen ||
+      deleteTarget ||
+      bulkDeleteTargets ||
+      externalDeleteTarget ||
+      activeModal !== 'none'
+    ) {
       return
     }
 
@@ -103,7 +110,7 @@ export function useAutomationsPageEscape({
 
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [activeModal, createOpen, deleteTarget, externalDeleteTarget, goBack])
+  }, [activeModal, bulkDeleteTargets, createOpen, deleteTarget, externalDeleteTarget, goBack])
   const listLabel = t('auto.components.automations.AutomationsPage.77c2778945', 'Automations')
   const runsLabel = t('auto.components.automations.AutomationsPage.0e110a3469', 'Runs')
   const destination =

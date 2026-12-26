@@ -61,14 +61,6 @@ export function AutomationsPageSurface({
   } = controller
   const { repoMap, setPendingAutomationRunNavigation } = store
   const {
-    deleteTarget,
-    dontAskDeleteAgain,
-    deleteConfirmButtonRef,
-    setDeleteTarget,
-    setDontAskDeleteAgain,
-    externalDeleteTarget,
-    externalDeleteConfirmButtonRef,
-    setExternalDeleteTarget,
     relativeNow,
     externalActionKey,
     activePaneTab,
@@ -382,20 +374,7 @@ export function AutomationsPageSurface({
   return (
     <main ref={mainRef} className="relative flex h-full min-h-0 flex-col text-foreground">
       <LazyAutomationsPageEditorDialog controller={controller} />
-      <AutomationsPageDeleteDialogs
-        deleteTarget={deleteTarget?.automation ?? null}
-        dontAskDeleteAgain={dontAskDeleteAgain}
-        deleteConfirmButtonRef={deleteConfirmButtonRef}
-        setDeleteTarget={setDeleteTarget}
-        setDontAskDeleteAgain={setDontAskDeleteAgain}
-        confirmDeleteAutomation={() => void managementActions.confirmDeleteAutomation()}
-        externalDeleteTarget={externalDeleteTarget}
-        externalDeleteConfirmButtonRef={externalDeleteConfirmButtonRef}
-        setExternalDeleteTarget={setExternalDeleteTarget}
-        confirmDeleteExternalAutomation={() =>
-          void externalActions.confirmDeleteExternalAutomation()
-        }
-      />
+      <AutomationsPageDeleteDialogs controller={controller} />
       <AutomationsPageNoticeContext.Provider value={ownerNotice}>
         <RailPage>{renderPage()}</RailPage>
       </AutomationsPageNoticeContext.Provider>
