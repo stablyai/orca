@@ -27,10 +27,9 @@ function readySnapshot(key: string | null, picked: (bot: PhoneBot) => boolean) {
   let last: { bots: readonly PhoneBot[]; ready: boolean } | undefined
   return () => {
     const bots = key && readListedHostBots(key)
-    if (bots && bots !== last?.bots) {
-      last = { bots, ready: bots.some(picked) }
-    }
-    return last?.ready ?? false
+    return bots && bots !== last?.bots
+      ? (last = { bots, ready: bots.some(picked) }).ready
+      : (last?.ready ?? false)
   }
 }
 type Picker = ReturnType<typeof useTaskBotHosts>
@@ -43,7 +42,7 @@ export function SendTaskToBotSheet(props: {
   onClose: () => void
 }) {
   const { target, picker, busy, setBusy, onSent, onClose } = props
-  const { hostSlots, pickerSummary: summary } = picker
+  const { hostSlots, heading } = picker
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [sendTask] = useState(createTaskSend)
@@ -51,7 +50,8 @@ export function SendTaskToBotSheet(props: {
   const [pickedKey, setPickedKey] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const onPick = useCallback((key: string) => (setPickedKey(key), setFailure(null)), [])
-  const key = pickedKey ?? summary?.soleReadyKey
+  const readKey = () => pickedKey ?? heading.getSoleReady()
+  const key = useSyncExternalStore(heading.subscribe, readKey, () => null)
   const id = key?.slice(0, key.lastIndexOf('\n'))
   const host = useMemo(() => (id ? hostSlots.find((h) => h.hostKey === id) : null), [hostSlots, id])
   const botId = key?.slice(key.lastIndexOf('\n') + 1) ?? null
@@ -89,7 +89,7 @@ export function SendTaskToBotSheet(props: {
         {hostSlots.map((slot) => (
           <HostSlot
             key={slot.hostKey}
-            first={summary?.showHeadings ? picker.heading : null}
+            heading={heading}
             host={slot}
             pickedId={host === slot && pickedReady ? botId : null}
             disabled={busy}
@@ -150,26 +150,25 @@ function PickedTask({ target: { task, title } }: { target: SendTaskTarget }) {
     </View>
   )
 }
-type SlotProps<T = boolean> = {
+type SlotProps = {
   host: TaskBotHost
-  first: T | null
   pickedId: string | null
   disabled: boolean
   onPick: (key: string) => void
 }
-const HostSlot = memo(function HostSlot(props: SlotProps<Picker['heading']>) {
-  const { first: heading, host } = props
-  const { hostKey } = host
-  const bots = useListedHostBots(hostKey)
+const HostSlot = memo(function HostSlot(props: SlotProps & { heading: Picker['heading'] }) {
+  const { heading, host } = props
+  const bots = useListedHostBots(host.hostKey)
   const first = useSyncExternalStore(
-    (l) => heading?.subscribeKey(hostKey, l) ?? (() => {}),
-    () => heading?.isFirst(hostKey) ?? null,
+    useCallback((l: () => void) => heading.subscribeKey(host.hostKey, l), [heading, host.hostKey]),
+    () => heading.firstFor(host.hostKey),
     () => null
   )
   return bots?.length ? <HostSectionBody {...props} first={first} bots={bots} /> : null
 })
+type SectionProps = SlotProps & { first: boolean | null; bots: readonly PhoneBot[] }
 const HostSectionBody = memo(
-  function HostSectionBody(props: SlotProps & { bots: readonly PhoneBot[] }) {
+  function HostSectionBody(props: SectionProps) {
     const t = useMobileTranslation()
     const { host, pickedId, disabled, onPick } = props
     const purposes = useBotPurposes(host.client, host.pairedHostId, host.hostId, host.online)
