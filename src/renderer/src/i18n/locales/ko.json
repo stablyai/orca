@@ -24572,7 +24572,7 @@
         "cloud": "클라우드",
         "localDescription": "이 워크스페이스의 파일로 작업합니다",
         "cloudDescription": "GitHub 저장소의 복사본으로 {{agent}} 클라우드에서 실행됩니다. 답변은 한 번에 묶여 도착합니다.",
-        "cloudReadOnlyDescription": "{{agent}} 클라우드에서 GitHub 저장소 사본으로 실행됩니다. 읽고 답할 수 있지만 파일을 변경할 수는 없습니다.",
+        "cloudChangesStayDescription": "{{agent}} 클라우드에서 GitHub 저장소 사본으로 실행됩니다. 변경한 파일은 클라우드에만 남습니다.",
         "moveFailed": "채팅 실행 위치를 변경하지 못했습니다. 다시 시도하세요."
       }
     },

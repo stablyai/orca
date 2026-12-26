@@ -25706,7 +25706,7 @@
         "cloud": "Cloud",
         "localDescription": "Arbeitet mit den Dateien in diesem Workspace",
         "cloudDescription": "Läuft in der Cloud von {{agent}} auf einer Kopie deines GitHub-Repos. Antworten kommen in Abschnitten an.",
-        "cloudReadOnlyDescription": "Läuft in der Cloud von {{agent}} mit einer Kopie deines GitHub-Repos. Kann lesen und antworten, aber keine Dateien ändern.",
+        "cloudChangesStayDescription": "Läuft in der Cloud von {{agent}} mit einer Kopie deines GitHub-Repos. Dort geänderte Dateien bleiben in der Cloud.",
         "moveFailed": "Der Ort für diesen Chat konnte nicht geändert werden. Versuch es noch einmal."
       }
     },

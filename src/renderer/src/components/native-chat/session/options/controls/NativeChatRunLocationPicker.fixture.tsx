@@ -32,7 +32,7 @@ export const claudeInCloud = defineFixture({
   render: () => <ComposerFrame agent="claude-cloud" />
 })
 
-/** Codex can't change files in its cloud, so its text differs. */
+/** Codex can't send file changes back from its cloud, so its text differs. */
 export const codexInCloud = defineFixture({
   width: 420,
   interact: openMenu,

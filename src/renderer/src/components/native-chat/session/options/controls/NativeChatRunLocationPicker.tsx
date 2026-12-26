@@ -68,8 +68,8 @@ export function NativeChatRunLocationPicker({
               { agent: structuredAgentLabel(localAgent) }
             )
           : t(
-              'components.native-chat.runLocation.cloudReadOnlyDescription',
-              "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It reads and answers, but can't change files.",
+              'components.native-chat.runLocation.cloudChangesStayDescription',
+              "Runs in {{agent}}'s cloud on a copy of your GitHub repo. File changes it makes stay there.",
               { agent: structuredAgentLabel(localAgent) }
             )
     }

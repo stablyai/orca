@@ -10,7 +10,7 @@ export const NATIVE_CHAT_EMPTY_STATE_COPY = {
   empty: {
     title: 'Start a chat with {{value0}}',
     subtitle: 'Ask {{value0}} to inspect code, explain output, or make a change.',
-    /** For an agent that can't change files. */
+    /** For a cloud agent whose file changes don't come back, so it doesn't suggest one. */
     readOnlySubtitle: 'Ask {{value0}} to inspect code or explain output.'
   },
   /** A chat whose conversation the host has not found: new, or not reported by the agent. */

@@ -25574,7 +25574,7 @@
         "cloud": "Bulut",
         "localDescription": "Bu çalışma alanındaki dosyalarla çalışır",
         "cloudDescription": "GitHub deponuzun bir kopyası üzerinde {{agent}} bulutunda çalışır. Yanıtlar toplu olarak gelir.",
-        "cloudReadOnlyDescription": "{{agent}} bulutunda, GitHub deponuzun bir kopyasıyla çalışır. Okur ve yanıtlar, ancak dosyaları değiştiremez.",
+        "cloudChangesStayDescription": "{{agent}} bulutunda, GitHub deponuzun bir kopyasıyla çalışır. Yaptığı dosya değişiklikleri orada kalır.",
         "moveFailed": "Bu sohbetin çalıştığı yer değiştirilemedi. Tekrar deneyin."
       }
     },
