@@ -141,27 +141,27 @@ type HostSetting<S extends z.ZodType> = {
   /** What the host acts on when its profile has no usable value. */
   fallback: z.output<S>
 }
-const hostSetting = <S extends z.ZodType>(schema: S, fallback: z.output<S>): HostSetting<S> => ({
-  schema,
-  fallback
-})
+const hostSetting = <S extends z.ZodType>(
+  schema: () => S,
+  fallback: z.output<S>
+): HostSetting<S> => ({ schema: lazyZodSchema(schema), fallback })
 const hostSwitch = (fallback: boolean): HostSetting<z.ZodBoolean> =>
-  hostSetting(z.boolean(), fallback)
+  hostSetting(() => z.boolean(), fallback)
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names.
  *  Hosts report them in this order. */
 const HOST_OWNED_SETTINGS = {
-  branchPrefix: hostSetting(z.enum(['git-username', 'custom', 'none']), 'git-username'),
-  branchPrefixCustom: hostSetting(z.string(), ''),
-  workspaceDir: hostSetting(z.string(), ''),
+  branchPrefix: hostSetting(() => z.enum(['git-username', 'custom', 'none']), 'git-username'),
+  branchPrefixCustom: hostSetting(() => z.string(), ''),
+  workspaceDir: hostSetting(() => z.string(), ''),
   nestWorkspaces: hostSwitch(true),
   refreshLocalBaseRefOnWorktreeCreate: hostSwitch(false),
   localBaseRefSuggestionDismissed: hostSwitch(false),
   codexShareHistoryAcrossAccounts: hostSwitch(true),
   codexTerminalServerIsolation: hostSwitch(true),
-  providerAccountOrder: hostSetting(ProviderAccountOrderSchema, {}),
+  providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
-  pausedAccounts: hostSetting(PausedAccountsSchema, {}),
+  pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
   deleteOrcaChatsWithWorkspace: hostSwitch(false),
   deleteAgentTranscriptsWithWorkspace: hostSwitch(false),
@@ -169,43 +169,46 @@ const HOST_OWNED_SETTINGS = {
   nativeChatResumeWorkOnRestart: hostSwitch(false),
   antigravityChatNaming: hostSwitch(false),
   nativeChatAutoContinueAfterUsageLimit: hostSwitch(true),
-  nativeChatIdleStopMinutes: hostSetting(z.number().min(0), DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES),
+  nativeChatIdleStopMinutes: hostSetting(
+    () => z.number().min(0),
+    DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES
+  ),
   nativeChatIdleCompaction: hostSwitch(true),
   nativeChatBackgroundCompaction: hostSwitch(false),
   nativeChatClaudeArtifactTool: hostSwitch(false),
   nativeChatPromptSuggestionsFallback: hostSwitch(false),
-  nativeChatPromptSuggestionPredictor: hostSetting(PromptSuggestionPredictorSchema, {
+  nativeChatPromptSuggestionPredictor: hostSetting(() => PromptSuggestionPredictorSchema, {
     mode: 'auto'
   }),
   nativeChatInheritShellEnvironment: hostSwitch(true),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
-  nativeChatShellEnvironmentVariables: hostSetting(z.array(z.string()), []),
+  nativeChatShellEnvironmentVariables: hostSetting(() => z.array(z.string()), []),
   // Launches the host starts itself (CLI, orchestration workers); desktop launches send their own.
-  agentDefaultSurface: hostSetting(z.enum(['chat', 'terminal']), 'terminal'),
+  agentDefaultSurface: hostSetting(() => z.enum(['chat', 'terminal']), 'terminal'),
   terminalScopeHistoryByWorktree: hostSwitch(true),
   // Unbounded catalog check omitted so custom/plugin and newer-host theme IDs survive mixed versions.
   terminalThemeDark: hostSetting(
-    z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
+    () => z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
     DEFAULT_TERMINAL_THEME_DARK
   ),
   terminalThemeLight: hostSetting(
-    z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
+    () => z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
     DEFAULT_TERMINAL_THEME_LIGHT
   ),
   terminalUseSeparateLightTheme: hostSwitch(true),
   // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
-  antigravityGoogleSignIn: hostSetting(z.enum(['auto', 'agy', 'orca']), 'auto'),
+  antigravityGoogleSignIn: hostSetting(() => z.enum(['auto', 'agy', 'orca']), 'auto'),
   antigravityServerAutoUpdateEnabled: hostSwitch(true),
   artifactSharingEnabled: hostSwitch(false),
   agentSkillSharingEnabled: hostSwitch(false),
-  nestedWorkerMaxDepth: hostSetting(z.number().int().min(1), NESTED_WORKER_MAX_DEPTH_DEFAULT),
+  nestedWorkerMaxDepth: hostSetting(() => z.number().int().min(1), NESTED_WORKER_MAX_DEPTH_DEFAULT),
   orchestrationWorkerAutoReleaseEnabled: hostSwitch(true),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
   experimentalSlackQuestionCards: hostSwitch(false),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
-  giteaApiBaseUrl: hostSetting(z.string().nullable(), null)
+  giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null)
 } satisfies {
   [K in keyof GlobalSettings]?: HostSetting<z.ZodType<Exclude<GlobalSettings[K], undefined>>>
 }
