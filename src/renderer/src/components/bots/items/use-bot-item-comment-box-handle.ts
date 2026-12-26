@@ -5,7 +5,7 @@ import type { BotItemHeldAnswer } from '../../../../../shared/bots/items/bot-ite
 import type { NativeChatComposerInput } from '../../native-chat/composer/editor/native-chat-composer-input'
 import type { NativeChatComposerHandle } from '../../native-chat/composer/native-chat-composer-types'
 import { insertNativeChatComposerDraftText } from '../../native-chat/drafts/native-chat-composer-draft-insertion'
-import { readNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { registerDictationComposerTarget } from '../../dictation/dictation-insertion-target'
 import { composerQuoteTarget } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
 import type { BotItemReplyMark } from './BotItemReplyingTo'

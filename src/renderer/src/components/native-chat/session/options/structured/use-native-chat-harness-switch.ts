@@ -30,8 +30,8 @@ import {
   readNativeChatComposerDraft,
   setNativeChatComposerTargetSelection,
   subscribeToNativeChatComposerDraft
-} from '../../../drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   queuedAgentSwitch,
   type QueuedMessageCard

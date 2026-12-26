@@ -39,7 +39,7 @@ import {
   type BrowserImportRun,
   type BrowserImportSourceOption,
   type DetectedImportBrowser
-} from './browser-data-import-model'
+} from '@/lib/browser/cookies/browser-data-import-model'
 import { runBrowserDataImport } from './browser-data-import-runner'
 
 const EMPTY_BROWSERS: readonly DetectedImportBrowser[] = []
