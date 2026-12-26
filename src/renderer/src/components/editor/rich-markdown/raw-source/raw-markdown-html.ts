@@ -6,6 +6,7 @@ import {
 } from '../../markdown/documents/markdown-doc-links'
 import { createInlineHtmlEndFinder } from '../../markdown/source-scanning/markdown-inline-html-scanner'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
+import { FULL_ROUND_TRIP_MAX_CODE_UNITS } from '../../markdown/render-mode/markdown-rich-size-limit'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
 import {
@@ -172,6 +173,8 @@ function encodeMarkdownSource(
   envelopeEnds?: RawMarkdownHtmlEnvelopeEnd[]
 ): string {
   const matchDetails = createDetailsMatcher(source)
+  // Past this size, a document with any editable toggle opens only in code mode, so add none.
+  const allowTagsInCode = source.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS
   const atomScan = createRawMarkdownAtomScan(source, options)
   const { transport } = codec
   let index = 0
@@ -297,7 +300,7 @@ function encodeMarkdownSource(
 
     if (isLineStart) {
       const detailsHtml = matchDetails(index)
-      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml)) {
+      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml, allowTagsInCode)) {
         // Editable details/summary nodes must bypass raw passthrough or reopen as inert HTML.
         result += detailsHtml.raw
         index += detailsHtml.raw.length

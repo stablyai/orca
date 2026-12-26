@@ -72,6 +72,9 @@ export function parseDetailsAttributes(rawAttributes: string): Record<string, un
 const PARAGRAPH_OR_BREAK_TAG = /<p\b[^>]*>|<\/p>|<br\s*\/?>/gi
 
 export function detailsBodyHtmlToMarkdown(body: string): string {
+  if (body.search(PARAGRAPH_OR_BREAK_TAG) === -1) {
+    return body.trim()
+  }
   let markdown = ''
   let copied = 0
   for (const tag of maskMarkdownCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
@@ -254,9 +257,15 @@ function isHtmlTagNamePart(code: number): boolean {
 // Bound recursive rescanning to avoid stack exhaustion and quadratic work on pathological nesting.
 const MAX_DETAILS_NESTING_LEVELS = 16
 
-// Remove editable nested toggles and code before scanning this body’s raw tags; null means a nested toggle is unsupported.
-function stripEditableNestedDetails(bodyHtml: string, nestingLevel: number): string | null {
-  const tagSource = maskMarkdownCodeTags(bodyHtml)
+const HTML_TAG = /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
+
+// Remove editable nested toggles before scanning this body’s raw tags; null means a nested toggle is unsupported.
+function stripEditableNestedDetails(
+  bodyHtml: string,
+  maskedBody: string | null,
+  nestingLevel: number
+): string | null {
+  const tagSource = maskedBody ?? bodyHtml
   let result = ''
   let index = 0
   // Share fence ranges so sibling toggles cannot rescan the entire body per sibling.
@@ -274,16 +283,26 @@ function stripEditableNestedDetails(bodyHtml: string, nestingLevel: number): str
 
     fenceRanges ??= getMarkdownFenceRanges(bodyHtml)
     const nested = matchDetailsHtmlBlock(bodyHtml, nestedStart, fenceRanges)
-    if (!nested || !isEditableDetailsHtmlBlock(nested, nestingLevel + 1)) {
+    if (!nested) {
+      return null
+    }
+    const nestedEnd = nestedStart + nested.raw.length
+    const maskedNested = maskedBody?.slice(nestedStart, nestedEnd) ?? null
+    if (!hasOnlyEditableTags(nested, maskedNested, nestingLevel + 1)) {
       return null
     }
 
     result += tagSource.slice(index, nestedStart)
-    index = nestedStart + nested.raw.length
+    index = nestedEnd
   }
 }
 
-export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel = 1): boolean {
+// A masked source is `block.raw` with its code hidden.
+function hasOnlyEditableTags(
+  block: DetailsHtmlBlock,
+  maskedRaw: string | null,
+  nestingLevel: number
+): boolean {
   if (!hasOnlySupportedDetailsAttributes(block.openingAttributes)) {
     return false
   }
@@ -297,14 +316,31 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
     return false
   }
 
-  if (/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(maskMarkdownCodeTags(summary.content, true))) {
+  const summaryTags =
+    maskedRaw === null ? summary.content : maskMarkdownCodeTags(summary.content, true)
+  if (HTML_TAG.test(summaryTags)) {
     return false
   }
 
-  const body = block.inner.slice(summary.rawLength)
-  const bodyHtml = stripEditableNestedDetails(body, nestingLevel)
+  const bodyStart = `<details${block.openingAttributes}>`.length + summary.rawLength
+  const bodyHtml = stripEditableNestedDetails(
+    block.inner.slice(summary.rawLength),
+    maskedRaw?.slice(bodyStart, bodyStart + block.inner.length - summary.rawLength) ?? null,
+    nestingLevel
+  )
   if (bodyHtml === null) {
     return false
+  }
+
+  if (maskedRaw !== null) {
+    // A toggle would rewrite these, and the changed HTML would lock the whole file to code mode.
+    return (
+      !HTML_TAG.test(bodyHtml) &&
+      !`${summaryTags}${bodyHtml}`.includes('<!--') &&
+      block.inner.includes('<summary>') &&
+      block.inner.includes('</summary>') &&
+      block.raw.endsWith('</details>')
+    )
   }
 
   if (!hasOnlyPlainParagraphAndBreakTags(bodyHtml)) {
@@ -312,10 +348,21 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
   }
 
   const allowedHtmlRemoved = bodyHtml.replace(/<\/?p\b[^>]*>/gi, '').replace(/<br\s*\/?>/gi, '')
-  // Opening the section would strip these tags from the nested code sample.
-  if (allowedHtmlRemoved !== bodyHtml && hasTagInNestedFence(body, PARAGRAPH_OR_BREAK_TAG)) {
+
+  return !HTML_TAG.test(allowedHtmlRemoved)
+}
+
+export function isEditableDetailsHtmlBlock(
+  block: DetailsHtmlBlock,
+  allowTagsInCode = true
+): boolean {
+  if (hasOnlyEditableTags(block, null, 1)) {
+    // Opening the section would strip these tags from the nested code sample.
+    return !hasTagInNestedFence(block.inner, PARAGRAPH_OR_BREAK_TAG)
+  }
+  if (!allowTagsInCode) {
     return false
   }
-
-  return !/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(allowedHtmlRemoved)
+  const maskedRaw = maskMarkdownCodeTags(block.raw)
+  return maskedRaw !== block.raw && hasOnlyEditableTags(block, maskedRaw, 1)
 }

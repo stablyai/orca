@@ -127,6 +127,9 @@ describe('rich markdown round trip', () => {
       const source = `<details>\n<summary>\`Array<T>\`</summary>\n\n${code}\n\n</details>`
       expect(roundTripMarkdown(source)).toContain('<p>one<br>two</p>')
     }
+    const list = '- ```js\n  a()\n  ```'
+    const source = `<details>\n<summary>Toggle</summary>\n\n${list}\n\n<div align="center">Centered</div>\n\n\`\`\`js\nrun()\n\`\`\`\n\n</details>\n\nBody`
+    expect(markdownAfterTextReplace(source, 'Body', 'Text')).toContain('<div align="center">')
   })
 
   it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
