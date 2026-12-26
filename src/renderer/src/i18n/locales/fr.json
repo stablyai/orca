@@ -8737,6 +8737,7 @@
           "folder": "Dossier",
           "projectType": "Type de projet",
           "gitRequiredForGitRepo": "Git est requis pour un dépôt Git. Choisissez Dossier pour en créer un sans Git.",
+          "insideGitRepo": "Cet emplacement se trouve dans le dépôt Git {{repo}}. Le projet sera un dépôt distinct, imbriqué dans celui-ci. Choisissez Dossier pour en créer un sans dépôt propre.",
           "c7b9f94456": "Créer un nouveau projet",
           "b100311784": "Nommez-le et Orca créera un vrai projet avec des valeurs par défaut sensées.",
           "685b5eefe1": "{{kind}} dans {{parent}}",
