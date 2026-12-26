@@ -125,7 +125,8 @@ export function chatMoveFailure(
     case 'refused':
     case 'failed':
       return 'not-moved'
-    default:
+    case 'assigned':
+    case 'continued':
       return undefined
   }
 }
