@@ -17,6 +17,7 @@ const MAX_SETTLED_HOMES = 16
 type SettledHomeRecord = {
   stamp: string
   convertedOlderForms: boolean
+  installed: boolean
 }
 
 const settledByTomlPath = new Map<string, SettledHomeRecord>()
@@ -29,20 +30,23 @@ export function invalidateSettledCodexHookHome(tomlPath: string): void {
   settledByTomlPath.delete(settledKey(tomlPath))
 }
 
-export function isCodexHookHomeSettled(
+export function readSettledCodexHookHome(
   tomlPath: string,
   stamp: string | null,
   convertOlderForms: boolean
-): boolean {
+): 'installed' | 'unaddable' | null {
   if (stamp === null) {
-    return false
+    return null
   }
   const record = settledByTomlPath.get(settledKey(tomlPath))
-  return (
-    record !== undefined &&
-    record.stamp === stamp &&
-    (!convertOlderForms || record.convertedOlderForms)
-  )
+  if (
+    record === undefined ||
+    record.stamp !== stamp ||
+    (convertOlderForms && !record.convertedOlderForms)
+  ) {
+    return null
+  }
+  return record.installed ? 'installed' : 'unaddable'
 }
 
 function canonicalizeHashes(hashes: CodexHookHashes | null): [string, string | null][] | null {
@@ -127,7 +131,8 @@ export async function recordSettledCodexHookHomeIfUnchanged(
   home: CodexHookHome,
   args: { hashes: CodexHookHashes | null; convertOlderForms: boolean },
   material: Pick<CodexManagedHookInstallMaterial, 'command' | 'events'>,
-  expectedStamp: string | null
+  expectedStamp: string | null,
+  installed = true
 ): Promise<void> {
   if (expectedStamp === null) {
     return
@@ -140,7 +145,8 @@ export async function recordSettledCodexHookHomeIfUnchanged(
   settledByTomlPath.delete(key)
   settledByTomlPath.set(key, {
     stamp: afterStamp,
-    convertedOlderForms: args.convertOlderForms
+    convertedOlderForms: args.convertOlderForms,
+    installed
   })
   while (settledByTomlPath.size > MAX_SETTLED_HOMES) {
     const oldestKey = settledByTomlPath.keys().next().value

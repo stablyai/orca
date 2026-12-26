@@ -207,7 +207,7 @@ export async function runInstaller(
     if (isAgentHookInstallFailure(status) && status.failureKind !== 'version' && enabled) {
       reportAgentHookFailure('setup', agent, status)
     } else if (status.state === 'installed' && SCRIPT_HOOK_AGENTS.has(agent) && enabled) {
-      void placeWindowsHookPostProgram()
+      void placeWindowsHookPostProgram(() => options.shouldContinue?.() !== false)
     }
     return status
   } catch (error) {

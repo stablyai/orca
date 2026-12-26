@@ -4,7 +4,6 @@ import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-liste
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { refreshManagedScriptIfPresent } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { placeWindowsHookPostProgram } from '../../../agent-hooks/installation/scripts/windows-hook-post-program'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { getManagedScriptPath } from '../definitions/codex-hook-definition'
@@ -186,7 +185,7 @@ export class CodexHookService {
       if (!wslStatus && runtimeHomePath && isCodexWslRuntimeHome(runtimeHomePath, target)) {
         return skippedWslHookInstallStatus(runtimeHomePath)
       }
-      const status =
+      return (
         wslStatus ??
         (await this.installForLaunchPrep(
           runtimeHomePath ?? undefined,
@@ -194,10 +193,7 @@ export class CodexHookService {
           isHooksEnabled,
           configPreparation
         ))
-      if (!wslStatus && status.state === 'installed' && isHooksEnabled()) {
-        void placeWindowsHookPostProgram()
-      }
-      return status
+      )
     }
     return (
       this.refreshRuntimeUserHooksForRuntimeHome(runtimeHomePath, target) ??

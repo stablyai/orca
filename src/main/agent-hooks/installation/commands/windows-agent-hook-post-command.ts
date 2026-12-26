@@ -26,6 +26,7 @@ type WindowsAgentHookPostOptions = {
   fallbackAfterCurl?: readonly string[]
   delayedExpansion?: boolean
   stdinFile?: string
+  skipEndpointLoad?: boolean
 }
 
 // Exit 17 proves helper owned stdin; negative NTSTATUS avoids a duplicate post; anything else falls back.
@@ -89,7 +90,7 @@ export function buildWindowsAgentHookPostCommand(
       postArgs,
       `${WINDOWS_NATIVE_HOOK_POST_SUBDIR}\\${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}`
     ),
-    WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
+    ...(options.skipEndpointLoad ? [] : [WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND]),
     ...buildWindowsHookCoordinateGuardLines(),
     ...(options.fallbackBeforeCurl ?? []),
     'set "ORCA_HOOK_CURL_CFG="',

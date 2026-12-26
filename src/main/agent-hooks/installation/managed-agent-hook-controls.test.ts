@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,8 +35,13 @@ import {
 import { _internals as reconciliation } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import {
   isWindowsClaudeHookHelperBlocked,
-  setWindowsClaudeHookHelperBlocked
+  recordWindowsClaudeHookHelperProblem,
+  resetWindowsHookHelperTelemetryForTesting,
+  setWindowsClaudeHookHelperBlocked,
+  setWindowsClaudeHookHelperTelemetry
 } from '../../claude/hooks/windows-hook-helper-state'
+import { codexHookService } from '../../codex/hooks/installation/hook-service'
+import { setWindowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 import {
   getWindowsHookPostProgramPath,
   placeWindowsHookPostProgram,
@@ -626,6 +632,201 @@ describe('managed hook selection', () => {
         expect(existsSync(targetPath)).toBe(false)
         expect(isWindowsClaudeHookHelperBlocked()).toBe(false)
       }
+    } finally {
+      restore()
+    }
+  })
+
+  it('runs the probe through the Windows worker, rejects runs over 3 s even on exit 17, and separates telemetry', async () => {
+    const { targetPath, restore } = withBundledWindowsPostProgram(Buffer.from('slow-candidate'))
+    const events: { program: string; reason: string }[] = []
+    let now = 1_000
+    let directCalls = 0
+    let workerCalls = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    runProcessOverride = async () => {
+      directCalls += 1
+      return processOut({ code: 17 })
+    }
+    setWindowsDiscovery({
+      abandoned: () => false,
+      runVersion: async () => {
+        workerCalls += 1
+        now += 3_300
+        return processOut({ code: 17, timedOut: false })
+      },
+      spawnShell: () => {
+        throw new Error('unused')
+      },
+      query: async () => {
+        throw new Error('unused')
+      }
+    })
+    resetWindowsHookHelperTelemetryForTesting()
+    setWindowsClaudeHookHelperTelemetry((reason, program) => {
+      events.push({ program, reason })
+    })
+    try {
+      await placeWindowsHookPostProgram()
+      expect(workerCalls).toBe(1)
+      expect(directCalls).toBe(0)
+      expect(existsSync(targetPath)).toBe(false)
+      expect(isWindowsClaudeHookHelperBlocked()).toBe(false)
+
+      recordWindowsClaudeHookHelperProblem('denied')
+      expect(isWindowsClaudeHookHelperBlocked()).toBe(true)
+      expect(events).toEqual([
+        { program: 'post', reason: 'timeout' },
+        { program: 'claude', reason: 'denied' }
+      ])
+    } finally {
+      setWindowsDiscovery(undefined)
+      setWindowsClaudeHookHelperTelemetry(() => {})
+      resetWindowsHookHelperTelemetryForTesting()
+      restore()
+    }
+  })
+
+  it('never deletes post\\ when another instance replaces or publishes it during a failed check', async () => {
+    const candidate = Buffer.from('candidate-a')
+    const replacement = Buffer.from('instance-b-good')
+    const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
+    try {
+      // Failed recheck of matching bytes must leave newer bytes published meanwhile.
+      mkdirSync(dirname(targetPath), { recursive: true })
+      writeFileSync(targetPath, candidate)
+      runProcessOverride = async () => {
+        writeFileSync(targetPath, replacement)
+        return processOut({ code: 0 })
+      }
+      await placeWindowsHookPostProgram()
+      expect(readFileSync(targetPath).equals(replacement)).toBe(true)
+
+      // Failed staged check when target started absent must leave a new helper published meanwhile.
+      rmSync(targetPath)
+      resetWindowsHookPostProgramForTesting()
+      runProcessOverride = async () => {
+        mkdirSync(dirname(targetPath), { recursive: true })
+        writeFileSync(targetPath, replacement)
+        return processOut({ code: 1 })
+      }
+      await placeWindowsHookPostProgram()
+      expect(readFileSync(targetPath).equals(replacement)).toBe(true)
+    } finally {
+      restore()
+    }
+  })
+
+  it('skips publishing if hooks turn off before rename, retries later in the same session, and sweeps old .post-* folders', async () => {
+    const candidate = Buffer.from('candidate-v2')
+    const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
+    const hooksDir = dirname(dirname(targetPath))
+    const staleDir = join(hooksDir, '.post-stale')
+    const freshDir = join(hooksDir, '.post-fresh')
+    mkdirSync(staleDir, { recursive: true })
+    mkdirSync(freshDir, { recursive: true })
+    const staleMtime = new Date(1_000_000_000_000)
+    utimesSync(staleDir, staleMtime, staleMtime)
+
+    let enabled = true
+    let probes = 0
+    runProcessOverride = async () => {
+      probes += 1
+      if (probes === 1) {
+        enabled = false
+      }
+      return processOut({ code: 17 })
+    }
+    try {
+      await placeWindowsHookPostProgram(() => enabled)
+      expect(existsSync(staleDir)).toBe(false)
+      expect(existsSync(freshDir)).toBe(true)
+      expect(existsSync(targetPath)).toBe(false)
+
+      // Turning hooks back on in the same session starts placement again without a reset.
+      enabled = true
+      await placeWindowsHookPostProgram(() => enabled)
+      expect(probes).toBe(2)
+      expect(readFileSync(targetPath).equals(candidate)).toBe(true)
+    } finally {
+      restore()
+    }
+  })
+
+  it('places nothing for a stopped WSL distro or missing Codex, and places for a found Codex with a managed account', async () => {
+    const candidate = Buffer.from('codex-managed-candidate')
+    const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
+    const { runtimeHomePath } = codexHomes()
+    let probes = 0
+    const probed = Promise.withResolvers<void>()
+    runProcessOverride = async () => {
+      probes += 1
+      probed.resolve()
+      return processOut({ code: 17 })
+    }
+    try {
+      // Stopped WSL distro (null home) must never trigger host placement.
+      await codexHookService.prepareRuntimeHomeForLaunch(
+        null,
+        { runtime: 'wsl', wslDistro: 'Ubuntu' },
+        () => true,
+        false
+      )
+      expect(probes).toBe(0)
+      expect(existsSync(targetPath)).toBe(false)
+
+      // Missing Codex with a managed account must never trigger placement.
+      const settings = { ...allSelected, agentStatusHooksEnabled: true }
+      const answerSpy = vi
+        .spyOn(hashes, 'resolveCodexHookAnswer')
+        .mockResolvedValue({ kind: 'pending', failure: 'codex missing', codexMissing: true })
+      vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockResolvedValue(
+        hashes.CODEX_ANSWER_AWAITED
+      )
+      vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
+      startDesktopAgentHooks({
+        store: {
+          profileBornThisLoad: false,
+          getSettings: () => settings,
+          updateSettingsAndFlush: async () => {}
+        },
+        providerMaintenanceReady: Promise.resolve(),
+        isPackaged: false,
+        installManagedHooks: false,
+        isQuitting: () => false,
+        resolveCodexAccountHomes: () => [runtimeHomePath],
+        resolveCodexLaunchHome: () => runtimeHomePath
+      })
+      await reconciliation.settledForTesting()
+      await Promise.resolve()
+      expect(probes).toBe(0)
+      expect(existsSync(targetPath)).toBe(false)
+
+      // Found Codex with a managed account places the helper on startup repair.
+      reconciliation.resetForTesting()
+      answerSpy.mockResolvedValue({
+        kind: 'hashes',
+        codexVersion: 'codex-cli 0.129.0',
+        hashes: { stop: 'sha256:stop', session_start: 'sha256:start' }
+      })
+      startDesktopAgentHooks({
+        store: {
+          profileBornThisLoad: false,
+          getSettings: () => settings,
+          updateSettingsAndFlush: async () => {}
+        },
+        providerMaintenanceReady: Promise.resolve(),
+        isPackaged: false,
+        installManagedHooks: false,
+        isQuitting: () => false,
+        resolveCodexAccountHomes: () => [runtimeHomePath],
+        resolveCodexLaunchHome: () => runtimeHomePath
+      })
+      await reconciliation.settledForTesting()
+      await probed.promise
+      await placeWindowsHookPostProgram()
+      expect(probes).toBe(1)
+      expect(readFileSync(targetPath).equals(candidate)).toBe(true)
     } finally {
       restore()
     }

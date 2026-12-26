@@ -11,6 +11,7 @@ import { getManagedScript as getClaudeScript } from '../../../claude/hooks/hook-
 import { getManagedStatusLineScript } from '../../../claude/hooks/statusline-script'
 import { getWindowsClaudeHookEntry } from '../../../claude/hooks/windows-hook-files'
 import { getManagedScript as getCodexScript } from '../../../codex/hooks/definitions/codex-hook-script'
+import { buildCommandCodeManagedScript } from '../../../command-code/command-code-managed-script'
 import {
   getManagedScript as getCursorScript,
   getWindowsPromptWrapperScript as getCursorWindowsPromptWrapperScript
@@ -560,15 +561,52 @@ describe('direct hook scripts outside Orca', () => {
     const codexWin = getCodexScript('local')
     expectOrderedSubstrings(
       codexWin,
-      'if not defined ORCA_PANE_KEY exit /b 0',
+      'if not "%CODEX_THREAD_ID%"=="" exit /b 0',
       '"%~dp0post\\orca-agent-hook.exe" post codex 6000 >nul 2>nul',
-      'codex windows pane guard before helper'
+      'codex windows nested codex guard before helper'
+    )
+    expectOrderedSubstrings(
+      codexWin,
+      'if not defined ORCA_PANE_KEY exit /b 0',
+      'if not "%CODEX_THREAD_ID%"=="" exit /b 0',
+      'codex windows pane guard before nested codex guard'
     )
     expectOrderedSubstrings(
       codexWin,
       '"%~dp0post\\orca-agent-hook.exe" post codex 6000 >nul 2>nul',
       'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul',
       'codex windows helper before endpoint load'
+    )
+  })
+
+  it('loads Command Code endpoint once before recovery and keeps fallback coordinate guards without clearing curl config', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const script = buildCommandCodeManagedScript('local')
+    const clearCurlConfig = 'set "ORCA_AGENT_HOOK_CURL_CONFIG="'
+    expect(script.split(clearCurlConfig)).toHaveLength(2)
+    expectOrderedSubstrings(
+      script,
+      clearCurlConfig,
+      'call :sourceEndpointByPort',
+      'command-code endpoint load before recovery'
+    )
+    expectOrderedSubstrings(
+      script,
+      'call :sourceEndpointByPort',
+      '"%~dp0post\\orca-agent-hook.exe" post command-code 6000 >nul 2>nul',
+      'command-code recovery before helper'
+    )
+    expectOrderedSubstrings(
+      script,
+      '"%~dp0post\\orca-agent-hook.exe" post command-code 6000 >nul 2>nul',
+      'if "%ORCA_AGENT_HOOK_TOKEN%"=="" exit /b 0',
+      'command-code helper before fallback token guard'
+    )
+    expectOrderedSubstrings(
+      script,
+      'if "%ORCA_AGENT_HOOK_PORT%"=="" exit /b 0',
+      'curl.exe',
+      'command-code fallback port guard before curl'
     )
   })
 })
