@@ -122,7 +122,7 @@ export async function sendUsageLimitContinue(args: {
   let supersededGate: HeldReason = 'send_refused'
   try {
     const record =
-      deps.moveTarget && holds.isSwitchedMove(id, cut) ? deps.host.store.getRecord(id) : undefined
+      deps.moveTarget && holds.movesAccount(id, cut) ? deps.host.store.getRecord(id) : undefined
     const choice =
       record && (record.provider === 'claude' || record.provider === 'codex')
         ? deps.moveTarget?.({ record, provider: record.provider, cut, binding })
@@ -154,7 +154,7 @@ export async function sendUsageLimitContinue(args: {
                 ? 'queue_or_busy'
                 : !holds.bindingHolds(id, deps.host, binding) ||
                     (targetAccount &&
-                      (!holds.isSwitchedMove(id, current) || !targetAccount.current()))
+                      (!holds.movesAccount(id, current) || !targetAccount.current()))
                   ? 'binding'
                   : check(current)
         if (gate !== 'ready') {

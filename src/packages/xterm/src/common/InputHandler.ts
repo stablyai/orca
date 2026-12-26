@@ -118,6 +118,8 @@ export class InputHandler extends Disposable implements IInputHandler {
   public readonly onRequestBell = this._onRequestBell.event;
   private readonly _onRequestRefreshRows = this._register(new Emitter<{ start: number, end: number } | undefined>());
   public readonly onRequestRefreshRows = this._onRequestRefreshRows.event;
+  private readonly _onWillSynchronizeOutput = this._register(new Emitter<void>());
+  public readonly onWillSynchronizeOutput = this._onWillSynchronizeOutput.event;
   private readonly _onRequestReset = this._register(new Emitter<void>());
   public readonly onRequestReset = this._onRequestReset.event;
   private readonly _onRequestSendFocus = this._register(new Emitter<void>());
@@ -2105,6 +2107,7 @@ export class InputHandler extends Disposable implements IInputHandler {
           this._coreService.decPrivateModes.bracketedPasteMode = true;
           break;
         case 2026: // synchronized output (https://github.com/contour-terminal/vt-extensions/blob/master/synchronized-output.md)
+          this._onWillSynchronizeOutput.fire(); // Orca: lets a finished frame paint before this one holds it back
           this._coreService.decPrivateModes.synchronizedOutput = true;
           break;
         case 2031: // color scheme updates (https://contour-terminal.org/vt-extensions/color-palette-update-notifications/)

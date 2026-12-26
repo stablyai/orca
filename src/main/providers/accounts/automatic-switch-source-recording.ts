@@ -27,13 +27,19 @@ import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/accounts/a
 import {
   applyManagedCooldownUpdates,
   createProviderRecoveryCheck,
+  recoveryTrackerKey,
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../shared/settings/account-fallback-cooldowns'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import * as chain from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 export const isEligibleSwitchChain = chain.isEligibleSwitchChain
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
-import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
+import {
+  isProvenChargeCut,
+  cutMarks,
+  renewals,
+  type AutomaticAccountSwitchCut
+} from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
 
 const EMPTY_PAUSED: ReadonlySet<string> = new Set()
@@ -148,6 +154,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
   const [cur, upd] = [deps.settings(), { explicit: explicitUpdates, guessed: guessedUpdates }]
   const roster = provider === 'claude' ? cur.claudeManagedAccounts : cur.codexManagedAccounts
   const [live, liveH] = [roster ?? accounts, readAutomaticAccountSwitchHandledCuts(cur, provider)]
+  const renewed = renewals(liveH)
   for (const [e, key, cid] of ready) {
     const sys = e.sourceProof?.kind === 'system' || key === HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
     const [a0, a1] = sys ? [] : [accounts.find((a) => a.id === key), live.find((a) => a.id === key)]
@@ -157,7 +164,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
     const valid = !readHandledSwitchRoot(liveH, cid).present && isCurrent(e) && (sys || (ok && m))
     const payer = valid ? codec.hostCooldownPayer(provider, key, sys) : undefined
     if (payer) {
-      codec.mergeCooldownUpdates(upd, codec.cooldownUpdatesFromCut(provider, payer, e.cut, now))
+      codec.mergeCooldownUpdates(upd, cutMarks(provider, payer, e.cut, now, renewed))
     }
   }
   const guessedEntries = Object.entries(guessedUpdates)
@@ -284,11 +291,14 @@ export function nextManagedSwitchState(
   p: OrderedAccountProvider,
   cd: { explicit: Record<string, number>; guessed: Record<string, number> },
   handledIds: readonly string[],
-  at: number
+  at: number,
+  renewed: readonly string[] = []
 ) {
-  const h = nextAutomaticAccountSwitchState(before, p, undefined, 0, handledIds, at)
-  return {
-    automaticAccountSwitchHandledCuts: h.automaticAccountSwitchHandledCuts,
-    ...applyManagedCooldownUpdates(before, p, cd.explicit, cd.guessed, at, true)!
-  }
+  const marks = applyManagedCooldownUpdates(before, p, cd.explicit, cd.guessed, at, true)!
+  const ids = renewed.map((key) => {
+    delete marks.accountCooldowns[p]![key]
+    return `renewed:${at}:${recoveryTrackerKey(p, key)}:${before.accountCooldowns![p]![key]}`
+  })
+  const h = nextAutomaticAccountSwitchState(before, p, undefined, 0, [...handledIds, ...ids], at)
+  return { automaticAccountSwitchHandledCuts: h.automaticAccountSwitchHandledCuts, ...marks }
 }

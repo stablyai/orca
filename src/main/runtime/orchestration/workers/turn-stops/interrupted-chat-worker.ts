@@ -1,6 +1,5 @@
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
+import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { resolveLineageRunningSession } from '../../addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerPresenceRow } from '../../db/worker-presence/worker-presence-store'
@@ -27,7 +26,8 @@ export type RestartWorkerChats = {
 export function workerRestartChats(
   host: StructuredAgentSessionHost,
   automatic: boolean,
-  cutByLastRun: ReadonlySet<string>
+  cutByLastRun: ReadonlySet<string>,
+  lineageRoot = createChatOrcaSessionIdResolver()
 ) {
   const {
     restartResume,
@@ -35,7 +35,7 @@ export function workerRestartChats(
   } = host
   return {
     cutByLastRun: automatic ? cutByLastRun : new Set<string>(),
-    lineageRoot: (id: string) => (isOrcaSessionId(id) ? canonicalOrcaSessionId(id) : id),
+    lineageRoot,
     open: (id: string) => host.revealSession(id).catch(() => null),
     lastOutput: (id: string) => host.readStatusSummary(id)?.lastAssistantMessage,
     offeredCuts: restartResume.offeredCuts,
