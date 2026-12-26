@@ -15655,6 +15655,7 @@
               "0899ebdb28": "O Git já esqueceu este espaço de trabalho, mas seu diretório ainda está no disco. Use Forçar Exclusão para remover o diretório órfão.",
               "locked": "Este espaço de trabalho está bloqueado pelo Git. Execute git worktree unlock <worktree-path> a partir do repositório e tente excluir novamente.",
               "lockedReason": "Este espaço de trabalho está bloqueado pelo Git. O Git relatou: {{value0}}. Execute git worktree unlock <worktree-path> a partir do repositório e tente excluir novamente.",
+              "partialRemoval": "O Orca moveu este diretório de trabalho e pode já ter excluído alguns arquivos.",
               "unstoppedPty": "O Orca não conseguiu confirmar que todos os terminais neste espaço de trabalho foram encerrados, então parou antes de excluir qualquer arquivo. Use Forçar Exclusão para removê-lo mesmo assim.",
               "unstoppedPtyLive": "Este espaço de trabalho ainda tem terminais em execução, então o Orca parou antes de excluir qualquer arquivo. Forçar Exclusão vai encerrá-los e descartar qualquer trabalho não commitado que eles mantenham.",
               "runningAgentSession": "O Orca não conseguiu confirmar que todas as sessões de agente neste espaço de trabalho foram encerradas. Use Forçar Exclusão para removê-lo mesmo assim.",

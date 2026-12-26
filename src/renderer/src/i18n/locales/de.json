@@ -9921,6 +9921,7 @@
               "0899ebdb28": "Git hat diesen Arbeitsbereich bereits vergessen, aber sein Verzeichnis befindet sich noch auf dem Datenträger. Mit „Löschen erzwingen“ lässt sich das verwaiste Verzeichnis entfernen.",
               "locked": "Dieser Arbeitsbereich ist durch Git gesperrt. Im zugehörigen Repository git worktree unlock <worktree-path> ausführen und das Löschen erneut versuchen.",
               "lockedReason": "Dieser Arbeitsbereich ist durch Git gesperrt. Git meldet: {{value0}}. Im zugehörigen Repository git worktree unlock <worktree-path> ausführen und das Löschen erneut versuchen.",
+              "partialRemoval": "Orca hat dieses Arbeitsverzeichnis verschoben und möglicherweise bereits einige Dateien gelöscht.",
               "unstoppedPty": "Orca konnte nicht bestätigen, dass alle Terminals in diesem Arbeitsbereich beendet wurden, und hat daher vor dem Löschen von Dateien angehalten. Mit „Löschen erzwingen“ lässt er sich trotzdem entfernen.",
               "unstoppedPtyLive": "In diesem Arbeitsbereich laufen noch Terminals, daher hat Orca vor dem Löschen von Dateien angehalten. „Löschen erzwingen“ beendet diese und verwirft alle darin enthaltenen, nicht committeten Änderungen.",
               "runningAgentSession": "Orca konnte nicht bestätigen, dass alle Agentensitzungen in diesem Arbeitsbereich geschlossen wurden. Mit „Löschen erzwingen“ lässt er sich trotzdem entfernen.",

@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -166,7 +167,7 @@ export function getDeleteWorktreeToastCopy(
       'Failed to delete workspace {{value0}}',
       { value0: worktreeName }
     ),
-    description: error,
+    description: localizeWorktreeRemovalWarning(error),
     isDestructive: true
   }
 }
