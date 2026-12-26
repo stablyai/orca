@@ -168,6 +168,9 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
         { ...result, spawnRequestedAt: state.spawnRequestedAt },
         input.expectedSourceBinding
       )
+      if (!state.stablePaneOwner) {
+        runtime?.noteTerminalSpawnCommand?.(result.id, state.launchCommand)
+      }
     }
     await savePtySpawnPaneBinding(state, input.paneBinding, state.args.connectionId)
   }

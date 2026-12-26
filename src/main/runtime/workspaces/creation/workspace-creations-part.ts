@@ -172,6 +172,7 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
       applyDefaultTabs: (worktreeId, tabs) =>
         workspaces.provisionedTabs.applyDefaults(worktreeId, tabs),
       expectAgentTab: (worktreeId) => launches.expectAgentTab(worktreeId),
+      getSetupAutoCloseSettings: () => host.requireStore().getSettings(),
       getPtyId: (handle) => records.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) => workers.expectSetupCompletion(ptyId, token)
     }

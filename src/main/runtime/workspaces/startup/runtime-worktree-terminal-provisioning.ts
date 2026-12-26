@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { buildObservedSetupCommand } from '../../orchestration/workers/launch/setup-completion-signal'
-import { buildSetupRunnerCommand } from '../../../../shared/agent-launch/startup/setup-runner-command'
+import {
+  applySetupAutoCloseSetting,
+  buildSetupRunnerCommand
+} from '../../../../shared/agent-launch/startup/setup-runner-command'
 import type { DefaultTerminalTab } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
@@ -43,6 +46,7 @@ export type WorktreeTerminalProvisioningHost = {
   ) => Promise<readonly { tabId: string }[] | null>
   /** Setup opens before the agent its caller will add; that agent's tab still goes first. */
   expectAgentTab?: (worktreeId: string) => void
+  getSetupAutoCloseSettings?: () => Parameters<typeof applySetupAutoCloseSetting>[3]
   getPtyId: (handle: string) => string | undefined
   recordSetupCompletionToken: (ptyId: string, token: string) => void
 }
@@ -240,6 +244,7 @@ export async function provisionWorktreeTerminals(
       await host.createTerminal(args.worktreeSelector, surfacing)
     }
     if (args.setup) {
+      const { runnerScriptPath, shell } = args.setup
       // A wrapped setup prints the token its wrapper was built with.
       const completionToken = !args.observeSetupCompletion
         ? null
@@ -249,20 +254,20 @@ export async function provisionWorktreeTerminals(
       const observed =
         completionToken && !args.wrappedSetup
           ? buildObservedSetupCommand(
-              args.setup.runnerScriptPath,
+              runnerScriptPath,
               args.setupCommandPlatform,
               completionToken,
-              args.setup.shell
+              shell
             )
           : null
-      const command =
+      const command = applySetupAutoCloseSetting(
         args.wrappedSetup?.command ??
-        observed?.command ??
-        buildSetupRunnerCommand(
-          args.setup.runnerScriptPath,
-          args.setupCommandPlatform,
-          args.setup.shell
-        )
+          observed?.command ??
+          buildSetupRunnerCommand(runnerScriptPath, args.setupCommandPlatform, shell),
+        args.setupCommandPlatform,
+        shell,
+        host.getSetupAutoCloseSettings?.()
+      )
       const env = { ...args.setup.envVars, ...observed?.env }
       if (
         args.callerProvidesSurface &&

@@ -26094,6 +26094,22 @@
         "4ed43d5060": "Trim indentation on copy",
         "4c690cdfc3": "Scroll to bottom on input"
       },
+      "TerminalSetupScript": {
+        "title": "Workspace setup script",
+        "description": "The repository setup script runs in a background \"Setup\" tab when a new workspace is created.",
+        "closeOnSuccess": "Close Setup tab when it succeeds",
+        "closeOnSuccessDescription": "Close the Setup tab once the script exits successfully. A failed setup stays open so you can read the error.",
+        "keywords": {
+          "setup": "setup",
+          "script": "script",
+          "workspace": "workspace",
+          "close": "close",
+          "auto": "auto",
+          "success": "success",
+          "exit": "exit",
+          "tab": "tab"
+        }
+      },
       "terminal": {
         "clipboard": {
           "search": {

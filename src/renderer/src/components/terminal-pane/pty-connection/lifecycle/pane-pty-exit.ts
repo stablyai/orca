@@ -13,6 +13,7 @@ import {
 } from '../../pty-transport/shutdown/pty-shutdown-exit-deferral'
 import { POST_REPLAY_MODE_RESET } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { exitedOnSetupSuccess } from '../../../../../../shared/agent-launch/startup/setup-runner-command'
 import { noteArmsHibernatedPaneWake } from './hibernated-pane-wake'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PanePtyExitSession, PanePtyExitStateSession } from './pane-pty-exit-session'
@@ -246,6 +247,8 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       })
       return
     }
+    // A setup that exited its shell on success asked to close, so the newborn guards below do not apply.
+    const setupExitedOnSuccess = exitedOnSetupSuccess(processExitState.startup?.command, exitCode)
     const panes = session.manager.getPanes()
     if (panes.length <= 1) {
       const runFallback = (): void => {
@@ -258,7 +261,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
         ) {
           return
         }
-        if (keepsUntouchedFreshPane(session, ptyId)) {
+        if (keepsUntouchedFreshPane(session, ptyId) && !setupExitedOnSuccess) {
           session.deps.onPaneProcessDied?.({
             paneId: session.pane.id,
             startup: processExitState.startup,
@@ -287,6 +290,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       return
     }
     if (
+      !setupExitedOnSuccess &&
       session.deps.isVisibleRef.current &&
       session.hadExistingPaneTransportAtConnect &&
       !session.restoredPtyIdForTransport &&

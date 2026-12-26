@@ -1,5 +1,6 @@
 import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
+  applySetupAutoCloseSetting,
   buildSetupRunnerCommand,
   getSetupRunnerCommandPlatformForPath
 } from '../../../../shared/agent-launch/startup/setup-runner-command'
@@ -35,7 +36,7 @@ function getSetupRunnerCommandPlatformForLaunch(
 
 /** Starts the startup and setup terminals; an automation's other terminals are left to the host. */
 export async function startLocalCreateTerminals(
-  { args, runtime, timing }: LocalWorktreeCreate,
+  { args, runtime, timing, settings }: LocalWorktreeCreate,
   worktree: Worktree,
   { setup, defaultTabs }: Pick<PreparedLocalSetup, 'setup' | 'defaultTabs'>
 ): Promise<StagedStartupResult> {
@@ -46,6 +47,7 @@ export async function startLocalCreateTerminals(
       startup: args.startup,
       setup,
       defaultTabs,
+      settings,
       createdWithAgent: args.createdWithAgent,
       automationCreate: Boolean(args.automationProvenance)
     })
@@ -74,11 +76,12 @@ async function spawnLocalStartupAndSetupTerminals(args: {
   startup: CreateWorktreeArgs['startup']
   setup: CreateWorktreeResult['setup']
   defaultTabs: CreateWorktreeResult['defaultTabs']
+  settings: LocalWorktreeCreate['settings']
   createdWithAgent: CreateWorktreeArgs['createdWithAgent']
   /** An automation's create is background work: its terminals never start a stopped WSL distro. */
   automationCreate: boolean
 }): Promise<StagedStartupResult> {
-  const { runtime, worktree, startup, defaultTabs, createdWithAgent } = args
+  const { runtime, worktree, startup, defaultTabs, settings, createdWithAgent } = args
   const userAct = args.automationCreate ? {} : { wslUserAct: true as const }
   let { setup } = args
   if (!startup || defaultTabs?.tabs.length) {
@@ -146,16 +149,17 @@ async function spawnLocalStartupAndSetupTerminals(args: {
   let didSpawnSetup = false
   if (setup) {
     try {
-      const setupCommand =
+      const setupPlatform = getSetupRunnerCommandPlatformForLaunch(
+        setup,
+        process.platform === 'win32' ? 'windows' : 'posix'
+      )
+      const setupCommand = applySetupAutoCloseSetting(
         wrappedSetupCommandStr ??
-        buildSetupRunnerCommand(
-          setup.runnerScriptPath,
-          getSetupRunnerCommandPlatformForLaunch(
-            setup,
-            process.platform === 'win32' ? 'windows' : 'posix'
-          ),
-          setup.shell
-        )
+          buildSetupRunnerCommand(setup.runnerScriptPath, setupPlatform, setup.shell),
+        setupPlatform,
+        setup.shell,
+        settings
+      )
       await runtime.createTerminal(
         `id:${worktree.id}`,
         {
