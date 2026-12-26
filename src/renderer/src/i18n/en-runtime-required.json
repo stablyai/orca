@@ -3522,6 +3522,19 @@
       "selected_other": "{{count}} of {{total}}"
     }
   },
+  "notchHud": {
+    "panel": {
+      "activeSessions": "{{count}} active sessions",
+      "activeSessions_one": "{{count}} active session",
+      "activeSessions_other": "{{count}} active sessions",
+      "bots": "{{count}} bots",
+      "bots_one": "{{count}} bot",
+      "bots_other": "{{count}} bots",
+      "workspaces": "{{count}} workspaces",
+      "workspaces_one": "{{count}} workspace",
+      "workspaces_other": "{{count}} workspaces"
+    }
+  },
   "perfNotices": {
     "hiddenTabs": {
       "descriptionOneHour_one": "You have {{count}} tab you haven't viewed in over an hour. Turn on Memory Saver to free up its memory.",

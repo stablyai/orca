@@ -1499,6 +1499,16 @@
         "selectedSource": "Selected Warp themes",
         "singleTheme": "Warp theme",
         "themesLabel": "Warp themes"
+      },
+      "notchHud": {
+        "show": "Show notch activity",
+        "description": "Show active agent icons and ambient status glow at the Mac notch. Click to inspect live progress and usage.",
+        "notch": "notch",
+        "activity": "activity",
+        "hud": "hud",
+        "usage": "usage",
+        "agents": "agents",
+        "dynamicIsland": "dynamic island"
       }
     },
     "browser": {
@@ -36757,5 +36767,29 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "notchHud": {
+    "panel": {
+      "runningNow": "Running now",
+      "activeSessions_one": "{{count}} active session",
+      "activeSessions_other": "{{count}} active sessions",
+      "workspaces_one": "{{count}} workspace",
+      "workspaces_other": "{{count}} workspaces",
+      "bots_one": "{{count}} bot",
+      "bots_other": "{{count}} bots",
+      "noActiveSessions": "No active agent sessions right now",
+      "showAllSessions": "Show all {{count}} sessions",
+      "showAllAgents": "Show all {{count}} agents",
+      "showLess": "Show less",
+      "openOrca": "Open Orca",
+      "notchSettings": "Notch settings",
+      "botBadge": "Bot",
+      "done": "Done",
+      "allActivity": "All activity",
+      "taskComplete": "Task complete.",
+      "activeSessions": "{{count}} active sessions",
+      "workspaces": "{{count}} workspaces",
+      "bots": "{{count}} bots"
+    }
   }
 }

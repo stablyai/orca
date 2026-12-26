@@ -361,6 +361,16 @@
         "selectedSource": "선택한 Warp 테마",
         "singleTheme": "Warp 테마",
         "themesLabel": "Warp 테마"
+      },
+      "notchHud": {
+        "show": "노치에 활동 상태 표시",
+        "description": "Mac 화면 노치에 활성 에이전트 아이콘과 상태 조명을 표시합니다. 클릭하여 실시간 진행 상황과 사용량을 확인하세요.",
+        "notch": "노치",
+        "activity": "활동",
+        "hud": "HUD",
+        "usage": "사용량",
+        "agents": "에이전트",
+        "dynamicIsland": "다이내믹 아일랜드"
       }
     },
     "browser": {
@@ -36687,5 +36697,26 @@
   "resetUndo": {
     "message": "{{setting}}이(가) 기본값으로 재설정됨",
     "undo": "실행 취소"
+  },
+  "notchHud": {
+    "panel": {
+      "runningNow": "실행 중",
+      "activeSessions": "활성 세션 {{count}}개",
+      "activeSessions_other": "활성 세션 {{count}}개",
+      "workspaces": "워크스페이스 {{count}}개",
+      "workspaces_other": "워크스페이스 {{count}}개",
+      "bots": "봇 {{count}}개",
+      "bots_other": "봇 {{count}}개",
+      "noActiveSessions": "현재 실행 중인 에이전트 세션이 없습니다",
+      "showAllSessions": "세션 {{count}}개 모두 표시",
+      "showAllAgents": "에이전트 {{count}}개 모두 표시",
+      "showLess": "접기",
+      "openOrca": "Orca 열기",
+      "notchSettings": "노치 설정",
+      "botBadge": "봇",
+      "done": "완료",
+      "allActivity": "모든 활동",
+      "taskComplete": "작업이 완료되었습니다."
+    }
   }
 }

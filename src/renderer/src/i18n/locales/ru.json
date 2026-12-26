@@ -1596,6 +1596,16 @@
         "selectedSource": "Выбранные темы Warp",
         "singleTheme": "Тема Warp",
         "themesLabel": "Темы Warp"
+      },
+      "notchHud": {
+        "show": "Показывать активность в вырезе экрана",
+        "description": "Показывает значки активных агентов и подсветку статуса у выреза экрана Mac. Нажмите, чтобы проверить прогресс и лимиты.",
+        "notch": "вырез",
+        "activity": "активность",
+        "hud": "HUD",
+        "usage": "использование",
+        "agents": "агенты",
+        "dynamicIsland": "динамический остров"
       }
     },
     "browser": {
@@ -38049,5 +38059,32 @@
   "resetUndo": {
     "message": "{{setting}}: сброшено до значения по умолчанию",
     "undo": "Отменить"
+  },
+  "notchHud": {
+    "panel": {
+      "runningNow": "Сейчас выполняется",
+      "activeSessions_one": "{{count}} активная сессия",
+      "activeSessions_few": "{{count}} активные сессии",
+      "activeSessions_many": "{{count}} активных сессий",
+      "activeSessions_other": "{{count}} активных сессий",
+      "workspaces_one": "{{count}} рабочая область",
+      "workspaces_few": "{{count}} рабочие области",
+      "workspaces_many": "{{count}} рабочих областей",
+      "workspaces_other": "{{count}} рабочих областей",
+      "bots_one": "{{count}} бот",
+      "bots_few": "{{count}} бота",
+      "bots_many": "{{count}} ботов",
+      "bots_other": "{{count}} ботов",
+      "noActiveSessions": "Сейчас нет активных сессий агентов",
+      "showAllSessions": "Показать все сессии ({{count}})",
+      "showAllAgents": "Показать всех агентов ({{count}})",
+      "showLess": "Свернуть",
+      "openOrca": "Открыть Orca",
+      "notchSettings": "Настройки выреза",
+      "botBadge": "Бот",
+      "done": "Готово",
+      "allActivity": "Вся активность",
+      "taskComplete": "Задача выполнена."
+    }
   }
 }

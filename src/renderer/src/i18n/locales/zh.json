@@ -383,6 +383,16 @@
         "selectedSource": "已选 Warp 主题",
         "singleTheme": "Warp 主题",
         "themesLabel": "Warp 主题"
+      },
+      "notchHud": {
+        "show": "显示刘海活动状态",
+        "description": "在 Mac 屏幕刘海处显示活跃智能体图标与状态光效，点击查看实时进度与智能体用量。",
+        "notch": "刘海",
+        "activity": "活动状态",
+        "hud": "HUD",
+        "usage": "使用量",
+        "agents": "智能体",
+        "dynamicIsland": "灵动岛"
       }
     },
     "browser": {
@@ -36756,5 +36766,26 @@
   "resetUndo": {
     "message": "{{setting}} 已重置为默认值",
     "undo": "撤销"
+  },
+  "notchHud": {
+    "panel": {
+      "runningNow": "正在运行",
+      "activeSessions": "{{count}} 个活跃会话",
+      "activeSessions_other": "{{count}} 个活跃会话",
+      "workspaces": "{{count}} 个工作区",
+      "workspaces_other": "{{count}} 个工作区",
+      "bots": "{{count}} 个机器人",
+      "bots_other": "{{count}} 个机器人",
+      "noActiveSessions": "当前没有运行中的智能体会话",
+      "showAllSessions": "显示全部 {{count}} 个会话",
+      "showAllAgents": "显示全部 {{count}} 个智能体",
+      "showLess": "收起",
+      "openOrca": "打开 Orca",
+      "notchSettings": "刘海设置",
+      "botBadge": "机器人",
+      "done": "已完成",
+      "allActivity": "全部活动",
+      "taskComplete": "任务已完成。"
+    }
   }
 }

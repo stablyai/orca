@@ -73,6 +73,7 @@ import type { SlackHandOffApi } from './api/slack-hand-off-api'
 import type { SharedBotHostsApi } from './api/shared-bot-hosts-api'
 import type { AvatarGenerationApi } from '../shared/avatar-generation/avatar-generation-contract'
 import type { SpeechApi } from './api/speech/speech-api'
+import type { NotchHudAction, NotchHudState } from '#shared/notch-hud/notch-hud-types'
 import type { SshApi } from './api/ssh/ssh-api'
 import type { PlainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
 import type { LegacyRelayBridgeApi } from './api/mobile/legacy-relay-bridge-api'
@@ -227,6 +228,10 @@ export type PreloadApi = {
   agentStatus: AgentStatusApi
   mobile: MobileApi
   speech: SpeechApi
+  notchHud: {
+    publish: (state: NotchHudState) => void
+    onAction: (callback: (action: NotchHudAction) => void) => () => void
+  }
 }
 
 declare global {

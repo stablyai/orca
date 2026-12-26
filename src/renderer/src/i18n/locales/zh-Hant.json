@@ -1513,6 +1513,16 @@
         "selectedSource": "已選取的 Warp 主題",
         "singleTheme": "Warp 主題",
         "themesLabel": "Warp 主題"
+      },
+      "notchHud": {
+        "show": "顯示瀏海活動狀態",
+        "description": "在 Mac 螢幕瀏海處顯示活躍代理程式圖示與狀態光效，點擊查看即時進度與代理程式用量。",
+        "notch": "瀏海",
+        "activity": "活動狀態",
+        "hud": "HUD",
+        "usage": "用量",
+        "agents": "代理程式",
+        "dynamicIsland": "動態島"
       }
     },
     "browser": {
@@ -36735,5 +36745,26 @@
   "resetUndo": {
     "message": "{{setting}} 已重設為預設值",
     "undo": "復原"
+  },
+  "notchHud": {
+    "panel": {
+      "runningNow": "正在執行",
+      "activeSessions": "{{count}} 個活躍工作階段",
+      "activeSessions_other": "{{count}} 個活躍工作階段",
+      "workspaces": "{{count}} 個工作區",
+      "workspaces_other": "{{count}} 個工作區",
+      "bots": "{{count}} 個機器人",
+      "bots_other": "{{count}} 個機器人",
+      "noActiveSessions": "目前沒有正在執行的代理程式工作階段",
+      "showAllSessions": "顯示全部 {{count}} 個工作階段",
+      "showAllAgents": "顯示全部 {{count}} 個代理程式",
+      "showLess": "收合",
+      "openOrca": "開啟 Orca",
+      "notchSettings": "瀏海設定",
+      "botBadge": "機器人",
+      "done": "已完成",
+      "allActivity": "所有活動",
+      "taskComplete": "工作已完成。"
+    }
   }
 }

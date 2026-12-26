@@ -1076,6 +1076,14 @@ module.exports = {
         from: 'native/menu-bar-macos/.build/release/Orca Menu Bar.app',
         to: 'Orca Menu Bar.app'
       },
+      {
+        from: 'src/shared/agent-icons',
+        to: 'notch-hud/icons'
+      },
+      {
+        from: 'native/notch-hud-macos/icons',
+        to: 'notch-hud/mac-icons'
+      },
       featureWallResources
     ],
     // macOS 26 UNUserNotificationCenter aborts helpers launched from Resources; execute from Contents/MacOS (#7929).
@@ -1104,6 +1112,10 @@ module.exports = {
       {
         from: 'native/process-query-macos/.build/darwin-${arch}/orca-process-query',
         to: 'MacOS/orca-process-query'
+      },
+      {
+        from: 'native/notch-hud-macos/.build/release/orca-notch-hud',
+        to: 'MacOS/orca-notch-hud'
       }
     ],
     target: [

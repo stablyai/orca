@@ -382,6 +382,16 @@
         "selectedSource": "選択した Warp テーマ",
         "singleTheme": "Warp テーマ",
         "themesLabel": "Warp テーマ"
+      },
+      "notchHud": {
+        "show": "ノッチにアクティビティを表示",
+        "description": "Mac の画面ノッチに稼働中の Agent アイコンとステータス光を表示します。クリックして進行状況と使用量を確認できます。",
+        "notch": "ノッチ",
+        "activity": "アクティビティ",
+        "hud": "HUD",
+        "usage": "使用量",
+        "agents": "Agent",
+        "dynamicIsland": "ダイナミックアイランド"
       }
     },
     "browser": {
@@ -36660,5 +36670,26 @@
   "resetUndo": {
     "message": "「{{setting}}」を既定値に戻しました",
     "undo": "元に戻す"
+  },
+  "notchHud": {
+    "panel": {
+      "runningNow": "実行中",
+      "activeSessions": "{{count}} 件のアクティブセッション",
+      "activeSessions_other": "{{count}} 件のアクティブセッション",
+      "workspaces": "{{count}} ワークスペース",
+      "workspaces_other": "{{count}} ワークスペース",
+      "bots": "{{count}} ボット",
+      "bots_other": "{{count}} ボット",
+      "noActiveSessions": "現在実行中の Agent セッションはありません",
+      "showAllSessions": "全 {{count}} 件のセッションを表示",
+      "showAllAgents": "全 {{count}} 件の Agent を表示",
+      "showLess": "折りたたむ",
+      "openOrca": "Orca を開く",
+      "notchSettings": "ノッチ設定",
+      "botBadge": "ボット",
+      "done": "完了",
+      "allActivity": "すべてのアクティビティ",
+      "taskComplete": "タスクが完了しました。"
+    }
   }
 }

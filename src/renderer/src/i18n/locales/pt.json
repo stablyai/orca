@@ -2377,6 +2377,16 @@
         "selectedSource": "Temas do Warp selecionados",
         "singleTheme": "Tema do Warp",
         "themesLabel": "Temas do Warp"
+      },
+      "notchHud": {
+        "show": "Mostrar atividade no notch",
+        "description": "Mostra ícones de agentes ativos e brilho de status no notch do Mac. Clique para ver o progresso e o uso.",
+        "notch": "notch",
+        "activity": "atividade",
+        "hud": "HUD",
+        "usage": "uso",
+        "agents": "agentes",
+        "dynamicIsland": "ilha dinâmica"
       }
     },
     "browser": {
@@ -37153,5 +37163,29 @@
   "resetUndo": {
     "message": "{{setting}}: valor padrão restaurado",
     "undo": "Desfazer"
+  },
+  "notchHud": {
+    "panel": {
+      "runningNow": "Em execução",
+      "activeSessions_one": "{{count}} sessão ativa",
+      "activeSessions_other": "{{count}} sessões ativas",
+      "activeSessions_many": "{{count}} sessões ativas",
+      "workspaces_one": "{{count}} espaço de trabalho",
+      "workspaces_other": "{{count}} espaços de trabalho",
+      "workspaces_many": "{{count}} espaços de trabalho",
+      "bots_one": "{{count}} bot",
+      "bots_other": "{{count}} bots",
+      "bots_many": "{{count}} bots",
+      "noActiveSessions": "Nenhuma sessão de agente ativa no momento",
+      "showAllSessions": "Mostrar todas as {{count}} sessões",
+      "showAllAgents": "Mostrar todos os {{count}} agentes",
+      "showLess": "Mostrar menos",
+      "openOrca": "Abrir Orca",
+      "notchSettings": "Configurações do notch",
+      "botBadge": "Bot",
+      "done": "Concluído",
+      "allActivity": "Toda a atividade",
+      "taskComplete": "Tarefa concluída."
+    }
   }
 }

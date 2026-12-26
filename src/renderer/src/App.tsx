@@ -59,6 +59,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { LazyBackgroundService } from './app-shell/LazyBackgroundService'
 import { recordRendererCrashBreadcrumb } from './diagnostics/crash-reporting/crash-breadcrumb-recorder'
+import { NotchHudBridge } from './components/notch-hud/NotchHudBridge'
 
 const AppShellDeferredServices = lazy(() => import('./app-shell/AppShellDeferredServices'))
 // Headless toast driver: its skill-freshness reads need not ship in the boot graph.
@@ -192,6 +193,7 @@ function App(): React.JSX.Element {
             <ConfirmationDialogProvider>
               {desktop && <BrowserPagePrompts />}
               <AddToChatPointMenuHost />
+              {desktop && isMainWindow() && <NotchHudBridge />}
               <LinkRoutingPreferenceDialogProvider>
                 <AppBackgroundServices />
                 {showsDockBadge && (

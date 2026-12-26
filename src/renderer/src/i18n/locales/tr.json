@@ -1474,6 +1474,16 @@
         "selectedSource": "Seçili Warp temaları",
         "singleTheme": "Warp teması",
         "themesLabel": "Warp temaları"
+      },
+      "notchHud": {
+        "show": "Çentikte etkinliği göster",
+        "description": "Mac ekran çentiğinde etkin ajan simgelerini ve durum ışığını gösterir. İlerlemeyi ve kullanımı görmek için tıklayın.",
+        "notch": "çentik",
+        "activity": "etkinlik",
+        "hud": "HUD",
+        "usage": "kullanım",
+        "agents": "ajanlar",
+        "dynamicIsland": "dinamik ada"
       }
     },
     "browser": {
@@ -36399,6 +36409,27 @@
       "sshPassphrase": "Parola ile korunan bir anahtar orada parola girmenizi isteyemez. Bu nedenle anahtarı o makinedeki bir aracıya yükleyin (ssh-add) ve yeniden deneyin.",
       "untrustedHostKey": "O makine bu sunucu anahtarına henüz güvenmiyor — anahtarı o makinenin known_hosts dosyasına kaydetmek için o makinedeki bir kabuktan bir kez bağlanın.",
       "httpsSignIn": "Bu klonlama işlemi oturum açmanızı isteyemez. Bu nedenle Git, klonlamayı yapan makinede bu sunucu için kayıtlı kimlik bilgilerine ihtiyaç duyar (GitHub için gh auth login ile oturum açın, ardından gh auth setup-git komutunu çalıştırın). Birden fazla hesap kayıtlıysa kullanılacak hesabı URL'de belirtin: https://<username>@<host>/<owner>/<repo>.git"
+    }
+  },
+  "notchHud": {
+    "panel": {
+      "runningNow": "Şu anda çalışıyor",
+      "activeSessions_one": "{{count}} etkin oturum",
+      "activeSessions_other": "{{count}} etkin oturum",
+      "workspaces_one": "{{count}} çalışma alanı",
+      "workspaces_other": "{{count}} çalışma alanı",
+      "bots_one": "{{count}} bot",
+      "bots_other": "{{count}} bot",
+      "noActiveSessions": "Şu anda çalışan ajan oturumu yok",
+      "showAllSessions": "Tüm {{count}} oturumu göster",
+      "showAllAgents": "Tüm {{count}} ajanı göster",
+      "showLess": "Daha az göster",
+      "openOrca": "Orca’yı Aç",
+      "notchSettings": "Çentik ayarları",
+      "botBadge": "Bot",
+      "done": "Tamamlandı",
+      "allActivity": "Tüm etkinlikler",
+      "taskComplete": "Görev tamamlandı."
     }
   }
 }

@@ -48,6 +48,8 @@ import { reportProfileStateSaveDelay } from './profile-startup/profile-state-sav
 import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
 import { startWslMoveStartupIfNeeded } from './wsl-move-startup-probe'
 import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
+import { installNotchHudBridge } from '../notch-hud/notch-hud-bridge'
+import { showMainWindowFromTray } from './main-window/main-window-actions'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
@@ -287,6 +289,9 @@ export async function initializeReadyFoundation(): Promise<void> {
     profileId: profile.profile.id,
     hangWatchdog
   })
+  if (!state.isServeMode) {
+    await installNotchHudBridge(store, showMainWindowFromTray)
+  }
   store.onSettingsChanged((updates, settings) => {
     if ('terminalWindowsWslDistro' in updates) {
       setDefaultWslDistroOverride(settings.terminalWindowsWslDistro ?? null)
