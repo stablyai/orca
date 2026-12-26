@@ -17,6 +17,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type State = {
   snapshot: WorkerDockSnapshot | null
@@ -236,8 +237,6 @@ class WorkerDockFeed {
   }
 }
 const feeds = new Map<string, WorkerDockFeed>()
-const noopSubscribe = () => () => {}
-
 export function getOrCreateWorkerDockFeed(
   target: RuntimeClientTarget,
   sessionId: string,
@@ -279,7 +278,7 @@ export function useWorkerDockFeed(
     (listener: () => void) =>
       visible && windowVisible && presence && feed
         ? feed.subscribe(listener, detailed)
-        : noopSubscribe(),
+        : subscribeToNothing(),
     [feed, visible, windowVisible, presence, detailed]
   )
   const read = useCallback(() => feed?.read() ?? EMPTY, [feed])

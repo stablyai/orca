@@ -17,6 +17,7 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHODS = [
     name: AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkflowAgentTranscriptParams,
     handler: async (params, ctx): Promise<AgentSessionWorkflowAgentTranscript> => {
       const host = installedStructuredSessionHost(ctx, params.sessionId)

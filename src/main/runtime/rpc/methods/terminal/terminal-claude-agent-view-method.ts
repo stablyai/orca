@@ -19,6 +19,7 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
     name: 'terminal.subscribeClaudeAgentViews',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, ctx, emit) => {
       let dispose = () => {}
@@ -37,6 +38,7 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
     name: 'terminal.viewClaudeAgent',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalViewClaudeAgent,
     handler: async (params, { runtime, signal }): Promise<{ view: ClaudeAgentViewResult }> => {
       const inputSource = terminalInputSourceForClient(params.client)
