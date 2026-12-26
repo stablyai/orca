@@ -4,7 +4,9 @@ import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { isTransientGitProbeError, readRemoteUrl } from '../../git/remotes/remote-url-probe'
 import { resolveSshRemoteHostname } from '../../git/remotes/ssh-alias-remote'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
+import { resolveGitLabRemoteProjectPath } from './glab-remote-web-origin'
 import { resolveSshProject } from './glab-ssh-project-ref'
+import { isSshAliasedGlabHost, rememberSshAliasedGlabHost } from './ssh-aliased-glab-hosts'
 import { projectRefCache, rememberProjectRefCacheEntry } from './project-ref-cache'
 import { runProjectRefProbeOnce } from './project-ref-inflight'
 import {
@@ -24,7 +26,6 @@ import {
   normalizeGitLabHost,
   parseGitLabProjectRef,
   parseGitLabProjectRefCandidate,
-  stripGitLabSubfolder,
   type ProjectRef,
   type ProjectRefResolution
 } from './project-ref-parser'
@@ -192,6 +193,9 @@ async function resolveProjectRefForRemote(
       }
       const aliased = sshHostname ? await resolveCandidate(sshHostname) : null
       if (aliased) {
+        if (aliased.project) {
+          rememberSshAliasedGlabHost(aliased.project.host)
+        }
         return aliased
       }
     }
@@ -203,21 +207,6 @@ async function resolveProjectRefForRemote(
   }
   publish(null)
   return { project: null, settled: true }
-}
-
-/** HTTP clone URLs include the instance's relative URL root; the API project path starts after it. */
-export function resolveGitLabRemoteProjectPath(
-  project: ProjectRef,
-  remoteUrl: string,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): ProjectRef {
-  // SSH paths already start at the namespace.
-  if (!/^https?:\/\//i.test(remoteUrl.trim())) {
-    return project
-  }
-  const subfolder = getGlabHostWebLocation(project.host, connectionId, localGitOptions)?.subfolder
-  return subfolder ? stripGitLabSubfolder(project, subfolder) : project
 }
 
 export async function getProjectRef(
@@ -247,7 +236,9 @@ export function glabHostnameArgs(
   projectRef: Pick<ProjectRef, 'host'> | null | undefined,
   connectionId?: string | null
 ): string[] {
-  return connectionId && projectRef?.host ? ['--hostname', projectRef.host] : []
+  return projectRef?.host && (connectionId || isSshAliasedGlabHost(projectRef.host))
+    ? ['--hostname', projectRef.host]
+    : []
 }
 
 /** mr/issue reject --hostname, and older glab resolves a bare -R against its default host, not the cwd remote; use GITLAB_HOST. */

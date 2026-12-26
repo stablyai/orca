@@ -3,11 +3,12 @@ import { parseRemoteProjectRefCandidate, normalizeGitLabHost } from '../projects
 import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
 import { resolveSshRemoteHostname } from '../../git/remotes/ssh-alias-remote'
 import { readReviewProjectIdentity } from './review-project-identity'
-import { resolveGitLabRemoteProjectPath } from '../projects/gitlab-project-ref-resolution'
+import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import {
   getGlabHostsForSshHost,
   type LocalGitExecOptions
 } from '../projects/gitlab-known-host-probe'
+import { rememberSshAliasedGlabHost } from '../projects/ssh-aliased-glab-hosts'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
 export async function resolveReviewSourceProject(args: {
@@ -37,6 +38,9 @@ export async function resolveReviewSourceProject(args: {
     if (!isTargetHost(host) && !args.connectionId) {
       const sshHostname = await resolveSshRemoteHostname(args.repoPath, url, args.localGitOptions)
       host = (sshHostname && parseRemoteProjectRefCandidate(url, sshHostname)?.host) || host
+      if (isTargetHost(host)) {
+        rememberSshAliasedGlabHost(targetHost)
+      }
     }
     if (!isTargetHost(host)) {
       if (!http && isUnresolvedSshHostAlias(host)) {
