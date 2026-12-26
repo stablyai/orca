@@ -71,5 +71,11 @@ describe('a chosen permission over a flag left in stored Arguments', () => {
       ...untouched
     ])
     expect(launchArgs({ type: 'permissions', mode: 'manual' })).toEqual(['--verbose', ...untouched])
+    expect(
+      launchArgs({ type: 'launch-choices', agent: 'claude', patch: { permissionMode: 'default' } })
+    ).toEqual(['--permission-mode default --verbose', ...untouched])
+    expect(
+      launchArgs({ type: 'launch-choices', agent: 'claude', patch: { permissionMode: 'own' } })
+    ).toEqual(['--verbose', ...untouched])
   })
 })
