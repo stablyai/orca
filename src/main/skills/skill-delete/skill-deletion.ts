@@ -164,8 +164,8 @@ async function runStagedDeletion(
   lockKeyPath: string
 ): Promise<SkillDeleteResultEntry> {
   const moves = planSkillDeleteMoves(entry.placements, resolved.toFilesystemPath)
-  const rootPaths = resolved.rootPaths.map(resolved.toFilesystemPath)
-  // Every root can outgrow the journal recovery reads; WSL replay is authorized from the full list.
+  const rootPaths = resolved.placementRootPaths.map(resolved.toFilesystemPath)
+  // Many repo roots can outgrow the journal limit; WSL replay is authorized from every placement root.
   const allowedRoots = input.wslDistro
     ? rootPaths
     : rootPaths.filter((root) =>

@@ -110,6 +110,10 @@ export async function writeSkillDeleteJournal(
   stateDirectory: string,
   journal: SkillDeleteJournalV1
 ): Promise<void> {
+  // Written before each rename, so a journal recovery could not read back stops the delete first.
+  if (Buffer.byteLength(`${JSON.stringify(journal)}\n`) > JOURNAL_MAX_BYTES) {
+    throw new Error('skill-delete-journal-too-large')
+  }
   await writeSkillStateFile(skillDeleteJournalPath(stateDirectory, journal.canonicalPath), journal)
 }
 
