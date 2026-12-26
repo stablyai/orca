@@ -1,12 +1,16 @@
 import { app, powerMonitor, type BrowserWindow, type Event } from 'electron'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import {
+  clampUIZoomLevel,
+  setUIZoomLevelIfChanged,
+  uiZoomFactorFromLevel
+} from '../../../shared/app-lifecycle/windows/ui-zoom-level'
+import {
   isBackgroundLaunch,
   isWindowlessLaunch,
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
-import { applyMainWindowZoomFromUI, createInitialMainWindowReveal } from './main-window-saved-state'
-import { MIN_HEIGHT, MIN_WIDTH } from './main-window-visual-lifecycle'
+import { MIN_HEIGHT, MIN_WIDTH, syncWindowChrome } from './main-window-visual-lifecycle'
 
 export type MainWindowStateLifecycle = {
   clearInitialRevealFallbackTimer: () => void
@@ -38,7 +42,10 @@ export function installMainWindowStateLifecycle(args: {
     nativeSettings
   } = args
   mainWindow.webContents.on('dom-ready', () => {
-    applyMainWindowZoomFromUI(mainWindow, nativeSettings)
+    const level = clampUIZoomLevel(nativeSettings?.getUI().uiZoomLevel ?? 0)
+    setUIZoomLevelIfChanged(mainWindow.webContents, level)
+    // Native window controls do not scale with CSS zoom; align them with the titlebar on startup.
+    syncWindowChrome(mainWindow, uiZoomFactorFromLevel(level))
   })
 
   // Electron 41/macOS reemits ready-to-show for webview creation; run initial maximize only once (#591).
@@ -76,10 +83,7 @@ export function installMainWindowStateLifecycle(args: {
     }
     handledInitialReadyToShow = true
     clearInitialRevealFallbackTimer()
-    initialReveal.start()
-  }
 
-  const applyInitialReveal = (restoreMaximized: boolean, restoreFullScreen: boolean): void => {
     // Keep headless E2E off screen; Playwright uses CDP.
     if (isWindowlessLaunch()) {
       return
@@ -87,17 +91,17 @@ export function installMainWindowStateLifecycle(args: {
     if (revealInBackground) {
       // Maximizing a hidden window shows it active; Windows activates on any maximize, so it stays restored there.
       mainWindow.showInactive()
-      if (restoreMaximized && process.platform !== 'win32') {
+      if (savedMaximized && process.platform !== 'win32') {
         mainWindow.maximize()
       }
     } else {
-      if (restoreMaximized) {
+      if (savedMaximized) {
         mainWindow.maximize()
       }
       showWindowWithoutStealingFocus(mainWindow)
     }
     // Fullscreen needs a shown window; after maximize so leaving it returns there. Background launches must not take a Space.
-    if (restoreFullScreen && !isBackgroundLaunch() && !revealInBackground) {
+    if (savedFullScreen && !isBackgroundLaunch() && !revealInBackground) {
       if (process.platform !== 'darwin') {
         mainWindow.setFullScreen(true)
       } else {
@@ -202,13 +206,6 @@ export function installMainWindowStateLifecycle(args: {
       }
     }
   }
-  const initialReveal = createInitialMainWindowReveal(
-    mainWindow,
-    nativeSettings,
-    savedMaximized,
-    savedFullScreen,
-    applyInitialReveal
-  )
   mainWindow.on('ready-to-show', revealInitialWindow)
   if (revealOnDidFinishLoad === true) {
     mainWindow.webContents.on('did-finish-load', revealInitialWindow)
@@ -219,9 +216,6 @@ export function installMainWindowStateLifecycle(args: {
   // Teardown emits near-minimum bounds; freeze writes once closing to preserve remembered size.
   let windowClosing = false
   const saveBounds = (): void => {
-    if (initialReveal.isPending()) {
-      return
-    }
     if (boundsTimer) {
       clearTimeout(boundsTimer)
     }
@@ -317,7 +311,6 @@ export function installMainWindowStateLifecycle(args: {
   return {
     clearInitialRevealFallbackTimer,
     dispose: () => {
-      initialReveal.dispose()
       app.removeListener('before-quit', freezeBoundsOnQuit)
       pendingFullScreenRestore?.dispose()
     },

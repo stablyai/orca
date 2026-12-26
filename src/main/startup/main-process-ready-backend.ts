@@ -191,7 +191,7 @@ export async function initializeBackendOwnedMainProcessReady(
   state.awaitPendingBackendShutdownCheckpoint = async () => {
     const [checkpoint] = await Promise.all([
       backendCheckpoints.awaitPending(),
-      nativeUiWrites.flushBestEffort().finally(() => nativeUiWrites.dispose())
+      nativeUiWrites.flushForQuit().finally(() => nativeUiWrites.dispose())
     ])
     return checkpoint
   }
@@ -209,7 +209,7 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeSettings,
     canonicalUserDataPath,
     onQuit: () => app.quit(),
-    onBeforeRelaunch: () => nativeUiWrites.prepareRestart()
+    onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart()
   })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
@@ -289,7 +289,7 @@ export async function initializeBackendOwnedMainProcessReady(
   state.mainProcessI18nReady = i18nAndMenuReady.catch(() => {})
   const [i18nResult, mainWinResult] = await Promise.allSettled([
     i18nAndMenuReady,
-    options.openMainWindow()
+    nativeUiWrites.seedMainWindowPlace(windowListReady).then(() => options.openMainWindow())
   ])
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason

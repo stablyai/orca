@@ -12,8 +12,8 @@ import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-u
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerBackendDesktopCoreCalls } from '../../backend/backend-desktop-core-ipc-registration'
 import { createDetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
-import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
 import { Store } from '../../persistence/loading-store/store'
+import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
 import { runBeforeRelaunchCleanup } from '../../startup/quit/app-relaunch'
 import { createBackendDesktopCoreCalls } from './backend-core-calls'
 import { createBackendNativeUiWrites } from './backend-native-ui-writes'
@@ -38,95 +38,92 @@ function snapshot(overrides: Partial<PersistedUIState> = {}): PersistedUIState {
 }
 
 describe('backend-native-ui-writes', () => {
-  it('prevents an older snapshot from overwriting a newer window size, both in-flight and after a stale ui:get', async () => {
+  it('seeds window place before show, prevents snapshots from overwriting window place, and allows renderer dismissedUpdateVersion', async () => {
     const nativeSettings = createDetachedNativeSettingsProjection('/tmp/home')
-    const sent: { seq: number; updates: MainOwnedUiUpdates }[] = []
-    const firstReply = Promise.withResolvers<{ seq: number }>()
+    const sent: MainOwnedUiUpdates[] = []
+    const firstReply = Promise.withResolvers<void>()
     const queue = createBackendNativeUiWrites({
       nativeSettings,
       desktopCore: {
-        saveNativeUiState: async (seq, updates) => {
-          sent.push({ seq, updates })
-          if (seq === 1) {
+        saveNativeUiState: async (updates) => {
+          sent.push(updates)
+          if (sent.length === 1) {
             return firstReply.promise
           }
-          return { seq }
         },
-        readNativeUiState: async () => snapshot({ windowBounds: BOUNDS_OLD }),
         prepareRestart: async () => {}
       }
     })
-    queue.onConnectionChanged(true)
-    const seqBeforeRead = queue.currentSeq()
+    await queue.seedMainWindowPlace(
+      Promise.resolve([
+        { windowKey: 'main', kind: 'main', bounds: BOUNDS_OLD, display: null, maximized: true }
+      ])
+    )
+    expect(nativeSettings.getUI().windowBounds).toEqual(BOUNDS_OLD)
+    expect(nativeSettings.getUI().windowMaximized).toBe(true)
 
-    // Resize while seq 1 stays unconfirmed; an older incoming snapshot must keep the newer size.
+    queue.onConnectionChanged(true)
     void nativeSettings.requestCoreWrite({
       kind: 'ui',
       updates: { windowBounds: BOUNDS_NEW, windowMaximized: false }
     })
-    queue.applyIncomingUi(snapshot({ windowBounds: BOUNDS_OLD, sidebarOpen: false }))
+    // Older incoming snapshot must not overwrite window place, while still updating non-place keys.
+    queue.applyIncomingUi(
+      snapshot({
+        windowBounds: BOUNDS_OLD,
+        windowMaximized: true,
+        sidebarOpen: false,
+        dismissedUpdateVersion: '1.5.0'
+      })
+    )
     expect(nativeSettings.getUI().windowBounds).toEqual(BOUNDS_NEW)
+    expect(nativeSettings.getUI().windowMaximized).toBe(false)
     expect(nativeSettings.getUI().sidebarOpen).toBe(false)
+    expect(nativeSettings.getUI().dismissedUpdateVersion).toBe('1.5.0')
 
-    // Second resize arrives while seq 1 is in flight; seq 1 confirmation must not clear seq 2.
-    void nativeSettings.requestCoreWrite({
-      kind: 'ui',
-      updates: { windowBounds: BOUNDS_FINAL }
-    })
+    // Second resize arrives while first save is in flight; first confirmation must not clear it.
+    void nativeSettings.requestCoreWrite({ kind: 'ui', updates: { windowBounds: BOUNDS_FINAL } })
     expect(sent).toHaveLength(1)
-    firstReply.resolve({ seq: 1 })
+    firstReply.resolve()
     await queue.flushOrThrow()
     expect(sent).toEqual([
-      { seq: 1, updates: { windowBounds: BOUNDS_NEW, windowMaximized: false } },
-      { seq: 2, updates: { windowBounds: BOUNDS_FINAL } }
+      { windowBounds: BOUNDS_NEW, windowMaximized: false },
+      { windowBounds: BOUNDS_FINAL }
     ])
-
-    // Even after confirmation, a stale ui:get started before the resize must not revert windowBounds.
-    queue.applyIncomingUi(snapshot({ windowBounds: BOUNDS_OLD }), seqBeforeRead)
-    expect(nativeSettings.getUI().windowBounds).toEqual(BOUNDS_FINAL)
     queue.dispose()
   })
 
   it('sends only main-owned keys and resends unconfirmed writes after a backend crash and restart', async () => {
     const nativeSettings = createDetachedNativeSettingsProjection('/tmp/home')
-    const attempts: { seq: number; updates: MainOwnedUiUpdates }[] = []
-    const crashPending = Promise.withResolvers<{ seq: number }>()
+    const attempts: MainOwnedUiUpdates[] = []
+    const crashPending = Promise.withResolvers<void>()
     let failFirst = true
     const queue = createBackendNativeUiWrites({
       nativeSettings,
       desktopCore: {
-        saveNativeUiState: async (seq, updates) => {
-          attempts.push({ seq, updates })
+        saveNativeUiState: async (updates) => {
+          attempts.push(updates)
           if (failFirst) {
             failFirst = false
             return crashPending.promise
           }
-          return { seq }
         },
-        readNativeUiState: async () => snapshot({ windowBounds: BOUNDS_OLD }),
         prepareRestart: async () => {}
       }
     })
     queue.onConnectionChanged(true)
-    // Wait for initial hydration to complete first.
-    await vi.waitFor(() => expect(nativeSettings.getUI().windowBounds).toEqual(BOUNDS_OLD))
 
-    // Non-main key must be filtered out; schema also rejects non-main keys on the wire.
     expect(MainOwnedUiUpdatesSchema.safeParse({ sidebarOpen: false }).success).toBe(false)
     void nativeSettings.requestCoreWrite({
       kind: 'ui',
       updates: { windowBounds: BOUNDS_NEW, sidebarOpen: false, lastUpdateCheckAt: 42 }
     })
-    expect(attempts).toEqual([
-      { seq: 1, updates: { windowBounds: BOUNDS_NEW, lastUpdateCheckAt: 42 } }
-    ])
+    expect(attempts).toEqual([{ windowBounds: BOUNDS_NEW, lastUpdateCheckAt: 42 }])
 
-    // Backend crashes between the resize and its confirmation.
     queue.onConnectionChanged(false)
     crashPending.reject(new Error('Backend process exited'))
     await Promise.resolve()
 
-    // Reconnect: stale snapshot from disk before the crash must not erase the unconfirmed resize.
     queue.applyIncomingUi(snapshot({ windowBounds: BOUNDS_OLD, lastUpdateCheckAt: 1 }))
     expect(nativeSettings.getUI().windowBounds).toEqual(BOUNDS_NEW)
     expect(nativeSettings.getUI().lastUpdateCheckAt).toBe(42)
@@ -134,13 +131,50 @@ describe('backend-native-ui-writes', () => {
     queue.onConnectionChanged(true)
     await queue.flushOrThrow()
     expect(attempts).toEqual([
-      { seq: 1, updates: { windowBounds: BOUNDS_NEW, lastUpdateCheckAt: 42 } },
-      { seq: 1, updates: { windowBounds: BOUNDS_NEW, lastUpdateCheckAt: 42 } }
+      { windowBounds: BOUNDS_NEW, lastUpdateCheckAt: 42 },
+      { windowBounds: BOUNDS_NEW, lastUpdateCheckAt: 42 }
     ])
     queue.dispose()
   })
 
-  it('orders restart preservation (UI writes -> agent auth -> full checkpoint) and aborts updates on failure while normal restart continues', async () => {
+  it('replays confirmed session values if the backend dies before its debounced disk save', async () => {
+    const nativeSettings = createDetachedNativeSettingsProjection('/tmp/home')
+    const attempts: MainOwnedUiUpdates[] = []
+    const queue = createBackendNativeUiWrites({
+      nativeSettings,
+      desktopCore: {
+        saveNativeUiState: async (updates) => {
+          attempts.push(updates)
+        },
+        prepareRestart: async () => {}
+      }
+    })
+    queue.onConnectionChanged(true)
+
+    // Confirmed in backend memory, then backend dies before SQLite's debounced flush.
+    void nativeSettings.requestCoreWrite({
+      kind: 'ui',
+      updates: { windowBounds: BOUNDS_NEW, lastUpdateCheckAt: 99 }
+    })
+    await queue.flushOrThrow()
+    expect(attempts).toHaveLength(1)
+
+    queue.onConnectionChanged(false)
+    queue.onConnectionChanged(true)
+    // Restarted backend reads stale on-disk snapshot before resend finishes.
+    queue.applyIncomingUi(snapshot({ windowBounds: BOUNDS_OLD, lastUpdateCheckAt: 1 }))
+    expect(nativeSettings.getUI().windowBounds).toEqual(BOUNDS_NEW)
+    expect(nativeSettings.getUI().lastUpdateCheckAt).toBe(99)
+
+    await queue.flushOrThrow()
+    expect(attempts).toEqual([
+      { windowBounds: BOUNDS_NEW, lastUpdateCheckAt: 99 },
+      { windowBounds: BOUNDS_NEW, lastUpdateCheckAt: 99 }
+    ])
+    queue.dispose()
+  })
+
+  it('orders restart preservation, keeps plain restart bounded and resilient to refused saves, and throws on strict failure', async () => {
     const dataDir = await fs.mkdtemp(join(tmpdir(), 'orca-native-ui-writes-'))
     tempDirs.push(dataDir)
     const dbPath = join(dataDir, 'profile-state.db')
@@ -151,15 +185,23 @@ describe('backend-native-ui-writes', () => {
     await store.flushPendingOrThrowAsync()
 
     const order: string[] = []
+    let failSave = false
     let failCheckpoint = false
+    let hangCheckpoint = false
     const origUpdateUI = store.updateUI.bind(store)
     vi.spyOn(store, 'updateUI').mockImplementation((updates) => {
       order.push('ui-write')
+      if (failSave) {
+        throw new Error('save_refused')
+      }
       return origUpdateUI(updates)
     })
     const origFlush = store.flushPendingOrThrowAsync.bind(store)
     vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async (opts) => {
       order.push(opts?.fullCheckpoint ? 'full-checkpoint' : 'auth-flush')
+      if (hangCheckpoint && opts?.fullCheckpoint) {
+        await new Promise(() => {})
+      }
       if (failCheckpoint && opts?.fullCheckpoint) {
         throw new Error('sqlite_checkpoint_failed')
       }
@@ -206,7 +248,6 @@ describe('backend-native-ui-writes', () => {
     const nativeSettings = createDetachedNativeSettingsProjection(dataDir)
     const queue = createBackendNativeUiWrites({ nativeSettings, desktopCore })
     queue.onConnectionChanged(true)
-    await vi.waitFor(() => expect(nativeSettings.getUI().windowBounds).toEqual(BOUNDS_OLD))
 
     void nativeSettings.requestCoreWrite({
       kind: 'ui',
@@ -220,48 +261,45 @@ describe('backend-native-ui-writes', () => {
       'auth-flush',
       'full-checkpoint'
     ])
-    expect(store.getUI().windowBounds).toEqual(BOUNDS_NEW)
-    expect(store.getUI().dismissedUpdateVersion).toBe('2.0.0')
 
-    // A failed checkpoint throws to stop an update install, while normal restart cleanup swallows it.
+    // Plain restart still runs sign-in preservation and checkpoint after a refused save, then reports the error.
+    order.length = 0
+    failSave = true
+    void nativeSettings.requestCoreWrite({ kind: 'ui', updates: { windowBounds: BOUNDS_FINAL } })
+    await expect(queue.preparePlainRestart(500)).rejects.toThrow('save_refused')
+    expect(order).toContain('codex-sync')
+    expect(order).toContain('full-checkpoint')
+
+    // A retry after a refused save applies cleanly once the error clears (no skipped retry).
+    failSave = false
+    await queue.flushOrThrow()
+    expect(store.getUI().windowBounds).toEqual(BOUNDS_FINAL)
+
+    // A hung checkpoint is bounded by the plain restart deadline so the restart never hangs forever.
+    hangCheckpoint = true
+    await expect(queue.preparePlainRestart(40)).rejects.toThrow('timed out')
+    hangCheckpoint = false
+
+    // Strict prepareRestart rejects on checkpoint failure (prepared for update installs); plain cleanup swallows it.
     failCheckpoint = true
     await expect(queue.prepareRestart()).rejects.toThrow('sqlite_checkpoint_failed')
-    await expect(runBeforeRelaunchCleanup(() => queue.prepareRestart())).resolves.toBeUndefined()
+    await expect(
+      runBeforeRelaunchCleanup(() => queue.preparePlainRestart(500))
+    ).resolves.toBeUndefined()
 
     queue.dispose()
     disposeCalls()
     await store.freezeWritesAsync()
     authority.close()
 
-    // Reopening the profile confirms saved window & updater state persisted cleanly to disk.
     const reopenedAuthority = new ProfileStateSqliteAuthority(dbPath, 'native-ui-writes-test')
     const reopened = new Store({ dataFile, profileStateAuthority: reopenedAuthority })
     try {
-      expect(reopened.getUI().windowBounds).toEqual(BOUNDS_NEW)
+      expect(reopened.getUI().windowBounds).toEqual(BOUNDS_FINAL)
       expect(reopened.getUI().dismissedUpdateVersion).toBe('2.0.0')
     } finally {
       await reopened.freezeWritesAsync()
       reopenedAuthority.close()
     }
-  })
-
-  it('bounds waitForInitialUI on missed snapshot, resolves early on snapshot, and cancels on abort', async () => {
-    const delayed = createDetachedNativeSettingsProjection('/tmp/home')
-    const startedAt = Date.now()
-    await delayed.waitForInitialUI!(30)
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(20)
-
-    const aborted = createDetachedNativeSettingsProjection('/tmp/home')
-    const controller = new AbortController()
-    const abortWait = aborted.waitForInitialUI!(5_000, controller.signal)
-    controller.abort()
-    await expect(abortWait).resolves.toBeUndefined()
-
-    const hydrated = createDetachedNativeSettingsProjection('/tmp/home')
-    const wait = hydrated.waitForInitialUI!(5_000)
-    hydrated.applyUi(snapshot({ windowBounds: BOUNDS_NEW, windowMaximized: true }))
-    await expect(wait).resolves.toBeUndefined()
-    expect(hydrated.getUI().windowBounds).toEqual(BOUNDS_NEW)
-    expect(hydrated.getUI().windowMaximized).toBe(true)
   })
 })

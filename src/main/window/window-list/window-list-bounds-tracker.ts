@@ -71,10 +71,23 @@ export function disposeTrackedWindowMap(
   trackedByWebContentsId.clear()
 }
 
+/** Capture a main window's last valid record before closing so closing with X preserves placement. */
+export function buildClosedMainWindowRecord(tracked: TrackedWindowState): PersistedWindowRecord {
+  return {
+    windowKey: tracked.entry.windowKey,
+    kind: 'main',
+    bounds: tracked.bounds,
+    display: tracked.display,
+    ...(tracked.maximized ? { maximized: true } : {}),
+    ...(tracked.fullScreen ? { fullScreen: true } : {})
+  }
+}
+
 /** Build the deduplicated persisted record list from live tracked full windows. */
 export function buildWindowListSnapshot(
   trackedWindows: Iterable<TrackedWindowState>,
-  metadataByKey: ReadonlyMap<string, WindowListMetadata>
+  metadataByKey: ReadonlyMap<string, WindowListMetadata>,
+  lastClosedMain?: PersistedWindowRecord | null
 ): PersistedWindowRecord[] {
   const byKey = new Map<string, PersistedWindowRecord>()
   for (const tracked of trackedWindows) {
@@ -98,7 +111,8 @@ export function buildWindowListSnapshot(
         : {})
     })
   }
-  return [...byKey.values()]
+  const live = [...byKey.values()]
+  return lastClosedMain && !byKey.has('main') ? [lastClosedMain, ...live] : live
 }
 
 export function safeReadWindowFlag(read: (() => boolean) | undefined): boolean {

@@ -56,16 +56,16 @@ function resolveSecondaryBaseChrome(
 export function registerBackendUiChromeBridge(options: {
   coreIpcForwarder: Pick<BackendCoreIpcForwarder, 'invoke'>
   nativeSettings: DetachedNativeSettingsProjection
-  nativeUiWrites?: Pick<BackendNativeUiWrites, 'applyIncomingUi' | 'currentSeq'>
+  nativeUiWrites?: Pick<BackendNativeUiWrites, 'applyIncomingUi'>
   windowUIStore?: SecondaryWindowUIStore
 }): () => void {
   const { coreIpcForwarder, nativeSettings, nativeUiWrites } = options
   const windowUIStore = options.windowUIStore ?? appWindowList.ui
   let lastSharedUI: PersistedUIState | null = null
-  const syncSharedUI = (ui: PersistedUIState, sinceSeq?: number): void => {
+  const syncSharedUI = (ui: PersistedUIState): void => {
     lastSharedUI = ui
     if (nativeUiWrites) {
-      nativeUiWrites.applyIncomingUi(ui, sinceSeq)
+      nativeUiWrites.applyIncomingUi(ui)
     } else {
       nativeSettings.applyUi(ui)
     }
@@ -101,10 +101,9 @@ export function registerBackendUiChromeBridge(options: {
 
   ipcMain.removeHandler('ui:get')
   ipcMain.handle('ui:get', async (event) => {
-    const sinceSeq = nativeUiWrites?.currentSeq()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend ui:get returns PersistedUIState.
     const sharedUI = (await coreIpcForwarder.invoke('ui:get', event, [])) as PersistedUIState
-    syncSharedUI(sharedUI, sinceSeq)
+    syncSharedUI(sharedUI)
     const senderWindow = windowOfSender(event.sender)
     return senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY
       ? overlayWindowChromeUIState(
@@ -124,13 +123,12 @@ export function registerBackendUiChromeBridge(options: {
     const { perWindow, shared } = partitionSecondaryUIUpdates(args)
     if (Object.keys(perWindow).length > 0) {
       if (!windowUIStore.get(senderWindow.windowKey)) {
-        const sinceSeq = nativeUiWrites?.currentSeq()
         const baseShared =
           lastSharedUI ??
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend ui:get returns PersistedUIState.
           ((await coreIpcForwarder.invoke('ui:get', event, [])) as PersistedUIState)
         if (!lastSharedUI) {
-          syncSharedUI(baseShared, sinceSeq)
+          syncSharedUI(baseShared)
         }
         seedSecondary(senderWindow.windowKey, baseShared, senderWindow.kind)
       }

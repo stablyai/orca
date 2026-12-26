@@ -23,8 +23,6 @@ export type NativeSettingsProjection = {
   onUIChanged(listener: (ui: Readonly<PersistedUIState>) => void): () => void
   /** A UI write is visible to `getUI()` when this returns; the promise reports acceptance, not durability. */
   requestCoreWrite(request: CoreWriteRequest): Promise<void>
-  /** Present only when UI state arrives asynchronously from a separate backend process. */
-  waitForInitialUI?(timeoutMs: number, signal?: AbortSignal): Promise<void>
 }
 
 /** Backed by the in-process Store, so reads and accepted writes stay synchronous as before. */
@@ -59,13 +57,11 @@ export function createDetachedNativeSettingsProjection(
 ): DetachedNativeSettingsProjection {
   let settings: Readonly<GlobalSettings> = getDefaultSettings(homeDir)
   let ui = getDefaultUIState()
-  let initialUiReceived = false
   let coreWriteHandler: ((request: CoreWriteRequest) => Promise<void>) | null = null
   const settingsListeners = new Set<
     (updates: Readonly<Partial<GlobalSettings>>, current: Readonly<GlobalSettings>) => void
   >()
   const uiListeners = new Set<(current: Readonly<PersistedUIState>) => void>()
-  const initialUiWaiters = new Set<() => void>()
   const notifyUi = (): void => {
     for (const listener of uiListeners) {
       listener(ui)
@@ -104,9 +100,6 @@ export function createDetachedNativeSettingsProjection(
         }
       }
       ui = merged
-      initialUiReceived = true
-      initialUiWaiters.forEach((resolve) => resolve())
-      initialUiWaiters.clear()
       notifyUi()
     },
     setCoreWriteHandler: (handler) => {
@@ -128,21 +121,6 @@ export function createDetachedNativeSettingsProjection(
         notifyUi()
       }
       return coreWriteHandler ? coreWriteHandler(request) : Promise.resolve()
-    },
-    waitForInitialUI: (timeoutMs, signal) =>
-      initialUiReceived || signal?.aborted
-        ? Promise.resolve()
-        : new Promise<void>((resolve) => {
-            const done = (): void => {
-              clearTimeout(timer)
-              initialUiWaiters.delete(done)
-              signal?.removeEventListener('abort', done)
-              resolve()
-            }
-            const timer = setTimeout(done, timeoutMs)
-            timer.unref?.()
-            initialUiWaiters.add(done)
-            signal?.addEventListener('abort', done, { once: true })
-          })
+    }
   }
 }

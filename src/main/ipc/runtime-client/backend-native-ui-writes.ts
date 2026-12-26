@@ -3,29 +3,36 @@ import {
   type MainOwnedUiKey,
   type MainOwnedUiUpdates
 } from '../../../shared/backend/backend-desktop-core-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import type { DetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
+import type { PersistedWindowRecord } from '../../window/window-list/window-list-types'
 import { createBackendDesktopCoreCalls, type BackendDesktopCoreClient } from './backend-core-calls'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-const OWNED_KEYS = new Set<string>(MAIN_OWNED_UI_KEYS)
-type CoreUiClient = Pick<
-  BackendDesktopCoreClient,
-  'saveNativeUiState' | 'readNativeUiState' | 'prepareRestart'
->
+const MAIN_WINDOW_PLACE_KEYS: readonly (keyof PersistedUIState)[] = [
+  'windowBounds',
+  'windowMaximized',
+  'windowFullScreen'
+]
+const PLAIN_RESTART_TIMEOUT_MS = 2_000
+
+type CoreUiClient = Pick<BackendDesktopCoreClient, 'saveNativeUiState' | 'prepareRestart'>
 
 export type BackendNativeUiWrites = {
-  applyIncomingUi(ui: Readonly<PersistedUIState>, sinceSeq?: number): void
-  currentSeq(): number
+  seedMainWindowPlace(windowListReady: Promise<readonly PersistedWindowRecord[]>): Promise<void>
+  applyIncomingUi(ui: Readonly<PersistedUIState>): void
   onConnectionChanged(connected: boolean): void
   flushOrThrow(): Promise<void>
-  flushBestEffort(): Promise<void>
+  flushForQuit(): Promise<void>
   prepareRestart(): Promise<void>
+  preparePlainRestart(timeoutMs?: number): Promise<void>
   dispose(): void
 }
 
-/** Queues main's 10 UI keys one at a time over `desktop:core`, protects unconfirmed keys, and prepares restarts. */
+/** Keeps main's session UI values, resends them on reconnect, and prepares restarts over `desktop:core`. */
 export function createBackendNativeUiWrites(options: {
   nativeSettings: DetachedNativeSettingsProjection
   backend?: BackendRuntimeControlClient | null
@@ -35,17 +42,11 @@ export function createBackendNativeUiWrites(options: {
   const desktopCore = options.desktopCore ?? createBackendDesktopCoreCalls(options.backend)
   let connected = false
   let disposed = false
-  let hydrated = false
-  let epoch = 0
-  let hydratingEpoch: number | null = null
-  let nextSeq = 0
+  let connectCount = 0
   let activePump: Promise<void> | null = null
   let lastPumpError: unknown = null
-  const pending = new Map<
-    MainOwnedUiKey,
-    { seq: number; value: PersistedUIState[MainOwnedUiKey] }
-  >()
-  const lastLocalSeq = new Map<MainOwnedUiKey, number>()
+  const sessionValues = new Map<MainOwnedUiKey, PersistedUIState[MainOwnedUiKey]>()
+  const dirty = new Set<MainOwnedUiKey>()
 
   const startPump = (): Promise<void> => {
     if (activePump) {
@@ -53,119 +54,150 @@ export function createBackendNativeUiWrites(options: {
     }
     lastPumpError = null
     activePump = (async () => {
-      while (!disposed && connected && pending.size > 0) {
-        const sentEpoch = epoch
-        const sent = [...pending.entries()]
-        const batchSeq = Math.max(...sent.map(([, entry]) => entry.seq))
-        const updates: MainOwnedUiUpdates = Object.fromEntries(
-          sent.map(([key, entry]) => [key, entry.value])
-        )
+      while (!disposed && connected && dirty.size > 0) {
+        const sentConnect = connectCount
+        const batch = [...dirty].map((key) => [key, sessionValues.get(key)] as const)
+        const updates: MainOwnedUiUpdates = Object.fromEntries(batch)
         try {
-          await desktopCore.saveNativeUiState(batchSeq, updates)
+          await desktopCore.saveNativeUiState(updates)
         } catch (error) {
           // A fresh connection arrived while the dead backend's RPC unwound: resend immediately.
-          if (connected && !disposed && epoch !== sentEpoch) {
+          if (connected && !disposed && connectCount !== sentConnect) {
             continue
           }
           lastPumpError = error
           break
         }
-        for (const [key, entry] of sent) {
-          if (pending.get(key)?.seq === entry.seq) {
-            pending.delete(key)
+        if (connectCount !== sentConnect) {
+          continue
+        }
+        for (const [key, value] of batch) {
+          if (Object.is(sessionValues.get(key), value)) {
+            dirty.delete(key)
           }
         }
       }
     })().finally(() => {
       activePump = null
-      if (!disposed && connected && pending.size > 0 && lastPumpError === null) {
+      if (!disposed && connected && dirty.size > 0 && lastPumpError === null) {
         void startPump()
       }
     })
     return activePump
   }
 
-  const applyIncomingUi = (ui: Readonly<PersistedUIState>, sinceSeq?: number): void => {
-    hydrated = true
-    const skip = new Set<keyof PersistedUIState>(pending.keys())
-    for (const [key, seq] of lastLocalSeq) {
-      if (sinceSeq !== undefined && seq > sinceSeq) {
-        skip.add(key)
-      }
-    }
-    nativeSettings.applyUi(ui, skip)
-  }
-
   const flushOrThrow = async (): Promise<void> => {
     const disconnected = () => new Error(backendRoleMessages('runtime').disconnected)
-    while (pending.size > 0 || activePump) {
+    while (dirty.size > 0 || activePump) {
       await (activePump ?? (connected && !disposed ? startPump() : Promise.reject(disconnected())))
-      if (pending.size > 0 && lastPumpError) {
+      if (dirty.size > 0 && lastPumpError) {
         throw lastPumpError
       }
-      if (pending.size > 0 && (!connected || disposed)) {
+      if (dirty.size > 0 && (!connected || disposed)) {
         throw disconnected()
       }
     }
   }
-  const flushBestEffort = (): Promise<void> => flushOrThrow().catch(() => {})
 
   nativeSettings.setCoreWriteHandler((request) => {
     if (request.kind === 'flush-pending') {
-      return flushBestEffort()
+      return flushOrThrow().catch(() => {})
     }
-    const entries = Object.entries(request.updates).filter(
-      (pair): pair is [MainOwnedUiKey, NonNullable<PersistedUIState[MainOwnedUiKey]>] =>
-        OWNED_KEYS.has(pair[0]) && pair[1] !== undefined
-    )
-    if (entries.length > 0) {
-      const seq = ++nextSeq
-      for (const [key, value] of entries) {
-        pending.set(key, { seq, value })
-        lastLocalSeq.set(key, seq)
+    let added = false
+    for (const key of MAIN_OWNED_UI_KEYS) {
+      const value = request.updates[key]
+      if (value === undefined) {
+        continue
       }
-      if (connected && !disposed) {
-        void startPump()
-      }
+      sessionValues.set(key, value)
+      dirty.add(key)
+      added = true
+    }
+    if (added && connected && !disposed) {
+      void startPump()
     }
     return Promise.resolve()
   })
 
   return {
-    applyIncomingUi,
-    currentSeq: () => nextSeq,
+    seedMainWindowPlace: async (windowListReady) => {
+      const records = await windowListReady.catch((): readonly PersistedWindowRecord[] => [])
+      const main = records.find((entry) => entry.kind === 'main')
+      if (!main || disposed) {
+        return
+      }
+      nativeSettings.applyUi({
+        ...nativeSettings.getUI(),
+        windowBounds: main.bounds,
+        windowMaximized: main.maximized === true,
+        windowFullScreen: main.fullScreen === true
+      })
+    },
+    applyIncomingUi: (ui) => {
+      const skip = new Set<keyof PersistedUIState>(MAIN_WINDOW_PLACE_KEYS)
+      for (const key of dirty) {
+        skip.add(key)
+      }
+      for (const key of sessionValues.keys()) {
+        // The renderer also writes dismissedUpdateVersion, so snapshots stay allowed once confirmed.
+        if (key !== 'dismissedUpdateVersion') {
+          skip.add(key)
+        }
+      }
+      if (!dirty.has('dismissedUpdateVersion')) {
+        sessionValues.delete('dismissedUpdateVersion')
+      }
+      nativeSettings.applyUi(ui, skip)
+    },
     onConnectionChanged: (isConnected) => {
       connected = isConnected
-      epoch += 1
       if (!isConnected || disposed) {
         return
       }
+      connectCount += 1
       lastPumpError = null
-      if (pending.size > 0) {
-        void startPump()
+      for (const key of sessionValues.keys()) {
+        dirty.add(key)
       }
-      if (!hydrated && hydratingEpoch !== epoch) {
-        const cur = epoch
-        const since = nextSeq
-        hydratingEpoch = cur
-        void desktopCore
-          .readNativeUiState()
-          .then(
-            (ui) => !disposed && cur === epoch && applyIncomingUi(ui, since),
-            () => {}
-          )
-          .finally(() => {
-            if (hydratingEpoch === cur) {
-              hydratingEpoch = null
-            }
-          })
+      if (dirty.size > 0) {
+        void startPump()
       }
     },
     flushOrThrow,
-    flushBestEffort,
+    flushForQuit: async () => {
+      try {
+        await flushOrThrow()
+      } catch (error) {
+        console.warn(
+          '[quit] Failed to flush native UI writes before stopping backend:',
+          errorMessage(error)
+        )
+      }
+    },
     prepareRestart: async () => {
       await flushOrThrow()
       await desktopCore.prepareRestart()
+    },
+    preparePlainRestart: async (timeoutMs = PLAIN_RESTART_TIMEOUT_MS) => {
+      const run = async (): Promise<void> => {
+        let saveError: unknown
+        try {
+          await flushOrThrow()
+        } catch (error) {
+          saveError = error
+        }
+        await desktopCore.prepareRestart()
+        if (saveError !== undefined) {
+          throw saveError
+        }
+      }
+      const outcome = await settleWithinMs(run(), timeoutMs)
+      if (outcome.outcome === 'timed-out') {
+        throw new Error(`Restart preservation timed out after ${timeoutMs}ms`)
+      }
+      if (outcome.outcome === 'failed') {
+        throw outcome.error
+      }
     },
     dispose: () => {
       disposed = true

@@ -69,9 +69,8 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
     }),
     z.object({
       call: z.literal('saveNativeUiState'),
-      args: z.object({ seq: z.number().int().positive(), updates: MainOwnedUiUpdatesSchema })
+      args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
-    z.object({ call: z.literal('readNativeUiState') }),
     z.object({ call: z.literal('prepareRestart') })
   ])
 )
@@ -84,9 +83,3 @@ export const StoreLocalChatAttachmentResultSchema = lazyZodSchema(() =>
   z.string().min(1).nullable()
 )
 export type StoreLocalChatAttachmentResult = z.infer<typeof StoreLocalChatAttachmentResultSchema>
-export const SaveNativeUiStateResultSchema = lazyZodSchema(() =>
-  z.object({ seq: z.number().int().positive() })
-)
-export type SaveNativeUiStateResult = z.infer<typeof SaveNativeUiStateResultSchema>
-export const PrepareRestartResultSchema = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
-export type PrepareRestartResult = z.infer<typeof PrepareRestartResultSchema>

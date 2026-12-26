@@ -2,11 +2,8 @@ import { BACKEND_DESKTOP_CORE_CHANNEL } from '../../shared/backend/backend-contr
 import {
   BackendDesktopCoreCallSchema,
   type AuthorizeLocalPathResult,
-  type PrepareRestartResult,
-  type SaveNativeUiStateResult,
   type StoreLocalChatAttachmentResult
 } from '../../shared/backend/backend-desktop-core-contract'
-import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -19,18 +16,12 @@ export type BackendDesktopCoreCallsDeps = {
   readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
 }
 
-type BackendDesktopCoreResult =
-  | AuthorizeLocalPathResult
-  | StoreLocalChatAttachmentResult
-  | SaveNativeUiStateResult
-  | PersistedUIState
-  | PrepareRestartResult
+type BackendDesktopCoreResult = AuthorizeLocalPathResult | StoreLocalChatAttachmentResult | true
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
   const { registrar, store, runtime, services } = deps
   let disposed = false
-  let lastAppliedNativeUiSeq = 0
 
   registrar.handle(
     BACKEND_DESKTOP_CORE_CHANNEL,
@@ -45,16 +36,10 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         return resolveDesktopAuthorizedPath(req.args.path, store)
       }
       if (req.call === 'saveNativeUiState') {
-        if (req.args.seq > lastAppliedNativeUiSeq) {
-          lastAppliedNativeUiSeq = req.args.seq
-          if (Object.keys(req.args.updates).length > 0) {
-            store.updateUI(req.args.updates)
-          }
+        if (Object.keys(req.args.updates).length > 0) {
+          store.updateUI(req.args.updates)
         }
-        return { seq: req.args.seq }
-      }
-      if (req.call === 'readNativeUiState') {
-        return store.getUI()
+        return true
       }
       if (req.call === 'prepareRestart') {
         const { preserveStateBeforeUpdateRestart } =
@@ -63,7 +48,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           codexRuntimeHome: services?.codexRuntimeHome,
           store
         })
-        return { ok: true }
+        return true
       }
       const [
         { ensureStructuredAgentSessionHostUnlessRefused },

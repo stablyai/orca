@@ -4,24 +4,19 @@ import {
 } from '../../../shared/backend/backend-control-lane'
 import {
   AuthorizeLocalPathResultSchema,
-  PrepareRestartResultSchema,
-  SaveNativeUiStateResultSchema,
   StoreLocalChatAttachmentResultSchema,
   type AuthorizeLocalPathResult,
   type BackendDesktopCoreCall,
   type MainOwnedUiUpdates,
-  type SaveNativeUiStateResult,
   type StoreLocalChatAttachmentResult
 } from '../../../shared/backend/backend-desktop-core-contract'
-import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
-  saveNativeUiState(seq: number, updates: MainOwnedUiUpdates): Promise<SaveNativeUiStateResult>
-  readNativeUiState(): Promise<PersistedUIState>
+  saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(): Promise<void>
 }
 
@@ -59,27 +54,14 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
-    async saveNativeUiState(seq, updates) {
-      const parsed = SaveNativeUiStateResultSchema.safeParse(
-        await invoke({ call: 'saveNativeUiState', args: { seq, updates } })
-      )
-      if (!parsed.success || parsed.data.seq !== seq) {
+    async saveNativeUiState(updates) {
+      if ((await invoke({ call: 'saveNativeUiState', args: { updates } })) !== true) {
         throw new Error('Backend did not confirm the saved window state.')
       }
-      return parsed.data
-    },
-
-    async readNativeUiState() {
-      const raw = await invoke({ call: 'readNativeUiState' })
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-        throw new Error('Backend returned an invalid UI state snapshot.')
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend returns store.getUI() over desktop:core.
-      return raw as PersistedUIState
     },
 
     async prepareRestart() {
-      if (!PrepareRestartResultSchema.safeParse(await invoke({ call: 'prepareRestart' })).success) {
+      if ((await invoke({ call: 'prepareRestart' })) !== true) {
         throw new Error('Backend did not confirm restart state preservation.')
       }
     }
