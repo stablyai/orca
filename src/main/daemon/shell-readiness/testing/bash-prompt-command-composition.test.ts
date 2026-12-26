@@ -8,7 +8,6 @@ import { getBashShellReadyRcfileContent } from '../../../providers/local-pty/loc
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../../pty/shell-startup/posix-shell-startup-command'
 
 const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
-const LEGACY_GATE = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
 const itWithBash = hasBash ? it : it.skip
 const bashMajor = hasBash
   ? Number(spawnSync('bash', ['-lc', 'printf %s "${BASH_VERSINFO[0]}"']).stdout)
@@ -91,13 +90,14 @@ describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND compos
   ] as const)(
     'preserves incoming DEBUG status (%s legacy=%s functrace=%s)',
     (features, legacy, functrace) => {
+      const legacyGate = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
       const profile = `unset HISTFILE; PS1='DEBUG_PROMPT> '\n${functrace ? 'set -T' : ''}\ntrap 'printf "DEBUG_STATUS:%s:%s\\n" "$?" "$BASH_COMMAND"' DEBUG`
       const wrapper = getDaemonBashShellReadyRcfileContent()
       const output = runInteractiveBash(
         profile,
         tempHome,
         'false; : __orca_nonzero_probe\ntrue; : __orca_zero_probe\nexit 0\n',
-        legacy ? wrapper.replaceAll(LEGACY_GATE, '0') : wrapper,
+        legacy ? wrapper.replaceAll(legacyGate, '0') : wrapper,
         'bash',
         {
           ORCA_SHELL_FEATURES: features,

@@ -5,7 +5,6 @@ import {
   partialRuntimeStore,
   storeFolderWorkspace
 } from './construction/test-context/runtime-store-partial-fixture'
-import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { registerBoundPty } from './terminal/layout/bind-first-pane.test-fixture'
 import type { HostShellLifecycleObservation } from '../../shared/terminal-shell-lifecycle'
@@ -40,16 +39,11 @@ async function createPane(options: {
     projectGroupId: 'group',
     folderPath: '/repo/app'
   })
-  let session = getDefaultWorkspaceSession()
   const runtime = new OrcaRuntimeService(
     partialRuntimeStore({
       getFolderWorkspaces: () => [workspace],
       getProjectGroups: () => [],
-      getFolderWorkspace: () => workspace,
-      getWorkspaceSession: () => session,
-      setWorkspaceSession: (next) => {
-        session = next
-      }
+      getFolderWorkspace: () => workspace
     })
   )
   runtime.setPtyController({
