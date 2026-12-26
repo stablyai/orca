@@ -87,9 +87,10 @@ function withUnicodeSpellings(globs: string[]): string[] {
   )
 }
 
-export function toRgExcludeGlobs(excludePattern: string): string[] {
+export function toRgExcludeGlobs(excludePattern: string, withDescendants = false): string[] {
+  const globs = splitSearchGlobPatterns(excludePattern, 'rg').map(rootDotSlashGlob)
   return withUnicodeSpellings(
-    splitSearchGlobPatterns(excludePattern, 'rg').map((pat) => `!${rootDotSlashGlob(pat)}`)
+    (withDescendants ? globs.flatMap(expandSearchGlob) : globs).map((glob) => `!${glob}`)
   )
 }
 
@@ -102,4 +103,24 @@ export function toRgIncludeGlobs(includePattern: string): string[] {
   }
   // Why: rg reads --glob as a gitignore line, where a leading # makes a comment and drops the filter.
   return withUnicodeSpellings(globs.map((glob) => (glob.startsWith('#') ? `\\${glob}` : glob)))
+}
+
+/** Path segments when the include is one root-relative folder (`packages/app/**`, as Find in Folder writes it), else null. */
+export function singleIncludeFolderSegments(
+  includePattern: string,
+  platform: NodeJS.Platform = process.platform
+): string[] | null {
+  const patterns = splitSearchGlobPatterns(includePattern, 'rg')
+  const folder = patterns.length === 1 ? patterns[0].match(/^(.+)\/\*\*$/)?.[1] : undefined
+  // An unescaped glob character, or an escaped slash, makes it more than one plain folder path.
+  if (!folder || !/^(?:\\[^/]|[^\\*?[\]{}!])+$/.test(folder)) {
+    return null
+  }
+  const segments = folder.split('/').map((segment) => segment.replace(/\\(.)/gu, '$1'))
+  // rg searches a folder it is told to search even when a glob excludes it, so Git's and jj's own data stay with the glob.
+  // On Windows a backslash left in a name separates folders, so `..\\out` would leave the root.
+  const isUnsafe = (segment: string): boolean =>
+    ['', '.', '..', '.git', '.jj'].includes(segment) ||
+    (platform === 'win32' && segment.includes('\\'))
+  return segments.some(isUnsafe) ? null : segments
 }

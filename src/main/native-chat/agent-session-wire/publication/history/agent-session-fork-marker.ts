@@ -112,7 +112,8 @@ function deriveForkMarkerGroup(
       forkedFrom: {
         sessionId: marker.forkedFrom.sessionId,
         ...(marker.sourceForked ? { sourceForked: true as const } : {}),
-        ...(marker.sourceMissing ? { sourceMissing: true as const } : {})
+        ...(marker.sourceMissing ? { sourceMissing: true as const } : {}),
+        ...(marker.forkedFrom.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
       }
     }
   })

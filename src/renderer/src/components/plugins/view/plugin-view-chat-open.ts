@@ -6,9 +6,9 @@ import {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import type { Bot } from '../../../../../shared/bot-types'
 import { canonicalExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { openReviewedBotChat } from '@/components/bots/bot-session-open'
-import { resolveWorkspaceAction } from '@/components/bots/workspace-agent-target'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
+import { resolveWorkspaceAction } from '@/components/bots/work/workspace-agent-target'
 import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession

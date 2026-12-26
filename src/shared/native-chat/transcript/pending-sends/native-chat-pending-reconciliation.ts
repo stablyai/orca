@@ -10,6 +10,7 @@ import {
   normalizedNativeChatUserMessageText
 } from '../images/native-chat-image-transcript-markers'
 import {
+  nativeChatPendingBoundaries,
   nativeChatPendingContentKey,
   nativeChatPendingMatchKey,
   nativeChatPendingMatchingAfter,
@@ -55,16 +56,6 @@ function messageIsAfterPendingTimestamp(
   return pending.afterMessageTimestamp == null
     ? message.timestamp >= boundary
     : message.timestamp > boundary
-}
-
-function resolveBoundaryIndex(
-  afterMessageId: string | null | undefined,
-  messageIndexById: ReadonlyMap<string, number>
-): number | null {
-  if (typeof afterMessageId !== 'string') {
-    return null
-  }
-  return messageIndexById.get(afterMessageId) ?? null
 }
 
 function rowIsAfterBoundary(
@@ -139,7 +130,7 @@ function claimFoldedSend(entries: PendingReconcileEntry[], index: number): void 
   }
 }
 
-/** Normalize each transcript user row once and reconcile exact and glued sends in transcript order. */
+/** Normalize each candidate user row once and reconcile exact and glued sends in transcript order. */
 export function reconcilePendingSends<T extends NativeChatPendingSend>(
   pending: readonly T[],
   messages: readonly NativeChatMessage[],
@@ -151,22 +142,16 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
   const limit = advancedOnly
     ? messages.findLastIndex((message) => message.role !== 'user')
     : messages.length
-  const messageIndexById = new Map<string, number>()
-  const userRows: PreparedUserRow[] = []
-  for (let i = 0; i < messages.length; i += 1) {
-    const message = messages[i]!
-    messageIndexById.set(message.id, i)
-    if (i < limit && message.role === 'user') {
-      userRows.push({
-        id: message.id,
-        message,
-        messageIndex: i,
-        normalizedText: normalizedNativeChatUserMessageText(message)
-      })
-    }
-  }
+  const boundaries = nativeChatPendingBoundaries(pending, messages)
+  let start = limit
   const consumed = new Map<string, number>()
   const entries: PendingReconcileEntry[] = pending.map((entry, index) => {
+    const boundaryIndex =
+      typeof entry.afterMessageId === 'string'
+        ? (boundaries.get(entry.afterMessageId) ?? null)
+        : null
+    // If any boundary is missing, retain the full timestamp and legacy matching paths.
+    start = Math.min(start, boundaryIndex === null ? 0 : boundaryIndex + 1)
     const matchKey = nativeChatPendingMatchKey(entry)
     const used = consumed.get(matchKey) ?? 0
     const baseOccurrence = nativeChatPendingOccurrence(entry, used)
@@ -177,13 +162,25 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       matchKey,
       baseOccurrence,
       pathPrefixes: pastedImagePathPrefixes(entry.imagePaths),
-      boundaryIndex: resolveBoundaryIndex(entry.afterMessageId, messageIndexById),
+      boundaryIndex,
       exactSeen: 0,
       gluedReduced: 0,
       retired: false
     }
   })
 
+  const userRows: PreparedUserRow[] = []
+  for (let i = start; i < limit; i += 1) {
+    const message = messages[i]!
+    if (message.role === 'user') {
+      userRows.push({
+        id: message.id,
+        message,
+        messageIndex: i,
+        normalizedText: normalizedNativeChatUserMessageText(message)
+      })
+    }
+  }
   for (const row of userRows) {
     // A row already claimed by a glued match cannot satisfy any exact or glued send again.
     if (claimedGluedRows.has(row.id)) {

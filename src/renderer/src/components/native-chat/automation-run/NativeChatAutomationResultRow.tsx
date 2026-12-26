@@ -1,19 +1,19 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotAutomation } from '@/components/bots/bot-automation-open'
-import { useBotForChat } from '@/components/bots/bot-workspace'
-import { useBotActivity } from '@/components/bots/use-bot-activity'
+import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
   type AutomationResultNote
-} from '../../../../../shared/bots/bot-automation-result-note'
+} from '../../../../../shared/bots/automations/bot-automation-result-note'
 import {
   automationRowMark,
   type AutomationRowMark
 } from '../../../../../shared/automations/automation-chat-row'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { useAutomationRunWording } from './automation-run-wording'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'

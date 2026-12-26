@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { openReviewedBotChat } from '@/components/bots/bot-session-open'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { resolveWorkspaceAction } from '@/components/bots/workspace-agent-target'
+import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { resolveWorkspaceAction } from '@/components/bots/work/workspace-agent-target'
 import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
@@ -15,7 +15,7 @@ import { useBotLinkItemTarget } from '@/lib/agent-session/open/bot-link-item-tar
 import { focusTerminal } from '@/lib/agent-session/open/open-located-agent-message-sender'
 import { PLUGIN_OPEN_CHAT_TIMEOUT_MS } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { openPluginChat } from './plugin-view-chat-open'
 
 vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => ({
@@ -26,9 +26,11 @@ vi.mock('@/lib/agent-session/open/open-located-agent-message-sender', () => ({
   focusTerminal: vi.fn(async () => true),
   showLookupFailure: vi.fn()
 }))
-vi.mock('@/components/bots/bot-session-open', () => ({ openReviewedBotChat: vi.fn() }))
-vi.mock('@/components/bots/bot-workspace', () => ({ findBotByWorkspace: vi.fn() }))
-vi.mock('@/components/bots/workspace-agent-target', () => ({ resolveWorkspaceAction: vi.fn() }))
+vi.mock('@/components/bots/chats/bot-session-open', () => ({ openReviewedBotChat: vi.fn() }))
+vi.mock('@/lib/bots/workspaces/bot-workspace', () => ({ findBotByWorkspace: vi.fn() }))
+vi.mock('@/components/bots/work/workspace-agent-target', () => ({
+  resolveWorkspaceAction: vi.fn()
+}))
 vi.mock('@/lib/bot-catalog', () => ({ readBots: () => [], readBotsEnabled: vi.fn(() => false) }))
 vi.mock('@/lib/workspace/ownership/route-bot-open', () => ({ routeBotOpen: vi.fn(() => false) }))
 
