@@ -8390,15 +8390,21 @@
           "4dc5b5065b": "Quitar",
           "d36883e046": "Cancelar",
           "b79b39d865": "Quitar proyecto",
-          "removeDescriptionSsh": "Esto solo elimina {{name}} de Orca. Sus archivos permanecen en {{host}}; vuelve a añadir ese host SSH para recuperarlo.",
           "removeDescriptionLocal": "Esto solo elimina {{name}} de Orca. Sigue estando en tu disco.",
-          "removeDescriptionVmRecipe": "Esto elimina {{name}} de Orca. Su receta de VM determina si el entorno y sus archivos se eliminan permanentemente.",
           "linkedWorkspaceWarning_one": "También se eliminará de Orca {{count}} espacio de trabajo de este proyecto.",
           "linkedWorkspaceWarning_other": "También se eliminarán de Orca {{count}} espacios de trabajo de este proyecto.",
           "linkedWorkspaceWarning_many": "También se eliminarán de Orca {{count}} espacios de trabajo de este proyecto.",
           "openTerminalWarning_one": "Se cerrará {{count}} terminal abierto en este proyecto.",
           "openTerminalWarning_other": "Se cerrarán {{count}} terminales abiertos en este proyecto.",
-          "openTerminalWarning_many": "Se cerrarán {{count}} terminales abiertos en este proyecto."
+          "openTerminalWarning_many": "Se cerrarán {{count}} terminales abiertos en este proyecto.",
+          "unsavedLost_one": "Se perderán las ediciones sin guardar de {{count}} archivo.",
+          "unsavedLost_other": "Se perderán las ediciones sin guardar de {{count}} archivos.",
+          "unsavedLost_many": "Se perderán las ediciones sin guardar de {{count}} archivos.",
+          "closesTerminals_one": "Cierra {{count}} terminal.",
+          "closesTerminals_other": "Cierra {{count}} terminales.",
+          "closesTerminals_many": "Cierra {{count}} terminales.",
+          "vmMayDeleteFiles": "Su receta de VM puede eliminar los archivos.",
+          "discardAndRemove": "Descartar y quitar"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "Ocultar de la barra lateral",
@@ -28703,7 +28709,8 @@
     "close": "Cerrar",
     "save": "Guardar",
     "undo": "Deshacer",
-    "deleteNamed": "¿Eliminar «{{name}}»?"
+    "deleteNamed": "¿Eliminar «{{name}}»?",
+    "removeNamed": "¿Quitar «{{name}}»?"
   },
   "terminal": {
     "codexRestart": {

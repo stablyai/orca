@@ -9376,13 +9376,17 @@
           "4dc5b5065b": "移除",
           "d36883e046": "取消",
           "b79b39d865": "移除專案",
-          "removeDescriptionSsh": "此操作僅將 {{name}} 從 Orca 中移除。檔案仍保留在 {{host}} 上 — 重新新增該 SSH 主機即可恢復。",
           "removeDescriptionLocal": "此操作僅將 {{name}} 從 Orca 中移除。檔案仍保留在你的磁碟上。",
-          "removeDescriptionVmRecipe": "這會從 Orca 中移除 {{name}}。其虛擬機器環境範本決定是否永久刪除環境及其檔案。",
           "linkedWorkspaceWarning_other": "此專案中的 {{count}} 個工作區也會從 Orca 中移除。",
           "openTerminalWarning_other": "此專案中開啟的 {{count}} 個終端機將會關閉。",
           "linkedWorkspaceWarning_one": "此專案中的 {{count}} 個工作區也會從 Orca 中移除。",
-          "openTerminalWarning_one": "此專案中開啟的 {{count}} 個終端機將會關閉。"
+          "openTerminalWarning_one": "此專案中開啟的 {{count}} 個終端機將會關閉。",
+          "unsavedLost_one": "{{count}} 個檔案中未儲存的編輯將會遺失。",
+          "unsavedLost_other": "{{count}} 個檔案中未儲存的編輯將會遺失。",
+          "closesTerminals_one": "將關閉 {{count}} 個終端機。",
+          "closesTerminals_other": "將關閉 {{count}} 個終端機。",
+          "vmMayDeleteFiles": "其虛擬機器環境範本可能會刪除檔案。",
+          "discardAndRemove": "捨棄並移除"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "從側邊欄隱藏",
@@ -28198,7 +28202,8 @@
     "close": "關閉",
     "save": "儲存",
     "undo": "復原",
-    "deleteNamed": "要刪除「{{name}}」嗎？"
+    "deleteNamed": "要刪除「{{name}}」嗎？",
+    "removeNamed": "要移除「{{name}}」嗎？"
   },
   "terminal": {
     "codexRestart": {

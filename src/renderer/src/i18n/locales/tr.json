@@ -9277,13 +9277,17 @@
           "4dc5b5065b": "Kaldır",
           "d36883e046": "İptal",
           "b79b39d865": "Projeyi Kaldır",
-          "removeDescriptionSsh": "Bu işlem yalnızca {{name}} öğesini Orca'dan kaldırır. Dosyaları {{host}} üzerinde kalır, geri almak için o SSH sunucusunu yeniden ekleyin.",
           "removeDescriptionLocal": "Bu işlem yalnızca {{name}} öğesini Orca'dan kaldırır. Hâlâ diskinizde bulunur.",
-          "removeDescriptionVmRecipe": "Bu işlem {{name}} öğesini Orca'dan kaldırır. Ortamın ve dosyalarının kalıcı olarak silinip silinmeyeceğini VM tarifi belirler.",
           "linkedWorkspaceWarning_one": "Bu projedeki {{count}} çalışma alanı da Orca'dan kaldırılacak.",
           "linkedWorkspaceWarning_other": "Bu projedeki {{count}} çalışma alanı da Orca'dan kaldırılacak.",
           "openTerminalWarning_one": "Bu projedeki {{count}} açık terminal kapatılacak.",
-          "openTerminalWarning_other": "Bu projedeki {{count}} açık terminal kapatılacak."
+          "openTerminalWarning_other": "Bu projedeki {{count}} açık terminal kapatılacak.",
+          "unsavedLost_one": "{{count}} dosyadaki kaydedilmemiş düzenlemeler kaybolacak.",
+          "unsavedLost_other": "{{count}} dosyadaki kaydedilmemiş düzenlemeler kaybolacak.",
+          "closesTerminals_one": "{{count}} terminal kapatılacak.",
+          "closesTerminals_other": "{{count}} terminal kapatılacak.",
+          "vmMayDeleteFiles": "VM tarifi dosyaları silebilir.",
+          "discardAndRemove": "Değişiklikleri at ve kaldır"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "Kenar çubuğundan gizle",
@@ -28002,7 +28006,8 @@
     "close": "Kapat",
     "save": "Kaydet",
     "undo": "Geri al",
-    "deleteNamed": "“{{name}}” silinsin mi?"
+    "deleteNamed": "“{{name}}” silinsin mi?",
+    "removeNamed": "“{{name}}” kaldırılsın mı?"
   },
   "terminal": {
     "codexRestart": {

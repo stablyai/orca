@@ -8182,13 +8182,17 @@
           "4dc5b5065b": "제거",
           "d36883e046": "취소",
           "b79b39d865": "프로젝트 제거",
-          "removeDescriptionSsh": "이 작업은 {{name}}을(를) Orca에서 제거만 합니다. 파일은 {{host}}에 그대로 남아 있으며, 해당 SSH 호스트를 다시 추가하면 복구할 수 있습니다.",
           "removeDescriptionLocal": "이 작업은 {{name}}을(를) Orca에서 제거만 합니다. 파일은 디스크에 그대로 남아 있습니다.",
-          "removeDescriptionVmRecipe": "이렇게 하면 Orca에서 {{name}}이(가) 제거됩니다. 해당 VM 레시피에 따라 환경과 해당 파일이 영구적으로 삭제되는지 여부가 결정됩니다.",
           "linkedWorkspaceWarning_one": "이 프로젝트의 워크스페이스 {{count}}개도 Orca에서 제거됩니다.",
           "linkedWorkspaceWarning_other": "이 프로젝트의 워크스페이스 {{count}}개도 Orca에서 제거됩니다.",
           "openTerminalWarning_one": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다.",
-          "openTerminalWarning_other": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다."
+          "openTerminalWarning_other": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다.",
+          "unsavedLost_one": "파일 {{count}}개의 저장되지 않은 편집 내용이 사라집니다.",
+          "unsavedLost_other": "파일 {{count}}개의 저장되지 않은 편집 내용이 사라집니다.",
+          "closesTerminals_one": "터미널 {{count}}개가 닫힙니다.",
+          "closesTerminals_other": "터미널 {{count}}개가 닫힙니다.",
+          "vmMayDeleteFiles": "VM 레시피가 파일을 삭제할 수 있습니다.",
+          "discardAndRemove": "편집 내용 버리고 제거"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "사이드바에서 숨기기",
@@ -28095,7 +28099,8 @@
     "close": "닫기",
     "save": "저장",
     "undo": "실행 취소",
-    "deleteNamed": "“{{name}}”을(를) 삭제할까요?"
+    "deleteNamed": "“{{name}}”을(를) 삭제할까요?",
+    "removeNamed": "“{{name}}”을(를) 제거할까요?"
   },
   "fileExplorer": {
     "root": {

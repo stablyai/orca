@@ -29,7 +29,8 @@
     "close": "Fechar",
     "save": "Salvar",
     "undo": "Desfazer",
-    "deleteNamed": "Excluir “{{name}}”?"
+    "deleteNamed": "Excluir “{{name}}”?",
+    "removeNamed": "Remover “{{name}}”?"
   },
   "quickOpen": {
     "moreMatchesAvailable": "Mais resultados podem estar disponíveis. Refine sua busca para reduzir os resultados.",
@@ -16190,15 +16191,21 @@
           "4dc5b5065b": "Remover",
           "d36883e046": "Cancelar",
           "b79b39d865": "Remover Projeto",
-          "removeDescriptionSsh": "Isso remove {{name}} apenas do Orca. Seus arquivos permanecem em {{host}} — adicione novamente esse host SSH para recuperá-lo.",
           "removeDescriptionLocal": "Isso remove {{name}} apenas do Orca. Ele ainda está no seu disco.",
-          "removeDescriptionVmRecipe": "Isso remove {{name}} do Orca. A receita de VM determina se o ambiente e seus arquivos são excluídos permanentemente.",
           "linkedWorkspaceWarning_one": "{{count}} espaço de trabalho deste projeto também será removido do Orca.",
           "linkedWorkspaceWarning_other": "{{count}} espaços de trabalho deste projeto também serão removidos do Orca.",
           "linkedWorkspaceWarning_many": "{{count}} espaços de trabalho deste projeto também serão removidos do Orca.",
           "openTerminalWarning_one": "{{count}} terminal aberto neste projeto será fechado.",
           "openTerminalWarning_other": "{{count}} terminais abertos neste projeto serão fechados.",
-          "openTerminalWarning_many": "{{count}} terminais abertos neste projeto serão fechados."
+          "openTerminalWarning_many": "{{count}} terminais abertos neste projeto serão fechados.",
+          "unsavedLost_one": "As edições não salvas em {{count}} arquivo serão perdidas.",
+          "unsavedLost_other": "As edições não salvas em {{count}} arquivos serão perdidas.",
+          "unsavedLost_many": "As edições não salvas em {{count}} arquivos serão perdidas.",
+          "closesTerminals_one": "Fecha {{count}} terminal.",
+          "closesTerminals_other": "Fecha {{count}} terminais.",
+          "closesTerminals_many": "Fecha {{count}} terminais.",
+          "vmMayDeleteFiles": "A receita de VM pode excluir os arquivos.",
+          "discardAndRemove": "Descartar e remover"
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "Estado: Aberto",

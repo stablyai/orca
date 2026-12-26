@@ -1,8 +1,7 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useId, useMemo } from 'react'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -14,13 +13,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   getRepoExecutionHostId,
-  isRuntimeOwnedSshTargetId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { countOpenRepoChatTabs, countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
-import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
-import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
+import { projectRemovalMayDestroyRecipeVm } from '@/store/repos/recipe-vm-project-removal'
+import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
+import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from './removal-unsaved-files'
 import {
@@ -38,6 +37,7 @@ const NAME_TOKEN = '\u0000'
 
 const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const t = useTranslate()
+  const lossId = useId()
   useUiLanguageRevision()
   const activeModal = useAppStoreKey('activeModal')
   const modalData = useAppStoreKey('modalData')
@@ -53,7 +53,6 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   /** Set by the WSL move dialog when the distro's host has a project at the same folder. */
   const alsoOnWslHost = typeof modalData.alsoOnWslHost === 'string' ? modalData.alsoOnWslHost : null
 
-  // Remote files remain on the named host’s disk; ghost-host labels explain where recovery is possible.
   const sshConnectionId = useAppStoreKey(
     'repos',
     (repos) =>
@@ -61,28 +60,19 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
         .find((repo) => repo.id === repoId && (!hostId || getRepoExecutionHostId(repo) === hostId))
         ?.connectionId?.trim() ?? null
   )
-  const sshHostLabel = useAppStoreFields(['sshTargetLabels', 'removedSshTargetLabels'], (s) => {
-    if (!sshConnectionId) {
-      return null
-    }
-    return (
-      s.sshTargetLabels.get(sshConnectionId) ??
-      s.removedSshTargetLabels.get(sshConnectionId) ??
-      sshConnectionId
-    )
-  })
-
-  const onRecipeVmServer = useAppStore(
-    (s) =>
-      getRecipeVmSshTargetForHost(s.runtimeEnvironments, hostId) !== null ||
-      (selectWorktreesByRepo(s)[repoId] ?? []).some(
-        (worktree) =>
-          worktree.hostId === hostId && worktree.ephemeralVmCheckoutMode === 'provisioned-root'
-      )
-  )
-
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const mayDestroyRecipeVm = useMemo(
+    () =>
+      hostId !== null &&
+      projectRemovalMayDestroyRecipeVm(
+        { runtimeEnvironments, worktreesByRepo },
+        { id: repoId, connectionId: sshConnectionId },
+        hostId
+      ),
+    [hostId, repoId, runtimeEnvironments, sshConnectionId, worktreesByRepo]
+  )
   const unsavedTargets = useMemo(
     () =>
       projectRemovalTargets(
@@ -91,6 +81,9 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       ),
     [detectedWorktreesByRepo, hostId, repoId, worktreesByRepo]
   )
+
+  const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, isOpen)
+  const unsavedCount = unsavedFiles.length
 
   // The main checkout is the project itself; every other row on this host leaves Orca with it (#17645).
   const linkedWorkspaceCount = useMemo(
@@ -102,70 +95,45 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
         : 0,
     [hostId, repoId, worktreesByRepo]
   )
-  const linkedWorkspaceWarning =
-    linkedWorkspaceCount === 0
-      ? null
-      : t(
-          'auto.components.sidebar.RemoveFolderDialog.linkedWorkspaceWarning',
-          '{{count}} workspaces in this project will also be removed from Orca.',
-          {
-            count: linkedWorkspaceCount,
-            defaultValue_one: '{{count}} workspace in this project will also be removed from Orca.'
-          }
-        )
 
   const openTerminalCount = useAppStore((s) =>
     repoId && hostId ? countOpenRepoTerminalTabs(s, repoId, hostId) : 0
   )
-  const openTerminalWarning =
-    openTerminalCount === 0
-      ? null
-      : t(
-          'auto.components.sidebar.RemoveFolderDialog.openTerminalWarning',
-          '{{count}} open terminals in this project will be closed.',
-          {
-            count: openTerminalCount,
-            defaultValue_one: '{{count}} open terminal in this project will be closed.'
-          }
-        )
-
   const openChatCount = useAppStoreFields(
     ['worktreesByRepo', 'detectedWorktreesByRepo', 'unifiedTabsByWorktree'],
     (s) => (alsoOnWslHost && repoId && hostId ? countOpenRepoChatTabs(s, repoId, hostId) : 0)
   )
 
-  // Translate the whole sentence for reorderable locales, then restore emphasis at the name sentinel.
-  const description =
-    onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
+  const closesTerminals = unsavedCount === 0 && !mayDestroyRecipeVm && openTerminalCount > 0
+  const hasLoss =
+    alsoOnWslHost !== null || unsavedCount > 0 || mayDestroyRecipeVm || closesTerminals
+  // The copy left after a WSL move says more, because its chats, history and automations stay behind.
+  const wslCopySentence =
+    alsoOnWslHost && !mayDestroyRecipeVm
       ? t(
-          'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
-          'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
+          'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
+          'This only removes {{name}} from Orca. It is still on your disk.',
           { name: NAME_TOKEN }
-        )
-      : sshHostLabel
-        ? t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
-            'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
-            { name: NAME_TOKEN, host: sshHostLabel }
-          )
-        : t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
-            'This only removes {{name}} from Orca. It is still on your disk.',
-            { name: NAME_TOKEN }
-          )
-  const [descriptionBeforeName, descriptionAfterName] = description.split(NAME_TOKEN)
+        ).split(NAME_TOKEN)
+      : null
 
   const handleConfirm = useCallback(() => {
     // Require the opener’s host so same-ID rows on other hosts cannot be removed.
     if (repoId && hostId) {
+      const state = useAppStore.getState()
+      // Only files counted on screen may be discarded; any other keeps its text and its recovery notice.
+      const countedViewIds = new Set(
+        unsavedFiles.flatMap(({ id }) => [id, ...editorBufferSiblingViewIds(state, id)])
+      )
+      const discards = confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
       void removeProject(repoId, {
         hostId,
         errorFeedback: 'toast',
-        confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
+        confirmedDiscards: new Map([...discards].filter(([id]) => countedViewIds.has(id)))
       })
     }
     closeModal()
-  }, [closeModal, hostId, removeProject, repoId, unsavedTargets])
+  }, [closeModal, hostId, removeProject, repoId, unsavedFiles, unsavedTargets])
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -178,40 +146,104 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent surface="security" className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent
+        surface="security"
+        size="confirm"
+        scrollable
+        aria-describedby={hasLoss ? lossId : undefined}
+      >
         <DialogHeader>
-          <DialogTitle className="text-sm">
-            {t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
+          <DialogTitle className="[overflow-wrap:anywhere]">
+            {wslCopySentence
+              ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
+              : t('common.removeNamed', 'Remove “{{name}}”?', { name: displayName })}
           </DialogTitle>
-          <DialogDescription className="text-xs">
-            {descriptionBeforeName}
-            <span className="break-all font-medium text-foreground">{displayName}</span>
-            {descriptionAfterName}
-          </DialogDescription>
-          {linkedWorkspaceWarning ? (
-            <p className="text-xs font-medium text-foreground">{linkedWorkspaceWarning}</p>
-          ) : null}
-          {openTerminalWarning ? (
-            <p className="text-xs font-medium text-foreground">{openTerminalWarning}</p>
-          ) : null}
-          {openChatCount > 0 ? (
-            <p className="text-xs font-medium text-foreground">
-              {wslMoveOpenChatsClose(openChatCount, t)}
-            </p>
-          ) : null}
-          {alsoOnWslHost ? (
-            <p className="text-xs text-muted-foreground">
-              {wslMoveRemoveLeavesHistory(alsoOnWslHost, t)}
-            </p>
-          ) : null}
+          {/* Always mounted so edits, a VM or terminals that appear later are announced. */}
+          <div
+            id={lossId}
+            role="status"
+            className="space-y-1.5 text-[13px] leading-normal [overflow-wrap:anywhere] empty:absolute"
+          >
+            {wslCopySentence ? (
+              <p className="text-muted-foreground">
+                {wslCopySentence[0]}
+                <span className="font-medium text-foreground">{displayName}</span>
+                {wslCopySentence[1]}
+              </p>
+            ) : null}
+            {alsoOnWslHost && linkedWorkspaceCount > 0 ? (
+              <p>
+                {t(
+                  'auto.components.sidebar.RemoveFolderDialog.linkedWorkspaceWarning',
+                  '{{count}} workspaces in this project will also be removed from Orca.',
+                  {
+                    count: linkedWorkspaceCount,
+                    defaultValue_one:
+                      '{{count}} workspace in this project will also be removed from Orca.'
+                  }
+                )}
+              </p>
+            ) : null}
+            {alsoOnWslHost && openTerminalCount > 0 ? (
+              <p>
+                {t(
+                  'auto.components.sidebar.RemoveFolderDialog.openTerminalWarning',
+                  '{{count}} open terminals in this project will be closed.',
+                  {
+                    count: openTerminalCount,
+                    defaultValue_one: '{{count}} open terminal in this project will be closed.'
+                  }
+                )}
+              </p>
+            ) : null}
+            {openChatCount > 0 ? <p>{wslMoveOpenChatsClose(openChatCount, t)}</p> : null}
+            {alsoOnWslHost ? (
+              <p className="text-muted-foreground">
+                {wslMoveRemoveLeavesHistory(alsoOnWslHost, t)}
+              </p>
+            ) : null}
+            {unsavedCount > 0 ? (
+              <p>
+                {t(
+                  'auto.components.sidebar.RemoveFolderDialog.unsavedLost',
+                  'Unsaved edits in {{count}} files will be lost.',
+                  {
+                    count: unsavedCount,
+                    defaultValue_one: 'Unsaved edits in {{count}} file will be lost.'
+                  }
+                )}
+              </p>
+            ) : null}
+            {mayDestroyRecipeVm ? (
+              <p>
+                {t(
+                  'auto.components.sidebar.RemoveFolderDialog.vmMayDeleteFiles',
+                  'Its VM recipe may delete the files.'
+                )}
+              </p>
+            ) : null}
+            {closesTerminals && !alsoOnWslHost ? (
+              <p>
+                {t(
+                  'auto.components.sidebar.RemoveFolderDialog.closesTerminals',
+                  'Closes {{count}} terminals.',
+                  { count: openTerminalCount, defaultValue_one: 'Closes {{count}} terminal.' }
+                )}
+              </p>
+            ) : null}
+          </div>
         </DialogHeader>
-        <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={isOpen} />
         <DialogFooter>
-          <Button variant="outline" onClick={() => handleOpenChange(false)}>
+          <Button variant="ghost" size="sm" onClick={() => handleOpenChange(false)}>
             {t('auto.components.sidebar.RemoveFolderDialog.d36883e046', 'Cancel')}
           </Button>
-          <Button variant="destructive" onClick={handleConfirm}>
-            {t('auto.components.sidebar.RemoveFolderDialog.4dc5b5065b', 'Remove')}
+          <Button variant="destructive" size="sm" onClick={handleConfirm}>
+            {unsavedCount > 0
+              ? t(
+                  'auto.components.sidebar.RemoveFolderDialog.discardAndRemove',
+                  'Discard and remove'
+                )
+              : t('auto.components.sidebar.RemoveFolderDialog.4dc5b5065b', 'Remove')}
           </Button>
         </DialogFooter>
       </DialogContent>

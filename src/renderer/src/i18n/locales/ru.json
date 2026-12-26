@@ -9829,12 +9829,10 @@
           "confirm": "В сон"
         },
         "RemoveFolderDialog": {
-          "4dc5b5065b": "Удалить",
+          "4dc5b5065b": "Убрать",
           "d36883e046": "Отмена",
-          "b79b39d865": "Удалить проект",
-          "removeDescriptionSsh": "Это только уберёт {{name}} из Orca. Файлы останутся на {{host}} — добавьте этот SSH-сервер заново, чтобы восстановить доступ.",
+          "b79b39d865": "Убрать проект",
           "removeDescriptionLocal": "Это только уберёт {{name}} из Orca. Папка останется на диске.",
-          "removeDescriptionVmRecipe": "Это уберёт {{name}} из Orca. Будут ли окружение и его файлы удалены навсегда, зависит от рецепта ВМ.",
           "linkedWorkspaceWarning_one": "Из Orca также будет убрано {{count}} рабочее пространство этого проекта.",
           "linkedWorkspaceWarning_other": "Из Orca также будет убрано {{count}} рабочего пространства этого проекта.",
           "linkedWorkspaceWarning_few": "Из Orca также будет убрано {{count}} рабочих пространства этого проекта.",
@@ -9842,7 +9840,17 @@
           "openTerminalWarning_one": "В этом проекте будет закрыт {{count}} открытый терминал.",
           "openTerminalWarning_other": "В этом проекте будет закрыто {{count}} открытого терминала.",
           "openTerminalWarning_few": "В этом проекте будет закрыто {{count}} открытых терминала.",
-          "openTerminalWarning_many": "В этом проекте будет закрыто {{count}} открытых терминалов."
+          "openTerminalWarning_many": "В этом проекте будет закрыто {{count}} открытых терминалов.",
+          "unsavedLost_one": "Несохранённые изменения в {{count}} файле будут потеряны.",
+          "unsavedLost_other": "Несохранённые изменения в {{count}} файла будут потеряны.",
+          "unsavedLost_few": "Несохранённые изменения в {{count}} файлах будут потеряны.",
+          "unsavedLost_many": "Несохранённые изменения в {{count}} файлах будут потеряны.",
+          "closesTerminals_one": "Будет закрыт {{count}} терминал.",
+          "closesTerminals_other": "Будет закрыто {{count}} терминала.",
+          "closesTerminals_few": "Будет закрыто {{count}} терминала.",
+          "closesTerminals_many": "Будет закрыто {{count}} терминалов.",
+          "vmMayDeleteFiles": "Рецепт ВМ может удалить файлы.",
+          "discardAndRemove": "Отбросить и убрать"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "Скрыть из боковой панели",
@@ -29220,7 +29228,8 @@
     "close": "Закрыть",
     "save": "Сохранить",
     "undo": "Отменить",
-    "deleteNamed": "Удалить «{{name}}»?"
+    "deleteNamed": "Удалить «{{name}}»?",
+    "removeNamed": "Убрать «{{name}}»?"
   },
   "terminal": {
     "recentImages": {

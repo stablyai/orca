@@ -8176,16 +8176,20 @@
           "confirm": "スリープ"
         },
         "RemoveFolderDialog": {
-          "4dc5b5065b": "削除",
+          "4dc5b5065b": "外す",
           "d36883e046": "キャンセル",
-          "b79b39d865": "プロジェクトの削除",
-          "removeDescriptionSsh": "この操作は {{name}} を Orca から削除するだけです。ファイルは {{host}} に残っており、その SSH ホストを再追加すれば復元できます。",
+          "b79b39d865": "プロジェクトを外す",
           "removeDescriptionLocal": "この操作は {{name}} を Orca から削除するだけです。ファイルはディスクに残っています。",
-          "removeDescriptionVmRecipe": "これにより、{{name}} が Orca から削除されます。その VM レシピによって、環境とそのファイルが完全に削除されるかどうかが決まります。",
           "linkedWorkspaceWarning_other": "このプロジェクトの {{count}} 個のワークスペースも Orca から削除されます。",
           "openTerminalWarning_other": "このプロジェクトで開いている {{count}} 個のターミナルが閉じられます。",
           "linkedWorkspaceWarning_one": "このプロジェクト内の {{count}} 件のワークスペースも Orca から削除されます。",
-          "openTerminalWarning_one": "このプロジェクト内で開いている {{count}} 個のターミナルが閉じられます。"
+          "openTerminalWarning_one": "このプロジェクト内で開いている {{count}} 個のターミナルが閉じられます。",
+          "unsavedLost_one": "{{count}} 個のファイルの未保存の編集は失われます。",
+          "unsavedLost_other": "{{count}} 個のファイルの未保存の編集は失われます。",
+          "closesTerminals_one": "{{count}} 個のターミナルが閉じられます。",
+          "closesTerminals_other": "{{count}} 個のターミナルが閉じられます。",
+          "vmMayDeleteFiles": "VM レシピによってファイルが削除される場合があります。",
+          "discardAndRemove": "編集を破棄して外す"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "サイドバーから非表示",
@@ -28076,7 +28080,8 @@
     "close": "閉じる",
     "save": "保存",
     "undo": "元に戻す",
-    "deleteNamed": "「{{name}}」を削除しますか？"
+    "deleteNamed": "「{{name}}」を削除しますか？",
+    "removeNamed": "「{{name}}」を Orca から外しますか？"
   },
   "fileExplorer": {
     "root": {
