@@ -17501,7 +17501,9 @@
               "03d238218c": "Details",
               "a9bf7c171a": "Push Failed",
               "834cb3f23d": "Fix with AI",
-              "783a808870": "Close"
+              "783a808870": "Close",
+              "kindLint": "Lint",
+              "kindHook": "Hook"
             },
             "97e7124eac": "Could not refresh Source Control. Try again.",
             "b8c2e1a904": "{{value0}} → {{value1}}",
