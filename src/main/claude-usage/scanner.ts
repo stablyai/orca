@@ -18,6 +18,7 @@ import {
 } from './usage-aggregation'
 import {
   CLAUDE_USAGE_PROJECTION_VERSION,
+  getClaudeUsageProjectionTimeZoneKey,
   projectClaudeUsageScanFile
 } from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
@@ -45,7 +46,8 @@ type ClaudeUsageFilePlan = {
 async function planClaudeUsageFile(
   filePath: string,
   previous: ClaudeUsagePersistedFile | undefined,
-  resumable: ReadonlySet<ClaudeUsagePersistedFile>
+  resumable: ReadonlySet<ClaudeUsagePersistedFile>,
+  timeZone: string
 ): Promise<ClaudeUsageFilePlan> {
   const fileInfo = await getClaudeUsageProcessedFileStat(filePath)
   const validProjection =
@@ -54,7 +56,8 @@ async function planClaudeUsageFile(
     Array.isArray(previous.dailyAggregates) &&
     Array.isArray(previous.ownedDedupeKeys) &&
     typeof previous.hasDeferredClaims === 'boolean' &&
-    previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
+    previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION &&
+    previous.projectionTimeZone === timeZone
   const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
   const reusable = Boolean(
     validProjection &&
@@ -95,6 +98,7 @@ export async function scanClaudeUsageFiles(
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
   const files = await listClaudeTranscriptFiles(profileDirs)
+  const timeZone = getClaudeUsageProjectionTimeZoneKey()
   const normalized = normalizeClaudeUsageSourceFiles(previousProcessedFiles, verifiedSources)
   previousProcessedFiles = normalized.processedFiles
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
@@ -103,7 +107,9 @@ export async function scanClaudeUsageFiles(
   for (let index = 0; index < files.length; index += FILE_SCAN_BATCH_SIZE) {
     const batch = files.slice(index, index + FILE_SCAN_BATCH_SIZE)
     const batchPlans = await Promise.all(
-      batch.map((path) => planClaudeUsageFile(path, previousByPath.get(path), normalized.resumable))
+      batch.map((path) =>
+        planClaudeUsageFile(path, previousByPath.get(path), normalized.resumable, timeZone)
+      )
     )
     for (const [offset, plan] of batchPlans.entries()) {
       plans.set(batch[offset], plan)
@@ -122,18 +128,24 @@ export async function scanClaudeUsageFiles(
   const dirtyFullReadOwners = new Set<string>()
   for (const path of files) {
     const plan = plans.get(path)!
-    const previousKeys = plan.previous?.ownedDedupeKeys
-    for (const key of Array.isArray(previousKeys) ? previousKeys : []) {
-      if (!ownerByKey.has(key)) {
-        ownerByKey.set(key, path)
-      }
-    }
     if (plan.reusable && plan.previous) {
       projections.set(path, plan.previous)
       if (plan.previous.deferredReconcilePending) {
         dirtyPaths.add(path)
         if (plan.previous.ownedDedupeKeys.length > 0) {
           dirtyFullReadOwners.add(path)
+        }
+      }
+    }
+  }
+  const changed = files.filter((path) => !plans.get(path)?.reusable)
+  // Only reads, owner loss or pending reconciliation can consult the ownership index.
+  if (changed.length > 0 || lostOwner || dirtyPaths.size > 0) {
+    for (const path of files) {
+      const previousKeys = plans.get(path)?.previous?.ownedDedupeKeys
+      for (const key of Array.isArray(previousKeys) ? previousKeys : []) {
+        if (!ownerByKey.has(key)) {
+          ownerByKey.set(key, path)
         }
       }
     }
@@ -157,6 +169,7 @@ export async function scanClaudeUsageFiles(
     const projected = await projectClaudeUsageScanFile(
       read,
       worktreeLookup,
+      timeZone,
       (key) => {
         const owner = ownerByKey.get(key)
         if (owner !== undefined && owner !== path) {
@@ -178,7 +191,6 @@ export async function scanClaudeUsageFiles(
       dirtyFullReadOwners.add(path)
     }
   }
-  const changed = files.filter((path) => !plans.get(path)?.reusable)
   const readBudget = new UsageScanReadBudget()
   const checkpointDue = createUsageScanCheckpointClock()
   for (let index = 0; index < changed.length; index += FILE_SCAN_BATCH_SIZE) {
@@ -252,6 +264,7 @@ export async function scanClaudeUsageFiles(
       const reprojected = await projectClaudeUsageScanFile(
         ownerRead,
         worktreeLookup,
+        timeZone,
         (key) => {
           const owner = ownerByKey.get(key)
           if (owner !== undefined && owner !== ownerPath) {

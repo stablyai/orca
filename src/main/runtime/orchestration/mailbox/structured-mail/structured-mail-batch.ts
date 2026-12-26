@@ -6,8 +6,8 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
-import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
-import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
 import {
   formatMessageBannerWithContent,
   formatMessagePointer
@@ -39,6 +39,7 @@ type StructuredMailBatchContext = {
   cliCommand: OrchestrationCliCommand
   senderSnapshot: SenderSnapshotResolver
   sessionId?: string
+  itemOwner?: BotItemOwner | null
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
   /** `size`: the members fit no one card; `place`: their answers land in different places. */
@@ -67,6 +68,13 @@ function sameConversationPlace(
   })
 }
 
+function sharedItemOwner(
+  members: readonly Pick<StructuredMailBatchMember, 'itemOwner'>[]
+): BotItemOwner | null {
+  const first = members[0]?.itemOwner ?? null
+  return first && members.every((member) => member.itemOwner?.botId === first.botId) ? first : null
+}
+
 /** Several orchestration messages as one chat message, so they take one turn: each whole, oldest
  *  first. Null when they are better sent one by one: images, a conversation note, or too large. */
 export function structuredMailBatchMessage(
@@ -74,12 +82,14 @@ export function structuredMailBatchMessage(
     members: readonly StructuredMailBatchMember[]
   }
 ): AgentJournalMessageItem | null {
-  const { members } = input
+  // Priority picks the card's mail; within it, a later message supersedes an earlier one.
+  const members = input.members.toSorted((a, b) => a.message.sequence - b.message.sequence)
   if (members.some(({ message }) => botItemMailImageBlocks(message).length > 0)) {
     return null
   }
   const batchSource = structuredMailBatchSource({
     ...input,
+    itemOwner: input.itemOwner ?? sharedItemOwner(members),
     batch: members.map(({ message }) => message)
   })
   if (!sameConversationPlace(input.conversationPlace, batchSource)) {
@@ -92,7 +102,7 @@ export function structuredMailBatchMessage(
     const formatted = formatMessageBannerWithContent(message, {
       cliCommand: input.cliCommand,
       followUp,
-      peerMail: input.db,
+      senderRecords: input.db,
       reportItem: reportItem ?? undefined
     })
     const offset = text.length + 2
@@ -106,7 +116,7 @@ export function structuredMailBatchMessage(
       ...(payload ? { payload: shift(payload) } : {})
     }
   })
-  // The fullest note that fits; item mail never folds, so the first member's sender stands for all.
+  // The fullest note that fits; item mail only folds with item mail, so the first member's sender stands for all.
   const blocks = withConversationNotes(text, from, input, members[0]!.message.from_handle).find(
     (noted) => !structuredAgentSessionBlocksTooLarge(noted)
   )
@@ -208,7 +218,11 @@ export function structuredMailCardBody(
   if (members.every((member) => member.offered)) {
     const messages = members.map((member) => member.message)
     return {
-      body: structuredMailPointerBatchMessage({ ...withSplit, members: messages }),
+      body: structuredMailPointerBatchMessage({
+        ...withSplit,
+        itemOwner: sharedItemOwner(members),
+        members: messages
+      }),
       whole: false,
       ...split
     }

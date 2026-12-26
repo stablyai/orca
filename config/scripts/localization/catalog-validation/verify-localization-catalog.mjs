@@ -19,21 +19,18 @@ import {
   syncLocalePluralForms
 } from '../../locale-catalog/locale-plural-forms.mjs'
 import {
-  collectSearchKeywordFromCall,
-  createSearchKeywordImportTracker,
+  collectSearchKeywordTuples,
+  createSearchKeywordNames,
   expressionNameText,
-  recordSearchKeywordImport,
-  reportSearchKeywordTranslatorAliases
+  recordSearchKeywordImport
 } from './verify-localization-catalog-search-keywords.mjs'
+import * as rawElements from './verify-localization-catalog-raw-elements.mjs'
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const SKIP_PATH_PARTS = new Set(['.git', 'dist', 'node_modules', 'out', '__snapshots__', 'assets'])
-const LOCALIZATION_FUNCTION_NAMES = new Set([
-  't',
-  'translate',
-  'translateMain',
-  'translateSearchKeyword'
-])
+const LOCALIZATION_FUNCTION_NAMES = new Set(['t', 'translate', 'translateMain'])
+// Every translator, hook, alias import and searchKeywords() call spells one of these names.
+const LOCALIZATION_NAME_RE = /\bt\b|[tT]ranslat|searchKeywords/
 const PLACEHOLDER_RE = /\{\{[^}]+\}\}/g
 export const LOCALIZATION_SOURCE_ROOTS = LOCALIZATION_SURFACES.desktop.sourceRoots
 
@@ -103,23 +100,25 @@ function reportAt(root, filePath, sourceFile, node, key, fallback) {
   }
 }
 
-function scanLocalizationFile(filePath, sourceText, root = process.cwd()) {
-  const sourceKind =
-    filePath.endsWith('.tsx') || filePath.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    sourceKind
-  )
-  const references = []
-  const diagnostics = { translatorAliases: [], keywordSpecs: [] }
-  const tracker = createSearchKeywordImportTracker()
+export { reportRawElementTranslationViolations } from './verify-localization-catalog-raw-elements.mjs'
 
-  function visit(node) {
-    recordSearchKeywordImport(node, tracker)
-    if (ts.isCallExpression(node)) {
+export function collectLocalizationKeyReferences(
+  filePath,
+  sourceText,
+  root = process.cwd(),
+  rawElementViolations
+) {
+  const references = []
+  if (!LOCALIZATION_NAME_RE.test(sourceText)) {
+    return references
+  }
+  const searchKeywordNames = createSearchKeywordNames()
+
+  rawElements.scanSourceFileWithRawElementGuard(ts, filePath, sourceText, root, {
+    localizationFunctionNames: LOCALIZATION_FUNCTION_NAMES,
+    violations: rawElementViolations,
+    onNode: (node) => recordSearchKeywordImport(node, searchKeywordNames),
+    onCall(node, sourceFile) {
       const name = expressionNameText(node.expression)
       const functionName = name?.split('.').at(-1)
       const firstArg = node.arguments[0]
@@ -138,31 +137,14 @@ function scanLocalizationFile(filePath, sourceText, root = process.cwd()) {
           references.push(reportAt(root, filePath, sourceFile, firstArg, key, value))
         }
       } else {
-        const startLength = diagnostics.keywordSpecs.length
-        collectSearchKeywordFromCall(
-          node,
-          functionName,
-          tracker,
-          root,
-          filePath,
-          sourceFile,
-          diagnostics
+        references.push(
+          ...collectSearchKeywordTuples(node, searchKeywordNames, root, filePath, sourceFile)
         )
-        for (let index = startLength; index < diagnostics.keywordSpecs.length; index += 1) {
-          references.push(diagnostics.keywordSpecs[index])
-        }
       }
     }
+  })
 
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return { references, translatorAliases: diagnostics.translatorAliases }
-}
-
-export function collectLocalizationKeyReferences(filePath, sourceText, root = process.cwd()) {
-  return scanLocalizationFile(filePath, sourceText, root).references
+  return references
 }
 
 function formatMissingReferences(missing) {
@@ -507,25 +489,27 @@ async function reportPluginCatalog(root, catalog, pluginCatalogPath) {
   return interpolationMismatches.length > 0 ? 1 : 0
 }
 
-export async function collectLocalizationSourceScan(root, roots = LOCALIZATION_SOURCE_ROOTS) {
+export async function collectLocalizationReferences(root, roots = LOCALIZATION_SOURCE_ROOTS) {
   const sourceRoots = roots.map((sourceRoot) => path.join(root, sourceRoot))
   const references = []
-  const translatorAliases = []
+  const rawElementViolations = []
 
   for (const sourceRoot of sourceRoots) {
     const files = await collectSourceFiles(root, sourceRoot)
     for (const filePath of files) {
-      const scan = scanLocalizationFile(filePath, await fs.readFile(filePath, 'utf8'), root)
-      references.push(...scan.references)
-      translatorAliases.push(...scan.translatorAliases)
+      references.push(
+        ...collectLocalizationKeyReferences(
+          filePath,
+          await fs.readFile(filePath, 'utf8'),
+          root,
+          rawElementViolations
+        )
+      )
     }
   }
 
-  return { references, translatorAliases }
-}
-
-export async function collectLocalizationReferences(root, roots = LOCALIZATION_SOURCE_ROOTS) {
-  return (await collectLocalizationSourceScan(root, roots)).references
+  rawElements.attachRawElementScanViolations(references, rawElementViolations)
+  return references
 }
 
 export async function main(
@@ -559,15 +543,10 @@ export async function main(
     return 1
   }
   let catalogKeys = new Set(flattenCatalogKeys(catalog))
-  let references = sharedReferences
-  let translatorAliases = options.translatorAliases ?? []
-  if (references === undefined) {
-    const scan = await collectLocalizationSourceScan(root, surface.sourceRoots)
-    references = scan.references
-    translatorAliases = scan.translatorAliases
-  }
+  const references =
+    sharedReferences ?? (await collectLocalizationReferences(root, surface.sourceRoots))
 
-  if (reportSearchKeywordTranslatorAliases(translatorAliases)) {
+  if (rawElements.reportRawElementTranslationViolations(references)) {
     return 1
   }
 

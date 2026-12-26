@@ -68,14 +68,13 @@ export function selectDshCanonicalGenerationFiles<T extends { path: string; mtim
       bestByDir.set(dir, { file, version: parsed.version, compressed: parsed.compressed })
       continue
     }
-    if (parsed.version === current.version) {
-      // Same generation: prefer newer mtime, breaking ties toward compressed canonical logs.
-      if (
-        file.mtimeMs > current.file.mtimeMs ||
-        (file.mtimeMs === current.file.mtimeMs && parsed.compressed && !current.compressed)
-      ) {
-        bestByDir.set(dir, { file, version: parsed.version, compressed: parsed.compressed })
-      }
+    // Same generation: prefer newer mtime, breaking ties toward compressed canonical logs.
+    if (
+      parsed.version === current.version &&
+      (file.mtimeMs > current.file.mtimeMs ||
+        (file.mtimeMs === current.file.mtimeMs && parsed.compressed && !current.compressed))
+    ) {
+      bestByDir.set(dir, { file, version: parsed.version, compressed: parsed.compressed })
     }
   }
   return [...bestByDir.values()].map((entry) => entry.file)

@@ -5,7 +5,7 @@ import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
 export async function runFocusWindowOrReopenMain(
-  ports: WindowOwnershipPorts,
+  ports: Pick<WindowOwnershipPorts, 'windows'>,
   windowKey: string,
   onCrashedSecondary?: (windowKey: string, expectedRendererId?: number | null) => Promise<void>
 ): Promise<boolean> {

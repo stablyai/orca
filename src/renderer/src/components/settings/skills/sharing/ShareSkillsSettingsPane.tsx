@@ -1,13 +1,14 @@
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { ArrowRight, BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../orca-profiles/OrcaSignInProgress'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -16,6 +17,8 @@ import {
 import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
 import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 
 type HowToStep = { key: string; title: string; description: string }
 
@@ -27,9 +30,9 @@ export function ShareSkillsSettingsPane({
   const t = useTranslate()
   const openSkillsPage = appStoreActions.openSkillsPage
   const openSkillsSharedLinks = appStoreActions.openSkillsSharedLinks
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
   const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()
@@ -46,11 +49,21 @@ export function ShareSkillsSettingsPane({
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
-  const agentSharingEnabled = agentSharing.state === 'ready' && agentSharing.value
+  const localTeamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.skillSharing)
+  // A remote host publishes under its own account and applies that team's rules itself.
+  const teamBlocked = localTeamBlocked && !runtimeTargetEnvironmentId(hostScope.target)
+  const agentSharingEnabled = !teamBlocked && agentSharing.state === 'ready' && agentSharing.value
   const canChangeAgentSharing =
-    !isWebClient && hostScope.available && agentSharing.state === 'ready' && !agentSharingReadOnly
+    !teamBlocked &&
+    !isWebClient &&
+    hostScope.available &&
+    agentSharing.state === 'ready' &&
+    !agentSharingReadOnly
 
   function agentSharingDescription(): string {
+    if (teamBlocked) {
+      return t('settings.shareSkills.teamDisabled', 'Skill sharing is turned off by your team.')
+    }
     if (isWebClient) {
       return t(
         'auto.components.settings.shareSkills.allowAgentPublishingWebDescription',
@@ -67,7 +80,7 @@ export function ShareSkillsSettingsPane({
     if (agentSharing.state === 'unsupported') {
       return t(
         'settings.shareSkills.hostUnsupported',
-        'Skill publishing is unavailable on {{host}}.',
+        '{{host}} needs a newer Orca to share skills. Update Orca on {{host}}.',
         {
           host: hostLabel
         }
@@ -78,7 +91,7 @@ export function ShareSkillsSettingsPane({
     }
     return t(
       'auto.components.settings.shareSkills.allowAgentPublishingDescription',
-      'Let commands publish explicitly named installed skills. Skill folders can contain scripts, configuration, or secrets, so this is off by default.'
+      'Let commands publish named skills. Off by default because folders may contain scripts, settings or secrets.'
     )
   }
 
@@ -125,7 +138,7 @@ export function ShareSkillsSettingsPane({
         title={t('auto.components.settings.shareSkills.linkTitle', 'Unlisted skill links')}
         description={t(
           'auto.components.settings.shareSkills.linkDescription',
-          'Shared bundles are not searchable or listed in Orca. The link is the credential, so send it only to people you trust.'
+          'Bundles are unlisted. Anyone with the link has access, so share it only with people you trust.'
         )}
       >
         <SettingsSwitchRow

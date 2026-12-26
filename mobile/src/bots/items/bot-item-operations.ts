@@ -1,20 +1,20 @@
 // The owner's item calls from the phone: the host the route reaches (a paired server's too) reads and
 // changes the bot's items. Only a comment carries a request id (where the host takes one), so only a
 // comment's Retry is safe after a dropped reply.
-import { botFailureMessage } from '../bot-failure-message'
+import { botFailureMessage } from '../core/bot-failure-message'
 import * as z from 'zod'
 import {
   BotItemShowReadSchema,
   BotItemsListReadSchema,
   type BotItemShowRead,
   type BotItemsListRead
-} from '../../../../src/shared/bots/bot-item-schema'
+} from '../../../../src/shared/bots/items/bot-item-schema'
 import type {
   BotItem,
   BotItemCommentSkill,
   BotItemStatus
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusFields } from '../../../../src/shared/bots/bot-item-status-fields'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusFields } from '../../../../src/shared/bots/items/bot-item-status-fields'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
@@ -49,6 +49,19 @@ const itemsOpened = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('bot-items-opened', z.unknown())
+  })
+)
+
+const itemsMark = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.items.owner.mark',
+    method: 'bots.items.owner.mark',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'bot-items-marked',
+      z.object({ marks: z.record(z.string(), z.object({ cleared: z.number().optional() })) })
+    )
   })
 )
 
@@ -104,7 +117,13 @@ export async function readBotItems(
   {
     chatIds,
     ...page
-  }: { chatIds?: readonly string[] | null; closedCursor?: string; closedOnly?: boolean } = {}
+  }: {
+    chatIds?: readonly string[] | null
+    closedCursor?: string
+    closedOnly?: boolean
+    /** Only Needs you items: no counts, closed items or linked-work joins. */
+    needsYouOnly?: boolean
+  } = {}
 ): Promise<BotItemRead<BotItemsListRead>> {
   try {
     const answer = readHostMethodReply(
@@ -164,6 +183,25 @@ export async function markBotItemsOpened(client: RpcClient, botId: string): Prom
     return reply?.success ? (reply.data.seenEventId ?? null) : null
   } catch {
     return null
+  }
+}
+
+/** Clears an item from every device's Activity through `event`; a host that doesn't take it from phones refuses. */
+export async function clearBotItemOnHost(
+  client: RpcClient,
+  params: { botId: string; uid: string; event: number }
+): Promise<boolean> {
+  try {
+    const reply = await itemsMark.request(client, {
+      botId: params.botId,
+      marks: { [params.uid]: { cleared: params.event } }
+    })
+    const answer = readHostMethodReply(reply, itemsMark.interpret)
+    return (
+      answer.kind === 'answered' && (answer.value.marks[params.uid]?.cleared ?? 0) >= params.event
+    )
+  } catch {
+    return false
   }
 }
 

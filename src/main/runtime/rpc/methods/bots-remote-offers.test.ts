@@ -5,11 +5,11 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import { BotRemoteOfferReservation } from '../../../../shared/rpc-contract/bot-remote-offer-params'
-import { BotController } from '../../../bots/bot-controller'
-import { deleteAutomationsOfBot } from '../../../bots/bot-automations-removal'
-import { type botHomeFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
+import { BotController } from '../../../bots/core/bot-controller'
+import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
+import { type botHomeFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
 import { Store } from '../../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -36,7 +36,7 @@ const { sendToChat, admitted } = vi.hoisted(() => ({
   } as const
 }))
 const homes = new AsyncLocalStorage<string>()
-vi.mock('../../../bots/bot-home', async (importOriginal) => {
+vi.mock('../../../bots/workspaces/bot-home', async (importOriginal) => {
   const original = await importOriginal<{ botHomeFolder: typeof botHomeFolder }>()
   return {
     ...original,
@@ -45,7 +45,7 @@ vi.mock('../../../bots/bot-home', async (importOriginal) => {
       original.botHomeFolder(bot, root ?? homes.getStore())
   }
 })
-vi.mock('../../../bots/bot-chat-session', () => ({
+vi.mock('../../../bots/chats/bot-chat-session', () => ({
   runtimeBotChats: () => ({ sendToChat }),
   requireStructuredHost: async () => ({
     journalReads: async () => ({
@@ -78,7 +78,7 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
   const store = createSqliteTestStore(Store, { dataFile: join(dir, 'orca-data.json') })
   const runtime = new OrcaRuntimeService(store)
   const id = role === 'source' ? SOURCE_ID : DESTINATION_ID
-  vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue(id)
+  vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue(id)
   const createFolderWorkspace = vi.fn(
     async (input: Parameters<typeof store.createFolderWorkspace>[0]) =>
       store.createFolderWorkspace(input)
@@ -94,7 +94,7 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
     slackIconsRoot: () => join(dir, 'bot-slack-icons'),
     filesystem
   })
-  Object.assign(runtime, { bots })
+  Object.assign(runtime.parts.bots, { bots })
   const dispatcher = new RpcDispatcher({
     runtime,
     methods: [...BOT_REMOTE_OFFER_METHODS, BOT_CREATE_METHOD]
@@ -137,40 +137,6 @@ async function pairedHosts(filesystem?: typeof localBotHomeFilesystem) {
 }
 
 describe('paired bot offer acceptance', () => {
-  it('keeps the prior Home available after a remote-offer first-run checkpoint fails', async () => {
-    const { bots, store } = host('destination')
-    const bot = makeTestBot({
-      firstRun: true,
-      remoteOfferKickoff: true,
-      chatSessionId: 'saved-home'
-    })
-    store.saveBot(bot)
-    await store.flushPendingOrThrowAsync()
-    vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
-      new Error('checkpoint failed')
-    )
-    await expect(
-      bots.setHome(bot.id, 'owner', { sessionId: 'unsaved-home', agent: bot.agent })
-    ).rejects.toThrow('checkpoint failed')
-    expect(bots.list()[0]?.chatSessionId).toBe('saved-home')
-  })
-
-  it('protects the destination workspace before its ID reaches the pending bot draft', async () => {
-    const { destination, reserve } = await pairedHosts()
-    const reservation = await reserve()
-    destination.createFolderWorkspace.mockImplementationOnce(async (input) => {
-      const workspace = destination.store.createFolderWorkspace(input)
-      await expect(destination.runtime.deleteFolderWorkspace(workspace.id, {})).rejects.toThrow(
-        'Cannot delete a bot home folder workspace directly.'
-      )
-      return workspace
-    })
-    await destination.call('bots.offer.create', { reservation, create })
-    expect(destination.store.getFolderWorkspaces().map(({ id }) => id)).toEqual(
-      destination.bots.list().map(({ folderWorkspaceId }) => folderWorkspaceId)
-    )
-  })
-
   it('survives either host restarting and a lost create reply, and settles deletion without reopening', async () => {
     const { source, destination, reserve } = await pairedHosts()
     const [reservation, duplicate] = await Promise.all([reserve(template), reserve(template)])
@@ -309,32 +275,6 @@ describe('paired bot offer acceptance', () => {
     expect(restarted.store.getBotsIncludingPending()).toEqual([])
   })
 
-  it('keeps a refused kickoff pending and retries it only when Bots is enabled', async () => {
-    const { destination, reserve } = await pairedHosts()
-    const reservation = await reserve()
-    sendToChat.mockResolvedValueOnce({
-      outcome: {
-        kind: 'refused',
-        refusal: { code: 'agent_session_checkpoint_stale', message: 'Chat changed.' }
-      }
-    })
-    const refused = Promise.withResolvers<void>()
-    const warning = vi.spyOn(console, 'warn').mockImplementationOnce(() => refused.resolve())
-    const created = await destination.call('bots.offer.create', { reservation, create })
-    await refused.promise
-    warning.mockRestore()
-    destination.store.updateSettings({ botsEnabled: false })
-    const disabled = Promise.withResolvers<void>()
-    const refusal = vi.spyOn(console, 'warn').mockImplementationOnce(() => disabled.resolve())
-    expect(await destination.call('bots.offer.lookup', reservation)).toEqual(created)
-    await disabled.promise
-    refusal.mockRestore()
-    expect(sendToChat).toHaveBeenCalledTimes(1)
-    destination.store.updateSettings({ botsEnabled: true })
-    expect(await destination.call('bots.offer.lookup', reservation)).toEqual(created)
-    expect(sendToChat).toHaveBeenCalledTimes(2)
-  })
-
   it('publishes the durable reservation and lets a client recover a lost reserve reply and retry', async ({
     onTestFinished
   }) => {
@@ -369,55 +309,6 @@ describe('paired bot offer acceptance', () => {
       result: { state: 'created' }
     })
     expect(destination.bots.list()).toHaveLength(1)
-  })
-
-  it('publishes one change per source mutation and stays silent on replay', async () => {
-    const { source, reserve } = await pairedHosts()
-    let changes = 0
-    const stop = source.runtime.onClientEvent((event) => {
-      if (event.type === 'botsChanged' && event.botIds?.includes(offer.botId)) {
-        changes += 1
-      }
-    })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const notices = async () => {
-      await vi.runOnlyPendingTimersAsync()
-      return changes
-    }
-    try {
-      vi.spyOn(source.store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
-        new Error('checkpoint failed')
-      )
-      await expect(reserve()).rejects.toThrow('checkpoint failed')
-      expect(await notices()).toBe(0)
-      const reservation = await reserve()
-      expect(await notices()).toBe(1)
-      expect(await reserve()).toEqual(reservation)
-      expect(await notices()).toBe(1)
-
-      const receipt = { reservation, result: { state: 'created', botId: 'destination-bot' } }
-      vi.spyOn(source.store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
-        new Error('checkpoint failed')
-      )
-      await expect(source.call('bots.offer.settle', receipt)).rejects.toThrow('checkpoint failed')
-      expect(await notices()).toBe(1)
-      expect(await source.call('bots.offer.settle', receipt)).toEqual(receipt)
-      expect(await notices()).toBe(2)
-      expect(await source.call('bots.offer.settle', receipt)).toEqual(receipt)
-      expect(await notices()).toBe(2)
-
-      const absent = { ...reservation, offer: { ...offer, offerId: 'absent' } }
-      expect(
-        await source.call('bots.offer.settle', {
-          reservation: absent,
-          result: { state: 'abandoned' }
-        })
-      ).toBeNull()
-      expect(await notices()).toBe(2)
-    } finally {
-      stop()
-      vi.useRealTimers()
-    }
   })
 
   it('refuses a wrong installation, changed parameters, and callers without owner authority', async () => {

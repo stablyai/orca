@@ -1,6 +1,11 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import {
+  githubRepoIdentityKey,
+  isDefaultGitHubHost
+} from '../../../../shared/github/repositories/repository-identity-key'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
+import { classifyPRRefreshError } from '../../pull-requests/refresh/pr-refresh-error-classification'
 import type { GhExecOptions } from '../github-exec-scope'
 import {
   parsePullRequestSidebarResponse,
@@ -9,8 +14,11 @@ import {
   type PullRequestSidebarResponse
 } from './pull-request-sidebar-query'
 
-const BATCH_SIZE = 3
+/** Each row holds a GitHub operation slot while it reads, and one slot stays free for the user. */
+export const PR_BATCH_SIZE = 3
 const BATCH_WINDOW_MS = 15
+// Branch lookups come first and take different times; one slow row must not hold the others long.
+const GROUP_WINDOW_MS = 3_000
 
 type PendingFirstPage = ReturnType<
   typeof Promise.withResolvers<PullRequestSidebarResponse | undefined>
@@ -19,9 +27,58 @@ type PendingFirstPage = ReturnType<
 }
 type SidebarBatch = {
   pending: PendingFirstPage[]
-  timer: ReturnType<typeof setTimeout>
+  flush: () => void
 }
-const batches = new Map<string, SidebarBatch>()
+/** Reads that share batches: a batch goes out once every running member has asked for its PR. */
+type PRReadGroup = { running: number; windowMs: number; batches: Map<string, SidebarBatch> }
+
+const UNGROUPED: PRReadGroup = {
+  running: Number.POSITIVE_INFINITY,
+  windowMs: BATCH_WINDOW_MS,
+  batches: new Map()
+}
+const readGroups = new AsyncLocalStorage<PRReadGroup>()
+
+function currentGroup(): PRReadGroup {
+  const group = readGroups.getStore()
+  // Timers a finished group started still carry its context.
+  return group && group.running > 0 ? group : UNGROUPED
+}
+
+export function inPRReadGroup(): boolean {
+  return currentGroup() !== UNGROUPED
+}
+
+function flushWhenAllAsked({ running, batches }: PRReadGroup): void {
+  const pending = Array.from(batches.values())
+  if (pending.reduce((count, batch) => count + batch.pending.length, 0) >= running) {
+    pending.forEach((batch) => batch.flush())
+  }
+}
+
+/** Runs PR refreshes side by side so the PR reads they reach go out as one request. */
+export async function readPRsTogether(reads: (() => Promise<void>)[]): Promise<void> {
+  if (reads.length === 1) {
+    return reads[0]()
+  }
+  const group: PRReadGroup = {
+    running: reads.length,
+    windowMs: GROUP_WINDOW_MS,
+    batches: new Map()
+  }
+  const results = await Promise.allSettled(
+    reads.map((read) =>
+      readGroups.run(group, read).finally(() => {
+        group.running -= 1
+        flushWhenAllAsked(group)
+      })
+    )
+  )
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
+}
 
 function requestFirstPage(
   repository: GitHubRepositoryIdentity,
@@ -36,10 +93,20 @@ function requestFirstPage(
     options.admissionTier
   ])
   const request = { number, ...Promise.withResolvers<PullRequestSidebarResponse | undefined>() }
-  const flush = (batch: SidebarBatch): void => {
-    batches.delete(key)
-    clearTimeout(batch.timer)
-    const { pending } = batch
+  const group = currentGroup()
+  const existing = group.batches.get(key)
+  if (existing) {
+    existing.pending.push(request)
+    if (existing.pending.length === PR_BATCH_SIZE) {
+      existing.flush()
+    }
+    flushWhenAllAsked(group)
+    return request.promise
+  }
+  const pending = [request]
+  const flush = (): void => {
+    group.batches.delete(key)
+    clearTimeout(timer)
     if (pending.length === 1) {
       pending[0]?.resolve(undefined)
       return
@@ -50,22 +117,16 @@ function requestFirstPage(
       options
     ).then(
       (pages) => pending.forEach((entry, index) => entry.resolve(pages[index])),
-      (error: unknown) => pending.forEach((entry) => entry.reject(error))
+      (error: unknown) => {
+        // GitHub can fail the larger query alone; other failures would only repeat for each PR.
+        const readAlone = ['server_error', 'unknown'].includes(classifyPRRefreshError(error))
+        pending.forEach((entry) => (readAlone ? entry.resolve(undefined) : entry.reject(error)))
+      }
     )
   }
-  const batch = batches.get(key)
-  if (batch) {
-    batch.pending.push(request)
-    if (batch.pending.length === BATCH_SIZE) {
-      flush(batch)
-    }
-  } else {
-    const next: SidebarBatch = {
-      pending: [request],
-      timer: setTimeout(() => flush(next), BATCH_WINDOW_MS)
-    }
-    batches.set(key, next)
-  }
+  const timer = setTimeout(flush, group.windowMs)
+  group.batches.set(key, { pending, flush })
+  flushWhenAllAsked(group)
   return request.promise
 }
 
@@ -76,7 +137,7 @@ export async function readBatchedPullRequestSidebarQuery(
   executionScope: string,
   checkPageLimit?: number
 ) {
-  if (repository.host?.toLowerCase() === 'github.com' && !options.signal) {
+  if (isDefaultGitHubHost(repository.host) && !options.signal) {
     const response = await requestFirstPage(repository, number, options, executionScope)
     if (response) {
       const review = await parsePullRequestSidebarResponse(

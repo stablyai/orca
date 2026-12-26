@@ -124,12 +124,24 @@ export const graphState = {
   publishedTerminalGroupGridSizesKey: '',
   /** Last sidebar Project catalog main accepted, so the graph carries it only when it changed. */
   publishedProjectSectionCatalog: noPublishedProjectSectionCatalog(),
-  /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
+  /** Each main-owned workspace's view as main last accepted it, as JSON. */
   publishedWindowViews: new Map<string, string>(),
   /** The store slices the last view report read; null forces the next one. */
   windowViewSources: noWindowViewSources(),
   /** Incremental non-main-owned workspace set for main-owned layout builds. */
-  mainListedWorkspacesMemo: noMainListedWorkspacesMemo()
+  mainListedWorkspacesMemo: noMainListedWorkspacesMemo(),
+  /** Monotonic epoch incremented on backend restart so in-flight pre-restart commits are dropped. */
+  backendResetEpoch: 0
+}
+
+/** Clears incremental publication caches so a replacement backend receives a complete graph snapshot. */
+export function resetRuntimeGraphSyncForBackendRestart(): void {
+  graphState.backendResetEpoch += 1
+  graphState.publishedMobileSessionSnapshotByWorktree.clear()
+  graphState.publishedTerminalGroupGridSizesKey = ''
+  graphState.publishedProjectSectionCatalog = null
+  graphState.publishedWindowViews.clear()
+  graphState.windowViewSources = null
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {

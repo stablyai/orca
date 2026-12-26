@@ -13,6 +13,7 @@ import {
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
 import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type McpCommandLaunchInput = {
   command: string
@@ -32,6 +33,8 @@ const LAUNCHER_ENV = new Set([
   'ORCA_NODE_REPL_EXTERNAL_MODULE',
   'ORCA_CLI_HANDOFF',
   'ORCA_CLI_ELECTRON_EXECUTABLE',
+  'ORCA_CLI_APP_ROOT',
+  'ORCA_APP_RESOURCES_PATH',
   'ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER',
   'ORCA_MCP_STDIO_TARGET'
 ])
@@ -168,7 +171,7 @@ export async function runMcpCommandBridge(
       preserveUserDataPath: options.preserveUserDataPath
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     process.stderr.write(`orca mcp connect: couldn't start ${connection.command}: ${message}\n`)
     return 1
   }

@@ -1,3 +1,7 @@
+import {
+  buildConfiguredProxyEnv,
+  buildLaunchProxyEnv
+} from '../../../../shared/network/network-proxy'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import {
   captureSavedResumeCleanup,
@@ -5,7 +9,7 @@ import {
   resumeSpawnRefusal,
   type ResumeSpawnAdmission,
   type ResumeSpawnRefusal
-} from '../host-env/saved-resume-admission'
+} from '../../../pty/host-env/saved-resume-admission'
 
 /** Capture the acquired pane's source once; only the physical-fresh branch judges its launch. */
 export async function prepareSavedPtyResume(
@@ -36,7 +40,9 @@ export async function prepareSavedPtyResume(
         ctx.deps.runtime,
         args,
         ctx.expectedWslDistro,
-        ctx.spawnOptions
+        ctx.spawnOptions,
+        // A restart is the user's own resume, even of a conversation open twice.
+        args.replacesPtyId === undefined ? (facts.savedResumePaneKey ?? null) : null
       ))
     if (captured && ctx.resumeAdmission) {
       ctx.resumeAdmission = {
@@ -46,6 +52,21 @@ export async function prepareSavedPtyResume(
       }
     }
     if (resumeSpawnRefusal(ctx.resumeAdmission)) {
+      // The daemon's host env already mirrors agent proxy overrides into both spellings.
+      if (ctx.isDaemonHostSpawn) {
+        const overrides = buildLaunchProxyEnv(undefined, facts.launchConfig?.agentEnv)
+        const defaults = buildConfiguredProxyEnv(ctx.deps.getSettings?.())
+        const env = ctx.spawnOptions.env
+        for (const [key, value] of Object.entries(overrides)) {
+          if (env[key] === value) {
+            delete env[key]
+          }
+          if (defaults[key] !== undefined) {
+            env[key] ??= defaults[key]
+          }
+        }
+      }
+      ctx.validateCodexResumeDispatch = undefined
       facts.suppressRefusedLaunch?.()
     }
   }

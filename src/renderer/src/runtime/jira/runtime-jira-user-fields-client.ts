@@ -31,17 +31,8 @@ export async function jiraCreateIssue(
     )
   }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraCreateIssueResult>(target, 'jira.createIssue', args, { timeoutMs: 30_000 })
+    ? callRuntimeRpc(target, 'jira.createIssue', args, { timeoutMs: 30_000 })
     : window.api.jira.createIssue(args)
-}
-
-export async function jiraListAssignableUsers(
-  settings: RuntimeJiraSettings,
-  key: string,
-  query?: string,
-  siteId?: string | null
-): Promise<JiraUser[]> {
-  return jiraListAssignableUsersForTarget(rowLessSourceTarget(settings), key, query, siteId)
 }
 
 export async function jiraListAssignableUsersForTarget(
@@ -55,7 +46,7 @@ export async function jiraListAssignableUsersForTarget(
   }
   const args = { key, query, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraUser[]>(target, 'jira.listAssignableUsers', args, { timeoutMs: 30_000 })
+    ? callRuntimeRpc(target, 'jira.listAssignableUsers', args, { timeoutMs: 30_000 })
     : window.api.jira.listAssignableUsers(args)
 }
 
@@ -101,6 +92,6 @@ export async function jiraSearchUsers(
   }
   const args = { query, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraUser[]>(target, 'jira.searchUsers', args, { timeoutMs: 30_000 })
+    ? callRuntimeRpc(target, 'jira.searchUsers', args, { timeoutMs: 30_000 })
     : window.api.jira.searchUsers(args)
 }

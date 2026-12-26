@@ -12,10 +12,7 @@ import {
   serializeAgentStatusSubject,
   type AgentStatusStructuredSessionSubject
 } from '../../../../shared/agent-status/contracts/agent-status-subject'
-import {
-  StructuredAgentSessionOpenChildWork,
-  type ChildWorkLifetimeToken
-} from './structured-agent-session-open-child-work'
+import { StructuredAgentSessionOpenChildWork } from './structured-agent-session-open-child-work'
 import type { StructuredAgentSessionChildWorkProducer } from './structured-agent-session-subagent-rows'
 import type {
   StatusFeedSession,
@@ -61,6 +58,7 @@ export type StructuredAgentSessionStatusSink = StructuredAgentSessionStatusPubli
 }
 
 export type CapturedChildWorkStops = {
+  completeCommands: () => boolean
   current: (handleId: string) => boolean
   acknowledge: (evidence: readonly AgentChildWorkEvidence[]) => void
 }
@@ -139,7 +137,7 @@ export class StructuredAgentSessionStatusOwnership {
     evidence: AgentChildWorkEvidence[],
     provider: AgentSessionRecord['provider']
   ): void {
-    this.observeChildWork(sessionId, evidence)
+    this.open.observe(sessionId, evidence)
     this.deliverChildWork(sessionId, evidence, provider)
   }
 
@@ -170,13 +168,16 @@ export class StructuredAgentSessionStatusOwnership {
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer: StructuredAgentSessionChildWorkProducer | undefined,
-    publish: (session: StatusFeedSession) => void
+    publish: (session: StatusFeedSession, drained: boolean) => void
   ): void {
     const session = deps.sessions.get(sessionId)
     if (!session) {
       return
     }
-    this.observeChildWork(sessionId, evidence)
+    // Capture the transition now. Later evidence can arrive before these writes land.
+    const wasOpen = this.open.hasOpen(sessionId)
+    this.open.observe(sessionId, evidence)
+    const drained = wasOpen && !this.open.hasOpen(sessionId)
     const apply = (boundFence?: number) => {
       if (deps.sessions.get(sessionId) === session && !deps.rowRetired?.(sessionId)) {
         try {
@@ -200,7 +201,7 @@ export class StructuredAgentSessionStatusOwnership {
             : undefined
         this.authority = authority
         try {
-          publish(session)
+          publish(session, drained)
         } finally {
           this.authority = undefined
         }
@@ -211,10 +212,6 @@ export class StructuredAgentSessionStatusOwnership {
     } else {
       apply()
     }
-  }
-
-  observeChildWork(sessionId: string, evidence: readonly AgentChildWorkEvidence[]): void {
-    this.open.observe(sessionId, evidence)
   }
 
   deliverChildWork(
@@ -260,11 +257,10 @@ export class StructuredAgentSessionStatusOwnership {
 
   /** Capture lifetimes before provider awaits so Stop cannot close replacement runs. */
   captureChildWorkStops(sessionId: string, handleIds: readonly string[]): CapturedChildWorkStops {
-    const captured = new Map<string, ChildWorkLifetimeToken | undefined>()
-    for (const handleId of handleIds) {
-      captured.set(handleId, this.open.capture(sessionId, handleId))
-    }
+    const captured = new Map(handleIds.map((id) => [id, this.open.capture(sessionId, id)]))
     return {
+      completeCommands: () =>
+        this.open.coversCommands(sessionId, captured) && !this.childWorkIncomplete(sessionId),
       current: (handleId) =>
         captured.has(handleId) && this.open.matches(sessionId, handleId, captured.get(handleId)),
       acknowledge: (evidence) => {
@@ -280,8 +276,8 @@ export class StructuredAgentSessionStatusOwnership {
     }
   }
 
-  childWorkOpen(sessionId: string): boolean {
-    return this.open.hasOpen(sessionId)
+  childWorkOpen(sessionId: string, filter?: 'non-agent'): boolean {
+    return this.open.hasOpen(sessionId, filter)
   }
 
   /** Includes provider work rejected by display storage. */

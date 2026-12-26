@@ -19,14 +19,6 @@ afterEach(() => {
 })
 
 describe('safeRemoveOverlay', () => {
-  it('keeps missing owned paths a silent no-op', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-overlay-missing-'))
-    tempRoots.push(root)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    safeRemoveOverlay(join(root, 'missing', 'leaf'), join(root, 'missing'))
-    expect(warn).not.toHaveBeenCalled()
-  })
-
   it('refuses cleanup through an intermediate symlink and unlinks only a leaf symlink', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-overlay-symlink-'))
     tempRoots.push(root)

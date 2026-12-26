@@ -9,13 +9,11 @@ import { workspaceMembership } from './workspace-layout-load-slice'
 import {
   clearLatestDeltaSession,
   consumeLatestDeltaSession,
-  hasPendingSessionPatchDeltaFor,
-  MAX_SESSION_PATCH_DELTA_CHAIN,
   noteSlicedSessionPatch,
   patchDeltaKeysBetween
 } from './workspace-layout-session-patch-lineage'
 
-export { hasPendingSessionPatchDeltaFor, MAX_SESSION_PATCH_DELTA_CHAIN, noteSlicedSessionPatch }
+export { noteSlicedSessionPatch }
 
 export type SessionRefsIndex = ReverseIndexedMap<string, ReadonlySet<string>, string>
 
@@ -199,7 +197,11 @@ export function cachedSessionRefs(
     keys.length <= MAX_SLICED_WORKSPACES
   ) {
     const local = buildFreshSessionRefs(session, keys, refsOf)
-    return local ? { refs: local, keys: () => keys } : null
+    if (!local) {
+      return null
+    }
+    consumeLatestDeltaSession(session)
+    return { refs: local, keys: () => keys }
   }
   if (existing !== null || evictedSlotKeys.has(slotKey)) {
     recordLayoutFallback('session_refs_cache.full_scan')

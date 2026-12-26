@@ -1,18 +1,19 @@
 // What a teammate's share connection sees through each method that names nothing, and through the reads
 // of the shared bot that show less to them: the one place that decides it, so no handler hides details
 // its own way.
-import { botAccountDisplayName, type BotHomeOf } from '../../../shared/bots/bot-home-of'
-import { getOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in'
+import { botAccountDisplayName, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import { getOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import type { Bot } from '../../../shared/bot-types'
 import { botRosterFields, type BotRosterEntry } from '../../../shared/bot-roster'
-import type { BotShareScopedMethod } from '../../../shared/bots/bot-share-rpc-methods'
+import type { BotShareScopedMethod } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots-agent-choices'
 import { botShareListedBots } from './bot-share-access'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
+import { isWorkOf, workPersonOfSession } from './work-person'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
-import type { BotActivityRead } from '../../../shared/bots/bot-activity-schema'
+import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
 import { readBotShareActivity } from './bot-share-activity'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
@@ -46,6 +47,11 @@ export type BotShareScopedView = EveryScopedMethod<{
   'bots.agentChoices': (choices: HostBotAgentChoices) => Pick<HostBotAgentChoices, 'newChatAgents'>
   /** By session id: any chat of the shared agent. */
   'agentSession.subscribeStatus': (sessionId: string) => boolean
+  /** By session id: the teammate's own chats on the shared agent, never on a view of someone else's. */
+  'agentSession.subscribeTurnCompletions': (
+    sessionId: string,
+    inScope?: (sessionId: string) => boolean
+  ) => boolean
   /** The protocol and capabilities a teammate's Orca checks; nothing of the owner's computer. */
   'status.get': (status: RuntimeStatus) => RuntimeStatus
   /** The host account's Linear and GitHub links, without install links or other agents' ids. */
@@ -98,6 +104,11 @@ export function botShareScopedView(
     'bots.agentChoices': ({ newChatAgents }) => ({ newChatAgents }),
     'agentSession.subscribeStatus': (sessionId) =>
       botShareReachesSession(runtime, scope, sessionId),
+    'agentSession.subscribeTurnCompletions': (sessionId, inScope) =>
+      !scope.viewedBy &&
+      !scope.viewsOwnerList &&
+      (inScope ? inScope(sessionId) : botShareReachesSession(runtime, scope, sessionId)) &&
+      isWorkOf(workPersonOfSession(runtime, sessionId), { accountId: scope.accountId }),
     'status.get': botShareStatus,
     'bots.linear.state': (state) => botShareLinearState(state, scope.botId),
     'bots.github.state': (state) => botShareGitHubState(state, scope.botId),
