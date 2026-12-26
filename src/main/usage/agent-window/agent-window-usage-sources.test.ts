@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { antigravitySessionSlotDir } from '../../antigravity/sessions/antigravity-session-store'
 import { ClaudePromptCacheClock } from '../../claude/context-usage/claude-prompt-cache-clock'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readChatRecords } from './chat-records'
 import { collectAgentWindowUsage } from './agent-window-usage'
 import {
   readAntigravityTurnUsage,
@@ -14,10 +14,7 @@ import {
 } from './antigravity-transcript-usage'
 import { recordChatResponseUsage, sumChatResponseUsage } from './chat-response-usage-ledger'
 
-vi.mock(
-  '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
-  () => ({ readAgentSessionRecordStore: vi.fn() })
-)
+vi.mock('./chat-records', () => ({ readChatRecords: vi.fn() }))
 vi.mock('../../orca-profiles/profile-storage-paths', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getProfileUserDataPath: vi.fn()
@@ -124,7 +121,7 @@ describe('Antigravity chat window usage', () => {
       ].join('\n')
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only the record's id, provider, homes and chain.
-    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+    vi.mocked(readChatRecords).mockReturnValue({
       getRecord: () => ({
         sessionId: 'chat-1',
         provider: 'antigravity',
@@ -135,7 +132,7 @@ describe('Antigravity chat window usage', () => {
           { handle: { nativeId: 'conversation-2' } }
         ]
       })
-    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    } as unknown as ReturnType<typeof readChatRecords>)
 
     const result = await collectAgentWindowUsage(
       'antigravity',
@@ -233,9 +230,9 @@ describe('Grok chat window usage', () => {
   it('reads a session named twice in the chain once, and stops where the next run started', async () => {
     const link = { handle: { nativeId: 'grok-session' } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
-    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+    vi.mocked(readChatRecords).mockReturnValue({
       getRecord: () => ({ provider: 'grok', providerHandleChain: [link, link] })
-    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    } as unknown as ReturnType<typeof readChatRecords>)
     // After the ledger's start, whenever the suite runs.
     const start = Date.parse('2099-01-01T00:00:00Z')
     const usage = (read: number) => ({
@@ -266,7 +263,7 @@ describe('Grok chat window usage', () => {
 
   it('names the last session that answered in the window, not a newer empty link', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
-    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+    vi.mocked(readChatRecords).mockReturnValue({
       getRecord: () => ({
         provider: 'grok',
         providerHandleChain: [
@@ -274,7 +271,7 @@ describe('Grok chat window usage', () => {
           { handle: { nativeId: 'grok-silent' } }
         ]
       })
-    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    } as unknown as ReturnType<typeof readChatRecords>)
     const start = Date.parse('2099-02-01T00:00:00Z')
     recordChatResponseUsage('grok-answered', start + 100, {
       inputTokens: 1_000,
@@ -300,12 +297,12 @@ describe('Grok chat window usage', () => {
 describe('Claude chat window usage with usage tracking off', () => {
   it("reads the chat's live meters instead of the disabled usage store", async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
-    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+    vi.mocked(readChatRecords).mockReturnValue({
       getRecord: () => ({
         provider: 'claude',
         providerHandleChain: [{ handle: { nativeId: 'claude-session' } }]
       })
-    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    } as unknown as ReturnType<typeof readChatRecords>)
     const start = Date.parse('2099-02-01T00:00:00Z')
     recordChatResponseUsage('claude-session', start + 1_000, {
       inputTokens: 500,

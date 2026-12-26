@@ -1,7 +1,7 @@
 import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readChatRecords } from './chat-records'
 
 /** Every provider session id the chat has had, oldest first, when it runs that provider. */
 export function chatProviderSessionIds(
@@ -11,7 +11,7 @@ export function chatProviderSessionIds(
   if (!chatSessionId || !provider) {
     return []
   }
-  return recordProviderSessionIds(readAgentSessionRecordStore()?.getRecord(chatSessionId), provider)
+  return recordProviderSessionIds(readChatRecords()?.getRecord(chatSessionId), provider)
 }
 
 /** Every provider session id this chat record names, oldest first, when it runs that provider. */

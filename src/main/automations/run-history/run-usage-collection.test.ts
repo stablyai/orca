@@ -4,6 +4,7 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { agentSessionRecordFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readChatRecords } from '../../usage/agent-window/chat-records'
 import { collectAutomationRunUsage } from './run-usage-collection'
 
 vi.mock(
@@ -12,6 +13,7 @@ vi.mock(
     readAgentSessionRecordStore: vi.fn()
   })
 )
+vi.mock('../../usage/agent-window/chat-records', () => ({ readChatRecords: vi.fn() }))
 
 const BOT_CLAUDE_SESSION_ID = 'b20f9a42-1d0d-4d2c-8f4a-6e4b8f9a1c31'
 const BOT_FOLDER_WORKSPACE_ID = 'folder:5f0c1c54-0d02-4c54-9c1b-2f6c7a8d9e01'
@@ -99,6 +101,7 @@ it('marks a measured run in a reused chat as continuing its session, and one in 
       getRecord: () => view,
       listRecords: () => [view]
     })
+    vi.mocked(readChatRecords).mockReturnValue({ getRecord: () => view })
     const usage = await collectAutomationRunUsage({
       automation: { ...AUTOMATION, reuseSession: true },
       run: CHAT_RUN,
