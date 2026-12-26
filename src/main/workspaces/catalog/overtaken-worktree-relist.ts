@@ -23,7 +23,7 @@ export class OvertakenWorktreeRelist {
   }
 
   overtaken(repoId: string): void {
-    if (this.timers.get(repoId) !== null) {
+    if (!this.timers.has(repoId)) {
       this.wait(repoId)
     }
   }
