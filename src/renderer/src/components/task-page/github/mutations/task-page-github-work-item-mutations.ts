@@ -23,7 +23,10 @@ import {
   setPendingTaskPageGitHubOp,
   setTaskPageGitHubMutationQueryKey
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
-import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import {
+  taskPageGitHubRepoKey,
+  taskPageGitHubItemKey
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type {
   PendingOp,
   TaskPageGitHubMutationKey
@@ -61,14 +64,18 @@ export function canStartTaskPageGitHubWorkItemMutation(args: {
   const { sourceScope, built } = resolveTaskPageGitHubMutation(args)
   const key = {
     sourceScope,
-    repoId: args.item.repoId,
+    repoKey: taskPageGitHubRepoKey(args.item),
     itemId: args.item.id,
     opKey: built.opKey
   }
   if (isTaskPageGitHubMutationPendingKey(key)) {
     return false
   }
-  const pending = listPendingTaskPageGitHubOpsForItem(args.item.repoId, args.item.id, sourceScope)
+  const pending = listPendingTaskPageGitHubOpsForItem(
+    taskPageGitHubRepoKey(args.item),
+    args.item.id,
+    sourceScope
+  )
   if (built.kind === 'list') {
     const affectedLogins = new Set(built.listOp.logins)
     return !pending.some(
@@ -91,7 +98,7 @@ export function beginTaskPageGitHubWorkItemMutation(
   const skipMeQualifiers = args.skipMeQualifiers ?? false
   const key = {
     sourceScope,
-    repoId: args.item.repoId,
+    repoKey: taskPageGitHubRepoKey(args.item),
     itemId: args.item.id,
     opKey: built.opKey
   }
@@ -100,14 +107,24 @@ export function beginTaskPageGitHubWorkItemMutation(
   if (built.kind === 'list' && !(args.settleAccepted && built.family === 'assignees')) {
     const existing = getConfirmedListSnapshot(
       sourceScope,
-      args.item.repoId,
+      taskPageGitHubRepoKey(args.item),
       args.item.id,
       built.family
     )
     if (!existing) {
-      const ops = listPendingTaskPageGitHubOpsForItem(args.item.repoId, args.item.id, sourceScope)
+      const ops = listPendingTaskPageGitHubOpsForItem(
+        taskPageGitHubRepoKey(args.item),
+        args.item.id,
+        sourceScope
+      )
       const snapshot = stripFamilyPendingFromList(args.item, built.family, ops)
-      setConfirmedListSnapshot(sourceScope, args.item.repoId, args.item.id, built.family, snapshot)
+      setConfirmedListSnapshot(
+        sourceScope,
+        taskPageGitHubRepoKey(args.item),
+        args.item.id,
+        built.family,
+        snapshot
+      )
     }
   }
 
@@ -133,6 +150,7 @@ export function beginTaskPageGitHubWorkItemMutation(
 
   if (!args.settleAccepted) {
     args.patchWorkItem(args.item.id, composedFields, args.item.repoId, {
+      repoHostId: args.item.repoHostId,
       sourceContext: args.sourceContext
     })
   }
@@ -151,7 +169,7 @@ export function beginTaskPageGitHubWorkItemMutation(
   return {
     generation,
     opKey: built.opKey,
-    itemKey: taskPageGitHubItemKey(args.item.repoId, args.item.id),
+    itemKey: taskPageGitHubItemKey(taskPageGitHubRepoKey(args.item), args.item.id),
     families: built.families,
     key
   }

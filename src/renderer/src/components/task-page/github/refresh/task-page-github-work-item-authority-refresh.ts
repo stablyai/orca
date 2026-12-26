@@ -1,4 +1,7 @@
-import { taskPageGitHubFamilyDirtyKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import {
+  parseTaskPageGitHubItemKey,
+  taskPageGitHubFamilyDirtyKey
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import {
   clearConfirmedAuthorityForItem,
   deleteConfirmedListSnapshot,
@@ -29,13 +32,11 @@ export function clearTaskPageGitHubAuthorityAbsentFromLoadedItems(
     if (loadedItemKeys.has(itemKey)) {
       continue
     }
-    const separator = itemKey.indexOf('\0')
-    const repoId = itemKey.slice(0, separator)
-    const itemId = itemKey.slice(separator + 1)
-    if (hasPendingTaskPageGitHubOpsForItem(repoId, itemId)) {
+    const { repoKey, itemId } = parseTaskPageGitHubItemKey(itemKey)
+    if (hasPendingTaskPageGitHubOpsForItem(repoKey, itemId)) {
       continue
     }
-    clearConfirmedAuthorityForItem(repoId, itemId)
+    clearConfirmedAuthorityForItem(repoKey, itemId)
     deleteStickyHideEntry(itemKey)
     updateSoftHiddenItemKey(itemKey, false)
     changed = true
@@ -51,17 +52,15 @@ export function getTaskPageGitHubRevalidatableAuthorityItemKeys(
   const keys = new Set<string>()
   const quiet = getQuietRevalidateState(queryKey)
   for (const itemKey of getTaskPageGitHubConfirmedAuthorityItemKeys()) {
-    const separator = itemKey.indexOf('\0')
-    if (separator === -1) {
+    if (!itemKey.includes('\0')) {
       continue
     }
-    const repoId = itemKey.slice(0, separator)
-    const itemId = itemKey.slice(separator + 1)
-    const sourceScope = resolveItemSourceScope(repoId, itemId)
+    const { repoKey, itemId } = parseTaskPageGitHubItemKey(itemKey)
+    const sourceScope = resolveItemSourceScope(repoKey, itemId)
     const activeFamilies = AUTHORITY_FAMILIES.filter((family) =>
       family === 'assignees' || family === 'reviewRequests'
-        ? getConfirmedListSnapshot(sourceScope, repoId, itemId, family) !== undefined
-        : getLastConfirmedClientValue(sourceScope, repoId, itemId, family) !== undefined
+        ? getConfirmedListSnapshot(sourceScope, repoKey, itemId, family) !== undefined
+        : getLastConfirmedClientValue(sourceScope, repoKey, itemId, family) !== undefined
     )
     if (
       activeFamilies.some(
@@ -82,33 +81,31 @@ export function clearTaskPageGitHubAuthorityThroughGeneration(
 ): void {
   const quiet = getQuietRevalidateState(queryKey)
   for (const itemKey of getTaskPageGitHubConfirmedAuthorityItemKeys()) {
-    const separator = itemKey.indexOf('\0')
-    const repoId = itemKey.slice(0, separator)
-    const itemId = itemKey.slice(separator + 1)
-    const sourceScope = resolveItemSourceScope(repoId, itemId)
+    const { repoKey, itemId } = parseTaskPageGitHubItemKey(itemKey)
+    const sourceScope = resolveItemSourceScope(repoKey, itemId)
     for (const family of AUTHORITY_FAMILIES) {
       const dirtyAt = quiet?.familyDirtyAt.get(taskPageGitHubFamilyDirtyKey(itemKey, family)) ?? 0
       if (dirtyAt > generation) {
         continue
       }
       if (family === 'assignees' || family === 'reviewRequests') {
-        deleteConfirmedListSnapshot(sourceScope, repoId, itemId, family)
+        deleteConfirmedListSnapshot(sourceScope, repoKey, itemId, family)
       } else {
-        deleteLastConfirmedClientValue(sourceScope, repoId, itemId, family)
+        deleteLastConfirmedClientValue(sourceScope, repoKey, itemId, family)
       }
     }
     const hasMembershipAuthority =
-      getLastConfirmedClientValue(sourceScope, repoId, itemId, 'state') !== undefined ||
-      getConfirmedListSnapshot(sourceScope, repoId, itemId, 'assignees') !== undefined ||
-      getConfirmedListSnapshot(sourceScope, repoId, itemId, 'reviewRequests') !== undefined
-    const hasPendingMembership = listPendingTaskPageGitHubOpsForItem(repoId, itemId).some(
+      getLastConfirmedClientValue(sourceScope, repoKey, itemId, 'state') !== undefined ||
+      getConfirmedListSnapshot(sourceScope, repoKey, itemId, 'assignees') !== undefined ||
+      getConfirmedListSnapshot(sourceScope, repoKey, itemId, 'reviewRequests') !== undefined
+    const hasPendingMembership = listPendingTaskPageGitHubOpsForItem(repoKey, itemId).some(
       (op) => op.listOp !== undefined || op.key.opKey === 'state' || op.key.opKey === 'merge'
     )
     if (!hasMembershipAuthority && !hasPendingMembership) {
       if (getStickyHideEntry(itemKey)?.queryKey === queryKey) {
         deleteStickyHideEntry(itemKey)
       }
-      if (!hasPendingTaskPageGitHubOpsForItem(repoId, itemId)) {
+      if (!hasPendingTaskPageGitHubOpsForItem(repoKey, itemId)) {
         updateSoftHiddenItemKey(itemKey, false)
       }
     }

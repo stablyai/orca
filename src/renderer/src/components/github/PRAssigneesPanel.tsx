@@ -125,6 +125,7 @@ export function PRAssigneesPanel({
         onOptimistic: () => {
           setLocalAssignees(nextAssignees)
           patchWorkItem(item.id, { assignees: nextAssignees }, item.repoId, {
+            repoHostId: item.repoHostId,
             sourceContext,
             ownerRepo
           })
@@ -136,7 +137,7 @@ export function PRAssigneesPanel({
             item.id,
             (row) => (row.assignees === nextAssignees ? { assignees: prevAssignees } : {}),
             item.repoId,
-            { sourceContext, ownerRepo }
+            { repoHostId: item.repoHostId, sourceContext, ownerRepo }
           )
           patchProjectRowIfNeeded(prevLogins)
         },
@@ -155,6 +156,7 @@ export function PRAssigneesPanel({
       item.id,
       item.number,
       item.repoId,
+      item.repoHostId,
       item.url,
       localAssignees,
       onMutated,

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { projectPRCheckOwner } from '../../../../../../shared/github/checks/complete-pr-check-owner'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -10,12 +11,15 @@ import {
   hasPendingTaskPageGitHubOpsForItem,
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
-import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import {
+  taskPageGitHubRepoKey,
+  taskPageGitHubItemKey
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubPatchWorkItem } from './task-page-github-work-item-mutation-types'
 
 export function patchTaskPageGitHubWorkItemPages(
   pages: readonly (GitHubWorkItem[] | null)[],
-  itemKey: { id: string; repoId: string },
+  itemKey: { id: string; repoId: string; repoHostId: ExecutionHostId | undefined },
   patch: Partial<GitHubWorkItem>,
   shouldPatch?: (item: GitHubWorkItem) => boolean
 ): (GitHubWorkItem[] | null)[] {
@@ -29,6 +33,8 @@ export function patchTaskPageGitHubWorkItemPages(
       if (
         item.id !== itemKey.id ||
         item.repoId !== itemKey.repoId ||
+        // A caller that knows no host still patches by repo, as before.
+        (itemKey.repoHostId && item.repoHostId && item.repoHostId !== itemKey.repoHostId) ||
         (shouldPatch && !shouldPatch(item))
       ) {
         return
@@ -52,7 +58,7 @@ export function applyPendingTaskPageGitHubMutationsToItems(
   items: readonly GitHubWorkItem[]
 ): GitHubWorkItem[] {
   return items.map((item) => {
-    const sourceScope = resolveItemSourceScope(item.repoId, item.id)
+    const sourceScope = resolveItemSourceScope(taskPageGitHubRepoKey(item), item.id)
     return getRegistryMergedTaskPageGitHubWorkItem(item, sourceScope)
   })
 }
@@ -63,10 +69,10 @@ export function reapplyPendingTaskPageGitHubMutationsToCache(args: {
   sourceContextByRepoId?: ReadonlyMap<string, TaskSourceContext | null | undefined>
 }): void {
   for (const item of args.items) {
-    const sourceScope = resolveItemSourceScope(item.repoId, item.id)
+    const sourceScope = resolveItemSourceScope(taskPageGitHubRepoKey(item), item.id)
     const hasAuthority =
-      hasPendingTaskPageGitHubOpsForItem(item.repoId, item.id) ||
-      hasConfirmedAuthorityForItem(item.repoId, item.id)
+      hasPendingTaskPageGitHubOpsForItem(taskPageGitHubRepoKey(item), item.id) ||
+      hasConfirmedAuthorityForItem(taskPageGitHubRepoKey(item), item.id)
     if (!hasAuthority) {
       continue
     }
@@ -82,7 +88,8 @@ export function reapplyPendingTaskPageGitHubMutationsToCache(args: {
       },
       item.repoId,
       {
-        sourceContext: args.sourceContextByRepoId?.get(item.repoId),
+        repoHostId: item.repoHostId,
+        sourceContext: args.sourceContextByRepoId?.get(taskPageGitHubRepoKey(item)),
         ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
       }
     )
@@ -96,21 +103,24 @@ export function materializeTaskPageItemList(args: {
   queryKey: string
 }): GitHubWorkItem[] {
   const overlaid = applyPendingTaskPageGitHubMutationsToItems(args.networkItems)
-  const byKey = new Map(overlaid.map((item) => [taskPageGitHubItemKey(item.repoId, item.id), item]))
+  const byKey = new Map(
+    overlaid.map((item) => [taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id), item])
+  )
   for (const item of args.previousItems) {
-    const k = taskPageGitHubItemKey(item.repoId, item.id)
+    const k = taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id)
     if (byKey.has(k)) {
       continue
     }
     // Retain pending rows for rollback and query-sticky confirmed exits for search lag; other confirms must not become stale ghosts.
-    const hasPending = hasPendingTaskPageGitHubOpsForItem(item.repoId, item.id)
+    const hasPending = hasPendingTaskPageGitHubOpsForItem(taskPageGitHubRepoKey(item), item.id)
     const sticky = getStickyHideEntry(k)
     const hasConfirmedStickyHide =
-      hasConfirmedAuthorityForItem(item.repoId, item.id) && sticky?.queryKey === args.queryKey
+      hasConfirmedAuthorityForItem(taskPageGitHubRepoKey(item), item.id) &&
+      sticky?.queryKey === args.queryKey
     if (!hasPending && !hasConfirmedStickyHide) {
       continue
     }
-    const scope = resolveItemSourceScope(item.repoId, item.id)
+    const scope = resolveItemSourceScope(taskPageGitHubRepoKey(item), item.id)
     byKey.set(k, getRegistryMergedTaskPageGitHubWorkItem(item, scope))
   }
   // Why: match the cross-repo aggregate and mobile order so retained rows keep their slot.

@@ -94,6 +94,7 @@ export function PRActionsPanel({
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
       patchWorkItem(item.id, { state }, item.repoId, {
+        repoHostId: item.repoHostId,
         sourceContext,
         ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
       })
@@ -102,6 +103,7 @@ export function PRActionsPanel({
     [
       item.id,
       item.repoId,
+      item.repoHostId,
       item.url,
       onStateChange,
       patchProjectRowIfNeeded,
@@ -141,6 +143,7 @@ export function PRActionsPanel({
     // Keep registry authority so search-lagged Tasks refetches cannot revert this mutation.
     const authority = assertTaskPageGitHubDialogStateAuthority({
       repoId: item.repoId,
+      repoHostId: item.repoHostId,
       itemId: item.id,
       state: nextState,
       sourceContext,
@@ -234,6 +237,7 @@ export function PRActionsPanel({
         // Why: merge is confirmed here; hold 'merged' against search-lagged refetches.
         assertTaskPageGitHubDialogStateAuthority({
           repoId: item.repoId,
+          repoHostId: item.repoHostId,
           itemId: item.id,
           state: 'merged',
           sourceContext,

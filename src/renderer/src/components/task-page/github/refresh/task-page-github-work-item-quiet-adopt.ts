@@ -1,3 +1,4 @@
+import type { TaskPageGitHubRepoKey } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
@@ -20,6 +21,7 @@ import {
 } from '@/store/github/task-records/task-page-github-confirmed-client-values'
 import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import {
+  taskPageGitHubRepoKey,
   taskPageGitHubFamilyDirtyKey,
   taskPageGitHubItemKey
 } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
@@ -31,11 +33,11 @@ export const LAG_BACKOFF_MS = [500, 1000, 2000, 4000, 8000] as const
 
 function hasPendingForFamily(
   sourceScope: string | null,
-  repoId: string,
+  repoKey: TaskPageGitHubRepoKey,
   itemId: string,
   family: string
 ): boolean {
-  for (const op of listPendingTaskPageGitHubOpsForItem(repoId, itemId, sourceScope)) {
+  for (const op of listPendingTaskPageGitHubOpsForItem(repoKey, itemId, sourceScope)) {
     if (op.listOp?.family === family) {
       return true
     }
@@ -57,7 +59,7 @@ export function adoptQuietSearchFieldsForItem(args: {
   sourceContext?: TaskSourceContext | null
 }): { needTrailing: boolean } {
   const state = getOrCreateQuietRevalidateState(args.queryKey)
-  const itemKey = taskPageGitHubItemKey(args.item.repoId, args.item.id)
+  const itemKey = taskPageGitHubItemKey(taskPageGitHubRepoKey(args.item), args.item.id)
   const ownerRepo = parseGitHubIssueOrPRLink(args.item.url)?.slug ?? null
   let needTrailing = false
   const G0 = args.fetchStartedAtGeneration
@@ -68,7 +70,9 @@ export function adoptQuietSearchFieldsForItem(args: {
     hasClientAuthority: () => boolean,
     releaseClientAuthority: () => void
   ): void => {
-    if (hasPendingForFamily(args.sourceScope, args.item.repoId, args.item.id, family)) {
+    if (
+      hasPendingForFamily(args.sourceScope, taskPageGitHubRepoKey(args.item), args.item.id, family)
+    ) {
       return
     }
     const dirtyAt = state.familyDirtyAt.get(taskPageGitHubFamilyDirtyKey(itemKey, family)) ?? 0
@@ -102,13 +106,13 @@ export function adoptQuietSearchFieldsForItem(args: {
         args.item.id,
         type === 'issue' ? { state, stateReason } : { state },
         args.item.repoId,
-        { sourceContext: args.sourceContext, ownerRepo }
+        { sourceContext: args.sourceContext, ownerRepo, repoHostId: args.item.repoHostId }
       )
     },
     () => {
       const last = getLastConfirmedClientValue(
         args.sourceScope,
-        args.item.repoId,
+        taskPageGitHubRepoKey(args.item),
         args.item.id,
         'state',
         ownerRepo
@@ -118,7 +122,7 @@ export function adoptQuietSearchFieldsForItem(args: {
     () =>
       getLastConfirmedClientValue(
         args.sourceScope,
-        args.item.repoId,
+        taskPageGitHubRepoKey(args.item),
         args.item.id,
         'state',
         ownerRepo
@@ -126,7 +130,7 @@ export function adoptQuietSearchFieldsForItem(args: {
     () =>
       deleteLastConfirmedClientValue(
         args.sourceScope,
-        args.item.repoId,
+        taskPageGitHubRepoKey(args.item),
         args.item.id,
         'state',
         ownerRepo
@@ -139,23 +143,32 @@ export function adoptQuietSearchFieldsForItem(args: {
         args.item.id,
         { autoMergeEnabled: args.serverItem.autoMergeEnabled },
         args.item.repoId,
-        { sourceContext: args.sourceContext, ownerRepo }
+        { sourceContext: args.sourceContext, ownerRepo, repoHostId: args.item.repoHostId }
       )
     },
     () => {
       const last = getLastConfirmedClientValue(
         args.sourceScope,
-        args.item.repoId,
+        taskPageGitHubRepoKey(args.item),
         args.item.id,
         'autoMerge'
       )
       return last === undefined || args.serverItem.autoMergeEnabled === last
     },
     () =>
-      getLastConfirmedClientValue(args.sourceScope, args.item.repoId, args.item.id, 'autoMerge') !==
-      undefined,
+      getLastConfirmedClientValue(
+        args.sourceScope,
+        taskPageGitHubRepoKey(args.item),
+        args.item.id,
+        'autoMerge'
+      ) !== undefined,
     () =>
-      deleteLastConfirmedClientValue(args.sourceScope, args.item.repoId, args.item.id, 'autoMerge')
+      deleteLastConfirmedClientValue(
+        args.sourceScope,
+        taskPageGitHubRepoKey(args.item),
+        args.item.id,
+        'autoMerge'
+      )
   )
   for (const family of ['assignees', 'reviewRequests'] as const) {
     const serverListValue =
@@ -171,13 +184,13 @@ export function adoptQuietSearchFieldsForItem(args: {
           args.item.id,
           family === 'assignees' ? { assignees: serverList } : { reviewRequests: serverList },
           args.item.repoId,
-          { sourceContext: args.sourceContext, ownerRepo }
+          { sourceContext: args.sourceContext, ownerRepo, repoHostId: args.item.repoHostId }
         )
       },
       () => {
         const snapshot = getConfirmedListSnapshot(
           args.sourceScope,
-          args.item.repoId,
+          taskPageGitHubRepoKey(args.item),
           args.item.id,
           family
         )
@@ -187,9 +200,19 @@ export function adoptQuietSearchFieldsForItem(args: {
         return loginSetsEqual(loginSetOfUsers(snapshot), loginSetOfUsers(serverListValue))
       },
       () =>
-        getConfirmedListSnapshot(args.sourceScope, args.item.repoId, args.item.id, family) !==
-        undefined,
-      () => deleteConfirmedListSnapshot(args.sourceScope, args.item.repoId, args.item.id, family)
+        getConfirmedListSnapshot(
+          args.sourceScope,
+          taskPageGitHubRepoKey(args.item),
+          args.item.id,
+          family
+        ) !== undefined,
+      () =>
+        deleteConfirmedListSnapshot(
+          args.sourceScope,
+          taskPageGitHubRepoKey(args.item),
+          args.item.id,
+          family
+        )
     )
   }
   return { needTrailing }

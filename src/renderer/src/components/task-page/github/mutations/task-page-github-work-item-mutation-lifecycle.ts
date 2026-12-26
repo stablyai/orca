@@ -20,7 +20,10 @@ import {
   isTaskPageGitHubMutationQueryKeyCurrent
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { markTaskPageGitHubFamiliesDirty } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import {
+  splitTaskPageGitHubRepoKey,
+  taskPageGitHubItemKey
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubMutationKey } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type { TaskPageGitHubPatchWorkItem } from './task-page-github-work-item-mutation-types'
 function applyServerEntityIfPresent(
@@ -39,7 +42,7 @@ function applyServerEntityIfPresent(
     entityPatch.state = opts.serverEntity.state
     setLastConfirmedClientValue(
       key.sourceScope,
-      key.repoId,
+      key.repoKey,
       key.itemId,
       'state',
       opts.serverEntity.state
@@ -49,7 +52,7 @@ function applyServerEntityIfPresent(
     entityPatch.autoMergeEnabled = opts.serverEntity.autoMergeEnabled
     setLastConfirmedClientValue(
       key.sourceScope,
-      key.repoId,
+      key.repoKey,
       key.itemId,
       'autoMerge',
       opts.serverEntity.autoMergeEnabled
@@ -57,16 +60,17 @@ function applyServerEntityIfPresent(
   }
   if (opts.serverEntity.assignees) {
     const users = freezeTaskPageGitHubUsers(opts.serverEntity.assignees)
-    setConfirmedListSnapshot(key.sourceScope, key.repoId, key.itemId, 'assignees', users)
+    setConfirmedListSnapshot(key.sourceScope, key.repoKey, key.itemId, 'assignees', users)
     entityPatch.assignees = users
   }
   if (opts.serverEntity.reviewRequests) {
     const users = freezeTaskPageGitHubUsers(opts.serverEntity.reviewRequests)
-    setConfirmedListSnapshot(key.sourceScope, key.repoId, key.itemId, 'reviewRequests', users)
+    setConfirmedListSnapshot(key.sourceScope, key.repoKey, key.itemId, 'reviewRequests', users)
     entityPatch.reviewRequests = users
   }
   if (Object.keys(entityPatch).length > 0) {
-    opts.patchWorkItem(key.itemId, entityPatch, key.repoId, {
+    opts.patchWorkItem(key.itemId, entityPatch, splitTaskPageGitHubRepoKey(key.repoKey).repoId, {
+      repoHostId: splitTaskPageGitHubRepoKey(key.repoKey).repoHostId,
       sourceContext: opts.sourceContext
     })
   }
@@ -92,7 +96,7 @@ export function confirmTaskPageGitHubWorkItemMutation(
   const { skipMeQualifiers, listOp, next } = pending
   if (listOp && !pending.settleAccepted) {
     const snapshot =
-      getConfirmedListSnapshot(key.sourceScope, key.repoId, key.itemId, listOp.family) ??
+      getConfirmedListSnapshot(key.sourceScope, key.repoKey, key.itemId, listOp.family) ??
       freezeTaskPageGitHubUsers(
         listOp.family === 'assignees'
           ? (opts.item.assignees ?? [])
@@ -100,15 +104,15 @@ export function confirmTaskPageGitHubWorkItemMutation(
       )
     // Confirm list ops into snapshots immediately; lastConfirmedClientValue stores scalar authority only.
     const applied = applyTaskPageGitHubListOps(snapshot, [listOp])
-    setConfirmedListSnapshot(key.sourceScope, key.repoId, key.itemId, listOp.family, applied)
+    setConfirmedListSnapshot(key.sourceScope, key.repoKey, key.itemId, listOp.family, applied)
   } else {
     if (next.state !== undefined && !pending.settleAccepted) {
-      setLastConfirmedClientValue(key.sourceScope, key.repoId, key.itemId, 'state', next.state)
+      setLastConfirmedClientValue(key.sourceScope, key.repoKey, key.itemId, 'state', next.state)
     }
     if (next.autoMergeEnabled !== undefined) {
       setLastConfirmedClientValue(
         key.sourceScope,
-        key.repoId,
+        key.repoKey,
         key.itemId,
         'autoMerge',
         next.autoMergeEnabled
@@ -120,15 +124,18 @@ export function confirmTaskPageGitHubWorkItemMutation(
   if (!pending.settleAccepted) {
     applyServerEntityIfPresent(key, opts)
   }
-  const remaining = listPendingTaskPageGitHubOpsForItem(key.repoId, key.itemId, key.sourceScope)
+  const remaining = listPendingTaskPageGitHubOpsForItem(key.repoKey, key.itemId, key.sourceScope)
   const merged = getRegistryMergedTaskPageGitHubWorkItem(item, key.sourceScope)
   // A record-owned edit already published every surviving operation; re-patching would write a stale list.
   if (opts.patchWorkItem && !pending.settleAccepted && remaining.some((op) => op.listOp)) {
     opts.patchWorkItem(
       key.itemId,
       { assignees: merged.assignees, reviewRequests: merged.reviewRequests },
-      key.repoId,
-      { sourceContext: opts.sourceContext }
+      splitTaskPageGitHubRepoKey(key.repoKey).repoId,
+      {
+        sourceContext: opts.sourceContext,
+        repoHostId: splitTaskPageGitHubRepoKey(key.repoKey).repoHostId
+      }
     )
   }
   if (isTaskPageGitHubMutationQueryKeyCurrent(opts.queryKey)) {
@@ -142,7 +149,7 @@ export function confirmTaskPageGitHubWorkItemMutation(
       updateSticky: true
     })
   }
-  const itemKey = taskPageGitHubItemKey(key.repoId, key.itemId)
+  const itemKey = taskPageGitHubItemKey(key.repoKey, key.itemId)
   markTaskPageGitHubFamiliesDirty(
     getTaskPageGitHubMutationQueryKey() ?? opts.queryKey,
     itemKey,
@@ -176,8 +183,11 @@ export function rollbackTaskPageGitHubWorkItemMutation(args: {
       listOp.family === 'assignees'
         ? { assignees: merged.assignees }
         : { reviewRequests: merged.reviewRequests },
-      args.key.repoId,
-      { sourceContext: args.sourceContext }
+      splitTaskPageGitHubRepoKey(args.key.repoKey).repoId,
+      {
+        sourceContext: args.sourceContext,
+        repoHostId: splitTaskPageGitHubRepoKey(args.key.repoKey).repoHostId
+      }
     )
   } else if (!pending.settleAccepted) {
     const recomposed = getRegistryMergedTaskPageGitHubWorkItem(
@@ -191,8 +201,11 @@ export function rollbackTaskPageGitHubWorkItemMutation(args: {
         ...('stateReason' in pending.previous ? { stateReason: recomposed.stateReason } : {}),
         autoMergeEnabled: recomposed.autoMergeEnabled
       },
-      args.key.repoId,
-      { sourceContext: args.sourceContext }
+      splitTaskPageGitHubRepoKey(args.key.repoKey).repoId,
+      {
+        sourceContext: args.sourceContext,
+        repoHostId: splitTaskPageGitHubRepoKey(args.key.repoKey).repoHostId
+      }
     )
   }
   const after = getRegistryMergedTaskPageGitHubWorkItem(item, args.key.sourceScope)

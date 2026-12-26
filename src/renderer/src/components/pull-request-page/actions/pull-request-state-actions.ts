@@ -90,6 +90,7 @@ export function usePullRequestStateActions({
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
       patchWorkItem(item.id, { state }, item.repoId, {
+        repoHostId: item.repoHostId,
         sourceContext,
         ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
       })
@@ -100,6 +101,7 @@ export function usePullRequestStateActions({
     [
       item.id,
       item.repoId,
+      item.repoHostId,
       item.url,
       onStateChange,
       patchProjectRowContent,

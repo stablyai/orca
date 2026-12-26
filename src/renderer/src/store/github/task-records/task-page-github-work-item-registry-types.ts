@@ -2,9 +2,11 @@ import type { GitHubAssignableUser } from '../../../../../shared/github/pull-req
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 
 export type TaskPageGitHubListFamily = 'assignees' | 'reviewRequests'
+/** `repoId` plus the owning host; build it with taskPageGitHubRepoKey. */
+export type TaskPageGitHubRepoKey = string & { readonly __taskPageGitHubRepoKey: true }
 export type TaskPageGitHubMutationKey = {
   sourceScope: string | null
-  repoId: string
+  repoKey: TaskPageGitHubRepoKey
   itemId: string
   opKey: string
 }

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
@@ -31,6 +32,7 @@ export function useTaskPageGitHubCacheReconciliation(
       itemKey: {
         id: string
         repoId: string
+        repoHostId: ExecutionHostId | undefined
       },
       patch: Partial<GitHubWorkItem>,
       shouldPatch?: (item: GitHubWorkItem) => boolean
@@ -46,6 +48,7 @@ export function useTaskPageGitHubCacheReconciliation(
       itemKey: {
         id: string
         repoId: string
+        repoHostId: ExecutionHostId | undefined
       },
       reviewRequests: GitHubAssignableUser[]
     ): void => {

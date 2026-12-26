@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { TaskPageGitHubRepoKey } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../../shared/github/repositories/repository-identity'
 import {
@@ -14,18 +16,23 @@ import {
   setLastConfirmedClientValue
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { markTaskPageGitHubFamiliesDirty } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import {
+  taskPageGitHubRepoKey,
+  taskPageGitHubItemKey
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 
-function markStateFamilyDirty(repoId: string, itemId: string): void {
+function markStateFamilyDirty(repoKey: TaskPageGitHubRepoKey, itemId: string): void {
   const queryKey = getTaskPageGitHubMutationQueryKey()
   if (queryKey !== null) {
-    markTaskPageGitHubFamiliesDirty(queryKey, taskPageGitHubItemKey(repoId, itemId), ['state'])
+    markTaskPageGitHubFamiliesDirty(queryKey, taskPageGitHubItemKey(repoKey, itemId), ['state'])
   }
 }
 
 /** Hold confirmed dialog state in the registry until search catches up; matching quiet adoption releases it so external reverts can win. */
 export function assertTaskPageGitHubDialogStateAuthority(args: {
   repoId: string
+  /** The host that returned the row; undefined for a row that names none. */
+  repoHostId: ExecutionHostId | undefined
   itemId: string
   state: GitHubWorkItem['state']
   sourceContext?: TaskSourceContext | null
@@ -33,28 +40,29 @@ export function assertTaskPageGitHubDialogStateAuthority(args: {
 }): { revert: () => boolean } {
   const sourceScope =
     args.sourceContext?.provider === 'github' ? getTaskSourceCacheScope(args.sourceContext) : null
+  const repoKey = taskPageGitHubRepoKey(args)
   const previous = getLastConfirmedClientValue(
     sourceScope,
-    args.repoId,
+    repoKey,
     args.itemId,
     'state',
     args.ownerRepo
   )
   setLastConfirmedClientValue(
     sourceScope,
-    args.repoId,
+    repoKey,
     args.itemId,
     'state',
     args.state,
     args.ownerRepo
   )
-  markStateFamilyDirty(args.repoId, args.itemId)
+  markStateFamilyDirty(repoKey, args.itemId)
   notifyTaskPageGitHubMutationRegistry()
   return {
     revert: () => {
       const current = getLastConfirmedClientValue(
         sourceScope,
-        args.repoId,
+        repoKey,
         args.itemId,
         'state',
         args.ownerRepo
@@ -64,24 +72,18 @@ export function assertTaskPageGitHubDialogStateAuthority(args: {
         return false
       }
       if (previous === undefined) {
-        deleteLastConfirmedClientValue(
-          sourceScope,
-          args.repoId,
-          args.itemId,
-          'state',
-          args.ownerRepo
-        )
+        deleteLastConfirmedClientValue(sourceScope, repoKey, args.itemId, 'state', args.ownerRepo)
       } else {
         setLastConfirmedClientValue(
           sourceScope,
-          args.repoId,
+          repoKey,
           args.itemId,
           'state',
           previous,
           args.ownerRepo
         )
       }
-      markStateFamilyDirty(args.repoId, args.itemId)
+      markStateFamilyDirty(repoKey, args.itemId)
       notifyTaskPageGitHubMutationRegistry()
       return true
     }

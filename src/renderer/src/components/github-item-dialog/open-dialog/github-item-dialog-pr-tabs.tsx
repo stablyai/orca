@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import React from 'react'
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { FileText, ListChecks, LoaderCircle, MessageSquare, RefreshCw } from 'lucide-react'
@@ -74,7 +75,7 @@ export function GitHubItemDialogPRTabs({
   onMutated: () => void
   onCommentAdded: (comment: PRComment) => void
   onReviewRequestsChange?: (
-    itemKey: { id: string; repoId: string },
+    itemKey: { id: string; repoId: string; repoHostId: ExecutionHostId | undefined },
     reviewRequests: GitHubAssignableUser[]
   ) => void
   tab: ItemDialogTab
@@ -186,7 +187,7 @@ export function GitHubItemDialogPRTabs({
                 patchCachedPRReviewRequests(detailsCacheKey, nextReviewRequests)
               }
               onReviewRequestsChange?.(
-                { id: workItem.id, repoId: workItem.repoId },
+                { id: workItem.id, repoId: workItem.repoId, repoHostId: workItem.repoHostId },
                 nextReviewRequests
               )
             }}

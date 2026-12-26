@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import React from 'react'
 import { FileText, ListChecks, MessageSquare, RefreshCw } from 'lucide-react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
@@ -93,7 +94,7 @@ export function PullRequestPageTabs({
   appendOptimisticComment: (comment: PRComment) => void
   handlePRFileViewedChange: (path: string, viewed: boolean) => Promise<boolean>
   onReviewRequestsChange?: (
-    itemKey: { id: string; repoId: string },
+    itemKey: { id: string; repoId: string; repoHostId: ExecutionHostId | undefined },
     reviewRequests: GitHubAssignableUser[]
   ) => void
   /** Sits between the tab list and the scrolling content, so it stays put on every tab. */
@@ -204,7 +205,7 @@ export function PullRequestPageTabs({
                 patchCachedPRReviewRequests(detailsCacheKey, nextReviewRequests)
               }
               onReviewRequestsChange?.(
-                { id: workItem.id, repoId: workItem.repoId },
+                { id: workItem.id, repoId: workItem.repoId, repoHostId: workItem.repoHostId },
                 nextReviewRequests
               )
             }}

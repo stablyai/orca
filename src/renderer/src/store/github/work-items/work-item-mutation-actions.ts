@@ -58,6 +58,9 @@ export const createWorkItemMutationActions = (
           if (item.id !== itemId || (repoId && item.repoId !== repoId)) {
             return false
           }
+          if (options?.repoHostId && item.repoHostId && item.repoHostId !== options.repoHostId) {
+            return false
+          }
           if (!repositoryKey) {
             return true
           }

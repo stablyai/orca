@@ -1,3 +1,4 @@
+import { taskPageGitHubRepoKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -124,18 +125,30 @@ describe('PRActionsPanel ownerRepo scoping', () => {
     expect(cached[0]?.state).toBe('open')
     expect(cached[1]?.state).toBe('closed')
     expect(
-      getLastConfirmedClientValue(null, REPO_ID, 'pr:42', 'state', {
-        owner: 'org',
-        repo: 'upstream',
-        host: 'github.com'
-      })
+      getLastConfirmedClientValue(
+        null,
+        taskPageGitHubRepoKey({ repoId: REPO_ID }),
+        'pr:42',
+        'state',
+        {
+          owner: 'org',
+          repo: 'upstream',
+          host: 'github.com'
+        }
+      )
     ).toBeUndefined()
     expect(
-      getLastConfirmedClientValue(null, REPO_ID, 'pr:42', 'state', {
-        owner: 'org',
-        repo: 'fork',
-        host: 'github.com'
-      })
+      getLastConfirmedClientValue(
+        null,
+        taskPageGitHubRepoKey({ repoId: REPO_ID }),
+        'pr:42',
+        'state',
+        {
+          owner: 'org',
+          repo: 'fork',
+          host: 'github.com'
+        }
+      )
     ).toBe('closed')
   })
 
@@ -153,18 +166,30 @@ describe('PRActionsPanel ownerRepo scoping', () => {
     expect(cached[0]?.state).toBe('open')
     expect(cached[1]?.state).toBe('merged')
     expect(
-      getLastConfirmedClientValue(null, REPO_ID, 'pr:42', 'state', {
-        owner: 'org',
-        repo: 'upstream',
-        host: 'github.com'
-      })
+      getLastConfirmedClientValue(
+        null,
+        taskPageGitHubRepoKey({ repoId: REPO_ID }),
+        'pr:42',
+        'state',
+        {
+          owner: 'org',
+          repo: 'upstream',
+          host: 'github.com'
+        }
+      )
     ).toBeUndefined()
     expect(
-      getLastConfirmedClientValue(null, REPO_ID, 'pr:42', 'state', {
-        owner: 'org',
-        repo: 'fork',
-        host: 'github.com'
-      })
+      getLastConfirmedClientValue(
+        null,
+        taskPageGitHubRepoKey({ repoId: REPO_ID }),
+        'pr:42',
+        'state',
+        {
+          owner: 'org',
+          repo: 'fork',
+          host: 'github.com'
+        }
+      )
     ).toBe('merged')
   })
 
@@ -178,11 +203,17 @@ describe('PRActionsPanel ownerRepo scoping', () => {
     const cached = useAppStore.getState().workItemsCache[CACHE_KEY]?.data ?? []
     expect(cached.map((row) => row.state)).toEqual(['open', 'open'])
     expect(
-      getLastConfirmedClientValue(null, REPO_ID, 'pr:42', 'state', {
-        owner: 'org',
-        repo: 'fork',
-        host: 'github.com'
-      })
+      getLastConfirmedClientValue(
+        null,
+        taskPageGitHubRepoKey({ repoId: REPO_ID }),
+        'pr:42',
+        'state',
+        {
+          owner: 'org',
+          repo: 'fork',
+          host: 'github.com'
+        }
+      )
     ).toBeUndefined()
   })
 

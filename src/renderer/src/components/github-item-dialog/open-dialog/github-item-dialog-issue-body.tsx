@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import React from 'react'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
@@ -60,7 +61,7 @@ export function GitHubItemDialogIssueBody({
   attachedWorkspaceLabel: string | null
   onCommentAdded: (comment: PRComment) => void
   onReviewRequestsChange?: (
-    itemKey: { id: string; repoId: string },
+    itemKey: { id: string; repoId: string; repoHostId: ExecutionHostId | undefined },
     reviewRequests: GitHubAssignableUser[]
   ) => void
   canUseDetailsRepoContext: boolean
@@ -138,7 +139,7 @@ export function GitHubItemDialogIssueBody({
                 patchCachedPRReviewRequests(detailsCacheKey, nextReviewRequests)
               }
               onReviewRequestsChange?.(
-                { id: workItem.id, repoId: workItem.repoId },
+                { id: workItem.id, repoId: workItem.repoId, repoHostId: workItem.repoHostId },
                 nextReviewRequests
               )
             }}

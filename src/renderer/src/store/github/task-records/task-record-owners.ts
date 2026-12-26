@@ -1,3 +1,4 @@
+import { taskPageGitHubRepoKey } from './task-page-github-work-item-mutation-keys'
 import { deleteConfirmedListSnapshot } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { deleteLastConfirmedClientValue } from '@/store/github/task-records/task-page-github-confirmed-client-values'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -225,9 +226,16 @@ export abstract class TaskRecordOwners {
     }
     // The record supersedes the older confirmed-value holds for these families.
     const { repoId, id } = record.address
+    // Task rows name their host; a row that names none keeps the bare repo key.
+    const repoKeys = [
+      taskPageGitHubRepoKey({ repoId }),
+      taskPageGitHubRepoKey({ repoId, repoHostId: hostId })
+    ]
     for (const scope of scopes) {
-      deleteLastConfirmedClientValue(scope, repoId, id, 'state')
-      deleteConfirmedListSnapshot(scope, repoId, id, 'assignees')
+      for (const repoKey of repoKeys) {
+        deleteLastConfirmedClientValue(scope, repoKey, id, 'state')
+        deleteConfirmedListSnapshot(scope, repoKey, id, 'assignees')
+      }
     }
     this.notify()
   }
