@@ -276,7 +276,7 @@
         "src/shared/agent-launch/picker/agent-launch-picker-search-share.ts",
         "src/shared/bots/settings/bot-agent-choices.ts",
         "src/shared/source-control/ai/source-control-launch-agent-selection.ts",
-        "src/main/runtime/rpc/methods/bots-agent-choices.ts",
+        "src/main/runtime/rpc/methods/bots/roster/agent-choices.ts",
         "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-start-validation.ts",
         "src/renderer/src/lib/agent-catalog/agent-catalog-entries.ts",
         "src/renderer/src/lib/skills/orchestration-skill-coverage.ts",
@@ -501,7 +501,7 @@
     },
     {
       "files": [
-        "src/main/runtime/rpc/methods/bots-agent-choices.ts",
+        "src/main/runtime/rpc/methods/bots/roster/agent-choices.ts",
         "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-start-validation.ts"
       ],
       "rules": {
