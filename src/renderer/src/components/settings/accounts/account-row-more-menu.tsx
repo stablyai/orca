@@ -89,7 +89,7 @@ export function AccountRowMoreMenu({
         if (nextOpen) {
           openingRenameRef.current = false
         }
-        setOpen(nextOpen)
+        setOpen(nextOpen && !allDisabled)
       }}
     >
       <Tooltip>
@@ -99,7 +99,9 @@ export function AccountRowMoreMenu({
               type="button"
               variant="ghost-muted-inset"
               size="icon-toolbar"
-              disabled={allDisabled}
+              // Not `disabled`: focus returns here when an item closes the menu and makes the row busy.
+              aria-disabled={allDisabled || undefined}
+              className="aria-disabled:cursor-default"
               aria-label={t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
                 label: accountLabel
               })}
