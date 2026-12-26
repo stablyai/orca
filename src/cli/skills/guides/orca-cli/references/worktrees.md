@@ -32,6 +32,8 @@ ORCA worktree set --worktree <selector> --parent-worktree <selector> --json
 ORCA worktree set --worktree <selector> --no-parent --json
 ```
 
+On a bot-owned workspace, `worktree set --no-parent` also clears bot ownership and moves the workspace back under its project (equivalent to **Move to Project** in the app).
+
 Orca looks for the parent on the server where the child is; only `active` and `current` always mean this computer. When the two are on different servers, say where the parent is:
 
 ```text

@@ -61,7 +61,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  --terminal <handle>       Runtime-issued terminal handle returned by `orca terminal list --json`',
   '  --parent-worktree <selector> Parent worktree selector such as identity:<identity>, id:<repo-id>::<path>, folder:<id>, name:<displayName>, branch:<branch>, issue:<number>, path:<path>, or active/current',
   "  --parent-environment <environment> Environment holding --parent-worktree: local or a saved id/name (default: the worktree's own)",
-  '  --no-parent               Force no parent lineage for unrelated worktree creation/update',
+  '  --no-parent               Force no parent lineage; on worktree set, also clears bot ownership (Move to Project)',
   '',
   'Terminal Send Options:',
   '  --text <text>             Text to send to the terminal',
