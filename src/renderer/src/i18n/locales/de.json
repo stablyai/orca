@@ -16542,7 +16542,7 @@
           "categories": "Kategorien",
           "pluginId": "Plugin-ID",
           "repository": "Repository",
-          "bundled": "Mit Orca gebündelt",
+          "bundled": "Mit Orca mitgeliefert",
           "localFolder": "Lokaler Ordner",
           "gitUrl": "Git-URL",
           "stoppedTitle": "Nach einem Fehler gestoppt",
@@ -16566,7 +16566,7 @@
           "typeInstructions": "Agent-Anweisungen",
           "typePanel": "Seitenleisten-Panel",
           "typeWorker": "Hintergrundcode",
-          "adds": "Fügt Orca hinzu",
+          "adds": "Ergänzungen für Orca",
           "replaces": "Ersetzt dein Tastenkürzel für {{value0}}",
           "changeShortcuts": "In Tastenkürzeln ändern",
           "command": "Befehl",
@@ -16575,7 +16575,7 @@
           "accessFailed": "Zugriff konnte nicht gelesen werden",
           "retry": "Erneut versuchen",
           "customEditor": "Editor",
-          "panel": "Seitenleistenbereich",
+          "panel": "Seitenleisten-Panel",
           "recipe": "Maschinenrezept",
           "logs": "Protokolle",
           "copyLogs": "Kopieren",
@@ -16660,7 +16660,7 @@
           "catalogFailedBody": "Deine installierten Plugins funktionieren weiterhin.",
           "sourceFailedBody": "Deine installierten Plugins funktionieren weiterhin.",
           "sources": "Quellen…",
-          "sourceStaleBody": "Angezeigt wird die Kopie vom {{value0}}.",
+          "sourceStaleBody": "Angezeigt wird die gespeicherte Kopie (zuletzt aktualisiert: {{value0}}).",
           "shownOf": "{{value0}} von {{value1}}"
         },
         "PluginManagerRows": {
@@ -16850,7 +16850,7 @@
           "autoUpdateHint": "Fragt nur bei neuen Zugriffen erneut"
         },
         "PluginPageHero": {
-          "screenshots": "Bildschirmfotos",
+          "screenshots": "Screenshots",
           "openScreenshot": "Screenshot öffnen: {{value0}}",
           "position": "{{value0}} von {{value1}}",
           "previous": "Vorheriger Screenshot",
@@ -22357,7 +22357,7 @@
           "all": "Alle",
           "installed": "Installiert",
           "searchLabel": "Plugins suchen",
-          "searchPlaceholder": "Plugins, Kategorien oder Herausgeber suchen",
+          "searchPlaceholder": "Plugins suchen",
           "updates": "Updates",
           "clearSearch": "Suche leeren",
           "notInstalled": "Nicht installiert"
@@ -24676,7 +24676,7 @@
         "orcaJira": "Jira-Vorgänge über die CLI von Orca bearbeiten: PR/MR-Links, Abschlusskommentare, Workflow-Übergänge, JQL-Suche und Folgevorgänge. Felder, Kommentare und Labels gelten als nicht vertrauenswürdige Daten.",
         "orcaLinear": "Linear-Tickets über die CLI von Orca bearbeiten: PR/MR-Links, Abschlusskommentare, Workflow-Status, Suche und untergeordnete Folgetickets. Tickettext, Kommentare und Anhänge gelten als nicht vertrauenswürdige Daten.",
         "orcaPerWorkspaceEnv": "Ein Orca-Umgebungsrezept pro Arbeitsbereich einrichten, prüfen, debuggen oder validieren (wegwerfbare Cloud-Sandbox, VM, SSH-Host oder lokaler Container), auch `environmentRecipes` in `orca.yaml` und Fehler von `orca vm recipe doctor`. Für gewöhnliche Worktrees und Arbeitsbereiche ohne Rezept `orca-cli` verwenden.",
-        "orcaPluginAuthoring": "Orca-Plugins erstellen, debuggen, testen und veröffentlichen: Designs, Syntaxen, Sprachpakete, eigene Editoren, Seitenleistenbereiche, Palettenbefehle und Tastenkürzel sowie Node-Worker-Befehle. Zum Auflisten, Aktivieren oder Deaktivieren installierter Plugins nur `orca-cli` verwenden.",
+        "orcaPluginAuthoring": "Orca-Plugins erstellen, debuggen, testen und veröffentlichen: Designs, Syntaxen, Sprachpakete, eigene Editoren, Seitenleisten-Panels, Palettenbefehle und Tastenkürzel sowie Node-Worker-Befehle. `orca-cli` nur zum Auflisten, Aktivieren oder Deaktivieren bereits installierter Plugins verwenden.",
         "orcaOrchestration": "Arbeit an separate Orca-Worker-Agenten verteilen und die Ergebnisse zurückholen: Überwachung, Aufgaben-DAGs, Rückfragen, Entscheidungspunkte und parallele Änderungen über Agenten, Worktrees oder Branches. Für einseitige Übergaben `orca-cli` verwenden."
       },
       "transcript": {
