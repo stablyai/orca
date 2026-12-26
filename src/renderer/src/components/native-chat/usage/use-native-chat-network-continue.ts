@@ -18,6 +18,11 @@ import {
   type StructuredAgentSessionPendingSend
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
+import {
+  readNativeChatComposerDraft,
+  subscribeToNativeChatComposerDraft
+} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { useAgentApiReachable } from './use-agent-api-reachable'
 
 /** Automatic continues per chat in one app run; a connection that keeps failing stops asking. */
@@ -124,6 +129,20 @@ export function useNativeChatNetworkContinue(input: {
     (autoContinuesByChat.get(sessionId) ?? 0) < MAX_AUTO_CONTINUES_PER_CHAT &&
     isNativeChatNetworkCutAutoContinuable(cut, openedAt)
   const reachable = useAgentApiReachable(agent, autoAllowed)
+  // Typing since the error means the person is writing their own next message.
+  useEffect(() => {
+    if (!autoAllowed || turnItemId === null) {
+      return
+    }
+    const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
+    const typedBefore = readNativeChatComposerDraft(scopeKey).text
+    return subscribeToNativeChatComposerDraft(scopeKey, () => {
+      if (readNativeChatComposerDraft(scopeKey).text !== typedBefore) {
+        autoTriedTurns.add(turnItemId)
+        setCancelledTurn(turnItemId)
+      }
+    })
+  }, [autoAllowed, turnItemId, sessionId])
   useEffect(() => {
     if (!autoAllowed || !reachable || turnItemId === null || cut === null) {
       return
