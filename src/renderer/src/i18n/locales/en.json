@@ -30768,6 +30768,7 @@
       "errorInvalidEndpoint": "Endpoint prefix must be valid and {{max}} characters or fewer.",
       "errorInvalidRate": "Rates must be non-negative USD numbers per 1 million tokens (enter 0 for an explicitly free model).",
       "errorMaxEntries": "You can configure at most {{max}} custom pricing overrides. Remove one before adding another.",
+      "errorChanged": "Pricing changed in another window. Review the latest rates before saving.",
       "errorSaveFailed": "Failed to save pricing changes. Please try again.",
       "dialogTitle": "Custom model pricing",
       "dialogDescription": "Set estimated USD rates per 1 million tokens for unrecognized models or custom endpoints. Configured rates recalculate Stats & Usage summaries, including already-recorded usage.",

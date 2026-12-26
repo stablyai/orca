@@ -4,6 +4,7 @@ import {
   MAX_CUSTOM_MODEL_RATE_PER_MILLION_USD,
   customModelPricingEntryKey,
   normalizePricingEndpoint,
+  isUnidentifiedPricingModel,
   type CustomModelPricingEntry,
   type CustomModelPricingProvider,
   type UsageAnalyticsProvider
@@ -90,7 +91,7 @@ export function validateModelPricingForm(
   t: Translate
 ): ValidatedModelPricingResult {
   const modelId = form.modelId.trim()
-  if (!modelId) {
+  if (!modelId || isUnidentifiedPricingModel(modelId)) {
     return {
       ok: false,
       focusModelInput: true,

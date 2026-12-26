@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   customModelPricingEntryKey,
   isExplicitZeroPricing,
+  isUnidentifiedPricingModel,
   matchCustomModelPricing,
   normalizeCustomModelPricingEntries,
   removeCustomModelPricingEntry,
@@ -23,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../ui/dialog'
+import { persistCustomModelPricing } from './persist-custom-model-pricing'
 import { ModelPricingEntryForm } from './ModelPricingEntryForm'
 import {
   EMPTY_MODEL_PRICING_FORM,
@@ -41,27 +43,6 @@ type ModelPricingDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialDraft?: ModelPricingDraftRequest | null
-}
-
-async function persistCustomModelPricing(
-  nextEntries: CustomModelPricingEntry[],
-  persist: typeof appStoreActions.updateSettingsOrThrow,
-  callbacks: {
-    onStart: () => void
-    onSuccess: () => void
-    onError: () => void
-    onFinish: () => void
-  }
-): Promise<void> {
-  callbacks.onStart()
-  try {
-    await persist({ customModelPricing: nextEntries })
-    callbacks.onSuccess()
-  } catch {
-    callbacks.onError()
-  } finally {
-    callbacks.onFinish()
-  }
 }
 
 export function ModelPricingDialog({
@@ -128,15 +109,19 @@ export function ModelPricingDialog({
     const items: { key: string; modelId: string; provider: UsageAnalyticsProvider }[] = []
     const collect = (
       provider: UsageAnalyticsProvider,
-      rows: readonly { key: string; estimatedCostUsd?: number | null }[]
+      rows: readonly {
+        key: string
+        estimatedCostUsd?: number | null
+        hasUnpricedModels?: boolean
+      }[]
     ): void => {
       for (const row of rows) {
-        if (!row.key || row.key === 'unknown') {
+        if (!row.key || isUnidentifiedPricingModel(row.key)) {
           continue
         }
         const alreadyCustom = matchCustomModelPricing(entries, provider, row.key) !== null
         const hasBuiltin = row.estimatedCostUsd !== null && row.estimatedCostUsd !== undefined
-        if (alreadyCustom || hasBuiltin) {
+        if (alreadyCustom || (hasBuiltin && !(provider === 'opencode' && row.hasUnpricedModels))) {
           continue
         }
         const dedupeKey = `${provider}:${row.key.toLowerCase()}`
@@ -160,6 +145,34 @@ export function ModelPricingDialog({
     setError(null)
   }
 
+  const persist = async (
+    nextEntries: CustomModelPricingEntry[],
+    onSuccess: () => void
+  ): Promise<void> => {
+    await persistCustomModelPricing(entries, nextEntries, updateSettingsOrThrow, {
+      onConflict: () =>
+        setError(
+          t(
+            'stats.modelPricing.errorChanged',
+            'Pricing changed in another window. Review the latest rates before saving.'
+          )
+        ),
+      onStart: () => {
+        setSaving(true)
+        setError(null)
+      },
+      onSuccess,
+      onError: () =>
+        setError(
+          t(
+            'stats.modelPricing.errorSaveFailed',
+            'Failed to save pricing changes. Please try again.'
+          )
+        ),
+      onFinish: () => setSaving(false)
+    })
+  }
+
   const handleSave = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
     const validation = validateModelPricingForm(form, entries, editingKey, t)
@@ -172,50 +185,22 @@ export function ModelPricingDialog({
     }
 
     const nextEntries = upsertCustomModelPricingEntry(entries, validation.entry, editingKey)
-    await persistCustomModelPricing(nextEntries, updateSettingsOrThrow, {
-      onStart: () => {
-        setSaving(true)
-        setError(null)
-      },
-      onSuccess: () => resetForm(),
-      onError: () =>
-        setError(
-          t(
-            'stats.modelPricing.errorSaveFailed',
-            'Failed to save pricing changes. Please try again.'
-          )
-        ),
-      onFinish: () => setSaving(false)
-    })
+    await persist(nextEntries, resetForm)
   }
 
   const handleRemove = async (entry: CustomModelPricingEntry): Promise<void> => {
     const key = customModelPricingEntryKey(entry)
     const nextEntries = removeCustomModelPricingEntry(entries, key)
-    await persistCustomModelPricing(nextEntries, updateSettingsOrThrow, {
-      onStart: () => {
-        setSaving(true)
-        setError(null)
-      },
-      onSuccess: () => {
-        if (editingKey === key) {
-          resetForm()
-        }
-      },
-      onError: () =>
-        setError(
-          t(
-            'stats.modelPricing.errorSaveFailed',
-            'Failed to save pricing changes. Please try again.'
-          )
-        ),
-      onFinish: () => setSaving(false)
+    await persist(nextEntries, () => {
+      if (editingKey === key) {
+        resetForm()
+      }
     })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl" scrollable>
+      <DialogContent className="sm:max-w-2xl" scrollable busy={saving}>
         <DialogHeader>
           <DialogTitle>{t('stats.modelPricing.dialogTitle', 'Custom model pricing')}</DialogTitle>
           <DialogDescription>
@@ -236,6 +221,7 @@ export function ModelPricingDialog({
                 {observedUnpriced.map((item) => (
                   <Button
                     key={item.key}
+                    disabled={saving}
                     type="button"
                     variant="outline"
                     size="xs"
@@ -390,7 +376,12 @@ export function ModelPricingDialog({
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={saving}
+            onClick={() => onOpenChange(false)}
+          >
             {t('stats.modelPricing.close', 'Close')}
           </Button>
         </DialogFooter>

@@ -28,6 +28,7 @@ function createDeferred<T = void>(): Deferred<T> {
 type FakeProxySession = Session & {
   appliedConfigs: { mode?: string; proxyRules?: string; proxyBypassRules?: string }[]
   pendingSetProxy: Deferred[]
+  whenProxyPending: () => Promise<void>
   hasBeforeRequestListener: () => boolean
   probeRequest: () => { settled: boolean; response: Electron.CallbackResponse | null }
 }
@@ -36,10 +37,12 @@ function createFakeProxySession(): FakeProxySession {
   let beforeRequestListener: BeforeRequestListener | null = null
   const appliedConfigs: { mode?: string; proxyRules?: string; proxyBypassRules?: string }[] = []
   const pendingSetProxy: Deferred[] = []
+  let proxyStarted = createDeferred()
 
   const fakeSession = {
     appliedConfigs,
     pendingSetProxy,
+    whenProxyPending: () => (pendingSetProxy.length ? Promise.resolve() : proxyStarted.promise),
     hasBeforeRequestListener: () => beforeRequestListener !== null,
     probeRequest: () => {
       const result: { settled: boolean; response: Electron.CallbackResponse | null } = {
@@ -71,6 +74,8 @@ function createFakeProxySession(): FakeProxySession {
       appliedConfigs.push(config)
       const deferred = createDeferred()
       pendingSetProxy.push(deferred)
+      proxyStarted.resolve()
+      proxyStarted = createDeferred()
       return deferred.promise
     }),
     closeAllConnections: vi.fn(async () => {}),
@@ -235,6 +240,22 @@ describe('settings:set proxy transition barrier', () => {
     vi.restoreAllMocks()
   })
 
+  async function expectProxyRequestsPending(...writes: Promise<unknown>[]): Promise<void> {
+    // The handler is loaded lazily. Observe the actual requests, including any already queued,
+    // and surface a rejected or prematurely completed settings write without polling.
+    await Promise.race([
+      ...writes,
+      Promise.all(
+        [defaultSession, browserSession, updaterSession].map((session) =>
+          session.whenProxyPending()
+        )
+      )
+    ])
+    expect(defaultSession.pendingSetProxy).toHaveLength(1)
+    expect(browserSession.pendingSetProxy).toHaveLength(1)
+    expect(updaterSession.pendingSetProxy).toHaveLength(1)
+  }
+
   async function setupRuntime(storeHarness: FakeStoreHarness, { activeUpdater = true } = {}) {
     const { setDefaultProxySessionResolver } =
       await import('../../network/electron-default-proxy-session')
@@ -297,11 +318,7 @@ describe('settings:set proxy transition barrier', () => {
     vi.doUnmock('./settings-set-handler')
 
     const retryPromise = invokeSettingsSet({ httpProxyUrl: proxyUrl })
-    await vi.waitFor(() => {
-      expect(defaultSession.pendingSetProxy).toHaveLength(1)
-      expect(browserSession.pendingSetProxy).toHaveLength(1)
-      expect(updaterSession.pendingSetProxy).toHaveLength(1)
-    })
+    await expectProxyRequestsPending(retryPromise)
 
     const defaultProbe = defaultSession.probeRequest()
     const browserProbe = browserSession.probeRequest()
@@ -331,11 +348,7 @@ describe('settings:set proxy transition barrier', () => {
 
     const first = invokeSettingsSet({ httpProxyUrl: 'http://proxy-1.example:8080' })
     const second = invokeSettingsSet({ httpProxyUrl: 'http://proxy-2.example:8080' })
-    await vi.waitFor(() => {
-      expect(defaultSession.pendingSetProxy).toHaveLength(1)
-      expect(browserSession.pendingSetProxy).toHaveLength(1)
-      expect(updaterSession.pendingSetProxy).toHaveLength(1)
-    })
+    await expectProxyRequestsPending(first, second)
 
     const defaultProbe = defaultSession.probeRequest()
     const browserProbe = browserSession.probeRequest()
@@ -349,11 +362,7 @@ describe('settings:set proxy transition barrier', () => {
     browserSession.pendingSetProxy.shift()!.resolve()
     updaterSession.pendingSetProxy.shift()!.resolve()
     await first
-    await vi.waitFor(() => {
-      expect(defaultSession.pendingSetProxy).toHaveLength(1)
-      expect(browserSession.pendingSetProxy).toHaveLength(1)
-      expect(updaterSession.pendingSetProxy).toHaveLength(1)
-    })
+    await expectProxyRequestsPending(second)
 
     expect(defaultProbe.settled).toBe(false)
     expect(browserProbe.settled).toBe(false)

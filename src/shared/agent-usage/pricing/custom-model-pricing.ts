@@ -43,6 +43,10 @@ export type ResolvedModelPricing = {
 const VALID_PROVIDERS: ReadonlySet<string> = new Set(CUSTOM_MODEL_PRICING_PROVIDERS)
 const UNIDENTIFIED_MODEL_KEYS: ReadonlySet<string> = new Set(['unknown', 'unknown model'])
 
+export function isUnidentifiedPricingModel(modelId: string): boolean {
+  return UNIDENTIFIED_MODEL_KEYS.has(modelId.trim().toLowerCase())
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -102,7 +106,7 @@ export function normalizeCustomModelPricingEntry(value: unknown): CustomModelPri
     return null
   }
   const modelId = normalizeIdentifier(value.modelId)
-  if (!modelId) {
+  if (!modelId || isUnidentifiedPricingModel(modelId)) {
     return null
   }
   const provider: CustomModelPricingProvider = isCustomModelPricingProvider(value.provider)
@@ -119,6 +123,13 @@ export function normalizeCustomModelPricingEntry(value: unknown): CustomModelPri
     return null
   }
   const endpoint = normalizePricingEndpoint(value.endpoint)
+  if (
+    value.endpoint != null &&
+    !endpoint &&
+    (typeof value.endpoint !== 'string' || value.endpoint.trim())
+  ) {
+    return null
+  }
   return {
     modelId,
     provider,
@@ -227,7 +238,7 @@ export function matchCustomModelPricing(
     return null
   }
   const trimmed = modelId.trim()
-  if (!trimmed || UNIDENTIFIED_MODEL_KEYS.has(trimmed.toLowerCase())) {
+  if (!trimmed || isUnidentifiedPricingModel(trimmed)) {
     return null
   }
   let best: CustomModelPricingEntry | null = null

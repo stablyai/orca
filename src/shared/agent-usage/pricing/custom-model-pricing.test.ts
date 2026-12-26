@@ -41,6 +41,15 @@ function makeClaudeSummary(overrides: Partial<ClaudeUsageSummary> = {}): ClaudeU
 }
 
 describe('custom model pricing', () => {
+  it('never widens an invalid endpoint to a global price', () => {
+    const entry = { modelId: 'm', provider: 'all', inputPerMillionUsd: 1, outputPerMillionUsd: 2 }
+    expect(normalizeCustomModelPricingEntries([{ ...entry, endpoint: 'a'.repeat(257) }])).toEqual(
+      []
+    )
+    expect(normalizeCustomModelPricingEntries([{ ...entry, endpoint: '/' }])).toEqual([])
+    expect(normalizeCustomModelPricingEntries([{ ...entry, endpoint: '' }])).toEqual([entry])
+  })
+
   it('prices custom models used through Claude Code and updates partial-estimate state', () => {
     const astraRow: ClaudeUsageBreakdownRow = {
       key: 'gpt-6-astra',
