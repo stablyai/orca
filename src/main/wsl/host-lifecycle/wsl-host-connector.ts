@@ -95,6 +95,8 @@ export function createWslHostConnector(options: {
         : null,
     recordedLocalPort: async (environmentId) =>
       (await findWslHostDeployment(options.userDataPath, environmentId))?.localPort ?? null,
+    recordedDistroId: async (environmentId) =>
+      (await findWslHostDeployment(options.userDataPath, environmentId))?.distroId ?? null,
     onChange: options.onChange,
     deployAndLaunch: async (distro, deployOptions) =>
       (await options.isKnownDistro(distro))
