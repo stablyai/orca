@@ -19,6 +19,19 @@ export const getSidebarSectionsEntry = createLocalizedCatalog((): SettingsSearch
   ])
 }))
 
+export const getLeftSidebarAutoHideEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.leftSidebarAutoHide.title', 'Auto-hide sidebar'),
+  description: translate(
+    'settings.leftSidebarAutoHide.description',
+    'When the sidebar is collapsed, move the pointer to the left window edge to show it. An open sidebar stays pinned until you collapse it.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+    ['auto.components.settings.appearance.search.648eeada79', 'hide'],
+    ['auto.components.settings.appearance.search.ac79fe4a04', 'show']
+  ])
+}))
+
 export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
     'auto.components.settings.appearance.search.leftSidebarAppearance.0a5d3677f0',
@@ -158,5 +171,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getLeftSidebarAutoHideEntry()
 ])

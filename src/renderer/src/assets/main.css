@@ -2932,6 +2932,23 @@ html.native-shell body > .status-bar-change-notice-card {
   -webkit-app-region: no-drag;
 }
 
+/* Drag hit-testing ignores z-index, so a lower split's tab strip would take clicks on the list floating over it. */
+[data-workspace-list-auto-hide='peeking']
+  ~ [data-shell-card-slot]
+  [data-terminal-focus-release-surface='true'] {
+  -webkit-app-region: no-drag;
+}
+
+/* Past the docked rail, the list's resize seam and its shadow. */
+[data-workspace-list-auto-hide='hidden'] > [data-floating-workspace-list] {
+  translate: calc(-100% - 64px);
+}
+
+/* One edge hover brings an auto-hidden rail out together with the list. */
+[data-workspace-list-auto-hide='peeking'] [data-app-rail-auto-hide='hidden'] > nav {
+  translate: none;
+}
+
 /* Hidden workspaces stay laid out at opacity 0; Chromium skips only visibility:hidden app-regions, so their strips would steal visible tab clicks. */
 [inert] [data-terminal-focus-release-surface='true'] {
   visibility: hidden;

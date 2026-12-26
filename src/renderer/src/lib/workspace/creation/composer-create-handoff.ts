@@ -10,6 +10,7 @@ import {
   continueBackgroundWorktreeCreation,
   runBackgroundWorktreeCreation
 } from '@/lib/workspace/creation/worktree-creation-flow'
+import { openWorkspaceListUnlessAutoHidden } from '@/components/app-rail/app-rail-layout'
 
 // Why: composer preflight (PR fetch, hook checks, settings writes) can stall on
 // the network; past this delay the sidebar row owns the submit so the modal closes.
@@ -120,7 +121,7 @@ export function scheduleComposerCreateHandoff({
         store.updatePendingWorktreeCreation(existingCreationId, { loaderVisible: true })
         store.setActivePendingWorktreeCreation(existingCreationId)
         store.setActiveView('terminal')
-        store.setSidebarOpen(true)
+        openWorkspaceListUnlessAutoHidden(store)
         return
       }
       continueBackgroundWorktreeCreation(stagedCreationId, request)

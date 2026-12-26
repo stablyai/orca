@@ -21,6 +21,7 @@ import {
   getWorktreeCreationIndeterminate
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
+import { openWorkspaceListUnlessAutoHidden } from '@/components/app-rail/app-rail-layout'
 
 type ContinueBackgroundWorktreeCreationOptions = {
   revealCreationSurface?: boolean
@@ -129,7 +130,7 @@ function revealPendingCreation(
   if (loaderVisible) {
     store.setActiveView('terminal')
   }
-  store.setSidebarOpen(true)
+  openWorkspaceListUnlessAutoHidden(store)
 }
 
 /** Start creation without blocking the composer; the pending panel owns preparation and errors. */
@@ -143,7 +144,7 @@ export function runBackgroundWorktreeCreation(request: WorktreeCreationRequest):
     store.updatePendingWorktreeCreation(existingCreationId, { loaderVisible: true })
     store.setActivePendingWorktreeCreation(existingCreationId)
     store.setActiveView('terminal')
-    store.setSidebarOpen(true)
+    openWorkspaceListUnlessAutoHidden(store)
     return existingCreationId
   }
   // Plain-HTTP LAN clients lack randomUUID; createBrowserUuid uses getRandomValues fallback.
@@ -187,7 +188,7 @@ export function continueBackgroundWorktreeCreation(
   if (options.revealCreationSurface !== false) {
     store.setActivePendingWorktreeCreation(creationId)
     store.setActiveView('terminal')
-    store.setSidebarOpen(true)
+    openWorkspaceListUnlessAutoHidden(store)
   }
   startWorktreeCreation(creationId, request)
   return true
@@ -226,7 +227,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
   })
   store.setActivePendingWorktreeCreation(creationId)
   store.setActiveView('terminal')
-  store.setSidebarOpen(true)
+  openWorkspaceListUnlessAutoHidden(store)
   startWorktreeCreation(creationId, entry.request)
 }
 

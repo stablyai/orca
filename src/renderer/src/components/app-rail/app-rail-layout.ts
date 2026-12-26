@@ -12,7 +12,10 @@ export const WORKSPACE_LIST_REGION_ID = 'workspace-list-region'
 
 // Every field is required so a reader that lists its store keys cannot leave one out.
 type AppRailOnState = {
-  settings: Pick<GlobalSettings, 'experimentalAppRail' | 'appRailAutoHide'> | null
+  settings: Pick<
+    GlobalSettings,
+    'experimentalAppRail' | 'appRailAutoHide' | 'leftSidebarAutoHide'
+  > | null
   appRailIntroStage: AppRailIntroStage | null
 }
 type AppRailLayoutState = AppRailOnState & Pick<UISlice, 'appRailPreview'>
@@ -70,6 +73,48 @@ export function selectWorkspaceListOpen(
   state: AppRailPageState & Pick<UISlice, 'sidebarOpen'>
 ): boolean {
   return state.sidebarOpen && !selectRailPageHidesWorkspaceList(state)
+}
+
+type WorkspaceListState = AppRailPageState & Pick<UISlice, 'sidebarOpen'>
+
+/**
+ * The collapsed list auto-hides: it stays mounted off the left edge and floats over the content, taking no width.
+ * Independent of the view, so a rail that came out with the list stays under the pointer when its click opens a page.
+ */
+export function selectWorkspaceListAutoHidden(
+  state: Pick<WorkspaceListState, 'settings' | 'sidebarOpen'>
+): boolean {
+  return state.settings?.leftSidebarAutoHide === true && !state.sidebarOpen && isMainWindow()
+}
+
+/** The list's rows are mounted: docked open, or auto-hidden and one hover away. */
+export function selectWorkspaceListMounted(
+  state: Pick<WorkspaceListState, 'settings' | 'sidebarOpen'>
+): boolean {
+  return state.sidebarOpen || selectWorkspaceListAutoHidden(state)
+}
+
+/** The list works at its full width, docked or floating. Constant across a peek, so peeking cancels nothing in it. */
+export function selectWorkspaceListLive(state: WorkspaceListState): boolean {
+  return selectWorkspaceListMounted(state) && !selectRailPageHidesWorkspaceList(state)
+}
+
+/** Where the list starts: right of the docked rail, or of the floating rail (6px inset, 48px wide, 6px gap). */
+export function selectWorkspaceListLeft(
+  state: WorkspaceListState & Pick<UISlice, 'appRailPreview'>
+): number {
+  return selectWorkspaceListAutoHidden(state) && selectAppRailAutoHide(state)
+    ? 60
+    : selectAppRailWidth(state)
+}
+
+/** For flows that open the list on the side (creating a workspace): docking it would end auto-hide and refit terminals. */
+export function openWorkspaceListUnlessAutoHidden(
+  state: Pick<WorkspaceListState, 'settings' | 'sidebarOpen'> & Pick<UISlice, 'setSidebarOpen'>
+): void {
+  if (!selectWorkspaceListAutoHidden(state)) {
+    state.setSidebarOpen(true)
+  }
 }
 
 /** Width the rail and the workspace list take from the window together. */

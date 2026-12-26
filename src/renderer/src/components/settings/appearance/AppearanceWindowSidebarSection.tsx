@@ -11,6 +11,7 @@ import { getLayoutEntries } from './appearance-search'
 import { getSidebarEntries } from './appearance-sidebar-search'
 
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
+import { LeftSidebarAutoHideSetting } from './LeftSidebarAutoHideSetting'
 import { AppearanceFileExplorerSettings } from './AppearanceFileExplorerSettings'
 import { AppearanceSidebarAdvancedSettings } from './AppearanceSidebarAdvancedSettings'
 import { AppearanceStatusBarSetting } from './AppearanceStatusBarSetting'
@@ -92,6 +93,12 @@ export function AppearanceWindowSidebarSection({
           <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
         </SearchableSetting>
       ) : null}
+
+      <LeftSidebarAutoHideSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        forceVisible={forceVisiblePrimary}
+      />
 
       <SidebarSectionsSetting
         settings={settings}

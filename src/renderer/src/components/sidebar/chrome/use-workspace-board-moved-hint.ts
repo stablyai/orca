@@ -2,7 +2,7 @@ import React from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 
 export const WORKSPACE_BOARD_MOVED_HINT_STORAGE_KEY = 'orca.workspaceBoardMovedHintSeen.v1'
 export const WORKSPACE_BOARD_MOVED_HINT_DURATION_MS = 12000
@@ -34,7 +34,7 @@ function writeHintSeen(): void {
 
 export type WorkspaceBoardMovedHint = {
   showing: boolean
-  /** False while a rail page (e.g. Tasks) hides the workspace list and its board button. */
+  /** False while the workspace list and its board button auto-hide or a rail page (e.g. Tasks) hides them. */
   listVisible: boolean
   /** Showing or still fading out: the board's own hover label must stay unmounted. */
   labelSuppressed: boolean
@@ -44,7 +44,7 @@ export type WorkspaceBoardMovedHint = {
 /**
  * Drives the one-time "board moved" hint. The toolbar only mounts while the sidebar is open: closing the
  * sidebar unmounts it, which marks the hint seen. With the app rail, a rail page (Tasks, ...) keeps the
- * toolbar mounted but hides the list, so the hint also waits for (and yields to) a visible list.
+ * toolbar mounted but hides the list, so the hint also waits for (and yields to) a visible list. Auto-hide does too.
  */
 export function useWorkspaceBoardMovedHint(): WorkspaceBoardMovedHint {
   const [phase, setPhase] = React.useState<MovedHintPhase>('pending')
@@ -52,7 +52,7 @@ export function useWorkspaceBoardMovedHint(): WorkspaceBoardMovedHint {
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   const boardUsedBeforeLaunch = useAppStoreKey('workspaceBoardUsedBeforeLaunch')
   const windowFocused = useOrcaWindowForegroundFocused(phase === 'idle')
-  const listVisible = !useAppStore(selectRailPageHidesWorkspaceList)
+  const listVisible = useAppStore(selectWorkspaceListOpen)
 
   React.useEffect(() => {
     phaseRef.current = phase

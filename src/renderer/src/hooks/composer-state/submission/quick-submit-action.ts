@@ -17,6 +17,7 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
+import { openWorkspaceListUnlessAutoHidden } from '@/components/app-rail/app-rail-layout'
 import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
 import type { ComposerGroups } from '../composer-groups'
@@ -120,7 +121,7 @@ export function useQuickSubmitAction(
         liveStore.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
         liveStore.setActivePendingWorktreeCreation(pendingCreationId)
         liveStore.setActiveView('terminal')
-        liveStore.setSidebarOpen(true)
+        openWorkspaceListUnlessAutoHidden(liveStore)
         onCreated?.()
         return
       }
