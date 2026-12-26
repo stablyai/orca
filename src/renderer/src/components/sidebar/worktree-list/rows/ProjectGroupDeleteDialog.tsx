@@ -22,7 +22,7 @@ type ProjectGroupDeleteDialogProps = {
   groupName: string
   projectCount: number
   projectNames: string[]
-  /** A contained project lives on a recipe VM that its removal can destroy. */
+  /** Removing a contained project can destroy a recipe VM, or that is not known yet. */
   touchesRecipeVm: boolean
   removeContainedProjects: boolean
   onRemoveContainedProjectsChange: (removeContainedProjects: boolean) => void
@@ -115,9 +115,9 @@ export function ProjectGroupDeleteDialog({
         size="confirm"
         scrollable
         busy={deleting}
-        // The disk note and the unsaved-files warning, without the project and file lists.
+        // What removing the projects does, without the project and file lists.
         aria-describedby={
-          projectCount > 0
+          removeContainedProjects && projectCount > 0
             ? `${removeProjectsId}-description${unsavedFiles.length > 0 ? ` ${unsavedWarningId}` : ''}`
             : undefined
         }

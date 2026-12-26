@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { projectRemovalTargets } from '../../workspace-actions/deletion/removal-unsaved-files'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { translate } from '@/i18n/i18n'
-import { getRecipeVmRemovalTargets } from '@/store/repos/recipe-vm-project-removal'
+import { projectRemovalMayDestroyRecipeVm } from '@/store/repos/recipe-vm-project-removal'
 import { selectProjectGroupRemovalTargets } from '@/store/project-groups/project-group-removal-targets'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -227,17 +228,23 @@ export function useProjectGroupDialogs(args: {
   )
   const removeContainedProjects =
     deleteProjectCount > 0 && deleteDialog?.removeContainedProjects === true
-  // Removing a project can destroy its recipe VM, where "folders are not deleted" would be false.
-  const deleteTouchesRecipeVm = useAppStore((s) =>
-    (deleteTargets?.projects ?? []).some((project) => {
-      const repo = repos.find(
-        (row) => row.id === project.id && getRepoExecutionHostId(row) === project.hostId
-      )
-      return repo !== undefined && getRecipeVmRemovalTargets(s, repo, project.hostId) !== null
-    })
-  )
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  // Removing a project can destroy its recipe VM, where "folders are not deleted" would be false.
+  const deleteTouchesRecipeVm = useMemo(() => {
+    const members = new Set(deleteTargets?.projects.map(({ id, hostId }) => `${hostId} ${id}`))
+    return (
+      members.size > 0 &&
+      repos.some((repo) => {
+        const hostId = getRepoExecutionHostId(repo)
+        return (
+          members.has(`${hostId} ${repo.id}`) &&
+          projectRemovalMayDestroyRecipeVm({ runtimeEnvironments, worktreesByRepo }, repo, hostId)
+        )
+      })
+    )
+  }, [deleteTargets, repos, runtimeEnvironments, worktreesByRepo])
   const deleteUnsavedTargets = useMemo(
     () =>
       removeContainedProjects && deleteTargets
