@@ -7,7 +7,6 @@ import SidebarNav from './chrome/SidebarNav'
 import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
 import { SecondarySidebarContent } from './chrome/SecondarySidebarContent'
 import { SidebarResizeSeam } from './chrome/SidebarResizeSeam'
-export { WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME } from './chrome/SidebarResizeSeam'
 import {
   isProjectWindow,
   isSecondarySidebarWindow,
@@ -52,7 +51,6 @@ import {
 } from '@/components/app-rail/app-rail-layout'
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
-import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
 import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
@@ -128,12 +126,6 @@ function Sidebar({
       void fetchAllWorktrees()
     }
   }, [repoCount, startupWorktreeRefreshCompleted, fetchAllWorktrees])
-
-  useEffect(() => {
-    if (!sidebarOpen && workspaceBoardRenderedOpen) {
-      closeWorkspaceBoard()
-    }
-  }, [closeWorkspaceBoard, sidebarOpen, workspaceBoardRenderedOpen])
 
   useEffect(() => {
     if (!showAgentDashboard && agentDashboardDrawerOpen) {
@@ -396,8 +388,7 @@ function Sidebar({
         )}
       </div>
 
-      <SidebarModalHost />
-      {!setScoped && sidebarOpen ? (
+      {!setScoped ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}
           open={workspaceBoardRenderedOpen}

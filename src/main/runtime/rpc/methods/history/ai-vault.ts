@@ -135,7 +135,8 @@ export const AI_VAULT_METHODS = [
             force: params.force,
             scopePaths: params.scopePaths,
             scopeOnly: params.scopeOnly,
-            includeAntigravityIdeSessions: params.includeAntigravityIdeSessions
+            includeAntigravityIdeSessions: params.includeAntigravityIdeSessions,
+            includeArchived: params.includeArchived
           },
           signal
         )
@@ -174,10 +175,14 @@ export const AI_VAULT_METHODS = [
           runtime.prepareAiVaultSessionResume(args)
         )
       }
+      if ('copyCommandOnly' in params) {
+        return withInstalledOpenCode2Command(params, { useRealCodexHome: false })
+      }
       const args: AiVaultPrepareSessionResumeArgs = {
         agent: params.agent,
         ...(params.sessionId ? { sessionId: params.sessionId } : {}),
         ...(params.fork ? { fork: true } : {}),
+        ...(params.followSelectedAccount ? { followSelectedAccount: true } : {}),
         filePath: params.filePath,
         codexHome: params.codexHome,
         // This host owns the transcripts; never echo a client-supplied runtime/SSH owner stamp.

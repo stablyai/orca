@@ -9,7 +9,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { NESTED_WORKTREE_REMOVAL_PREFIX } from '../../../shared/worktree/removal/nested-removal'
 import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
-import { prepareRegisteredLocalWorktreeRemoval } from '../../ipc/worktrees/removal/registered-local-worktree-preflight'
+import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktree-preflight'
 import {
   captureAcceptedCheckoutGuard,
   readCheckoutMarkerState

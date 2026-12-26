@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
+import { openAgentCliUpdateFailure } from '@/components/agent-cli-update/agent-cli-update-failure-modal'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliManualUpdate } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
@@ -102,7 +103,15 @@ function AgentCliUpdateListRow({
         latest: update.latestVersion
       })
     : null
-  const compactVersion = update ? `→ ${update.latestVersion}` : null
+  const compactVersion = update ? (
+    <span
+      dir="ltr"
+      title={fullVersion ?? undefined}
+      className="shrink-0 text-2xs whitespace-nowrap text-muted-foreground tabular-nums"
+    >
+      {`→ ${update.latestVersion}`}
+    </span>
+  ) : null
 
   const onCopy = () => {
     if (!manual || !('command' in manual)) {
@@ -199,14 +208,20 @@ function AgentCliUpdateListRow({
             </span>
           ) : run?.phase === 'failed' ? (
             <>
+              {compactVersion}
               <button
                 type="button"
-                aria-expanded={expanded}
-                aria-controls={drawerId}
+                aria-haspopup="dialog"
                 aria-label={named(failedLabel)}
                 title={t('agentCliUpdate.showErrorDetails', 'Show error details')}
                 className="cursor-pointer rounded text-2xs whitespace-nowrap text-destructive hover:underline focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                onClick={() => setExpanded((prev) => !prev)}
+                onClick={() =>
+                  openAgentCliUpdateFailure({
+                    hostKey: row.hostKey,
+                    agent: row.agent,
+                    tryAgain: () => onUpdate(row)
+                  })
+                }
               >
                 {failedLabel}
               </button>
@@ -217,10 +232,7 @@ function AgentCliUpdateListRow({
                   size="xs"
                   aria-label={named(retryLabel)}
                   data-attention-row-action=""
-                  onClick={() => {
-                    setExpanded(false)
-                    onUpdate(row)
-                  }}
+                  onClick={() => onUpdate(row)}
                 >
                   {retryLabel}
                 </Button>
@@ -228,15 +240,7 @@ function AgentCliUpdateListRow({
             </>
           ) : (
             <>
-              {compactVersion ? (
-                <span
-                  dir="ltr"
-                  title={fullVersion ?? undefined}
-                  className="shrink-0 text-2xs whitespace-nowrap text-muted-foreground tabular-nums"
-                >
-                  {compactVersion}
-                </span>
-              ) : null}
+              {compactVersion}
               {manualControl ??
                 (message ? null : (
                   <Button
@@ -259,13 +263,7 @@ function AgentCliUpdateListRow({
           {message}
         </div>
       ) : null}
-      {expanded && run?.phase === 'failed' ? (
-        <div id={drawerId} className="ps-8 pe-2 pb-2">
-          <pre className="m-0 max-h-40 overflow-y-auto rounded-md bg-destructive/10 px-2 py-1.5 font-mono text-2xs leading-[1.4] whitespace-pre-wrap break-words text-destructive scrollbar-sleek">
-            {run.output.trim() || t('agentCliUpdate.updateFailedFallback', 'Update failed.')}
-          </pre>
-        </div>
-      ) : expanded && manual && !('message' in manual) && !run ? (
+      {expanded && manual && !('message' in manual) && !run ? (
         <div id={drawerId} className="ps-8 pe-2 pb-2">
           <div className="mb-1 text-[10.5px] text-muted-foreground">
             {'url' in manual

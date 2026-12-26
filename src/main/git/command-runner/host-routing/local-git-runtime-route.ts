@@ -1,7 +1,7 @@
 /**
  * Every local Git call follows its project's runtime, not only the callers that remember to pass
  * it: a `C:\` project whose runtime is WSL runs WSL Git unless it chose Git for Windows. Mixing the
- * two on one checkout is what lets one Git prune the other's worktrees (risk R36). A UNC cwd already
+ * two on one checkout is what lets one Git prune the other's worktrees. A UNC cwd already
  * names its distro; a caller that must run the host's Git anyway says so with `hostGit: true`.
  */
 import { isWslDistroNotFoundFailure } from '../../../wsl/discovery/wsl-distro-unsupported'
@@ -34,7 +34,7 @@ export function setBackgroundWslGitGate(next: ((distro: string) => Promise<boole
   isDistroRunning = next
 }
 
-/** True with the D1c router on, so callers can pick routing-aware paths only then. */
+/** True with the project-runtime Git router on, so callers can pick routing-aware paths only then. */
 export function isLocalGitRuntimeRouterInstalled(): boolean {
   return router !== null
 }
@@ -92,7 +92,7 @@ export function admitWslGit(
   now: number = Date.now()
 ): Promise<void> | null {
   const distro = options.wslDistro
-  // Only with the router installed (D1c); otherwise every call runs exactly as before it.
+  // Only with the router installed; otherwise every call runs exactly as before it.
   if (!distro || !router) {
     return null
   }

@@ -1,11 +1,13 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import {
+  fileLinkFragmentIndex,
   isBareFileLinkLocation,
   parseFileLinkLocation,
   type LineHashLocation
 } from '../../file-links/file-link-location'
 import { fileUriToFilesystemPath } from '../../file-links/file-uri-path'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
+import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 export type NativeChatHrefRoute =
   | { kind: 'web'; url: string }
@@ -62,7 +64,7 @@ export function parseNativeChatLineFragment(hash: string): LineHashLocation | nu
 }
 
 function stripQueryAndHash(value: string): { pathText: string; hash: string } {
-  const hashIndex = value.indexOf('#')
+  const hashIndex = fileLinkFragmentIndex(value)
   const queryIndex = value.indexOf('?')
   const suffixIndex =
     hashIndex === -1 ? queryIndex : queryIndex === -1 ? hashIndex : Math.min(hashIndex, queryIndex)
@@ -84,14 +86,6 @@ function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
     kind: 'file',
     pathText: parseFileLinkLocation(pathText)?.pathText ?? pathText,
     ...fragment
-  }
-}
-
-function maybeDecodeHrefPath(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
   }
 }
 
@@ -153,6 +147,6 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   ) {
     return { kind: 'none' }
   }
-  const decodedPathText = maybeDecodeHrefPath(pathText)
+  const decodedPathText = decodeURIComponentOrOriginal(pathText)
   return decodedPathText ? toFileRoute(decodedPathText, hash) : { kind: 'none' }
 }

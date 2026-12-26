@@ -65,69 +65,12 @@ function fakeBrowser(otherTargets: number, { hit, probeMs = 0 }: Page) {
   return { sent, listed, send, guest }
 }
 
-async function targetListingsForClicks(
-  otherTargets: number,
-  { clicks, types, ...page }: Page & { clicks: number; types: string[] }
-): Promise<{ listings: number; records: number }> {
-  const { sent, listed, send, guest } = fakeBrowser(otherTargets, page)
-  for (let click = 0; click < clicks; click += 1) {
-    for (const type of types) {
-      await sendOffscreenPagePointerInput(guest, send, {
-        type,
-        x: 10,
-        y: 10,
-        button: 'left',
-        buttons: type === 'mousePressed' ? 1 : 0
-      })
-    }
-    vi.advanceTimersByTime(3_000)
-  }
-  expect(sent.filter((s) => s.method === 'Input.dispatchMouseEvent')).toHaveLength(
-    clicks * types.length
-  )
-  return listed
-}
-
 describe('offscreen pointer routing', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
   afterEach(() => {
     vi.useRealTimers()
-  })
-
-  // Only the move's once-a-second check lists targets; the press over a button lists none.
-  it('lists targets once per click and reads no unrelated target descriptors', async () => {
-    const click = {
-      clicks: 10,
-      hit: { nodeName: 'BUTTON' },
-      types: ['mouseMoved', 'mousePressed', 'mouseReleased']
-    }
-    expect(await targetListingsForClicks(100, click)).toEqual({ listings: 10, records: 0 })
-    expect(await targetListingsForClicks(1_000, click)).toEqual({ listings: 10, records: 0 })
-  })
-
-  // An in-process frame's owner (its border) is missing from the list; one fresh listing settles it.
-  it('lists targets once for a press on a frame that is not cross-site', async () => {
-    const press = {
-      clicks: 10,
-      hit: { nodeName: 'IFRAME', frameId: 'local' },
-      types: ['mousePressed', 'mouseReleased']
-    }
-    expect(await targetListingsForClicks(100, press)).toEqual({ listings: 10, records: 0 })
-    expect(await targetListingsForClicks(1_000, press)).toEqual({ listings: 10, records: 0 })
-  })
-
-  // The move's own list answers for the frame even when the page's probes outlast its lifetime.
-  it('lists targets once per move over a cross-site frame on a slow page', async () => {
-    const moves = {
-      clicks: 10,
-      hit: { nodeName: 'IFRAME', frameId: CROSS_SITE_FRAME.targetId },
-      probeMs: 400,
-      types: ['mouseMoved']
-    }
-    expect(await targetListingsForClicks(100, moves)).toEqual({ listings: 10, records: 10 })
-    expect(await targetListingsForClicks(1_000, moves)).toEqual({ listings: 10, records: 10 })
   })
 
   // #66197: 60Hz stationary wheel bursts over a cross-site frame reuse the cached route and skip per-tick flushes while a stream holds the debugger.

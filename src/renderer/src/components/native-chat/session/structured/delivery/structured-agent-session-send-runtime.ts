@@ -8,8 +8,8 @@ import type { AgentSessionWriteNoticePart } from '../../../../../../../shared/ag
 import type { AgentSessionWriteFailure } from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
-import { getStructuredAgentSessionReadOwner } from '../read/structured-agent-session-read-owner'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
+import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { nativeChatRewindOutcomeUnknownCopy } from '../../../messages/actions/native-chat-rewind-outcome-unknown-copy'
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
 import {
@@ -20,7 +20,7 @@ import {
   structuredAgentSessionSendsWatched,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
-} from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 export const STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS = 30_000
 

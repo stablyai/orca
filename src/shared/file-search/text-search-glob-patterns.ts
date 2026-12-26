@@ -71,11 +71,6 @@ function expandSearchGlob(glob: string): string[] {
   return trimmed === glob ? [pattern, `${pattern}/**`] : [`${pattern}/**`]
 }
 
-export function toGitGlobPathspecs(glob: string, exclude?: boolean): string[] {
-  const magic = exclude ? ':(exclude,glob)' : ':(glob)'
-  return expandSearchGlob(glob).map((pattern) => `${magic}${pattern}`)
-}
-
 // Why: `./src` names the top-level `src`; rg reads globs as gitignore lines, where that is `/src` and `./src` matches nothing.
 function rootDotSlashGlob(glob: string): string {
   const negation = glob.startsWith('!') ? '!' : ''

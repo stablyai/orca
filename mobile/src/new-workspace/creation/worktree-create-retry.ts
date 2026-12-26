@@ -103,11 +103,13 @@ export async function createWorktreeWithNameRetry(
       ...args.parent,
       ...(args.approvedSetupHash ? { approvedSetupHash: args.approvedSetupHash } : {})
     }
-    if (attempt === 0 && candidateParams.branchIntent) {
-      if ((await args.branchIntentSupported) !== true) {
-        return {
-          error: BRANCH_CHOICE_NEEDS_NEWER_HOST
-        }
+    if (
+      attempt === 0 &&
+      candidateParams.branchIntent &&
+      (await args.branchIntentSupported) !== true
+    ) {
+      return {
+        error: BRANCH_CHOICE_NEEDS_NEWER_HOST
       }
     }
     // Only advertised idempotency permits replay; use one key per candidate and a new key for each collision suffix.

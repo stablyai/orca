@@ -149,7 +149,7 @@ function plain<T extends { senderLabel: string; subject: string; sender?: PeerMa
 
 /** A conversation this computer already keeps for this server under this pairing. */
 function knownConversation(db: OrchestrationDb, asks: PairedServerAsks, conversationId: string) {
-  const conversation = db.getPeerMailConversation(conversationId)
+  const conversation = db.peerMail.getPeerMailConversation(conversationId)
   return conversation?.role === 'peer' &&
     conversation.environment_id === asks.environmentId &&
     conversation.peer_fingerprint === asks.pairing
@@ -176,8 +176,8 @@ function openReversedConversation(
   asks: PairedServerAsks,
   conversationId: string
 ): void {
-  db.assertPeerMailConversation(conversationId, asks.pairing)
-  if (!db.getPeerMailConversation(conversationId)) {
+  db.peerMail.assertPeerMailConversation(conversationId, asks.pairing)
+  if (!db.peerMail.getPeerMailConversation(conversationId)) {
     db.db
       .prepare(
         `INSERT INTO peer_mail_conversations (conversation_id, role, peer_fingerprint, environment_id)
@@ -287,10 +287,11 @@ export async function importPairedServerItem(
             teammate: asks.sharedHost === true
           }),
           admits: (to) => tookPart(db, item.conversationId, to),
-          keepLegacyAttachedRouting: true,
-          dropIfRunMissing: true
+          noSenderToRefuse: true,
+          dropIfRunMissing: true,
+          keepIfRefused: true
         },
-        () => (db.getPeerMailMessage(item.messageId) ? true : null)
+        () => (db.peerMail.getPeerMailMessage(item.messageId) ? true : null)
       )
     } else {
       console.warn(
@@ -306,7 +307,7 @@ export async function importPairedServerItem(
   }
   // Already decided: held, admitted, or settled (its notice is queued under its id).
   if (
-    db.getPeerMailMessage(item.messageId) ||
+    db.peerMail.getPeerMailMessage(item.messageId) ||
     isHeld(db, item.messageId) ||
     isSettled(db, item.conversationId, item.messageId)
   ) {
