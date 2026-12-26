@@ -20,12 +20,15 @@ import {
   type SearchCursor
 } from './markdown-inline-scanners'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
-import { spelledAngleHtml } from './markdown-spelled-angles'
+import { ESCAPED_NAMED_REFERENCE, spelledAngleHtml } from './markdown-spelled-angles'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
 import { rawHtmlEnd, type RawHtmlCursor } from './markdown-raw-html'
 
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
 export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
+
+// The reader gives &copy; and &amp;copy; the same href. Keep the latter spelling for save.
+export const RAW_LINK_TARGET_ATTRIBUTE = 'data-raw-link-target'
 
 /** Holds the URL a bare-URL link was rendered from. */
 export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
@@ -210,7 +213,11 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
           href.includes('(') && !href.includes(')')
             ? ` ${OPEN_PATH_ATTRIBUTE}="${escapeAttr(href)}"`
             : ''
-        return `<a href="${escapeAttr(href)}"${title}${original}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
+        const raw =
+          ESCAPED_NAMED_REFERENCE.test(href) && !/[\r\n]/.test(href)
+            ? ` ${RAW_LINK_TARGET_ATTRIBUTE}="${escapeLiteralHtml(href)}"`
+            : ''
+        return `<a href="${escapeAttr(href)}"${title}${original}${raw}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)

@@ -3,13 +3,27 @@ import { expect, it } from 'vitest'
 import { openEditorSurface as surface } from '../document/rich-markdown-editor-host.test-support'
 import { currentMarkdown } from '../editing/editor-content'
 
-it('preserves a literal named reference in a link destination when nearby text changes', () => {
-  const link = '[name](https://example.test/?x=1&amp;copy;)'
+it.each([
+  'https://example.test/?x=1&amp;copy;',
+  'https://example.test/?x=1&copy;',
+  'https://example.test/?q=caf&eacute;',
+  'docs/a&nbsp;b.md',
+  'docs/a&#38;nbsp;b.md',
+  'docs/a&#x26;nbsp;b.md',
+  'docs/a&amp;nbsp;b&copy;.md "Title"'
+])('preserves the link target %s when nearby text changes', (target) => {
+  const link = '[name](' + target + ')'
   const { editor, scope } = surface(link + ' Original')
   editor.firstElementChild!.lastChild!.textContent = ' Edited'
   const saved = currentMarkdown(scope)
   expect(saved).toBe(link + ' Edited')
   expect(currentMarkdown(surface(saved).scope)).toBe(saved)
+})
+
+it('uses the edited link destination even when the original contained an escaped name', () => {
+  const { editor, scope } = surface('[name](docs/a&amp;nbsp;b.md)')
+  editor.querySelector('a')!.setAttribute('href', 'docs/new&copy;.md')
+  expect(currentMarkdown(scope)).toBe('[name](docs/new&copy;.md)')
 })
 
 it.each([

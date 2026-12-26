@@ -17,6 +17,7 @@ import {
 import {
   BARE_URL_TAIL_ATTRIBUTE,
   OPEN_PATH_ATTRIBUTE,
+  RAW_LINK_TARGET_ATTRIBUTE,
   WORKSPACE_IMAGE_PATH_ATTRIBUTE,
   bareUrlHtml,
   renderInline
@@ -213,9 +214,9 @@ export function anchorMd(
   }
   const href = el.getAttribute('href') ?? ''
   const original = href.includes('(') && el.getAttribute(OPEN_PATH_ATTRIBUTE) === href
-  // Markdown readers decode named references such as &copy; in link destinations.
-  // Protect the literal ampersand without rewriting ordinary query separators.
-  const escapedHref = href.replace(/&(?=[a-z][a-z0-9]*;|#(?:x[0-9a-f]+|\d+);)/gi, '&amp;')
+  const raw = el.getAttribute(RAW_LINK_TARGET_ATTRIBUTE)
+  const escapedHref =
+    raw && decodeMarkdownEntities(raw) === href ? raw : encodeLiteralEntities(href)
   const target = `${linkAddress(escapedHref, original)}${titleMarkdown(el)}`
   let mode = 0
   let runs: BacktickRuns | null = null
