@@ -15,25 +15,19 @@ import {
 
 type HeldModifier = ReturnType<typeof resolveModifierToken>
 
-// Labels name the Meta key Win or Super off macOS and double taps "Double-tap"; the parser knows meta and doubletap.
+// Labels name the Meta key Win or Super off macOS and say "Double-tap"; the parser knows meta and doubletap.
 function spellQueryForParser(query: string, platform: NodeJS.Platform): string {
   const metaName = formatMetaKey(platform).toLowerCase()
   return query
     .split('+')
     .map((word) => {
-      const lower = word.trim().toLowerCase()
-      if (lower === metaName) {
+      const name = word.trim().toLowerCase()
+      if (name === metaName) {
         return 'meta'
       }
-      return lower === 'double-tap' ? 'doubletap' : word
+      return name === 'double-tap' ? 'doubletap' : word
     })
     .join('+')
-}
-
-// A half-typed last segment could still become `doubletap` or `double-tap` (`cmd+do`).
-function couldBecomeDoubleTap(prefix: string): boolean {
-  const lower = prefix.toLowerCase()
-  return lower !== '' && ('doubletap'.startsWith(lower) || 'double-tap'.startsWith(lower))
 }
 
 export function isModifierSearchName(query: string, platform: NodeJS.Platform): boolean {
@@ -75,36 +69,31 @@ export function buildKeybindingSearchMatcher(
         keybindingConflictIdentities(actionId, binding, platform).includes(identity)
       )
   }
+  if (query.trim().toLowerCase() === 'doubletap') {
+    return (_actionId, bindings) =>
+      bindings.some((binding) => Boolean(parseKeybinding(binding)?.doubleTapModifier))
+  }
   const words = query.split('+').map((word) => word.trim())
-  // Only the last segment of a chord can be half typed; a lone word must name a modifier or doubletap.
+  // Only the last segment of a chord can be half typed; a lone word must name a modifier.
   const typing = words.length > 1 ? (words.pop() ?? '') : ''
   const required = new Set<HeldModifier>()
   let key: string | null = null
-  let doubleTap = false
   for (const word of words.filter(Boolean)) {
-    if (word.toLowerCase() === 'doubletap') {
-      if (doubleTap) {
-        return () => false
-      }
-      doubleTap = true
-      continue
-    }
     const modifier = parseModifierToken(word)
     if (modifier) {
       required.add(resolveModifierToken(modifier, platform))
       continue
     }
     const token = normalizeKeyToken(word)
-    if (!token || key || doubleTap) {
+    if (!token || key) {
       return () => false
     }
     key = token
   }
-  if (required.size === 0 && !key && !typing && !doubleTap) {
+  if (required.size === 0 && !key && !typing) {
     return () => false
   }
   const typedModifier = parseModifierToken(typing)
-  const typedDoubleTap = !typedModifier && !doubleTap && couldBecomeDoubleTap(typing)
   const typedModifiers = typedModifier
     ? [resolveModifierToken(typedModifier, platform)]
     : modifiersWithNamePrefix(typing, platform)
@@ -114,7 +103,7 @@ export function buildKeybindingSearchMatcher(
   return (_actionId, bindings) =>
     bindings.some((binding) => {
       const parsed = parseKeybinding(binding)
-      if (!parsed || (key && parsed.key !== key) || (doubleTap && !parsed.doubleTapModifier)) {
+      if (!parsed || (key && parsed.key !== key)) {
         return false
       }
       const held = platformModifiers(parsed, platform)
@@ -124,8 +113,7 @@ export function buildKeybindingSearchMatcher(
       return (
         !typing ||
         typedModifiers.some((modifier) => held[modifier]) ||
-        (typedDoubleTap && parsed.doubleTapModifier !== undefined) ||
-        (!key && !doubleTap && parsed.key.toLowerCase().startsWith(typing.toLowerCase()))
+        (!key && parsed.key.toLowerCase().startsWith(typing.toLowerCase()))
       )
     })
 }
