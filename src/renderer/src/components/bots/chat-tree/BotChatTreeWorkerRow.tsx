@@ -9,6 +9,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botChatTreeWorkerHostKey } from '../../../../../shared/bots/chat-tree/bot-chat-live'
 import type { BotChatTreeWorker } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { formatNativeChatDuration } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
@@ -189,7 +190,9 @@ export function BotChatTreeWorkerRow({
     .join(' · ')
   const { dispatchId, worktreeId } = worker
   // Stopped on its usage limit, it reads stopped, never running; a question for the owner still wins.
-  const found = useBotUsageLimitStopIndex().byWorkspace.get(worktreeId ?? '')
+  const stopIndex = useBotUsageLimitStopIndex()
+  const workerStopKey = botChatTreeWorkerHostKey(worker, stopIndex.hostId)
+  const found = workerStopKey ? stopIndex.byWorkspace.get(workerStopKey) : undefined
   const stop = found && worker.state !== 'needs-you' ? found : null
   const openWorker = botChatTreeWorkerOpen(bot, worker)
   const onOpen =

@@ -28,10 +28,8 @@ import { BotChatRows } from '../chat-tree/BotChatRows'
 import { BotChatTreeGroup } from '../chat-tree/BotChatTreeGroup'
 import {
   BotUsageLimitStopsContext,
-  indexUsageLimitStops,
-  useBotUsageLimitStops
+  useBotChatUsageLimitStopIndex
 } from '../core/use-bot-usage-limit-stops'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { BotChatTreeWorkerRow } from '../chat-tree/BotChatTreeWorkerRow'
 import { BotChatPaging } from '../chat-tree/BotChatRowControls'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
@@ -107,22 +105,7 @@ export function BotChatsTab({
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
   const pickName = entries && !own ? botPersonPickName(pick, entries) : null
   const { chats } = tree
-  // Its home's chats and runs, and each listed worker's own workspace.
-  const stopWorkspaces = useMemo(
-    () => [
-      folderWorkspaceKey(bot.folderWorkspaceId),
-      ...new Set(
-        chats.flatMap((chat) =>
-          [...chat.running, ...chat.finished].flatMap((worker) =>
-            worker.worktreeId ? [worker.worktreeId] : []
-          )
-        )
-      )
-    ],
-    [bot.folderWorkspaceId, chats]
-  )
-  const stops = useBotUsageLimitStops(bot, stopWorkspaces)
-  const stopIndex = useMemo(() => indexUsageLimitStops(stops), [stops])
+  const stopIndex = useBotChatUsageLimitStopIndex(bot, chats)
   const [steps, setSteps] = useState(0)
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''

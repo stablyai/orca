@@ -114,3 +114,29 @@ export function readChatsHoldingItems(
     lastClosedAt
   }
 }
+
+/** Chats of `botId` holding an open, unsnoozed `needs_you` item, plus earliest future snooze expiry and remaining ms. */
+export function readNeedsYouChatState(
+  db: SyncDatabase,
+  botId: string,
+  now: number
+): { chatIds: string[]; nextWakeAt?: number; nextWakeInMs?: number } {
+  const chatIds = db
+    .prepare(
+      `SELECT DISTINCT chat_id FROM items
+       WHERE status = 'needs_you' AND owner_bot_id = ?
+         AND (snoozed_until IS NULL OR snoozed_until <= ?)`
+    )
+    .all(botId, now)
+    .map((row) => text(row, 'chat_id'))
+  const wake = db
+    .prepare(
+      `SELECT MIN(snoozed_until) AS at FROM items
+       WHERE status = 'needs_you' AND owner_bot_id = ? AND snoozed_until > ?`
+    )
+    .get(botId, now)
+  const nextWakeAt = wake ? optionalInteger(wake, 'at') : null
+  return nextWakeAt !== null
+    ? { chatIds, nextWakeAt, nextWakeInMs: Math.max(0, nextWakeAt - now) }
+    : { chatIds }
+}

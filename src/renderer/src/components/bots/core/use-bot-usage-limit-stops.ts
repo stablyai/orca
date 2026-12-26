@@ -3,10 +3,19 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } f
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { readSharedNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   hostUsageLimitStops,
   type HostUsageLimitStop
 } from '../../../../../shared/bots/hosts/host-usage-limit-stops'
+import type { BotSidebarWorkspaceLike } from '../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
+import { botWorkspaceHostKey } from '../../../../../shared/bots/workspaces/bot-workspace-chats'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 export type BotUsageLimitStop = HostUsageLimitStop
 
@@ -53,30 +62,74 @@ export function useBotUsageLimitStops(
   }, [key])
 }
 
-/** The Chats tab's stops: a chat by its session, a worker by its workspace. */
+/** The Chats tab's stops: a chat by its session, a worker by `${hostId}\0${workspaceId}`. */
 export type BotUsageLimitStopIndex = {
+  /** Execution host these workspace stops were read from (viewer coordinates). */
+  hostId: ExecutionHostId
   bySession: ReadonlyMap<string, BotUsageLimitStop>
   byWorkspace: ReadonlyMap<string, BotUsageLimitStop>
 }
 
-const NO_INDEX: BotUsageLimitStopIndex = { bySession: new Map(), byWorkspace: new Map() }
+const NO_INDEX: BotUsageLimitStopIndex = {
+  hostId: LOCAL_EXECUTION_HOST_ID,
+  bySession: new Map(),
+  byWorkspace: new Map()
+}
 
-export function indexUsageLimitStops(stops: readonly BotUsageLimitStop[]): BotUsageLimitStopIndex {
+export function indexUsageLimitStops(
+  stops: readonly BotUsageLimitStop[],
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+): BotUsageLimitStopIndex {
   if (stops.length === 0) {
-    return NO_INDEX
+    return hostId === LOCAL_EXECUTION_HOST_ID
+      ? NO_INDEX
+      : { hostId, bySession: NO_INDEX.bySession, byWorkspace: NO_INDEX.byWorkspace }
   }
   // Soonest first, so a workspace with two stopped sessions shows the sooner one.
   const byWorkspace = new Map<string, BotUsageLimitStop>()
   for (const stop of stops) {
-    if (!byWorkspace.has(stop.workspaceId)) {
-      byWorkspace.set(stop.workspaceId, stop)
+    const key = botWorkspaceHostKey(hostId, stop.workspaceId)
+    if (!byWorkspace.has(key)) {
+      byWorkspace.set(key, stop)
     }
   }
-  return { bySession: new Map(stops.map((stop) => [stop.sessionId, stop])), byWorkspace }
+  return { hostId, bySession: new Map(stops.map((stop) => [stop.sessionId, stop])), byWorkspace }
 }
 
 export const BotUsageLimitStopsContext = createContext<BotUsageLimitStopIndex>(NO_INDEX)
 
 export function useBotUsageLimitStopIndex(): BotUsageLimitStopIndex {
   return useContext(BotUsageLimitStopsContext)
+}
+
+/** Usage-limit stop index covering the bot's home and workspaces on the bot's host. */
+export function useBotChatUsageLimitStopIndex(
+  bot: Pick<Bot, 'hostId' | 'folderWorkspaceId'>,
+  chats: readonly Pick<BotChatTreeChat, 'running' | 'finished'>[],
+  extraWorkspaces?: readonly Pick<BotSidebarWorkspaceLike, 'id' | 'hostId'>[]
+): BotUsageLimitStopIndex {
+  const stopWorkspaces = useMemo(() => {
+    const ids = new Set<string>([folderWorkspaceKey(bot.folderWorkspaceId)])
+    for (const line of extraWorkspaces ?? []) {
+      if ((line.hostId ?? LOCAL_EXECUTION_HOST_ID) === bot.hostId) {
+        ids.add(line.id)
+      }
+    }
+    for (const chat of chats) {
+      for (const worker of [...chat.running, ...chat.finished]) {
+        if (
+          worker.worktreeId &&
+          !(worker.host === 'remote' && !worker.hostId) &&
+          (!worker.hostId ||
+            worker.hostId === LOCAL_EXECUTION_HOST_ID ||
+            worker.hostId === bot.hostId)
+        ) {
+          ids.add(worker.worktreeId)
+        }
+      }
+    }
+    return [...ids]
+  }, [bot.folderWorkspaceId, bot.hostId, chats, extraWorkspaces])
+  const stops = useBotUsageLimitStops(bot, stopWorkspaces)
+  return useMemo(() => indexUsageLimitStops(stops, bot.hostId), [stops, bot.hostId])
 }
