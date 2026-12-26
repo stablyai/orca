@@ -307,6 +307,7 @@ export function listBotChats(
     db,
     rows.flatMap(({ row, sessionId }) => (running(sessionId).kind === 'here' ? [row.id] : []))
   )
+  const visibleTabs = store.listVisibleSessionIds ? new Set(store.listVisibleSessionIds()) : null
   const context = { ...createStructuredSessionReachContext(store, parties), running }
   return rows
     .filter(({ sessionId }) => {
@@ -323,6 +324,7 @@ export function listBotChats(
       return {
         ...row,
         self: row.id === self,
+        openTab: visibleTabs ? visibleTabs.has(sessionId) : true,
         closed: refusal !== null,
         ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {})
       }
