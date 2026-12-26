@@ -19,10 +19,14 @@ import type {
   StructuredAgentSessionProviderChildIdentity as Child
 } from './structured-agent-session-host-types'
 import { sameProviderChild } from './structured-agent-session-provider-child'
+import { getOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+
+const updateBlocksMove = (turn?: MoveTurn) =>
+  Boolean(turn && getOrcadStopTerminalAdmission()?.isClosed())
 
 export type RestartSelection = { messageId: string; cardId?: string } & (
   | { current: RestartAccountCheck }
-  | { targetAccount: TargetAccount }
+  | ReturnType<typeof bindTarget>
 )
 
 type Proof = { session: Session; child?: Child; account?: AgentSessionRecord['launchedAccount'] }
@@ -33,7 +37,7 @@ export function bindTarget(session: Session, target: TargetAccount) {
     throw new Error('agent_session_ownership_unknown')
   }
   proofs.set(target, { session })
-  return target
+  return { targetAccount: target, verifiedSuccessor: verifiedSuccessor.bind(null, target) }
 }
 
 export function recordSuccessor(
@@ -106,7 +110,7 @@ export type AccountMove = {
 
 export const moving = new WeakMap<
   object,
-  { send: (queued: boolean) => void; cancel: AbortController; turnId?: string }
+  { send: (queued: boolean) => void; cancel: AbortController; turn?: MoveTurn }
 >()
 export function admitMove(input: AccountMove, deps: Deps, session?: Session): Result | undefined {
   const { record, child, turn, facts, accountId, operationId } = input
@@ -135,6 +139,9 @@ export function admitMove(input: AccountMove, deps: Deps, session?: Session): Re
   if (session?.restartSelection || !!session?.child !== !!child || (turn && !child)) {
     return { outcome: 'superseded' }
   }
+  if (updateBlocksMove(turn)) {
+    return { outcome: 'refused', reason: 'update-in-progress' }
+  }
   return undefined
 }
 
@@ -150,6 +157,7 @@ export async function stopWriter(
   if (
     !session ||
     !writer ||
+    updateBlocksMove(turn) ||
     (!h.deps.adapter.disposeSession && !h.deps.adapter.closeSession) ||
     !child?.generation ||
     writer.phase !== 'ready' ||
@@ -164,7 +172,7 @@ export async function stopWriter(
   await h.lifetime.stopAgent(id, {
     cause,
     ...(!turn ? { resting: true } : {}),
-    onlyIf: () => session.child === writer && unchanged()
+    onlyIf: () => !updateBlocksMove(turn) && session.child === writer && unchanged()
   })
   const end = session.lastEndedChild
   return !!(end?.rootGone && end.cause === cause && sameProviderChild(end, child))
