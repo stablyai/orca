@@ -27012,6 +27012,7 @@
           "uncommittedFiles_many": "{{count}} arquivos não confirmados",
           "couldntCheck": "Não foi possível verificar alterações",
           "unreachableReconnectOnly": "Não é possível alcançar {{host}}. Reconecte para excluir.",
+          "wslNotRunning": "{{distro}} não está em execução, por isso o estado do Git não foi verificado.",
           "wslStopped": "Não é possível verificar o estado do Git enquanto a distribuição WSL estiver indisponível."
         },
         "group": {
@@ -27709,6 +27710,7 @@
           "unpushedCommits": "Commits não enviados",
           "ignoredFiles": "Arquivos ignorados",
           "gitUnknown": "Não foi possível ler o status do Git",
+          "wslStopped": "A distribuição WSL não está em execução",
           "archiveUnavailable": "Arquivamento indisponível",
           "archiveScript": "Tem um script de arquivamento",
           "removing": "Já está sendo removido",
