@@ -8,7 +8,7 @@ export const CODEX_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   handleTransport: CODEX_STRUCTURED_HANDLE_NAMESPACE.transport,
   accountHomeVariable: 'CODEX_HOME',
   managedRuntime: () => managedAgentCli('codex').available(),
-  // A resumed thread keeps the developer instructions it started with.
+  // A resumed thread keeps the developer instructions it started with until a compaction.
   instructionsEachStart: false,
   // By default a finished subagent's result waits in the lead's mailbox without starting a turn.
   wakesOnBackgroundExit: 'none',
