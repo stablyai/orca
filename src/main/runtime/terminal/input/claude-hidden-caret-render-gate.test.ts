@@ -28,14 +28,22 @@ const CHIP_FRAME = readFixture('claude-2-1-346-long-paste-chip.txt')
 const FIVE_LINES = 'one\ntwo\nthree\nfour\nfive'
 const chipFrame = (lines: number): string => CHIP_FRAME.replace('#1]', `#1 +${lines} lines]`)
 
-async function sendToClaudePane(pasteFrames: string[], empty = EMPTY, prompt = PROMPT) {
+async function sendToClaudePane(
+  pasteFrames: string[],
+  empty = EMPTY,
+  prompt = PROMPT,
+  identity: 'launchAgent' | 'launchCommandAgent' = 'launchAgent'
+) {
   const runtime = new OrcaRuntimeService()
   const writes: { data: string; at: number }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
   const internals = runtime as unknown as {
     registerPty: (ptyId: string, worktreeId: string) => void
     issuePtyHandle: (pty: unknown) => void
-    ptysById: Map<string, { launchAgent?: string; incarnationId?: string | null }>
+    ptysById: Map<
+      string,
+      { launchAgent?: string; launchCommandAgent?: string; incarnationId?: string | null }
+    >
     handles: Map<string, unknown>
     headlessTerminals: Map<string, { writeChain: Promise<void> }>
   }
@@ -52,12 +60,13 @@ async function sendToClaudePane(pasteFrames: string[], empty = EMPTY, prompt = P
       return true
     },
     kill: () => true,
-    getForegroundProcess: async () => 'claude',
+    // `node` names no agent, so the launch command stays the pane's only identity.
+    getForegroundProcess: async () => (identity === 'launchAgent' ? 'claude' : 'node'),
     getSize: () => ({ cols: 100, rows: 30 })
   })
   internals.registerPty('pty-claude', 'wt-claude')
   const pty = internals.ptysById.get('pty-claude')!
-  pty.launchAgent = 'claude'
+  pty[identity] = 'claude'
   pty.incarnationId = 'inc-1'
   internals.issuePtyHandle(pty)
   const [handle = ''] = internals.handles.keys()
@@ -90,6 +99,17 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
     ])
     expect(submit).toMatchObject({ renderWait: 'draft' })
     expect(pasteToEnterMs).toBeLessThan(1_000)
+  })
+
+  it('waits for the paste when only the launch command names Claude (#14505)', async () => {
+    vi.useFakeTimers()
+    const { submit } = await sendToClaudePane(
+      [FIRST_ROW_FRAME],
+      EMPTY,
+      PROMPT,
+      'launchCommandAgent'
+    )
+    expect(submit).toMatchObject({ renderWait: 'cap' })
   })
 
   it('waits out the cap on a chip whose line count is not the paste', async () => {
