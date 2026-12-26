@@ -27,6 +27,7 @@ import {
   WORKSPACE_X
 } from '../../../orchestration/callers/session.test-fixture'
 import type * as BotChatAddress from './bot-chat-address'
+import type * as BotGroupPeerMailBinding from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { memoryBotItemsRemote } from './bot-recipient.test-fixture'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 
@@ -55,6 +56,30 @@ vi.mock('./bot-chat-address', async (importOriginal) => {
         await routeGate.wait
       }
       return actual.routeBotMail(...args)
+    }
+  }
+})
+const bindGate = vi.hoisted(
+  (): {
+    started: boolean
+    wait: Promise<void> | null
+    release: (() => void) | null
+  } => ({ started: false, wait: null, release: null })
+)
+vi.mock('../../../../../bots/groups/bot-group-peer-mail-binding', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotGroupPeerMailBinding>()
+  return {
+    ...actual,
+    prepareGroupMailBinding: async (
+      ...args: Parameters<typeof BotGroupPeerMailBinding.prepareGroupMailBinding>
+    ) => {
+      if (bindGate.wait) {
+        bindGate.started = true
+        const wait = bindGate.wait
+        bindGate.wait = null
+        await wait
+      }
+      return actual.prepareGroupMailBinding(...args)
     }
   }
 })
@@ -175,6 +200,9 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     routeGate.wait = null
     routeGate.release = null
     routeGate.started = false
+    bindGate.wait = null
+    bindGate.release = null
+    bindGate.started = false
     itemsStore?.dispose()
     itemsStore = undefined
     h.close()
@@ -589,5 +617,53 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     expect(
       h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
     ).not.toContain('Need nested coordinator')
+  })
+
+  it('falls a nested omitted question back to the original Run when the redirected parent settles before commit', async () => {
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    const nestedRunId = idOf(
+      resultOf(
+        await h.dispatch(
+          orchestrationRequest(
+            'orchestration.runCreate',
+            { from: ADDRESS_Y, objective: 'Parent coordinator run' },
+            { sessionId: SESSION_Y }
+          )
+        )
+      ).run
+    )
+    bindGate.started = false
+    bindGate.wait = new Promise<void>((resolve) => {
+      bindGate.release = resolve
+    })
+    const sendPromise = sendOmittingTo(
+      { handle: child.handle, sessionId: SESSION_CHILD },
+      'question',
+      'Need nested coordinator after settle'
+    )
+    for (let i = 0; i < 80 && !bindGate.started; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(bindGate.started).toBe(true)
+    resultOf(
+      await reportDone({
+        handle: parent.handle,
+        sessionId: SESSION_Y,
+        taskId: parent.taskId,
+        dispatchId: parent.dispatchId
+      })
+    )
+    bindGate.release?.()
+    bindGate.wait = null
+
+    const receipt = resultOf(await sendPromise)
+    expect(sentToHandle(receipt)).toBe(`run:${runId}`)
+    expect(
+      h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
+    ).toContain('Need nested coordinator after settle')
+    expect(
+      h.db.inbox.getUnreadMessages(`run:${nestedRunId}`).map((message) => message.subject)
+    ).not.toContain('Need nested coordinator after settle')
   })
 })

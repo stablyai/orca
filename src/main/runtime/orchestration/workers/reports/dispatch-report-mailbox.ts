@@ -80,10 +80,21 @@ export function currentImplicitReportMailbox(
   to: string,
   implicitRecipient: boolean
 ): string {
-  if (!implicitRecipient || !reporting || !to.startsWith('dispatch:')) {
+  if (!implicitRecipient || !reporting) {
     return to
   }
-  return dispatchReportMailbox(db, reporting)
+  if (to.startsWith('dispatch:')) {
+    return dispatchReportMailbox(db, reporting)
+  }
+  // A live creator that now coordinates another Run keeps that Run mailbox; settlement falls back.
+  if (
+    to.startsWith('run:') &&
+    to !== `run:${reporting.run_id}` &&
+    !activeCreatorDispatch(db, reporting)
+  ) {
+    return `run:${reporting.run_id}`
+  }
+  return to
 }
 
 /** An unmatched `--item` check can throw after the creator settled; omitted mail then belongs on the Run. */
