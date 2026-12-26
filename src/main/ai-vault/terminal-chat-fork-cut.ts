@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
-} from '../../shared/ai-vault/resume/ai-vault-resume-preparation'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { claudeDestinationBucket } from '../claude/transcripts/claude-conversation-copy'
 import { materializeClaudeConversationTranscript } from '../claude/transcripts/claude-rewind-transcript'
 import { homedir } from 'node:os'

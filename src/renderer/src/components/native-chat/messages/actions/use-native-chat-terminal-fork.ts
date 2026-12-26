@@ -1,10 +1,10 @@
 import {
   terminalForkPointBefore,
   terminalForkTurnEnd
-} from '../../../../../../shared/native-chat/terminal-fork-point'
+} from '#shared/native-chat/terminal-fork-point'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { isRootAgentJournalItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { NativeChatMessageSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type {
   NativeChatForkDestination,
@@ -16,7 +16,7 @@ import { useNativeChatWorktreeForkDialog } from './use-native-chat-worktree-fork
 import { useNativeChatWorktreeForkOffered } from './native-chat-worktree-fork'
 import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AI_VAULT_TERMINAL_FORK_CUT_CAPABILITY } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { AI_VAULT_TERMINAL_FORK_CUT_CAPABILITY } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import {
   launchNativeChatTerminalFork,
   type NativeChatTerminalForkSource

@@ -7,9 +7,9 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { Worktree } from '#shared/worktree/types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { openNativeChatWorktreeFork } from '../../../native-chat/messages/actions/NativeChatWorktreeForkMenuItem'
 import { useNativeChatWorktreeForkOffered } from '../../../native-chat/messages/actions/native-chat-worktree-fork'
 import {

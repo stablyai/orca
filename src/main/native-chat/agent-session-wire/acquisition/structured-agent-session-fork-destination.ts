@@ -1,7 +1,7 @@
 import {
   agentSessionExecutionLocationsEqual,
   type AgentSessionExecutionLocation
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 
 /** A fork may open in another worktree, but its agent's saved chat must stay on the same machine. */
 export function staysOnSourceHost(

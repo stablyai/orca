@@ -15,7 +15,7 @@ import type { NativeChatRewindSurface } from '@/components/native-chat/messages/
 import type { NativeChatPaneForks } from '@/components/native-chat/messages/actions/use-native-chat-fork'
 import { useAppStore } from '@/store'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { NativeChatWorktreeForkDialogHost } from './NativeChatWorktreeForkDialog'
 import { useNativeChatWorktreeForkRequest } from './native-chat-worktree-fork-requests'
 

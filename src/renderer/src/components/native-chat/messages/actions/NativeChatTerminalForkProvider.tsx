@@ -5,7 +5,7 @@ import { useNativeChatTerminalFork } from './use-native-chat-terminal-fork'
 import { useNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/use-native-chat-tab-owner'
 import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import { NativeChatSubagentTranscripts } from '../../subagents/NativeChatSubagentTranscripts'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 /** Gives a terminal chat's rows the same Fork as a chat session, through the CLI's own resume. */
 export function NativeChatTerminalForkProvider({
