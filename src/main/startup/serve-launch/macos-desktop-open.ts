@@ -14,7 +14,8 @@ import { isQuittingOrUpdating } from '../quit/installed-bundle-restart'
 export type MacOpenOrigin = 'open' | 'activate'
 
 const requestDesktopHandoff = createDesktopHandoff({
-  canHandOff: () => !isQuittingOrUpdating(),
+  // A quitting sidecar still forwards the user's open.
+  canHandOff: () => isOrcadSidecarLaunch() || !isQuittingOrUpdating(),
   drainArguments: () => desktopHandoffArguments(state)
 })
 
