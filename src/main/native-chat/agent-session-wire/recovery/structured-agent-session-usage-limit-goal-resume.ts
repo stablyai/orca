@@ -7,6 +7,8 @@ import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-sess
 import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { refuseThreadGoalUnsupported } from '../operations/structured-agent-session-thread-goal'
+import { refuseUnsupportedTargetPick } from '../operations/structured-agent-session-target-selection'
+import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   ContinueStartReport,
@@ -17,7 +19,6 @@ type GoalHost = Pick<
   StructuredAgentSessionHost,
   'send' | 'deps' | 'conversation' | 'observeConversationPublications'
 > & { mutations: Pick<StructuredAgentSessionHost['mutations'], 'changeThreadGoal'> }
-type UsageLimitDistroReads = Pick<GoalHost['deps'], 'store' | 'resolveWorkspacePath' | 'logger'>
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
 const GOAL_WAIT_MS = 30_000
@@ -35,21 +36,24 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 /** The automatic continue's calls into the host, made as Orca's own usage-limit caller. */
 export function usageLimitContinueHostCalls(
   host: GoalHost,
-  now: () => number,
-  reads: UsageLimitDistroReads
-): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'distroAsleep'> {
+  context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'now'>
+): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'canSwitchTo' | 'distroAsleep'> {
   return {
     distroAsleep: async (id) =>
-      (await readBackgroundStartHold(reads, id, 'usage-limit-continue')) !== null,
+      (await readBackgroundStartHold(context.deps, id, 'usage-limit-continue')) !== null,
     send: (params) => host.send(CALLER, params),
+    canSwitchTo: (record, agent) =>
+      refuseUnsupportedTargetPick(context.deps, record, agent) === null,
     resumeStoppedGoal: (id, continueId, report) =>
-      resumeUsageLimitedThreadGoal(host, id, continueId, now(), report).catch((error: unknown) => {
-        host.deps.logger.warn('resuming the usage-limited goal failed', {
-          scope: 'usage-limit-continue',
-          sessionId: id,
-          error
-        })
-      })
+      resumeUsageLimitedThreadGoal(host, id, continueId, context.now(), report).catch(
+        (error: unknown) => {
+          host.deps.logger.warn('resuming the usage-limited goal failed', {
+            scope: 'usage-limit-continue',
+            sessionId: id,
+            error
+          })
+        }
+      )
   }
 }
 
