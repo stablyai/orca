@@ -181,11 +181,7 @@ function mergeLiveActiveCatalog(
   }
   return {
     ...entry,
-    catalog: {
-      origin: 'live-session',
-      fetchedAt: 0,
-      models: live.map(buildLiveOption)
-    },
+    catalog: { origin: 'live-session', fetchedAt: 0, models: live.map(buildLiveOption) },
     catalogRead: 'settled'
   }
 }

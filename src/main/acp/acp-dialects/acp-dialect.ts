@@ -74,10 +74,7 @@ export type AcpModelVariantFamilies = {
     rawModels: readonly AcpListedModelChoice[],
     currentRawModel?: string
   ): string | null
-  efforts(
-    family: string,
-    rawModels: readonly AcpListedModelChoice[]
-  ): AcpAdvertisedEfforts | undefined
+  efforts(family: string, models: readonly AcpListedModelChoice[]): AcpAdvertisedEfforts | undefined
   /** Pre-indexes variant efforts for all families in one pass when building a model menu. */
   effortsByFamily?(
     rawModels: readonly AcpListedModelChoice[]

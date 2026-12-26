@@ -19,6 +19,16 @@ import type { AgentLaunchPickerDropdownProps } from './AgentLaunchPickerDropdown
 
 type Agent = AgentPickerEntry['agent']
 
+function pickerSearchEntries(
+  entries: AgentPickerEntry[],
+  refreshingAgent: Agent | null,
+  disabledReason: AgentLaunchPickerDropdownProps['agentDisabledReason']
+): AgentPickerEntry[] {
+  return refreshingAgent || disabledReason
+    ? entries.filter((entry) => entry.agent !== refreshingAgent && !disabledReason?.(entry))
+    : entries
+}
+
 export function AgentLaunchPickerPane(
   props: AgentLaunchPickerDropdownProps & {
     leadingChoices?: readonly AgentPickerChoice[]
@@ -148,13 +158,7 @@ export function AgentLaunchPickerPane(
   const refreshingAgent = props.liveProviderOptions?.refreshing
     ? props.liveProviderOptions.agent
     : null
-  const searchEntries =
-    props.agentDisabledReason || refreshingAgent
-      ? entries.filter(
-          (candidate) =>
-            candidate.agent !== refreshingAgent && !props.agentDisabledReason?.(candidate)
-        )
-      : entries
+  const searchEntries = pickerSearchEntries(entries, refreshingAgent, props.agentDisabledReason)
   const searchPlaceholder = props.agentDisabledReason
     ? t('components.native-chat.composer.searchModels', 'Search models…')
     : undefined

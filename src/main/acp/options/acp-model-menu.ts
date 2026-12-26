@@ -5,12 +5,12 @@ import {
   acpSelectById,
   acpSelectChoices
 } from './acp-select-choices'
-import { acpModelProviderMenu } from './acp-model-provider'
+import { acpModelProviderMenu, resolveAcpModelProviderWrite } from './acp-model-provider'
+import { resolveAcpOptionWrite as resolveStandardOptionWrite } from './acp-option-write-resolution'
 export {
   acpChatModel,
   acpConcreteModelId,
   acpGroupedSelection,
-  resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
@@ -22,6 +22,17 @@ import type {
   SessionConfigOption,
   SessionModelState
 } from '../generated/acp-protocol.generated'
+
+export const resolveAcpOptionWrite: typeof resolveStandardOptionWrite = (
+  dialect,
+  configOptions,
+  models,
+  key,
+  value
+) =>
+  key === 'modelProvider'
+    ? resolveAcpModelProviderWrite(dialect, configOptions, value)
+    : resolveStandardOptionWrite(dialect, configOptions, models, key, value)
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
