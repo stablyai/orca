@@ -78,8 +78,8 @@ export function installPreviewTerminalKeyHandler(args: {
     event.preventDefault()
     event.stopImmediatePropagation()
   }
-  if (platform === 'darwin') {
-    // Prefetch the async layout map before the first kitty Option chord needs its base key.
+  if (platform === 'darwin' || platform === 'win32') {
+    // Prefetch the async layout map before kitty Option or Windows Ctrl+Alt classification needs the base key.
     prefetchLayoutCharacters()
   }
   window.addEventListener('keydown', onModifierDown, true)
