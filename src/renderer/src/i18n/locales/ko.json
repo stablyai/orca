@@ -23058,7 +23058,6 @@
         "prompt": "프롬프트",
         "result": "결과",
         "close": "닫기",
-        "needsYou": "확인 필요",
         "agentNeedsYou": "{{name}}에서 확인이 필요합니다",
         "mainNeedsYou": "메인 에이전트에서 확인이 필요합니다",
         "show": "보기",
@@ -23067,7 +23066,9 @@
         },
         "loadingSteps": "단계 로드 중…",
         "earlierSteps": "이전 단계는 표시되지 않습니다",
-        "stepsUnread": "단계를 읽지 못했습니다"
+        "stepsUnread": "단계를 읽지 못했습니다",
+        "readOnly": "읽기 전용",
+        "readOnlyReason": "하위 에이전트에는 메시지를 보낼 수 없습니다"
       },
       "drop": {
         "messageTitle": "놓아서 이 메시지에 첨부",
