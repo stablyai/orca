@@ -25257,6 +25257,8 @@
         "composerDetailsSearchRow": "fila inferior",
         "composerDetailsSearchBranch": "rama",
         "composerDetailsSearchFolder": "carpeta",
+        "composerVimTitle": "Atajos de Vim en el chat",
+        "composerVimCopy": "Empiezas en modo de inserción. Pulsa Esc para cambiar al modo normal, i o a para escribir y v para seleccionar. Esc solo puede detener al agente en modo normal con el mensaje vacío.",
         "composerMarkdownTitle": "Dar formato a Markdown mientras escribes",
         "composerMarkdownCopy": "Previsualiza el formato en el cuadro de mensaje. El agente recibe tu Markdown original.",
         "composerMarkdownSearchMarkdown": "markdown",

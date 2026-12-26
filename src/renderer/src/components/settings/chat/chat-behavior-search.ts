@@ -169,6 +169,17 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.composerSpellcheckSearchAutocorrect', 'autocorrect']
     ])
   },
+  composerVim: {
+    targetSectionId: 'chat-composer-vim',
+    title: translate('components.settings.nativeChat.composerVimTitle', 'Vim keybindings in chat'),
+    description: translate(
+      'components.settings.nativeChat.composerVimCopy',
+      'Start in Insert mode. Press Esc for Normal mode, i or a to type, and v to select. Esc can stop the agent only in Normal mode with an empty message.'
+    ),
+    keywords: searchKeywords([
+      ['settings.editorKeybindings.vim', 'Vim', { aliases: ['vi', 'hjkl'] }]
+    ])
+  },
   composerMarkdown: {
     targetSectionId: 'chat-composer-markdown',
     title: translate(

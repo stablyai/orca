@@ -26200,6 +26200,8 @@
         "composerDetailsSearchRow": "底部列",
         "composerDetailsSearchBranch": "分支",
         "composerDetailsSearchFolder": "資料夾",
+        "composerVimTitle": "聊天中的 Vim 快速鍵",
+        "composerVimCopy": "預設進入插入模式。按 Esc 進入一般模式，按 i 或 a 輸入，按 v 選取文字。僅在一般模式且訊息為空時，按 Esc 才能停止代理程式。",
         "composerMarkdownTitle": "輸入時即時套用 Markdown 格式",
         "composerMarkdownCopy": "在訊息輸入框中預覽格式。代理程式收到的是原始 Markdown。",
         "composerMarkdownSearchMarkdown": "Markdown",

@@ -4,7 +4,11 @@ import { noteComposerLeavingWithDraft } from '@/lib/text-input/focus/native-chat
 type MountedComposerInput = Pick<
   HTMLTextAreaElement,
   'value' | 'selectionStart' | 'selectionEnd'
-> & { contains?: (node: Node | null) => boolean }
+> & {
+  contains?: (node: Node | null) => boolean
+  readonly vimRevision?: number
+  acceptVimSend?: (revision?: number) => void
+}
 
 type MountedComposer = {
   input: MountedComposerInput
@@ -64,6 +68,32 @@ export function useNativeChatComposerMount(
       notifyNativeChatComposerState()
     }
   }, [disabled, input, isComposing, scopeKey])
+}
+
+// An image-only send can consume the draft without changing the editor's text.
+export function enterNativeChatComposerVimInsertAfterSend(scopeKey: string): void {
+  for (const { input, isComposing } of inputs.get(scopeKey) ?? []) {
+    if (!isComposing()) {
+      input.acceptVimSend?.()
+    }
+  }
+}
+
+export function captureNativeChatComposerVimSend(scopeKey: string): () => void {
+  const revisions = new Map<MountedComposerInput, number>()
+  for (const { input } of inputs.get(scopeKey) ?? []) {
+    if (input.vimRevision !== undefined) {
+      revisions.set(input, input.vimRevision)
+    }
+  }
+  return () => {
+    for (const { input, isComposing } of inputs.get(scopeKey) ?? []) {
+      const revision = revisions.get(input)
+      if (revision !== undefined && !isComposing()) {
+        input.acceptVimSend?.(revision)
+      }
+    }
+  }
 }
 
 export function nativeChatComposerSelection(

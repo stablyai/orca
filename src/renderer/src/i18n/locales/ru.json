@@ -27153,6 +27153,8 @@
         "idleCompactionSearchCache": "кэш",
         "idleCompactionSearchUsage": "расход лимита",
         "idleCompactionToggleLabel": "Переключить сжатие истории неактивных чатов Claude",
+        "composerVimTitle": "Клавиши Vim в чате",
+        "composerVimCopy": "Чат открывается в режиме вставки. Нажмите Esc для перехода в обычный режим, i или a для ввода и v для выделения. Остановить агента клавишей Esc можно только в обычном режиме при пустом сообщении.",
         "composerMarkdownTitle": "Форматировать Markdown при вводе",
         "composerMarkdownCopy": "Показывать форматирование в поле сообщения. Агент получает исходный Markdown.",
         "composerMarkdownSearchMarkdown": "markdown",

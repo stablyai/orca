@@ -26155,6 +26155,8 @@
         "composerDetailsSearchRow": "untere Zeile",
         "composerDetailsSearchBranch": "Branch",
         "composerDetailsSearchFolder": "Ordner",
+        "composerVimTitle": "Vim-Tastenbelegung im Chat",
+        "composerVimCopy": "Du beginnst im Einfügemodus. Drücke Esc für den Normalmodus, i oder a zum Schreiben und v zum Auswählen. Esc kann den Agenten nur im Normalmodus bei leerer Nachricht stoppen.",
         "composerMarkdownTitle": "Markdown beim Tippen formatieren",
         "composerMarkdownCopy": "Formatierung im Nachrichtenfeld vorab anzeigen. Der Agent erhält dein ursprüngliches Markdown.",
         "composerMarkdownSearchMarkdown": "markdown",

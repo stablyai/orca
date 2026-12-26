@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -29,6 +30,7 @@ type Scene = {
   /** Only the composer and the usage-limit card: every other neighbour off. */
   bare?: boolean
   usage: UsageLimitFixtureState
+  vim?: boolean
   /** False: the chat continued, so no stop is current. */
   stopped?: boolean
   /** The chat's own approval, or its question folded to a strip, in place of the composer. */
@@ -159,6 +161,7 @@ function scene(
     stopped = true,
     prompt,
     zh = false,
+    vim = false,
     trayRows
   }: Scene
 ) {
@@ -167,6 +170,11 @@ function scene(
   const showMcp = trayRows ? Boolean(trayRows.mcp) : false
   const showQueue = trayRows ? Boolean(trayRows.queue) : !bare
   return defineFixture({
+    store: vim
+      ? {
+          settings: { ...getDefaultSettings('/home/fixture'), nativeChatComposerKeybindings: 'vim' }
+        }
+      : undefined,
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
       <div style={{ width }}>
@@ -211,6 +219,9 @@ function scene(
   })
 }
 
+export const vim320 = scene(320, { usage: limitHit, vim: true })
+export const vim390 = scene(390, { usage: limitHit, vim: true })
+export const vim720 = scene(720, { usage: limitHit, vim: true })
 export const limit320 = scene(320, { usage: limitHit })
 export const limit390 = scene(390, { usage: limitHit })
 export const limit720 = scene(720, { usage: limitHit })

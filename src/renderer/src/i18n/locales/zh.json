@@ -25077,6 +25077,8 @@
         "composerDetailsSearchRow": "底部行",
         "composerDetailsSearchBranch": "分支",
         "composerDetailsSearchFolder": "文件夹",
+        "composerVimTitle": "聊天中的 Vim 快捷键",
+        "composerVimCopy": "默认进入插入模式。按 Esc 进入普通模式，按 i 或 a 输入，按 v 选择文本。仅当处于普通模式且消息为空时，按 Esc 才能停止智能体。",
         "composerMarkdownTitle": "输入时格式化 Markdown",
         "composerMarkdownCopy": "在消息框中预览格式。智能体收到的仍是原始 Markdown。",
         "composerMarkdownSearchMarkdown": "markdown",

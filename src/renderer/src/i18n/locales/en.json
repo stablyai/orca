@@ -26237,6 +26237,8 @@
         "composerDetailsSearchFolder": "folder",
         "continueInTerminalButtonTitle": "Show \"Open a copy in terminal\" button",
         "continueInTerminalButtonSearchCli": "CLI",
+        "composerVimTitle": "Vim keybindings in chat",
+        "composerVimCopy": "Start in Insert mode. Press Esc for Normal mode, i or a to type, and v to select. Esc can stop the agent only in Normal mode with an empty message.",
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Preview formatting in the message box. The agent receives your original Markdown.",
         "composerMarkdownSearchMarkdown": "markdown",

@@ -1,4 +1,5 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
+import type { ComposerVimMode } from '../editor/native-chat-composer-vim'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
 import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } from 'lucide-react'
@@ -32,6 +33,7 @@ import type { NativeChatOptionPickerRequest } from '../../session/options/contro
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
 export type NativeChatComposerActionsProps = {
+  vimMode?: ComposerVimMode
   editSession?: { cancel: () => void; saveBlockedReason?: string }
   attachDisabled: boolean
   dictationDisabled: boolean
@@ -82,6 +84,7 @@ export type NativeChatComposerActionsProps = {
 // Memoized: typing re-renders the composer per keystroke, and these controls rarely change with it.
 export const NativeChatComposerActions = memo(function NativeChatComposerActions({
   editSession,
+  vimMode,
   attachDisabled,
   dictationDisabled,
   sendDisabled,
@@ -236,6 +239,21 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
+    ...(vimMode
+      ? [
+          {
+            id: 'vim',
+            content: (
+              <span
+                role="status"
+                className="font-mono text-3xs font-medium text-chat-foreground-faint select-none"
+              >
+                {vimMode}
+              </span>
+            )
+          }
+        ]
+      : []),
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
     {
       id: 'permissions',

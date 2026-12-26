@@ -45,6 +45,7 @@ export type UseNativeChatComposerKeyDownArgs = {
   completePickerItem: (item: NativeChatPickerItem) => void
   dispatchPickerCommand: (item: Extract<NativeChatPickerItem, { kind: 'command' }>) => void
   dismissPicker: (triggerKey: string) => void
+  cancelEdit?: () => void
   /** Unset while Escape may not stop the turn; the Stop button still does. */
   interrupt: (() => void) | undefined
   send: (intent?: NativeChatComposerSendIntent) => void
@@ -75,6 +76,7 @@ export function useNativeChatComposerKeyDown({
   completePickerItem,
   dispatchPickerCommand,
   dismissPicker,
+  cancelEdit,
   interrupt,
   send,
   steerHead,
@@ -171,10 +173,23 @@ export function useNativeChatComposerKeyDown({
         }
       }
 
+      const input = inputRef?.current
+      if (!event.defaultPrevented && input?.handleVimKey?.(event.nativeEvent)) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+
       if (event.key === 'Escape') {
         event.preventDefault()
-        // With no picker open, Esc first drops a reply the message box holds, then interrupts.
-        if (!cancelNativeChatReplyFrom(event.target)) {
+        if (cancelNativeChatReplyFrom(event.target)) {
+          return
+        }
+        if (cancelEdit) {
+          cancelEdit()
+        } else if (input?.handleVimKey && (hasAttachments || input.value !== '')) {
+          event.stopPropagation()
+        } else {
           interrupt?.()
         }
         return
@@ -252,6 +267,7 @@ export function useNativeChatComposerKeyDown({
     [
       activeSuggestion,
       autocomplete,
+      cancelEdit,
       completeMention,
       mentionKey,
       completePickerItem,
