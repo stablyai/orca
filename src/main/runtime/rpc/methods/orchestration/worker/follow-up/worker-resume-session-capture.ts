@@ -31,8 +31,8 @@ export function captureReportedWorkerResumeSession(
   db: OrchestrationDb,
   dispatchId: string
 ): void {
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
-  const worker = db.getWorkerDispatch(dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (resource && worker) {
     captureWorkerResumeSession(runtime, db, resource, orchestrationTimestampToMs(worker.created_at))
   }

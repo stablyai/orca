@@ -1,0 +1,202 @@
+import { expect, it } from 'vitest'
+import { flattenTerminalQuickCommand } from './terminal-quick-commands'
+
+it.each<[string, NodeJS.Platform | undefined, string[], string]>([
+  [
+    'subshell with an if block',
+    'darwin',
+    ['(', '  value="hello"', '  if [ -n "$value" ]; then', '    echo "$value"', '  fi', ')'],
+    '( value="hello"; if [ -n "$value" ]; then echo "$value"; fi; )'
+  ],
+  ['loop', 'linux', ['for f in a b', 'do', 'echo $f', 'done'], 'for f in a b; do echo $f; done'],
+  ['function', 'linux', ['hi() {', 'echo hi', '}', 'hi'], 'hi() { echo hi; }; hi'],
+  [
+    'nested if in a POSIX else',
+    'linux',
+    ['if a; then', 'b', 'else', 'if c; then', 'd', 'fi', 'fi'],
+    'if a; then b; else if c; then d; fi; fi'
+  ],
+  [
+    'nested if in a fish else',
+    'linux',
+    ['if a', 'b', 'else', 'if c', 'd', 'end', 'end'],
+    'if a; b; else; if c; d; end; end'
+  ],
+  [
+    'nested if in a fish else, with a quoted then',
+    'linux',
+    ['if a', 'b', 'else', 'if c', "echo 'x; then'", 'end', 'end'],
+    "if a; b; else; if c; echo 'x; then'; end; end"
+  ],
+  ['continuation', 'darwin', ['echo a \\', '  b\\', '  c', 'ls'], 'echo a   b  c; ls'],
+  ['continuation ended by a blank line', 'darwin', ['echo a \\', '', 'ls'], 'echo a; ls'],
+  ['escaped backslash', 'darwin', ['echo a\\\\', 'ls'], 'echo a\\\\; ls'],
+  ['Windows path', 'win32', ['cd C:\\', 'dir'], 'cd C:\\; dir'],
+  ['path on an unknown host', undefined, ['cd C:\\', 'dir'], 'cd C:\\; dir'],
+  ['operators', undefined, ['a &&', 'b |', 'c ||', 'd &', 'e;', 'f'], 'a && b | c || d & e; f'],
+  ['escaped operator', 'linux', ['find . -exec rm {} \\;', 'ls'], 'find . -exec rm {} \\;; ls'],
+  [
+    'escaped operator before a keyword',
+    'linux',
+    ['if a; then', 'echo \\; do', 'echo \\( {', 'echo \\; else', 'echo \\\\; {', 'ls', '}', 'fi'],
+    'if a; then echo \\; do; echo \\( {; echo \\; else; echo \\\\; { ls; }; fi'
+  ],
+  ['comments', undefined, ['# first', 'echo a', '  # second', 'echo b'], 'echo a; echo b'],
+  [
+    'trailing comments',
+    'darwin',
+    ["cd app # don't skip", "# it's next", 'npm i;# deps \\', 'npm run dev'],
+    'cd app; npm i; npm run dev'
+  ],
+  [
+    'hashes that are not trailing comments',
+    'linux',
+    [
+      'echo $# ${#x} $((16#ff)) a#b \\ #c',
+      "echo 'a # b' \"$(echo \"c # d\")\" $'e\\' # f'",
+      'x=`date # now`',
+      "[[ '#tag' =~ (^|#)tag$ ]]",
+      'echo view #123',
+      'ls # list'
+    ],
+    "echo $# ${#x} $((16#ff)) a#b \\ #c; echo 'a # b' \"$(echo \"c # d\")\" $'e\\' # f'; x=`date # now`; [[ '#tag' =~ (^|#)tag$ ]]; echo view #123; ls"
+  ],
+  [
+    'quote in a whole-line comment',
+    'linux',
+    ["#don't skip", "echo 'a # b'", 'ls'],
+    "echo 'a # b'; ls"
+  ],
+  [
+    'fish escaped quote before a hash',
+    'linux',
+    ["echo 'it\\'s # literal'", 'echo done'],
+    "echo 'it\\'s # literal'; echo done"
+  ],
+  [
+    'escaped space before a trailing comment',
+    'linux',
+    ["printf '[%s]' hello\\  # note", 'echo b'],
+    "printf '[%s]' hello\\ ; echo b"
+  ],
+  ['PowerShell block comment', 'win32', ['<#', 'note', '#>', 'dir'], '<#; note; #>; dir'],
+  [
+    'heading inside quotes',
+    'linux',
+    ['claude "don\'t', '# Tests', 'skip"', '# note', 'ls'],
+    'claude "don\'t; # Tests; skip"; ls'
+  ],
+  [
+    'case block',
+    'linux',
+    ['case $x in', 'a|b)', 'y=$(c)', '(d)', ';;', "')')", 'h', ';;', '*) e ;;', 'esac', '(f)', 'g'],
+    "case $x in a|b) y=$(c); (d); ;; ')') h; ;; *) e ;; esac; (f); g"
+  ],
+  [
+    'array',
+    'linux',
+    ['a=(', '"one)"', '$(two)', ')', 'b=(c d)', 'ls'],
+    'a=( "one)" $(two) ); b=(c d); ls'
+  ],
+  [
+    'array with parentheses that are not its own',
+    'linux',
+    ['a=(', '${v//)/}', '${v//(/}', '$(', 'one', 'two', ')', ')', 'ls'],
+    'a=( ${v//)/} ${v//(/} $( one; two; ) ); ls'
+  ],
+  [
+    'function with its brace on the next line',
+    'linux',
+    ['hi()', '{', 'echo hi', '}', 'hi'],
+    'hi() { echo hi; }; hi'
+  ],
+  [
+    'function with a subshell body',
+    'linux',
+    ['hi()', '(', 'echo hi', ')', 'hi'],
+    'hi() ( echo hi; ); hi'
+  ],
+  [
+    'function keyword',
+    'linux',
+    ['function f', '{', 'b', '}', 'function g', '(', 'c', ')'],
+    'function f { b; }; function g; ( c; )'
+  ],
+  [
+    'case block inside a substitution',
+    'linux',
+    ['x=$(case a in', 'a)', 'b', ';;', 'esac)', 'case a in a) c;; esac; echo come in', 'ls'],
+    'x=$(case a in a) b; ;; esac); case a in a) c;; esac; echo come in; ls'
+  ],
+  [
+    'array elements that run several commands',
+    'linux',
+    ['a=(', "$'\\'('", '`b', 'c`', '$(case a in', 'a)', 'd', 'e', ';;', 'esac)', ')', 'ls'],
+    "a=( $'\\'(' `b; c` $(case a in a) d; e; ;; esac) ); ls"
+  ],
+  [
+    'one-line case blocks in array elements',
+    'linux',
+    ['a=(', '$(', 'case a in a) b;; esac', 'c', ')', '`case a in a) d;; esac`', ')', 'ls'],
+    'a=( $( case a in a) b;; esac; c; ) `case a in a) d;; esac` ); ls'
+  ],
+  [
+    'case pattern named end',
+    'linux',
+    ['case $x in', 'start)', 'a', ';;', 'end)', 'b', ';;', 'esac', 'ls'],
+    'case $x in start) a; ;; end) b; ;; esac; ls'
+  ],
+  [
+    'case block as a condition in an array element',
+    'linux',
+    ['a=(', '$(', 'if ! case x in x) b;; esac; then', 'c', 'd', 'fi', ')', ')', 'ls'],
+    'a=( $( if ! case x in x) b;; esac; then c; d; fi; ) ); ls'
+  ],
+  [
+    'empty array before a subshell',
+    'linux',
+    ['a=()', '(b)', 'c+=()', '{ d; }'],
+    'a=(); (b); c+=(); { d; }'
+  ],
+  [
+    'PowerShell method call before an expression',
+    'win32',
+    ['[Console]::Clear()', '(Get-Date).Year', '{ls}.Invoke()', '(a)'],
+    '[Console]::Clear(); (Get-Date).Year; {ls}.Invoke(); (a)'
+  ],
+  [
+    'call that looks like a function header in an open string',
+    'linux',
+    ['python3 -c "a=1', 'print()', '(b, c) = (1, 2)"', 'ls'],
+    'python3 -c "a=1; print(); (b, c) = (1, 2)"; ls'
+  ],
+  ['array text in an open string', 'linux', ['echo " a=(', 'b"', 'ls'], 'echo " a=(; b"; ls'],
+  [
+    'fish blocks',
+    'linux',
+    ['switch x', 'case x in', 'b', 'end', 'function f', '{ c }', 'end', 'echo x=(', 'd', 'e', ')'],
+    'switch x; case x in; b; end; function f; { c }; end; echo x=(; d; e; )'
+  ],
+  [
+    'words that only look like syntax',
+    'linux',
+    ['echo then', 'echo {', 'echo then case x in', 'ls'],
+    'echo then; echo {; echo then case x in; ls'
+  ]
+])('joins a saved script: %s', (_name, hostPlatform, lines, expected) => {
+  const { command } = flattenTerminalQuickCommand(
+    { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
+    hostPlatform
+  )
+  expect(command).toBe(expected)
+})
+
+it('strips a trailing `#` comment only for a POSIX host, since cmd has none', () => {
+  const run = (hostPlatform: NodeJS.Platform) =>
+    flattenTerminalQuickCommand(
+      { id: 'id', label: 'Label', command: 'echo a # b\ndir', appendEnter: true },
+      hostPlatform
+    ).command
+  expect(run('win32')).toBe('echo a # b; dir')
+  expect(run('linux')).toBe('echo a; dir')
+})

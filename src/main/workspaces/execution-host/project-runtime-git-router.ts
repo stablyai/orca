@@ -19,7 +19,10 @@ import {
   setLocalGitRuntimeRouter,
   type LocalGitRuntimeRouter
 } from '../../git/command-runner/host-routing/local-git-runtime-route'
-import { isWslDistroRunningForBackgroundWork } from '../../wsl/discovery/wsl-background-distro-gate'
+import {
+  isWslDistroRunningForBackgroundWork,
+  wasWslDistroMayHaveStoppedSince
+} from '../../wsl/discovery/wsl-background-distro-gate'
 import {
   onWslHostsNewWorkChanged,
   wslHostsGateOpen,
@@ -238,7 +241,14 @@ export function installProjectRuntimeGitRouter(
   const optedIn = (): boolean => wslHostsOptedIn(store.getSettings())
   const applyOptIn = (): void => {
     setLocalGitRuntimeRouter(optedIn() ? router : null)
-    setBackgroundWslGitGate(optedIn() ? isWslDistroRunningForBackgroundWork : null)
+    setBackgroundWslGitGate(
+      optedIn()
+        ? {
+            isRunning: isWslDistroRunningForBackgroundWork,
+            mayHaveStoppedSince: wasWslDistroMayHaveStoppedSince
+          }
+        : null
+    )
   }
   applyOptIn()
   // A block learned this run uninstalls both at once, as turning the setting off does.

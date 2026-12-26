@@ -20,7 +20,7 @@ import {
   type BotItemLinkRow
 } from '../../../../src/shared/bots/items/bot-item-link-rows'
 import { itemAutomationRowLabel } from '../../../../src/shared/automations/automation-wait-label'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'

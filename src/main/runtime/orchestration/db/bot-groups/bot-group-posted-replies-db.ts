@@ -6,7 +6,7 @@ import {
   type BotGroupMessage,
   type BotGroupPostedReply,
   type BotGroupReplyOrder
-} from '../../../../../shared/bots/bot-group-schema'
+} from '../../../../../shared/bots/groups/bot-group-schema'
 
 const DETACHED_REPLY_LIMIT = 40
 const FULL_WAKE_RECORD_LIMIT = 32 * 1024
@@ -103,6 +103,7 @@ export class BotGroupReplyStore {
       frozenItems: _frozen,
       handedOff: _handoffs,
       mailed: _mailed,
+      wokenMailed: _wokenMailed,
       ...excerpt
     } = turns[0]!
     const json = JSON.stringify({ ...excerpt, operationId, reply })
@@ -142,7 +143,7 @@ export class BotGroupReplyStore {
       const cache = db.prepare('UPDATE bot_group_posted_replies SET turn_excerpt = ? WHERE id = ?')
       cache.run(String(raw), position.id)
     }
-    const { handedOff: _handedOff, mailed: _mailed, ...visible } = turn
+    const { handedOff: _handedOff, mailed: _mailed, wokenMailed: _woken, ...visible } = turn
     const workers = db
       .prepare(`SELECT dispatch_id FROM bot_group_worker_operations
     WHERE operation_id = ? ORDER BY rowid LIMIT 256`)

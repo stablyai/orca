@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 
 type Announcement = { id: number; message: string }
 
@@ -41,4 +41,23 @@ export function useStatusAnnouncement(
       </span>
     )
   }
+}
+
+type Announce = (message: string) => void
+
+function StatusAnnouncer({ ref }: { ref: React.Ref<Announce> }): React.JSX.Element {
+  const { announce, statusRegion } = useStatusAnnouncement()
+  useImperativeHandle(ref, () => announce, [announce])
+  return statusRegion
+}
+
+/** Screen reader only: announcing and clearing re-render the region, never the caller. */
+export function useIsolatedStatusAnnouncement(): {
+  announce: Announce
+  statusRegion: React.JSX.Element
+} {
+  const announcer = useRef<Announce>(null)
+  const announce = useCallback((message: string) => announcer.current?.(message), [])
+  const statusRegion = useMemo(() => <StatusAnnouncer ref={announcer} />, [])
+  return { announce, statusRegion }
 }

@@ -33,7 +33,7 @@ const host = {
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => host
 }))
-vi.mock('../../../bots/bot-chat-session', () => ({ requireStructuredHost: async () => host }))
+vi.mock('../../../bots/chats/bot-chat-session', () => ({ requireStructuredHost: async () => host }))
 
 const DANA: BotRequestAsker = {
   kind: 'person',

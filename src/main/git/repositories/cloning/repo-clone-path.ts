@@ -15,7 +15,7 @@ export type ClaimedCloneTarget = {
   ownedDirectoryIdentity: CloneDirectoryIdentity | null
 }
 
-type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>
+type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino'>
 
 // A github.com repository is exactly owner/name, so anything after that belongs to a web page.
 // Git resolves dot segments itself, so an address holding one is left alone.
@@ -176,13 +176,13 @@ export async function cleanupClaimedCloneTarget(
 }
 
 function cloneDirectoryIdentity(stats: Stats): CloneDirectoryIdentity {
-  // Birthtime distinguishes replacements when rapid remove/create cycles reuse an inode.
-  return { dev: stats.dev, ino: stats.ino, birthtimeMs: stats.birthtimeMs }
+  // No birthtime: over \\wsl.localhost it changes when Git writes into the folder.
+  return { dev: stats.dev, ino: stats.ino }
 }
 
 function isSameCloneDirectoryIdentity(
   a: CloneDirectoryIdentity,
   b: CloneDirectoryIdentity
 ): boolean {
-  return a.dev === b.dev && a.ino === b.ino && a.birthtimeMs === b.birthtimeMs
+  return a.dev === b.dev && a.ino === b.ino
 }

@@ -1,7 +1,7 @@
 // What a teammate's share connection sees through each method that names nothing, and through the reads
 // of the shared bot that show less to them: the one place that decides it, so no handler hides details
 // its own way.
-import { botAccountDisplayName, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botAccountDisplayName, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { getOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import type { Bot } from '../../../shared/bot-types'
 import { botRosterFields, type BotRosterEntry } from '../../../shared/bot-roster'

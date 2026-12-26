@@ -191,7 +191,10 @@ type ChatPromptHostFake = {
 
 function installChatPromptHost(host: ChatPromptHostFake): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat listing only calls loadedSessionIds, publishedWork, deps, and respondToPrompt.
-  setStructuredAgentSessionHost(host as never)
+  setStructuredAgentSessionHost({
+    ...host,
+    mutations: { respondToPrompt: host.respondToPrompt }
+  } as never)
 }
 
 describe('agent prompt sources', () => {

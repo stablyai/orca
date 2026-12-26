@@ -41,8 +41,8 @@ export function rethrowRerunError(error: unknown): never {
     : error
 }
 
-export const AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS = 60_000
-export const AUTHORITY_CAPABILITY_CONFIRMATION_MAX = 32
+const AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS = 60_000
+const AUTHORITY_CAPABILITY_CONFIRMATION_MAX = 32
 const confirmedAuthorityCapabilities = new Map<
   string,
   { capabilities: Set<string>; confirmedAt: number }
@@ -68,12 +68,6 @@ function rememberAuthorityCapabilities(
     }
     confirmedAuthorityCapabilities.delete(oldest.value)
   }
-}
-
-/** Test seam: capability state is module-level and must not leak between tests. */
-export function resetAutomationCapabilityProbes(): void {
-  confirmedAuthorityCapabilities.clear()
-  inFlightCapabilityProbes.clear()
 }
 
 export async function assertAuthorityCapability(
@@ -172,7 +166,7 @@ function extraAgentArgsHostUpdateRequired(): string {
 }
 
 /** Older hosts strip the field and would run without it, so nonempty extras need the capability. */
-export async function assertExtraAgentArgsSupported(
+async function assertExtraAgentArgsSupported(
   authority: AutomationAuthorityRef,
   extraAgentArgs: string | undefined,
   freshStatus?: CapabilityStatus

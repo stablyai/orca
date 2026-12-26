@@ -107,12 +107,9 @@ export {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
   isWorkspaceRestoreWaitTimeoutError,
-  normalizeWorkspaceWslDistro,
-  resolveWorkspaceScope,
   WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
   WorkspaceLockMap,
   WorkspaceRestoreWaitTimeoutError,
-  workspaceScopesOverlap,
   type WorkspaceScope
 } from './rewind-checkpoint-workspace-fence'
 

@@ -1,3 +1,4 @@
+import type { StoreParts } from '../../../persistence/loading-store/store-parts'
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -9,7 +10,6 @@ import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
   type RuntimeEnvironmentPortForwardsChanged
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
-import type { Store } from '../../../persistence/loading-store/store'
 import {
   addPairedPortForward,
   closePairedPortForwards,
@@ -100,7 +100,10 @@ onRuntimeEnvironmentStatusPublished((snapshot) => {
 /** Forwards are made only from this renderer's gestures; paired servers and agents have no route here. */
 export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   getUserDataPath: () => string
-  store: Pick<Store, 'getPairedPortForwards' | 'setPairedPortForwards'>
+  savedForwards: Pick<
+    StoreParts['pairedPortForwards'],
+    'getPairedPortForwards' | 'setPairedPortForwards'
+  >
   getStatusSnapshots?: () => readonly RuntimeHostStatusSnapshot[]
 }): void {
   pairedHostKey = async (environmentId) =>
@@ -148,8 +151,9 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
     },
     onChanged: publishPortForwardsChanged,
     saved: {
-      all: () => options.store.getPairedPortForwards(),
-      set: (environmentId, record) => options.store.setPairedPortForwards(environmentId, record)
+      all: () => options.savedForwards.getPairedPortForwards(),
+      set: (environmentId, record) =>
+        options.savedForwards.setPairedPortForwards(environmentId, record)
     }
   })
   // A relayed WSL host has no status of its own here: its saved forwards listen again (never dialing)

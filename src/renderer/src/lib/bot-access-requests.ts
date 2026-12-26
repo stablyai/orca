@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import type {
   BotAccessDecision,
   ConnectorAccessRequest

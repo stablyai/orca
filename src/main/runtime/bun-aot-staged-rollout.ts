@@ -61,6 +61,7 @@ let daemonJitPath: string | null = null
 let selectDaemonJit: (() => DaemonJitSelection) | null = null
 let onPolicyFetched: (() => void) | null = null
 let activePolicy: BunAotStagedHelperPolicy | null = null
+let onPolicyAdopted: (() => void) | null = null
 let reportTrip: typeof trackBunAotRuntimeAutoDisabled | null = null
 const unreportedTrips: { reason: string; enrollment: BunAotRolloutEnrollment }[] = []
 
@@ -78,7 +79,25 @@ function stagedRolesForPlatform(): readonly StagedRole[] {
 function adoptPolicy(policy: BunAotStagedHelperPolicy | null): void {
   if (policy && (!activePolicy || policy.revision > activePolicy.revision)) {
     activePolicy = policy
+    onPolicyAdopted?.()
   }
+}
+
+export function getActiveStagedHelperPolicy(): BunAotStagedHelperPolicy | null {
+  return activePolicy
+}
+
+export function onStagedHelperPolicyAdopted(listener: () => void): void {
+  onPolicyAdopted = listener
+}
+
+export async function loadCachedStagedHelperPolicy(
+  userDataPath: string,
+  appVersion: string
+): Promise<void> {
+  adoptPolicy(
+    await readCachedReleaseAssetPolicyAsync(STAGED_HELPER_POLICY_SPEC, userDataPath, appVersion)
+  )
 }
 
 /** `failed` is this app version only; the next one may still use it. */
@@ -121,10 +140,8 @@ export async function prepareStagedBunAotHelpers(options: {
   if (!binaryPath && !options.isPackaged) {
     return
   }
-  const [cachedPolicy, foundDaemonJit] = await Promise.all([
-    options.isPackaged
-      ? readCachedReleaseAssetPolicyAsync(STAGED_HELPER_POLICY_SPEC, userDataPath, appVersion)
-      : null,
+  const [, foundDaemonJit] = await Promise.all([
+    options.isPackaged ? loadCachedStagedHelperPolicy(userDataPath, appVersion) : null,
     // On macOS only the signed helper bundle keeps the app's privacy grants; elsewhere `orca-runtime` runs the daemon.
     process.platform === 'darwin' ? findReadyDaemonJitRuntime(userDataPath, appVersion) : null,
     ...roles.map(async ({ helper, role }) => {
@@ -155,7 +172,6 @@ export async function prepareStagedBunAotHelpers(options: {
       })
     })
   ])
-  adoptPolicy(cachedPolicy)
   daemonJitPath = foundDaemonJit
   const isAllKilled = (): boolean =>
     getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
@@ -189,7 +205,7 @@ export async function prepareStagedBunAotHelpers(options: {
       return null
     }
     const decision = decide(helper)
-    const helperPath = (helper === 'macos-daemon-v2' ? daemonJitPath : binaryPath) ?? null
+    const helperPath = (helper === 'macos-daemon-v3' ? daemonJitPath : binaryPath) ?? null
     setBunAotHelperSwitch(
       role,
       decision.enabled

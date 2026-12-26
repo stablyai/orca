@@ -1,7 +1,7 @@
 import {
   BRACKETED_PASTE_START,
   BRACKETED_PASTE_END
-} from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 
 export type TerminalInputScreen = { draft: string | null; lines: readonly string[]; model?: object }
 export type TerminalInputScreenReader = (ptyId: string) => Promise<TerminalInputScreen>

@@ -70,7 +70,10 @@ function probeForCandidates(): void {
   if (isParkedOnClosedWindow(activeContext)) {
     return
   }
-  if (!activeContext.store.getRepos().some(isFolderRepoGitUpgradeCandidate)) {
+  const windowless = !hasLiveFullWindowOrFallback(null)
+  const needsWatch = (repo: Repo): boolean =>
+    isFolderRepoGitUpgradeCandidate(repo) || (windowless && repo.gitRemoteIdentity === null)
+  if (!activeContext.store.getRepos().some(needsWatch)) {
     scheduleProbe(IDLE_BACKSTOP_MS)
     return
   }

@@ -9,10 +9,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { installParkedTabHistory } from './parked-pane-history-installer'
 
 type LaunchScope = { connectionId: string | null; path?: string }
-type ClaimStore = Pick<
-  RuntimeStore,
-  'getTerminalScrollbackSnapshotReadPaths' | 'whenOrcadMigrationTerminalHistoryInstalled'
-> | null
+type ClaimStore = Pick<RuntimeStore, 'parts'> | null
 type SessionEditCommit = (
   edit: (session: WorkspaceSessionState) => WorkspaceSessionState | null
 ) => Promise<void>
@@ -45,7 +42,7 @@ export async function claimMovedPaneHistorySession(input: {
   // Why: a WSL move installs terminal history off the event loop into the same deterministic dir;
   // wait before inspecting or installing parked leaves so neither outruns nor races the other.
   try {
-    await input.store?.whenOrcadMigrationTerminalHistoryInstalled?.()
+    await input.store?.parts?.orcadBlobInstalls?.whenOrcadMigrationTerminalHistoryInstalled?.()
   } catch {
     // Best-effort wait; migration installs log their own failures and must not block parked restore.
   }
@@ -62,7 +59,8 @@ export async function claimMovedPaneHistorySession(input: {
       return scope.connectionId === null ? input.tab.startupCwd || scope.path || '' : null
     },
     readRefPaths: (ref) =>
-      input.store?.getTerminalScrollbackSnapshotReadPaths?.(ref) ?? snapshotReadPaths(ref)
+      input.store?.parts?.sessions?.getTerminalScrollbackSnapshotReadPaths?.(ref) ??
+      snapshotReadPaths(ref)
   })
 
   const siblingRestoreBindings = [...installed.entries()]

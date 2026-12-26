@@ -9,7 +9,7 @@ import {
   type AutomationTriggeredBy,
   type BotRequestAsker
 } from '../../../shared/bots/access/bot-acts-for'
-import { runActsFor } from '../../../shared/bots/bot-home-of'
+import { runActsFor } from '../../../shared/bots/chats/bot-home-of'
 import type {
   BotActingTurn,
   BotActingTurnLookups,

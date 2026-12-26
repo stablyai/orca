@@ -1,12 +1,12 @@
-import { structuredSessionIdFromNotificationPane } from '../../../shared/agent-session/view/structured-session-notification-pane'
-import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
-import type { NotificationReplyTarget } from '../../../shared/notifications/notification-reply'
+import { structuredSessionIdFromNotificationPane } from '#shared/agent-session/view/structured-session-notification-pane'
+import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
+import type { NotificationReplyTarget } from '#shared/notifications/notification-reply'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import {
   botItemUidOfPaneKey,
   botGroupIdOfRoomPaneKey
-} from '../../../shared/bots/chats/bot-notification-pane-keys'
+} from '#shared/bots/chats/bot-notification-pane-keys'
 
 export function notificationReplyTarget(
   runtime: OrcaRuntimeService,

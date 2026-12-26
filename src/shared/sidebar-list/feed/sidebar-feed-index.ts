@@ -221,7 +221,21 @@ export function rankSidebarFeedDoneLane(
   ).map(getWorktreeHostIdentity)
 }
 
-/** Keep prior Recent stamps for existing rows during project recency hold; new rows retain live stamps. */
+/** Rows that arrive during a hold join it at their first-seen stamps, so later activity can't move them. */
+export function withHeldArrivals<T extends Pick<SidebarFeedIndex, 'worktrees'>>(
+  heldFrom: T,
+  live: T
+): T {
+  const known = new Set(heldFrom.worktrees.map(getWorktreeHostIdentity))
+  const arrivals = live.worktrees.filter(
+    (worktree) => !known.has(getWorktreeHostIdentity(worktree))
+  )
+  return arrivals.length === 0
+    ? heldFrom
+    : { ...heldFrom, worktrees: [...heldFrom.worktrees, ...arrivals] }
+}
+
+/** Keep the held snapshot's Recent stamps during project recency hold; rows outside it retain live stamps. */
 export function withHeldProjectRecency<T extends Pick<SidebarFeedIndex, 'worktrees'>>(
   live: T,
   heldFrom: T

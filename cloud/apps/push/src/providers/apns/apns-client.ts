@@ -57,7 +57,9 @@ export class ApnsClient {
     device: { token: string; apnsEnvironment: ApnsEnvironment }
   ): Promise<PushProviderOutcome> {
     const expiration = Math.floor(delivery.expiresAt / 1000)
-    if (expiration * 1000 <= this.now()) return { status: 'error', reason: 'expired' }
+    if (expiration * 1000 <= this.now()) {
+      return { status: 'error', reason: 'expired' }
+    }
     // APNs rejects the request at 4096 bytes, so stop before opening the connection.
     const body = apnsBody(delivery)
     if (Buffer.byteLength(body) > 4096) {
@@ -85,9 +87,13 @@ export class ApnsClient {
         retryable: true
       }
     }
-    if (response.status === 200) return { status: 'sent' }
+    if (response.status === 200) {
+      return { status: 'sent' }
+    }
     const reason = readReason(response.body)
-    if (response.status === 410) return { status: 'dead', reason }
+    if (response.status === 410) {
+      return { status: 'dead', reason }
+    }
     if (response.status === 400 && DEAD_TOKEN_REASONS.has(reason)) {
       return { status: 'dead', reason }
     }

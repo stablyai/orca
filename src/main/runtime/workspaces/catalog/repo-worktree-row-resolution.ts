@@ -202,9 +202,7 @@ export function projectRepoWorktreeRows(
         branch: worktree.branch,
         isBare: worktree.isBare,
         isMainWorktree: worktree.isMainWorktree
-      },
-      displayName: worktree.displayName,
-      comment: worktree.comment
+      }
     }))
   }
   const expectedHostId = getRepoExecutionHostId(repo)
@@ -310,9 +308,11 @@ export function stampRepoWorktreeRows(
     const owned =
       readWorktreeMetaForHost(deps.store, id, hostId) ??
       getRepoOwnedWorktreeMeta(repo, id, metaById, repoOwnerCount)
-    const localCheckout =
-      localScan && !git.isBare && !git.prunable && !git.removalError && !scan.removals?.has(id)
-    const canStamp = owned || (!metaById[id] && repoOwnerCount === 1) || localCheckout
+    const localCheckout = localScan && !git.isBare && !git.removalError && !scan.removals?.has(id)
+    // A prunable registration can be another host's checkout sharing this .git (#21764).
+    const unseen = git.prunable || git.uncheckedInWslDistro
+    const canStamp =
+      owned || (!unseen && ((!metaById[id] && repoOwnerCount === 1) || localCheckout))
     if (!owned?.instanceId && canStamp) {
       stamped.set(id, deps.store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), {}))
     } else {

@@ -210,9 +210,7 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
     stopReason: z.string().min(1).nullable(),
     lastAssistantMessage: z
       .string()
-      .refine(
-        (text) => utf8Bytes(text) <= CONNECTOR_LIMITS.maxLongAnswerBytes
-      )
+      .refine((text) => utf8Bytes(text) <= CONNECTOR_LIMITS.maxLongAnswerBytes)
       .optional(),
     // A chat turn's cause; someone typing in Orca ('local') is not mirrored back.
     origin: z.enum(['delivery', 'local']).optional(),

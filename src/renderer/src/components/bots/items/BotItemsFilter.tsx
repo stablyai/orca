@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -32,19 +32,9 @@ import {
 import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
 import { isBotItemFilterOn, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
 
-/** A chat's name as a group's rows say it: Home Chat, else its title. */
-export function botItemChatName(
-  chat: Pick<BotItem['chat'], 'title' | 'kind'>,
-  t: Translate
-): string {
-  return chat.kind === 'home'
-    ? t('bots.items.homeChat', 'Home Chat')
-    : (chat.title ?? t('bots.items.chatFallback', 'Chat'))
-}
-
 /** What a group's menu adds: a Show scope section, a Bot section, Clear filters, and a
  *  tooltip naming the filter. */
-export type BotItemsFilterGroup = {
+type BotItemsFilterGroup = {
   bots: readonly { bot: Bot; count: number }[]
   scope?: {
     value: BotGroupItemsScope

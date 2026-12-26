@@ -30,10 +30,13 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     params: RespondParams,
     handler: async (params, ctx) => {
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
-      return requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
-        ...params,
-        kind: 'approval'
-      })
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
+        callerFor(ctx),
+        {
+          ...params,
+          kind: 'approval'
+        }
+      )
     }
   }),
   defineMethod({
@@ -43,10 +46,13 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     params: RespondToQuestionParams,
     handler: async (params, ctx) => {
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
-      return requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
-        ...params,
-        kind: 'question'
-      })
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
+        callerFor(ctx),
+        {
+          ...params,
+          kind: 'question'
+        }
+      )
     }
   }),
   defineMethod({
@@ -58,7 +64,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
       if (params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
         requirePersonInteractionCaller(ctx, 'change agent session permission mode')
       }
-      return requireSessionHost(ctx, params.envelope.sessionId).setOption(
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.setOption(
         { ...callerFor(ctx), readsOptionsWithoutModel: clientReadsOptionsWithoutModel(ctx) },
         params
       )

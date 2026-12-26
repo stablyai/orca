@@ -3,7 +3,7 @@
 // `bot-item:<uid>`, and the items host links it from orchestration's own record.
 import { isOpenBotItemStatus } from '../../../../shared/bots/items/bot-items'
 import { BotItemError } from '../../../bots/items/bot-item-error'
-import { assertBotItemLinkRoom } from '../../../bots/bot-items-input'
+import { assertBotItemLinkRoom } from '../../../bots/items/bot-items-input'
 import { lineageAncestors } from '../../../bots/items/bot-item-dispatch-facts'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'

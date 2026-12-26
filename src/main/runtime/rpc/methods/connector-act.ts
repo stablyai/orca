@@ -216,6 +216,7 @@ export const CONNECTOR_ACT_METHOD = defineMethod({
   name: 'connector.act',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: ConnectorAct,
   handler: (params, context) => actAsBot(params, context)
 })

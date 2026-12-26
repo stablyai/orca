@@ -120,43 +120,49 @@ export function useMobileSessionFoundation() {
     hostWarning: typeof hostWarningParam === 'string' ? hostWarningParam : undefined
   })
   return {
-    hostId,
-    worktreeId,
-    routeWorktreeName,
-    created,
-    createdWarning,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
-    router,
-    standalone: standaloneParam === '1',
-    itemOnly: itemOnlyParam === '1',
-    insets,
-    client,
-    clientId,
-    connState,
-    pairedHostClient,
-    pairedHostState,
-    workspaceServer,
-    hostCapabilities,
-    reconnectAttempts,
-    lastConnectedAt,
-    forceReconnectHost,
-    worktreeName,
-    worktreePath,
-    worktreeHostId,
-    worktreeBranch,
-    worktreeRepo,
-    worktreeResolution,
-    isWideLayout,
-    activePanel,
-    setActivePanel,
-    sessionContentRowWidth,
-    setSessionContentRowWidth,
-    canDockPanel,
-    prIsGithubRepo,
-    prRepoContextLoaded,
-    initialCreateWarning
+    route: {
+      hostId,
+      worktreeId,
+      routeWorktreeName,
+      created,
+      createdWarning,
+      isFolderWorkspaceRoute,
+      isFloatingWorkspaceRoute,
+      router,
+      standalone: standaloneParam === '1',
+      itemOnly: itemOnlyParam === '1',
+      initialCreateWarning
+    },
+    connection: {
+      client,
+      clientId,
+      connState,
+      pairedHostClient,
+      pairedHostState,
+      workspaceServer,
+      hostCapabilities,
+      reconnectAttempts,
+      lastConnectedAt,
+      forceReconnectHost
+    },
+    workspace: {
+      worktreeName,
+      worktreePath,
+      worktreeHostId,
+      worktreeBranch,
+      worktreeRepo,
+      worktreeResolution,
+      prIsGithubRepo,
+      prRepoContextLoaded
+    },
+    screenLayout: {
+      insets,
+      isWideLayout,
+      activePanel,
+      setActivePanel,
+      sessionContentRowWidth,
+      setSessionContentRowWidth,
+      canDockPanel
+    }
   }
 }
-
-export type MobileSessionFoundationModel = ReturnType<typeof useMobileSessionFoundation>

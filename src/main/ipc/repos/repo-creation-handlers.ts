@@ -1,7 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
-import { access, mkdir, readdir, rm } from 'node:fs/promises'
+import { access, mkdir, readdir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -21,7 +21,7 @@ import {
 } from '../../git/repositories/cloning/repo-clone-path'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
-import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   repoCreateFailure,
   type RepoCreateFailure
@@ -31,6 +31,7 @@ import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
+import { initializeCreatedGitRepo } from '../../runtime/repositories/repository-git-init'
 import { getDefaultCreateProjectParent } from '../../runtime/repositories/default-create-project-parent'
 import { withoutWin32Namespace } from '../../runtime/repositories/win32-namespaced-project-path'
 
@@ -177,37 +178,9 @@ export function registerRepoCreationHandlers(
       }
 
       if (repoKind === 'git') {
-        // The failing Git step controls attribution and commit-only identity hints.
-        let step: 'init' | 'commit' = 'init'
-        try {
-          // Host Git on purpose: the new repo has no project yet, even inside one.
-          await gitExecFileAsync(['init'], { cwd: targetPath, hostGit: true })
-          step = 'commit'
-          await gitExecFileAsync(['commit', '--allow-empty', '-m', 'Initial commit'], {
-            cwd: targetPath,
-            // Host Git on purpose: the new repo has no project yet, even inside one.
-            hostGit: true
-          })
-        } catch (err) {
-          // Rollback may remove only what this request created; preserve preexisting folders.
-          if (createdDir) {
-            await rm(targetPath, { recursive: true, force: true }).catch(() => {})
-          } else if (step === 'commit') {
-            await rm(join(targetPath, '.git'), {
-              recursive: true,
-              force: true
-            }).catch(() => {})
-          }
-          const message = errorMessage(err)
-          if (
-            step === 'commit' &&
-            /Please tell me who you are|user\.name|user\.email/i.test(message)
-          ) {
-            return repoCreateFailure('gitIdentityMissing')
-          }
-          return repoCreateFailure(step === 'init' ? 'gitInitFailed' : 'initialCommitFailed', {
-            detail: message
-          })
+        const failure = await initializeCreatedGitRepo(targetPath, createdDir)
+        if (failure) {
+          return failure
         }
       }
 

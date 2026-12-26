@@ -127,7 +127,7 @@ export async function withdrawAdmittedPane(
     tabId: admission.tabId,
     leafId
   }
-  return store?.withdrawTerminalPane?.(pane, hostId, stillStarting)
+  return store?.parts?.ptyBindings?.withdrawTerminalPane?.(pane, hostId, stillStarting)
 }
 
 /** Writes a pane the runtime asks for into main's copy; what fills it is the caller's. */
@@ -136,7 +136,7 @@ export async function admitRuntimePane(
   admission: TerminalPaneAdmission,
   hostId: string | undefined
 ): Promise<TerminalPaneAdmissionOutcome | undefined> {
-  return store?.admitTerminalPane?.(admission, hostId)
+  return store?.parts?.ptyBindings?.admitTerminalPane?.(admission, hostId)
 }
 
 /** Admit before starting; withdraw failed newly admitted panes unless keepOnFailure retains the error surface. */

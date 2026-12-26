@@ -39,6 +39,7 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
   name: 'connector.react',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: ConnectorReact,
   handler: async ({ sessionId, emoji }, context) => {
     const { runtime } = context

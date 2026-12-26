@@ -57,17 +57,11 @@ export class WorkerTerminalProcessExitProof {
         inventories?.set(hostId, listing)
       }
     }
-    // A remote host may not have rebooted with this one; locally, a PTY from an earlier boot is gone whoever owned it.
-    const startedInEarlierBoot = async (): Promise<boolean> =>
-      hostScope.kind !== 'ssh' &&
-      localWorkerTerminalStartedInEarlierBoot(
-        this.host.getOrchestrationDb(),
-        processIncarnation,
-        await readSystemBootId()
-      )
+    const provenExitedLocally = async (): Promise<boolean> =>
+      hostScope.kind !== 'ssh' && (await this.isLocalExitProven(processIncarnation))
     const inventory = listing ? await listing : null
     if (!inventory) {
-      return (await startedInEarlierBoot()) ? 'exited' : 'unverifiable'
+      return (await provenExitedLocally()) ? 'exited' : 'unverifiable'
     }
     // Check live matches and authoritative daemon listings first so live in-process PTYs never touch SQLite.
     const direct = classifyIndexedWorkerTerminalProcessIncarnation(
@@ -78,14 +72,22 @@ export class WorkerTerminalProcessExitProof {
     if (direct !== 'unverifiable' || !inventory.inProcessOwner) {
       return direct
     }
-    // This process's own provider can vouch only for PTYs it saw exit; others may live in a daemon it never reached.
-    const absenceProvesExit =
-      this.inProcessExits.has(this.host.getOrchestrationDb(), processIncarnation) ||
-      (await startedInEarlierBoot())
+    // Absence from this process's own provider proves nothing alone; the PTY may live in a daemon it never reached.
+    const absenceProvesExit = await provenExitedLocally()
     return classifyIndexedWorkerTerminalProcessIncarnation(
       processIncarnation,
       inventory.index,
       absenceProvesExit
+    )
+  }
+
+  /** An exit this process saw or a PTY from an earlier boot is proof even when no listing answers.
+   *  The caller vouches the terminal is local. */
+  async isLocalExitProven(processIncarnation: string): Promise<boolean> {
+    const db = this.host.getOrchestrationDb()
+    return (
+      this.inProcessExits.has(db, processIncarnation) ||
+      localWorkerTerminalStartedInEarlierBoot(db, processIncarnation, await readSystemBootId())
     )
   }
 

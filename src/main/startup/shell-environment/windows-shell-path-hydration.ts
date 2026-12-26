@@ -143,10 +143,10 @@ export function createWindowsShellPathHydration(options: WindowsShellPathHydrati
   }
 
   return {
-    configure: (shell, implementation?: WindowsPowerShellImplementation) => {
+    configure: (shell: string, implementation?: WindowsPowerShellImplementation) => {
       ready = select(shell, implementation, false).then(() => {})
     },
-    hydrate: (shell, implementation?: WindowsPowerShellImplementation) => {
+    hydrate: (shell: string, implementation?: WindowsPowerShellImplementation) => {
       const configured = select(shell, implementation, true)
       const requestGeneration = generation
       ready = configured.then((ok) => (ok ? loadProfilePath(requestGeneration) : undefined))

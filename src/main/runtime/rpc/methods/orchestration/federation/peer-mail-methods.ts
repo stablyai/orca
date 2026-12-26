@@ -39,7 +39,7 @@ const MAX_PULL_WAIT_MS = 25_000
 const PULL_PAGE_SIZE = 50
 
 /** Mail between servers comes only from a paired computer's Orca or a teammate's (over a share's
- *  device, admitted by teammate-method-classes.json), never a phone or this Orca's own clients. */
+ *  device, admitted by `teammateMethodClass`), never a phone or this Orca's own clients. */
 export function requireRuntimePairing(
   ctx: Pick<RpcContext, 'clientKind' | 'pairedDeviceId' | 'authenticatedCallerFingerprint'>
 ): string {
@@ -78,7 +78,7 @@ function pendingReplies(
   pullRotation.set(peerFingerprint, (start + PULL_PAGE_SIZE) % Math.max(1, pending.length))
   return [...pending.slice(start), ...pending.slice(0, start)]
     .slice(0, PULL_PAGE_SIZE)
-    .flatMap((id) => db.listPendingFederationRelay(id, relayDirectionOf(db, id), share))
+    .flatMap((id) => db.relayAcks.listPendingFederationRelay(id, relayDirectionOf(db, id), share))
     .slice(0, PULL_PAGE_SIZE)
 }
 
@@ -142,7 +142,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           )
         }
         const receipt = { message: { id: params.messageId, to: params.to } }
-        const stored = db.getMessageById(params.messageId)
+        const stored = db.inbox.getMessageById(params.messageId)
         // A retry reads the hold again; bot mail reports none, as its first answer did, and read mail is held no longer.
         return !stored || db.botRequests.getBotRequest(params.messageId)
           ? receipt
@@ -301,7 +301,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         if (conversation.role !== 'peer' && !asks) {
           continue
         }
-        db.acknowledgeFederationRelay({
+        db.relayAcks.acknowledgeFederationRelay({
           dispatchId: ack.conversationId,
           direction: asks ? 'to_worker' : 'to_home',
           throughSequence: ack.throughSequence

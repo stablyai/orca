@@ -34,7 +34,7 @@ async function scheduledBotAutomation(
     ...input
   })
   const slot = automation.nextRunAt
-  const firstStart = slot + store.getAutomationScheduleSpreadMs(automation, slot)
+  const firstStart = slot + store.parts.automations.getAutomationScheduleSpreadMs(automation, slot)
   vi.setSystemTime(firstStart - MINUTE)
   const launches: { trigger: string; scheduledFor: number; at: number }[] = []
   const service = new AutomationService(store, {
@@ -136,9 +136,11 @@ describe('a recurring run whose agent fails to start', () => {
       { rrule: '*/15 * * * *' }
     )
     await runFor(1)
-    vi.spyOn(store, 'getLatestAutomationOccurrence').mockImplementationOnce(() => {
-      throw new Error('unreadable schedule')
-    })
+    vi.spyOn(store.parts.automations, 'getLatestAutomationOccurrence').mockImplementationOnce(
+      () => {
+        throw new Error('unreadable schedule')
+      }
+    )
     await runFor(20)
     service.stop()
     expect(launches.map((launch) => launch.scheduledFor)).toEqual([slot, slot, slot + 15 * MINUTE])
@@ -184,8 +186,8 @@ describe('a recurring run whose agent fails to start', () => {
       (attempt) => (attempt === 1 ? 'transient failure' : 'starts')
     )
     await runFor(1)
-    const createRun = store.createAutomationRun.bind(store)
-    vi.spyOn(store, 'createAutomationRun').mockImplementationOnce((...args) => {
+    const createRun = store.parts.automations.createAutomationRun.bind(store.parts.automations)
+    vi.spyOn(store.parts.automations, 'createAutomationRun').mockImplementationOnce((...args) => {
       vi.mocked(store.getBots).mockReturnValue([{ ...bot, paused: true }])
       return createRun(...args)
     })

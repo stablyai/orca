@@ -1,5 +1,6 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
+import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import { normalizeTagToVersion } from '../../shared/updater/release-channel'
 import {
@@ -42,6 +43,10 @@ export async function prestageDaemonJitRuntime(nextVersion: string): Promise<voi
 
 /** Fetches the JIT daemon only for installs its switch selects, away from startup. */
 export function startDaemonJitDelivery(): void {
+  // A temporary override must not delete downloads that the next launch can use.
+  if (process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
+    return
+  }
   const environment = getAppEnvironment()
   const userDataPath = environment.getPath('userData')
   const appVersion = environment.getVersion()

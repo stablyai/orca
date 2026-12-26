@@ -14,7 +14,7 @@ import type { BotItemLinkRow } from '../../../../../shared/bots/items/bot-item-l
 import { itemAutomationRowLabel } from '../../../../../shared/automations/automation-wait-label'
 import { deleteAutomationForTarget } from '../../automations/hosts/automation-host-client'
 import { botAutomationWhen } from '../automations/bot-automation-when'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { waitRowDetail } from '../automations/bot-wait-copy'
 import { useBotActivity } from '../work/use-bot-activity'
 import { BotItemChipButton as ChipButton } from './BotItemChipButton'

@@ -5,14 +5,14 @@ import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallbac
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { lookAroundIdleItemFacts } from '../look-around/bot-look-around-prompt'
-import type { BotActiveWorkScope, BotActiveWorkTurn } from '../bot-active-work-read'
+import type { BotActiveWorkScope, BotActiveWorkTurn } from '../work/bot-active-work-read'
 import {
   type BotItemAccess,
   botItemPeopleOfAudience,
   botItemsOfPeople
 } from '../items/bot-item-access'
 import type { BotTurnLists } from './bot-turn-lists'
-import type { BotRecentChatsSection } from '../bot-recent-chats'
+import type { BotRecentChatsSection } from '../chats/bot-recent-chats'
 import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn-audience'
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '../../../shared/bot-types'

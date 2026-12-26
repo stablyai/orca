@@ -10,6 +10,7 @@ import {
   type HandoverSessionRecord
 } from '../sessions/session-handover-state'
 import { Session } from '../sessions/session'
+import type { SessionOptions } from '../sessions/session-options'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { isRecord } from '#shared/validation/record'
 
@@ -203,8 +204,9 @@ export function adoptHandoverSessionRecord(params: {
     if (pty.cell) {
       rememberPtyCellSize(handle, pty.cell)
     }
-    const baseOpts = {
+    const baseOpts: SessionOptions = {
       sessionId: record.sessionId,
+      shellMarkHistoryUnknown: true,
       incarnationId: record.incarnationId,
       cols: record.cols,
       rows: record.rows,

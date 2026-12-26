@@ -8,7 +8,7 @@ import { orderFolderWorkspaces } from '../../../../../../shared/sidebar-list/fol
 import type { WorkspaceSortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import { rankFolderWorkspaces } from './rank-folder-workspaces'
 import { useOrderHeldWhileEngaged } from './use-order-hold'
-import { useReusedArrayIdentity } from './use-reused-array-identity'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 
 type FolderRanking = {
   epoch: number

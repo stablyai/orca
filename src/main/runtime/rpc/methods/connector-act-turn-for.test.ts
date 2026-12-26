@@ -16,7 +16,7 @@ vi.mock('../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: () => ({ id: 'bot-1', name: 'Scout' })
 }))
 // The chat's journal as Orca stored it; whom the turn acts for is read from it by the real reader.
-vi.mock('../../../bots/bot-chat-session', () => ({
+vi.mock('../../../bots/chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async () => ({

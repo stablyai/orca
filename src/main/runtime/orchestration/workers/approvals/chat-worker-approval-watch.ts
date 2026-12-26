@@ -113,7 +113,7 @@ export class ChatWorkerApprovalWatch {
           if (this.deps.signal.aborted) {
             return
           }
-          const dispatch = db.getDispatchContextById(dispatchId)
+          const dispatch = db.dispatches.getDispatchContextById(dispatchId)
           if (!dispatch || closeReportedApproval(db, dispatch, approvalId, outcome, this.deps)) {
             dispatchIds.delete(dispatchId)
           }
@@ -144,7 +144,7 @@ export class ChatWorkerApprovalWatch {
       if (
         !db ||
         approvalId.startsWith(TERMINAL_APPROVAL_ID_PREFIX) ||
-        db.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed'))
+        db.inbox.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed'))
       ) {
         continue
       }

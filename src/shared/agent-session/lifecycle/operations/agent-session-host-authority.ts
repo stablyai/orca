@@ -171,6 +171,8 @@ export type RuntimeAgentSessionRpcCaller = {
   clientId?: string
   clientKind?: 'mobile' | 'runtime'
   signal?: AbortSignal
+  /** The paired device whose theme the terminal follows while it is connected. */
+  colorDevice?: { id: string; signal: AbortSignal }
   /** A teammate's own tab list in their agent's Home: the terminal is listed there. */
   holder?: `teammate:${string}`
 }

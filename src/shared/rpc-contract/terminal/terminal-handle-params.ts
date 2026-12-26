@@ -97,7 +97,9 @@ export const TerminalResolveActive = lazyZodSchema(() =>
 export const TerminalResolvePane = lazyZodSchema(() =>
   z.object({
     paneKey: requiredString('Missing pane key'),
-    worktreeId: OptionalString
+    worktreeId: OptionalString,
+    /** An agent's own session id; the reply then says whether that conversation came from the pane. */
+    conversationId: OptionalString
   })
 )
 

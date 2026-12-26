@@ -21,7 +21,7 @@ import { useNativeChatDraft } from '../../native-chat/drafts/use-native-chat-dra
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 
 type BotItemLineDraft = { words: string; checked?: string[] }
 

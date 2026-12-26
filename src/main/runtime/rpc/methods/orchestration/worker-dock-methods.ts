@@ -104,7 +104,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     handler: async ({ party, dispatch }, { runtime, orchestrationMutation }) => {
       const db = runtime.getOrchestrationDb()
       const source = workerDockSession(party)
-      if (db.getFederatedDispatch(dispatch)) {
+      if (db.federatedDispatches.getFederatedDispatch(dispatch)) {
         throw new OrchestrationError(
           'remote_owner_actions_unsupported',
           'Stop or clear this from the computer it runs on.'

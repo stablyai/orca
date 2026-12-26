@@ -7,14 +7,14 @@ import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
-import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle
 } from '../appearance/native-chat-appearance-style'
-import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
-import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { useBotItemOpenRequest } from '@/components/bots/items/bot-item-open'
 import type { NativeChatMessageListHandle } from '../messages/actions/use-native-chat-reveal-latest'

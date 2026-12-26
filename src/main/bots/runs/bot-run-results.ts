@@ -29,7 +29,7 @@ import {
 } from '../automations/bot-could-not-finish'
 import { chatTookRunResult } from './bot-automation-sessions'
 import { botSessionAgent } from '../turns/bot-preamble'
-import { requireStructuredHost, runtimeBotChats } from '../bot-chat-session'
+import { requireStructuredHost, runtimeBotChats } from '../chats/bot-chat-session'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult, quietBotResultText } from '../../../shared/bot-quiet-result'
@@ -37,13 +37,13 @@ import { structuredAgentSessionRefusalLine } from '../../../shared/agent-session
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import * as resultNote from './bot-run-result-note'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
-import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { automationHome } from '../access/bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../../automations/bot-automation-place-refs'
 import { botTurnFailureFields } from '../turns/bot-turn-failure-fields'
 import { automationRunProviderDetail } from '../../../shared/automations/history/automation-run-failure-copy'
-import { watchBotTurnEnds, type BotTurnEnd } from '../bot-run-turn-watch'
+import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   postToOwner,
   type PostToOwnerInput,

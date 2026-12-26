@@ -7,9 +7,6 @@ import { createRecordedHostedRepoClassifier } from './hosted-repo-classifier'
 export {
   classifyRecordedHostedRepoChange,
   createRecordedHostedRepoClassifier,
-  hasDroppedHostedRepo,
-  isWideningFromRecordedSelection,
-  isWideningFromRecordedSelectionWithIndex,
   type RecordedHostedRepoClassifier,
   type RecordedHostedSnapshotAction
 } from './hosted-repo-classifier'

@@ -19,9 +19,12 @@ export function savedTurnFacts(
     : {
         ...(body.outcome
           ? {
-              status: { success: 'completed', failure: 'failed', cancellation: 'interrupted' }[
-                body.outcome
-              ]
+              status: {
+                success: 'completed',
+                failure: 'failed',
+                cancellation: 'interrupted',
+                superseded: undefined
+              }[body.outcome]
             }
           : body.state === 'interrupted'
             ? { status: 'interrupted' }

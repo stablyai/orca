@@ -8,7 +8,7 @@ import {
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { tidyUpState } from '../../../bots/soul-memory/bot-memory-tidy-up'
 import { tidyUpTurnedOff } from '../../../bots/soul-memory/bot-memory-tidy-up-failures'
-import { runtimeTidyUpRunner } from '../../../bots/bot-memory-tidy-up-runtime'
+import { runtimeTidyUpRunner } from '../../../bots/soul-memory/bot-memory-tidy-up-runtime'
 import { botRunFailure } from '../../../bots/runs/bot-run-failure-code'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 

@@ -1,4 +1,4 @@
-import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
+import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 
 let flushSessionWriteOrThrow = (): Promise<void> => Promise.reject(new Error('No session is open'))
 

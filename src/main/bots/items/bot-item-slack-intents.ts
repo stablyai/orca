@@ -4,7 +4,7 @@ import { botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
 import type { ConnectorItemAskTerminalReason } from '../../../shared/connector-item-ask-contract'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type SyncDatabase from '../../sqlite/sync-database'
-import { pairWaitingAsk } from '../bot-item-waiting-ask-keep'
+import { pairWaitingAsk } from './bot-item-waiting-ask-keep'
 import { eventRecordOf, integer, itemRecordOf, optionalText, text } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import {

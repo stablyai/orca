@@ -4,7 +4,7 @@ import { AntigravityLoginUnsubscribeParams } from '../../../../../shared/rpc-con
 import {
   agyLoginRevision,
   followAgyLoginChanges
-} from '../../../../antigravity/agy-login-change-watch'
+} from '../../../../antigravity/login/agy-login-change-watch'
 
 // A menu reopened within this reuses the host's login watch instead of registering it again.
 const LOGIN_WATCH_LINGER_MS = 30_000

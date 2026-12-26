@@ -16,7 +16,7 @@ import {
 import { takeProviderRelayFrontPin } from '../../provider-relay/provider-relay-front-pins'
 import { KeptProviderRelayUnreachableError } from '../../provider-relay/provider-relay-kept-rebind'
 import { providerRelayLaunchClaimed } from '../../provider-relay/provider-relay-shared-agents'
-import { AgyAccountSelection } from '../../antigravity/agy-account-selection'
+import { AgyAccountSelection } from '../../antigravity/accounts/agy-account-selection'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
 import { AcpSharedServerPool } from './acp-shared-server-pool'
 

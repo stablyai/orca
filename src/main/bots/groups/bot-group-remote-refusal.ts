@@ -1,6 +1,10 @@
 // How a remote ask refused before sending reads: the English the ask stores, and its code when a
 // client can say it in its reader's language.
-import { BotFailureError, botFailure, type BotFailure } from '../../../shared/bots/bot-failure-copy'
+import {
+  BotFailureError,
+  botFailure,
+  type BotFailure
+} from '../../../shared/bots/core/bot-failure-copy'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 /** The paired computer couldn't be reached. `unreachable`: it gave no answer (off, asleep or off

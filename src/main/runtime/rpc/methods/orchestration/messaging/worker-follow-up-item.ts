@@ -69,7 +69,7 @@ async function inspectWorkerLineageForItem(
       } else if (uid !== null) {
         elsewhere = true
       }
-      id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
+      id = db.dispatches.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
     }
   }
   for (const start of starts) {
@@ -119,11 +119,11 @@ export async function workingWorkerIsOnItem(args: {
     return false
   }
   const targetId = plan?.dispatchId ?? addressedDispatchId
-  const target = db.getDispatchContextById(targetId)
+  const target = db.dispatches.getDispatchContextById(targetId)
   if (
     !target ||
     (target.status !== 'pending' && target.status !== 'dispatched') ||
-    db.getFederatedDispatch(targetId)
+    db.federatedDispatches.getFederatedDispatch(targetId)
   ) {
     return false
   }
@@ -174,7 +174,9 @@ export async function assertSameItem(
   if (!elsewhere && !unchecked) {
     return
   }
-  const worker = db.getWorkerDispatch(plan.resource?.origin_dispatch_id ?? plan.latest.id)
+  const worker = db.workerDispatches.getWorkerDispatch(
+    plan.resource?.origin_dispatch_id ?? plan.latest.id
+  )
   const command = replacementWorkerCommand({
     item: item.number,
     workspaceId: plan.resource?.worktree_id ?? worker?.worktree_id,

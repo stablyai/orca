@@ -35,7 +35,10 @@ afterEach(async () => {
 async function restarted(session: Partial<WorkspaceSessionState>, historyRoots: string[] = []) {
   const written = createStore()
   written.addRepo(makeRepo({ id: 'app', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app' }))
-  written.setWorkspaceSession({ ...getDefaultWorkspaceSession(), ...session })
+  written.parts.sessionSnapshots.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    ...session
+  })
   await written.flushPendingOrThrowAsync()
   await closeTestStores()
   const store = createStore()

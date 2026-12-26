@@ -9,7 +9,8 @@ import '../../../shared/workspace/identity/workspace-scope'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
   captureNativeLocalWorktreeMetadataScanExpectation,
-  pruneSessionlessMissingLocalWorktreeMetadataForRepo
+  pruneSessionlessMissingLocalWorktreeMetadataForRepo,
+  selectProbeableLocalWorktreeMetadataCandidates
 } from './missing-local-worktree-metadata-pruning'
 import { pruneMissingLocalWorktreeSessionsForRepo } from './missing-local-worktree-session-pruning'
 
@@ -100,6 +101,16 @@ describe('pruneSessionlessMissingLocalWorktreeMetadataForRepo', () => {
       comment: 'pick up after review',
       linkedPR: 42
     })
+  })
+
+  it('keeps the receipt of tabs that arrived after a move', () => {
+    const state = makeState()
+    const stayedId = `${REPO_ID}::/workspace/stayed`
+    state.worktreeMeta[stayedId] = { ...makeMeta(stayedId), stayedTabsFromMigration: 'move-1' }
+    const scan = capture(state)
+
+    expect(selectProbeableLocalWorktreeMetadataCandidates(state, scan, 'linux')).toEqual([])
+    expect(pruneCaptured(state, scan, [stayedId])).toEqual([])
   })
 
   it('preserves foreign aliases, ambiguous local aliases, and divergent projections', () => {

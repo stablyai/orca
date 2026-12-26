@@ -16,6 +16,7 @@ import {
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
 import { readRemoteUrl } from './remote-url-read-cache'
+import { resolveFileRepository } from '../source-control/file-repository'
 import { gitReportedPath } from '../source-control/git-pathspec'
 import { readTrackedLetterCase } from '../source-control/tracked-letter-case'
 
@@ -162,21 +163,22 @@ export async function getDefaultRemote(
 }
 
 export async function getRemoteFileUrl(
-  repoPath: string,
+  worktreePath: string,
   relativePath: string,
   line: number,
   endLine?: number,
   options: LocalGitExecOptions = {}
 ): Promise<string | null> {
+  const { repoPath, filePath } = await resolveFileRepository(worktreePath, relativePath, options)
   const target = await getRemoteFileTarget(repoPath, options)
   if (!target) {
     return null
   }
   // Hosted paths are case-sensitive even where this computer's are not.
-  const trackedPath = await readTrackedLetterCase(repoPath, relativePath, options)
+  const trackedPath = await readTrackedLetterCase(repoPath, filePath, options)
   return buildHostedRemoteFileUrl(
     target.remote,
-    trackedPath ?? gitReportedPath(relativePath, repoPath, options),
+    trackedPath ?? gitReportedPath(filePath, repoPath, options),
     target.ref,
     line,
     endLine,
@@ -185,11 +187,12 @@ export async function getRemoteFileUrl(
 }
 
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
-  const remoteUrl = await getRemoteUrl(repoPath)
-  if (!remoteUrl) {
-    return null
-  }
-  const remote =
-    parseHostedRemote(remoteUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl))
+  const originUrl = await getRemoteUrl(repoPath)
+  const origin =
+    originUrl === null
+      ? null
+      : (parseHostedRemote(originUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, originUrl)))
+  // A repo can keep its web host under any other remote name.
+  const remote = origin ?? (await getRemoteFileTarget(repoPath, {}, sha))?.remote ?? null
   return buildHostedRemoteCommitUrl(remote, sha)
 }

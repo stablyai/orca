@@ -37,6 +37,8 @@ export function keepSavedTextIfPossible(cutover: WslMoveCutover): void {
 
 export type WslMoveDesktopRewritePassOptions = {
   userDataPath: string
+  /** Only this host's moves; every host's when absent. */
+  environmentId?: string
   /** Applied separately to run and flush; defaults to WSL_MOVE_REWRITE_STORE_TIMEOUT_MS. */
   storeTimeoutMs?: number
   warn?: (message: string) => void
