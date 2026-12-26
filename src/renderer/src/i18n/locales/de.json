@@ -9619,8 +9619,8 @@
           "moveStatusRight": "{{value0}} nach rechts verschieben",
           "8ce44af9a8": "{{value0}} umbenennen",
           "395e541d5d": "Status",
-          "34f03eb0de": "Board-Einstellungen",
-          "26cbc92150": "Board-Einstellungen für Arbeitsbereiche",
+          "34f03eb0de": "Einstellungen",
+          "26cbc92150": "Einstellungen der Arbeitsbereichsübersicht",
           "87d24a0c2f": "Board- und Issue-Status synchronisieren",
           "4c2eaa78cc": "Beim Verschieben eines verknüpften Arbeitsbereichs wird der Status seines Linear-Issues aktualisiert, sofern ein passender Workflow-Status vorhanden ist.",
           "hostManagedStatuses": "Vom Host verwaltete Status",
@@ -9629,7 +9629,7 @@
         "WorkspaceKanbanStatusLane": {
           "hostManagedReadOnly": "Hier nur lesbar. Diesen Status auf dem gekoppelten Host bearbeiten.",
           "8ad104642b": "Leer",
-          "3611d1ae7f": "Spaltenbreite des Arbeitsbereich-Boards ändern",
+          "3611d1ae7f": "Spaltenbreite der Arbeitsbereichsübersicht ändern",
           "2df01a03ff": "Keine Treffer",
           "newWorkspaceIn": "Neuen Arbeitsbereich in {{status}} erstellen"
         },
@@ -10304,7 +10304,7 @@
           "bdb753c78d": "Keine passenden Arbeitsbereiche",
           "c0cd6bdf6c": "Arbeitsbereiche durchsuchen",
           "3b7ea51793": "Suche leeren",
-          "7f1c2e94a5": "Suchtext ist zu lang — das Board ist ungefiltert",
+          "7f1c2e94a5": "Suchtext ist zu lang — die Arbeitsbereichsübersicht wird nicht gefiltert",
           "9a4d0f6b21": "Zu lang",
           "workspacesMatch_one": "Passende Arbeitsbereiche: {{matchCount}} von {{count}}",
           "workspacesMatch_other": "Passende Arbeitsbereiche: {{matchCount}} von {{count}}"
@@ -17167,8 +17167,8 @@
             "d238264654": "Von Git ignorierte Dateien anzeigen",
             "compactFolders": "Ordner komprimiert anzeigen",
             "78f133232c": "Dateien mit Punktpräfix anzeigen",
-            "31b4c3195d": "Weitere Explorer-Aktionen",
-            "d95e30fe28": "Explorer aktualisieren",
+            "31b4c3195d": "Weitere Aktionen",
+            "d95e30fe28": "Dateiliste aktualisieren",
             "6026b16950": "Alle einklappen",
             "openInApp": "In {{app}} öffnen"
           },
@@ -20911,8 +20911,8 @@
                   "workspace": {
                     "board": {
                       "plan": {
-                        "title": "Arbeit auf dem Board planen",
-                        "body": "Das Board verwenden, um Arbeitsbereiche nach Status statt nach Projekt anzuzeigen."
+                        "title": "Arbeit in der Arbeitsbereichsübersicht planen",
+                        "body": "Die Arbeitsbereichsübersicht verwenden, um Arbeitsbereiche nach Status statt nach Projekt anzuzeigen."
                       },
                       "lanes": {
                         "title": "Arbeit zwischen Spalten verschieben",
@@ -27264,7 +27264,7 @@
         "adding": "Wird zu {{device}} hinzugefügt…",
         "addingFile": "{{name}} wird hinzugefügt…",
         "addingFileOfMany": "{{name}} wird hinzugefügt… ({{position}} von {{total}})",
-        "unknownSource": "Ziehe diese Dateien aus dem Datei-Explorer, um sie hinzuzufügen.",
+        "unknownSource": "Ziehe diese Dateien aus der Dateiübersicht, um sie hinzuzufügen.",
         "serverCannotReceive": "Dateien konnten nicht auf den Computer kopiert werden, auf dem dieses Gerät läuft. Arbeitsbereiche auf einem SSH-Host werden nicht unterstützt.",
         "otherComputer": "Diese Dateien liegen auf einem anderen Computer als dieses Gerät und können daher nicht hinzugefügt werden.",
         "addedCount": "{{count}} Dateien hinzugefügt",
@@ -28347,7 +28347,7 @@
   },
   "fileExplorer": {
     "root": {
-      "label": "Stammverzeichnis des Explorers",
+      "label": "Stammverzeichnis",
       "full": "Repository-Stammverzeichnis",
       "back": "Zurück zu {{path}}",
       "retry": "Erneut versuchen",
