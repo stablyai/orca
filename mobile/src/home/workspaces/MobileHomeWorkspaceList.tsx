@@ -119,7 +119,8 @@ export function MobileHomeWorkspaceList(props: {
       {...props.tabTitle.scrollProps}
       sections={simpleList.sections}
       extraData={colorScheme}
-      initialNumToRender={16}
+      // An opening project adds 16 rows at once; what sits under it must stay mounted or it blinks.
+      initialNumToRender={22}
       maxToRenderPerBatch={12}
       windowSize={7}
       // Avoid Android blanking clipped subviews inside a display:none tab pane on re-show.

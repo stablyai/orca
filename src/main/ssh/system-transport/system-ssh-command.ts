@@ -6,16 +6,8 @@ import { prepareRemoteCommandForPosixShell } from '../remote-exec/ssh-posix-comm
 import type { SshExecOptions } from '../connection/ssh-exec-options'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
+import { createSystemSshEnv } from './system-ssh-env'
 import { terminateSystemSsh } from './system-ssh-termination'
-
-type SystemSshProcess = {
-  stdin: NodeJS.WritableStream
-  stdout: NodeJS.ReadableStream
-  stderr: NodeJS.ReadableStream
-  kill: () => void
-  onExit: (cb: (code: number | null) => void) => void
-  pid: number | undefined
-}
 
 export type SystemSshCommandChannel = ClientChannel & {
   _process?: ChildProcess
@@ -27,28 +19,6 @@ export type SystemSshCommandOptions = SshExecOptions &
     /** For commands that send no input: Windows OpenSSH can hang after remote exit while its stdin pipe stays open. */
     closeStdin?: boolean
   }
-
-/** Expose system SSH stdin/stdout as the relay channel when ssh2 cannot provide the required authentication/reuse. */
-export function spawnSystemSsh(
-  target: SshTarget,
-  options?: SystemSshBuildArgsOptions
-): SystemSshProcess {
-  const sshPath = options?.sshPath ?? findSystemSsh()
-  if (!sshPath) {
-    throw new Error(
-      'No system ssh binary found. Install OpenSSH to use FIDO2 keys or ControlMaster.'
-    )
-  }
-
-  const args = buildSshArgs(target, options)
-  const proc = spawn(sshPath, args, {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true,
-    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
-  })
-
-  return wrapChildProcess(proc)
-}
 
 export function spawnSystemSshCommand(
   target: SshTarget,
@@ -66,32 +36,13 @@ export function spawnSystemSshCommand(
   const proc = spawn(sshPath, [...buildSshArgs(target, options), prepared.remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
+    env: createSystemSshEnv(options?.env)
   })
   const channel = wrapCommandProcess(proc, prepared.stdinPayload !== undefined)
   if (options?.closeStdin) {
     proc.stdin!.end(prepared.stdinPayload)
   }
   return channel
-}
-
-function wrapChildProcess(proc: ChildProcess): SystemSshProcess {
-  return {
-    stdin: proc.stdin!,
-    stdout: proc.stdout!,
-    stderr: proc.stderr!,
-    pid: proc.pid,
-    kill: () => {
-      try {
-        proc.kill('SIGTERM')
-      } catch {
-        // Process may already be dead
-      }
-    },
-    onExit: (cb) => {
-      proc.on('exit', (code) => cb(code))
-    }
-  }
 }
 
 function wrapCommandProcess(

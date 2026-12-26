@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { SidebarRevealNoneReason } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
+import type { SidebarRevealNoneReason } from '#shared/sidebar-list/sidebar-reveal-target'
 
 /** Why Reveal current can't act: the button's tooltip and the shortcut's toast. */
 export function revealCurrentReasonText(reason: SidebarRevealNoneReason, t: Translate): string {

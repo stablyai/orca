@@ -1,9 +1,9 @@
+import type { HookServerStartOptions } from '../server/transport/hook-server-start-options'
 import * as hooks from './managed-agent-hook-status-report'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { titleHasAgentName } from '../../../shared/agent-status/title/agent-name-token-match'
-import type { HookServerStartOptions } from '../server/server-types'
 import type * as LazyWslHookRelay from '../wsl-relay/lazy-wsl-hook-relay'
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentHookServer } from '../server/agent-hook-server'
@@ -78,20 +78,28 @@ export async function catchUpPlugins(
   files: hooks.PluginFiles | undefined,
   getSettings: () => GlobalSettings | undefined
 ) {
-  const current = () => localAgentHookFilter(getSettings())
-  if (pluginInstallPending || !hooks.pluginAgents.some((a) => files?.[a] && current()?.(a))) {
+  // No filter means the profile check ended undecided, so the saved settings apply.
+  const allowed = (agent: TuiAgent) => {
+    const settings = getSettings()
+    return (
+      localAgentHookFilter(settings)?.(agent) ??
+      (!isHookStartupQuitting() && isAgentStatusHooksEnabledForAgent(settings, agent))
+    )
+  }
+  if (pluginInstallPending || !hooks.pluginAgents.some((a) => files?.[a] && allowed(a))) {
     return
   }
   pluginInstallPending = true
   await new Promise<void>((resolve) => setImmediate(resolve))
   // A terminal published after this pass reads the map needs its own pass.
   pluginInstallPending = false
-  const agents = hooks.pluginAgents.filter((a) => current()?.(a))
+  const agents = hooks.pluginAgents.filter(allowed)
   if (agents.length) {
     const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
     await installManagedAgentHooks(getSettings(), {
       agents,
-      shouldContinue: (a) => current()?.(a) === true
+      birthProof: true,
+      shouldContinue: allowed
     })
   }
 }

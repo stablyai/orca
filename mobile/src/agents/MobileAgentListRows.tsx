@@ -9,9 +9,9 @@ import { AgentSpinner } from './presentation/AgentSpinner'
 import { agentRowSwipeActions, type AgentListRowHandlers } from './agent-row-swipe-actions'
 import { agentRowGlyph } from './agent-row-glyph'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
-import { hostBotsKey } from '../bots/host-bots-read'
+import { hostBotsKey } from '../bots/core/host-bots-read'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
@@ -34,7 +34,7 @@ import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
 import {
   MobileAgentSimpleRowContent,
   simpleSessionLines,
-  type FeedLine
+  type FeedRowLead
 } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
 
@@ -125,8 +125,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   visibilityKey?: string
   /** The one-line rows Sessions shares with Workspaces. */
   simple?: boolean
-  /** Feed's grey line on a Simple row: the ask it waits on, or the project it works in. */
-  feedLine?: FeedLine
+  /** On Feed a Simple row says which project it works in, led by this name. */
+  feedLead?: FeedRowLead
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -190,7 +190,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
   const lines = props.simple
-    ? simpleSessionLines(row, props.footer, computer, props.feedLine)
+    ? simpleSessionLines(row, props.footer, computer, props.feedLead)
     : null
   const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
   return (
@@ -214,6 +214,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                   row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple)
                 }
                 visibilityKey={props.visibilityKey}
+                inStep={props.feedLead !== undefined}
               />
             </View>
             {props.simple ? (
@@ -223,7 +224,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 workersOpen={props.workersOpen}
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
-                feedLine={props.feedLine}
+                feedLead={props.feedLead}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>

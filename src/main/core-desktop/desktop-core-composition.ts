@@ -18,14 +18,13 @@ import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agen
 import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
-import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
 import { firstWorkRenameDeps } from '../agent-hooks/first-work/first-work-rename-runtime'
 import { initializeMainProcessAccountServices } from '../startup/agent-accounts/main-process-account-services'
 import {
   initializeMainProcessRuntime,
   configureRuntimeServices
 } from '../startup/runtime-startup/main-process-runtime-service'
-import { loadStoredBotGroups } from '../bots/bot-group-runtime-registry'
+import { loadStoredBotGroups } from '../bots/groups/bot-group-runtime-registry'
 import { desktopAutomationService, loadBotSubsystemsForProfile } from './bot-subsystems-demand'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { setupMainProcessPlugins } from '../startup/plugin-startup/lazy-main-process-plugins'
@@ -41,7 +40,7 @@ import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/mov
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
-import { recoverPendingSkillTransactionsLazy } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
+import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { initCohortClassifier } from '../telemetry/cohort-classifier'
 import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
 import { StatsCollector } from '../stats/collector'
@@ -66,33 +65,14 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
     subscribeBattery: native.subscribeBattery,
     getWorkingAgentCount: native.getWorkingAgentCount,
     getActiveAgentWorktreeIds: native.getMaintenanceActiveWorktreeIds,
-    getRepoPathById: (repoId) => store.getRepo(repoId)?.path
+    getRepoPathById: (repoId) => store.getRepo(repoId)?.path,
+    isShallowRepackEnabled: () => store.getSettings().experimentalShallowCloneRepack === true
   })
   core.uninstallHookStatusRepublish = installHookStatusSessionTabsRepublish(
     agentHookServer,
     () => core.runtime
   )
-  core.skillTransactionRecovery = recoverPendingSkillTransactionsLazy(
-    join(paths.userData, 'skill-installs')
-  )
-  void core.skillTransactionRecovery
-    .then((report) => {
-      const { scanned, recovered, failures, truncated } = report as {
-        scanned: number
-        recovered: number
-        failures: { code: string }[]
-        truncated: boolean
-      }
-      if (scanned || failures.length || truncated) {
-        console.info('[skills] startup transaction recovery:', {
-          scanned,
-          recovered,
-          failures: failures.map((failure) => failure.code),
-          truncated
-        })
-      }
-    })
-    .catch((error) => console.warn('[skills] startup transaction recovery failed:', error))
+  core.skillTransactionRecovery = startSkillTransactionRecovery(paths.userData)
   // Hydrate repo count before IPC/window tracking; cohort classification reads it synchronously.
   initCohortClassifier(store)
   initOnboardingCohortClassifier(store)
@@ -274,7 +254,6 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
-  installAgentTurnWorktreeActivity()
   await setupMainProcessPlugins(core, store)
   startBrowserAutomation(core, runtime, native, paths.userData)
   const { promise: providerMaintenanceReady, resolve: releaseProviderMaintenance } =
@@ -308,7 +287,7 @@ export async function composeDesktopCore(
   bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
-  await repairDuplicatePtyPanesOnStart(store, runtime)
+  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime)
   registerAgentCliConsent(runtime, store)
   runtime.agentCliAutoUpdate().activate()
   logStartupMilestone('services-initialized')

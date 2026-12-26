@@ -97,7 +97,7 @@ export class RunCoordinatorBindRedrive {
             !presence ||
             presence.presence !== 'gone' ||
             presence.report === null ||
-            !db.getDispatchContextById(dispatchId)
+            !db.dispatches.getDispatchContextById(dispatchId)
           ) {
             clearUndecidedGoneWorker(db, dispatchId)
           }

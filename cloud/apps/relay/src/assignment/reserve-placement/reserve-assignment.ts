@@ -1,7 +1,7 @@
 import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract/assignment-invariants'
 import { RELAY_CLOSE_CODE } from '@orca-cloud/relay-contract/close-codes'
 import { RELAY_DEFAULT_REGION, RELAY_REGIONS, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
-import type { AssignOptions, RelayAssignment } from '../assignment-store.js'
+import type { AssignOptions, RelayAssignment } from '../assignment-types.js'
 import { CELL_RESERVE_TTL_MS } from '../../cell/reservations/cell-reserve-contract.js'
 import type { CellReserveClient } from '../../cell/reservations/cell-reserve-client.js'
 import { relayHostLogDigest } from '../../observability/relay-host-log-digest.js'
@@ -15,7 +15,7 @@ import type { OutrankedSeat, SeatFeedCell, ShadowSeat, ShadowSeatDirectory } fro
 
 // Director estimates/picks from its memory map, but the cell decides every booking; other hosts retain database placement.
 
-// A leaver may rejoin its cell from memory this long, as the cell's own rule 2 allows.
+// A leaver may rejoin its cell from memory this long, as the cell itself allows.
 export const RESERVE_STICKY_RECENT_MS = 10 * 60_000
 // A starting director waits this long for every live cell before it answers.
 export const RESERVE_STARTUP_GATE_MS = 30_000
@@ -118,7 +118,7 @@ export class ReserveAssignment {
       readRow: (identity: Identity) => Promise<{ cellId: string; assignmentEpoch: number } | null>
       // Skip optional WRONG_CELL reads while pool waits, avoiding timed-out queries stacking behind a stall.
       databaseBusy?: () => boolean
-      // Step 1 C: rehome on reconnect; absent or at 0% it never runs.
+      // Rehome on reconnect; absent or at 0% it never runs.
       rehome?: ReserveRehome
       now?: () => number
       random?: () => number
@@ -190,8 +190,7 @@ export class ReserveAssignment {
     const seats = directory.seatsOf(identity.userId, identity.relayHostId)
     const left = directory
       .recentlyLeftOf(identity.userId, identity.relayHostId, now)
-      .filter((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
-      .at(-1)
+      .findLast((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
     const booking = directory.bookingOf(identity.userId, identity.relayHostId)
     const rowFloor = this.rowFloor(identity, now)
     const drainedFrom = this.drainSource(identity, seats, left, booking)

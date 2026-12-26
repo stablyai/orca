@@ -9,6 +9,15 @@ export function selectStoppedWslDistro(
   return status?.state === 'distro-stopped' ? status.distro : null
 }
 
+/** The stopped distro a person's Start is booting, from any window; null for a connect nobody asked for. */
+export function selectUserStartingWslDistro(
+  state: Pick<AppState, 'wslHostStatuses'>,
+  environmentId: string | null | undefined
+): string | null {
+  const status = environmentId ? state.wslHostStatuses[environmentId] : undefined
+  return status?.startingForUser ? status.distro : null
+}
+
 /** The distro of a WSL host still connecting, such as after Start while it boots or updates its server. */
 export function selectConnectingWslDistro(
   state: Pick<AppState, 'wslHostStatuses'>,

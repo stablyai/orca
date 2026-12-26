@@ -193,6 +193,14 @@
   margin-left: -1px;
 }
 
+/* Split panes clear the root's fill, which also painted its top border; paint that row over a see-through backdrop.
+   Not a margin: that would resize terminals. A chat's root paints its own (native-chat-appearance.css). */
+:root:is([data-theme-background], [data-window-material])
+  [data-flush-edges]
+  .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed], [data-terminal-chat-pane]) {
+  border-top-color: var(--orca-pane-surface);
+}
+
 /* Activity is a full app page: its portaled terminal sits flush, not in a pane card. */
 [data-activity-terminal-slot-id] .terminal-pane-root:not([data-pane-zoomed]) {
   padding: 0;
@@ -300,6 +308,12 @@
   background: var(--chart-2);
   border: 0;
   border-radius: 0;
+}
+
+[data-tab-id][data-pane-drop-tab] {
+  outline: 2px solid var(--chart-2);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
 }
 
 .tab-drop-overlay__label {
@@ -849,7 +863,7 @@
   );
 }
 
-/* Ghostty-style URL hover: glued to the pane's true bottom-left corner. */
+/* The hover hint sits in the bottom-left corner unless it would cover the cursor row. */
 .pane-link-tooltip {
   position: absolute;
   box-sizing: border-box;
@@ -874,4 +888,24 @@
   font-family: inherit;
   color: #a1a1aa;
   background: rgba(24, 24, 27, 0.85);
+}
+
+.pane-link-tooltip[data-above-cursor] {
+  top: var(--orca-pane-top-banner-height, 0px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  border-width: 0 0 1px 1px;
+  border-style: solid;
+  border-radius: 0 0 0 4px;
+}
+
+:is(
+    .terminal-pane-root[data-pane-headers] .pane,
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  )
+  > .pane-link-tooltip[data-above-cursor] {
+  top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
 }

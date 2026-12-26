@@ -16,6 +16,7 @@ import { runSkillCloudOperation } from './skill-cloud-auth'
 import { uploadSkillPackageToSignedPolicy } from './skill-cloud-direct-upload'
 import { skillCloudRequest } from './skill-cloud-request'
 import { SkillCloudRequestError } from './skill-cloud-request-error'
+import { assertTeamAllowsSkillSharing } from './skill-sharing-team-rule'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
@@ -61,6 +62,7 @@ export class SkillCloudService {
   ): Promise<SkillCloudOperation<SkillCloudVersion>> {
     return this.withAuth(request, async (token, apiUrl) => {
       await beforeWrite?.()
+      assertTeamAllowsSkillSharing()
       let upload: {
         upload: {
           id: string
@@ -72,6 +74,7 @@ export class SkillCloudService {
           apiUrl,
           authToken: token,
           path: '/v1/skill-packages/uploads',
+          beforeSend: assertTeamAllowsSkillSharing,
           method: 'POST',
           body: {
             expectedArchiveSha256: request.archiveSha256,
@@ -81,6 +84,8 @@ export class SkillCloudService {
           signal: request.signal
         })
       } catch (error) {
+        // The team's refusal is the answer, even for a version that is already there.
+        assertTeamAllowsSkillSharing()
         const existing = await skillCloudRequest<{ package: SkillCloudPackageDetails }>({
           apiUrl,
           authToken: token,
@@ -107,6 +112,7 @@ export class SkillCloudService {
           policy: upload.upload.policy,
           archivePath: request.archivePath,
           expectedBytes: request.compressedBytes,
+          beforeSend: assertTeamAllowsSkillSharing,
           signal: request.signal
         })
         uploadOperation.complete({
@@ -117,6 +123,7 @@ export class SkillCloudService {
         uploadOperation.fail(error)
         throw error
       }
+      assertTeamAllowsSkillSharing()
       request.onProgress?.({ phase: 'finalizing' })
       const finalizationOperation = startSkillPhaseOperation({
         phase: 'finalization',
@@ -128,6 +135,7 @@ export class SkillCloudService {
           apiUrl,
           authToken: token,
           path: `/v1/skill-packages/uploads/${id(upload.upload.id)}/finalize`,
+          beforeSend: assertTeamAllowsSkillSharing,
           method: 'POST',
           body: { releaseNotes: request.releaseNotes },
           idempotencyKey: upload.upload.id,
@@ -156,10 +164,12 @@ export class SkillCloudService {
   ): Promise<SkillCloudOperation<SkillCloudShare>> {
     return this.withAuth(request, async (token, apiUrl) => {
       await beforeWrite?.()
+      assertTeamAllowsSkillSharing()
       const shared = await skillCloudRequest<{ share: SkillCloudShare }>({
         apiUrl,
         authToken: token,
         path: `/v1/skill-packages/${id(packageId)}/shares`,
+        beforeSend: assertTeamAllowsSkillSharing,
         method: 'POST',
         body: {
           pinnedVersionId: request.pinnedVersionId

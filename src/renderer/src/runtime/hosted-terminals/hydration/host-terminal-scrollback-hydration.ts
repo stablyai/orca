@@ -7,17 +7,9 @@ import {
   type LocalScrollbackSnapshots
 } from './host-terminal-scrollback-reads'
 
-export {
-  HOST_TERMINAL_SCROLLBACK_HOLD_MS,
-  hostScrollbackEnvironmentId
-} from './host-terminal-scrollback-reads'
-export type {
-  HostTerminalScrollbackHydrationDeps,
-  HostTerminalScrollbackTabState,
-  LocalScrollbackSnapshots
-} from './host-terminal-scrollback-reads'
+export type { LocalScrollbackSnapshots } from './host-terminal-scrollback-reads'
 
-export type TerminalScrollbackHydrationAttempt = {
+type TerminalScrollbackHydrationAttempt = {
   local: Promise<boolean>
   ready: Promise<LocalScrollbackSnapshots>
   retire: () => void
