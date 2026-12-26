@@ -26,6 +26,7 @@ import {
   type GuestInstallDeps
 } from './wsl-hook-relay-guest-install'
 import { AgentHookServer } from '../server/agent-hook-server'
+import { withPolytokenWslRelayLaunch } from '../../ipc/pty/host-env/polytoken-relay-launch'
 import { guardWslPolytokenIngest, prepareWslPolytokenLaunch } from './wsl-polytoken-launch'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 
@@ -182,23 +183,23 @@ it.skipIf(process.platform === 'win32')(
         paneKey: 'tab:11111111-1111-4111-8111-111111111111',
         launchToken: 'launch'
       }
-      const prepare = () =>
+      const prepare = (ptyId?: string, paneKey = identity.paneKey) =>
         prepareWslPolytokenLaunch(deps, state, {
-          signal: server.beginRelayLaunch(identity.paneKey),
+          signal: server.beginRelayLaunch(paneKey, ptyId).signal,
           command: 'polytoken continue 0a78mj-stock',
           env: {
             POLYTOKEN_CONFIG_PATH: saved,
-            ORCA_PANE_KEY: identity.paneKey,
+            ORCA_PANE_KEY: paneKey,
             ORCA_AGENT_LAUNCH_TOKEN: identity.launchToken
           }
         })
-      const admit = (dir: string, launchToken = identity.launchToken) =>
+      const admit = (dir: string, launchToken = identity.launchToken, paneKey = identity.paneKey) =>
         guest.request(WSL_POLYTOKEN_ADMISSION_METHOD, {
-          paneKey: identity.paneKey,
+          paneKey,
           launchToken,
           profile: polytokenProfileFiles(join(dir, 'hooks.json')).id
         })
-      await prepare()
+      await prepare('pty-1')
       expect(await admit(current)).toBe(false)
       expect(await admit(saved)).toBe(true)
       server.retirePaneAuthority(identity.paneKey)
@@ -208,18 +209,95 @@ it.skipIf(process.platform === 'win32')(
       ingest({ source: 'polytoken', ...identity, opensTurn: true }, 'test')
       expect(delivered).toEqual([])
       server.restorePaneAuthority(identity.paneKey)
-      const pending = prepare()
+      const pending = prepare('pty-2')
       server.retirePaneAuthority(identity.paneKey)
       await pending
       expect(await admit(saved)).toBe(false)
       server.restorePaneAuthority(identity.paneKey)
       expect(await admit(saved)).toBe(false)
+      server.registerPaneKeyAlias('tab:0', identity.paneKey, 'pty-old', 1000, {
+        authorityVerified: true
+      })
       identity.launchToken = 'replacement'
-      await prepare()
+      await prepare('pty-new')
+      // Old PTY teardown before replacement registration must not abort the replacement launch.
+      server.clearPaneKeyAliasesForPty('pty-old')
+      server.clearPaneState(identity.paneKey, { forgetAgentExit: true })
       expect(await admit(saved)).toBe(true)
       expect(await admit(saved, 'launch')).toBe(false)
-      permitted = false
+      server.clearPaneKeyAliasesForPty('pty-new')
       expect(await admit(saved)).toBe(false)
+      const movedPane = 'tab-2:22222222-2222-4222-8222-222222222222'
+      await prepare('pty-moved')
+      server.transferPaneAuthority(identity.paneKey, movedPane, 'pty-moved', 1000, {
+        authorityVerified: true
+      })
+      identity.launchToken = 'after-move'
+      await prepare('pty-after-move', movedPane)
+      expect(await admit(saved, 'replacement', identity.paneKey)).toBe(false)
+      expect(await admit(saved, 'after-move', movedPane)).toBe(true)
+      const launchEnv = {
+        POLYTOKEN_CONFIG_PATH: saved,
+        ORCA_PANE_KEY: movedPane,
+        ORCA_AGENT_LAUNCH_TOKEN: 'failed-launch'
+      }
+      await withPolytokenWslRelayLaunch(
+        {
+          enabled: true,
+          ptyId: '../unsafe',
+          launchAgent: 'polytoken',
+          env: launchEnv,
+          isValidPtyId: () => false,
+          beginLaunch: server.beginRelayLaunch
+        },
+        async (signal) => {
+          expect(signal).toBeUndefined()
+        }
+      )
+      expect(await admit(saved, 'after-move', movedPane)).toBe(true)
+      await expect(
+        withPolytokenWslRelayLaunch(
+          {
+            enabled: true,
+            ptyId: 'pty-fail',
+            launchAgent: 'polytoken',
+            env: launchEnv,
+            beginLaunch: server.beginRelayLaunch
+          },
+          async (signal) => {
+            await prepareWslPolytokenLaunch(deps, state, {
+              signal: signal!,
+              command: 'polytoken continue 0a78mj-stock',
+              env: launchEnv
+            })
+            expect(await admit(saved, 'failed-launch', movedPane)).toBe(true)
+            throw new Error('prep failed')
+          }
+        )
+      ).rejects.toThrow('prep failed')
+      expect(await admit(saved, 'failed-launch', movedPane)).toBe(false)
+      // A newer launch must survive a stale failing launch's release().
+      let rejectStale!: (error: Error) => void
+      const stale = withPolytokenWslRelayLaunch(
+        {
+          enabled: true,
+          ptyId: 'pty-stale',
+          launchAgent: 'polytoken',
+          env: launchEnv,
+          beginLaunch: server.beginRelayLaunch
+        },
+        () =>
+          new Promise((_, reject) => {
+            rejectStale = reject
+          })
+      )
+      identity.launchToken = 'winner'
+      await prepare('pty-winner', movedPane)
+      rejectStale(new Error('stale failed'))
+      await expect(stale).rejects.toThrow('stale failed')
+      expect(await admit(saved, 'winner', movedPane)).toBe(true)
+      permitted = false
+      expect(await admit(saved, 'winner', movedPane)).toBe(false)
     } finally {
       guest.dispose()
       mux.dispose()

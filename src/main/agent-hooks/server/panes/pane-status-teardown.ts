@@ -28,7 +28,10 @@ export class PaneStatusTeardown {
     private readonly parts: {
       rows: HookStatusRows
       aliases: PaneKeyAliases
-      paneFences: Pick<PaneRetirementFences, 'retire' | 'closePane' | 'endRelayLaunch'>
+      paneFences: Pick<
+        PaneRetirementFences,
+        'retire' | 'closePane' | 'endRelayLaunch' | 'endRelayLaunchForPty'
+      >
       paneGate: Pick<PaneStatusGate, 'liftRestartFence'>
       launchAuthority: Pick<LaunchAuthority, 'revokeRestored' | 'forgetObservation'>
       observations: Pick<AgentStatusObservationSequencer, 'forget'>
@@ -148,7 +151,7 @@ export class PaneStatusTeardown {
     }
     if (options?.forgetAgentExit) {
       for (const key of paneKeys) {
-        this.parts.paneFences.endRelayLaunch(key)
+        this.parts.paneFences.endRelayLaunch(key, { onlyUnowned: true })
       }
     }
     const authorityChanged = this.parts.launchAuthority.revokeRestored(paneKeys)
@@ -173,6 +176,7 @@ export class PaneStatusTeardown {
     ptyId: string,
     options?: { shouldClearStablePaneKey?: (paneKey: string) => boolean }
   ): void {
+    this.parts.paneFences.endRelayLaunchForPty(ptyId)
     let aliasChanged = false
     let statusChanged = false
     const clearedStatusRows = new Map<string, EnrichedAgentHookEventPayload>()
@@ -185,9 +189,6 @@ export class PaneStatusTeardown {
       const revokedPaneKeys = new Set([legacyPaneKey])
       if (shouldClearStablePaneKey) {
         revokedPaneKeys.add(entry.stablePaneKey)
-      }
-      for (const key of revokedPaneKeys) {
-        this.parts.paneFences.endRelayLaunch(key)
       }
       if (this.parts.launchAuthority.revokeRestored(revokedPaneKeys)) {
         statusChanged = true

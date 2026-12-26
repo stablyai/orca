@@ -1,4 +1,3 @@
-import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -30,6 +29,7 @@ import {
 import { bindCodexResumeDispatchValidator, shouldSkipCodexResumePrep } from './codex-resume'
 import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from './path'
+import { withPolytokenWslRelayLaunch } from './polytoken-relay-launch'
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 
@@ -39,28 +39,33 @@ import { clearProviderPtyState } from '../provider/state-cleanup'
  */
 export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const target = args.codexSelectionTarget
+  const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   return runAsWslLaunchUserAct(
     {
       isWsl: target.runtime === 'wsl',
       passiveRestore: args.wslPassiveRestore === true,
       distro: args.expectedWslDistro || target.wslDistro?.trim() || null
     },
-    () => resolvePtySpawnHostEnvForAct(args)
+    () =>
+      withPolytokenWslRelayLaunch(
+        {
+          enabled: isWsl && args.isDaemonHostSpawn && !args.preAdopted && !args.attachOnlyView,
+          ptyId: args.sessionId,
+          launchAgent: args.launchAgent,
+          env: args.env,
+          isValidPtyId: (id) => isSafePtySessionId(id, getAppEnvironment().getPath('userData'))
+        },
+        (launchSignal) => resolvePtySpawnHostEnvForAct(args, launchSignal)
+      )
   )
 }
 
-async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
+async function resolvePtySpawnHostEnvForAct(
+  args: PtySpawnHostEnvArgs,
+  launchSignal?: AbortSignal
+): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
   const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
-  const launchSignal =
-    isWsl &&
-    args.isDaemonHostSpawn &&
-    !args.preAdopted &&
-    args.launchAgent === 'polytoken' &&
-    args.env?.ORCA_AGENT_LAUNCH_TOKEN &&
-    args.env.ORCA_PANE_KEY
-      ? agentHookServer.beginRelayLaunch(args.env.ORCA_PANE_KEY)
-      : undefined
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
   const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
   const codexResumePreparation = skipResumePrep

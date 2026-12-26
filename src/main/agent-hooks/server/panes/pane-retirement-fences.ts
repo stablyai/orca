@@ -20,9 +20,19 @@ export const CLOSED_AGENT_STATUS_PANE_KEYS_MAX = 1024
 
 export const RETIRED_PANE_FENCES_MAX = 1024
 
+export type RelayLaunchHandle = {
+  signal: AbortSignal
+  release: () => void
+}
+
+type RelayLaunchEntry = {
+  controller: AbortController
+  ptyId?: string
+}
+
 /** Which tabs and panes were closed or retired, so their old agents stay out until a return lifts it. */
 export class PaneRetirementFences {
-  private readonly relayLaunches = new Map<string, AbortController>()
+  private readonly relayLaunches = new Map<string, RelayLaunchEntry>()
   private readonly closedTabIds = new Set<string>()
   private readonly closedPaneKeys = new Set<string>()
   // Index every retired alias so reattachment finds the full fence; eviction falls back to single-key lifting.
@@ -34,20 +44,43 @@ export class PaneRetirementFences {
   ) {}
 
   // A reusable pane can reopen, but a retired launch must never regain its relay grant.
-  beginRelayLaunch(paneKey: string): AbortSignal {
-    this.endRelayLaunch(paneKey)
+  beginRelayLaunch(paneKey: string, ptyId?: string): RelayLaunchHandle {
+    for (const key of this.aliases.withAliases(paneKey)) {
+      this.endRelayLaunch(key)
+    }
     if (this.isShut(this.aliases.resolve(paneKey))) {
-      return AbortSignal.abort()
+      return { signal: AbortSignal.abort(), release: () => {} }
     }
     const controller = new AbortController()
-    this.relayLaunches.set(paneKey, controller)
-    return controller.signal
+    const entry: RelayLaunchEntry = { controller, ptyId }
+    this.relayLaunches.set(paneKey, entry)
+    return {
+      signal: controller.signal,
+      release: () => {
+        if (this.relayLaunches.get(paneKey) === entry) {
+          this.relayLaunches.delete(paneKey)
+          controller.abort()
+        }
+      }
+    }
   }
 
-  endRelayLaunch(paneKey: string): void {
+  endRelayLaunch(paneKey: string, options?: { onlyUnowned?: true }): void {
     const launch = this.relayLaunches.get(paneKey)
+    if (!launch || (options?.onlyUnowned && launch.ptyId !== undefined)) {
+      return
+    }
     this.relayLaunches.delete(paneKey)
-    launch?.abort()
+    launch.controller.abort()
+  }
+
+  endRelayLaunchForPty(ptyId: string): void {
+    for (const [key, launch] of this.relayLaunches) {
+      if (launch.ptyId === ptyId) {
+        this.relayLaunches.delete(key)
+        launch.controller.abort()
+      }
+    }
   }
 
   /** Fences `paneKey` with every key that reaches it, and drops those aliases. */
