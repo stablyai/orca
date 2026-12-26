@@ -332,6 +332,12 @@ Panels hear workspace and agent events the same way workers do, with the same ca
 `on('agent.status.changed', handler)` needs `agent:read`, the workspace events `workspace:read`.
 A panel needs no `contributes.events` entry for that; it subscribes while it is open.
 
+For a known Orca Native Chat session ID, `agent.readSessionActivity` (`agent:read`) returns the
+creation time in Unix milliseconds. The ID is Orca's conversation ID, not the provider session ID
+in `agent.listSessions`. A missing record, unavailable local host, legacy timestamp, WSL or remote
+session returns `createdAt: null`. This is the time Orca founded that conversation record; it is not
+the time of its last message, and the method does not report unread state or changes.
+
 To show the workspace's agents, call `agents.list` (`agent:read`) again on each
 `agent.status.changed`. Don't merge events into the list: they come from every workspace, and a
 native chat has no terminal, so its `terminalId` is `null` in the list and missing from the event.
