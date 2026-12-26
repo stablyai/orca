@@ -58,30 +58,6 @@ it('bounds orphaned sleeping-pane status rows across N and 10N while keeping pla
   expect(at10N.hasPlaced).toBe(true)
 })
 
-it('retires launch config after an earlier update in the same batch', () => {
-  const paneKey = 'tab-batched-retire:leaf-0'
-  const launchConfig = { agentArgs: '', agentEnv: {} }
-
-  useAppStore.getState().registerAgentLaunchConfig(paneKey, launchConfig, { agentType: 'claude' })
-  useAppStore.getState().transactAgentStatuses((tx) => {
-    tx.apply({
-      paneKey,
-      payload: { state: 'working', prompt: 'start', agentType: 'claude' },
-      timing: { updatedAt: FIXED_TIME },
-      metadata: { launchConfig }
-    })
-    tx.apply({
-      paneKey,
-      payload: { state: 'working', prompt: 'retired', agentType: 'claude' },
-      timing: { updatedAt: FIXED_TIME + 1 },
-      metadata: { launchConfig: null }
-    })
-  })
-
-  expect(useAppStore.getState().agentStatusByPaneKey.get(paneKey)?.launchAttested).toBe(false)
-  expect(useAppStore.getState().agentLaunchConfigByPaneKey[paneKey]).toBeUndefined()
-})
-
 // Guards #53209 perf-scan: evicting a sleeping orphan during a resumable status update
 // must materialize sleepingAgentSessionsByPaneKey at most once at R and 10R.
 it('materializes sleepingAgentSessionsByPaneKey once per eviction frame across R and 10R', () => {

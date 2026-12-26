@@ -1,42 +1,51 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import {
+  GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 export function TaskPageGitLabItemList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'gitlabPage' | 'codeHostDetail' | 'gitlabList' | 'workspaceActions'>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const {
-    gitlabItems,
-    gitlabLoading,
-    gitlabError,
-    gitlabEmptyState,
-    displayedGitLabItems,
-    openGitLabDetailPage,
-    handleUseGitLabItem
-  } = model
+  const { gitlabEmptyState } = groups.gitlabPage
+  const { openGitLabDetailPage } = groups.codeHostDetail
+  const { gitlabItems, gitlabLoading, gitlabError, displayedGitLabItems } = groups.gitlabList
+  const { handleUseGitLabItem } = groups.workspaceActions
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
-      <div className="flex-none grid grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] gap-3 border-b border-border/50 rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-        <span>{t('auto.components.TaskPage.eb10c32872', 'ID')}</span>
-        <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
-        <span>{t('auto.components.TaskPage.00b7ffb952', 'Type / State')}</span>
-        <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
-        <span />
-      </div>
-      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scrollbar-sleek">
+      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">
+        {/* Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top. */}
+        <div
+          className={cn(
+            'sticky top-0 z-30 grid grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] gap-3 border-b border-border/50 bg-background rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground',
+            LIST_TABLE_SPAN_TRACKS_CLASS
+          )}
+        >
+          <span>{t('auto.components.TaskPage.eb10c32872', 'ID')}</span>
+          <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
+          <span>{t('auto.components.TaskPage.00b7ffb952', 'Type / State')}</span>
+          <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
+          <span />
+        </div>
         {gitlabError ? (
-          <div className="border-b border-border px-4 py-4 text-sm text-destructive">
-            {gitlabError}
+          <div className="border-b border-border px-4 py-4 text-sm text-destructive wrap-anywhere">
+            {gitlabError === GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE
+              ? t('codeHost.errors.gitlab.issueSearchUpdateRequired', gitlabError)
+              : gitlabError === GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
+                ? t('codeHost.errors.gitlab.mrInvolvementUpdateRequired', gitlabError)
+                : gitlabError}
           </div>
         ) : null}
         {gitlabLoading && gitlabItems.length === 0 ? (

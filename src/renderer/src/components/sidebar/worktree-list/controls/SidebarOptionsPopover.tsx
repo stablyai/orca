@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { SidebarSectionsSubmenu } from '../../SidebarSectionMenus'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 
 /** A one-off note anchored to the options button; opening the menu dismisses it. */
@@ -63,10 +64,9 @@ export function SidebarOptionsPopover({
             <DropdownMenuTrigger asChild>
               <PopoverAnchor asChild>
                 <Button
-                  variant="ghost"
+                  variant="ghost-muted"
                   size="icon-xs"
                   type="button"
-                  className="text-muted-foreground"
                   aria-label={ariaLabel}
                   data-workspace-board-preserve-open={preserveOpen}
                 >
@@ -88,6 +88,7 @@ export function SidebarOptionsPopover({
             data-workspace-board-preserve-open={preserveOpen}
           >
             {children}
+            <SidebarSectionsSubmenu />
           </DropdownMenuContent>
         ) : null}
       </DropdownMenu>

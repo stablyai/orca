@@ -1,18 +1,38 @@
+import { trailingInlineMarkerCut } from './bot-quiet-inline-marker'
+import {
+  createMarkdownFenceTracker,
+  findMarkdownLineEnd,
+  skipMarkdownLineBreak
+} from './markdown/markdown-fence-scanner'
 import { isTextBlock, type NativeChatBlock } from './native-chat/native-chat-types'
 
 /** A bot's whole final reply can be this marker to stay silent. */
 export const BOT_QUIET_MARKER = 'NO_REPLY'
 
-const ONLY_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}[\`*_.!]*$`)
+/** Markdown dressing, or the few stray characters some models fuse onto the marker (`NO_REPLYgm`,
+ *  `NO_REPLY志`): one short glued token is still the marker, but a following word makes it prose and
+ *  a leading `_` an identifier like `NO_REPLY_TOKEN`. */
+const MARKER_TAIL = '(?:[`*_.!]*|[^\\s_]\\S{0,15})'
+/** The tail is checked in a lookahead (atomic in JS) because its two alternatives overlap (`**`):
+ *  matched directly, a stack of such lines followed by prose backtracks exponentially. */
+const MARKER_LINE = `[\`*_]*${BOT_QUIET_MARKER}(?=${MARKER_TAIL}(?!\\S))\\S*`
+const ONLY_MARKER_LINES = new RegExp(
+  `^\\s*${MARKER_LINE}(?:[^\\S\\n]*\\n\\s*${MARKER_LINE})*\\s*$`,
+  'u'
+)
 
-/** A standalone marker, including the model's usual Markdown dressing. */
+/** A standalone marker, including the model's usual Markdown dressing. A stack of marker-only
+ *  lines (`NO_REPLYgm` over `NO_REPLY`) reads quiet like repeated marker-only blocks; prose
+ *  between marker lines keeps the message non-quiet. */
 export function isQuietBotResult(message: string): boolean {
-  return ONLY_MARKER.test(message.trim())
+  return ONLY_MARKER_LINES.test(message)
 }
 
-const INLINE_MARKER_START = /^NO_REPLY[ \t]+/
-const INLINE_MARKER_END = /[.!?][ \t]+([`*_]*N\S*)$/
-const LEADING_MARKER_LINES = /^(?:[ \t]*[`*_]*NO_REPLY[`*_.!]*[ \t]*\r?\n(?:[ \t]*\r?\n)*)+/
+const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
+const LEADING_MARKER_LINES = new RegExp(
+  `^(?:[ \\t]*[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)*)+`,
+  'u'
+)
 
 function withoutLeadingMarker(message: string): string {
   const start = message.trimStart()
@@ -20,24 +40,89 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
-function withoutTrailingMarker(message: string, matches: (text: string) => boolean): string {
+function isIndentedCodeLine(line: string): boolean {
+  let col = 0
+  for (let i = 0; i < line.length; i += 1) {
+    const code = line.charCodeAt(i)
+    if (code === 32) {
+      col += 1
+    } else if (code === 9) {
+      col += 4 - (col % 4)
+    } else {
+      return false
+    }
+    if (col >= 4) {
+      return true
+    }
+  }
+  return false
+}
+
+// Indented code cannot interrupt a paragraph: require start of message or a blank line above the run.
+function isIndentedCodeBlock(message: string, start: number, line: string): boolean {
+  if (!isIndentedCodeLine(line)) {
+    return false
+  }
+  let pos = start
+  while (pos > 0) {
+    const prevEnd = pos - 1
+    const prevStart = message.lastIndexOf('\n', prevEnd - 1) + 1
+    const prev = message.slice(prevStart, prevEnd).trimEnd()
+    if (!prev) {
+      return true
+    }
+    if (!isIndentedCodeLine(prev)) {
+      return false
+    }
+    pos = prevStart
+  }
+  return true
+}
+
+function isLineInCodeBlock(message: string, start: number, line: string): boolean {
+  if (isIndentedCodeBlock(message, start, line)) {
+    return true
+  }
+  if (!message.includes('```') && !message.includes('~~~')) {
+    return false
+  }
+  const fences = createMarkdownFenceTracker()
+  for (let pos = 0; pos < start;) {
+    const end = findMarkdownLineEnd(message, pos)
+    fences.consumeRange(message, pos, Math.min(end, start))
+    const next = skipMarkdownLineBreak(message, end)
+    if (next <= pos) {
+      break
+    }
+    pos = next
+  }
+  return fences.insideFence || fences.consume(line)
+}
+
+function withoutTrailingMarker(message: string, streaming: boolean): string {
   let end = message.trimEnd().length
-  const lastLineMatches = message.includes('\n', end) ? isQuietBotResult : matches
+  const streamLastLine = streaming && !message.includes('\n', end)
   let skippedMarker = false
   while (end > 0) {
     const start = message.lastIndexOf('\n', end - 1) + 1
     const line = message.slice(start, end).trimEnd()
     const words = line.trimStart()
     // A partial marker is only possible on the line the model is still writing.
-    const matchesMarker = skippedMarker ? isQuietBotResult : lastLineMatches
+    const streamingLine = !skippedMarker && streamLastLine
+    const matchesMarker = streamingLine ? isGrowingMarker : isQuietBotResult
     if (matchesMarker(words) || (skippedMarker && !words)) {
       skippedMarker = true
       end = start - 1
       continue
     }
-    const inline = INLINE_MARKER_END.exec(line)
-    if (inline && matchesMarker(inline[1]!)) {
-      return message.slice(0, start + inline.index + 1)
+    const cut = trailingInlineMarkerCut(line, {
+      marker: BOT_QUIET_MARKER,
+      streamingLine,
+      matchesMarker,
+      isCodeLine: () => isLineInCodeBlock(message, start, line)
+    })
+    if (cut !== -1) {
+      return message.slice(0, start + cut)
     }
     return skippedMarker ? message.slice(0, start + line.length) : message
   }
@@ -49,7 +134,7 @@ export function stripQuietBotMarker(message: string): string {
   if (!message.includes(BOT_QUIET_MARKER)) {
     return message
   }
-  const cleaned = withoutTrailingMarker(withoutLeadingMarker(message), isQuietBotResult)
+  const cleaned = withoutTrailingMarker(withoutLeadingMarker(message), false)
   return cleaned.trim() && !isQuietBotResult(cleaned) ? cleaned : message
 }
 
@@ -70,17 +155,11 @@ export type QuietBotAnswerRow = {
 }
 
 const MARKER_DRESSING = /^[`*_]*/
-const MARKER_TRAILING_DRESSING = /^[`*_.!]*$/
 
 /** A possible whole marker while it is still arriving. */
 function isGrowingMarker(words: string): boolean {
   const bare = words.replace(MARKER_DRESSING, '')
-  return (
-    bare.length > 0 &&
-    (BOT_QUIET_MARKER.startsWith(bare) ||
-      (bare.startsWith(BOT_QUIET_MARKER) &&
-        MARKER_TRAILING_DRESSING.test(bare.slice(BOT_QUIET_MARKER.length))))
-  )
+  return bare.length > 0 && (BOT_QUIET_MARKER.startsWith(bare) || isQuietBotResult(bare))
 }
 
 /** A quiet answer that said nothing reads "Nothing to report" unless its turn acted. */
@@ -103,7 +182,7 @@ export function quietBotAnswer(
   if (row.streaming) {
     return {
       quiet: false,
-      words: withoutTrailingMarker(withoutLeadingMarker(words), isGrowingMarker),
+      words: withoutTrailingMarker(withoutLeadingMarker(words), true),
       nothingToReport: false
     }
   }
@@ -117,6 +196,26 @@ export function quietBotAnswer(
   }
 }
 
+/** A text block with words that are not the quiet marker. */
+export function isBotProseBlock(block: NativeChatBlock): boolean {
+  return isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
+}
+
+/** Whether a message's text blocks are all quiet markers (matches `quietBotAnswerBlocks`). */
+export function isQuietBotMessageBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  let sawText = false
+  for (const block of blocks) {
+    if (!isTextBlock(block) || !block.text.trim()) {
+      continue
+    }
+    sawText = true
+    if (!isQuietBotResult(block.text)) {
+      return false
+    }
+  }
+  return sawText
+}
+
 /** Keep block order and identity for mobile's paced prose and attachments. */
 export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],
@@ -126,8 +225,6 @@ export function quietBotAnswerBlocks(
     return { blocks, nothingToReport: false }
   }
   const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
-  const hasProse = (block: NativeChatBlock) =>
-    isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
   const hasMarker = (block: NativeChatBlock) => isTextBlock(block) && isQuietBotResult(block.text)
   const firstText = blocks.findIndex(hasText)
   if (firstText === -1) {
@@ -135,14 +232,16 @@ export function quietBotAnswerBlocks(
   }
   const lastText = blocks.findLastIndex(hasText)
   const multiple = firstText !== lastText
-  const first = multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(hasProse) : firstText
+  const first =
+    multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(isBotProseBlock) : firstText
   if (first === -1) {
     return {
       blocks: blocks.filter((block) => !hasText(block)),
       nothingToReport: !row.streaming && quietBotSaysNothingToReport(row)
     }
   }
-  const last = multiple && hasMarker(blocks[lastText]!) ? blocks.findLastIndex(hasProse) : lastText
+  const last =
+    multiple && hasMarker(blocks[lastText]!) ? blocks.findLastIndex(isBotProseBlock) : lastText
   const firstBlock = blocks[first]!
   const lastBlock = blocks[last]!
   if (!isTextBlock(firstBlock) || !isTextBlock(lastBlock)) {

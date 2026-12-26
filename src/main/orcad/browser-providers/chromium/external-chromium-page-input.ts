@@ -8,6 +8,7 @@ import {
   SELECT_ALL_ELEMENT_FUNCTION,
   SELECT_OPTION_TARGET_FUNCTION
 } from '../../../browser/cdp/input/browser-element-functions'
+import { PASSWORD_VALUE_MASK } from '../../../browser/cdp/snapshots/password-ax-mask'
 import { typedInputSteps } from '../../../browser/cdp/input/cdp-keyboard-us-layout'
 import {
   runExternalChromiumMouseInput,
@@ -19,6 +20,7 @@ import {
   type AgentBrowserStep,
   type ExternalChromiumBrowserSession
 } from './external-chromium-browser-session'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type PageInputSession = Pick<ExternalChromiumBrowserSession, 'run' | 'runSteps'>
 
@@ -180,6 +182,81 @@ async function type(
   await flush()
 }
 
+const CssValueReadResult = lazyZodSchema(() =>
+  z.object({
+    result: z.object({ found: z.boolean(), value: z.string().optional() })
+  })
+)
+
+function readCssSelectorValueScript(selector: string): string {
+  return `(() => {
+  try {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) return { found: false };
+    const value = typeof el.value === 'string' ? el.value : '';
+    if (el.localName?.toLowerCase() === 'input' && el.type === 'password') {
+      return { found: true, value: value.length > 0 ? ${JSON.stringify(PASSWORD_VALUE_MASK)} : '' };
+    }
+    return { found: true, value };
+  } catch {
+    return { found: false };
+  }
+})()`
+}
+
+function readAttrString(result: unknown): string {
+  if (typeof result === 'string') {
+    return result
+  }
+  return isPlainRecord(result) && typeof result.value === 'string' ? result.value : ''
+}
+
+function maskPasswordGetValue(valueResult: unknown): unknown {
+  if (typeof valueResult === 'string') {
+    return valueResult.length > 0 ? PASSWORD_VALUE_MASK : ''
+  }
+  if (isPlainRecord(valueResult) && typeof valueResult.value === 'string') {
+    return { ...valueResult, value: valueResult.value.length > 0 ? PASSWORD_VALUE_MASK : '' }
+  }
+  return valueResult
+}
+
+async function readElementValueSafely(
+  session: PageInputSession,
+  selector: string,
+  childFrameScoped: boolean
+): Promise<unknown> {
+  // CSS selectors read type and value atomically on one DOM node when targeting the main frame.
+  if (!childFrameScoped && !selector.startsWith('@') && !selector.startsWith('ref=')) {
+    try {
+      const evaluated = CssValueReadResult.safeParse(
+        await session.run(agentBrowserEvalCommand(readCssSelectorValueScript(selector)))
+      )
+      if (evaluated.success && evaluated.data.result.found) {
+        return { value: evaluated.data.result.value ?? '' }
+      }
+    } catch {
+      // Fall through so agent-browser resolves special selectors or surfaces page errors normally.
+    }
+  }
+  // Refs bind to a single backendNodeId; sandwich type checks catch in-place type toggles too.
+  const [beforeTypeStep, valueStep, afterTypeStep] = await session.runSteps(
+    [
+      ['get', 'attr', selector, 'type'],
+      ['get', 'value', selector],
+      ['get', 'attr', selector, 'type']
+    ],
+    { bail: true }
+  )
+  const beforeType = readAttrString(stepResult(beforeTypeStep)).toLowerCase()
+  const valueResult = stepResult(valueStep)
+  const afterType = readAttrString(stepResult(afterTypeStep)).toLowerCase()
+  if (beforeType === 'password' || afterType === 'password' || beforeType !== afterType) {
+    return maskPasswordGetValue(valueResult)
+  }
+  return valueResult
+}
+
 /** Fill, clear, select, select-all, type, and pointer actions; null for other methods. */
 export async function runExternalChromiumPageInput(
   session: PageInputSession,
@@ -213,6 +290,12 @@ export async function runExternalChromiumPageInput(
       await assertClipboardTextWriteWithinLimitWithYield(input)
       await type(session, input, typeof params.expectUrl === 'string')
       return { typed: true }
+    }
+    case 'browserGet': {
+      if (params.what !== 'value' || typeof params.selector !== 'string') {
+        return null
+      }
+      return readElementValueSafely(session, params.selector, cdpContext?.childFrameScoped === true)
     }
     case 'browserMouseClick':
     case 'browserMouseDown':

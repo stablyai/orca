@@ -1,4 +1,7 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readRuntimeHostStatusEntry,
+  readRuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import {
   hostCapabilitiesFrom,
@@ -28,7 +31,7 @@ import {
   STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
+import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
 import {
   resolveAiVaultSessionResumeInChatEligibility,
   aiVaultSessionResumeInChatWorkspaceMatters,
@@ -39,7 +42,7 @@ import {
   resolveAiVaultHistorySessionResumeState,
   type AiVaultSessionResumeState,
   type AiVaultSessionResumeTargetState
-} from './ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
 export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
   session: AiVaultSession
@@ -111,7 +114,7 @@ function waitForResumeCatalog(
   const host = parseExecutionHostId(owner)
   if (
     host?.kind === 'runtime' &&
-    runtimeHostContactForEntry(readRuntimeStatuses().get(host.environmentId)).verdict !== 'live'
+    runtimeHostContactForEntry(readRuntimeHostStatusEntry(host.environmentId)).verdict !== 'live'
   ) {
     return null
   }

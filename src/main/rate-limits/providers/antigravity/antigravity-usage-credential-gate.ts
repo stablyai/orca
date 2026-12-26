@@ -1,3 +1,4 @@
+import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
@@ -5,11 +6,18 @@ import type {
 import {
   agyCredentialPresence,
   type AgyCredentialPresence
-} from '../../../antigravity/agy-credential-presence'
+} from '../../../antigravity/login/agy-credential-presence'
+import {
+  resolveActiveAntigravitySlot,
+  type AntigravityActiveSlot,
+  type AntigravityCredentialSlot,
+  type AntigravitySlotLocation
+} from '../../../antigravity/credentials/native-credential-slot'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
-import { agySharesHostCredentialInputs } from '../../../antigravity/agy-launch-credential-authority'
-import { envValue } from '../../../antigravity/antigravity-chat-credential'
-import { isAgySignInSelector } from '../../../antigravity/antigravity-agy-orca-home-environment'
+import {
+  ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
+  antigravityUsageVersionGateError
+} from './antigravity-usage-command'
 
 export const ANTIGRAVITY_SIGNED_OUT_REASON =
   'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.'
@@ -25,48 +33,97 @@ const MISSING_KEYRING_TOOL_REASON =
 // At least 8s so wsl-runner gives the login-env probe its full 4s budget (matching `agy -p /usage`).
 const WSL_CREDENTIAL_CHECK_TIMEOUT_MS = 8_000
 
-// agy inside WSL always uses its file store; verify the token file exists before spawning `agy -p /usage`.
-const WSL_CREDENTIAL_CHECK_SCRIPT =
-  'test -e "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"'
+// agy inside WSL always uses its file store; verify the token file its unified session flag selects
+// exists before spawning agy's usage probe.
+const WSL_CREDENTIAL_CHECK_SCRIPT = [
+  'cli="$HOME/.gemini/antigravity-cli"',
+  'u=${AGY_UNIFIED_LOGIN:-}',
+  'u=${u#"${u%%[![:space:]]*}"}',
+  'u=${u%"${u##*[![:space:]]}"}',
+  'case "$u" in \'\'|1|[Tt][Rr][Uu][Ee]|[Oo][Nn]) unified=1 ;; *) unified=0 ;; esac',
+  'if [ "$unified" = 1 ] && [ -e "$cli/antigravity-oauth-token-unified-session" ]; then test -e "$cli/antigravity-oauth-token-unified" && printf unified; else test -e "$cli/antigravity-oauth-token" && printf legacy; fi'
+].join('\n')
 
 export type AntigravityCredentialPresenceCheck = (options: {
   homePath: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
+  onSlot?: (slot: AntigravityCredentialSlot, keyringBypassed: boolean) => void
   signal?: AbortSignal
 }) => Promise<AgyCredentialPresence>
 
 export type WslAntigravityRunner = (spec: WslSpec) => Promise<WslResult>
 
-/** Probes on another credential authority can still supply display usage. */
-export function ownsAntigravityQuotaCredential(
-  env: NodeJS.ProcessEnv,
-  homePath: string,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  if (
-    Object.entries(env).some(
-      ([key, value]) =>
-        value?.trim() &&
-        (isAgySignInSelector(key, platform) ||
-          (platform === 'win32' ? key.toUpperCase() : key).startsWith('AGY_ACP_'))
-    ) ||
-    [
-      'AGY_TOKEN',
-      'GEMINI_API_KEY',
-      'GOOGLE_API_KEY',
-      'GOOGLE_APPLICATION_CREDENTIALS',
-      'GOOGLE_GEMINI_BASE_URL',
-      'GOOGLE_GENAI_USE_VERTEXAI'
-    ].some((key) => envValue(env, key, platform)?.trim())
-  ) {
-    return false
+export type BeforeAntigravityUsageResult =
+  | boolean
+  | void
+  | { proceed: boolean; activeSlot?: AntigravityCredentialSlot }
+
+export type HostAntigravitySlotLocation = AntigravitySlotLocation & {
+  env: NodeJS.ProcessEnv
+  platform: NodeJS.Platform
+}
+
+export function gateAntigravityUsageVersion(
+  detectedVersion: string | null,
+  activeSlot: AntigravityCredentialSlot,
+  now: number
+): { ok: true; version: string } | { ok: false; limits: ProviderRateLimits } {
+  if (detectedVersion === null) {
+    return {
+      ok: false,
+      limits: antigravityUsageUnavailable(
+        antigravityUsageVersionGateError(null, activeSlot),
+        'usage-unavailable',
+        now
+      )
+    }
   }
-  try {
-    return agySharesHostCredentialInputs(env, homePath, platform)
-  } catch {
-    return false
+  const versionError = antigravityUsageVersionGateError(detectedVersion, activeSlot)
+  if (versionError !== null) {
+    return {
+      ok: false,
+      limits: antigravityUsageUnavailable(versionError, 'usage-unavailable', now)
+    }
   }
+  return { ok: true, version: detectedVersion }
+}
+
+/** Validates the post-`beforeUsage` slot for `agy < 1.5.30` without adding extra WSL subprocesses. */
+export async function checkAntigravityBeforeUsageGate(options: {
+  beforeResult: BeforeAntigravityUsageResult
+  detectedVersion: string
+  hostSlotLocation: HostAntigravitySlotLocation | null
+  signal?: AbortSignal
+  now: () => number
+}): Promise<ProviderRateLimits | null> {
+  const { beforeResult, detectedVersion, hostSlotLocation, signal, now } = options
+  const beforeObject = beforeResult && typeof beforeResult === 'object' ? beforeResult : null
+  const proceed = beforeObject ? beforeObject.proceed : beforeResult
+  if (proceed === false || signal?.aborted) {
+    return antigravityUsageCancelled(now())
+  }
+  if (hasReachedAppVersion(detectedVersion, ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION)) {
+    return null
+  }
+  // On host, re-statting the flag is authoritative and cheap; WSL reuses the login `beforeUsage` just read.
+  let recheckedSlot: AntigravityActiveSlot | undefined
+  if (hostSlotLocation) {
+    recheckedSlot = await resolveActiveAntigravitySlot(hostSlotLocation)
+    if (signal?.aborted) {
+      return antigravityUsageCancelled(now())
+    }
+  } else {
+    recheckedSlot = beforeObject?.activeSlot
+  }
+  if (recheckedSlot === 'unreadable') {
+    return antigravityKeyringLocked(now())
+  }
+  if (!recheckedSlot) {
+    return null
+  }
+  const gated = gateAntigravityUsageVersion(detectedVersion, recheckedSlot, now())
+  return gated.ok ? null : gated.limits
 }
 
 export function antigravityUsageUnavailable(
@@ -106,10 +163,22 @@ export function antigravityUsageCancelled(now: number): ProviderRateLimits {
   return antigravityUsageUnavailable(ANTIGRAVITY_CANCELLED_REASON, 'usage-unavailable', now)
 }
 
+export function antigravityKeyringLocked(now: number): ProviderRateLimits {
+  return antigravityUsageUnavailable(LOCKED_KEYRING_REASON, 'keychain-unavailable', now)
+}
+
 export function antigravityUsageTimedOut(now: number): ProviderRateLimits {
   return antigravityUsageFailed(
     'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
     'usage-unavailable',
+    now
+  )
+}
+
+export function wslLoginEnvUnavailable(wslLabel: string, now: number): ProviderRateLimits {
+  return antigravityUsageFailed(
+    `Antigravity usage is not available. The login environment in ${wslLabel} could not be read. Try refreshing again.`,
+    'cli-unavailable',
     now
   )
 }
@@ -136,6 +205,7 @@ export async function checkHostAntigravityUsageCredentials(options: {
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   checkCredentialPresence?: AntigravityCredentialPresenceCheck
+  onSlot?: (slot: AntigravityCredentialSlot, keyringBypassed: boolean) => void
   signal?: AbortSignal
   now: () => number
 }): Promise<ProviderRateLimits | null> {
@@ -144,11 +214,12 @@ export async function checkHostAntigravityUsageCredentials(options: {
   }
   const checkPresence =
     options.checkCredentialPresence ??
-    (({ homePath, env, signal }) =>
+    (({ homePath, env, onSlot, signal }) =>
       agyCredentialPresence(homePath, {
         env,
         trustKeyringFallbackMarker: false,
         requireConfirmedCredentials: true,
+        onSlot,
         signal
       }))
   let presence: AgyCredentialPresence
@@ -157,6 +228,7 @@ export async function checkHostAntigravityUsageCredentials(options: {
       homePath: options.homePath,
       env: options.env,
       platform: options.platform,
+      onSlot: options.onSlot,
       signal: options.signal
     })
   } catch (error) {
@@ -183,7 +255,7 @@ export async function checkHostAntigravityUsageCredentials(options: {
     )
   }
   if (presence === 'locked') {
-    return antigravityUsageUnavailable(LOCKED_KEYRING_REASON, 'keychain-unavailable', options.now())
+    return antigravityKeyringLocked(options.now())
   }
   return null
 }
@@ -193,6 +265,7 @@ export async function checkWslAntigravityUsageCredentials(options: {
   distro: string
   wslLabel: string
   runWsl: WslAntigravityRunner
+  onSlot?: (slot: AntigravityCredentialSlot) => void
   signal?: AbortSignal
   now: () => number
 }): Promise<ProviderRateLimits | null> {
@@ -213,11 +286,7 @@ export async function checkWslAntigravityUsageCredentials(options: {
   }
   // Fail closed when the login environment could not be resolved so default `$HOME` never mismatches `agy`'s login `$HOME`.
   if (!check.environmentResolved) {
-    return antigravityUsageFailed(
-      `Antigravity usage is not available. The login environment in ${options.wslLabel} could not be read. Try refreshing again.`,
-      'cli-unavailable',
-      options.now()
-    )
+    return wslLoginEnvUnavailable(options.wslLabel, options.now())
   }
   if (check.code === 1) {
     return antigravityUsageUnavailable(
@@ -233,5 +302,6 @@ export async function checkWslAntigravityUsageCredentials(options: {
       options.now()
     )
   }
+  options.onSlot?.(check.stdout.trim() === 'unified' ? 'unified' : 'legacy')
   return null
 }

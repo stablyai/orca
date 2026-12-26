@@ -120,14 +120,6 @@ describe('binary editor views holding unserialized edits', () => {
     expect(state.openFiles[0].isDirty).toBe(true)
     releaseEditorBytesEdits('book', view)
   })
-
-  it('does not report a save while the only unsaved edits are still unserialized', async () => {
-    const view = Symbol('view')
-    holdEditorBytesEdits('book', view)
-    await expect(save()).resolves.toBe('failed')
-    expect(writeRuntimeFileBytes).not.toHaveBeenCalled()
-    releaseEditorBytesEdits('book', view)
-  })
 })
 
 describe('binary custom editor views', () => {

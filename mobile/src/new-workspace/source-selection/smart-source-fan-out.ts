@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
 import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
@@ -7,6 +8,7 @@ import {
   isSmartWorkspaceSourceQueryWithinLimit,
   type SmartNameMode
 } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
+import { wslStoppedRefusalWithoutRetry } from '../../../../src/shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../src/shared/github/work-items/work-item-ssh-error'
 import type { MrStateFilter } from './mobile-composer-source-types'
@@ -119,7 +121,12 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
   let error = ''
   const fail = (reason: unknown) => {
     if (!isSmart) {
-      error = reason instanceof Error ? reason.message : 'Search failed'
+      // The picker has no Retry and its searches never wake WSL, so don't offer one.
+      error =
+        wslStoppedRefusalWithoutRetry(reason) ??
+        (reason instanceof Error
+          ? reason.message
+          : translate('newWorkspace.errors.searchFailed', 'Search failed'))
     }
   }
   if (github.status === 'rejected') {

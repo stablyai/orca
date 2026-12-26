@@ -1,53 +1,37 @@
 import { useCallback } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
+import { forgetCreateReviewDraft } from '../../source-control/panel/worktree-operation-store'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
-import type { ChecksPanelCheckAndReviewActionsState } from './use-checks-panel-check-and-review-actions'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-export type ChecksPanelCreatedReviewInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeWorktreeId'
-  | 'branch'
-  | 'fetchHostedReviewForBranch'
-  | 'repo'
-  | 'setRightSidebarOpen'
-  | 'setRightSidebarTab'
-  | 'updateWorktreeMeta'
-> &
-  Pick<
-    ChecksPanelContextState,
-    | 'fallbackGitHubPRNumber'
-    | 'linkedAzureDevOpsPR'
-    | 'linkedBitbucketPR'
-    | 'linkedGiteaPR'
-    | 'linkedGitLabMR'
-    | 'linkedPR'
-  > &
-  Pick<ChecksPanelPollingState, 'fetchGitLabDetails'> &
-  Pick<ChecksPanelCheckAndReviewActionsState, 'refreshLinkedGitHubPullRequest'>
-
-export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput) {
+export function useChecksPanelCreatedReview({
+  workspace,
+  review,
+  polling,
+  reviewActions
+}: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'polling' | 'reviewActions'>) {
+  const { activeWorktree, activeWorktreeId, branch, operationStore, repo } = workspace
   const {
-    activeWorktreeId,
-    branch,
-    fallbackGitHubPRNumber,
-    fetchGitLabDetails,
     fetchHostedReviewForBranch,
+    setRightSidebarOpen,
+    setRightSidebarTab,
+    updateWorktreeMeta
+  } = appStoreActions
+  const {
+    fallbackGitHubPRNumber,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
     linkedGitLabMR,
-    linkedPR,
-    refreshLinkedGitHubPullRequest,
-    repo,
-    setRightSidebarOpen,
-    setRightSidebarTab,
-    updateWorktreeMeta
-  } = model
+    linkedPR
+  } = review
+  const { fetchGitLabDetails } = polling
+  const { refreshLinkedGitHubPullRequest } = reviewActions
+  // Read outside the callback so its deps name exactly what it uses.
+  const currentHeadOid = activeWorktree?.head ?? null
   return useCallback(
     async (
       result: {
@@ -61,6 +45,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       if (!repo || !branch) {
         return
       }
+      forgetCreateReviewDraft(operationStore, branch)
       if (createdReviewIsForeground(activeWorktreeId, panelShowsReview)) {
         setRightSidebarOpen(true)
         setRightSidebarTab('checks')
@@ -84,6 +69,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             repoPath: repo.path,
             repoId: repo.id,
             branch,
+            currentHeadOid,
             ...linkedReviewNumbers
           })
           if (!panelShowsReview) {
@@ -104,6 +90,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             repoPath: repo.path,
             repoId: repo.id,
             branch,
+            currentHeadOid,
             ...linkedReviewNumbers
           })
           return
@@ -114,6 +101,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       }
     },
     [
+      currentHeadOid,
       activeWorktreeId,
       branch,
       fallbackGitHubPRNumber,
@@ -124,6 +112,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       linkedGiteaPR,
       linkedGitLabMR,
       linkedPR,
+      operationStore,
       refreshLinkedGitHubPullRequest,
       repo,
       setRightSidebarOpen,

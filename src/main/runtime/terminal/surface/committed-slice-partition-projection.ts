@@ -1,13 +1,13 @@
 // Project a clean sliced command commit directly from committed.model + stored beside records, skipping slice + structuredClone + full Loader reload.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   DesktopLayoutView,
   LayoutContentFacts
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import {
-  loadedShareRefs,
+  addLoadedShareRefs,
   storedShareRefs,
   workspaceMembership
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
@@ -88,7 +88,8 @@ function projectCommittedWorkspace(
   for (let index = 0; index < tabs.length; index++) {
     const tab = tabs[index]!
     const entry = unifiedEntries[index]!
-    if (entry.id !== tab.id) {
+    // Reject rewritten entityIds (e.g. check-details owner-scope rewrite from held views) so base loads stay name-based.
+    if (entry.id !== tab.id || entry.entityId !== tab.entityId) {
       return null
     }
     if (entry.lastFocusedAt !== undefined) {
@@ -217,7 +218,7 @@ function projectCommittedWorkspace(
  * returning null whenever any edge case requires the full Loader path.
  */
 export function projectCommittedSliceRecords(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   refs: PartitionRefs,
   session: WorkspaceSessionState,
   written: ReadonlySet<string>,
@@ -236,7 +237,7 @@ export function projectCommittedSliceRecords(
   if ([...written].some((key) => !sliceKeySet.has(key))) {
     return null
   }
-  const storedByKey = new Map<string, ReadonlySet<string>>()
+  const storedByKey = new Map<string, Set<string>>()
   for (const key of committed.sliceKeys) {
     const stored = storedShareRefs(session, key)
     if (
@@ -269,7 +270,7 @@ export function projectCommittedSliceRecords(
     if (!slice) {
       return null
     }
-    const all = new Set([...storedByKey.get(key)!, ...loadedShareRefs(slice.workspace)])
+    const all = addLoadedShareRefs(slice.workspace, storedByKey.get(key)!)
     if (hasExternalSharer(refs, all, sliceKeySet)) {
       return null
     }

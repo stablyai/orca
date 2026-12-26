@@ -1,202 +1,169 @@
-import { OrcaRuntimeWithSubmitTerminalAgentPrompt } from './terminal-agent-prompt-submit'
+import { OrcaRuntimeWithTerminalAgentStatus } from './terminal-agent-status-and-submission'
+import { createAgentPromptRenderGate } from './agent-prompt-render-gate'
+import type { AgentPromptRenderGate, AgentPromptRenderGateHost } from './agent-prompt-render-gate'
+import type { SleptAgentWakes } from '../../orchestration/mailbox/routing/slept-agent-wakes'
+import type { TerminalWaiter } from '../wait/terminal-waiter'
+import { TuiIdleVisibleReadProbe } from '../wait/tui-idle-visible-read-probe'
+import {
+  buildPtyTerminalWaitBlockedResult,
+  buildPtyTerminalWaitResult
+} from '../wait/terminal-wait-results'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   RuntimeTerminalWait,
+  RuntimeTerminalWaitBlockedReason,
   RuntimeTerminalWaitCondition
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalPromptSubmit } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { isCompleteAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import {
-  readTerminalComposerTypedText,
-  type TerminalCursorContext
-} from '../../../../shared/terminal/input/terminal-composer-draft'
+import { readTerminalComposerTypedText } from '../../../../shared/terminal/input/terminal-composer-draft'
+import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import { hasCachedUnexpectedLaunchComposerText } from '../wait/launch-unexpected-composer-text'
-const CLAUDE_AGENT_PROMPT_RENDER_TIMEOUT_MS = 8000
+import { AgentPromptReceipts } from './agent-prompt-receipts'
+import type { AgentPromptBinding } from './agent-prompt-receipts'
+import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
+import { HookSilentSendGuard } from './terminal-hook-silent-send-guard'
+import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
+import { AgentPromptWritability } from './agent-prompt-writability'
+import { HeldPromptDrafts } from './held-prompt-drafts'
+import { HeldAgentPromptRetries } from './held-agent-prompt-retries'
+import { AgentPromptPermissionGuards } from './agent-prompt-permission-guards'
+import { AgentPromptSubmitHolds } from './agent-prompt-submit-holds'
+import { AgentPromptSubmissions } from './agent-prompt-submissions'
+import type { AgentPromptSubmissionsHost } from './agent-prompt-submissions'
 
-const CLAUDE_AGENT_PROMPT_RENDER_QUIET_MS = 1500
+export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRuntimeWithTerminalAgentStatus {
+  readonly hookSilentSendGuard = new HookSilentSendGuard({
+    getPtyId: (handle) => this.getTerminalAgentStatusPtyId(handle),
+    getForegroundProcess: async (ptyId) => (await this.ptyForegroundAgent.read(ptyId))?.process,
+    getPaneKey: (handle) => this.getPaneKeyForTerminalHandle(handle),
+    getHandlesForPty: (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
+    getHookRows: (paneKey, handle) => this.publicPaneStatusFn?.(paneKey, handle) ?? [],
+    getPaneAgent: (ptyId) => this.getPaneTerminalAgent(ptyId),
+    getTitle: (handle, ptyId) => this.getTerminalAgentStatusSnapshot(handle, ptyId).title
+  })
 
-/** How long a composer must keep showing the whole paste before Enter, outlasting paste-burst windows. */
-const AGENT_PROMPT_RENDER_DRAFT_SETTLE_MS = 300
+  abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
+  protected abstract writeTerminalAgentPrompt(
+    ...args: Parameters<AgentPromptSubmissionsHost['write']>
+  ): ReturnType<AgentPromptSubmissionsHost['write']>
 
-// Claude shows its cursor before composer rendering settles.
-const CLAUDE_AGENT_PROMPT_RENDER_MARKER = '\x1b[?25h'
+  protected readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
 
-type AgentPromptRenderWaitEnd = NonNullable<RuntimeTerminalPromptSubmit['renderWait']>
+  protected readonly agentPromptReceipts = new AgentPromptReceipts({
+    correlation: this.agentPromptCorrelation,
+    getBinding: (handle) => this.getTerminalPromptRequestBinding(handle),
+    getActivity: (handle, ptyId, waitTextCache) =>
+      this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+    getExplicitStatus: (handle, ptyId) => this.getFreshExplicitAgentStatusForHandle(handle, ptyId),
+    getPty: (ptyId) => this.ptysById.get(ptyId)
+  })
 
-export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRuntimeWithSubmitTerminalAgentPrompt {
-  /** A wait on an Agent-slept pane, answered as for an idle agent; null when the handle isn't slept. */
-  protected abstract waitForSleptAgent(
-    handle: string,
-    options?: {
-      condition?: RuntimeTerminalWaitCondition
-      timeoutMs?: number
-      signal?: AbortSignal
-    }
-  ): Promise<RuntimeTerminalWait> | null
+  protected readonly agentPromptWritability = new AgentPromptWritability({
+    getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
+    assertHandleTargetsPty: (handle, ptyId) =>
+      this.assertLiveTerminalHandleTargetsPty(handle, ptyId),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
+    getBinding: (handle) => this.getTerminalPromptRequestBinding(handle)
+  })
+
+  protected readonly heldPromptDrafts = new HeldPromptDrafts(
+    {
+      getPaneAgent: (ptyId) => this.getPaneTerminalAgent(ptyId),
+      getPtyAgent: (ptyId) => this.getPtyAgent(ptyId),
+      prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
+      readWaitScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId)
+    },
+    this.terminalScreens,
+    this.antigravityMailGuard
+  )
+
+  protected readonly heldPromptRetries = new HeldAgentPromptRetries(
+    {
+      getPtyAgent: (ptyId) => this.getPtyAgent(ptyId),
+      getActivity: (handle, ptyId) => this.getAgentPromptActivity(handle, ptyId),
+      isEarlierPromptTurn: (...args) => this.agentPromptCorrelation.isEarlierPromptTurn(...args),
+      isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
+      blocksMail: (ptyId) => this.terminalInputHolds.blocksMail(ptyId),
+      getLifecycleSignal: (ptyId) => this.ptyGenerations.signal(ptyId),
+      assertForegroundBeforeEnter: (ptyId) => this.mailForeground.assertBeforeEnter(ptyId),
+      getController: () => this.ptyController
+    },
+    this.agentPromptWritability,
+    this.heldPromptDrafts
+  )
+
+  protected readonly agentPromptPermissionGuards = new AgentPromptPermissionGuards(
+    {
+      getActivity: (handle, ptyId, waitTextCache) =>
+        this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+      getModel: (ptyId) => this.headlessTerminals.get(ptyId),
+      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
+      readWaitScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId),
+      getRecipientAgent: (ptyId) => this.mailForeground.getRecipientAgent(ptyId),
+      hasMailFlight: (ptyId) => this.orchestrationMailboxPointerDelivery.hasFlight(ptyId)
+    },
+    this.terminalScreens,
+    this.terminalRunFacts,
+    this.heldPromptDrafts
+  )
+
+  protected readonly agentPromptSubmitHolds = new AgentPromptSubmitHolds(
+    {
+      getActivity: (handle, ptyId) => this.getAgentPromptActivity(handle, ptyId),
+      readWaitScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId),
+      getPaneAgent: (ptyId) => this.getPaneTerminalAgent(ptyId),
+      getPtyAgent: (ptyId) => this.getPtyAgent(ptyId),
+      prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
+      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId)
+    },
+    this.terminalScreens,
+    this.terminalRunFacts
+  )
+
+  protected readonly agentPromptSubmissions = new AgentPromptSubmissions(
+    {
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
+      assertHandleTargetsPty: (handle, ptyId) =>
+        this.assertLiveTerminalHandleTargetsPty(handle, ptyId),
+      getActivity: (handle, ptyId) => this.getAgentPromptActivity(handle, ptyId),
+      getPaneKey: (handle) => this.getPaneKeyForTerminalHandle(handle),
+      subscribeTransitions: (listener) => this.agentTransitions.subscribe(listener),
+      subscribeToExit: (ptyId, exited) => this.subscribeToPtyExit(ptyId, exited),
+      write: (...args) => this.writeTerminalAgentPrompt(...args)
+    },
+    this.agentPromptWritability,
+    this.restoredAgentDialogs
+  )
+
+  private readonly renderGateHost: AgentPromptRenderGateHost = {
+    getPtyAgent: (ptyId) => this.getPtyAgent(ptyId),
+    catchUpScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId),
+    readComposerTypedText: (ptyId) => this.readCaughtUpComposerTypedText(ptyId),
+    getTerminalSize: (ptyId) => this.getTerminalSize(ptyId),
+    subscribeToTerminalData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener)
+  }
+
+  private readonly tuiIdleVisibleReadProbe = new TuiIdleVisibleReadProbe({
+    readTerminal: (handle, opts, providerSnapshot) =>
+      this.readTerminal(handle, opts, providerSnapshot),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    waiters: this.terminalWaiters,
+    evidence: this.tuiIdleEvidenceSource
+  })
+
+  protected abstract readonly sleptAgentWakes: SleptAgentWakes
 
   protected createAgentPromptRenderGate(
     ptyId: string,
     pasteIngestMs: number,
     prompt?: string
-  ): {
-    arm: () => void
-    wait: () => Promise<AgentPromptRenderWaitEnd>
-    dispose: () => void
-  } | null {
-    const pty = this.ptysById.get(ptyId)
-    if (!['claude', 'codex'].includes(pty?.launchAgent ?? pty?.foregroundAgent ?? '')) {
-      return null
-    }
-    let armed = false
-    let observedMarker = false
-    let settled: AgentPromptRenderWaitEnd | null = null
-    let ingested = pasteIngestMs <= 0
-    // Arm and marker both set this cap; use an absolute deadline to avoid charging ingest twice.
-    const ingestDeadlineAt = Date.now() + pasteIngestMs
-    let markerCarry = ''
-    let quietTimer: NodeJS.Timeout | null = null
-    let hardTimer: NodeJS.Timeout | null = null
-    let ingestTimer: NodeJS.Timeout | null = null
-    let resolveRender!: (end: AgentPromptRenderWaitEnd) => void
-    const rendered = new Promise<AgentPromptRenderWaitEnd>((resolve) => {
-      resolveRender = resolve
-    })
-
-    const clearGateTimers = (): void => {
-      if (quietTimer) {
-        clearTimeout(quietTimer)
-        quietTimer = null
-      }
-      if (hardTimer) {
-        clearTimeout(hardTimer)
-        hardTimer = null
-      }
-      if (ingestTimer) {
-        clearTimeout(ingestTimer)
-        ingestTimer = null
-      }
-      if (draftSettleTimer) {
-        clearTimeout(draftSettleTimer)
-        draftSettleTimer = null
-      }
-    }
-    const finish = (end: AgentPromptRenderWaitEnd): void => {
-      if (settled) {
-        return
-      }
-      settled = end
-      composerProof = false
-      clearGateTimers()
-      resolveRender(end)
-    }
-    const armQuietTimer = (): void => {
-      // Quiet starts after complete ingestion; silence during paste cannot settle it.
-      if (!ingested) {
-        return
-      }
-      if (quietTimer) {
-        clearTimeout(quietTimer)
-      }
-      quietTimer = setTimeout(() => finish('quiet'), CLAUDE_AGENT_PROMPT_RENDER_QUIET_MS)
-    }
-    const armHardTimer = (): void => {
-      if (hardTimer) {
-        clearTimeout(hardTimer)
-      }
-      hardTimer = setTimeout(
-        () => finish('cap'),
-        CLAUDE_AGENT_PROMPT_RENDER_TIMEOUT_MS + Math.max(0, ingestDeadlineAt - Date.now())
-      )
-    }
-    // Child work can repaint forever; a composer that keeps showing exactly this paste proves it
-    // landed. Only from an empty composer: text already there cannot be told from the new paste.
-    let composerProof = false
-    let draftRead: Promise<void> | null = null
-    let draftMatchedAt: number | null = null
-    let draftSettleTimer: NodeJS.Timeout | null = null
-    const checkComposerDraft = (): void => {
-      if (!composerProof || prompt === undefined || !observedMarker || !ingested || draftRead) {
-        return
-      }
-      // The read waits for the screen model to catch up; typed text then excludes a dim suggestion.
-      draftRead = this.readCurrentTerminalWaitScreen(ptyId)
-        .then((screen) => {
-          if (!composerProof) {
-            return
-          }
-          const typed = screen ? this.readCaughtUpComposerTypedText(ptyId) : null
-          if (!isCompleteAgentPromptDraft(typed, prompt)) {
-            draftMatchedAt = null
-            return
-          }
-          draftMatchedAt ??= Date.now()
-          const settleLeftMs = draftMatchedAt + AGENT_PROMPT_RENDER_DRAFT_SETTLE_MS - Date.now()
-          if (settleLeftMs <= 0) {
-            finish('draft')
-          } else if (!draftSettleTimer) {
-            draftSettleTimer = setTimeout(() => {
-              draftSettleTimer = null
-              checkComposerDraft()
-            }, settleLeftMs)
-          }
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          draftRead = null
-        })
-    }
-    const armIngestTimer = (): void => {
-      if (ingested || ingestTimer) {
-        return
-      }
-      ingestTimer = setTimeout(
-        () => {
-          ingestTimer = null
-          ingested = true
-          if (observedMarker) {
-            armQuietTimer()
-            checkComposerDraft()
-          }
-        },
-        Math.max(0, ingestDeadlineAt - Date.now())
-      )
-    }
-    const unsubscribe = this.subscribeToTerminalData(ptyId, (data) => {
-      if (!armed || settled) {
-        return
-      }
-      if (!observedMarker) {
-        const combined = markerCarry + data
-        markerCarry = combined.slice(-(CLAUDE_AGENT_PROMPT_RENDER_MARKER.length - 1))
-        if (!combined.includes(CLAUDE_AGENT_PROMPT_RENDER_MARKER)) {
-          return
-        }
-        observedMarker = true
-        armHardTimer()
-      }
-      armQuietTimer()
-      checkComposerDraft()
-    })
-    return {
-      arm: () => {
-        armed = true
-        composerProof = prompt !== undefined && this.readCaughtUpComposerTypedText(ptyId) === ''
-        markerCarry = ''
-        armIngestTimer()
-        armHardTimer()
-      },
-      wait: () => (settled ? Promise.resolve(settled) : rendered),
-      dispose: () => {
-        composerProof = false
-        unsubscribe()
-        clearGateTimers()
-      }
-    }
+  ): AgentPromptRenderGate | null {
+    return createAgentPromptRenderGate(this.renderGateHost, ptyId, pasteIngestMs, prompt)
   }
 
   /** The rows around the cursor of a screen model that has caught up on every PTY chunk; null when unknown. */
   protected readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null {
-    const state = this.readWholeScreenModel(ptyId)
+    const state = this.terminalScreens.wholeModel(ptyId)
     return state && state.outputSequence === this.getPtyOutputSequence(ptyId)
       ? state.emulator.getCursorLineContext(rows)
       : null
@@ -211,14 +178,14 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     ptyId: string,
     readScreen?: () => readonly string[] | null
   ): boolean {
-    const state = this.readWholeScreenModel(ptyId)
+    const state = this.terminalScreens.wholeModel(ptyId)
     return hasCachedUnexpectedLaunchComposerText({
       state,
       appliedSize: state?.emulator.getAppliedSize() ?? null,
       ptyOutputSequence: this.getPtyOutputSequence(ptyId),
-      awaitingUserInput: this.isPtyAwaitingUserInput(ptyId),
+      awaitingUserInput: this.terminalInputHolds.isAwaitingUserInput(ptyId),
       agent: this.getPaneAgentForTuiIdle(ptyId),
-      readScreenLines: () => readScreen?.() ?? this.readRuledScreen(ptyId)?.lines ?? null,
+      readScreenLines: () => readScreen?.() ?? this.terminalScreens.readRuled(ptyId)?.lines ?? null,
       readTypedText: () => this.readCaughtUpComposerTypedText(ptyId)
     })
   }
@@ -235,14 +202,12 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     }
   ): Promise<RuntimeTerminalWait> {
     // A slept agent waits as an idle one rather than waking for a read.
-    const slept = this.waitForSleptAgent(handle, options)
+    const slept = this.sleptAgentWakes.wait(handle, options)
     if (slept) {
       return slept
     }
-    // Switch point: a saved pane main holds with no terminal yet starts first (once, shared).
-    const starting = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.startRestoredHandlePane(handle, options ?? {})
-      : null
+    // A saved pane main holds with no terminal yet starts first (once, shared).
+    const starting = this.restoredHandlePanes.start(handle, { ...options, passive: true })
     if (starting) {
       const startedAt = Date.now()
       return starting.then(async (target) => {
@@ -268,12 +233,67 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       : settled.then(
           (result) =>
             (result.status === 'exited' &&
-              this.waitForSleptAgent(handle, {
+              this.sleptAgentWakes.wait(handle, {
                 condition,
                 signal: options?.signal,
                 ...(deadline === null ? {} : { timeoutMs: Math.max(1, deadline - Date.now()) })
               })) ||
             result
         )
+  }
+
+  protected startTuiIdleVisibleReadProbe(
+    waiter: TerminalWaiter,
+    waiterTimeoutMs: number,
+    agent: TuiAgent | null
+  ): void {
+    this.tuiIdleVisibleReadProbe.start(waiter, waiterTimeoutMs, agent)
+  }
+
+  protected buildTuiIdleProbeResult(
+    handle: string,
+    blockedReason: RuntimeTerminalWaitBlockedReason | null
+  ): RuntimeTerminalWait {
+    const { pty } = this.getTerminalPtyForHandle(handle)
+    return blockedReason
+      ? buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty, blockedReason)
+      : buildPtyTerminalWaitResult(handle, 'tui-idle', pty)
+  }
+
+  getTerminalPromptRequestBinding(handle: string): AgentPromptBinding {
+    const live = this.getLivePtyForHandle(handle)
+    const ptyId = live?.pty.ptyId ?? this.getLiveLeafForHandle(handle).leaf.ptyId
+    if (!ptyId) {
+      throw new Error('terminal_not_writable')
+    }
+    const generation = this.ptyGenerations.of(ptyId)
+    const incarnationId = live?.pty.incarnationId ?? this.ptysById.get(ptyId)?.incarnationId
+    return {
+      ptyId,
+      processIncarnation: incarnationId ?? `${this.runtimeId}:${ptyId}:${generation}`,
+      generation
+    }
+  }
+
+  registerCarriedLaunchPromptDelivery(
+    ...args: Parameters<AgentPromptReceipts['registerCarriedLaunch']>
+  ): ReturnType<AgentPromptReceipts['registerCarriedLaunch']> {
+    return this.agentPromptReceipts.registerCarriedLaunch(...args)
+  }
+
+  forgetTerminalAgentPromptRequest(...args: Parameters<AgentPromptReceipts['forget']>): void {
+    this.agentPromptReceipts.forget(...args)
+  }
+
+  observeTerminalAgentPrompt(
+    ...args: Parameters<AgentPromptReceipts['observe']>
+  ): ReturnType<AgentPromptReceipts['observe']> {
+    return this.agentPromptReceipts.observe(...args)
+  }
+
+  readTerminalAgentPromptAftermath(
+    ...args: Parameters<AgentPromptReceipts['readAftermath']>
+  ): ReturnType<AgentPromptReceipts['readAftermath']> {
+    return this.agentPromptReceipts.readAftermath(...args)
   }
 }

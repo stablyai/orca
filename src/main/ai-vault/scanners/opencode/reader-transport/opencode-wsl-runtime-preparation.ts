@@ -22,6 +22,7 @@ import { runWslProcess, type WslSpec } from '../../../../wsl/execution/wsl-runne
 import { describeWslProcessFailure } from '../../../../wsl/execution/wsl-process-failure'
 import { admitWslTranscriptPath } from '../../../../native-chat/transcript-filesystem/wsl-transcript-running-admission'
 import { AI_VAULT_SCAN_ISSUE_COPY } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { OpenCodeWslRuntime } from './session-scanner-opencode-wsl-runtime'
 
 type WslPreparationEntry = {
@@ -76,7 +77,7 @@ function startPreparation(key: string, distro: string, entry: WslPreparationEntr
         return
       }
       entry.expires = Date.now() + 30_000
-      entry.value = { distro, error: error instanceof Error ? error.message : String(error) }
+      entry.value = { distro, error: errorMessage(error) }
     }
   )
 }
@@ -203,7 +204,7 @@ async function prepare(
   }
   const hasDatabase = await run({
     script: [
-      'for db in "$@"; do if [ -f "$db" ]; then case "$db" in */conversation_summaries.db) brain="${db%/*}/brain"; if [ -d "$brain" ]; then for conv in "$brain"/*; do logs="$conv/.system_generated/logs"; if [ -f "$logs/transcript.jsonl" ] || [ -f "$logs/transcript_full.jsonl" ]; then printf present; exit 0; fi; for dir in "$logs/chunks/transcript" "$logs/chunks/transcript_full"; do if [ -d "$dir" ] && [ -n "$(find "$dir" -maxdepth 1 -type f -iname "?*.jsonl" 2>/dev/null | head -n 1)" ]; then printf present; exit 0; fi; done; done; fi ;; *) printf present; exit 0 ;; esac; fi; done',
+      'for db in "$@"; do if [ -f "$db" ]; then case "$db" in */conversation_summaries.db) brain="${db%/*}/brain"; if [ -d "$brain" ] && [ -n "$(cd "$brain" 2>/dev/null && find . -maxdepth 6 \\( -path "./*/*" ! -path "./*/.system_generated" ! -path "./*/.system_generated/*" -prune \\) -o \\( -path "./*/.system_generated/*" ! -path "./*/.system_generated/logs" ! -path "./*/.system_generated/logs/*" -prune \\) -o \\( -path "./*/.system_generated/logs/*" -type d ! -path "./*/.system_generated/logs/chunks" ! -path "./*/.system_generated/logs/chunks/*" -prune \\) -o \\( -path "./*/.system_generated/logs/chunks/*" -type d ! -path "./*/.system_generated/logs/chunks/transcript" ! -path "./*/.system_generated/logs/chunks/transcript/*" ! -path "./*/.system_generated/logs/chunks/transcript_full" ! -path "./*/.system_generated/logs/chunks/transcript_full/*" -prune \\) -o \\( -type f \\( -path "./*/.system_generated/logs/transcript.jsonl" -o -path "./*/.system_generated/logs/transcript_full.jsonl" -o \\( \\( -path "./*/.system_generated/logs/chunks/transcript/*" -o -path "./*/.system_generated/logs/chunks/transcript_full/*" \\) -iname "?*.jsonl" \\) \\) -print -quit \\) 2>/dev/null)" ]; then printf present; exit 0; fi ;; *) printf present; exit 0 ;; esac; fi; done',
       'data="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"',
       'if [ -f "$HOME/.zcode/cli/db/db.sqlite" ] || [ -f "$HOME/.local/share/devin/cli/sessions.db" ]; then printf present; exit 0; fi',
       // Hermes scans the distro's ~/.hermes root and its named profiles.

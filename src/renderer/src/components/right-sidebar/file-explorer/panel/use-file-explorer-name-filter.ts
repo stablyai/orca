@@ -7,10 +7,13 @@ import {
   findNameMatches,
   isNameFilterQueryTooLarge,
   NAME_MATCH_PREVIEW_LIMIT,
+  prepareNameMatchCandidates,
+  type NameMatchCandidates,
   type NameMatchResults
 } from '../combined-search/name-match-results'
 
 const NO_NAME_MATCHES: NameMatchResults = { total: 0, matches: [] }
+const NO_CANDIDATES: NameMatchCandidates = []
 
 type UseFileExplorerNameFilterResult = {
   hasNameFilterQuery: boolean
@@ -31,7 +34,8 @@ export function useFileExplorerNameFilter({
   worktreePath,
   displayRootPath,
   showDotfiles,
-  remotePreviewLimit = NAME_MATCH_PREVIEW_LIMIT
+  remotePreviewLimit = NAME_MATCH_PREVIEW_LIMIT,
+  refreshNonce = 0
 }: {
   query: string
   activeWorktreeId: string | null
@@ -40,6 +44,7 @@ export function useFileExplorerNameFilter({
   showDotfiles: boolean
   /** Legacy remote listings can include ignored paths that consume preview slots. */
   remotePreviewLimit?: number
+  refreshNonce?: number
 }): UseFileExplorerNameFilterResult {
   const hasNameFilterQuery = query.trim().length > 0
   const queryTooLarge = useMemo(() => isNameFilterQueryTooLarge(query), [query])
@@ -47,7 +52,8 @@ export function useFileExplorerNameFilter({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
     query,
-    hostFilterWhenCapped: true
+    whenCapped: 'filter-on-host',
+    refreshNonce
   })
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)
   const showAll = showAllQuery === query
@@ -56,6 +62,11 @@ export function useFileExplorerNameFilter({
     operationOwner?.kind === 'runtime' || operationOwner?.kind === 'ssh'
       ? remotePreviewLimit
       : NAME_MATCH_PREVIEW_LIMIT
+  // Why: local listings keep their identity across queries, so keystrokes reuse the normalized paths.
+  const candidates = useMemo(
+    () => (worktreePath ? prepareNameMatchCandidates(files, worktreePath) : NO_CANDIDATES),
+    [files, worktreePath]
+  )
   const nameMatches = useMemo(() => {
     if (!hasNameFilterQuery || !worktreePath) {
       return null
@@ -67,7 +78,7 @@ export function useFileExplorerNameFilter({
       return null
     }
     return findNameMatches({
-      relativePaths: files,
+      candidates,
       query,
       worktreePath,
       displayRootPath: displayRootPath ?? worktreePath,
@@ -75,8 +86,8 @@ export function useFileExplorerNameFilter({
       limit: showAll ? null : previewLimit
     })
   }, [
+    candidates,
     displayRootPath,
-    files,
     hasNameFilterQuery,
     loading,
     previewLimit,

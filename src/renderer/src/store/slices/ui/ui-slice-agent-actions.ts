@@ -1,4 +1,4 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { agentKindForAgentType } from '../../../lib/agent-status/aggregation/worktree-agent-status'
 import {
@@ -22,11 +22,13 @@ import { selectDiffCommentView } from '../diff-comments/diff-comment-owner'
 import {
   diffCommentSendKey,
   isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import {
   isMarkdownReviewNotesEnabled,
   withoutMarkdownReviewNotes
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 let agentSendTargetModeInstanceCounter = 0
 
@@ -36,8 +38,8 @@ function createAgentSendTargetModeInstanceId(): string {
 }
 
 export function createUiAgentActions(
-  set: UISliceSet,
-  get: UISliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   UISlice,
   | 'sidebarOpen'
@@ -62,7 +64,7 @@ export function createUiAgentActions(
 > {
   return {
     ...createUiActivityActions(set, get),
-    sidebarOpen: true,
+    sidebarOpen: !isTabWindow(),
     sidebarWidth: 280,
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -95,8 +97,6 @@ export function createUiAgentActions(
         targets.some((target) => target.status === 'eligible') &&
         (previousMode?.id !== args.id || previousMode.worktreeId !== args.worktreeId)
       ) {
-        // Why switch: the send targets render on workspace cards, not activity rows.
-        get().setSidebarBody('workspaces')
         get().revealWorktreeInSidebar(args.worktreeId, { behavior: 'auto', highlight: true })
       }
     },
@@ -155,7 +155,7 @@ export function createUiAgentActions(
         })
         return true
       }
-      // Switch on: main's frame draws the opened tab after this returns.
+      // Main's frame draws the opened tab after this returns.
       if (hasPendingEntityTab(worktreeId, changesId)) {
         afterPendingEntityTabs(worktreeId, changesId, requestSendMenu)
         return true

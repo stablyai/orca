@@ -1,17 +1,12 @@
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
 import {
-  getEagerPtyBufferHandle,
-  getEagerPtyBufferIds,
-  hasEagerPtyBuffers
-} from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
-import {
   collectParkedTerminalWatcherPtyIds,
   getParkedTerminalWatcherPaneIdsByPtyId
 } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
 import { findRegisteredTerminalTab } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { addParkedPanes, mainListsWorkspaceTerminals } from './main-owned-terminal-list'
@@ -20,7 +15,7 @@ import { collectLiveUnmountedTerminalTabs } from './parked-terminal-tab-candidat
 import { resolveRuntimeTerminalTitle } from './sync-projections'
 import type { RuntimeRendererSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
-// Unmounted automation/parked tabs publish saved leaves only with live eager-buffer/watcher proof.
+// Unmounted parked tabs publish saved leaves only with live watcher proof.
 export function appendParkedTerminalTabsToGraph(
   graph: RuntimeRendererSyncWindowGraph,
   state: AppState,
@@ -28,18 +23,19 @@ export function appendParkedTerminalTabsToGraph(
   generatedTitlesEnabled: boolean
 ): void {
   const parkedWatcherPtyIds = collectParkedTerminalWatcherPtyIds()
-  if (parkedWatcherPtyIds.size === 0 && !hasEagerPtyBuffers()) {
+  if (parkedWatcherPtyIds.size === 0) {
     return
   }
   const candidateTabs = collectLiveUnmountedTerminalTabs(
     state,
     parkedWatcherPtyIds,
-    getEagerPtyBufferIds(),
     ambiguousTerminalTabIds
   )
   for (const { worktreeId, tab } of candidateTabs) {
     const layout = state.terminalLayoutsByTabId[tab.id]
     if (
+      // A viewed teammate's terminals are theirs: this window publishes none of them.
+      isPersonWorkspaceKey(worktreeId) ||
       findRegisteredTerminalTab(tab.id, worktreeId) !== null ||
       isWebOnlyMirroredTerminalTab(tab, layout)
     ) {
@@ -54,13 +50,13 @@ export function appendParkedTerminalTabsToGraph(
         typeof ptyId === 'string' &&
         ptyId.length > 0 &&
         isTerminalLeafId(leafId) &&
-        (Boolean(getEagerPtyBufferHandle(ptyId)) || parkedWatcherPtyIds.has(ptyId))
+        parkedWatcherPtyIds.has(ptyId)
     )
     if (liveLeaves.length === 0) {
       continue
     }
-    // Switch point: main lists this workspace's panes; the window says only which it parks.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, worktreeId)) {
+    // Main lists this workspace's panes; the window says only which it parks.
+    if (mainListsWorkspaceTerminals(state, worktreeId)) {
       addParkedPanes(graph, tab.id, liveLeaves, state)
       continue
     }

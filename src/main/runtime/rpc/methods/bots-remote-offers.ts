@@ -11,8 +11,8 @@ import {
   readBotOfferSource,
   reserveBotOffer,
   settleBotOffer
-} from '../../../bots/bot-remote-offer-journal'
-import { botTemplateCreation } from '../../../bots/bot-template-create'
+} from '../../../bots/requests/bot-remote-offer-journal'
+import { botTemplateCreation } from '../../../bots/create/bot-template-create'
 import { getPublishedHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { ownerOnly } from './bots-caller-gates'
@@ -44,6 +44,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.reserve',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferReserve,
     handler: async ({ offer, destinationInstallationId, create }, context) => {
       const host = await offerHost(context)
@@ -64,6 +65,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.reservation',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotOfferKey,
     handler: async (offer, context) => {
       await offerHost(context)
@@ -73,6 +75,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.settle',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferReceipt,
     handler: async (receipt, context) => {
       await offerHost(context, receipt.reservation.sourceInstallationId)
@@ -89,6 +92,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.create',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferSubmit,
     handler: async ({ reservation, create }, context) => {
       await offerHost(context, reservation.destinationInstallationId)
@@ -125,6 +129,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.lookup',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferReservation,
     handler: async (reservation, context) => {
       await offerHost(context, reservation.destinationInstallationId)
@@ -134,6 +139,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.abandon',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferReservation,
     handler: async (reservation, context) => {
       await offerHost(context, reservation.destinationInstallationId)

@@ -13,7 +13,7 @@ export function recordCreatedWorkerTerminalCustody(
     return
   }
   const authority = requireWorkerAuthority(runtime, stage.terminalHandle)
-  stage.db.recordCreatedWorkerTerminalCustody({
+  stage.db.workerAuthority.recordCreatedWorkerTerminalCustody({
     dispatchId: stage.dispatchId,
     handle: stage.terminalHandle,
     paneKey: authority.paneKey,

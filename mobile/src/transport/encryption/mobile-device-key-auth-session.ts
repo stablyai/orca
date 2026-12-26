@@ -11,16 +11,10 @@ import {
 } from '../../host-credentials/mobile-device-key'
 import { scrubMigratedHostDeviceToken } from '../../host-catalog/scrub-migrated-host-token'
 import {
-  MobileE2EEAuthenticationError,
-  type MobileE2EEV2AuthCredential
-} from './mobile-e2ee-v2-physical-channel'
+  PairedE2EEAuthenticationError,
+  type PairedE2EEClientCredential
+} from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import type { MobileDeviceKeyAuthSession } from './mobile-device-key-auth-contract'
-
-export type {
-  MobileDeviceKeyAuthSession,
-  MobileDeviceKeyRejectionDisposition,
-  PrepareMobileDeviceKeyAuth
-} from './mobile-device-key-auth-contract'
 
 // Shared across Direct and Relay dials for a host when a downgraded desktop rejects a key while a live bearer token remains.
 const bearerFallbackHosts = new Set<string>()
@@ -50,7 +44,7 @@ export function prepareMobileDeviceKeyAuthSession(args: {
     isMigratedDeviceToken(args.deviceToken) &&
     args.hostId !== undefined &&
     !hasLoadedHostDeviceKey(args.hostId)
-  const authCredential: MobileE2EEV2AuthCredential | undefined = activeKey
+  const authCredential: PairedE2EEClientCredential | undefined = activeKey
     ? {
         kind: 'device-key',
         deviceId: activeKey.deviceId,
@@ -71,7 +65,7 @@ export function prepareMobileDeviceKeyAuthSession(args: {
       }
     },
     onAuthRejected: (error) => {
-      if (authenticated || !(error instanceof MobileE2EEAuthenticationError)) {
+      if (authenticated || !(error instanceof PairedE2EEAuthenticationError)) {
         return 'reject'
       }
       if (error.code === 'registry_unavailable') {

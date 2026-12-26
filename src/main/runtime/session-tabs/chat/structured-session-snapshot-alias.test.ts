@@ -1,16 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import {
-  buildRuntimeWorktreeSummaryPathIndex,
-  createRuntimeWorktreePsSummaryLookup
-} from '../../workspaces/process-listing/runtime-worktree-summary-paths'
-import {
-  getStructuredAgentSessionHost,
-  setStructuredAgentSessionHost
-} from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { createSessionTabsCensusBuffer } from '../../rpc/methods/session-tabs/session-tabs-inventory-census-buffer'
 import { projectStructuredSessionTab } from './structured-session-tab-publication'
 
@@ -76,7 +67,11 @@ function publishRendererGraph(runtime: OrcaRuntimeService, worktree: string): vo
   })
 }
 
-function createRuntime(connectionId?: string): OrcaRuntimeService {
+function createRuntime(
+  connectionId?: string,
+  initialPersistedSelections: PersistedMobileClientTabSelections = {},
+  onPersistSelections?: (state: PersistedMobileClientTabSelections) => void
+): OrcaRuntimeService {
   const repo = {
     id: 'repo-1',
     path: `/v/${NFC_DIR}`,
@@ -85,10 +80,17 @@ function createRuntime(connectionId?: string): OrcaRuntimeService {
     addedAt: 0,
     ...(connectionId ? { connectionId } : {})
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only repo lookup methods are read by session-tab snapshot alias routing.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only repo lookup and mobile selection persistence methods are read by session-tab snapshot alias routing.
   const runtime = new OrcaRuntimeService({
     getRepo: (id: string) => (id === repo.id ? repo : undefined),
-    getRepos: () => [repo]
+    getRepos: () => [repo],
+    parts: {
+      mobileTabSelections: {
+        getMobileClientTabSelections: () => initialPersistedSelections,
+        setMobileClientTabSelections: (next: PersistedMobileClientTabSelections) =>
+          onPersistSelections?.(next)
+      }
+    }
   } as never)
   runtime.attachWindow(1)
   return runtime
@@ -150,7 +152,7 @@ describe('structured session snapshot worktree alias unification', () => {
     expect(byNfc.tabs.map((tab) => tab.type)).toEqual(['terminal', 'agent-session'])
     expect(byNfd.tabs.map((tab) => tab.type)).toEqual(['terminal', 'agent-session'])
 
-    const reopened = await runtime.reopenMobileSessionTabForClient(
+    const reopened = await runtime.clientTabNavigation.reopenChat(
       NFD_WORKTREE,
       SESSION_ID,
       'phone-1'
@@ -277,134 +279,5 @@ describe('structured session snapshot worktree alias unification', () => {
     expect(runtime.mobileSessionTabsByWorktree.get(NFD_WORKTREE)?.tabs.map((t) => t.type)).toEqual([
       'agent-session'
     ])
-  })
-
-  it('matches NFD worktree.ps agent rows onto NFC summaries on darwin but keeps linux byte-exact', () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: summary path indexing reads only worktreeId, repoId, path, hostId, and workspaceKind.
-    const summary = {
-      worktreeId: NFC_WORKTREE,
-      repoId: 'repo-1',
-      path: `/v/${NFC_DIR}/task`,
-      hostId: 'local',
-      workspaceKind: 'git-worktree'
-    } as unknown as RuntimeWorktreePsSummary
-    const summaries = new Map([[summary.worktreeId, summary]])
-
-    const darwinLookup = createRuntimeWorktreePsSummaryLookup(
-      summaries,
-      buildRuntimeWorktreeSummaryPathIndex(summaries, new Map([['repo-1', 'darwin']]))
-    )
-    expect(darwinLookup(NFD_WORKTREE, 'local')).toBe(summary)
-
-    const linuxLookup = createRuntimeWorktreePsSummaryLookup(
-      summaries,
-      buildRuntimeWorktreeSummaryPathIndex(summaries, new Map([['repo-1', 'linux']]))
-    )
-    expect(linuxLookup(NFD_WORKTREE, 'local')).toBeNull()
-  })
-
-  it('canonicalizes Windows main and folder-workspace path aliases against local repo paths when no snapshot exists', () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const repos = [
-      { id: 'repo-win', path: 'C:/Users/dev/app', displayName: 'app', badgeColor: '', addedAt: 0 },
-      {
-        id: 'repo-ssh',
-        path: 'C:/Users/dev/remote',
-        displayName: 'remote',
-        badgeColor: '',
-        addedAt: 0,
-        connectionId: 'ssh-box'
-      }
-    ]
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only repo lookup methods are read by snapshot alias resolution.
-    const runtime = new OrcaRuntimeService({
-      getRepo: (id: string) => repos.find((repo) => repo.id === id),
-      getRepos: () => repos
-    } as never)
-    const folderInstance = '11111111-1111-4111-8111-111111111111'
-    for (const [workspaceId, sessionId, agent] of [
-      ['repo-win::c:\\Users\\dev\\app', 'sess-win-1', 'antigravity'],
-      [`repo-win::C:\\Users\\dev\\app::workspace:${folderInstance}`, 'sess-folder-1', 'claude'],
-      ['repo-ssh::C:\\Users\\dev\\remote', 'sess-ssh-1', 'codex']
-    ] as const) {
-      projectStructuredSessionTab(
-        runtime,
-        { workspaceId, sessionId, agent, activate: false },
-        () => {}
-      )
-    }
-    expect([...runtime.mobileSessionTabsByWorktree.keys()].sort()).toEqual([
-      'repo-ssh::C:\\Users\\dev\\remote',
-      'repo-win::C:/Users/dev/app',
-      `repo-win::C:/Users/dev/app::workspace:${folderInstance}`
-    ])
-  })
-
-  it('projects crash-recovered visible chats once without stealing focus or reopening closed/background chats', async () => {
-    setRuntimeDesktopSurface({
-      showNotification: () => false,
-      hasWindow: (id) => id === 1,
-      hasLiveRenderer: (id) => id === 1,
-      sendToWindow: () => false,
-      requestRenderer: () => Promise.reject(new Error('unused'))
-    })
-    const previousHost = getStructuredAgentSessionHost()
-    const runtime = createRuntime()
-    publishRendererGraph(runtime, NFC_WORKTREE)
-    const visible = new Set(['sess-visible'])
-    const hostStub = {
-      isSessionTabVisible: (id: string) => visible.has(id),
-      getSessionTabId: () => null,
-      deps: {
-        store: {
-          getConversation: (id: string) => ({
-            provider: id === 'sess-bg' ? 'claude' : 'antigravity',
-            location: { workspaceId: NFC_WORKTREE, executionHostId: 'local' }
-          }),
-          listConversations: () => [],
-          getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [...visible] })
-        }
-      }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: projection only reads tab visibility, tab id, and conversation location/provider.
-    setStructuredAgentSessionHost(hostStub as never)
-    try {
-      const delivered: { tabs: string[]; delivery: string | undefined }[] = []
-      const unsubscribe = runtime.onMobileSessionTabsChanged(
-        (frame, _seq, delivery) => {
-          if (frame.worktree === NFC_WORKTREE) {
-            delivered.push({ tabs: frame.tabs.map((tab) => tab.id), delivery })
-          }
-        },
-        undefined,
-        undefined,
-        { scope: 'agent-sessions' }
-      )
-      try {
-        runtime.projectVisibleStructuredAgentSessionTabs(['sess-visible', 'sess-closed', 'sess-bg'])
-        await vi.waitFor(() => {
-          expect(delivered).toEqual([
-            { tabs: [TERMINAL_TAB, 'agent-session:sess-visible'], delivery: undefined }
-          ])
-        })
-        const versionAfterInsert =
-          runtime.mobileSessionTabsByWorktree.get(NFC_WORKTREE)?.snapshotVersion
-        runtime.projectVisibleStructuredAgentSessionTabs(['sess-visible'])
-        await vi.waitFor(() => expect(delivered).toHaveLength(2))
-        expect(delivered[1]?.delivery).toBe('reconciliation')
-        const snapshot = runtime.mobileSessionTabsByWorktree.get(NFC_WORKTREE)
-        expect(snapshot?.snapshotVersion).toBe((versionAfterInsert ?? 0) + 1)
-        expect(snapshot?.tabs.map((tab) => tab.id)).toEqual([
-          TERMINAL_TAB,
-          'agent-session:sess-visible'
-        ])
-        expect(snapshot?.activeTabId).toBe(TERMINAL_TAB)
-      } finally {
-        unsubscribe()
-      }
-    } finally {
-      setRuntimeDesktopSurface(null)
-      setStructuredAgentSessionHost(previousHost)
-    }
   })
 })

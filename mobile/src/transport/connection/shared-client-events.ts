@@ -1,5 +1,6 @@
 import type { RuntimeClientEventStreamMessage } from '../../../../src/shared/remote-runtime/session-graph/runtime-client-events'
 import type { RpcClient } from '../rpc/rpc-client-contract'
+import { readViewBase } from '../../query/host-read-client'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 
 type WireReady = Extract<RuntimeClientEventStreamMessage, { type: 'ready' }>
@@ -17,7 +18,8 @@ export type SharedClientEventListener = (event: SharedClientEvent) => void
 export type SharedClientEventsClient = Pick<
   RpcClient,
   'subscribe' | 'getState' | 'getLastConnectedAt' | 'getGeneration' | 'onStateChange'
->
+> &
+  Partial<Pick<RpcClient, 'requestRoute'>>
 
 // One `runtime.clientEvents.subscribe` on the transport; payloads from a wire that is no longer current are dropped.
 type Wire = {
@@ -46,9 +48,10 @@ const streams = new WeakMap<SharedClientEventsClient, SharedStream>()
  * The stream closes once its last listener leaves.
  */
 export function subscribeSharedClientEvents(
-  client: SharedClientEventsClient,
+  view: SharedClientEventsClient,
   listener: SharedClientEventListener
 ): () => void {
+  const client = sharedEventsClient(view)
   const subscription: Subscription = { listener, heardReady: false }
   const joined = streams.get(client) ?? createStream(client)
   joined.listeners.add(subscription)
@@ -185,6 +188,23 @@ function isEvent(payload: unknown): payload is SharedClientEvent {
     'type' in payload &&
     typeof payload.type === 'string'
   )
+}
+
+// Follow transparent wrappers (read views, shared-agent routing) to the owning connection; relayed servers carry an intermediary and keep their own stream.
+function sharedEventsClient(view: SharedClientEventsClient): SharedClientEventsClient {
+  let current: SharedClientEventsClient = readViewBase(view)
+  for (let depth = 0; depth < 8; depth += 1) {
+    const route = current.requestRoute?.(undefined)
+    if (!route || route.intermediary) {
+      return current
+    }
+    const next: SharedClientEventsClient = readViewBase(route.client)
+    if (next === current) {
+      return current
+    }
+    current = next
+  }
+  return current
 }
 
 // A reconnect stamps a new connected time and a migration a new generation; either is a new connection.

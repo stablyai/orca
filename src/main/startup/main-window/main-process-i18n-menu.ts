@@ -1,12 +1,24 @@
 import { app, BrowserWindow } from 'electron'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { setMainUiLanguage } from '../../i18n/main-i18n'
 import {
   registerAppMenu,
   rebuildAppMenu,
   getNextDefaultOnAppearanceSettingValue
 } from '../../menu/register-app-menu'
-import { zoomDashboardPopoutIfFocused } from '../../window/dashboard-popout-window'
-import { zoomWorkspaceSpaceWindowIfFocused } from '../../window/workspace-space-window'
+import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
+import { syncAppWindowMenuFocusState } from '../../menu/app-menu-window'
+import {
+  appWindows,
+  isFullTrustWindowSender,
+  onAppWindowsChanged,
+  type AppWindowEntry
+} from '../../window/app-window-registry'
+import {
+  routeMenuZoomToFocusedWindow,
+  sendToFocusedFullWindow
+} from '../../window/app-window-routing'
+import { isFocusedWindowStatusBarVisible } from '../../window/window-list/window-status-bar-visibility'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { mainProcessState as state } from '../main-process-state'
 import {
@@ -18,16 +30,85 @@ import {
   sendOpenSetupGuide,
   sendOpenWorktreePalette
 } from './main-window-actions'
+import {
+  buildWindowMenuState,
+  canMoveFocusedTabToNewWindow,
+  canMoveFocusedWindowBackToMain,
+  focusedWindowMovesBackOnlyToMain,
+  canMoveFocusedWorkspaceToNewWindow
+} from './main-window-menu-state'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
+
+let windowMenuRegistryWired = false
+const focusListenersByWebContentsId = new Map<number, () => void>()
+
+function syncWindowMenuFocusInPlace(): void {
+  const windows = appWindows()
+  const focusedEntry = windows.find(
+    (entry) => !entry.window.isDestroyed() && entry.window.isFocused()
+  )
+  const keys = [MAIN_WINDOW_KEY]
+  for (const entry of windows) {
+    if (entry.windowKey !== MAIN_WINDOW_KEY) {
+      keys.push(entry.windowKey)
+    }
+  }
+  syncAppWindowMenuFocusState({
+    focusedWindowKey: focusedEntry?.windowKey ?? null,
+    allWindowKeys: keys,
+    canMoveWorkspaceToNewWindow: canMoveFocusedWorkspaceToNewWindow(),
+    canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
+    canMoveBackToMainWindow: canMoveFocusedWindowBackToMain(),
+    moveBackLandsOnlyInMain: focusedWindowMovesBackOnlyToMain()
+  })
+}
+
+function attachWindowMenuFocusListeners(entry: AppWindowEntry): void {
+  if (focusListenersByWebContentsId.has(entry.webContentsId)) {
+    return
+  }
+  const onFocusOrBlur = (): void => {
+    syncWindowMenuFocusInPlace()
+  }
+  entry.window.on('focus', onFocusOrBlur)
+  entry.window.on('blur', onFocusOrBlur)
+  focusListenersByWebContentsId.set(entry.webContentsId, () => {
+    if (!entry.window.isDestroyed()) {
+      entry.window.off('focus', onFocusOrBlur)
+      entry.window.off('blur', onFocusOrBlur)
+    }
+  })
+}
+
+function wireWindowMenuRegistrySync(): void {
+  if (windowMenuRegistryWired) {
+    return
+  }
+  windowMenuRegistryWired = true
+  for (const entry of appWindows()) {
+    attachWindowMenuFocusListeners(entry)
+  }
+  onAppWindowsChanged((event) => {
+    if (event.type === 'registered') {
+      attachWindowMenuFocusListeners(event.entry)
+    } else {
+      focusListenersByWebContentsId.get(event.entry.webContentsId)?.()
+      focusListenersByWebContentsId.delete(event.entry.webContentsId)
+    }
+    scheduleRebuildAppMenu()
+  })
+}
 
 export async function initializeMainProcessI18nAndMenu(): Promise<void> {
   const store = state.store
-  if (!store) {
+  const settingsSource = store ?? state.nativeSettings
+  if (!settingsSource) {
     throw new Error('Store must be initialized before menu')
   }
-  await setMainUiLanguage(store.getSettings().uiLanguage)
+  await setMainUiLanguage(settingsSource.getSettings().uiLanguage)
   logStartupMilestone('i18n-ready')
+  wireWindowMenuRegistrySync()
   registerAppMenu({
     appMenuLabel: state.devInstanceIdentity?.name ?? app.name,
     ...getAppMenuQuitHandlers(),
@@ -35,7 +116,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       runUserInitiatedUpdateCheck(options)
     },
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
-      if (state.mainWindow?.webContents.id === webContentsId) {
+      if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         state.expectedRendererReload.mark(webContentsId)
       }
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })
@@ -44,7 +125,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     onOpenWorktreePalette: (targetWindow) =>
       sendOpenWorktreePalette(targetWindow instanceof BrowserWindow ? targetWindow : null),
     toggleFocusedPageDevTools: (focused, window) =>
-      browserManager.toggleDevToolsOfFocusedPage(focused, window),
+      getLoadedBrowserHub()?.browserManager.devTools.toggleForFocusedPage(focused, window) ?? false,
     onOpenSetupGuide: (targetWindow) => {
       recordCrashBreadcrumb('setup_guide_opened')
       sendOpenSetupGuide(targetWindow instanceof BrowserWindow ? targetWindow : null)
@@ -58,28 +139,29 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       // Route to the invoking renderer so hidden tests/multiple windows do not depend on global focus.
       sendOpenFeatureTour(targetWindow instanceof BrowserWindow ? targetWindow : null)
     },
-    // Zoom the focused popout rather than changing the main window behind it.
+    // Route menu zoom to whichever app window has focus (companion directly, full via renderer).
     onZoomIn: () => {
-      if (!zoomDashboardPopoutIfFocused('in') && !zoomWorkspaceSpaceWindowIfFocused('in')) {
-        state.mainWindow?.webContents.send('terminal:zoom', 'in')
-      }
+      routeMenuZoomToFocusedWindow('in')
     },
     onZoomOut: () => {
-      if (!zoomDashboardPopoutIfFocused('out') && !zoomWorkspaceSpaceWindowIfFocused('out')) {
-        state.mainWindow?.webContents.send('terminal:zoom', 'out')
-      }
+      routeMenuZoomToFocusedWindow('out')
     },
     onZoomReset: () => {
-      if (!zoomDashboardPopoutIfFocused('reset') && !zoomWorkspaceSpaceWindowIfFocused('reset')) {
-        state.mainWindow?.webContents.send('terminal:zoom', 'reset')
-      }
+      routeMenuZoomToFocusedWindow('reset')
     },
-    onToggleLeftSidebar: () => state.mainWindow?.webContents.send('ui:toggleLeftSidebar'),
-    onToggleRightSidebar: () => state.mainWindow?.webContents.send('ui:toggleRightSidebar'),
+    onToggleLeftSidebar: () => {
+      sendToFocusedFullWindow('ui:toggleLeftSidebar')
+    },
+    onToggleRightSidebar: () => {
+      sendToFocusedFullWindow('ui:toggleRightSidebar')
+    },
     onToggleAppearance: (key) => {
       if (key === 'statusBarVisible') {
         // Renderer owns this persisted UI-state toggle; forward it rather than write settings.
-        state.mainWindow?.webContents.send('ui:toggleStatusBar')
+        sendToFocusedFullWindow('ui:toggleStatusBar')
+        return
+      }
+      if (!store) {
         return
       }
       const current = store.getSettings()
@@ -92,16 +174,17 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       rebuildAppMenu()
     },
     getAppearanceState: () => {
-      const settings = store.getSettings()
-      const ui = store.getUI()
+      const settings = settingsSource.getSettings()
+      const ui = settingsSource.getUI()
       return {
         showTasksButton: settings.showTasksButton !== false,
         showAutomationsButton: settings.showAutomationsButton !== false,
         showMobileButton: settings.showMobileButton === true,
         showTitlebarAppName: settings.showTitlebarAppName !== false,
-        statusBarVisible: ui.statusBarVisible !== false
+        statusBarVisible: isFocusedWindowStatusBarVisible(ui.statusBarVisible !== false)
       }
     },
+    getWindowMenuState: buildWindowMenuState,
     getKeybindings: () => state.core.keybindings?.getOverrides()
   })
 }

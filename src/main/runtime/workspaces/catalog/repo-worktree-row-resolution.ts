@@ -1,7 +1,7 @@
-import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { composeWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 // oxfmt-ignore
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   readAllWorktreeMetaForHost,
   readWorktreeMetaForHost
@@ -17,7 +17,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
@@ -31,6 +31,7 @@ import {
   type WorktreeRemovalWitnessScan
 } from '../../../workspaces/removal/worktree-removal-listing'
 import { pendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
+import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import type { WorktreeRowProjectionMemo } from './worktree-row-projection-memo'
 
 type RepoWorktreeRowStore = Pick<
@@ -83,14 +84,17 @@ export function worktreeRowMemoRepoKey(repo: Repo): string {
 
 /** Publish last-known persisted rows on unreachable/stalled scans, matching disconnected SSH listing behavior. */
 export function listStoredWorktreeRowsForRepo(
-  store: RepoWorktreeRowStore,
+  store: Pick<
+    RepoWorktreeRowStore,
+    'getRepos' | 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'
+  >,
   repo: Repo,
   repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
 ): GitWorktreeInfo[] {
   const expectedHostId = getRepoExecutionHostId(repo)
   const byWorktreeId = new Map<string, GitWorktreeInfo>()
   for (const [worktreeId, meta] of Object.entries(
-    readAllWorktreeMetaForHost(store, expectedHostId)
+    readAllWorktreeMetaForHost(store, expectedHostId, repo.id)
   )) {
     const parsed = splitWorktreeId(worktreeId)
     // An archived row has no checkout, so it must not come back as a live worktree.
@@ -123,6 +127,13 @@ export type RepoWorktreeRowsScan = {
   worktrees: GitWorktreeInfo[]
 } & WorktreeRemovalWitnessScan
 
+/** A failed scan's last-good, cached or stored rows hide a checkout still being created, as a good local listing does. */
+function withoutLocalInFlightCreates(repo: Repo, rows: GitWorktreeInfo[]): GitWorktreeInfo[] {
+  return getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    ? withoutInFlightWorktreeCreates(repo.id, rows)
+    : rows
+}
+
 /** The scan half of `resolveRepoWorktreeRows`: slow, and the only part that awaits. */
 export async function scanRepoWorktreeRows(
   deps: Omit<RepoWorktreeRowDeps, 'listFolderWorkspaces'>,
@@ -149,9 +160,14 @@ export async function scanRepoWorktreeRows(
           ok: false,
           worktrees:
             deps.getCachedSuccessfulScan?.(repo)?.worktrees ??
-            listStoredWorktreeRowsForRepo(store, repo, repoOwnerCount)
+            (rawScan?.storedRows
+              ? rawScan.worktrees
+              : listStoredWorktreeRowsForRepo(store, repo, repoOwnerCount))
         }
-  const gitWorktrees = preserveFolderUpgradeWorktreePath(repo, scan.worktrees)
+  const gitWorktrees = await preserveFolderUpgradeWorktreePathAsync(
+    repo,
+    scan.ok ? scan.worktrees : withoutLocalInFlightCreates(repo, scan.worktrees)
+  )
   // Cached reads must not re-prune against a generation captured after their rows were observed.
   const lineage =
     scan.ok && (deps.claimLineagePrune ? deps.claimLineagePrune(scan) : { scanGeneration })
@@ -288,12 +304,17 @@ export function stampRepoWorktreeRows(
     adoptUnicodeVariantWorktreeMeta(deps.store, repo, scan.worktrees)
   }
   const hostId = getRepoExecutionHostId(repo)
+  const localScan = repoOwnerCount > 1 && scan?.ok && isRepoOnCatalogHost(repo)
   for (const git of scan?.worktrees ?? []) {
     const id = composeWorktreeId(repo.id, git.path)
     const owned =
       readWorktreeMetaForHost(deps.store, id, hostId) ??
       getRepoOwnedWorktreeMeta(repo, id, metaById, repoOwnerCount)
-    if (!owned?.instanceId && (owned || (!metaById[id] && repoOwnerCount === 1))) {
+    const localCheckout = localScan && !git.isBare && !git.removalError && !scan.removals?.has(id)
+    // A prunable registration can be another host's checkout sharing this .git (#21764).
+    const canStamp =
+      owned || (!git.prunable && ((!metaById[id] && repoOwnerCount === 1) || localCheckout))
+    if (!owned?.instanceId && canStamp) {
       stamped.set(id, deps.store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), {}))
     } else {
       ownedMeta?.set(id, owned)

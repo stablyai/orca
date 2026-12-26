@@ -12,6 +12,7 @@ import {
   addInFlightLocalInstallListener,
   addLocalWatchListener,
   clearLocalCapacityRetry,
+  clearLocalSetupAttempts,
   forgetCancelledInstallWaiter,
   rememberUnwatchableRoot,
   registerWatcherSenderCleanup,
@@ -282,6 +283,7 @@ export function unsubscribeLocalWatcher(
     // Last-listener removal also aborts pending native subscription work.
     if (inFlight.cancelled) {
       inFlight.abortController.abort()
+      clearLocalSetupAttempts(rootKey)
     }
   }
 

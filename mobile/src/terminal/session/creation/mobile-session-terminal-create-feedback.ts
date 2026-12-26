@@ -1,14 +1,16 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { triggerError } from '../../../platform/haptics/haptics'
 import { toastContent, type ToastContent } from '../../../components/feedback/toast-content'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
-import type { MobileSessionAttachmentsModel } from '../../../files/attachments/use-mobile-session-attachments'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { translate } from '../../../i18n/mobile-i18n'
 import type { MobileSessionTerminalCreateOptions } from './mobile-session-terminal-create-request'
 
 export function createMobileSessionTerminalCreateFeedback(args: {
   sourceFork: MobileSessionTerminalCreateOptions['sourceChatFork']
   isCurrent: () => boolean
-  setCreateError: MobileSessionAttachmentsModel['setCreateError']
-  showToast: MobileSessionAttachmentsModel['showToast']
+  setCreateError: MobileSessionGroups['creation']['setCreateError']
+  showToast: MobileSessionGroups['feedback']['showToast']
   options: MobileSessionTerminalCreateOptions | undefined
 }) {
   const { sourceFork, isCurrent, setCreateError, showToast, options } = args
@@ -28,7 +30,14 @@ export function createMobileSessionTerminalCreateFeedback(args: {
     if (!isCurrent()) {
       return
     }
-    const reason = hostReason.trim() || options?.errorToast || terminalCreateCopy.createFailed()
+    const detail = hostReason.trim()
+    const reason =
+      detail === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+        ? translate(
+            'chat.notice.antigravityNativeAccountChanged',
+            ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+          )
+        : detail || options?.errorToast || terminalCreateCopy.createFailed()
     setCreateError(reason)
     // Only empty sessions show inline errors; existing tabs need toast feedback.
     triggerError()
