@@ -250,9 +250,9 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     // Someone who may not ask gets nothing, even by quoting a person who may.
     await pushQuote(srv, 'om_outsider_ask', 'om_kai_img', GROUP, 'ou_outsider_paz')
     await vi.waitFor(() =>
-      expect(srv.ops.some((op) => op.content?.includes('Only the owner or invited people'))).toBe(
-        true
-      )
+      expect(
+        srv.ops.some((op) => op.content?.includes('owner and people they added can ask'))
+      ).toBe(true)
     )
     expect(deliveries).toEqual([])
     expect(srv.getMessageRequests).toEqual([])
