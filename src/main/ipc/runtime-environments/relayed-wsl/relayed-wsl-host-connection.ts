@@ -11,7 +11,6 @@ import {
   relayedHostLinkOptions
 } from '../connections/runtime-environment-relay-link'
 import { noteRelayedWslHostListOutdated } from './relayed-wsl-host-idle-marks'
-import { handleDesktopSharedControlRequest } from '../requests/desktop-staged-reply-policy'
 
 type Cached = { pairingKey: string; connection: RemoteRuntimeSharedControlConnection }
 
@@ -69,7 +68,6 @@ export function relayedWslHostConnection(
       ...desktopRuntimeClientCapabilities(pairedEnvironmentId),
       MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY
     ],
-    handleRequest: handleDesktopSharedControlRequest,
     // A Relay pairing's endpoint is a `relay:` address: it is reached only over its Relay link.
     ...relayedHostLinkOptions(pairedEnvironmentId, pairedConnection),
     appHeartbeat: {},

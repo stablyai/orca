@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  setRemoteRuntimeOneLink,
+  clearRemoteRuntimeOneLink
+} from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
@@ -19,8 +23,8 @@ const socketMocks = vi.hoisted(() => ({ sendOnSocket: vi.fn() }))
 vi.mock('../../../telemetry/remote-outcome-rollup', () => ({
   recordRemoteOutcome: telemetryMocks.recordRemoteOutcome
 }))
-vi.mock('../../../../shared/remote-runtime/requests/remote-runtime-request-socket', () => ({
-  sendRemoteRuntimeRequestOnSocket: socketMocks.sendOnSocket
+vi.mock('../../../../shared/remote-runtime/requests/remote-runtime-request-own-socket', () => ({
+  sendRemoteRuntimeRequestOnOwnSocket: socketMocks.sendOnSocket
 }))
 
 import {
@@ -153,7 +157,7 @@ describe('desktop staged reply policy', () => {
   })
 
   it.each(['bots.items.owner.show', 'bots.items.owner.list'] as const)(
-    'stages and reassembles 5 MiB Unicode-safe %s across shared/relayed paths with <= 2 parallel parts and last-part release',
+    'stages and reassembles 5 MiB Unicode-safe %s on direct shared control with <= 2 parallel parts and last-part release',
     async (method) => {
       const large = makeLargePayload(5 * 1024 * 1024)
       const server = createRealStagingServer(() => large)
@@ -178,7 +182,7 @@ describe('desktop staged reply policy', () => {
         method,
         { id: 'item-1' },
         15_000,
-        { executionHost: 'runtime:wsl-ubuntu', orchestrationRequestId: 'orch-1' },
+        { orchestrationRequestId: 'orch-1' },
         undefined,
         {
           onDispatched,
@@ -198,7 +202,6 @@ describe('desktop staged reply policy', () => {
       )
       expect(partCalls.length).toBeGreaterThanOrEqual(5)
       expect(server.calls[0]?.envelope).toEqual({
-        executionHost: 'runtime:wsl-ubuntu',
         orchestrationRequestId: 'orch-1'
       })
       for (const part of partCalls) {
@@ -211,20 +214,73 @@ describe('desktop staged reply policy', () => {
     }
   )
 
-  it('stages and reassembles 5 MiB payloads on dedicated/one-shot sockets and leaves non-item methods untouched', async () => {
+  it('stages and reassembles 5 MiB payloads through the dedicated helper used by observe-only calls', async () => {
     const large = makeLargePayload(5 * 1024 * 1024)
     const server = createRealStagingServer(() => large)
     socketMocks.sendOnSocket.mockImplementation((_conn, method, params, _t, env, _v, _s, caps) =>
       server.dispatch(method, params, env, caps)
     )
-    const res = await sendDesktopOneShotRequest(CONN, 'bots.items.owner.show', { id: '1' }, 15_000)
+    const res = await sendDesktopOneShotRequest(CONN, {
+      method: 'bots.items.owner.show',
+      params: { id: '1' },
+      timeoutMs: 15_000
+    })
     expect(res).toEqual({ id: 'req-1', ok: true, result: large, _meta: META })
     expect(server.calls[0]?.caps).toContain(staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
     expect(server.calls[1]?.caps).not.toContain(staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
     expect(telemetryMocks.recordRemoteOutcome).toHaveBeenCalledWith('bot_item_staged_reply_ok')
   })
 
-  it('falls back to plain call ONLY on explicit rpc.callInParts unsupported rejection, never on inner errors or size/timeout', async () => {
+  it.each(['dedicated', 'one-link'])('counts a %s capacity refusal exactly once', async (route) => {
+    const refusal = errorResponse('r', META, 'reply_too_large', 'Too large')
+    if (route === 'one-link') {
+      const raw = makeRaw(async (method, _p, _t, _e, _s, send) => {
+        send?.beforeSend?.()
+        if (method === 'status.get') {
+          return successResponse('status', META, META)
+        }
+        expect(method).toBe('rpc.callInParts')
+        return refusal
+      })
+      setRemoteRuntimeOneLink('capacity', CONN, () => ({
+        request: (...args) => handleDesktopSharedControlRequest(raw, () => () => {}, ...args),
+        subscribe: () => {
+          throw new Error('Unexpected subscription')
+        },
+        socketGeneration: { peek: () => 1 }
+      }))
+    } else {
+      socketMocks.sendOnSocket.mockResolvedValueOnce(refusal)
+    }
+    try {
+      let verifiedRuntime: string | undefined
+      const result = await sendDesktopOneShotRequest(
+        CONN,
+        { method: 'bots.items.owner.list', params: {}, timeoutMs: 15_000 },
+        route === 'one-link'
+          ? (status) => {
+              if (status.ok) {
+                verifiedRuntime = status.result.runtimeId
+              }
+            }
+          : undefined
+      )
+      if (route === 'one-link') {
+        expect(verifiedRuntime).toBe('rt-1')
+      }
+      expect(result).toEqual(refusal)
+      expect(telemetryMocks.recordRemoteOutcome.mock.calls).toEqual([
+        ['bot_item_staged_reply_capacity']
+      ])
+    } finally {
+      clearRemoteRuntimeOneLink('capacity')
+    }
+  })
+
+  it.each([
+    ['method_not_found', 'Unknown method: rpc.callInParts'],
+    ['forbidden', "Method 'rpc.callInParts' is not served by this computer, so it is not relayed"]
+  ])('falls back once on explicit wrapper rejection (%s)', async (code, message) => {
     const onDispatched = vi.fn()
     const methods: string[] = []
     const rawOld = makeRaw(async (method, _p, _t, _e, _s, send) => {
@@ -235,10 +291,7 @@ describe('desktop staged reply policy', () => {
         return {
           id: 'r1',
           ok: false,
-          error: {
-            code: 'method_not_found',
-            message: `Unknown method: ${staged.RUNTIME_RPC_CALL_IN_PARTS_METHOD}`
-          },
+          error: { code, message },
           _meta: META
         }
       }
@@ -258,9 +311,11 @@ describe('desktop staged reply policy', () => {
     expect(methods).toEqual([staged.RUNTIME_RPC_CALL_IN_PARTS_METHOD, 'bots.items.owner.show'])
     expect(onDispatched).toHaveBeenCalledTimes(1)
     expect(telemetryMocks.recordRemoteOutcome).not.toHaveBeenCalled()
+  })
 
+  it('never retries an inner denial or size refusal', async () => {
     for (const [code, message, expectedOutcome] of [
-      ['forbidden', 'Forbidden for item', null],
+      ['forbidden', 'Permission denied for bots.items.owner.show via rpc.callInParts', null],
       [staged.RUNTIME_RPC_REPLY_TOO_LARGE_CODE, 'Too large', 'bot_item_staged_reply_capacity']
     ] as const) {
       telemetryMocks.recordRemoteOutcome.mockClear()
@@ -337,7 +392,7 @@ describe('desktop staged reply policy', () => {
       {},
       15_000
     )
-    expect(expRes).toMatchObject({ ok: false, error: { code: 'not_found' } })
+    expect(expRes).toMatchObject({ ok: false, error: { code: 'staged_reply_expired' } })
     expect(telemetryMocks.recordRemoteOutcome).toHaveBeenCalledWith('bot_item_staged_reply_expired')
 
     // 3. Socket generation replacement blocks part send

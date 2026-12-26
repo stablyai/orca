@@ -1,3 +1,7 @@
+import {
+  remoteRuntimeOneLinkFor,
+  sendRemoteRuntimeRequestOnOneLink
+} from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
 import type { SharedControlRequestHandler } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES as BASE_CAPS } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
@@ -11,7 +15,7 @@ import {
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as staged from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { recordRemoteOutcome } from '../../../telemetry/remote-outcome-rollup'
-import { sendRemoteRuntimeRequestAbortable } from './runtime-environment-abortable-requests'
+import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 
 const METHODS: ReadonlySet<string> = new Set(['bots.items.owner.show', 'bots.items.owner.list'])
 const DEDICATED_CAPS: readonly RuntimeCapability[] = [
@@ -29,14 +33,44 @@ export const handleDesktopSharedControlRequest: SharedControlRequestHandler = (r
     ? raw(...a)
     : sendSharedControlRequestInParts(raw, guard, recordOutcome, ...a)
 
-export const readDesktopDedicatedStagedReply = <TResult>(
+export async function sendDesktopOneShotRequest(
   conn: PairedRuntimeConnection,
-  method: string,
-  deadline: number,
-  signal: AbortSignal | undefined,
-  response: RuntimeRpcResponse<TResult>
-): Promise<RuntimeRpcResponse<TResult>> =>
-  METHODS.has(method)
+  call: RuntimeEnvironmentCall,
+  validateStatus?: Parameters<typeof sendRemoteRuntimeRequestOnSocket>[5]
+): Promise<RuntimeRpcResponse<unknown>> {
+  const {
+    method,
+    params,
+    timeoutMs,
+    envelope,
+    signal,
+    prepareRequest,
+    prepareGuard,
+    responseTimeoutMs
+  } = call
+  // One-link already reads the parts and records the outcome on shared control.
+  const link = METHODS.has(method) && remoteRuntimeOneLinkFor(conn)
+  if (link) {
+    signal?.throwIfAborted()
+    return sendRemoteRuntimeRequestOnOneLink(link, { ...call, validateStatus })
+  }
+  const deadline = performance.now() + (responseTimeoutMs ?? timeoutMs)
+  const response = await sendRemoteRuntimeRequestOnSocket(
+    conn,
+    method,
+    params,
+    timeoutMs,
+    envelope,
+    validateStatus,
+    signal,
+    desktopDedicatedCapabilitiesForMethod(method),
+    undefined,
+    prepareRequest,
+    undefined,
+    prepareGuard,
+    responseTimeoutMs
+  )
+  return METHODS.has(method)
     ? readStagedReplyWithBudget(
         response,
         staged.RUNTIME_RPC_REPLY_STAGED_CODE,
@@ -55,24 +89,5 @@ export const readDesktopDedicatedStagedReply = <TResult>(
           ),
         recordOutcome
       )
-    : Promise.resolve(response)
-
-export async function sendDesktopOneShotRequest(
-  ...args: Parameters<typeof sendRemoteRuntimeRequestAbortable>
-): Promise<RuntimeRpcResponse<unknown>> {
-  const [conn, method, params, timeoutMs, env, signal, , prep, guard, respMs] = args
-  const deadline = performance.now() + (respMs ?? timeoutMs)
-  const res = await sendRemoteRuntimeRequestAbortable(
-    conn,
-    method,
-    params,
-    timeoutMs,
-    env,
-    signal,
-    desktopDedicatedCapabilitiesForMethod(method),
-    prep,
-    guard,
-    respMs
-  )
-  return readDesktopDedicatedStagedReply(conn, method, deadline, signal, res)
+    : response
 }

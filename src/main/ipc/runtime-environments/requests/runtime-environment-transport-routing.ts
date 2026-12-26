@@ -187,18 +187,14 @@ async function callPairedRuntimeEnvironmentInner(
             }
             const connection = getPreferredPairedRuntimeConnection(current)
             endpoint = connection.endpoint
-            return sendDesktopOneShotRequest(
-              connection,
+            return sendDesktopOneShotRequest(connection, {
               method,
-              rawParams,
-              timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
+              params: rawParams,
+              timeoutMs: timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
               envelope,
-              options.signal,
-              ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-              undefined,
-              undefined,
-              options.responseTimeoutMs
-            )
+              signal: options.signal,
+              responseTimeoutMs: options.responseTimeoutMs
+            })
           }
           const prepared = await prepareFencedRuntimeRequest(
             userDataPath,

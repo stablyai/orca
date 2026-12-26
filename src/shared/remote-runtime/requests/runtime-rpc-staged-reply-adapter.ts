@@ -55,6 +55,10 @@ export async function readStagedReplyWithBudget<TResult>(
   ) => Promise<RuntimeRpcResponse<staged.RuntimeRpcStagedReplyPart>>,
   onOutcome?: (outcome: StagedReplyOutcome) => void
 ): Promise<RuntimeRpcResponse<TResult>> {
+  if (!response.ok && response.error.code === staged.RUNTIME_RPC_REPLY_TOO_LARGE_CODE) {
+    onOutcome?.('capacity')
+    return response
+  }
   if (response.ok || response.error.code !== code) {
     return response
   }
@@ -67,6 +71,10 @@ export async function readStagedReplyWithBudget<TResult>(
         const reply = await readPart(part, remainingBudgetMs(deadline))
         if (!reply.ok && partCode === null) {
           partCode = reply.error.code
+        }
+        // A missing part says nothing about the existence of the item.
+        if (!reply.ok && reply.error.code === 'not_found') {
+          return { ...reply, error: { ...reply.error, code: 'staged_reply_expired' } }
         }
         return reply
       },
@@ -94,7 +102,12 @@ export async function sendSharedControlRequestInParts<TResult>(
   const deadline = performance.now() + (send?.responseTimeoutMs ?? timeoutMs)
   let fired = false
   const onDispatched = send?.onDispatched
-    ? () => void (!fired && ((fired = true), send.onDispatched!()))
+    ? () => {
+        if (!fired) {
+          fired = true
+          send.onDispatched?.()
+        }
+      }
     : undefined
   let socketGuard: (() => void) | null = null
   const first = await rawRequest<TResult>(
@@ -117,9 +130,11 @@ export async function sendSharedControlRequestInParts<TResult>(
     return first
   }
   const { code, message } = first.error
+  const wrapper = staged.RUNTIME_RPC_CALL_IN_PARTS_METHOD
   const unsupported =
-    (code === 'method_not_found' || code === 'forbidden') &&
-    message.includes(staged.RUNTIME_RPC_CALL_IN_PARTS_METHOD)
+    (code === 'method_not_found' && message === `Unknown method: ${wrapper}`) ||
+    (code === 'forbidden' &&
+      message === `Method '${wrapper}' is not served by this computer, so it is not relayed`)
   if (unsupported) {
     throwIfSignalAborted(signal)
     const ms = remainingBudgetMs(deadline)
@@ -129,12 +144,11 @@ export async function sendSharedControlRequestInParts<TResult>(
       responseTimeoutMs: ms
     })
   }
-  if (code === staged.RUNTIME_RPC_REPLY_TOO_LARGE_CODE) {
-    onOutcome?.('capacity')
-    return first
-  }
   const partSend = (ms: number) => ({
-    beforeSend: () => (send?.beforeSend?.(), socketGuard?.()),
+    beforeSend: () => {
+      send?.beforeSend?.()
+      socketGuard?.()
+    },
     ...(send?.idlePassive ? { idlePassive: true } : {}),
     responseTimeoutMs: ms
   })

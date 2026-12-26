@@ -112,18 +112,7 @@ export function executeSupportRoutedCall(
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined
         ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'one-shot')
-        : sendDesktopOneShotRequest(
-            route.connection,
-            args.method,
-            args.params,
-            args.timeoutMs,
-            args.envelope,
-            args.signal,
-            ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-            args.prepareRequest,
-            args.prepareGuard,
-            args.responseTimeoutMs
-          ),
+        : sendDesktopOneShotRequest(route.connection, args),
     markUsed: (environmentId, response) => {
       if (response.ok && args.recordUsage !== false) {
         const { runtimeId } = response._meta
