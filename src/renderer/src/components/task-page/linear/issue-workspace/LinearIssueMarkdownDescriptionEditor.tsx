@@ -9,7 +9,7 @@ import { LoaderCircle } from 'lucide-react'
 
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
 import { setRichMarkdownImageResolverContext } from '@/components/editor/rich-markdown/images/rich-markdown-image-context'
-import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import {
   createRichMarkdownEditorCodec,
   type RichMarkdownEditorCodec
@@ -54,7 +54,7 @@ function createLinearIssueMarkdownExtensions(codec: RichMarkdownEditorCodec) {
 }
 
 function loadDescription(editor: Editor, value: string, codec: RichMarkdownEditorCodec) {
-  editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(value, codec), {
+  editor.commands.setContent(encodeLoadedMarkdownForRichEditor(value, codec), {
     contentType: 'markdown',
     emitUpdate: false
   })
@@ -90,10 +90,10 @@ export function LinearIssueMarkdownDescriptionEditor({
   )
   const [initialEncoded, setInitialEncoded] = useState(() => ({
     codec,
-    content: encodeRawMarkdownHtmlForRichEditor(value, codec)
+    content: encodeLoadedMarkdownForRichEditor(value, codec)
   }))
   if (initialEncoded.codec !== codec) {
-    setInitialEncoded({ codec, content: encodeRawMarkdownHtmlForRichEditor(value, codec) })
+    setInitialEncoded({ codec, content: encodeLoadedMarkdownForRichEditor(value, codec) })
   }
   const discardDraft = useLatestHandler(() => {
     const current = editorRef.current
