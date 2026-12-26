@@ -275,16 +275,14 @@ it.each(BOTH)('does not wait long for a sign-in service that hangs, %s', async (
 })
 
 it('does not wait longer when the computer refuses the first pass', async () => {
-  account.freshToken = (refused) =>
-    new Promise((resolve) => {
-      if (!refused) {
-        setTimeout(() => resolve(signedIn('pass-1')), 2_000)
-      }
-    })
+  const [first, second] = [Promise.withResolvers<PhoneToken>(), Promise.withResolvers<PhoneToken>()]
+  account.freshToken = (refused) => (refused ? second : first).promise
   computer.holds = 'pass-0'
   computer.takes = () => 'pass_expired'
   const client = dial.direct(HOST)
-  await vi.advanceTimersByTimeAsync(3_100)
+  await vi.advanceTimersByTimeAsync(2_000)
+  first.resolve(signedIn('pass-1'))
+  await vi.advanceTimersByTimeAsync(1_100)
   expect(client.getState()).toBe('connected')
   client.close()
 })
