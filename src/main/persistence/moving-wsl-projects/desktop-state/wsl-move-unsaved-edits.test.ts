@@ -303,6 +303,30 @@ it.each([
   expect(read(before)).toEqual(expected)
 })
 
+it.each([
+  ['typed on here', [draft('v2')], [[HOST_FILE, 'v2']]],
+  ['discarded here', [], []],
+  ['unchanged', [draft('v1')], [[HOST_FILE, 'v1']]]
+])("never shows the move's own seeded copy as the host's text: %s", async (_, latest, expected) => {
+  const partitions = await launch(false)
+  keepEdits(partitions, 'move-1', [draft('v1')])
+  saveBeforeSettle([draft('v1', HOST_FILE)])
+  partitions.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  const { dirtyDraftContent: _saved, ...clean } = draft('v1')
+  localFiles = latest.length > 0 ? latest : [clean]
+  committed.add('move-1')
+  expect(read(partitions)).toEqual(expected)
+})
+
+it('leaves no seeded copy on the host when the move under way is undone', async () => {
+  const partitions = await launch(false)
+  keepEdits(partitions, 'move-1', [draft('v1')])
+  saveBeforeSettle([draft('v1', HOST_FILE)])
+  partitions.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  putBack.add('move-1')
+  expect(read(partitions)).toEqual([])
+})
+
 it('puts the hand-over on disk at once, so a crash cannot repeat it', async () => {
   const partitions = await launch()
   keepEdits(partitions, 'move-1', [draft('one')])
