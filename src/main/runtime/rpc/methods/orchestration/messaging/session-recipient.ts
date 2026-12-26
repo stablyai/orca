@@ -245,6 +245,6 @@ function terminalAgentRefusal(
   const where = places.length > 0 ? `, running in ${places.join('; ')}` : ''
   return {
     code: CODES.terminalAgent,
-    message: `Agent ${sessionId} is a terminal agent${where}. Messaging terminal agents by ID isn't supported yet; address its terminal instead. ${noEffect}`
+    message: `Agent ${sessionId} is a terminal agent${where}. Messaging terminal agents by ID isn't supported yet; address its terminal handle, which \`orca agent show\` lists, instead. ${noEffect}`
   }
 }

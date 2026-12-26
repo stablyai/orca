@@ -21,11 +21,12 @@ export function structuredWorkerTerminalRefusal(
         'and open it from its chat tab.'
     )
   }
-  // A chat address never names a terminal, live or not.
+  // An agent's address never names a terminal, live or not.
   if (parseOrcaSessionAddress(handle)) {
     return agentSessionRefusal(
-      `${handle} is a chat session, not a terminal, so terminal commands cannot address it. ` +
-        `Message it with \`orca orchestration send --to ${handle} --subject '<topic>' --body '<message>'\` ${MAIL_EXAMPLE_NOTE}.`
+      `${handle} names an agent, not a terminal, so terminal commands cannot address it. ` +
+        `\`orca agent show ${handle}\` lists the handle of a terminal agent whose terminal is open. ` +
+        `Message a chat with \`orca orchestration send --to ${handle} --subject '<topic>' --body '<message>'\` ${MAIL_EXAMPLE_NOTE}.`
     )
   }
   return new Error(TERMINAL_HANDLE_STALE)
