@@ -34,6 +34,7 @@ import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-acc
 import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
+import { TabShortcutDigitBadge } from '../strip/TabShortcutDigitBadge'
 import { appStoreActions } from '@/store/actions'
 
 export default function EditorFileTab({
@@ -334,6 +335,7 @@ export default function EditorFileTab({
             handleMenuOpenChange(true)
           }}
         >
+          <TabShortcutDigitBadge tabId={dragData.unifiedTabId} />
           {isRenaming || menuOpen ? (
             tabRoot
           ) : (
