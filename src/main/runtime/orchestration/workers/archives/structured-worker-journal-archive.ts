@@ -35,13 +35,18 @@ function journalUnavailable(warning: string): boolean {
   )
 }
 
-/** History can shorten messages or replace entire rows. Both markers survive in v1 copies. */
+/** History can shorten messages, tool results and diff patches, or replace entire rows. */
 export function journalSourceClipping(
   messages: readonly NativeChatMessage[],
   warnings: readonly string[]
 ): string[] {
   const clipped = messages.some((message) => {
-    if (message.shortened === true) {
+    if (
+      message.shortened === true ||
+      message.blocks.some(
+        (block) => block.type === 'tool-result' && block.fullOutputItemId !== undefined
+      )
+    ) {
       return true
     }
     const block = message.blocks[0]

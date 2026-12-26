@@ -6,8 +6,10 @@ import {
   agentSessionRecordFixture
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { journalPayload } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { oversizedHistoryItem } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
+import { shortenedAgentJournalItem } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
 import { boundStructuredJournalTail } from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
 import {
   decodeWorkerOutputCursor,
@@ -122,9 +124,28 @@ describe('structured worker journal tailing and cursor continuation', () => {
     })
   }
 
+  const output = journalPayload('x'.repeat(1_000))
+  const actions: AgentJournalRenderItem[] = [
+    {
+      ...journalMessage(1),
+      body: { kind: 'tool-call', name: 'Read', input: {}, state: 'completed', output }
+    },
+    { ...journalMessage(1), body: { kind: 'diff', path: 'file.ts', patch: output } }
+  ]
+
+  it.each(actions)('keeps an intact $body.kind result complete', async (item) => {
+    installJournalHost({ items: [item] })
+    for (const page of [await readLive(), readSaved(boundStructuredJournalTail([item]))]) {
+      expect(page.contentComplete).toBe(true)
+      expect(page.clipping).toBeUndefined()
+    }
+  })
+
   const clippedItems: AgentJournalRenderItem[] = [
     oversizedHistoryItem(journalMessage(1)),
-    { ...journalMessage(1), shortened: true }
+    { ...journalMessage(1), shortened: true },
+    // Fit the history head below the worker's own text limit so only source loss is visible.
+    ...actions.map((item) => shortenedAgentJournalItem(item, 512)!)
   ]
 
   it.each(clippedItems)('reports history loss across cursors for $body.kind', async (item) => {
