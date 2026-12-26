@@ -1,2 +1,2 @@
-import { run } from '../../typing.mjs'
-await run(['startupmove', 'restored'])
+import { run } from '../../held-start.mjs'
+await run()
