@@ -1,3 +1,4 @@
+import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
@@ -26,6 +27,8 @@ export type PullRequestPageProps = {
   repoId?: string | null
   sourceContext?: TaskSourceContext | null
   initialTab?: ItemDialogTab
+  /** An explicit item open that may wake the owning WSL distro once. */
+  openAct?: GitHubItemOpenAct
   backLabel?: string
   onUse: (item: GitHubWorkItem) => void
   onReviewRequestsChange?: (

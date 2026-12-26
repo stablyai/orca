@@ -19,6 +19,7 @@ import type { PullRequestPageProjectOrigin } from '../page-types'
 import { translate } from '@/i18n/i18n'
 import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { appStoreActions } from '@/store/actions'
 
 export async function changePullRequestState(args: {
   canMutateState: boolean
@@ -39,6 +40,7 @@ export async function changePullRequestState(args: {
   }) => Promise<boolean>
   setStatePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  holdConfirmedProjectState: (state: GitHubWorkItem['state']) => void
   announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
@@ -80,6 +82,8 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
+    args.holdConfirmedProjectState(args.nextState)
+    appStoreActions.recordFeatureInteraction('github-tasks')
     args.announce(
       args.nextState === 'closed'
         ? translate('auto.components.PullRequestPage.7aa3b5f706', 'Pull request closed')
@@ -125,6 +129,7 @@ export async function mergePullRequest(args: {
   }) => Promise<boolean>
   setMergePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  holdConfirmedProjectState: (state: GitHubWorkItem['state']) => void
   announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
@@ -172,7 +177,11 @@ export async function mergePullRequest(args: {
       toast.error(codeHostErrorText(result))
       return
     }
-    args.applyStatePatch('merged')
+    // A queued merge leaves the PR open.
+    if (!result.queued) {
+      args.applyStatePatch('merged')
+      args.holdConfirmedProjectState('merged')
+    }
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(
         {
@@ -185,6 +194,7 @@ export async function mergePullRequest(args: {
         { local: false }
       )
     }
+    appStoreActions.recordFeatureInteraction('github-tasks')
     args.announce(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
   } catch (err) {
     toast.error(
@@ -256,6 +266,7 @@ export async function setPullRequestAutoMerge(args: {
         { local: false }
       )
     }
+    appStoreActions.recordFeatureInteraction('github-tasks')
     toast.success(
       enabled
         ? translate('auto.components.PullRequestPage.5edbe7eefa', 'Auto-merge enabled')

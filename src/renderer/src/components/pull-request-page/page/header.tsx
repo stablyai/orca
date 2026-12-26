@@ -67,9 +67,14 @@ export function PullRequestPageHeader({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
-  const headBranch = workItem.branchName
-  const baseBranch = workItem.baseRefName
-  const { additions, deletions } = displayWorkItem ?? workItem
+  const {
+    additions,
+    author,
+    authorAvatarUrl,
+    baseRefName: baseBranch,
+    branchName: headBranch,
+    deletions
+  } = displayWorkItem ?? workItem
   const stateBadgeItem = { ...workItem, state: localState }
   const workspaceLabel = hasAttachedWorkspace
     ? t('auto.components.PullRequestPage.c9e7094a7b', 'Resume workspace')
@@ -239,15 +244,11 @@ export function PullRequestPageHeader({
           {getStateLabel(stateBadgeItem, t)}
         </span>
         <span className="flex min-w-0 shrink-[3] items-center gap-1.5 @max-lg:hidden">
-          {workItem.author ? (
-            <GitHubUserAvatar
-              login={workItem.author}
-              avatarUrl={displayWorkItem?.authorAvatarUrl ?? workItem.authorAvatarUrl}
-              className="size-4"
-            />
+          {author ? (
+            <GitHubUserAvatar login={author} avatarUrl={authorAvatarUrl} className="size-4" />
           ) : null}
           <span className="truncate font-medium text-foreground">
-            {workItem.author ?? t('auto.components.PullRequestPage.77d9388fb0', 'unknown')}
+            {author ?? t('auto.components.PullRequestPage.77d9388fb0', 'unknown')}
           </span>
         </span>
         <span className="flex min-w-0 items-center gap-1.5">

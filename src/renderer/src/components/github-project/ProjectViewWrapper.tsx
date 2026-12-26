@@ -1,5 +1,7 @@
 import React, { useCallback, useMemo } from 'react'
 import GitHubItemDialog from '@/components/github-item-dialog/open-dialog/github-item-dialog'
+import PullRequestPage from '@/components/pull-request-page/page/surface'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
 import { projectViewCacheKeyTarget } from '@/store/github/cache/cache-identity'
 import { useTranslate } from '@/i18n/use-translate'
@@ -131,35 +133,37 @@ function ProjectViewBody({
   }
   if (visibleTable && rowActions.resolvedDialogRepoItem) {
     const dialogItem = rowActions.resolvedDialogRepoItem
-    return (
-      <GitHubItemDialog
-        workItem={dialogItem.workItem}
-        repoPath={dialogItem.repoPath}
-        repoId={dialogItem.repoId}
-        sourceContext={rowActions.dialogSourceContext}
-        projectOrigin={dialogItem.origin}
-        openAct={dialogItem.openAct}
-        repoLabel={projectDialogRepoLabel(dialogItem.origin, selectedRepoIds)}
-        backLabel={t(
-          'auto.components.github.project.ProjectViewWrapper.1aa7c952b9',
-          'Project view'
-        )}
-        onUse={(item) => {
-          rowActions.setDialogRepoItem(null)
-          // Project actions start work immediately; TaskPage’s background creation flow does not apply.
-          void launchWorkItemDirect({
-            item,
-            repoId: dialogItem.workItem.repoId,
-            launchSource: 'task_page',
-            telemetrySource: 'sidebar',
-            openModalFallback: () => {
-              if (item.url) {
-                openAppHttpLink(item.url)
-              }
+    const itemProps = {
+      workItem: dialogItem.workItem,
+      repoPath: dialogItem.repoPath,
+      repoId: dialogItem.repoId,
+      sourceContext: rowActions.dialogSourceContext,
+      projectOrigin: dialogItem.origin,
+      openAct: dialogItem.openAct,
+      backLabel: t('auto.components.github.project.ProjectViewWrapper.1aa7c952b9', 'Project view'),
+      onUse: (item: GitHubWorkItem) => {
+        rowActions.setDialogRepoItem(null)
+        // Project actions start work immediately; TaskPage’s background creation flow does not apply.
+        void launchWorkItemDirect({
+          item,
+          repoId: dialogItem.workItem.repoId,
+          launchSource: 'task_page',
+          telemetrySource: 'sidebar',
+          openModalFallback: () => {
+            if (item.url) {
+              openAppHttpLink(item.url)
             }
-          })
-        }}
-        onClose={() => rowActions.setDialogRepoItem(null)}
+          }
+        })
+      },
+      onClose: () => rowActions.setDialogRepoItem(null)
+    }
+    return dialogItem.workItem.type === 'pr' ? (
+      <PullRequestPage {...itemProps} />
+    ) : (
+      <GitHubItemDialog
+        {...itemProps}
+        repoLabel={projectDialogRepoLabel(dialogItem.origin, selectedRepoIds)}
       />
     )
   }

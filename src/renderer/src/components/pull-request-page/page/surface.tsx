@@ -50,6 +50,7 @@ function PullRequestPageItem({
   repoId,
   sourceContext,
   initialTab,
+  openAct,
   backLabel: backLabelOverride,
   projectOrigin,
   onUse,
@@ -105,7 +106,9 @@ function PullRequestPageItem({
     sourceContext,
     initialTab,
     projectOrigin,
-    onReviewRequestsChange
+    onReviewRequestsChange,
+    wakeOnOpen: openAct !== undefined,
+    openAct
   })
 
   const detailsState = details?.item.state
@@ -278,7 +281,7 @@ function PullRequestPageItem({
         onUseWorkItem={handleUseWorkItem}
       />
 
-      {(canUseDetailsRepoContext || projectOrigin) && (
+      {workItem.type !== 'pr' && (canUseDetailsRepoContext || projectOrigin) && (
         <GHEditSection
           item={displayWorkItem ?? workItem}
           repoPath={repoPath}

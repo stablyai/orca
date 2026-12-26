@@ -50,7 +50,7 @@ export function GHEditSection({
   onMutated: () => void
   assignees: string[]
   onUse: (item: GitHubWorkItem) => void
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false)
   const [assigneePopoverOpen, setAssigneePopoverOpen] = useState(false)
@@ -110,10 +110,6 @@ export function GHEditSection({
     }
     setLocalAssignees(assignees)
   }, [assigneesItemKey, assignees])
-
-  if (item.type === 'pr') {
-    return null
-  }
 
   const checkIcon = (
     <svg className="size-2.5" viewBox="0 0 12 12" fill="none">
