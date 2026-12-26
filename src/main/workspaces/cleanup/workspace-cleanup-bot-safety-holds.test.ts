@@ -29,13 +29,13 @@ import {
   collectWorktreePrItemRefs,
   hasOpenOrUnverifiedReviewHold,
   normalizePathForContainment
-} from './workspace-cleanup-bot-holds'
-import { readBotItemsCleanupHolds } from './workspace-cleanup-bot-item-holds'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotItemsCleanupHolds } from './scan/workspace-cleanup-bot-item-holds'
 import {
   readCleanupUsageLimitWaitForController,
   resolvePublishedUsageLimitState
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldHost
