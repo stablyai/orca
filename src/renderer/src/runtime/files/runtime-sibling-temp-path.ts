@@ -6,7 +6,7 @@ import { normalizeRelativePath } from '../../../../shared/file-access/cross-plat
  * exceed NAME_MAX.
  */
 export function runtimeSiblingTempPath(relativePath: string, kind: 'save' | 'upload'): string {
-  const normalized = normalizeRelativePath(relativePath)
+  const normalized = normalizeRelativePath(relativePath, '/')
   const dir = normalized.slice(0, normalized.lastIndexOf('/') + 1)
   const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
   return `${dir}.orca-${kind}-${nonce}`

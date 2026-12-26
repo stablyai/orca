@@ -227,5 +227,6 @@ function assertRemoteUploadBudget(
 }
 
 function normalizeRelativeUploadPath(path: string): string {
-  return path.replace(/[\\/]+/g, '/').replace(/^\/+/, '')
+  const separators = sep === '\\' ? /[\\/]+/g : /\/+/g
+  return path.replace(separators, '/').replace(/^\/+/, '')
 }

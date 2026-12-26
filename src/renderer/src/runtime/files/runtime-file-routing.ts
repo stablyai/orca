@@ -138,8 +138,8 @@ export function getRelativePathInsideWorktree(
 }
 
 export function joinRuntimeRelativePath(basePath: string, relativePath: string): string {
-  const normalizedBase = normalizeRelativePath(basePath)
-  const normalizedRelative = normalizeRelativePath(relativePath)
+  const normalizedBase = normalizeRelativePath(basePath, '/')
+  const normalizedRelative = normalizeRelativePath(relativePath, '/')
   if (!normalizedBase) {
     return normalizedRelative
   }
