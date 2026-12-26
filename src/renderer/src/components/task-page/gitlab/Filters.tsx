@@ -12,9 +12,7 @@ import { getGitLabMRInvolvementFilters } from '@/components/task-page/task-page-
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { TaskPageListBands, type TaskPageListBandsGroups } from '../ListBands'
 import { TaskPageRepositoryScope } from '../RepositoryScope'
-
-// UTF-16 units of at most 3 UTF-8 bytes each, so a query never exceeds main's 2048-byte cap, which drops it.
-const GITLAB_SEARCH_MAX_LENGTH = 512
+import { GITLAB_SEARCH_MAX_LENGTH } from './gitlab-view-storage'
 
 function FilterChip({
   label,

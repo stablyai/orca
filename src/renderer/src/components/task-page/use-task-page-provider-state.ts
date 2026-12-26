@@ -13,6 +13,11 @@ import type {
 import { getRepoBackedTaskEmptyState } from './task-page-empty-state'
 import { isGitLabIssueFilter, isGitLabMRFilter } from './task-page-source-context'
 import { useTaskSearchDebouncedApply } from './use-task-search-debounced-apply'
+import {
+  loadGitLabTaskView,
+  saveGitLabTaskView,
+  type GitLabTaskView
+} from './gitlab/gitlab-view-storage'
 export function useTaskPageProviderState(
   groups: Pick<TaskPageGroups, 'taskPage' | 'repoScope' | 'listOptions' | 'sourceState'>
 ) {
@@ -61,11 +66,18 @@ export function useTaskPageProviderState(
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')
 
   // Like Linear, fetch GitLab directly for the primary repo without GitHub’s workItemsCache/aggregation path.
-  const [gitlabFilter, setGitlabFilter] = useState<GitLabTaskFilter | GitLabIssueFilter>('opened')
-  const [gitlabMRInvolvement, setGitlabMRInvolvement] = useState<GitLabMRInvolvement | null>(null)
-  const [gitlabSearchInput, setGitlabSearchInput] = useState('')
-  const [appliedGitlabSearch, setAppliedGitlabSearch] = useState('')
-  // GitLab search is not restored on a later visit, so there is no resume state to wait for.
+  // Restore synchronously so the first fetch uses the saved view, filters, and search.
+  const [initialGitLabView] = useState(loadGitLabTaskView)
+  const [gitlabView, setGitlabView] = useState<GitLabTaskView>(initialGitLabView.view)
+  const [gitlabIssueFilter, setGitlabIssueFilter] = useState<GitLabIssueFilter>(
+    initialGitLabView.issueFilter
+  )
+  const [gitlabMRFilter, setGitlabMRFilter] = useState<GitLabTaskFilter>(initialGitLabView.mrFilter)
+  const [gitlabMRInvolvement, setGitlabMRInvolvement] = useState<GitLabMRInvolvement | null>(
+    initialGitLabView.mrInvolvement
+  )
+  const [gitlabSearchInput, setGitlabSearchInput] = useState(initialGitLabView.search)
+  const [appliedGitlabSearch, setAppliedGitlabSearch] = useState(initialGitLabView.search)
   useTaskSearchDebouncedApply(gitlabSearchInput, true, setAppliedGitlabSearch)
   const [gitlabItems, setGitlabItems] = useState<GitLabWorkItem[]>([])
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
@@ -82,7 +94,6 @@ export function useTaskPageProviderState(
   })
   const gitlabDialogItem = pageData.openGitLabWorkItem ?? null
 
-  const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')
   const [gitlabTodos, setGitlabTodos] = useState<GitLabTodo[]>([])
   const [gitlabTodosLoading, setGitlabTodosLoading] = useState(false)
   const [gitlabTodosError, setGitlabTodosError] = useState<string | null>(null)
@@ -95,17 +106,27 @@ export function useTaskPageProviderState(
       }),
     [gitlabView, selectedRepos.length]
   )
-  const gitlabFilterIsValid =
-    gitlabView === 'issues'
-      ? isGitLabIssueFilter(gitlabFilter)
-      : gitlabView === 'mrs'
-        ? isGitLabMRFilter(gitlabFilter)
-        : true
-  const activeGitlabFilter = gitlabFilterIsValid ? gitlabFilter : 'opened'
-  // Why: Issues and MRs expose different filter sets; repair before commit so fetch effects never run glab with a stale filter from the other view.
-  if (!gitlabFilterIsValid) {
-    setGitlabFilter('opened')
+  // Why: Issues and MRs expose different filter sets, so each view keeps its own filter across tab switches.
+  const activeGitlabFilter =
+    gitlabView === 'issues' ? gitlabIssueFilter : gitlabView === 'mrs' ? gitlabMRFilter : 'opened'
+  const setGitlabFilter = (filter: GitLabTaskFilter | GitLabIssueFilter) => {
+    if (gitlabView === 'issues') {
+      if (isGitLabIssueFilter(filter)) {
+        setGitlabIssueFilter(filter)
+      }
+    } else if (gitlabView === 'mrs' && isGitLabMRFilter(filter)) {
+      setGitlabMRFilter(filter)
+    }
   }
+  useEffect(() => {
+    saveGitLabTaskView({
+      view: gitlabView,
+      issueFilter: gitlabIssueFilter,
+      mrFilter: gitlabMRFilter,
+      mrInvolvement: gitlabMRInvolvement,
+      search: appliedGitlabSearch.trim()
+    })
+  }, [appliedGitlabSearch, gitlabIssueFilter, gitlabMRFilter, gitlabMRInvolvement, gitlabView])
   const displayedGitLabItems = useMemo(() => {
     if (gitlabView === 'issues') {
       return gitlabItems.filter((item) => item.type === 'issue')
