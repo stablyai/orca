@@ -1,5 +1,5 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { ACP_TASK_LIST_PLAN_PROVIDERS } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { ACP_TASK_LIST_PLAN_PROVIDERS } from '#shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import type { JournalContinuedPayload } from './journal-reads'
 
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
