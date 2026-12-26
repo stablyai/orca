@@ -9,12 +9,12 @@ vi.mock('node:os', async (original) => {
   const os = await original<typeof Os>()
   return { ...os, homedir: () => home.dir, default: { ...os, homedir: () => home.dir } }
 })
-vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () => ({
+vi.mock('../../agent-hooks/installation/scripts/windows-native-hook-publish', () => ({
   publishBundledWindowsNativeHookExecutable: vi.fn(async () => {})
 }))
 
-import { buildWindowsGuardedCmdHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
-import { WINDOWS_CMD_SAFE_PATH } from '../agent-hooks/installation/commands/windows-hook-command'
+import { buildWindowsGuardedCmdHookCommand } from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { WINDOWS_CMD_SAFE_PATH } from '../../agent-hooks/installation/commands/windows-hook-command'
 import { ANTIGRAVITY_EVENTS, getAntigravityNoOpStdout } from './hook-events'
 import { AntigravityHookService } from './hook-service'
 
