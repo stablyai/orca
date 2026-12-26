@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { BotSharedSpecialtySchema } from '../../bots/core/bot-record-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 
@@ -68,7 +69,14 @@ export const PeerMailClientAsksPull = lazyZodSchema(() =>
     /** Its agents a person always lets this Orca's agents ask, so `orca bot list` here can name
      *  them; an older computer omits it, and a malformed list is dropped, never the pull. */
     bots: z
-      .array(z.object({ id: z.string().regex(/^[\w-]{1,100}$/), name: LINE }))
+      .array(
+        z.object({
+          id: z.string().regex(/^[\w-]{1,100}$/),
+          name: LINE,
+          /** Short owner-approved specialty; a malformed one is dropped, never its bot. */
+          specialty: BotSharedSpecialtySchema.optional().catch(undefined)
+        })
+      )
       .max(PAIRED_CLIENT_BOTS_MAX)
       .optional()
       .catch(undefined),

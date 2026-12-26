@@ -47,9 +47,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined
+    u.projectSecretGrants !== undefined ||
+    u.sharedSpecialty !== undefined
   ) {
-    const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
+    const refusal =
+      u.sharedSpecialty !== undefined
+        ? 'Only your owner can change the specialty shared with paired computers.'
+        : 'Only your owner changes your Who can ask or permissions, in Orca.'
     ownerOnly(context, refusal)
     // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
     if (isTeammate) {

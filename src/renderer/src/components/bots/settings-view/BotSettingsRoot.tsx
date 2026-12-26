@@ -22,6 +22,7 @@ import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
+import { botRefKey } from '@/lib/bot-hosts'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
 import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
@@ -58,6 +59,7 @@ import { useDeleteBot } from '../core/use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
+import { BotSharedSpecialtySection } from './BotSharedSpecialtySection'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
@@ -386,6 +388,9 @@ export function BotSettingsRoot({
       </SettingsInsetGroup>
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
+      {bot.shareViewer ? null : (
+        <BotSharedSpecialtySection key={botRefKey(bot)} bot={bot} update={update} />
+      )}
       <BotSharingGroup bot={bot} open={open} />
       <NotificationsGroup bot={bot} update={update} />
       <div>

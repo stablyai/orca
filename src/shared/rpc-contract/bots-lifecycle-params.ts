@@ -12,6 +12,7 @@ import {
   BotMemberSchema,
   BotItemsStaleSchema,
   BotNameSchema,
+  BotSharedSpecialtySchema,
   NewBotNameSchema,
   BotNotificationsSchema,
   BotGitHubSchema,
@@ -217,6 +218,8 @@ export const BotUpdate = lazyZodSchema(() =>
         telegramBots: z.array(BotTelegramBotSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+        /** Short owner-written specialty for always-allowed paired computers; null stops sharing it. */
+        sharedSpecialty: BotSharedSpecialtySchema.nullable().optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.

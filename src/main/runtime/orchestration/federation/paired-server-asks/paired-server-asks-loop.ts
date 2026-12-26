@@ -183,12 +183,10 @@ export function endPairedServerAsks(
  *  person lets this server's agents message them (none while agents are off here), so a change
  *  reaches the server by the next pull. */
 export function pairedServerPullParams(
-  runtime: { bots: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] } },
+  runtime: { bots: { enabled(): boolean; list(): readonly Bot[] } },
   db: OrchestrationDb,
   asks: PairedServerAsks | null | undefined
-): {
-  clientAsks?: PairedServerAsks['wire']
-} {
+): { clientAsks?: PairedServerAsks['wire'] } {
   if (!asks) {
     return {}
   }
@@ -196,9 +194,11 @@ export function pairedServerPullParams(
     getPairedServerAccess(db, asks.serverKey)?.state === 'allowed' && runtime.bots.enabled()
       ? runtime.bots.list().filter((bot) => !bot.paused)
       : []
-  const bots = askable
-    .slice(0, PAIRED_CLIENT_BOTS_MAX)
-    .map((bot) => ({ id: bot.id, name: bot.name }))
+  const bots = askable.slice(0, PAIRED_CLIENT_BOTS_MAX).map(({ id, name, sharedSpecialty }) => ({
+    id,
+    name,
+    ...(sharedSpecialty ? { specialty: sharedSpecialty } : {})
+  }))
   // Past the cap the server is told some go unnamed, so it never reads the list as all of them.
   const more = askable.length > bots.length ? { moreBots: true } : {}
   return { clientAsks: { ...asks.wire, bots, ...more } }
