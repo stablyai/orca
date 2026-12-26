@@ -1,9 +1,20 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  access,
+  constants,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { readHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
+import { resolveLinkedWritePath } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
@@ -35,10 +46,19 @@ function themeFilePath(configDir: string): string {
   return join(configDir, 'themes', 'orca.json')
 }
 
+async function themeWritePath(path: string): Promise<string> {
+  const target = await resolveLinkedWritePath(path)
+  // A link into a read-only folder (e.g. the Nix store) is replaced, or the theme could never sync.
+  return access(dirname(target), constants.W_OK).then(
+    () => target,
+    () => path
+  )
+}
+
 /** Atomic so Claude Code's theme watcher never reads a half-written file. */
 export async function replaceFile(path: string, content: string): Promise<void> {
+  const target = await themeWritePath(path)
   // Why not .json: Claude Code only loads .json files, so it never sees the temp file as a theme.
-  const target = await realpath(path).catch(() => path)
   const tmp = join(dirname(target), `.orca-${randomUUID()}.tmp`)
   try {
     await writeFile(tmp, content, 'utf-8')

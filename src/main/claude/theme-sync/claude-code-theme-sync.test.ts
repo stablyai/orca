@@ -1,5 +1,6 @@
 import {
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -26,9 +27,8 @@ describe('replaceFile', () => {
     roots.push(root)
     const target = join(root, 'dotfiles', 'orca.json')
     const link = join(root, 'config', 'themes', 'orca.json')
-    const { mkdir } = await import('node:fs/promises')
-    await mkdir(join(root, 'dotfiles'), { recursive: true })
-    await mkdir(join(root, 'config', 'themes'), { recursive: true })
+    mkdirSync(join(root, 'dotfiles'), { recursive: true })
+    mkdirSync(join(root, 'config', 'themes'), { recursive: true })
     writeFileSync(target, 'before\n')
     symlinkSync(realpathSync(target), link)
 
@@ -36,5 +36,9 @@ describe('replaceFile', () => {
 
     expect(lstatSync(link).isSymbolicLink()).toBe(true)
     expect(readFileSync(target, 'utf8')).toBe('after\n')
+
+    rmSync(target)
+    await expect(replaceFile(link, 'again\n')).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(lstatSync(link).isSymbolicLink()).toBe(true)
   })
 })
