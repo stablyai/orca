@@ -4,7 +4,7 @@ import {
   isInsideMarkdownFenceRange,
   type MarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
-import { maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
+import { hasUnmaskedNestedFence, maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
 
 // Match the slash menu and toolbar’s heading scales.
 export type ToggleHeadingVariant =
@@ -295,11 +295,12 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
     return false
   }
 
-  if (/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(maskMarkdownCodeTags(summary.content))) {
+  if (/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(maskMarkdownCodeTags(summary.content, true))) {
     return false
   }
 
-  const bodyHtml = stripEditableNestedDetails(block.inner.slice(summary.rawLength), nestingLevel)
+  const body = block.inner.slice(summary.rawLength)
+  const bodyHtml = stripEditableNestedDetails(body, nestingLevel)
   if (bodyHtml === null) {
     return false
   }
@@ -309,6 +310,10 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
   }
 
   const allowedHtmlRemoved = bodyHtml.replace(/<\/?p\b[^>]*>/gi, '').replace(/<br\s*\/?>/gi, '')
+  // Opening the section would strip these tags from the nested code sample.
+  if (allowedHtmlRemoved !== bodyHtml && hasUnmaskedNestedFence(body)) {
+    return false
+  }
 
   return !/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(allowedHtmlRemoved)
 }

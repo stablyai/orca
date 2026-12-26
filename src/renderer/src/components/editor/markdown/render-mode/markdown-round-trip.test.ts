@@ -118,6 +118,17 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTextReplace(section('Body'), 'Body', 'Text')).toBe(section('Text'))
   })
 
+  it('keeps tags in quoted and list code inside a collapsible section', () => {
+    for (const code of [
+      '> ~~~html\n> <p>one<br>two</p>\n> ~~~',
+      '> ```html\n> <p>one<br>two</p>\n> ```',
+      '- Item\n\n    ~~~html\n    <p>one<br>two</p>\n    ~~~'
+    ]) {
+      const source = `<details>\n<summary>\`Array<T>\`</summary>\n\n${code}\n\n</details>`
+      expect(roundTripMarkdown(source)).toContain('<p>one<br>two</p>')
+    }
+  })
+
   it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
     const source = '- Run\n  ```js\n  call()\n  ```\n  Check **bold** and List<T>.'
     expect(roundTripMarkdown(source)).toBe(
