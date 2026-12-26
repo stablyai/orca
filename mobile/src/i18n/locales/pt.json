@@ -1550,7 +1550,7 @@
         "things": "{{count}} coisas virão.",
         "nothingPicked": "Nada está selecionado.",
         "pick": "Escolha o que vem",
-        "bringOver": "Traga para cá",
+        "bringOver": "Trazer para cá",
         "bringing": "Trazendo {{name}}",
         "neverCopied": "Chaves e logins nunca são copiados.",
         "leftOutTitle": "Deixado de fora",
@@ -4520,7 +4520,7 @@
       "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
       "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
       "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login.",
-      "hostDiskFull": "{{agent}} parou porque o disco do computador que executa este chat está cheio.",
+      "hostDiskFull": "{{agent}} parou porque o disco do computador que executa este chat estava cheio.",
       "conversationHeldByOrcaServer": "O próprio servidor Codex do Orca ainda mantém esta conversa. Feche seus outros chats do Codex, aguarde cerca de dois minutos e tente novamente."
     },
     "fileReader": {
