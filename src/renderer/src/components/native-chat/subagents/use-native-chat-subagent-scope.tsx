@@ -17,7 +17,7 @@ import {
   useNativeChatTurnMembership,
   type NativeChatTurnRows
 } from '../conversation/slots/use-native-chat-turn-membership'
-import type { NativeChatSubagentView } from './native-chat-open-subagent'
+import type { NativeChatSubagentView } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { nativeChatSubagentHistoryStep } from './native-chat-subagent-history'
 import {
   nativeChatSubagentChain,
@@ -34,6 +34,7 @@ import {
 } from './native-chat-subagent-ending'
 import {
   NativeChatSubagentNeedsYouLine,
+  NativeChatSubagentReadOnlyBar,
   NativeChatSubagentSheetHeader
 } from './NativeChatSubagentSheetHeader'
 import { NativeChatSubagentViewBar } from './NativeChatSubagentViewBar'
@@ -202,12 +203,15 @@ export function useNativeChatSubagentView({
           : noteStreamedTextRevisedList(subagentOwnRows(ownRows), savedOwn),
     [agentId, ownRows, savedOwn, savedOwnRows]
   )
+  const unread = view?.unread === true
   const endingKey = useMemo(
     () =>
       nativeChatSubagentEndingKey(
-        agentId === null ? null : nativeChatSubagentEnding({ entry, handoff, rows: own, history })
+        agentId === null || unread
+          ? null
+          : nativeChatSubagentEnding({ entry, handoff, rows: own, history })
       ),
-    [agentId, entry, handoff, history, own]
+    [agentId, entry, handoff, history, own, unread]
   )
   const endingRow = useMemo(() => {
     if (agentId === null) {
@@ -249,6 +253,7 @@ export function useNativeChatSubagentView({
     [agentId, entries, savedMessages, subagentStructure]
   )
   const open = view?.open
+  const prompt = view?.prompt ?? handoff?.prompt
   const sheetWaiting = view?.sheet?.waiting
   return {
     agentId,
@@ -268,9 +273,7 @@ export function useNativeChatSubagentView({
               onShow={() => view.sheet?.showWaiting(sheetWaiting)}
             />
           ) : null}
-          {handoff?.prompt ? (
-            <NativeChatSubagentPrompt agentId={agentId} prompt={handoff.prompt} />
-          ) : null}
+          {prompt ? <NativeChatSubagentPrompt agentId={agentId} prompt={prompt} /> : null}
         </>
       ),
     /** Drawn above a subagent's own transcript in its sheet. */
@@ -283,6 +286,11 @@ export function useNativeChatSubagentView({
           onOpen={open}
           controls={view.sheet}
         />
+      ) : null,
+    /** Below a subagent's transcript in its sheet, until its own waiting prompt takes the place. */
+    footer:
+      agentId !== null && view?.sheet && sheetWaiting !== agentId ? (
+        <NativeChatSubagentReadOnlyBar entry={entry} />
       ) : null,
     /** Drawn above a subagent's own transcript where it opens in place (a bot group's turn). */
     bar:

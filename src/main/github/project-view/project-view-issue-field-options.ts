@@ -1,0 +1,151 @@
+import type { GetProjectViewTableArgs } from '../../../shared/github/projects/project-request-types'
+import type {
+  GitHubProjectField,
+  GitHubProjectView
+} from '../../../shared/github/projects/project-types'
+import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+import {
+  getProjectViewCacheEntry,
+  getUnsupportedItemFields,
+  ownerScopeKey,
+  rememberProjectViewCacheEntry
+} from './project-view-cache'
+import { extractGraphqlErrors, isMissingSchemaMemberError } from './project-error-classification'
+import { projectGhExecOptions } from './project-host-execution'
+import { runGraphql } from './project-graphql'
+
+type IssueFieldOptions = NonNullable<
+  Extract<GitHubProjectField, { kind: 'single-select' }>['issueFieldOptions']
+>
+type IssueFieldOptionsByFieldId = ReadonlyMap<string, IssueFieldOptions>
+
+type RawLinkedProjectField = {
+  id?: string
+  issueField?: {
+    options?: { id?: string; priority?: number | null }[]
+  } | null
+} | null
+
+const ISSUE_FIELD_OPTIONS_TTL_MS = 5 * 60_000
+/** `byFieldId` stays empty until the lookup settles, so readers never wait for it. */
+type IssueFieldOptionsLookup = { fetchedAt: number; byFieldId: IssueFieldOptionsByFieldId }
+const issueFieldOptionsCache = new Map<string, IssueFieldOptionsLookup>()
+
+// GitHub returns [] for ProjectV2SingleSelectField.options on issue-field columns (e.g. Priority).
+function optionlessSingleSelectIds(view: GitHubProjectView): string[] {
+  const ids = [
+    ...view.fields,
+    ...view.groupByFields,
+    ...(view.verticalGroupByFields ?? []),
+    ...view.sortByFields.map((sort) => sort.field)
+  ].flatMap((field) =>
+    field.kind === 'single-select' && field.options.length === 0 ? [field.id] : []
+  )
+  return [...new Set(ids)].sort()
+}
+
+export function parseIssueFieldOptions(
+  nodes: readonly RawLinkedProjectField[]
+): IssueFieldOptionsByFieldId {
+  const byFieldId = new Map<string, IssueFieldOptions>()
+  for (const node of nodes) {
+    if (typeof node?.id !== 'string' || !node.issueField?.options) {
+      continue
+    }
+    const options = node.issueField.options
+      .flatMap(({ id, priority }) =>
+        typeof id === 'string' ? [{ id, rank: priority ?? Number.MAX_SAFE_INTEGER }] : []
+      )
+      .sort((a, b) => a.rank - b.rank)
+      .map(({ id }) => ({ id }))
+    byFieldId.set(node.id, options)
+  }
+  return byFieldId
+}
+
+// Separate from the view-config query so a failure on GitHub's issue-field surface can't break the view.
+async function fetchIssueFieldOptions(
+  fieldIds: string[],
+  host: string | undefined
+): Promise<IssueFieldOptionsByFieldId | null> {
+  const query = `
+    query($ids:[ID!]!) {
+      nodes(ids:$ids) {
+        ... on ProjectV2SingleSelectField {
+          id
+          issueField { ... on IssueFieldSingleSelect { options { id priority } } }
+        }
+      }
+    }
+  `
+  const res = await runGraphql<{ nodes?: RawLinkedProjectField[] }>(
+    query,
+    { ids: fieldIds },
+    projectGhExecOptions(host)
+  )
+  if (res.ok) {
+    return parseIssueFieldOptions(res.data.nodes ?? [])
+  }
+  // Only a server without the link is a confirmed empty answer; anything else retries on the next load.
+  const linkMissing = extractGraphqlErrors(res.raw.stderr, res.raw.stdout).some(
+    isMissingSchemaMemberError
+  )
+  return linkMissing ? new Map() : null
+}
+
+/** One shared request per field set and TTL. */
+export function startIssueFieldOptionsLookup(
+  view: GitHubProjectView,
+  args: Pick<GetProjectViewTableArgs, 'owner' | 'ownerType' | 'host'>
+): Pick<IssueFieldOptionsLookup, 'byFieldId'> {
+  const fieldIds = optionlessSingleSelectIds(view)
+  const ownerScope = ownerScopeKey(args.owner, args.ownerType, args.host)
+  if (fieldIds.length === 0 || getUnsupportedItemFields(ownerScope).has('issueFields')) {
+    return { byFieldId: new Map() }
+  }
+  const key = [githubProjectHost(args.host), ...fieldIds].join('\u0000')
+  const cached = getProjectViewCacheEntry(issueFieldOptionsCache, key)
+  if (cached && Date.now() - cached.fetchedAt < ISSUE_FIELD_OPTIONS_TTL_MS) {
+    return cached
+  }
+  // An expired order still beats none while its replacement loads.
+  const lookup: IssueFieldOptionsLookup = {
+    fetchedAt: Date.now(),
+    byFieldId: cached?.byFieldId ?? new Map()
+  }
+  rememberProjectViewCacheEntry(issueFieldOptionsCache, key, lookup)
+  void fetchIssueFieldOptions(fieldIds, args.host)
+    .catch(() => null)
+    .then((byFieldId) => {
+      if (byFieldId) {
+        lookup.byFieldId = byFieldId
+      } else {
+        lookup.fetchedAt = 0
+      }
+    })
+  return lookup
+}
+
+export function fillIssueFieldOptions(
+  view: GitHubProjectView,
+  byFieldId: IssueFieldOptionsByFieldId
+): GitHubProjectView {
+  if (byFieldId.size === 0) {
+    return view
+  }
+  const fill = (field: GitHubProjectField): GitHubProjectField => {
+    const issueFieldOptions = byFieldId.get(field.id)
+    return field.kind === 'single-select' && issueFieldOptions
+      ? { ...field, issueFieldOptions }
+      : field
+  }
+  return {
+    ...view,
+    fields: view.fields.map(fill),
+    groupByFields: view.groupByFields.map(fill),
+    sortByFields: view.sortByFields.map((sort) => ({ ...sort, field: fill(sort.field) })),
+    ...(view.verticalGroupByFields
+      ? { verticalGroupByFields: view.verticalGroupByFields.map(fill) }
+      : {})
+  }
+}

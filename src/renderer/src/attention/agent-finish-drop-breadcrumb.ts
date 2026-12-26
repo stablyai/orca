@@ -4,8 +4,6 @@ import {
   type AgentFinishDropCause
 } from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
 
-export type { AgentFinishDropCause }
-
 /** Every path that drops a finish was silent, so a missing unread could not be traced (#40340). */
 export function recordAgentFinishDropped(
   cause: AgentFinishDropCause,

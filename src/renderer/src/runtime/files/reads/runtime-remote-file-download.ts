@@ -1,12 +1,9 @@
-import type {
-  RuntimeFilePreviewResult,
-  RuntimeFileReadChunkResult
-} from '../../../../../shared/file-content/runtime-file-read'
+import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
 import type { getRemoteFileArgs } from '../runtime-file-routing'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TerminalArtifactGrantTarget } from '../grants/runtime-terminal-artifact-grant'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { translate } from '@/i18n/i18n'
@@ -25,7 +22,7 @@ export async function remoteChunkedDownloadAvailable(
   remoteArgs: RemoteFileDownloadArgs
 ): Promise<boolean> {
   try {
-    await callRuntimeRpc<RuntimeFileReadChunkResult>(
+    await callRuntimeRpc(
       remoteArgs.target,
       'files.readChunk',
       {
@@ -51,7 +48,7 @@ export async function readRemoteDownloadChunk(
   offset: number,
   expectedEnvironmentPairingRevision?: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
 ): Promise<RuntimeFileReadChunkResult> {
-  return callRuntimeRpc<RuntimeFileReadChunkResult>(
+  return callRuntimeRpc(
     remoteArgs.target,
     'files.readChunk',
     {
@@ -83,20 +80,16 @@ export async function downloadRemoteRuntimeFile(
 
 /** A host file outside every workspace, paged through the grant the host issued for it. */
 export function downloadGrantedRuntimeFile(
-  grant: {
-    target: RuntimeClientTarget & { kind: 'environment' }
-    worktreeId: string
-    absolutePath: string
-    grantId: string
-  },
+  grant: TerminalArtifactGrantTarget & { grantId: string },
   suggestedName: string
 ): Promise<RuntimeFileDownloadResult> {
   // Why: a grant id names a file only on the pairing that minted it.
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
-    grant.target.environmentId
+    grant.target.environmentId,
+    grant.expectedEnvironmentPairingRevision
   )
   return streamDownloadedFile(suggestedName, (offset) =>
-    callRuntimeRpc<RuntimeFileReadChunkResult>(
+    callRuntimeRpc(
       grant.target,
       'files.readTerminalArtifactChunk',
       {
@@ -155,7 +148,7 @@ export async function downloadRemoteFileViaPreview(
   suggestedName: string
 ): Promise<RuntimeFileDownloadResult> {
   try {
-    const result = await callRuntimeRpc<RuntimeFilePreviewResult>(
+    const result = await callRuntimeRpc(
       remoteArgs.target,
       'files.readPreview',
       { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },

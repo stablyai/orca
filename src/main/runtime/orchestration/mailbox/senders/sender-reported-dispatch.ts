@@ -12,7 +12,7 @@ export function reportedDispatch(
   handle: string,
   paneKey: string | undefined
 ): DispatchContextRow | undefined {
-  const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
+  const dispatch = dispatchId ? db.dispatches.getDispatchContextById(dispatchId) : undefined
   return dispatch &&
     (dispatch.assignee_handle === handle ||
       (paneKey !== undefined && dispatch.assignee_pane_key === paneKey))

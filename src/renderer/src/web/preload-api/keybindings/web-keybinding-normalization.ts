@@ -5,6 +5,7 @@ import {
   KEYBINDING_REASON_COPY
 } from '../../../../../shared/keybindings/keybinding-diagnostic-copy'
 import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
+import { settleKeybindingConflicts } from '../../../../../shared/keybindings/profile-defaults'
 import type {
   KeybindingActionId,
   KeybindingFileDiagnostic,
@@ -121,16 +122,13 @@ export function removeConflictingWebOverrides(
   let next = { ...overrides }
   for (let attempt = 0; attempt < 20; attempt++) {
     const conflicts = findKeybindingConflicts(platform, next, { ignoredActionIds })
-    const conflictingOverrides = new Set<KeybindingActionId>()
-    for (const conflict of conflicts) {
-      for (const actionId of conflict.actionIds) {
-        if (Object.hasOwn(next, actionId)) {
-          conflictingOverrides.add(actionId)
-        }
-      }
-    }
+    const { ignored: conflictingOverrides, yielded } = settleKeybindingConflicts(
+      platform,
+      conflicts,
+      next
+    )
     if (conflictingOverrides.size === 0) {
-      return next
+      return { ...next, ...yielded }
     }
     next = { ...next }
     for (const actionId of conflictingOverrides) {

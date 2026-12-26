@@ -13,6 +13,7 @@ import { validatePluginImageArtifacts } from '../media/plugin-image-artifact-val
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { PLUGIN_FONT_FILE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   PLUGIN_WORKER_ENTRY_MAX_BYTES,
   readContainedPluginArtifactBytes,
@@ -151,7 +152,7 @@ export async function validateDeclaredPluginArtifacts(
   try {
     rootReal = await realpath(resolve(rootDir))
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
   for (const artifact of artifacts) {
     if (seen.has(artifact.path)) {
@@ -172,7 +173,7 @@ export async function validateDeclaredPluginArtifacts(
     } catch (error) {
       return {
         ok: false,
-        error: `${artifact.label} ${artifact.path}: ${error instanceof Error ? error.message : String(error)}`
+        error: `${artifact.label} ${artifact.path}: ${errorMessage(error)}`
       }
     }
   }
@@ -212,7 +213,7 @@ export async function validatePluginInstallContent(
     } catch (error) {
       return {
         ok: false,
-        error: `VM recipe ${contribution.path}: ${error instanceof Error ? error.message : String(error)}`
+        error: `VM recipe ${contribution.path}: ${errorMessage(error)}`
       }
     }
   }
@@ -225,7 +226,7 @@ export async function validatePluginInstallContent(
     } catch (error) {
       return {
         ok: false,
-        error: `new file "${newFile.id}" template ${newFile.template}: ${error instanceof Error ? error.message : String(error)}`
+        error: `new file "${newFile.id}" template ${newFile.template}: ${errorMessage(error)}`
       }
     }
   }

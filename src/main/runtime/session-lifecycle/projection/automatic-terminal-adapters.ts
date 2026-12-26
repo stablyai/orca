@@ -6,9 +6,9 @@ import type { AgentProviderSessionMetadata } from '../../../../shared/agent-sess
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { claudeLaunchAccountId } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { isAgyAccountCoolingDown } from '../../../antigravity/agy-quota-group'
-import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { isAgyAccountCoolingDown } from '../../../antigravity/accounts/agy-quota-group'
+import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
   detectAntigravityTerminalUsageLimit,

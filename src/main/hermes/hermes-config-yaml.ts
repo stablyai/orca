@@ -14,6 +14,7 @@ import {
 import { HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
 import { updateHermesPluginDocument } from './hermes-config-document'
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type HermesConfig = Record<string, unknown>
 
@@ -75,7 +76,7 @@ export function parseHermesConfig(content: string | null): ConfigParseResult {
     return {
       ok: false,
       failureKind: isSyntax ? 'parse' : 'read',
-      detail: error instanceof Error ? error.message : String(error)
+      detail: errorMessage(error)
     }
   }
 }

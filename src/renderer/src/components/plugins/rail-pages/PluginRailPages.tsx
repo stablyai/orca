@@ -112,7 +112,7 @@ export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
       })
     return {
       key: pluginSystemEnabled ? pluginPagesKey(panels) : '',
-      partition: (builtIns, capacity) =>
+      partition: (builtIns: readonly unknown[], capacity: number) =>
         partitionAppRail(builtIns.length + pages.length, Math.max(0, capacity)),
       items: <Item,>(partition: AppRailPartition, builtIns: readonly Item[]) => [
         ...builtIns.slice(0, partition.shownDestinations),

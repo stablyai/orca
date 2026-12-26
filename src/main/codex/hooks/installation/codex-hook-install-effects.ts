@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { fileErrorPath } from '../../../filesystem/file-write-error'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   createManagedCommandMatcher,
   removeManagedCommands
@@ -171,7 +172,7 @@ export function writeCodexHookInstallEffects(
     writeCodexHookApprovalsBeforeEntries(
       tomlPath,
       managedTrustEntries,
-      () => writeCodexHooksJson(configPath, nextHooks),
+      () => writeCodexHooksJson(configPath, nextHooks, { managedHome: true }),
       configPath
     )
   } catch (error) {
@@ -201,6 +202,6 @@ export function trustWriteError(
     configPath: fileErrorPath(error) || configPath,
     ...(typeof code === 'string' ? { errorCode: code } : {}),
     managedHooksPresent,
-    detail: `Codex hooks could not be written: ${error instanceof Error ? error.message : String(error)}`
+    detail: `Codex hooks could not be written: ${errorMessage(error)}`
   }
 }
