@@ -4,7 +4,7 @@ export type WorktreeManualOrderUpdate = {
 
 const MANUAL_ORDER_STRIDE = 1000
 
-export function buildFallbackManualOrderUpdates(
+function buildFallbackManualOrderUpdates(
   orderedIds: readonly string[],
   now: number
 ): Map<string, WorktreeManualOrderUpdate> {
@@ -15,7 +15,7 @@ export function buildFallbackManualOrderUpdates(
   return updates
 }
 
-function mergeVisibleOrderIntoKnownOrder(
+export function mergeVisibleOrderIntoKnownOrder(
   knownIds: readonly string[],
   visibleOrder: readonly string[]
 ): string[] {
@@ -131,146 +131,4 @@ export function buildSparseManualOrderUpdates(args: {
     }
   })
   return updates
-}
-
-export function manualOrderUpdatesPreserveGroupOrders(
-  groups: readonly { worktreeIds: readonly string[] }[],
-  orderedIds: readonly string[],
-  updates: ReadonlyMap<string, WorktreeManualOrderUpdate>,
-  rankByWorktreeId: ReadonlyMap<string, number> | undefined
-): boolean {
-  const nextRanks = new Map(rankByWorktreeId)
-  for (const [id, { manualOrder }] of updates) {
-    nextRanks.set(id, manualOrder)
-  }
-  return groups.every((group) => {
-    const members = new Set(group.worktreeIds)
-    let previousRank = Number.POSITIVE_INFINITY
-    return orderedIds
-      .filter((id) => members.has(id))
-      .every((id) => {
-        const rank = getManualOrderRank(nextRanks, id)
-        const descends = rank !== null && rank < previousRank
-        previousRank = rank ?? previousRank
-        return descends
-      })
-  })
-}
-
-/** One order for groups that share cards: the dropped order wins, then every order without the dragged cards. */
-export function mergeVisibleGroupOrders(args: {
-  groups: readonly { key: string; worktreeIds: readonly string[] }[]
-  sourceGroupKey: string
-  reorderedSourceIds: readonly string[]
-  draggedIds: readonly string[]
-  knownIds?: readonly string[]
-}): string[] {
-  const sourceIds = [...new Set(args.reorderedSourceIds)]
-  const otherOrders = args.groups
-    .filter((group) => group.key !== args.sourceGroupKey)
-    .map((group) => [...new Set(group.worktreeIds)])
-  const knownIds = [...new Set(args.knownIds)]
-  const nodes = [
-    ...new Set([
-      ...args.groups.flatMap((group) =>
-        group.key === args.sourceGroupKey ? sourceIds : group.worktreeIds
-      ),
-      ...knownIds
-    ])
-  ]
-  const followers = new Map<string, Set<string>>(nodes.map((id) => [id, new Set()]))
-  const dragged = new Set(args.draggedIds)
-  const withoutDragged = (ids: readonly string[]) => ids.filter((id) => !dragged.has(id))
-
-  addCompatibleOrders(followers, [sourceIds])
-  addCompatibleOrders(followers, otherOrders.map(withoutDragged))
-  addCompatibleOrders(followers, [withoutDragged(knownIds)])
-  addCompatibleOrders(followers, otherOrders)
-  addCompatibleOrders(followers, [knownIds])
-  const listedIndex = new Map(nodes.map((id, index) => [id, index]))
-  return topologicalOrder(followers, (ready) => {
-    let first = 0
-    for (let index = 1; index < ready.length; index += 1) {
-      if (listedIndex.get(ready[index]!)! < listedIndex.get(ready[first]!)!) {
-        first = index
-      }
-    }
-    return ready.splice(first, 1)[0]!
-  })
-}
-
-/** Adds each neighbor pair unless it contradicts an earlier one. */
-function addCompatibleOrders(
-  followers: ReadonlyMap<string, Set<string>>,
-  orders: readonly (readonly string[])[]
-): void {
-  const added: [Set<string>, string, string][] = []
-  for (const ids of orders) {
-    for (let index = 0; index + 1 < ids.length; index += 1) {
-      const next = followers.get(ids[index]!)!
-      const follower = ids[index + 1]!
-      if (!next.has(follower)) {
-        next.add(follower)
-        added.push([next, ids[index]!, follower])
-      }
-    }
-  }
-  // A per-pair cycle search is quadratic, so only a contradicting batch pays for it.
-  const acyclic = topologicalOrder(followers, (ready) => ready.pop()!).length === followers.size
-  if (acyclic) {
-    return
-  }
-  for (const [next, , follower] of added) {
-    next.delete(follower)
-  }
-  for (const [next, id, follower] of added) {
-    if (!canReach(followers, follower, id)) {
-      next.add(follower)
-    }
-  }
-}
-
-function canReach(
-  followers: ReadonlyMap<string, ReadonlySet<string>>,
-  from: string,
-  target: string
-): boolean {
-  const visited = new Set([from])
-  // Set iteration also visits members added while it runs.
-  for (const id of visited) {
-    if (id === target) {
-      return true
-    }
-    for (const next of followers.get(id) ?? []) {
-      visited.add(next)
-    }
-  }
-  return false
-}
-
-/** Ids on a cycle are left out. */
-function topologicalOrder(
-  followers: ReadonlyMap<string, ReadonlySet<string>>,
-  takeReady: (ready: string[]) => string
-): string[] {
-  const waitingOn = new Map<string, number>()
-  for (const next of followers.values()) {
-    for (const id of next) {
-      waitingOn.set(id, (waitingOn.get(id) ?? 0) + 1)
-    }
-  }
-  const ready = [...followers.keys()].filter((id) => !waitingOn.has(id))
-  const ordered: string[] = []
-  while (ready.length > 0) {
-    const id = takeReady(ready)
-    ordered.push(id)
-    for (const next of followers.get(id)!) {
-      const remaining = waitingOn.get(next)! - 1
-      waitingOn.set(next, remaining)
-      if (remaining === 0) {
-        ready.push(next)
-      }
-    }
-  }
-  return ordered
 }

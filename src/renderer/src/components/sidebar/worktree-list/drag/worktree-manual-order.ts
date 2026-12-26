@@ -1,8 +1,6 @@
 import {
-  buildFallbackManualOrderUpdates,
   buildSparseManualOrderUpdates,
-  manualOrderUpdatesPreserveGroupOrders,
-  mergeVisibleGroupOrders,
+  mergeVisibleOrderIntoKnownOrder,
   type WorktreeManualOrderUpdate
 } from './worktree-manual-order-ranks'
 
@@ -154,11 +152,11 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
 
   // Cards dragged along from other groups keep their place, so their ranks stay too.
   const movedIds = args.draggedIds.filter((id) => sourceIds.has(id))
-  if (hasRepeatedIds(orderedIds)) {
-    return buildOverlappingGroupUpdates({ ...args, changed, reorderedSourceIds, movedIds })
-  }
   if (!changed) {
     return { changed, orderedIds, updates: new Map() }
+  }
+  if (hasRepeatedIds(orderedIds)) {
+    return { changed, ...buildOverlappingGroupUpdates({ ...args, reorderedSourceIds, movedIds }) }
   }
 
   return {
@@ -174,46 +172,68 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
   }
 }
 
+/** One rank serves every copy, so the moved cards are ranked between their neighbors in the source group. */
 function buildOverlappingGroupUpdates(args: {
   groups: readonly WorktreeDragGroup[]
-  sourceGroupKey: string
-  draggedIds: readonly string[]
   now: number
   rankByWorktreeId?: ReadonlyMap<string, number>
   allWorktreeIds: readonly string[]
-  changed: boolean
   reorderedSourceIds: readonly string[]
   movedIds: readonly string[]
 }): {
-  changed: boolean
   orderedIds: string[]
   updates: Map<string, WorktreeManualOrderUpdate>
 } {
-  const orderedIds = mergeVisibleGroupOrders(args)
-  if (!args.changed) {
-    return { changed: false, orderedIds, updates: new Map() }
-  }
-  const fallbackOrder = () => mergeVisibleGroupOrders({ ...args, knownIds: args.allWorktreeIds })
-  const updates = buildSparseManualOrderUpdates({
-    orderedIds,
-    movedIds: args.movedIds,
-    rankByWorktreeId: args.rankByWorktreeId,
-    allWorktreeIds: args.allWorktreeIds,
-    fallbackOrder,
-    now: args.now
-  })
+  const { reorderedSourceIds, rankByWorktreeId } = args
   const moved = new Set(args.movedIds)
-  const preserved = manualOrderUpdatesPreserveGroupOrders(
-    args.groups.filter((group) => group.worktreeIds.some((id) => moved.has(id))),
-    orderedIds,
-    updates,
-    args.rankByWorktreeId
+  // Pinned is listed first, so the last copy of a card is the one in its own group.
+  const visibleIds = [
+    ...new Set(args.groups.flatMap((group) => group.worktreeIds).toReversed())
+  ].toReversed()
+  const shownIds = visibleIds.filter((id) => !moved.has(id))
+  const firstMovedIndex = reorderedSourceIds.findIndex((id) => moved.has(id))
+  const beforeId = reorderedSourceIds[firstMovedIndex - 1]
+  const afterId = reorderedSourceIds.find((id, index) => index > firstMovedIndex && !moved.has(id))
+  insertWorktreeIds(
+    shownIds,
+    beforeId === undefined ? shownIds.indexOf(afterId!) : shownIds.indexOf(beforeId) + 1,
+    reorderedSourceIds.filter((id) => moved.has(id))
   )
+  const orderedIds = mergeVisibleOrderIntoKnownOrder(shownIds, reorderedSourceIds)
+  const lowerId =
+    beforeId !== undefined && afterId === undefined
+      ? findNextLowerRankedId(rankByWorktreeId, beforeId, moved)
+      : undefined
   return {
-    changed: true,
     orderedIds,
-    updates: preserved ? updates : buildFallbackManualOrderUpdates(fallbackOrder(), args.now)
+    updates: buildSparseManualOrderUpdates({
+      orderedIds: lowerId === undefined ? reorderedSourceIds : [...reorderedSourceIds, lowerId],
+      movedIds: args.movedIds,
+      rankByWorktreeId,
+      allWorktreeIds: args.allWorktreeIds,
+      fallbackOrder: () => mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, orderedIds),
+      now: args.now
+    })
   }
+}
+
+/** Bounds a drop at the end of a group, so the cards do not fall past unrelated cards in their other group. */
+function findNextLowerRankedId(
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined,
+  beforeId: string,
+  moved: ReadonlySet<string>
+): string | undefined {
+  // A denser gap would force a full reindex.
+  const ceiling = (rankByWorktreeId?.get(beforeId) ?? Number.NaN) - moved.size
+  let lowerId: string | undefined
+  let lowerRank = Number.NEGATIVE_INFINITY
+  for (const [id, rank] of rankByWorktreeId ?? []) {
+    if (!moved.has(id) && rank < ceiling && rank > lowerRank) {
+      lowerId = id
+      lowerRank = rank
+    }
+  }
+  return lowerId
 }
 
 export function buildManualOrderUpdatesForGroupDrop(args: {
