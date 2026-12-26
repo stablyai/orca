@@ -170,10 +170,18 @@ async function replaceTextInPlace(
         throw error
       }
       const intact = !started || (await restoreOldText(handle, oldText, size, bytes.length))
-      if (intact && NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
-        return undefined
+      if (!intact || !NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
+        throw error
       }
-      throw error
+      // Recovery can change timestamps. The saved prefix alone cannot prove the untouched tail.
+      if (
+        started &&
+        version !== undefined &&
+        fileStatSignature(await handle.stat({ bigint: true })) !== version
+      ) {
+        throw error
+      }
+      return undefined
     }
   } finally {
     const closed = handle.close()
