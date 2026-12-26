@@ -301,6 +301,10 @@ function startTurn(frame) {
     turnTimer = setTimeout(() => finishTurn(`Finished turn-names. See [link-bare](a.txt) and [link-full](<${md(here + '\\full.txt')}>).\n\nThe text is in ${md(here + '\\plain.txt')} now.\n\nThe other one is ./sub/rel.txt here.`), 500)
     return
   }
+  if (prompt.includes('show-shot')) {
+    turnTimer = setTimeout(() => finishTurn('Finished turn-shot. Here it is:\n\n![Shot](docs/shot.png)'), 500)
+    return
+  }
   if (prompt.includes('show-links')) {
     turnLog('start links')
     turnTimer = setTimeout(() => finishTurn('Finished turn-links. See [a.txt](a.txt) and `a.txt`.\n\n![pic](pic.png)'), 500)

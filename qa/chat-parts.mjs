@@ -1,0 +1,18 @@
+// shared by the chat cases: drop files on the chat on screen, read what it shows
+import * as q from './lib.mjs'
+const { js, sleep, log } = q, short = (x, n = 1500) => JSON.stringify(x)?.slice(0, n)
+const ROOT = `[...document.querySelectorAll('[data-native-chat-root]')].find(e=>e.offsetParent)`
+/** browser-level drag with real paths: Orca's own drop handling runs, only Explorer is not involved */
+export async function drop(files, sel = 'composer()') {
+  const at = await js(q.rect(sel)); if (!Array.isArray(at)) throw new Error('SETUP: nothing to drop on ' + short(at))
+  await js(`window.qaDrops=[];if(!window.qaDropSeen){window.qaDropSeen=1;window.addEventListener('drop',e=>window.qaDrops.push([e.isTrusted,[...e.dataTransfer.files].map(f=>f.name)]),true)}return 1`)
+  const W = await q.win(), data = { items: [], files, dragOperationsMask: 1 }
+  for (const type of ['dragEnter', 'dragOver', 'dragOver', 'drop']) { await W.send('Input.dispatchDragEvent', { type, x: at[0], y: at[1], data }); await sleep(250) } W.close(); await sleep(8000); log(`dropped ${short(files)} at ${short(at)}, the page saw ${short(await js(`return window.qaDrops`))}`)
+}
+/** pictures by their real size, Start buttons, the box with its chips, notices */
+export const chat = () => js(`const R=${ROOT};if(!R)return 'NO CHAT ON SCREEN';const S=R.querySelector('[data-native-chat-scroll]')??R,c=composer();let box=c;for(let i=0;i<6&&box?.parentElement&&!box.querySelector('button[aria-label^="Send"]');i++)box=box.parentElement;return {images:[...S.querySelectorAll('img')].filter(e=>e.getClientRects().length&&e.naturalWidth>=30).map(e=>[e.alt,e.naturalWidth,e.naturalHeight]),start:[...R.querySelectorAll('button')].filter(b=>b.getClientRects().length&&/^(Start|Connecting)/.test(b.innerText.trim())).map(b=>[b.innerText.trim(),b.getAttribute('aria-label'),b.disabled]),text:S.innerText.replace(/\\n+/g,' | ').slice(-700),box:(box?.innerText??'').replace(/\\n+/g,' | ').slice(0,300),notices:[...document.querySelectorAll('[data-sonner-toast],[role=alert]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))}`)
+/** adds a sentence behind what is in the box and presses Send; attached files stay */
+export const send = (text, wait = 6000) => js(`const c=composer();if(!c)return 'NO COMPOSER';c.focus();c.editor.commands.focus('end');c.editor.commands.insertContent(' '+A.text);await zz(600);let q=c,b;for(let i=0;i<10&&!b;i++){q=q.parentElement;b=[...q.querySelectorAll('button')].find(b=>/^Send/.test(b.getAttribute('aria-label')||''))}if(!b)return 'NO SEND';const off=b.disabled;b.click();await zz(A.wait);return {sendWasOff:off,left:composer()?.innerText}`, { text, wait })
+/** types "@" and more with real input; what the list shows */
+export async function mention(t) { log('box ' + await q.click(q.rect('composer()'))); await js(`composer()?.editor.commands.clearContent();return 1`); await q.type('@' + t); await sleep(5000); const r = await js(`return {lists:[...document.querySelectorAll('[role=listbox],[data-radix-popper-content-wrapper]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,400)),start:[...document.querySelectorAll('button')].filter(b=>b.getClientRects().length&&/^(Start|Connecting)/.test(b.innerText.trim())).map(b=>[b.innerText.trim(),!!b.closest('[role=listbox]')])}`); return r }
+export const cards = async () => { for (let i = 0; i < 2; i++) { const r = await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.offsetParent&&/^(Got it|Okay)$/.test(b.innerText.trim()))`)); if (!r.startsWith('clicked')) break; await sleep(1000) } }
