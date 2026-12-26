@@ -170,7 +170,7 @@ async function seedOrcadSource(commitNow = true) {
   tempDirs.push(userDataPath)
   installTempUserData(userDataPath)
   const store = createSqliteTestStore(Store, { dataFile: join(userDataPath, 'orca-data.json') })
-  store.addSshTarget(SSH_TARGET)
+  store.parts.sshTargets.addSshTarget(SSH_TARGET)
   const sshRepo: Repo = {
     id: 'repo-shared',
     path: '/srv/app',
